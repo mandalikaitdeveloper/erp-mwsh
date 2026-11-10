@@ -93,3 +93,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | task | T2 | codex:this session | 5300a179 → b8bb5e65 | FG service and Prodev guard tests | 1 RED → 0 | 69 tests passed, including overlap and adoption races. |
 | task | T3 | codex:this session | b8bb5e65 → b5c84670 | FG route tests | 1 RED → 0 | 45 tests passed. Auth, strict JSON, body limit, conflict details, and audit verified. |
 | security | be | codex:this session | b5c84670 → b5c84670 | backend security checklist | PASS | `docs/reviews/2026-11-11-fg-bulk-status-be-security.md` |
+| review-CODE-r1 | be | claude:opus (high) | 9fe0dd2a → 9fe0dd2a | backend CODE review | APPROVED, 0 high or medium | `docs/reviews/2026-11-11-fg-bulk-status-code-be-r1.md` |
