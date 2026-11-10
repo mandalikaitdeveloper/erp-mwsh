@@ -89,7 +89,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-10; plan approved)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-fable-5-2`
