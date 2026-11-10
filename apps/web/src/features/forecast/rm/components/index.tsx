@@ -151,11 +151,7 @@ export function ForecastRmList() {
     };
 
     const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
-    const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], {
-        viewKey: approvalViewKey,
-        period: { month: table.start_month, year: table.start_year },
-        selectedCount: reportSelection.selectedCount,
-    });
+    const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
 
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
@@ -320,8 +316,7 @@ export function ForecastRmList() {
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending}
-                        approvalAction={table.group && <RecommendationBulkApproveDialog key={approvalViewKey} approval={bulkApprove}
-                            onKeep={(ids) => setRowSelection(Object.fromEntries(ids.map((id) => [id, true])))} />}
+                        approvalAction={table.group && <RecommendationBulkApproveDialog key={approvalViewKey} approval={bulkApprove} offPage={selectedIds.length - selectedRows.length} />}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (

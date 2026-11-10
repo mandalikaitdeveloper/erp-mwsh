@@ -5,12 +5,11 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 
 - The left selection column serves reports, planning actions, and Work Order approval.
-- The selection toolbar enables approval when every selected row is on the current page and has an eligible WO.
-- Eligibility requires a `Pending` WO in an open period and `candidate-approve` for its purchase category.
-- If the selection includes other rows, the toolbar explains why and offers "Sisakan n WO".
-  This action updates the shared selection. The user can then open the confirmation.
-- Choose one purchase category if several qualify. Each approval covers up to 100 WO in that category.
-- The confirmation lists the same count as the toolbar and shows each WO ID, material, and quantity.
+- The selection toolbar offers approval when a selected row on the current page has a `Pending` WO
+  and the user holds `candidate-approve` for its purchase category.
+- The toolbar explains the count difference and lists why selected materials are ineligible.
+- The confirmation lists each WO ID, material, and quantity. It explains skipped rows and off-page selections.
+- Choose one purchase category if several qualify. The confirmation lists up to 100 WO in that category.
 - If a WO changes while the dialog is open, close the dialog and review the latest data before submitting.
 - After submission, the toast gives success and failure counts. Failed rows show the message in Status WO.
 - The selection stays available for reports and planning after approval.

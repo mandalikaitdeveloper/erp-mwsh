@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useSetAtom } from "jotai";
-import { PurchaseOrderCategory } from "@erp/shared";
+import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionBulkApproveWorkOrders } from "@/features/purchase/po/candidates/use.candidates";
@@ -33,11 +33,7 @@ const unavailableReasons = {
 
 const approvePermissions = PurchaseOrderCategory.map((category) => poPermission(category, "candidate-approve"));
 
-export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDTO[], { viewKey, period, selectedCount }: {
-    viewKey: string;
-    period: { month: number; year: number };
-    selectedCount: number;
-}) {
+export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDTO[], viewKey: string, period: { month: number; year: number }) {
     const { has, hasAny } = usePermissions();
     const mutation = useActionBulkApproveWorkOrders();
     const notify = useSetAtom(setNotificationAtom);
@@ -63,25 +59,19 @@ export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDT
         skipped.push({ key: row.rm_slug, name: row.rm_name, reason });
     }
 
-    const category = eligible[0]?.category;
-    const canConfirm = Boolean(category)
-        && eligible.length === selectedCount
-        && eligible.length <= BULK_APPROVE_MAX_ROWS
-        && eligible.every((row) => row.category === category);
-
     const isCurrent = (confirmedRows: readonly RecommendationApprovalRow[]) => {
-        if (!canConfirm || confirmedRows.length !== selectedCount) return false;
         const selection = new Map(confirmedRows.map((row) => [row.key, row]));
         return reconcileBulkSelection(selection, eligible).selection === selection;
     };
 
-    const approve = async (confirmedRows: readonly RecommendationApprovalRow[]) => {
-        if (pending.current || !category || !isCurrent(confirmedRows)) return false;
+    const approve = async (scope: PurchaseOrderCategoryDTO, confirmedRows: readonly RecommendationApprovalRow[]) => {
+        if (pending.current || !confirmedRows.length || confirmedRows.length > BULK_APPROVE_MAX_ROWS) return false;
+        if (confirmedRows.some((row) => row.category !== scope) || !isCurrent(confirmedRows)) return false;
         const selection = new Map(confirmedRows.map((row) => [row.key, row]));
 
         pending.current = true;
         try {
-            const response = await mutation.mutateAsync({ scope: category, body: toBulkRequest(selection) });
+            const response = await mutation.mutateAsync({ scope, body: toBulkRequest(selection) });
             setOutcome({ viewKey, summary: summarizeBulkApprove(response) });
             notify({ title: "Approve Work Order", message: bulkApproveToast(response) });
             return true;
@@ -93,8 +83,5 @@ export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDT
         }
     };
 
-    return {
-        eligible, skipped, selectedCount, offPage: selectedCount - rows.length, canConfirm,
-        canApprove: hasAny(approvePermissions), failures: summary?.failureById, approve, isCurrent, isPending: mutation.isPending,
-    };
+    return { eligible, skipped, canApprove: hasAny(approvePermissions), failures: summary?.failureById, approve, isCurrent, isPending: mutation.isPending };
 }
