@@ -12,6 +12,8 @@ declare module "@tanstack/react-table" {
         getCellClassName?: (row: TData, cell: Cell<TData, TValue>) => string;
         /** Optional static class applied to this column's header cell, e.g. table-scoped vertical padding. */
         headerClassName?: string;
+        /** Header text for the column settings panel. Required when `header` is a renderer (FU09). */
+        label?: string;
     }
 }
 
