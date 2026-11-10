@@ -260,7 +260,18 @@ export function useInventoryFGTableState() {
 
     // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
     const isTrashMode = search.trash === true;
-    const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
+    // "Discontinue" mode === active rows with status DISCONTINUE; separate from trash.
+    const isDiscontinueMode = !isTrashMode && search.status === "DISCONTINUE";
+    const toggleTrashMode = () => patch({
+        trash: isTrashMode ? undefined : true,
+        ...(isDiscontinueMode ? { status: undefined } : {}),
+        page: 1,
+    });
+    const toggleDiscontinueMode = () => patch({
+        status: isDiscontinueMode ? undefined : "DISCONTINUE",
+        trash: undefined,
+        page: 1,
+    });
 
     const resetFilters = () => {
         setSearchInput("");
@@ -300,6 +311,8 @@ export function useInventoryFGTableState() {
         onSort,
         isTrashMode,
         toggleTrashMode,
+        isDiscontinueMode,
+        toggleDiscontinueMode,
         resetFilters,
         queryParams,
         setPage: (p: number) => patch({ page: p }),

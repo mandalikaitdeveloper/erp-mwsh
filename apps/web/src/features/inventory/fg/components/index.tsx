@@ -10,6 +10,7 @@ import {
     Trash2,
     X,
     ToggleLeft,
+    Ban,
 } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 
@@ -159,6 +160,21 @@ export function FGList() {
                             >
                                 <Trash2 className="size-3.5 shrink-0" />
                                 {table.isTrashMode ? "Lihat Aktif" : "Trash"}
+                            </Button>
+                            <Button
+                                variant={table.isDiscontinueMode ? "default" : "outline"}
+                                size="sm"
+                                onClick={table.toggleDiscontinueMode}
+                                aria-pressed={table.isDiscontinueMode}
+                                className={cn(
+                                    "h-9 gap-2 px-2 text-xs font-medium shadow-none",
+                                    table.isDiscontinueMode
+                                        ? "bg-warning hover:bg-warning text-warning-foreground border-warning/25"
+                                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                                )}
+                            >
+                                <Ban className="size-3.5 shrink-0" />
+                                {table.isDiscontinueMode ? "Lihat Semua" : "Discontinue"}
                             </Button>
                         </FGToolbar>
                         {table.isTrashMode && (
