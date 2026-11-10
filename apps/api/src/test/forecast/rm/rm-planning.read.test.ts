@@ -285,9 +285,9 @@ test("a report without `columns` shows one Safety Stock column: no outlet and no
     expect(DEFAULT_RM_PLANNING_COLUMNS).toContain("safety_stock");
     expect(DEFAULT_RM_PLANNING_COLUMNS).not.toContain("safety_stock_outlet");
     expect(DEFAULT_RM_PLANNING_COLUMNS).not.toContain("total_safety_stock");
-    // A request that names the deprecated keys still works (the contract keeps them).
-    const explicit = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], query: period, columns: ["rm_name", "safety_stock", "safety_stock_outlet", "total_safety_stock"] });
-    expect(explicit.rows[0]).toMatchObject({ safety_stock: 18, safety_stock_outlet: 0, total_safety_stock: 18 });
+    const explicit = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], query: period, columns: ["rm_name", "safety_stock"] });
+    expect(explicit.rows[0]).toMatchObject({ safety_stock: 18 });
+    expect(explicit.rows[0]).not.toHaveProperty("total_safety_stock");
 });
 
 test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month need", async () => {
@@ -313,23 +313,23 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 53, 0, 0]);
         expect(calculation.safety_stock.value).toBe(9);
         expect(calculation.safety_source).toBe("FORECAST");
-        // The separate outlet line is gone: 0, and the total equals the FC Safety line.
-        expect(calculation.safety_stock_outlet?.value).toBe(0);
-        expect(calculation.total_safety_stock?.value).toBe(9);
+        // One Safety Stock line: the response holds no outlet line and no total.
+        expect(calculation).not.toHaveProperty("safety_stock_outlet");
+        expect(calculation).not.toHaveProperty("total_safety_stock");
         expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 106, 0, 0]);
-        expect(calculation.ingredients[0]!.safety_stock_outlet?.value).toBe(0);
-        expect(calculation.ingredients[0]!.total_safety_stock?.value).toBe(18);
+        expect(calculation.ingredients[0]!.safety_stock.value).toBe(18);
+        expect(calculation.ingredients[0]!).not.toHaveProperty("total_safety_stock");
         const recipeReportRequest: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO = { scope: "SELECTED", selected_ids: [recipes.items[0]!.fg_slug],
-            columns: ["bom-safety-stock", "bom-safety-stock-outlet", "bom-total-safety-stock"],
+            columns: ["fg_code", "bom-safety-stock"],
             query: period };
         const recipeReport = await recipeService.reportRows(recipeReportRequest);
-        expect(recipeReport.rows).toEqual([{ "bom-safety-stock": 9, "bom-safety-stock-outlet": 0, "bom-total-safety-stock": 9 }]);
+        expect(recipeReport.rows).toEqual([{ fg_code: recipes.items[0]!.fg_code, "bom-safety-stock": 9 }]);
         const recipeCsv = (await recipeService.reportCsv(recipeReportRequest)).toString("utf8");
-        expect(recipeCsv).toContain("9,0,9");
+        expect(recipeCsv.split(/\r?\n/)[1]).toBe(`${recipes.items[0]!.fg_code},9`);
         const material = await materialService.detail(rmSlug, { ...period, horizon: 4 });
         expect(material.safety_source).toBe("FORECAST");
-        expect(material.totals.safety_stock_outlet?.value).toBe(0);
-        expect(material.totals.total_safety_stock?.value).toBe(18);
+        expect(material.totals.safety_stock.value).toBe(18);
+        expect(material.totals).not.toHaveProperty("total_safety_stock");
         // Month need 106 + safety 18. Before: 100 + 18 + outlet line 6. Toko counts once in both.
         expect(material.total_requirement).toBe(124);
         expect(material.stock_gap).toBe(-74);
@@ -338,14 +338,15 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         for (const row of [list.items[0]!, detail]) {
             expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 106]);
             expect(row.planning?.safety_stock).toBe(18);
-            expect(row.safety_stock_outlet).toBe(0);
-            expect(row.total_safety_stock).toBe(18);
+            expect(row).not.toHaveProperty("safety_stock_outlet");
+            expect(row).not.toHaveProperty("total_safety_stock");
+            expect(row.effective_safety_stock).toBe(18);
             expect(row.net_stock).toBe(32);
             expect(row.recommendation_quantity).toBe(74);
         }
         const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
-        const report = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], columns: ["safety_stock_outlet", "total_safety_stock", "recommendation"], query: period });
-        expect(report.rows[0]).toEqual({ safety_stock_outlet: 0, total_safety_stock: 18, recommendation: 74 });
+        const report = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], columns: ["safety_stock", "recommendation"], query: period });
+        expect(report.rows[0]).toEqual({ safety_stock: 18, recommendation: 74 });
         await setMode(false);
         await prisma.rMForecast.create({ data: {
             rm_id: rmId, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
@@ -355,9 +356,9 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         const engine = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
         expect(engine.planning?.source).toBe("RM_ENGINE");
         // RM_ENGINE does not read Forecast FG M1, so it gets no Safety Stock Toko and Gudang.
-        expect(engine.safety_stock_outlet).toBe(0);
-        expect(engine.total_safety_stock).toBe(engine.planning?.safety_stock ?? 0);
-        expect(engine.recommendation_quantity).toBe(Math.max(0, engine.total_need + engine.total_safety_stock! - 50 - engine.open_po_quantity));
+        expect(engine).not.toHaveProperty("safety_stock_outlet");
+        expect(engine.effective_safety_stock).toBe(engine.planning?.safety_stock ?? 0);
+        expect(engine.recommendation_quantity).toBe(Math.max(0, engine.total_need + engine.effective_safety_stock - 50 - engine.open_po_quantity));
     } finally {
         if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
         else process.env.OUTLET_JSON_STORAGE_DIR = previous;

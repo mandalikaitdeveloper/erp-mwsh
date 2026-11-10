@@ -324,3 +324,19 @@ describe("DELETE /api/app/forecast/recipe/:fg_slug", () => {
         expect(res.status).toBe(200);
     });
 });
+
+describe("POST /api/app/forecast/recipe/report/csv — removed BOM safety keys (issue #229)", () => {
+    const post = (columns: string[]) => app.request("/api/app/forecast/recipe/report/csv", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "ALL", query: {}, columns }),
+    });
+
+    test.each(["bom-safety-stock-outlet", "bom-total-safety-stock"])("422 for the removed column %s", async (column) => {
+        expect((await post(["fg_code", column])).status).toBe(422);
+    });
+
+    test("200 for a current column list", async () => {
+        expect((await post(["fg_code", "fg_name"])).status).toBe(200);
+    });
+});

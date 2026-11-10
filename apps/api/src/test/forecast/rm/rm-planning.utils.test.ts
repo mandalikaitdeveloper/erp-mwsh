@@ -27,16 +27,16 @@ describe("BR12 aggregate magnitude guard (C4)", () => {
   });
 });
 
-describe("BR12 combined safety guard (r4 C4)", () => {
-  // Stock covers the combined safety, so the recommendation is 0 and the sums alone do not overflow.
+describe("BR12 safety guard (r4 C4)", () => {
+  // Stock covers the safety, so the recommendation is 0 and the sums alone do not overflow.
   const run = (mode: "FG_BOM" | "RM_ENGINE", anchor: boolean) => {
     const response = {
       current_stock: 1e16, open_po_quantity: 0, total_need_horizon_effective: 2, total_forecast: 0,
       effective_safety_stock: 0, monthly_data: [], safety_stock: 0,
     } as unknown as Parameters<typeof applyRmPlanning>[0];
     const ctx = {
-      rm: { id: "x" }, monthsWindow: [], readMonths: [], sourceMonthly: [0, 0], sourceSafety: 5e15,
-      sourceOutletSafety: 5e15, overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
+      rm: { id: "x" }, monthsWindow: [], readMonths: [], sourceMonthly: [0, 0], sourceSafety: 1e16,
+      overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
       mode, group: "TESTER", supplierPriorityValid: true,
       anchor: anchor
         ? { role: "ANCHOR", groupId: 1, groupName: "G", sheets: [0, 0], packs: [0, 0], pairedFgStock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null }
@@ -46,12 +46,12 @@ describe("BR12 combined safety guard (r4 C4)", () => {
     return response;
   };
 
-  test.each(["FG_BOM", "RM_ENGINE"] as const)("a group RM answers 400 when BOM and outlet safety sum past the limit (%s)", (mode) => {
+  test.each(["FG_BOM", "RM_ENGINE"] as const)("a group RM answers 400 when the BOM safety is past the limit (%s)", (mode) => {
     expect(() => run(mode, true)).toThrow(expect.objectContaining({ statusCode: 400 }));
   });
 
-  test.each(["FG_BOM", "RM_ENGINE"] as const)("an RM outside a group keeps the unguarded combined safety (C17, %s)", (mode) => {
-    expect(run(mode, false).total_safety_stock).toBe(1e16);
+  test.each(["FG_BOM", "RM_ENGINE"] as const)("an RM outside a group keeps the unguarded safety (C17, %s)", (mode) => {
+    expect(run(mode, false).effective_safety_stock).toBe(1e16);
   });
 });
 

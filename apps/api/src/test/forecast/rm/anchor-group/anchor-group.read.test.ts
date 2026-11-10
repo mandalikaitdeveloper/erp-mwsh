@@ -347,7 +347,7 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
 
         expect(source.get(member.id)!.safety.toNumber()).toBe(expected);
-        expect(source.get(member.id)!.outletSafety.toNumber()).toBe(0);
+        expect(source.get(member.id)!).not.toHaveProperty("outletSafety");
     });
 
     test("AC4a: group percentage 0 gives no member safety", async () => {
@@ -380,12 +380,10 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         const plain = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map());
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map([[fg.code, 1000], [other.code, 700]]));
 
-        expect(source.get(member.id)!.outletSafety.toNumber()).toBe(0);
         expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
         expect(source.get(anchor.id)!.safety.toNumber()).toBe(plain.get(anchor.id)!.safety.toNumber());
-        expect(plain.get(anchor.id)!.outletSafety.toNumber()).toBe(0);
         // No separate outlet line any more: the 700 pcs of the non-member FG are in its Forecast M1 (10 → 710).
-        expect(source.get(anchor.id)!.outletSafety.toNumber()).toBe(0);
+        expect(source.get(anchor.id)!).not.toHaveProperty("outletSafety");
         expect(source.get(member.id)!.monthly.map((value) => value.toNumber())).toEqual(plain.get(member.id)!.monthly.map((value) => value.toNumber()));
         expect(source.get(anchor.id)!.monthly[0]!.sub(plain.get(anchor.id)!.monthly[0]!).toNumber()).toBe(700);
     });

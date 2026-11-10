@@ -142,21 +142,19 @@ test("actual material usage floors without rounding actual first", () => {
 });
 
 
-test("Outlet SS converts to RM units and Total SS sums converted components once", () => {
-  const allocation = convertFgAllocation([{ quantity: "0.5", use_size_calc: true }],
-    { ...projection, safety_stock_outlet: available(3) }, 2);
+test("Safety Stock converts to RM units once; the allocation and the totals hold no Outlet or Total line", () => {
+  const allocation = convertFgAllocation([{ quantity: "0.5", use_size_calc: true }], projection, 2);
   expect(allocation.safety_stock.known.toNumber()).toBe(8);
-  expect(allocation.safety_stock_outlet.known.toNumber()).toBe(3);
-  expect(allocation.total_safety_stock.known.toNumber()).toBe(11);
+  expect(allocation).not.toHaveProperty("safety_stock_outlet");
+  expect(allocation).not.toHaveProperty("total_safety_stock");
   const totals = createBomTotals([], []);
   accumulateBomAllocation(totals, "fg", allocation);
-  expect(bomTotalsToWire(totals).total_safety_stock).toEqual({ value: 11, complete: true });
+  expect(bomTotalsToWire(totals).safety_stock).toEqual({ value: 8, complete: true });
+  expect(bomTotalsToWire(totals)).not.toHaveProperty("total_safety_stock");
 });
 
-test("Total SS equals displayed component sums after per-line flooring", () => {
+test("Safety Stock floors per recipe line", () => {
   const allocation = convertFgAllocation([{ quantity: "0.5", use_size_calc: false }],
-    { ...projection, safety_stock: available(1), safety_stock_outlet: available(1) }, null);
+    { ...projection, safety_stock: available(1) }, null);
   expect(allocation.safety_stock.known.toNumber()).toBe(0);
-  expect(allocation.safety_stock_outlet.known.toNumber()).toBe(0);
-  expect(allocation.total_safety_stock.known.toNumber()).toBe(0);
 });

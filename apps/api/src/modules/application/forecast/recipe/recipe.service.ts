@@ -8,7 +8,7 @@ import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, Respons
 import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
-import { addBomAmounts, convertBomAmount, type BomAmount } from "../../../../lib/planning/recipe-bom.utils.js";
+import { convertBomAmount, type BomAmount } from "../../../../lib/planning/recipe-bom.utils.js";
 import { assertNotOpenProdevMember } from "../internal/prodev-member.shared.js";
 import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
 
@@ -34,38 +34,28 @@ const buildBomCalculation = (
             history: historyPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
             forecast: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
             safety_stock: MISSING_BOM_AMOUNT,
-            safety_stock_outlet: MISSING_BOM_AMOUNT,
-            total_safety_stock: MISSING_BOM_AMOUNT,
             ingredients: items.map((item, index) => ({
                 line_index: index,
                 rm_slug: item.rm.slug,
                 valid: item.rm.deleted_at === null,
                 monthly: forecastPeriods.map((month) => ({ ...month, amount: MISSING_BOM_AMOUNT })),
                 safety_stock: MISSING_BOM_AMOUNT,
-                safety_stock_outlet: MISSING_BOM_AMOUNT,
-                total_safety_stock: MISSING_BOM_AMOUNT,
             })),
         };
     }
 
     const { projection, size } = entry;
-    // Deprecated wire fields: Safety Stock Toko is inside Forecast M1, so this line is 0 and the total equals safety_stock.
-    const outletSafety = projection.safety_stock_outlet ?? { available: true, value: 0 };
     return {
         period,
         eligible: true,
         history: projection.history,
         forecast: projection.forecast,
         safety_stock: projection.safety_stock,
-        safety_stock_outlet: outletSafety,
-        total_safety_stock: addBomAmounts(projection.safety_stock, outletSafety),
         safety_source: entry.safety.source,
         safety_window_months: entry.safety.windowMonths,
         ingredients: items.map((item, index) => {
             const valid = item.rm.deleted_at === null;
             const quantity = item.quantity.toString();
-            const baseSafety = valid ? convertBomAmount(projection.safety_stock, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT;
-            const outlet = valid ? convertBomAmount(outletSafety, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT;
             return {
                 line_index: index,
                 rm_slug: item.rm.slug,
@@ -74,9 +64,7 @@ const buildBomCalculation = (
                     ...month,
                     amount: valid ? convertBomAmount(month.amount, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT,
                 })),
-                safety_stock: baseSafety,
-                safety_stock_outlet: outlet,
-                total_safety_stock: addBomAmounts(baseSafety, outlet),
+                safety_stock: valid ? convertBomAmount(projection.safety_stock, quantity, item.use_size_calc, size) : MISSING_BOM_AMOUNT,
             };
         }),
     };
@@ -297,13 +285,10 @@ export const reportRows = async (request: import("@erp/shared/forecast/recipe/re
             const fg = byId.get(id); if (!fg) return [];
             const row = mapRecipeResponse(fg);
             const calculated = projection.get(id)?.projection;
-            // Deprecated columns: Safety Stock Toko is inside Forecast M1, so the outlet line is 0.
-            const outlet = calculated ? calculated.safety_stock_outlet ?? { available: true as const, value: 0 } : undefined;
-            const total = calculated && outlet ? addBomAmounts(calculated.safety_stock, outlet) : undefined;
             const items = expanded && row.items.length ? row.items : [undefined];
-            return items.map(item => Object.fromEntries(keys.map(key => [key, key === "bom-safety-stock" ? calculated?.safety_stock.value ?? null : key === "bom-safety-stock-outlet" ? outlet?.value ?? null : key === "bom-total-safety-stock" ? total?.value ?? null : key === "updated_at" ? new Date(row.updated_at).toISOString() : key === "rm_barcode" ? item?.rm_barcode ?? null : key === "rm_name" ? item?.rm_name ?? null : key === "rm_unit" ? item?.rm_unit ?? null : key === "quantity" ? item?.quantity ?? null : key === "use_size_calc" ? item?.use_size_calc ?? null : row[key]])));
+            return items.map(item => Object.fromEntries(keys.map(key => [key, key === "bom-safety-stock" ? calculated?.safety_stock.value ?? null : key === "updated_at" ? new Date(row.updated_at).toISOString() : key === "rm_barcode" ? item?.rm_barcode ?? null : key === "rm_name" ? item?.rm_name ?? null : key === "rm_unit" ? item?.rm_unit ?? null : key === "quantity" ? item?.quantity ?? null : key === "use_size_calc" ? item?.use_size_calc ?? null : row[key]])));
         });
-        return ResponseFGRecipeTableReportSchema.parse({ title: "FG Recipes", columns: keys.map(key => ({ key, label: key === "bom-safety-stock" ? "Safety Stock" : key === "bom-safety-stock-outlet" ? "Safety Stock Outlet" : key === "bom-total-safety-stock" ? "Total Safety Stock" : key.replaceAll("_", " ") })), rows, total: rows.length });
+        return ResponseFGRecipeTableReportSchema.parse({ title: "FG Recipes", columns: keys.map(key => ({ key, label: key === "bom-safety-stock" ? "Safety Stock" : key.replaceAll("_", " ") })), rows, total: rows.length });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
 };
 export const reportCsv = async (request: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO): Promise<Buffer> => {

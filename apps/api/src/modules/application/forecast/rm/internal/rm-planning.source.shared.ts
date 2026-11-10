@@ -41,7 +41,6 @@ export type RmPlanningSourceEntry = {
     monthly: Prisma.Decimal[];
     /** Material safety stock derived from the FG actual-sales safety. */
     safety: Prisma.Decimal;
-    outletSafety: Prisma.Decimal;
     /** Present only for an RM of a valid anchor group. */
     anchor?: RmPlanningSourceAnchor;
 };
@@ -115,7 +114,7 @@ export const loadRmPlanningSource = async (
         start_year: period.year,
         horizon: readHorizon,
     }, outletSafetyStock, new Set(memberByFg.keys()));
-    // BR14: member safety comes from the group percentage; the member outlet safety is 0.
+    // BR14: member safety comes from the group percentage.
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);
         if (!owner) continue;
@@ -123,7 +122,7 @@ export const loadRmPlanningSource = async (
         const safety = guardGroup(owner.group, () => memberFgSafety(entry.projection.forecast, horizon, owner.group.safetyPercentage));
         projection.set(fgId, {
             ...entry,
-            projection: { ...entry.projection, safety_stock: { available: true, value: safety }, safety_stock_outlet: { available: true, value: 0 } },
+            projection: { ...entry.projection, safety_stock: { available: true, value: safety } },
         });
     }
 
@@ -145,7 +144,6 @@ export const loadRmPlanningSource = async (
         result.set(rmId, {
             monthly: totals.monthly.map((month) => month.known),
             safety: totals.safety_stock.known,
-            outletSafety: totals.safety_stock_outlet.known,
         });
     }
 
@@ -233,7 +231,7 @@ const applyAnchorGroups = async (
                 const override = overrideMap.get(planningKey(member.rm_id, month.year, month.month));
                 return override !== undefined ? new Prisma.Decimal(override) : own?.monthly[index] ?? ZERO;
             });
-            const safety = (own?.safety ?? ZERO).add(own?.outletSafety ?? ZERO);
+            const safety = own?.safety ?? ZERO;
             // BR12: the member need is converted to a number later, so it needs its own magnitude guard.
             guardGroup(group, () => {
                 monthly.forEach((value) => bomDecimalToNumber(value));
@@ -281,7 +279,7 @@ const applyAnchorGroups = async (
 
             // C14: a member whose FG is not eligible has no demand entry; it still belongs to the group, so it gets a zero entry.
             const memberEntry = result.get(member.rm_id)
-                ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO, outletSafety: ZERO };
+                ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO };
             result.set(member.rm_id, memberEntry);
             memberEntry.anchor = {
                 role: "MEMBER",
@@ -319,7 +317,6 @@ const applyAnchorGroups = async (
         result.set(group.anchorRmId, {
             monthly,
             safety,
-            outletSafety: own?.outletSafety ?? ZERO,
             anchor: {
                 role: "ANCHOR",
                 groupId: group.id,

@@ -103,13 +103,11 @@ export const detail = async (
                     month: period.month, year: period.year, amount: bomPeriodToAmount(period),
                 })),
                 safety_stock: bomValueToAmount(allocation.safety_stock),
-                safety_stock_outlet: bomValueToAmount(allocation.safety_stock_outlet),
-                total_safety_stock: bomValueToAmount(allocation.total_safety_stock),
             }];
         });
 
         const totalRequirement = bomDecimalToNumber(
-            totals.monthly.reduce((acc, period) => acc.add(period.known), totals.total_safety_stock.known),
+            totals.monthly.reduce((acc, period) => acc.add(period.known), totals.safety_stock.known),
         );
         const preferred = rm.supplier_materials[0];
 
@@ -124,7 +122,7 @@ export const detail = async (
             stock,
             total_requirement: totalRequirement,
             stock_gap: Math.floor(stock - totalRequirement),
-            complete: totals.monthly.every((period) => period.complete) && totals.total_safety_stock.complete,
+            complete: totals.monthly.every((period) => period.complete) && totals.safety_stock.complete,
             affected_fg_count: totals.fgIds.size,
             allocations,
             totals: bomTotalsToWire(totals),

@@ -649,7 +649,6 @@ export const getForecastRm = async (
                 monthsWindow,
                 readMonths,
                 sourceMonthly,
-                sourceOutletSafety: sourceEntry?.outletSafety.toNumber() ?? 0,
                 sourceSafety:
                     mode === "FG_BOM"
                         ? sourceEntry?.safety.toNumber() ?? 0
@@ -815,7 +814,6 @@ export const getForecastRmDetail = async (
         monthsWindow,
         readMonths,
         sourceMonthly,
-        sourceOutletSafety: sourceEntry?.outletSafety.toNumber() ?? 0,
         sourceSafety:
             mode === "FG_BOM"
                 ? sourceEntry?.safety.toNumber() ?? 0
