@@ -162,7 +162,7 @@ export function renderRecommendationPrint(title: string, headers: Cell[], rows: 
 body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report table{font-size:10px;line-height:1.15;border-color:#cbd5e1}
 .rm-report th,.rm-report td{border-color:#cbd5e1;padding:1px;overflow-wrap:normal}
-.rm-report th{background:#f8fafc;font-family:Arial,sans-serif;font-weight:700}
+.rm-report th{background:#f8fafc;font-size:9px}
 .rm-report td.num{text-align:center;font-weight:500}
 .rm-report td.name{min-width:0;max-width:160px;font-size:9px;color:#64748b}
 .rm-report td.name strong{display:block;font-size:11px;color:#0f172a}
@@ -180,17 +180,18 @@ body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report td.quantity.recommendation-enough{background:#ecfdf5;color:#059669}
 .signature-area{margin-top:24px}.sig-role{font-size:9px;font-style:italic}
 @media screen{
+.rm-report th,.rm-report td{padding:3px 2px}
 .rm-report th,.rm-report td.num{white-space:nowrap}
-.rm-report th,.rm-report td{padding-block:3px}
-.rm-report th{letter-spacing:-.02em}
-.rm-report .row-number{min-width:26px}
-.rm-report td.name{min-width:160px}
+.rm-report th.stock,.rm-report th.reference{white-space:normal;text-wrap:balance}
+.rm-report .row-number{min-width:24px}
+.rm-report td.name{width:160px}
 }
 @media print{
 @page{size:A4 landscape;margin:10mm 5mm}
 body{padding:0}
 .rm-report .header{padding-bottom:8px;margin-bottom:12px}
-.rm-report td.num{font-family:Arial,sans-serif}
+.rm-report th,.rm-report td.num{font-family:Arial,sans-serif}
+.rm-report th{font-weight:700;text-transform:none;text-wrap:balance;padding-block:3px}
 }
 `;
     return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true)

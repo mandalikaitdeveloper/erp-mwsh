@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/forecast/components/forecast-print.ts
 Findings: none
 Remediation: not needed
-Re-review: Checked the screen and print stylesheet rules and the existing HTML escaping. `security-quality: PASS (6 changed files, 1 security scope(s))`.
+Re-review: Checked the spacing and wrapping rules for both media. The renderer still escapes report values. `security-quality: PASS (6 changed files, 1 security scope(s))`.
 Status: PASS
 
 ### Coverage (owasp.md)
