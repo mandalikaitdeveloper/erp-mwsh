@@ -124,3 +124,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L094 | 2026-11-09 | process | Copy each worker report summary into the plan ledger at once; /tmp scratch does not survive a restart. | tmp, restart, reboot, scratch, report, ledger, worker, pipeline | active |
 | L095 | 2026-11-09 | tooling | When a PR shows no check runs, check it for a merge conflict first; GitHub skips pull_request workflows then. | CI, check runs, pull_request, merge conflict, sop-gate, PR, billing | active |
 | L096 | 2026-11-10 | database | Before a migration reuses a data statement of an older migration, read the table in the current schema.prisma. | migration, grant, permissions, roles, positions, copy, partial, resolve, rolled-back | active |
+| L097 | 2026-11-10 | frontend | Keep quantities on one line when increasing font size in a wide print table. | print, PDF, forecast, quantity, overflow-wrap, A4 | active |
