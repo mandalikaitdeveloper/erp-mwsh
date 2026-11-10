@@ -54,7 +54,7 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR4 | Forecast M1 gross = stored gross M1 + Toko + Gudang. A negative stored gross M1 starts from 0 when the addition is above 0. The stock allocation runs after the addition. The gross of M2–Mn gets no addition; their final values can change, because M1 uses more of the opening stock (AC2). | mapper | implemented |
 | BR5 | Toko and Gudang are computed on every read and never stored. | mapper; read service | implemented |
 | BR6 | BR4 applies to every period, FINALIZED included. A change of p shows at once, with no run. | read service | implemented |
-| BR7 | The FG `safety_stock` is FC Safety only. Total Demand = Total Fc + FC Safety. Toko and Gudang count once, inside Total Fc. | mapper | implemented |
+| BR7 | The FG `safety_stock` is FC Safety only. Toko and Gudang count once, inside Total Fc. Total Demand = Total Fc + FC Safety for PERCENTAGE, Others, and a period without an M1 row. A regular FG whose M1 row is MODEL has FC Safety inside M1, so its Total Demand = Total Fc (user decision 2026-11-10, issue #230). A PURE report adds the same FC Safety part to the gross total. | mapper, `forecast-report.ts` | implemented |
 | BR8a | FG Forecast active: BOM safety line = FC Safety of the M1 row, rounded to whole units; no row gives 0. A non-Others FG with a MODEL M1 row gives 0, because M1 holds its FC Safety. | BOM projection | implemented |
 | BR8b | FG Forecast inactive: BOM safety line = ROUND(mean issuance of the last N months × FG safety percentage). N = Window Safety Stock. An Others FG with 0% uses 25%. | BOM projection | implemented |
 | BR8c | The BOM projection has no separate outlet line. RM Safety Stock = BOM safety line × recipe. | BOM projection | implemented |
@@ -131,11 +131,13 @@ RM safety follows the FG Forecast mode (BR8a, BR8b). Anchor members get no addit
 follows the shown value. RM screens show one Safety Stock column. A MODEL FG counts FC Safety once.
 Reports follow the display filter. The Forecast FG horizon is shared, with its own key.
 
+Decided 2026-11-10 (user): Total Demand of a MODEL FG is Total Fc (issue #230, BR7). With FG Forecast
+inactive, an `RM_ENGINE` RM gets no Safety Stock Toko and no Safety Stock Gudang (issue #231, BR11).
+Issue #231 question 1 is BR16 (PR #236).
+
 ## Open questions
 
 - Issue #229: remove the deprecated contract fields and report keys. — owner: team.
-- Issue #230: Forecast FG Total Demand for MODEL adds FC Safety to a Total Fc that holds it. — owner: user.
-- Issue #231: with FG Forecast inactive, `RM_ENGINE` gets no Safety Stock Toko (BR11). Confirm the rule. — owner: user.
 - Issue #232: see Forecast Others in the browser with Others FG data. — owner: team.
 - ASSUMPTION: the migration grants `forecast:horizon-settings` to roles with `forecast:adjust`. — owner: user.
 - ASSUMPTION: a MODEL FG keeps its FC Safety formula; MODEL does not use Window Safety Stock. — owner: user.

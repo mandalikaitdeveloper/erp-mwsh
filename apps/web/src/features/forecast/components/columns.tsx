@@ -352,11 +352,19 @@ export function getForecastColumns({
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Total Demand
-                    <FormulaHint
-                        title="Total Demand"
-                        formula="Total Demand = Total Fc + Safety Stock FC"
-                        description="Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali."
-                    />
+                    {showPercentages ? (
+                        <FormulaHint
+                            title="Total Demand"
+                            formula="Total Demand = Total Fc + Safety Stock FC"
+                            description="Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali."
+                        />
+                    ) : (
+                        <FormulaHint
+                            title="Total Demand (Model)"
+                            formula="Total Demand = Total Fc"
+                            description="Forecast M1 Model sudah termasuk Safety Stock FC, Safety Stock Toko, dan Safety Stock Gudang, jadi Total Demand tidak menambah Safety Stock FC lagi."
+                        />
+                    )}
                 </span>
             ),
             cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatForecastQty(row.original.total_demand)}</span>,
