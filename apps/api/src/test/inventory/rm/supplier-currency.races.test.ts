@@ -13,6 +13,7 @@ import type { RequestUser } from "../../../types/index.js";
 const ACTOR = "rm-currency-race@test.local";
 const SUPPLIER = { code: "RM-RACE-SUP", slug: "rm-race-supplier" };
 const RM = { id: "rm-race-cur-001", slug: "rm-race-cur-001", barcode: "RM-RACE-CUR-1" };
+const FFO_SUPPLIER_SLUG = "rm-race-ffo-supplier";
 const system: RequestUser = { id: "rm-race-system", role: "superadmin", perms: [], is_system: true, email: ACTOR };
 const today = new Date();
 const poDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 11));
@@ -30,7 +31,7 @@ async function cleanup() {
     await prisma.purchaseOrder.deleteMany({ where: po });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
     await prisma.rawMaterial.deleteMany({ where: { id: RM.id } });
-    await prisma.supplier.deleteMany({ where: { slug: SUPPLIER.slug } });
+    await prisma.supplier.deleteMany({ where: { slug: { in: [SUPPLIER.slug, FFO_SUPPLIER_SLUG] } } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
 }
 
@@ -256,5 +257,22 @@ describe("race 5: a PO writer of (S, R) while the RM form adds the new link (S, 
 
         expect(results).toMatchObject(BOTH_COMMIT);
         expect(await links()).toEqual([["USD", 12]]);
+    });
+});
+
+describe("F1: the fragrance check runs before the supplier locks", () => {
+    // A rejected form must not queue on the supplier row: the 403 comes while another writer holds it.
+    test("an actor without fragrance read gets 403 on a fragrance RM without waiting for the supplier lock", async () => {
+        const ffo = await prisma.supplier.create({ data: { code: "RM-RACE-FFO", slug: FFO_SUPPLIER_SLUG, name: "RM Race FFO", is_fragrance: true, updated_by: ACTOR } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: ffo.id, raw_material_id: RM.id, unit_price: 1, is_preferred: true } });
+        const holder = await holdLock(lockSupplier());
+
+        const write = rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: 1, currency: "IDR" }] }, ACTOR, { general: true, fragrance: false });
+        const outcome = await Promise.race([write.then(() => "committed", (error: unknown) => error), Bun.sleep(1_000).then(() => "blocked")]);
+        await holder.release();
+        await write.catch(() => undefined);
+
+        expect(outcome).toMatchObject({ statusCode: 403 });
+        expect(await prisma.supplierMaterial.count({ where: { raw_material_id: RM.id, supplier_id: supplierId } })).toBe(0);
     });
 });

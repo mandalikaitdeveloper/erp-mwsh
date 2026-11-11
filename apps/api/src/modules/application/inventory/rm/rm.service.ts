@@ -200,9 +200,12 @@ export const update = async (
             if (data.suppliers !== undefined) await takeDomainLock(tx, SUPPLIER_CATEGORY);
             const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
             if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
+            // S05: reject before any supplier lookup, inline create, or lock.
+            await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
             // D14: the supplier rows before the RM row, as PO submit locks them.
             const suppliers = data.suppliers !== undefined ? await resolveSuppliers(tx, data.suppliers) : undefined;
             await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;
+            // Again under the RM lock: a fragrance link can commit between the first check and the lock.
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
 
             const unitId = data.unit !== undefined
