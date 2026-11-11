@@ -23,3 +23,8 @@ Limitations: Reviewed only the specified fix diff and the cited current code pat
 
 - r5 F1, F3: closed (reviewer confirmed).
 - r6 F1 (r5 F2 remainder): rejected with evidence, open for the user (cap reached). PostgreSQL READ COMMITTED: `SELECT ... FOR UPDATE` that meets a row locked by another transaction waits for it to end, then re-checks the row; a row deleted by that committed transaction is skipped (PostgreSQL docs, 'Transaction Isolation' → Read Committed, and 'SELECT' → The Locking Clause). So: delete commits first → amend finds no link → missing-link error (the reviewer's own scenario, flow.md race row 4 first branch); amend locks first → the delete waits and removes the link after the amend commits (second branch). The race test list belongs in the plan (L062); feature-plan names a test per race row.
+
+## User decision (2026-11-11)
+
+- The user accepted the rejection of r6 F1. The plan requires a race test for both lock orders of each race row in flow.md; if a test shows another result, the docs are fixed during the build.
+- The user approved the module docs as a whole at commit 05879484.
