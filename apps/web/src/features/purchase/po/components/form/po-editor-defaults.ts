@@ -1,5 +1,24 @@
+import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ResponseSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+// The RM–supplier link of a PO line, as the RM detail response gives it. A response link always has `currency`.
+type MasterLink = Pick<ResponseSupplierMaterialDTO, "unit_price" | "supplier_currency" | "currency">;
+
+// BR6: a line uses its master price only when the link currency equals the PO currency.
+// Compared per line, never against the supplier currency. A line without a loaded link has no mismatch.
+export const linkCurrencyMismatch = (link: MasterLink | undefined, poCurrency: SupplierCurrencyDTO): boolean =>
+    link !== undefined && link.currency !== poCurrency;
+
+export const lineMasterPrice = (link: MasterLink | undefined, poCurrency: SupplierCurrencyDTO): string | null =>
+    link && !linkCurrencyMismatch(link, poCurrency) && Number.isFinite(link.unit_price) ? String(link.unit_price) : null;
+
+// BR9: a new PO starts in the currency of its supplier. `supplier_currency` is the FE-only baseline of the notice.
+export const supplierCurrencyDefaults = (supplier: { currency: SupplierCurrencyDTO }) => ({
+    currency: supplier.currency,
+    supplier_currency: supplier.currency,
+});
 
 export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     rm_slug: "",

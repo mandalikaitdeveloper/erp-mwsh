@@ -2917,12 +2917,13 @@ describe("Purchase Order draft currency", () => {
         expect(po).toMatchObject({ currency: "USD", exchange_rate: 16000 });
     });
 
-    test("rejects sync_master_price when the PO currency differs from the supplier", async () => {
+    // BR7 replaced the old refusal: the sync writes the line price and the PO currency to the link.
+    test("sync_master_price on a PO currency other than the supplier writes the price and the PO currency to the link", async () => {
         await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "USD", sync_master_price: true, allocations: [] }] }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+            .resolves.toMatchObject({ currency: "USD" });
         const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
-        expect(master.unit_price.toFixed(2)).toBe("1000.00");
+        expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["USD", "0.07"]);
     });
 
     test("replaceDraft keeps an explicitly chosen currency", async () => {

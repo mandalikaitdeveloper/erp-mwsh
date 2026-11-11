@@ -23,6 +23,23 @@ const rates: ResponseExchangeRateDTO = {
 
 const setup = () => renderHook(() => useAmendDrawerState({ open: true, po, rates }));
 
+describe("useAmendDrawerState master sync (BR7, AC9)", () => {
+    it("has no sync guard on a currency change and tells that the link becomes the PO currency", () => {
+        const { result } = setup();
+        expect(result.current).not.toHaveProperty("syncDisabledReason");
+        expect(result.current.syncHint).toBe("Mata uang harga master menjadi IDR");
+        act(() => result.current.changeCurrency("USD"));
+        expect(result.current.syncHint).toBe("Mata uang harga master menjadi USD");
+    });
+
+    it("keeps a sync flag set after a currency change", () => {
+        const { result } = setup();
+        act(() => result.current.changeCurrency("USD"));
+        act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "1", syncMasterPrice: true })) }));
+        expect(result.current.state.lines.every((line) => line.syncMasterPrice)).toBe(true);
+    });
+});
+
 describe("useAmendDrawerState", () => {
     it("treats a currency change as a total change even when the numeric total is equal", () => {
         const { result } = setup();

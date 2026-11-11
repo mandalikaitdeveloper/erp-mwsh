@@ -55,4 +55,4 @@ Run on 40d4ee2c, output seen in the session:
 No build and no test suite ran: the change touches only docs and skills
 (`docs/conventions/testing-policy.md`). No file under `apps/` or `packages/` changed.
 
-Lessons: L119.
+Lessons: L126.

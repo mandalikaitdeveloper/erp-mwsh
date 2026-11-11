@@ -324,7 +324,7 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
         "supplier deactivation": () => SupplierService.softDelete(`${PREFIX}sup-l`, ACTOR),
         "supplier import chunk that changes source": () => importChunkOfLocalSupplier(),
         "preferred-link change of the RM": (rmSlug: string) => rmService.update(rmSlug, {
-            suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, is_preferred: true }],
+            suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, currency: "IDR", is_preferred: true }],
         }, ACTOR),
     } as const;
     for (const [kind, write] of Object.entries(writers)) {

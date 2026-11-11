@@ -10,7 +10,7 @@ import {
 } from "../../../../../lib/get-or-create.js";
 import { generateUniqueFGSlug } from "../../../../../lib/fg-slug.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
-import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.js";
+import { createRMWithParams, resolveSuppliers, syncSuppliers } from "../../shared/rm-write.shared.js";
 import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../shared/supplier-resolve.shared.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 export type { SupplierLinkAccess };
@@ -139,7 +139,7 @@ export const create = async (
                 if (data.paired_rm_suppliers?.length) {
                     const rmId = pairedRM.id;
                     const suppliers = data.paired_rm_suppliers;
-                    createdSupplierSlugs.push(...await withFieldError(["paired_rm_suppliers"], () => syncSuppliers(tx, rmId, suppliers)));
+                    createdSupplierSlugs.push(...await withFieldError(["paired_rm_suppliers"], async () => syncSuppliers(tx, rmId, await resolveSuppliers(tx, suppliers))));
                 }
             }
 
@@ -162,7 +162,7 @@ export const create = async (
 
                 if (item.rm.suppliers?.length) {
                     const suppliers = item.rm.suppliers;
-                    createdSupplierSlugs.push(...await withFieldError(["recipe", "items", index, "rm", "suppliers"], () => syncSuppliers(tx, created.id, suppliers)));
+                    createdSupplierSlugs.push(...await withFieldError(["recipe", "items", index, "rm", "suppliers"], async () => syncSuppliers(tx, created.id, await resolveSuppliers(tx, suppliers))));
                 }
                 createdRMs.push(created);
                 newItemRmIds.set(index, created.id);

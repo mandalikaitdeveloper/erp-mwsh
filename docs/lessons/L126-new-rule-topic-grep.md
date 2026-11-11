@@ -1,4 +1,4 @@
-# L119 — A new rule contradicted rules that other skills already hold
+# L126 — A new rule contradicted rules that other skills already hold
 
 Date: 2026-11-11 · Area: docs · Source: review · Status: active
 Keywords: new rule, skill, contradiction, topic, grep, DESIGN.md, frontend-design, review

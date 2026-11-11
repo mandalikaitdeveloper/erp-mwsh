@@ -1,4 +1,4 @@
-# L120 — Check sticky table dividers
+# L127 — Check sticky table dividers
 
 Date: 2026-11-11 · Area: frontend · Source: user · Status: active
 Keywords: DataTable, sticky header, collapsed border, filter reset, divider, display scale

@@ -233,6 +233,6 @@ virtualization library.
 - [ ] Row actions behind `<Can>`; delete through `ConfirmDialog` (FS01, FF08).
 - [ ] Labels from `<feature>.labels.ts` (FU07).
 - [ ] `meta.label` on every column with a renderer `header` (FU09, F008).
-- [ ] Check sticky table dividers at fractional display scales after resetting filters and scrolling the table (L120).
+- [ ] Check sticky table dividers at fractional display scales after resetting filters and scrolling the table (L127).
 - [ ] `TableSkeleton` while loading; an empty message; errors through toasts or `RouteError` (FU04).
 - [ ] Mode recorded in `ui.md`; modes 2 and 3 have a visible "Muat lagi" and a live count.

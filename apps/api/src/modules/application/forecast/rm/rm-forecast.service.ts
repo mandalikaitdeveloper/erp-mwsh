@@ -422,13 +422,14 @@ async function mapWorkOrderCoverage(
             unit: { name: string } | null;
             supplier_materials: Array<{
                 unit_price: Prisma.Decimal;
+                // Link currency of unit_price (BR10).
+                currency: "IDR" | "USD" | "CNY" | "EUR" | "JPY";
                 min_buy: Prisma.Decimal | null;
                 lead_time: number | null;
                 supplier: {
                     slug: string;
                     code: string;
                     name: string;
-                    currency: "IDR" | "USD" | "CNY" | "EUR" | "JPY";
                 };
             }>;
         };
@@ -496,7 +497,7 @@ async function mapWorkOrderCoverage(
                       slug: preferred.supplier.slug,
                       code: preferred.supplier.code,
                       name: preferred.supplier.name,
-                      currency: preferred.supplier.currency,
+                      currency: preferred.currency,
                       unit_price: preferred.unit_price.toNumber(),
                       min_buy: preferred.min_buy?.toNumber() ?? null,
                       lead_time: preferred.lead_time ?? null,

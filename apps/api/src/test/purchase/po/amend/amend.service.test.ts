@@ -329,13 +329,28 @@ describe("amendPurchaseOrder — currency", () => {
         })).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_EXCHANGE_RATE_CHANGED" });
     });
 
-    test("sync_master_price is rejected when PO currency differs from supplier currency", async () => {
+    // BR7 replaced the old refusal: the sync writes the new price and the PO currency to the link.
+    test("AC9: sync_master_price on an amend to USD makes the IDR link USD with the new price", async () => {
         const po = await ordered();
         const snapshotId = await snapshot("16000");
-        await expect(amend(po.slug, {
+
+        await amend(po.slug, {
             expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
-            items: [{ item_slug: po.items[0]!.slug, unit_price: 1, sync_master_price: true }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
-        })).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 1.25, sync_master_price: true }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
+        });
+
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["USD", "1.25"]);
+    });
+
+    test("AC9: sync_master_price on an IDR amend makes a USD link IDR with the new price", async () => {
+        const po = await ordered();
+        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID }, data: { currency: "USD", unit_price: 0.08 } });
+
+        await amend(po.slug, { expected_version: po.version, reason: "Harga IDR", items: [{ item_slug: po.items[0]!.slug, unit_price: 1300, sync_master_price: true }] });
+
+        const master = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplierId, raw_material_id: RM_ID } });
+        expect([master.currency, master.unit_price.toFixed(2)]).toEqual(["IDR", "1300.00"]);
     });
 });
 

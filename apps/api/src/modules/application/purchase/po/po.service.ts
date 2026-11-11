@@ -901,8 +901,6 @@ function validateDraftItems(
             }
         >;
         supplierMaterialsByRmId: Map<string, SupplierMaterialPrice>;
-        // PO currency differs from the supplier: master prices are in another currency.
-        currencyMismatch: boolean;
     },
     workOrderInfos: Map<number, { rm_id: string; quantity: Prisma.Decimal }>,
 ): Array<{
@@ -957,15 +955,7 @@ function validateDraftItems(
         }
 
         const supplierMaterial = ctx.supplierMaterialsByRmId.get(rm.id);
-        if (ctx.currencyMismatch && item.sync_master_price === true) {
-            throw new ValidationError(
-                "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier",
-                [{
-                    path: ["items", index, "sync_master_price"],
-                    message: "Mata uang PO berbeda dari mata uang supplier",
-                }],
-            );
-        }
+        // BR7: a sync writes the PO currency with the price, so a currency mismatch is no refusal.
         if (item.sync_master_price === true && !supplierMaterial) {
             throw new ValidationError(
                 `Supplier belum terdaftar untuk RM ${item.rm_slug}`,
@@ -1220,15 +1210,15 @@ export async function readCompletenessInput(
 ): Promise<CompletenessInput> {
     const [flags, supplier, extras, materials, charges, terms] = await Promise.all([
         tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } }),
-        tx.supplier.findUnique({ where: { id: po.supplier_id }, select: { deleted_at: true, currency: true } }),
+        tx.supplier.findUnique({ where: { id: po.supplier_id }, select: { deleted_at: true } }),
         tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, override_reason: true } }),
-        tx.supplierMaterial.findMany({ where: { supplier_id: po.supplier_id, raw_material_id: { in: items.map((item) => item.rm_id) } }, select: { raw_material_id: true, unit_price: true } }),
+        tx.supplierMaterial.findMany({ where: { supplier_id: po.supplier_id, raw_material_id: { in: items.map((item) => item.rm_id) } }, select: { raw_material_id: true, unit_price: true, currency: true } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, select: { treatment: true } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } }),
     ]);
     const overrideById = new Map(extras.map((row) => [row.id, row.override_reason]));
-    // Same comparison as draft save: a PO in another currency than the supplier has no master price.
-    const priceByRm = supplier?.currency === po.currency ? new Map(materials.map((row) => [row.raw_material_id, row.unit_price])) : new Map<string, Prisma.Decimal>();
+    // BR6: a line has a master price only when its link currency equals the PO currency.
+    const priceByRm = new Map(materials.filter((row) => row.currency === po.currency).map((row) => [row.raw_material_id, row.unit_price]));
     return {
         supplierActive: supplier !== null && supplier.deleted_at === null,
         destinationWarehouse: state.destination,
@@ -1401,9 +1391,11 @@ async function createItemsAndAllocationsBatch(
         await tx.pOWorkOrderAllocation.createMany({ data: allocationRows });
     }
 }
+// BR7: the link takes the line price and the PO currency together.
 async function syncMasterPrices(
     tx: Prisma.TransactionClient,
     items: readonly ValidatedDraftItem[],
+    poCurrency: Currency,
 ): Promise<void> {
     const writes = items.filter((item) => item.syncMasterPrice).map((item) => {
         if (!item.supplierMaterialId) {
@@ -1417,7 +1409,7 @@ async function syncMasterPrices(
     // one statement keeps all selected prices in the same locked update set.
     await tx.$executeRaw(Prisma.sql`
         UPDATE supplier_materials AS sm
-        SET unit_price = v.unit_price, updated_at = NOW() AT TIME ZONE 'UTC'
+        SET unit_price = v.unit_price, currency = CAST(${poCurrency} AS "SupplierCurrency"), updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(writes)}) AS v(id, unit_price)
         WHERE sm.id = v.id
     `);
@@ -1511,7 +1503,7 @@ export const createDraft = async (
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const validated = await validateDraftItems(
             body,
-            { rmsBySlug, supplierMaterialsByRmId, currencyMismatch: poCurrency !== lockedSupplier.currency },
+            { rmsBySlug, supplierMaterialsByRmId },
             workOrderInfos,
         );
         const source = derivePurchaseOrderSource(
@@ -1564,7 +1556,7 @@ export const createDraft = async (
         );
         assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
-        await syncMasterPrices(tx, validated);
+        await syncMasterPrices(tx, validated, poCurrency);
         const po = await tx.purchaseOrder.create({
             data: {
                 slug: poSlug,
@@ -1885,7 +1877,7 @@ export const replaceDraft = async (
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const validated = await validateDraftItems(
                 body,
-                { rmsBySlug, supplierMaterialsByRmId, currencyMismatch: poCurrency !== lockedSupplier.currency },
+                { rmsBySlug, supplierMaterialsByRmId },
                 workOrderInfos,
             );
             const source = derivePurchaseOrderSource(
@@ -1944,7 +1936,7 @@ export const replaceDraft = async (
             );
             assertPurchaseTotalsWithinBounds(totals);
             const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
-            await syncMasterPrices(tx, validated);
+            await syncMasterPrices(tx, validated, poCurrency);
 
             // Delete child allocations before items: po_work_order_allocations
             // has onDelete: Restrict against purchase_order_items, so deleting
