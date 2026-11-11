@@ -42,8 +42,10 @@ No change. A link is removed when the RM form leaves it out (`rm-write.shared.ts
 
 ## Migration notes
 
-- One migration, in this order: add the column nullable, `UPDATE ... FROM suppliers`, set
-  `NOT NULL`, create the trigger function and the trigger.
+- One migration, in this order: add the column nullable, create the trigger function and the
+  trigger, `UPDATE ... FROM suppliers` for every row with a null currency, then set `NOT NULL`.
+  An old-version insert before the trigger exists is filled by the backfill; an insert after it
+  is filled by the trigger. No gap remains, so the migration needs no table lock (AC13).
 - The migration changes no price and no PO (README S13).
 - Prisma keeps the column required. The trigger exists only for a writer that does not send it.
 - Read `migration.sql` for a `DROP INDEX` of the raw partial unique index before deploy (L014).

@@ -92,7 +92,7 @@ Out of scope:
 | BR5 | The RM import file has no CURRENCY column. Its PRICE is read in the link currency of BR3. | import worker | planned |
 | BR6 | A PO line gets the master price as its default only when the link currency equals the PO currency. Otherwise the line has no master price, as on a currency mismatch today. | service + PO editor | planned |
 | BR7 | A line with `sync_master_price = true` writes the line unit price and the PO currency to its link, in the draft save and in the amend. The old guard "PO currency ≠ supplier currency" is removed. | service | planned |
-| BR8 | One PO has one currency. "Add To PO" and Work Order approve merge only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, they create a draft in the link currency. | service | planned |
+| BR8 | One PO has one currency. "Add To PO" and Work Order approve merge only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, they create a draft in the link currency. The supplier compare shows as `merge_draft` the same draft that the merge picks. | service | planned |
 | BR9 | A new PO from the PO editor takes `Supplier.currency` as its default currency, as today. | PO editor | planned (kept) |
 | BR10 | Every reader that shows or converts a master price uses the link currency: RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, recipe materials. IDR conversion uses the same rate source as today. | service | planned |
 | BR11 | The RM form shows a currency select on each supplier row. Its default is the currency of the selected supplier. | RM form | planned |
@@ -111,9 +111,10 @@ Out of scope:
 | AC8 | Given an IDR link and a USD draft, when a line has `sync_master_price = true`, then the link becomes USD with the line unit price. | service test |
 | AC9 | Given the case of AC8 on an ordered PO, when an amend sends `sync_master_price = true`, then the link becomes the PO currency with the new price. | service test |
 | AC10 | Given one supplier with RM-1 in USD and RM-2 in IDR, when both are added to PO from the candidates, then two drafts exist, one per currency. | service test |
+| AC10a | Given a supplier with default IDR, a USD link for the RM, and a USD draft, when the supplier compare is read, then that supplier row shows the USD draft as `merge_draft`, and "Add To PO" merges into it. | service test |
 | AC11 | Given a USD link, when the RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, and recipe materials are read, then each shows USD and converts with the USD rate. | service tests per reader |
 | AC12 | Given a USD supplier, when a user picks it in an RM form row, then the row currency defaults to USD and can be changed. | web logic test + visual |
-| AC13 | Given an insert into `supplier_materials` without a currency (old API version during deploy), then the row takes the supplier currency. | migration test |
+| AC13 | Given an insert into `supplier_materials` without a currency (old API version during deploy), before or after the trigger exists, then after the migration the row has the supplier currency and the column is `NOT NULL`. | migration test |
 
 ## Abuse cases
 
@@ -129,7 +130,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D01 | One migration: add the column nullable, backfill from `suppliers`, set `NOT NULL`, add a `BEFORE INSERT` trigger that fills a null currency from the supplier | The old API version still inserts links without the column during `migrate deploy` (AC13) |
+| D01 | One migration: add the column nullable, add a `BEFORE INSERT` trigger that fills a null currency from the supplier, backfill from `suppliers`, then set `NOT NULL` | The old API version still inserts links without the column during `migrate deploy` (AC13) |
 | D13 | `NOT NULL` on `supplier_materials.currency` | BR1 holds for every writer, also raw SQL |
 | H06 | Additive only. `ResponseSupplierMaterialSchema` gets `currency`; `supplier_currency` stays and keeps the supplier currency. The candidate and compare `currency` fields keep their shape and take the link currency. `RequestSupplierMaterialSchema` gets an optional `currency` | No strict response schema changes shape; an old browser tab keeps working |
 | S13 | Posted POs are not changed. The migration changes no price | Only the column is new; its value equals the current reading |
