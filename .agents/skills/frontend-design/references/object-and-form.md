@@ -109,12 +109,12 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - After a save, show display mode and a success toast.
 - For serial entry, return to the list after the save.
 - When few sections are editable, edit a section in place. Replace its "Ubah" action with the
-  save action and "Batal" while it is open.
+  "Simpan" and "Batal" while it is open.
 - Use the same pattern to create and to edit one kind of item.
 
 ## Save and cancel
 
-- Put the save action and "Batal" in the footer of the page or the dialog. Keep it visible.
+- Put the finishing action and "Batal" in the footer of the page or the dialog. Keep it visible.
 - Order the actions: primary, secondary, then "Batal".
 - Label the finishing action of a create or copy form with the create verb of the object:
   "Tambah" or "Buat". Label it "Simpan" on an edit form (`ux-writing.md`, DS-W01).

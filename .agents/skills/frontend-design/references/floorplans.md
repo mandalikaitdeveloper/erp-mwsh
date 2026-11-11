@@ -77,7 +77,8 @@ Title (name or code) + status              [actions, one primary]
 Key facts (label and value pairs)
 Section navigation (anchors or tabs)
 Sections → subsections → form or table
-Footer bar with Simpan / Batal (edit and create only)
+Footer bar: finishing action + Batal (edit and create only)
+  edit → Simpan · create → Tambah or Buat
 ```
 
 Header:
