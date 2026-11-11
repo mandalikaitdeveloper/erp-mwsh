@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { RequestRMSchema, ResponseRMSchema } from "./rm.schema.ts";
+import { RequestRMSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
 import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema, RMImportRowSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
@@ -70,5 +70,60 @@ describe("RM forecast param field", () => {
       z_value: null,
     });
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("RM supplier link currency (BR1, BR3, AB1)", () => {
+  const request = (supplier: Record<string, unknown>) => RequestRMSchema.safeParse({
+    name: "Ambroxan",
+    unit: "Gram",
+    suppliers: [{ supplier_slug: "supplier-a", unit_price: 1, is_preferred: true, ...supplier }],
+  });
+  const responseSupplier = {
+    supplier_slug: "supplier-a",
+    supplier_name: "Supplier A",
+    supplier_country: null,
+    supplier_source: "IMPORT",
+    supplier_currency: "IDR",
+    unit_price: 0.0035,
+    min_buy: null,
+    lead_time: null,
+    is_preferred: true,
+  };
+
+  test("AB1: a request refuses a currency outside SupplierCurrency", () => {
+    const parsed = request({ currency: "GBP" });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["suppliers", 0, "currency"]);
+  });
+
+  test("a request keeps the link currency, also when it differs from the supplier currency", () => {
+    const parsed = request({ currency: "USD" });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.suppliers?.[0]?.currency).toBe("USD");
+  });
+
+  test("a request without currency still parses until T15 makes it required (N6)", () => {
+    const parsed = request({});
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.suppliers?.[0]?.currency).toBeUndefined();
+  });
+
+  test("a response carries the link currency next to supplier_currency", () => {
+    const parsed = ResponseSupplierMaterialSchema.safeParse({ ...responseSupplier, currency: "USD" });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toMatchObject({ currency: "USD", supplier_currency: "IDR" });
+  });
+
+  test("a response refuses a currency outside SupplierCurrency", () => {
+    expect(ResponseSupplierMaterialSchema.safeParse({ ...responseSupplier, currency: "GBP" }).success).toBe(false);
+  });
+
+  test("a response without currency still parses until T15 makes it required (N6)", () => {
+    expect(ResponseSupplierMaterialSchema.safeParse(responseSupplier).success).toBe(true);
   });
 });

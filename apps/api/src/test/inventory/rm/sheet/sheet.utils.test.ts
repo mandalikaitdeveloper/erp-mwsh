@@ -28,7 +28,7 @@ function makeRM(overrides: Partial<RMSheetWithRelations> = {}): RMSheetWithRelat
 
 function makeSupplierMaterial(overrides: Partial<{
     id: number; supplier_id: number; raw_material_id: string;
-    unit_price: Prisma.Decimal; min_buy: Prisma.Decimal | null; lead_time: number | null;
+    unit_price: Prisma.Decimal; currency: SupplierCurrency; min_buy: Prisma.Decimal | null; lead_time: number | null;
     is_preferred: boolean; created_at: Date; updated_at: Date;
     supplier: { id: number; code: string; name: string; slug: string; currency: SupplierCurrency; source: SupplierSource; country: string | null; addresses: string | null; phone: string | null; is_fragrance: boolean; updated_by: string | null; deleted_at: Date | null; created_at: Date; updated_at: Date };
 }> = {}) {
@@ -37,6 +37,7 @@ function makeSupplierMaterial(overrides: Partial<{
         supplier_id:     1,
         raw_material_id: "550e8400-e29b-41d4-a716-446655440000",
         unit_price:      new Prisma.Decimal("50000"),
+        currency:        "IDR" as SupplierCurrency,
         min_buy:         new Prisma.Decimal("100"),
         lead_time:       7,
         is_preferred:    false,

@@ -215,8 +215,8 @@ describe("Purchase hardening: measured normal-planner access", () => {
         rm_uom_snapshot, ordered_qty, manual_qty, unit_price, updated_at)
       SELECT 'item-'||i, 'item-'||i, 'po-'||i, rm.id, rm.barcode, rm.name, 'kg', 10, 10, 10,
         timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i JOIN raw_materials rm ON rm.id='rm-'||i;
-      INSERT INTO supplier_materials (id, supplier_id, raw_material_id, unit_price, lead_time, updated_at)
-      SELECT i, 1+(i%100), 'rm-'||i, 10, 7, timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i;
+      INSERT INTO supplier_materials (id, supplier_id, raw_material_id, unit_price, currency, lead_time, updated_at)
+      SELECT i, 1+(i%100), 'rm-'||i, 10, 'IDR', 7, timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i;
       INSERT INTO purchase_receipts (id, slug, receipt_number, po_id, warehouse_id, type, receipt_date,
         idempotency_key, request_hash, po_version, created_by)
       SELECT 'receipt-'||i, 'receipt-'||i, 'PR-'||i, 'po-'||i, 'warehouse-fixture', 'RECEIPT', date '2026-09-01',
