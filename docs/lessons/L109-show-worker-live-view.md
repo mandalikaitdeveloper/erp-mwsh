@@ -21,4 +21,5 @@ none yet (fold into `orchestrator/references/transports.md` §2: Claude workers 
 
 ## Evidence
 
-Session of 2026-11-11: the scratch script `watch-worker.sh` and the `tail -f` lines in each report.
+`docs/reviews/2026-11-10-po-discount-code-branch-r5.md` → "Evidence for L109": the user message, the empty worker
+output files, and the live view that the orchestrator then gave.

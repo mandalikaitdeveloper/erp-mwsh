@@ -21,4 +21,5 @@ none yet (fold into `orchestrator/references/worker-spec.md` → Constraints, an
 
 ## Evidence
 
-Worker reports of T1, T4–T8, and the fix launches in the plan ledger of `docs/plans/2026-11-10-po-discount-deduction.md`.
+`docs/reviews/2026-11-10-po-discount-code-branch-r5.md` → "Evidence for L110": the quoted lines of four worker reports.
+The plan ledger row `contract-lock T1` also states that the dev checksum was not compared by the worker.
