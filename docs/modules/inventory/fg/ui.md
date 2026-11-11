@@ -5,7 +5,7 @@
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
-| RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write` | planned (plan TBD) |
+| RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | planned (plan TBD) |
 
 ## Selection bar
 
@@ -67,9 +67,10 @@ Hubungkan @primary | Buat RM dari FG
 ```
 
 1. Paired FG: show **<name> (<barcode>)** read only. Add the badge **Di Trash** when `paired_rm.is_deleted`. No action.
-2. Unpaired FG with a proposal: search the RM list with the FG code and `paired=false`. Propose the RM whose barcode equals the FG code exactly (README P3).
+2. Unpaired FG with a proposal: search the RM list with the FG code and `paired=false`. Propose the RM whose barcode equals the FG code exactly and whose unit equals the FG unit (README P2, P3). When the barcode matches but the unit differs, show **RM <name> ditemukan, tetapi unitnya berbeda** and no link action for it.
 3. Unpaired FG: show `RmPicker` with `paired=false` and `is_others=false`, and the **Hubungkan** button.
-4. Show **Buat RM dari FG** only when no RM proposal exists. Disable it with the hint **Isi unit FG dulu** when the FG has no unit.
+4. Show **Buat RM dari FG** only when no RM proposal exists. Disable it with the hint **Isi unit FG dulu** when the FG has no unit, or **Kode FG lebih dari 50 karakter; hubungkan RM yang ada** when the code is too long.
 5. Confirm each action with `ConfirmDialog`. The text names the RM and says **RM akan ditambahkan ke resep dengan jumlah 1 jika belum ada di resep.**
 6. On success, show a toast and keep the dialog open with the read-only state. On 409 or 422, show the server message. For `RM_BARCODE_TAKEN`, name the RM from the details.
-7. Hide the actions without `inventory:rm:write` or `forecast:recipe:write`.
+7. Hide the actions without `inventory:rm:write` or `forecast:recipe:write`. Without `inventory:rm:read`, hide the proposal, the picker, and **Hubungkan**; keep **Buat RM dari FG**.
+8. The picker and the server both refuse an RM with another unit (P2). The picker shows the RM unit beside its name.

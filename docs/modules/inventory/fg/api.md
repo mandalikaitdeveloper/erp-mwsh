@@ -40,19 +40,21 @@ The activity log: `Soft deleted FG <code>; trashed paired RM <rm id> (<barcode o
 
 | Method and path | Permission | Request and response schemas | Success | Status |
 |---|---|---|---|---|
-| `POST /api/app/inventory/fg/:slug/paired-rm` | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write` (README P1–P9) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | planned (plan TBD) |
+| `POST /api/app/inventory/fg/:slug/paired-rm` | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` (README P1–P10) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | planned (plan TBD) |
 | `GET /api/app/inventory/rm` (changed) | `inventory:rm:read` | `QueryRMSchema` adds an optional `paired` boolean. `false` returns only RM without a paired FG | 200 | planned (plan TBD) |
 
 Keep `RequestFGPairedRmSchema` in `packages/shared/src/inventory/fg/fg.schema.ts`. It is strict.
 
 | Error | When |
 |---|---|
-| 403 | One of the three keys is missing. |
+| 403 | A required key is missing. |
 | 404 | The FG is missing or in Trash, or the RM is missing or in Trash. |
 | 409 `FG_ALREADY_PAIRED` | The FG has a paired RM, live or in Trash (P1). |
 | 409 `RM_ALREADY_PAIRED` | The RM has a paired FG (P2), also after a concurrent pair. |
 | 409 `RM_BARCODE_TAKEN` | Create mode and an RM has the FG code as barcode (P5). The details name that RM: slug, name, `is_deleted`. |
 | 409 | The FG is an open Prodev member and P6 adds a recipe item (P7). The recipe save message. |
-| 422 | Validation, an `is_others` RM (P2), or an FG without a unit in create mode (P4). |
+| 422 | Validation, or an `is_others` RM (P2), or create mode with an FG without a unit or with a code over 50 characters (P4). |
+| 422 `PAIR_UNIT_MISMATCH` | Link mode and the RM unit differs from the FG unit, or one is empty (P2). |
+| 409 `CONFLICT` | A deadlock or serialization failure (P10). Message `Data sedang diproses. Coba lagi.` |
 
 The activity log: `Paired FG <code> with RM <rm id> (<barcode or ->)`, plus `; created RM` and `; added to recipe` when they apply.

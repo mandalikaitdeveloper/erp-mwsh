@@ -52,10 +52,12 @@ flowchart TD
   Paired -->|Yes| R1[409 FG_ALREADY_PAIRED]
   Paired -->|No| Mode{Mode}
   Mode -->|EXISTING| LockRM[Lock the RM row]
-  LockRM --> Valid{Live, not is_others, unpaired?}
-  Valid -->|No| R2[404, 422, or 409 RM_ALREADY_PAIRED]
+  LockRM --> Valid{Live, not is_others, unpaired, same unit?}
+  Valid -->|No| R2[404, 422, 422 PAIR_UNIT_MISMATCH, or 409 RM_ALREADY_PAIRED]
   Valid -->|Yes| Link[Set paired_fg_id]
-  Mode -->|NEW| Barcode{An RM has the FG code as barcode?}
+  Mode -->|NEW| Fit{FG has a unit and code <= 50 chars?}
+  Fit -->|No| R5[422]
+  Fit -->|Yes| Barcode{An RM has the FG code as barcode?}
   Barcode -->|Yes| R3[409 RM_BARCODE_TAKEN]
   Barcode -->|No| Create[createRMWithParams with paired_fg_id]
   Link --> Recipe{Recipe has the RM?}
@@ -67,4 +69,5 @@ flowchart TD
   Done --> After[After commit: RM sheet job, activity log]
 ```
 
+A deadlock or serialization failure answers 409 (README P10), the same as the trash flow.
 The web app refreshes the FG caches, the RM list caches, and the recipe BOM caches (`invalidateRecipeBom`) after a pair.
