@@ -9,7 +9,7 @@ import type { ResponseFGDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { ResponseForecastGroupDTO, ResponseForecastGroupMemberDTO, ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
 
 const state = vi.hoisted(() => {
-    const fg: ResponseFGDTO = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, forecast_group: null, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
+    const fg: ResponseFGDTO = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null, forecast_group: null, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
     return {
     first: "11111111-1111-4111-8111-111111111111", second: "22222222-2222-4222-8222-222222222222",
     fg, groups: {} as Record<string, ResponseForecastGroupDTO & Pick<ResponseForecastGroupSummaryDTO, "member_count">>, read: vi.fn(), update: vi.fn(), refreshFG: vi.fn(), refreshGroup: vi.fn(), error: false,
@@ -55,7 +55,7 @@ beforeEach(() => {
     vi.clearAllMocks(); state.error = false;
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     HTMLElement.prototype.scrollIntoView = vi.fn(); HTMLElement.prototype.hasPointerCapture = () => false; HTMLElement.prototype.releasePointerCapture = vi.fn();
-    state.fg = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, forecast_group: { id: state.first, name: "Group One", role: "MAIN_BOTTLE" }, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
+    state.fg = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null, forecast_group: { id: state.first, name: "Group One", role: "MAIN_BOTTLE" }, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
     state.groups = {
         [state.first]: { id: state.first, name: "Group One", version: 2, member_count: 2, members: [member("fg-a", "FG-A", "Product"), member("source", "SRC", "Source")], totals: { edar: 20, acuan: 20 }, created_at: new Date(), updated_at: new Date(), diagnostics: [] },
         [state.second]: { id: state.second, name: "Group Two", version: 7, member_count: 1, members: [member("other", "OTHER", "Other")], totals: { edar: 20, acuan: 20 }, created_at: new Date(), updated_at: new Date(), diagnostics: [] },
