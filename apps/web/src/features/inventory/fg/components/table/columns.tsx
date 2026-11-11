@@ -16,6 +16,7 @@ import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
+import { deleteDescription, restoreDescription } from "../../fg-trash-text";
 import { ForecastGroupLabel } from "./forecast-group-label";
 
 interface Props {
@@ -341,7 +342,7 @@ export const FGColumns = ({
                                 </Button>
                             }
                             title="Pulihkan Produk"
-                            description={`Pulihkan produk "${row.original.name}" dari trash kembali ke daftar aktif?`}
+                            description={restoreDescription(row.original)}
                             confirmLabel="Ya, Pulihkan"
                             onConfirm={() => onRestore?.(row.original.slug)}
                         />
@@ -386,7 +387,7 @@ export const FGColumns = ({
                             </Button>
                         }
                         title="Hapus Produk"
-                        description={`Pindahkan produk "${row.original.name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`}
+                        description={deleteDescription(row.original)}
                         confirmLabel="Ya, Hapus"
                         variant="destructive"
                         onConfirm={() => onDelete?.(row.original.slug)}

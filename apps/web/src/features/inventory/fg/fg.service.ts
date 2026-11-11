@@ -4,6 +4,7 @@ import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO, ResponseFGBulkStatusDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
+import type { ResponseFGDeleteDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
@@ -69,8 +70,9 @@ export const changeBulkStatus = (body: RequestFGBulkStatusDTO): Promise<Response
 export const bulkForecast = (body: RequestFGBulkForecastDTO): Promise<{ affected: number }> =>
     apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 
-// Soft-delete → trash (BE returns the slug). Restore brings it back to active.
-export const softDelete = (slug: string): Promise<{ slug: string }> =>
+// Soft-delete → trash (BE returns the slug and the paired RM that moved with it).
+// Restore brings the FG, and its trashed paired RM, back to active.
+export const softDelete = (slug: string): Promise<ResponseFGDeleteDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
 
 export const restore = (slug: string): Promise<ResponseFGDTO> =>

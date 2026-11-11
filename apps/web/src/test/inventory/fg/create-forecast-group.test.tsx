@@ -25,7 +25,7 @@ const created: ResponseForecastGroupDTO = {
 };
 const fg: ResponseFGDTO = {
     slug: "fg-a", code: "FG_A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100,
-    category: "EDP", unit: "PCS", forecast_param: null,
+    category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null,
     forecast_group: { id: existing.id, name: existing.name, role: "MAIN_BOTTLE" },
     description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
