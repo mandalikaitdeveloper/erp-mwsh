@@ -45,7 +45,8 @@ No change. A link is removed when the RM form leaves it out (`rm-write.shared.ts
 - One migration, in this order: add the column nullable, create the trigger function and the
   trigger, `UPDATE ... FROM suppliers` for every row with a null currency, then set `NOT NULL`.
   An old-version insert before the trigger exists is filled by the backfill; an insert after it
-  is filled by the trigger. No gap remains, so the migration needs no table lock (AC13).
+  is filled by the trigger. No gap remains, so the migration takes no explicit `LOCK TABLE` (AC13).
+  Its `UPDATE` and `SET NOT NULL` still take PostgreSQL row and table locks while they run.
 - The migration changes no price and no PO (README S13).
 - Prisma declares `@default(dbgenerated())` on `currency`: the Prisma create input is optional,
   and the database column stays `NOT NULL` without a default. A writer that omits it gets the
