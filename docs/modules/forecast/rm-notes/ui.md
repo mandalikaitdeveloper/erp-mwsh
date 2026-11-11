@@ -2,15 +2,15 @@
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/rm/` and
 `apps/web/src/features/forecast/discontinue/`. UIT document:
-`docs/testing/forecast-rm-notes-fe-uit.md` (planned).
+[`docs/testing/forecast-rm-notes-fe-uit.md`](../../../testing/forecast-rm-notes-fe-uit.md).
 
 ## Screens
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/rm` (Master RM) | Column "Catatan" for the selected month | `forecast:rm:read` | edit note (`forecast:rm:adjust`); history (`forecast:rm:read`) | planned |
-| `/forecast/rm?group=FFO\|FP_IMPORT\|FP_LOCAL\|TESTER` | Same column on each Recommendation | `forecast:rm:read` | same | planned |
-| `/forecast/discontinue` (material view) | Same column for the view's month | `forecast:rm:read` | same | planned |
+| `/forecast/rm` (Master RM) | Column "Catatan" for the selected month | `forecast:rm:read` | edit note (`forecast:rm:adjust`); history (`forecast:rm:read`) | implemented |
+| `/forecast/rm?group=FFO\|FP_IMPORT\|FP_LOCAL\|TESTER` | Same column on each Recommendation | `forecast:rm:read` | same | implemented |
+| `/forecast/discontinue` (material view) | Same column for the view's month | `forecast:rm:read` | same | implemented |
 
 No new route. The column, the edit dialog, and the history dialog are new files. The RM list
 component (`components/index.tsx`, 392 lines) gets only the wiring.
@@ -71,7 +71,7 @@ The six lists keep their current mode.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Catatan RM | `text` (`month`, `year`, `version` from the row) | 409 → toast and reload; 422 → field `text` | planned |
+| Catatan RM | `text` (`month`, `year`, `version` from the row) | 409 → toast and reload; 422 → field `text` | implemented |
 
 ## Reports
 

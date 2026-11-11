@@ -7428,6 +7428,106 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Notes",
+              "item": [
+                {
+                  "name": "Save RM note (create, change, or clear)",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"text\": \"Supplier libur, order maju\",\n  \"version\": 0\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:rm_slug",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "notes",
+                        ":rm_slug"
+                      ],
+                      "variable": [
+                        {
+                          "key": "rm_slug",
+                          "value": ""
+                        }
+                      ]
+                    },
+                    "description": "Requires forecast:rm:adjust. `version` is the version the client read (0 = no note). An empty `text` clears the note. 409 when the version is stale. Docs: docs/modules/forecast/rm-notes/api.md."
+                  }
+                },
+                {
+                  "name": "RM note history",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/notes/:rm_slug/history?page=1&take=20&month=&year=",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "notes",
+                        ":rm_slug",
+                        "history"
+                      ],
+                      "query": [
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "20"
+                        },
+                        {
+                          "key": "month",
+                          "value": "",
+                          "disabled": true
+                        },
+                        {
+                          "key": "year",
+                          "value": "",
+                          "disabled": true
+                        }
+                      ],
+                      "variable": [
+                        {
+                          "key": "rm_slug",
+                          "value": ""
+                        }
+                      ]
+                    },
+                    "description": "Requires forecast:rm:read. Revisions newest first; month and year filter one period together or none."
+                  }
+                }
+              ]
             }
           ]
         },

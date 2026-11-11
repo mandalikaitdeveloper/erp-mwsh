@@ -41,8 +41,8 @@ The revision row names the RM and the month, not the note id. A clear deletes th
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RmPlanningNote` (`rm_planning_notes`) | The current note of one RM and month | `@@unique([rm_id, month, year])`; `note` VarChar(2000); CHECK month 1–12, year 2000–2100, `note ~ '[^[:space:]]'` (a non-space character; `btrim()` alone trims only spaces); FK `rm_id` → `raw_materials`, `onDelete: Restrict` | None extra: the unique index serves the page read `rm_id IN (...) AND month AND year` | planned |
-| `RmPlanningNoteRevision` (`rm_planning_note_revisions`) | Append-only log of every create, change, and clear | `id` `String @id @default(uuid())`, as `RMWorkOrderChange` (no BigInt in a response); FK `rm_id`, `onDelete: Restrict`; CHECK `note_before IS NOT NULL OR note_after IS NOT NULL` | `@@index([rm_id, changed_at(sort: Desc)])` for the history; `@@index([rm_id, year, month])` for a month filter | planned |
+| `RmPlanningNote` (`rm_planning_notes`) | The current note of one RM and month | `@@unique([rm_id, month, year])`; `note` VarChar(2000); CHECK month 1–12, year 2000–2100, `note ~ '[^[:space:]]'` (a non-space character; `btrim()` alone trims only spaces); FK `rm_id` → `raw_materials`, `onDelete: Restrict` | None extra: the unique index serves the read `rm_id = ANY(ids) AND month AND year` | implemented |
+| `RmPlanningNoteRevision` (`rm_planning_note_revisions`) | Append-only log of every create, change, and clear | `id` `String @id @default(uuid())`, as `RMWorkOrderChange` (no BigInt in a response); FK `rm_id`, `onDelete: Restrict`; CHECK `note_before IS NOT NULL OR note_after IS NOT NULL` | `@@index([rm_id, changed_at(sort: Desc)])` for the history; `@@index([rm_id, year, month])` for a month filter | implemented |
 
 No new enum. The revision action is derived: `note_before` null = create, `note_after` null =
 clear, else change.

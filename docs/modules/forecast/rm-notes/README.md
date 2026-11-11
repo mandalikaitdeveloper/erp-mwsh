@@ -1,6 +1,6 @@
 # Forecast — RM notes per month
 
-Status: planned ([plan](../../../plans/2026-11-11-rm-notes.md))
+Status: implemented ([plan](../../../plans/2026-11-11-rm-notes.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/note/` (new), contract `packages/shared/src/forecast/rm/note.schema.ts` (new), frontend `apps/web/src/features/forecast/rm/` and `apps/web/src/features/forecast/discontinue/`
 Base path: `/api/app/forecast/rm/notes`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -26,14 +26,14 @@ revision, so no text is lost.
 - Affected: `RmPlanningColumnSchema` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:23-28`) gets `note`. Its readers must handle it: `singleValue` throws on an unknown column (`apps/api/src/modules/application/forecast/rm/internal/rm-planning.report.shared.ts:79-105`), the report labels in `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts:513`, and the web `labels: Record<RmPlanningColumnDTO, string>` and `valueFor` (`apps/web/src/features/forecast/rm/planning-report.ts:29-45`). `DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS` (`packages/shared/src/forecast/discontinue/discontinue.schema.ts:183-209`) gets `note`.
 - Not affected: the Prodev Recommendation (`apps/api/src/modules/application/prodev/recommendation/`) and the PO Candidate (`apps/api/src/modules/application/purchase/po/candidates/`). They do not show the RM list rows and get no note (Scope).
 - Constraint: `apps/web/src/features/forecast/rm/components/index.tsx` has 392 lines. The 400-line advisory limit means that the new column and dialogs go into new files.
-- Recommendation: add one table `rm_planning_notes` with the key `(rm_id, month, year)` and a `version` for optimistic locking. Add one append-only table `rm_planning_note_revisions` for every change. Every list reads the notes of its page in one batch read (`rm_id IN (...)`, month, year) through one shared reader, inside the existing `Promise.all` of the RM reader and once in the Discontinue material service. Reason: one note per RM and month is the user's rule. The revision table keeps every text after an edit or a delete. The forecast run and reset never touch either table.
+- Recommendation: add one table `rm_planning_notes` with the key `(rm_id, month, year)` and a `version` for optimistic locking. Add one append-only table `rm_planning_note_revisions` for every change. Every list reads the notes of its page in one batch read (`rm_id = ANY(ids)`, month, year) through one shared reader, inside the existing `Promise.all` of the RM reader and once in the Discontinue material service. Reason: one note per RM and month is the user's rule. The revision table keeps every text after an edit or a delete. The forecast run and reset never touch either table.
 
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Planner | Write, change, or clear the note of an RM and a month | `forecast:rm:adjust` (exists) | all | planned |
-| Forecast user | Read notes on the six screens, and the note history | `forecast:rm:read` (exists) | all | planned |
+| Planner | Write, change, or clear the note of an RM and a month | `forecast:rm:adjust` (exists) | all | implemented |
+| Forecast user | Read notes on the six screens, and the note history | `forecast:rm:read` (exists) | all | implemented |
 
 No new permission key. A system position passes every check.
 
@@ -55,15 +55,15 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | One note per RM and month (`rm_id`, `month`, `year`). The same note shows on Master RM, every Recommendation group, and the Discontinue material view. | DB unique | planned |
-| BR2 | The request text is 0–2000 characters; line breaks are allowed. The service trims it. A stored note is 1–2000 characters after trim. | shared schema (max 2000, empty allowed) + DB VarChar(2000) + CHECK | planned |
-| BR3 | An empty or whitespace-only note clears the note: the current row is deleted. The revision keeps the old text (ASSUMPTION A2). | service | planned |
-| BR4 | Each create, change, and clear writes one revision row in the same transaction: RM, month, year, text before, text after, actor email, time. Revisions are never changed or deleted through the API. | service transaction | planned |
-| BR5 | A save carries the `version` that the client read (0 when no note exists). A different current version gives 409; the client reloads and retries. | service: atomic `update ... where version` | planned |
-| BR6 | A save with the same trimmed text as the current note (or an empty save without a note) changes nothing and writes no revision. The service checks BR6 before BR5, so a retried save returns 200, not 409. | service | planned |
-| BR7 | A finalized RM period does not lock its notes. A note is a comment, not a calculation input. | service (no period guard) | planned |
-| BR8 | A note never changes a forecast, recommendation, Work Order, or report number. The forecast run and reset do not read or delete notes. | scope | planned |
-| BR9 | The month is 1–12 and the year is 2000–2100, as on the RM screens. An RM that does not exist gives 404. | shared schema + service | planned |
+| BR1 | One note per RM and month (`rm_id`, `month`, `year`). The same note shows on Master RM, every Recommendation group, and the Discontinue material view. | DB unique | implemented |
+| BR2 | The request text is 0–2000 characters; line breaks are allowed. The service trims it. A stored note is 1–2000 characters after trim. | shared schema (max 2000, empty allowed) + DB VarChar(2000) + CHECK | implemented |
+| BR3 | An empty or whitespace-only note clears the note: the current row is deleted. The revision keeps the old text (ASSUMPTION A2). | service | implemented |
+| BR4 | Each create, change, and clear writes one revision row in the same transaction: RM, month, year, text before, text after, actor email, time. Revisions are never changed or deleted through the API. | service transaction | implemented |
+| BR5 | A save carries the `version` that the client read (0 when no note exists). A different current version gives 409; the client reloads and retries. | service: atomic `update ... where version` | implemented |
+| BR6 | A save with the same trimmed text as the current note (or an empty save without a note) changes nothing and writes no revision. The service checks BR6 before BR5, so a retried save returns 200, not 409. | service | implemented |
+| BR7 | A finalized RM period does not lock its notes. A note is a comment, not a calculation input. | service (no period guard) | implemented |
+| BR8 | A note never changes a forecast, recommendation, Work Order, or report number. The forecast run and reset do not read or delete notes. | scope | implemented |
+| BR9 | The month is 1–12 and the year is 2000–2100, as on the RM screens. An RM that does not exist gives 404. | shared schema + service | implemented |
 
 ## Acceptance criteria
 
@@ -76,7 +76,7 @@ Out of scope:
 | AC5 | Given only `forecast:rm:read`. Then the lists and the history return 200 and the save returns 403. Without a token, 401. | route test |
 | AC6 | Given a finalized RM period. When a planner saves a note for that month. Then 200. | route test |
 | AC7 | Given a note. When the RM forecast of that month runs or resets. Then the note and its revisions stay. | service test |
-| AC8 | Given notes on a list page of 500 RM. Then the list reads the notes in one batch query for the page (`findMany` inside the reader's `Promise.all`), not per row. The Discontinue material view reads them in one reader call. | service test (query count) |
+| AC8 | Given notes on a list page of 500 RM. Then the list reads the notes in one batch query for the page (one reader call inside the reader's `Promise.all`), not per row. The Discontinue material view reads them in one reader call. | service test (query count) |
 | AC9 | Given a note that starts with `=`. When the CSV is exported. Then the cell starts with `'`. Given `<b>` in a note. Then print shows the literal text. | report test |
 | AC10 | Given a note. Then the Discontinue material view of the same month shows it for that RM. | route test |
 
@@ -84,13 +84,13 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Client-set fields | Body carries `created_by`, `updated_by`, `rm_id`, or unknown fields | 422 (strict schema); the actor comes from the token | S10 | route test | planned |
-| AB2 | Lost update | Two saves with the same `version` | One 200, one 409; one revision per accepted save | BR5, D13 | parallel service test | planned |
-| AB3 | Double create | Two parallel first saves for one RM and month | One 200; the other 409 (P2002) | BR1, D13 | parallel service test | planned |
-| AB4 | Cross-scope read | Not applicable: RM notes belong to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
-| AB5 | Oversized text | A note over 2000 characters, or a body over the body limit | 422; 413 for the body limit | BR2 | route test | planned |
-| AB6 | Formula or HTML injection | A note starts with `=HYPERLINK(...)` or holds `<script>` | CSV cell prefixed with `'`; print and screen show the literal text | S18 | report test | planned |
-| AB7 | History rewrite | A client tries to change or delete a revision | No such endpoint; 404 | BR4 | route test | planned |
+| AB1 | Client-set fields | Body carries `created_by`, `updated_by`, `rm_id`, or unknown fields | 422 (strict schema); the actor comes from the token | S10 | route test | implemented |
+| AB2 | Lost update | Two saves with the same `version` | One 200, one 409; one revision per accepted save | BR5, D13 | parallel service test | implemented |
+| AB3 | Double create | Two parallel first saves for one RM and month | One 200; the other 409 (P2002) | BR1, D13 | parallel service test | implemented |
+| AB4 | Cross-scope read | Not applicable: RM notes belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
+| AB5 | Oversized text | A note over 2000 characters, or a body over the body limit | 422; 413 for the body limit | BR2 | route test | implemented |
+| AB6 | Formula or HTML injection | A note starts with `=HYPERLINK(...)` or holds `<script>` | CSV cell prefixed with `'`; print and screen show the literal text | S18 | report test | implemented |
+| AB7 | History rewrite | A client tries to change or delete a revision | No such endpoint; 404 | BR4 | route test | implemented |
 
 ## SOP decisions
 
@@ -98,7 +98,7 @@ Out of scope:
 |---|---|---|
 | D11 | Note: hard delete on clear. Revision: append-only, never deleted. RM foreign keys `onDelete: Restrict` | The revision table is the history the user asked for |
 | D13 | Unique `(rm_id, month, year)`; atomic update with a `version` guard; P2002 → 409 | Holds BR1 and BR5 under parallel saves |
-| D09 (no N+1) | One batch read per page: `rm_id IN (...)`, month, year | Lists hold up to 500 RM |
+| D09 (no N+1) | One batch read per page or report: `rm_id = ANY(ids)`, month, year (L131) | Lists hold up to 500 RM; reports up to 50,000 |
 | H06 | Additive only: optional `note` on the RM row and on the Discontinue material row; new report column id `note` | Existing clients still parse the responses |
 | S05 | No row scope; permission only | Planning data is global |
 | D10, FD04 | History: paged, `take` ≤ 100, newest first. Mode: paged in the dialog | One RM can collect many revisions |
