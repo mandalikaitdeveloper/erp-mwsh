@@ -45,6 +45,18 @@ describe("useDiscontinueTableState", () => {
         expect(result.current.materialQuery).toMatchObject({ month: 11, year: 2026, sortBy: "total_need" });
     });
 
+    it("keeps one period object while the month and the year stay the same", () => {
+        searchState = base;
+        const { result, rerender } = renderHook(() => useDiscontinueTableState());
+        const first = result.current.period;
+
+        searchState = { ...base, page: 4 };
+        rerender();
+
+        expect(first).toEqual({ month: 11, year: 2026 });
+        expect(result.current.period).toBe(first);
+    });
+
     it("resets the page, the search, and the sort when the tab changes", () => {
         searchState = { ...base, search: "alkohol", sortBy: "code", order: "desc" };
         const { result } = renderHook(() => useDiscontinueTableState());

@@ -79,6 +79,8 @@ export function useDiscontinueTableState() {
     const fgQuery = useMemo(() => (search.tab === "fg" ? toFgQuery(search) : null), [search]);
     const materialQuery = useMemo(() => (search.tab === "material" ? toMaterialQuery(search) : null), [search]);
     const sortBy = (fgQuery ?? materialQuery)?.sortBy;
+    // One object per period, so memoized columns that depend on it do not rebuild on every render.
+    const period = useMemo(() => ({ month: search.month, year: search.year }), [search.month, search.year]);
 
     const onSort = useCallback((key: string) => {
         const accepted: readonly NonNullable<DiscontinueSearch["sortBy"]>[] = search.tab === "fg" ? DISCONTINUE_FG_SORT_KEYS : DISCONTINUE_MATERIAL_SORT_KEYS;
@@ -93,7 +95,7 @@ export function useDiscontinueTableState() {
 
     return {
         tab: search.tab,
-        period: { month: search.month, year: search.year },
+        period,
         search: searchInput,
         setSearch: setSearchInput,
         fgQuery,
