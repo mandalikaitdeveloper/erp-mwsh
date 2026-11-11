@@ -29,8 +29,9 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await cleanup();
-  await restoreSetting();
+  // Restore the flag before the pin: the pin restore deletes the row when the pin created it.
   if (previousSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: previousSetting });
+  await restoreSetting();
 });
 
 async function cleanup() {
@@ -174,6 +175,122 @@ describe("AC11: General paths touch only the General row", () => {
       release();
       await holder;
     }
+  });
+});
+
+describe("BR10 (Discontinue): General paths never read or change a Discontinue row", () => {
+  const createDiscontinue = (rmId: string, status: "DRAFT" | "APPROVED", quantity = 50) =>
+    prisma.rMWorkOrder.create({
+      data: { rm_id: rmId, ...PERIOD, quantity, status, source: "DISCONTINUE", created_by: OTHER, updated_by: OTHER },
+    });
+  const scopeOf = (workOrderReview: "PENDING" | "APPROVED" | "EMPTY") => fetchRmPlanningScope(prisma, {
+    visibility: "ALL", sortBy: "code", sortOrder: "asc", anchor: PERIOD, activeMode: false, skip: 0, take: 50, search: "PRDV-WOD", workOrderReview,
+  });
+
+  test("save creates the General row next to a Discontinue one and a Discontinue id as expected id is stale", async () => {
+    const rm = await createRm("wod");
+    const discontinue = await createDiscontinue(rm.id, "DRAFT");
+
+    await expect(saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: discontinue.id, expected_version: discontinue.version }, OTHER))
+      .rejects.toMatchObject({ statusCode: 409, code: "STALE_RM_WORK_ORDER" });
+    const created = await saveWorkOrder({ rm_slug: rm.slug, ...PERIOD, work_order_quantity: 5, expected_work_order_id: null, expected_version: 0 }, OTHER);
+
+    expect(created.id).not.toBe(discontinue.id);
+    expect(await prisma.rMWorkOrder.findFirstOrThrow({ where: { rm_id: rm.id, source: "GENERAL" } })).toMatchObject({ id: created.id });
+    expect(await fresh(discontinue.id)).toMatchObject({ version: discontinue.version, source: "DISCONTINUE" });
+    expect(Number((await fresh(discontinue.id)).quantity)).toBe(50);
+  });
+
+  test("reset of a Discontinue-only period returns 404 and keeps the Discontinue row", async () => {
+    const rm = await createRm("wod");
+    const discontinue = await createDiscontinue(rm.id, "DRAFT");
+
+    await expect(resetWorkOrder(rm.slug, PERIOD.month, PERIOD.year, discontinue.id, discontinue.version, OTHER))
+      .rejects.toMatchObject({ statusCode: 404 });
+
+    expect(await prisma.rMWorkOrder.findUnique({ where: { id: discontinue.id } })).not.toBeNull();
+  });
+
+  test("the Work Order list shows neither a DRAFT nor an APPROVED Discontinue row", async () => {
+    const rmDraft = await createRm("wod-draft");
+    const rmApproved = await createRm("wod-approved");
+    await createDiscontinue(rmDraft.id, "DRAFT");
+    await createDiscontinue(rmApproved.id, "APPROVED");
+
+    const draft = await listWorkOrders({ ...PERIOD, rm_slug: rmDraft.slug });
+    const approved = await listWorkOrders({ ...PERIOD, rm_slug: rmApproved.slug });
+
+    expect(draft.total).toBe(0);
+    expect(approved.total).toBe(0);
+  });
+
+  test("the list row, the detail, and the review filter read the General row (Discontinue APPROVED, General DRAFT)", async () => {
+    const rm = await createRm("wod", { barcode: "PRDV-WOD" });
+    await createDiscontinue(rm.id, "APPROVED");
+    const general = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, ...PERIOD, quantity: 7, created_by: OTHER, updated_by: OTHER } });
+
+    const pending = await scopeOf("PENDING");
+    const approved = await scopeOf("APPROVED");
+    const { detail, list } = await inRmMode(rm.id, async () => ({
+      detail: await getForecastRmDetail(prisma, rm.slug, PERIOD.month, PERIOD.year, 3),
+      list: await getForecastRm(prisma, { search: "PRDV-WOD", start_month: PERIOD.month, start_year: PERIOD.year, horizon: 3 }),
+    }));
+
+    expect(pending.rmIds).toEqual([rm.id]);
+    expect(approved.rmIds).toEqual([]);
+    expect(detail).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
+    expect(list.items[0]).toMatchObject({ work_order_id: general.id, work_order_status: "DRAFT", work_order_quantity: 7 });
+  });
+
+  test("a Discontinue-only RM (DRAFT or APPROVED) shows no Work Order and counts as EMPTY", async () => {
+    for (const status of ["DRAFT", "APPROVED"] as const) {
+      await cleanup();
+      const rm = await createRm("wod", { barcode: "PRDV-WOD" });
+      await createDiscontinue(rm.id, status);
+
+      const empty = await scopeOf("EMPTY");
+      const detail = await inRmMode(rm.id, () => getForecastRmDetail(prisma, rm.slug, PERIOD.month, PERIOD.year, 3));
+
+      expect(empty.rmIds).toEqual([rm.id]);
+      expect(detail.work_order_id ?? null).toBeNull();
+      expect(detail.work_order_status).toBeNull();
+    }
+  });
+
+  test("a correction is not blocked by an APPROVED Discontinue Work Order of the period", async () => {
+    const rm = await createRm("wod");
+    await createDiscontinue(rm.id, "APPROVED");
+
+    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER));
+
+    expect(correction?.quantity).toBe(12);
+  });
+
+  test("the General forecast reset does not wait for a Discontinue Work Order row lock and leaves the row", async () => {
+    const rm = await createRm("wod");
+    const discontinue = await createDiscontinue(rm.id, "DRAFT");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rm_work_orders WHERE id = ${discontinue.id} FOR UPDATE`;
+      taken();
+      await gate;
+    }, { timeout: 20_000 });
+    await lockTaken;
+
+    try {
+      const outcome = await Promise.race([
+        resetByRm(rm.slug, PERIOD.month, PERIOD.year, OTHER).then(() => "done"),
+        Bun.sleep(3_000).then(() => "blocked"),
+      ]);
+      expect(outcome).toBe("done");
+    } finally {
+      release();
+      await holder;
+    }
+    expect(await fresh(discontinue.id)).toMatchObject({ source: "DISCONTINUE", version: discontinue.version });
   });
 });
 

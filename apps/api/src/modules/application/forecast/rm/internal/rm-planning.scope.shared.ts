@@ -13,6 +13,7 @@ import {
     type PreferredSupplierGroupRow,
 } from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
@@ -92,7 +93,7 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
  * Kept as an explicit code-level exclusion (no master column exists for a
  * forecast-specific hide) so it is reviewable and single-sourced.
  */
-const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
+export const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
 
 const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
     ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
@@ -240,7 +241,7 @@ export const fetchRmPlanningScope = async (
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             ${buffered.join}
             LEFT JOIN rm_work_orders wo
-                ON wo.rm_id = rm.id AND wo.year = ${anchor.year} AND wo.month = ${anchor.month} AND wo.prodev_projection_id IS NULL
+                ON wo.rm_id = rm.id AND wo.year = ${anchor.year} AND wo.month = ${anchor.month} AND ${generalWorkOrderSql("wo")}
             LEFT JOIN rm_recommendation_corrections corr
                 ON corr.rm_id = rm.id AND corr.year = ${anchor.year} AND corr.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL

@@ -42,9 +42,9 @@ CREATE TABLE "discontinue_anchors" (
     CONSTRAINT "discontinue_anchors_pkey" PRIMARY KEY ("id")
 );
 
--- AddCheck (D2, BR4): the anchor quantity fits the request bound.
+-- AddCheck (D2, BR4, N10): the anchor quantity fits the request bound and has at most 6 decimals.
 ALTER TABLE "discontinue_anchors" ADD CONSTRAINT "discontinue_anchors_quantity_check"
-  CHECK ("quantity" > 0 AND "quantity" <= 999999999999);
+  CHECK ("quantity" > 0 AND "quantity" <= 999999999 AND "quantity" = round("quantity", 6));
 
 -- CreateTable
 CREATE TABLE "discontinue_work_order_batches" (

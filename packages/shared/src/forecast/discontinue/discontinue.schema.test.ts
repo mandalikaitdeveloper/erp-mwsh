@@ -72,11 +72,11 @@ describe("anchor save body (BR4, D2)", () => {
     expect(RequestDiscontinueAnchorSaveSchema.parse(body)).toEqual(body);
   });
 
-  test("quantity is > 0 and <= 999,999,999,999 with at most 8 decimals", () => {
-    for (const quantity of [0, -1, 999_999_999_999.5, 1_000_000_000_000, 0.123456789, Number.NaN, Number.POSITIVE_INFINITY, "5"]) {
+  test("quantity is > 0 and <= 999,999,999 with at most 6 decimals (N10)", () => {
+    for (const quantity of [0, -1, 999_999_999.5, 1_000_000_000, 0.0000001, 1.1234567, Number.NaN, Number.POSITIVE_INFINITY, "5"]) {
       expect(ok(RequestDiscontinueAnchorSaveSchema, { ...body, quantity })).toBe(false);
     }
-    for (const quantity of [0.00000001, 1.12345678, 999_999_999_999]) {
+    for (const quantity of [0.000001, 1.123456, 999_999_998.123456, 999_999_999]) {
       expect(ok(RequestDiscontinueAnchorSaveSchema, { ...body, quantity })).toBe(true);
     }
   });
