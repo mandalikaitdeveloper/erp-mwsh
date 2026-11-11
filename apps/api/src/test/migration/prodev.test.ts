@@ -65,9 +65,11 @@ async function seedProjection(id: string, groupId: string, referenceGroupId: str
   );
 }
 
+// A row with a Projection is a Prodev Work Order: source = 'PRODEV' (forecast_discontinue D1 CHECK).
 const INSERT_WORK_ORDER = `
-  INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at, prodev_projection_id)
-  VALUES ($1, 11, 2026, 10, 'actor@test.local', now(), $2)`;
+  INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at, source, prodev_projection_id)
+  VALUES ($1, 11, 2026, 10, 'actor@test.local', now(),
+    CASE WHEN $2::varchar IS NULL THEN 'GENERAL' ELSE 'PRODEV' END::"RMWorkOrderSource", $2)`;
 
 describe("prodev_new_launching_tables migration", () => {
   test("allows one General and one Prodev Work Order for the same RM and month", async () => {
@@ -159,10 +161,10 @@ describe("prodev_new_launching_tables migration", () => {
     const names = indexes.rows.map((row) => row.indexname);
     expect(names).not.toContain("rm_work_orders_rm_id_month_year_key");
     expect(indexes.rows.find((row) => row.indexname === "rm_work_orders_general_period_key")?.indexdef).toContain(
-      "prodev_projection_id IS NULL",
+      "WHERE (source = 'GENERAL'",
     );
     expect(indexes.rows.find((row) => row.indexname === "rm_work_orders_prodev_period_key")?.indexdef).toContain(
-      "prodev_projection_id IS NOT NULL",
+      "WHERE (source = 'PRODEV'",
     );
   });
 
@@ -173,8 +175,8 @@ describe("prodev_new_launching_tables migration", () => {
       await seedGroup("grp-prodev-ref");
       await seedProjection("proj-q", "grp-prodev-new", "grp-prodev-ref");
       const insertWithQuantity = `
-        INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at, prodev_projection_id)
-        VALUES ('rm-prodev-q', 11, 2026, $1, 'actor@test.local', now(), 'proj-q')`;
+        INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at, source, prodev_projection_id)
+        VALUES ('rm-prodev-q', 11, 2026, $1, 'actor@test.local', now(), 'PRODEV', 'proj-q')`;
       await expectRefused(insertWithQuantity, "23514", [0], "rm_work_orders_prodev_quantity_positive");
       await expectRefused(insertWithQuantity, "23514", [-1], "rm_work_orders_prodev_quantity_positive");
       await client.query(insertWithQuantity, [5]);

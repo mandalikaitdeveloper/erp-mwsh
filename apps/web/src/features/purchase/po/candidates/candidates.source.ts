@@ -5,10 +5,11 @@ import type {
 
 type SourcedBucket = Pick<ResponsePurchaseRmCandidateBucketDTO, "rm_slug" | "work_order_source">;
 
-/** "General", "Prodev · <name> · <FG names>", or "Prodev (selesai) · <name>" (BR11, BR16). Null without a source. */
+/** "General", "Discontinue", "Prodev · <name> · <FG names>", or "Prodev (selesai) · <name>" (BR11, BR16). Null without a source. */
 export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrderSourceDTO | undefined): string | null {
     if (source === undefined) return null;
     if (source.kind === "GENERAL") return "General";
+    if (source.kind === "DISCONTINUE") return "Discontinue";
     return source.finished
         ? `Prodev (selesai) · ${source.name}`
         : `Prodev · ${source.name} · ${source.fg_names.join(", ")}`;
