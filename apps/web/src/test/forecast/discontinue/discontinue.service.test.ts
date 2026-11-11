@@ -33,6 +33,26 @@ describe("forecast discontinue service transport", () => {
         ]);
     });
 
+    it("encodes a reserved character of the FG slug in the loss path", async () => {
+        apiFetchMock.mockResolvedValueOnce({ rows: [], remaining_value: 0, purchase_value: 0, missing_prices: 0, anchor_valid: true });
+
+        await discontinueService.loss("fg/a?b#c", { month: 11, year: 2026 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/forecast/discontinue/fg/fg%2Fa%3Fb%23c/loss", { searchParams: { month: 11, year: 2026 } }],
+        ]);
+    });
+
+    it("encodes a reserved character of the FG slug in the anchor reset path", async () => {
+        apiFetchMock.mockResolvedValueOnce({ reset: true });
+
+        await discontinueService.resetAnchor("fg/a?b#c", { month: 11, year: 2026 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/forecast/discontinue/anchors/fg%2Fa%3Fb%23c", { method: "DELETE", searchParams: { month: 11, year: 2026 } }],
+        ]);
+    });
+
     it("saves an anchor with PUT and the request body", async () => {
         apiFetchMock.mockResolvedValueOnce({ fg_slug: "fg-aurora" });
         const body = { fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 12.5 };
