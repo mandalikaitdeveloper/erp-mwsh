@@ -108,8 +108,8 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - A new object page is titled "\<Objek\> Baru".
 - After a save, show display mode and a success toast.
 - For serial entry, return to the list after the save.
-- When few sections are editable, edit a section in place. Replace its "Ubah" action with the
-  "Simpan" and "Batal" while it is open.
+- When few sections are editable, edit a section in place. While it is open, replace its "Ubah"
+  action with "Simpan" and "Batal".
 - Use the same pattern to create and to edit one kind of item.
 
 ## Save and cancel
