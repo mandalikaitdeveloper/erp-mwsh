@@ -70,7 +70,7 @@ Hubungkan @primary | Buat RM dari FG
 2. Unpaired FG: query the RM list with the exact `barcode` filter set to the FG code. Show one of three states:
    - No RM has that barcode: no proposal; **Buat RM dari FG** shows.
    - The RM is live, not Others, unpaired, and has the FG unit: propose it with **Hubungkan**.
-   - The RM is paired, in Trash, Others, or has another unit: name it with the reason (**sudah berpasangan dengan <FG code>**, **di Trash**, **Others**, **unitnya berbeda**). No link action for it, and no **Buat RM dari FG**. (README P2, P3, P5.)
+   - The RM is paired, in Trash, Others, or has another unit: name it with the reason (**sudah berpasangan dengan <FG code>**, or **sudah berpasangan dengan FG di Trash** when `is_paired` is true and `paired_fg` is null, **di Trash**, **Others**, **unitnya berbeda**). No link action for it, and no **Buat RM dari FG**. (README P2, P3, P5.)
 3. Unpaired FG: show `RmPicker` with `paired=false` and `is_others=false`, and the **Hubungkan** button.
 4. Show **Buat RM dari FG** only when no RM has the FG code as barcode, or when the user has no `inventory:rm:read` (then a 409 shows the server message). Disable it with the hint **Isi unit FG dulu** when the FG has no unit, or **Kode FG lebih dari 50 karakter; hubungkan RM yang ada** when the code is too long.
 5. Confirm each action with `ConfirmDialog`. The text names the RM and says **RM akan ditambahkan ke resep dengan jumlah 1 jika belum ada di resep.**

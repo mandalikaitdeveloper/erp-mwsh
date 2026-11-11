@@ -40,8 +40,8 @@ The activity log: `Soft deleted FG <code>; trashed paired RM <rm id> (<barcode o
 
 | Method and path | Permission | Request and response schemas | Success | Status |
 |---|---|---|---|---|
-| `POST /api/app/inventory/fg/:slug/paired-rm` | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` (README P1–P15) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | planned (plan TBD) |
-| `GET /api/app/inventory/rm` (changed) | `inventory:rm:read` | `QueryRMSchema` adds an optional `paired` boolean and an optional exact `barcode`. `paired=false` returns only RM without a paired FG. `barcode` matches the whole barcode, not a part, and also returns an RM in Trash (a barcode is unique, so at most one row) | 200 | planned (plan TBD) |
+| `POST /api/app/inventory/fg/:slug/paired-rm` (JSON body at most 4 KiB, 413 above) | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` (README P1–P15) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | planned (plan TBD) |
+| `GET /api/app/inventory/rm` (changed) | `inventory:rm:read` | `QueryRMSchema` adds an optional `paired` boolean and an optional exact `barcode`. `paired=false` returns only RM without a paired FG. `barcode` matches the whole barcode, not a part, and also returns an RM in Trash (a barcode is unique, so at most one row). `ResponseRMSchema` adds optional `is_paired`, true also when the paired FG is in Trash; `paired_fg` stays null for a trashed FG | 200 | planned (plan TBD) |
 
 Keep `RequestFGPairedRmSchema` in `packages/shared/src/inventory/fg/fg.schema.ts`. It is strict.
 
