@@ -1,4 +1,4 @@
-# L114 — Grep callers before a contract tighten
+# L121 — Grep callers before a contract tighten
 
 Date: 2026-11-11 · Area: process · Source: execution · Status: active
 Keywords: contract, required, optional, fixture, ownership, tighten, feature-plan, N6

@@ -1,8 +1,12 @@
 import { describe, test, expect, beforeAll, afterEach, afterAll, spyOn } from "bun:test";
 import {
     FG_BULK_STATUS_BLOCKED,
+    FG_PAIRED_RM_IN_USE,
     FGBulkStatusBlockedDetailsSchema,
+    FGPairedRmInUseDetailsSchema,
     ResponseFGBulkStatusSchema,
+    ResponseFGDeleteSchema,
+    ResponseFGSchema,
 } from "@erp/shared/inventory/fg/fg.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -375,6 +379,166 @@ describe("PATCH /api/app/inventory/fg/restore/:slug", () => {
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { deleted_at: null } };
         expect(body.data.deleted_at).toBeNull();
+    });
+});
+
+describe("FG delete and restore with a paired RM", () => {
+    const LONG_CODE = `RT-PRM-${"X".repeat(93)}`;
+    const LONG_BARCODE = "B".repeat(50);
+    let deleteToken: string;
+
+    beforeAll(async () => {
+        deleteToken = await encryptAccess({
+            sub: TEST_STAFF_ID,
+            role: "staff",
+            perms: ["inventory:fg:delete"],
+            is_system: false,
+            email: "staff@test.local",
+        });
+    });
+
+    async function cleanupPairedRm(): Promise<void> {
+        await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: "RT-PRM" } } } });
+        await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RT-PRM" } } });
+        await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rt-prm-" } } });
+    }
+
+    afterEach(cleanupPairedRm);
+
+    async function seedPair(fgDeleted = false, rmDeleted = false) {
+        const fg = await prisma.finishGood.create({
+            data: { code: LONG_CODE, slug: "rt-prm-fg", name: "RT PRM FG", deleted_at: fgDeleted ? new Date() : null },
+        });
+        const rm = await prisma.rawMaterial.create({
+            data: { slug: "rt-prm-rm", name: "RT PRM RM", barcode: LONG_BARCODE, paired_fg_id: fg.id, deleted_at: rmDeleted ? new Date() : null },
+        });
+        return { fg, rm };
+    }
+
+    const latestLog = (prefix: string) =>
+        prisma.loggingActivity.findFirst({
+            where: { description: { startsWith: prefix } },
+            orderBy: { created_at: "desc" },
+        });
+
+    test("DELETE 401 without a token", async () => {
+        await seedPair();
+
+        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE" });
+
+        expect(res.status).toBe(401);
+    });
+
+    test("DELETE 403 with inventory:fg:write only", async () => {
+        const { rm } = await seedPair();
+
+        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(inventoryWriterToken) });
+
+        expect(res.status).toBe(403);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).toBeNull();
+    });
+
+    test("DELETE 404 for a missing FG", async () => {
+        const res = await app.request("/api/app/inventory/fg/rt-prm-missing", { method: "DELETE", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(404);
+    });
+
+    test("DELETE 200 trashes the paired RM and logs the FG code, the RM id, and the barcode", async () => {
+        const { fg, rm } = await seedPair();
+        const group = await prisma.rmAnchorGroup.create({
+            data: { name: "RT-PRM-GROUP", anchor_unit_label: "pack", units_per_pack: 10, stock_per_anchor_unit: 1, items: { create: [{ rm_id: rm.id, role: "ANCHOR" }] } },
+        });
+
+        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: unknown };
+        expect(ResponseFGDeleteSchema.strict().parse(body.data)).toEqual({
+            slug: fg.slug,
+            paired_rm: { slug: rm.slug, barcode: LONG_BARCODE, name: rm.name },
+        });
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
+        const log = await latestLog(`Soft deleted FG ${LONG_CODE}`);
+        expect(log?.activity).toBe("DELETE");
+        expect(log?.description).toStartWith(`Soft deleted FG ${LONG_CODE}; trashed paired RM ${rm.id} (${LONG_BARCODE})`);
+        // The log cuts at 255 characters; with a 100-character code only the anchor group detail is cut.
+        expect(log?.description).toContain("; removed from anchor group");
+        expect(log?.description).toHaveLength(255);
+        expect(await prisma.rmAnchorGroupItem.count({ where: { group_id: group.id } })).toBe(0);
+    });
+
+    test("DELETE 200 with paired_rm null when the paired RM is already in trash", async () => {
+        const { fg } = await seedPair(false, true);
+
+        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: unknown };
+        expect(ResponseFGDeleteSchema.parse(body.data)).toEqual({ slug: fg.slug, paired_rm: null });
+        expect((await latestLog(`Soft deleted FG ${LONG_CODE}`))?.description).toBe(`Soft deleted FG ${LONG_CODE}`);
+    });
+
+    test("DELETE 409 FG_PAIRED_RM_IN_USE names the other FG codes", async () => {
+        const { fg, rm } = await seedPair();
+        const user = await prisma.finishGood.create({ data: { code: "RT-PRM-USER", slug: "rt-prm-user", name: "RT PRM USER" } });
+        await prisma.fGRecipe.create({ data: { fg_id: user.id, items: { create: [{ rm_id: rm.id, quantity: 1 }] } } });
+
+        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(409);
+        const body = (await res.json()) as { code: string; message: string; details: unknown };
+        expect(body.code).toBe(FG_PAIRED_RM_IN_USE);
+        expect(FGPairedRmInUseDetailsSchema.parse(body.details)).toEqual({ rm_slug: rm.slug, fg_codes: ["RT-PRM-USER"], total: 1 });
+        expect(body.message).toContain("RT-PRM-USER");
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+    });
+
+    test("PATCH restore 401 without a token", async () => {
+        await seedPair(true, true);
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH" });
+
+        expect(res.status).toBe(401);
+    });
+
+    test("PATCH restore 403 with inventory:fg:delete only", async () => {
+        const { rm } = await seedPair(true, true);
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(403);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
+    });
+
+    test("PATCH restore 404 for a live FG", async () => {
+        await seedPair();
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
+
+        expect(res.status).toBe(404);
+    });
+
+    test("PATCH restore 200 brings the paired RM back and logs it", async () => {
+        const { rm } = await seedPair(true, true);
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: unknown };
+        expect(ResponseFGSchema.parse(body.data).paired_rm).toEqual({ slug: rm.slug, barcode: LONG_BARCODE, name: rm.name, is_deleted: false });
+        const log = await latestLog(`Restored FG ${LONG_CODE}`);
+        expect(log?.activity).toBe("UPDATE");
+        expect(log?.description).toBe(`Restored FG ${LONG_CODE}; restored paired RM ${rm.id} (${LONG_BARCODE})`);
+    });
+
+    test("PATCH restore 200 logs only the FG when the paired RM is live", async () => {
+        await seedPair(true, false);
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
+
+        expect(res.status).toBe(200);
+        expect((await latestLog(`Restored FG ${LONG_CODE}`))?.description).toBe(`Restored FG ${LONG_CODE}`);
     });
 });
 

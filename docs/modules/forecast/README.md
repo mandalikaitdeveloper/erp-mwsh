@@ -18,6 +18,7 @@ write one subfolder here (`module-documentation` → split rule).
 | Prodev integration: Prodev reservation in the General Recommendation, Work Order source, settings hide Prodev groups, seed history after finish | implemented ([plan](../../plans/2026-11-05-prodev-new-launching.md)) | [`../prodev/`](../prodev/README.md) (BR8–BR14) |
 | Work Order PO gap marker on the Open PO cell of the General Recommendation | implemented ([plan](../../plans/2026-11-06-po-wo-qty-gap.md)) | this README → Decisions |
 | FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1, RM safety per FG Forecast mode, Sales History display filter and MoM, shared Forecast FG horizon | implemented (2026-11-10, inline build without a plan) | [`fg-safety-stock/`](fg-safety-stock/README.md) |
+| Forecast Discontinue: anchor per Discontinue FG and month, loss check, material view, Discontinue Work Order as the third Work Order source, material CSV | implemented ([plan](../../plans/2026-11-11-forecast-discontinue.md)) | this README → Decisions; the plan holds the design note, BR1–BR12, and the API contract |
 
 ## Decisions
 
@@ -41,3 +42,34 @@ write one subfolder here (`module-documentation` → split rule).
   RM screens show one Safety Stock column. The Sales History has a per-browser display filter that
   reports follow. The Forecast FG horizon is one shared value with the key
   `forecast:horizon-settings`. Rules: [`fg-safety-stock/`](fg-safety-stock/README.md).
+- Forecast Discontinue (user, 2026-11-11; implemented): sub-module `forecast/discontinue` next to `forecast/rm`
+  (backend `apps/api/src/modules/application/forecast/discontinue/`, contract `packages/shared/src/forecast/discontinue/`,
+  web `apps/web/src/features/forecast/discontinue/`, route `/forecast/discontinue`, API `/api/app/forecast/discontinue`).
+  It ports the legacy "Discontinue Recommendation" (erp-v0.1.1). Rules: the plan, BR1–BR12 and notes N1–N10.
+  - Work Order source: `rm_work_orders.source` `GENERAL | PRODEV | DISCONTINUE` (D1). A CHECK ties `PRODEV` to
+    `prodev_projection_id`. One Work Order per RM and month and source; Prodev also per Projection. Every General
+    reader and writer selects `source = 'GENERAL'` through `forecast/rm/internal/rm-work-order-source.shared.ts`
+    (purchase reads the `source` column). A Discontinue Work Order never shows as General (BR10).
+  - Anchor: `discontinue_anchors` per FG and month (D2). The PIC picks one counted recipe RM and its quantity:
+    > 0, ≤ 999,999,999, at most 6 decimals (BR4, N10; CHECK `discontinue_anchors_quantity_check`). Reset is a hard
+    delete. Anchor save and reset have no period guard; the period lock snapshot is the next release.
+  - Effective recipe quantity (BR2): quantity × FG size when `use_size_calc` × `stock_per_anchor_unit` when the RM is
+    the `ANCHOR` item of an anchor group. Known gap (N7): the General Recommendation does not convert that line for a
+    non-member FG, so a KA quantity can differ in unit between the two views.
+  - Equivalent FG = anchor quantity ÷ effective quantity of the anchor RM; need per RM = equivalent FG × its
+    effective quantity, rounded to 8 decimals at the end only (BR5).
+  - Loss check per FG and RM (BR6): stock, Open PO, need, need to buy, remaining, remaining value, purchase value.
+    Values are in IDR with the latest valid exchange-rate snapshot; a missing preferred price or rate gives null and
+    counts in `missing_prices` (BR7).
+  - Material view (BR8): Σ need per RM; recommendation = max(0, total need − stock − Open PO), 2 decimals. Paged (D5).
+  - Discontinue Work Order save (BR9): one month at a time with an `idempotency_key`; DRAFT create, update, or delete
+    at 0; an `APPROVED` or PO-allocated Work Order never changes; a finalized RM period refuses its row. A month-scoped
+    advisory lock orders it with anchor writes (N3). Approval and PO Candidate follow the General rules; the PO
+    Candidate labels the bucket "Discontinue" and offers no correction (BR11).
+  - Stock and Open PO are one shared pool (D3, as in legacy). The General Recommendation code does not change, so a PO
+    of a Discontinue Work Order also counts as Open PO there (N6). A reservation is a follow-up.
+  - Permissions (D4): read `forecast:rm:read`; anchor save and reset `forecast:rm:adjust`; Work Order save
+    `forecast:rm:workorder-write`; approval the existing PO Candidate keys. No new key.
+  - Follow-ups (accepted low risks, be security review): a testable rate limiter for the CSV route (S15); a trigram
+    index for the FG search (S22); a narrower RM lock in the Work Order save (D14). The Discontinue period lock snapshot
+    and a Discontinue reservation in the General Recommendation are the next release.

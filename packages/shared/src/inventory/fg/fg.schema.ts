@@ -35,6 +35,13 @@ export const RequestFGSchema = z.object({
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
+// The RM paired to an FG (`raw_materials.paired_fg_id`). It moves to trash and back with its FG.
+const pairedRmSchema = z.object({
+  slug: z.string(),
+  barcode: z.string().nullable(),
+  name: z.string(),
+});
+
 export const ResponseFGSchema = z.object({
   code: z.string(),
   slug: z.string(),
@@ -57,8 +64,30 @@ export const ResponseFGSchema = z.object({
     distribution_percentage: z.number(),
     safety_percentage: z.number(),
   }).nullable(),
+  paired_rm: pairedRmSchema.extend({ is_deleted: z.boolean() }).nullable(),
 });
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
+
+// `paired_rm` is the RM that this delete moved to trash; null when the FG has no live paired RM.
+export const ResponseFGDeleteSchema = z.object({
+  slug: z.string(),
+  paired_rm: pairedRmSchema.nullable(),
+});
+export type ResponseFGDeleteDTO = z.infer<typeof ResponseFGDeleteSchema>;
+
+export const FG_PAIRED_RM_IN_USE = "FG_PAIRED_RM_IN_USE";
+export const FG_PAIRED_RM_IN_USE_MAX_CODES = 20;
+
+// `fg_codes` holds the first sorted codes of the other live FG whose recipe uses the RM; `total` counts all of them.
+export const FGPairedRmInUseDetailsSchema = z.object({
+  rm_slug: z.string(),
+  fg_codes: z.array(z.string().max(100)).min(1).max(FG_PAIRED_RM_IN_USE_MAX_CODES),
+  total: z.number().int().min(1),
+}).strict().refine((details) => details.total >= details.fg_codes.length, {
+  path: ["total"],
+  message: "total must count every listed FG code",
+});
+export type FGPairedRmInUseDetailsDTO = z.infer<typeof FGPairedRmInUseDetailsSchema>;
 
 export const QueryFGSchema = z.object({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim()

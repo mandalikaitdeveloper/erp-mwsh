@@ -1,4 +1,4 @@
-# L115 — dbgenerated default keeps the model required
+# L122 — dbgenerated default keeps the model required
 
 Date: 2026-11-11 · Area: database · Source: execution · Status: active
 Keywords: dbgenerated, default, prisma, model, fixture, LIKE, INCLUDING

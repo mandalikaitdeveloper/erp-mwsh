@@ -32,6 +32,7 @@ import {
   Container,
   PackageMinus,
   PackageOpen,
+  PackageX,
   ShoppingBag,
   Rocket,
 } from "lucide-react";
@@ -233,6 +234,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             perm: PERMISSIONS.forecastRm.read,
           },
         ],
+      },
+      // A sibling of "Forecast RM": the page is not an RM planning group of /forecast/rm.
+      {
+        title: "Discontinue",
+        keywords: ["discontinue", "anchor", "sisa bahan baku"],
+        url: "/forecast/discontinue",
+        icon: PackageX,
+        perm: PERMISSIONS.forecastRm.read,
       },
       {
         title: "Pengaturan Forecast",
@@ -651,6 +660,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /others child — that child has its own "Forecast Others" nav item.
   "others",
+  // "Forecast FG" (/forecast) inside the Forecast group must not stay
+  // active on its /discontinue child — that child has its own "Discontinue" nav item.
+  "discontinue",
   // "Daftar Outlet" (/outlet) must not stay active on the Sales/BARDAT upload
   // child routes — each upload has its own nav item.
   "sales",

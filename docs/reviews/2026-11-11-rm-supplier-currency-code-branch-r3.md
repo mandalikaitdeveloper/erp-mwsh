@@ -1,7 +1,7 @@
 # CODE review branch r3 (scope: fix-only) — rm-supplier-currency
 
 - scope: fix-only
-- Reviewed commit: b2ef0e72141303d7b988ee297bfcedb7f510d273 (diff 3cdfb1f7..b2ef0e72141303d7b988ee297bfcedb7f510d273 excluding docs/reviews and docs/plans: fix b6f5ff02, its test, UIT results, lesson L118)
+- Reviewed commit: b2ef0e72141303d7b988ee297bfcedb7f510d273 (diff 3cdfb1f7..b2ef0e72141303d7b988ee297bfcedb7f510d273 excluding docs/reviews and docs/plans: fix b6f5ff02, its test, UIT results, lesson L125)
 - Reviewer: codex-cli 0.167.0, gpt-6-luna, effort medium, read-only, new session
 
 Verdict: APPROVED  

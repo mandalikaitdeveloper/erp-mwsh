@@ -1,4 +1,4 @@
-# L117 — git apply -R is blocked for workers
+# L124 — git apply -R is blocked for workers
 
 Date: 2026-11-11 · Area: tooling · Source: execution · Status: active
 Keywords: git

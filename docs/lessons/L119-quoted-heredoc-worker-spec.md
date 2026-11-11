@@ -1,4 +1,4 @@
-# L112 — Quote the heredoc of a worker spec
+# L119 — Quote the heredoc of a worker spec
 
 Date: 2026-11-11 · Area: shell · Source: execution · Status: active
 Keywords: heredoc, backtick, spec, worker, orchestrator, EOF

@@ -1,4 +1,4 @@
-# L113 — Match test paths to the script glob
+# L120 — Match test paths to the script glob
 
 Date: 2026-11-11 · Area: process · Source: review · Status: active
 Keywords: test:migration, glob, package.json, Verification, plan, path

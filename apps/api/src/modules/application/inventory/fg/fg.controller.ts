@@ -6,7 +6,7 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
-import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
+import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
 import { ForbiddenError } from "../../../../lib/errors.js";
@@ -84,20 +84,37 @@ export const setForecastEligibilityHandler = async (c: Context) => {
     return sendSuccess(c, data, 200);
 };
 
+// The log cuts after 252 characters, and an RM slug can have 255. So the RM is named by id and barcode,
+// and the identity part comes first (max 225 characters); a cut removes only anchor group detail (plan N5).
+const pairedRmLabel = (rm: { id: string; barcode: string | null }): string => `${rm.id} (${rm.barcode ?? "-"})`;
+
 export const softDeleteHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    await fgService.softDelete(slug, actorEmail);
-    await logActivity(c, "DELETE", `Soft deleted FG ${slug}`);
-    return sendSuccess(c, { slug }, 200);
+    const result = await fgService.softDelete(slug, actorEmail);
+    const item = result.removed_anchor_group_item;
+    const trashed = result.paired_rm ? `; trashed paired RM ${pairedRmLabel(result.paired_rm)}` : "";
+    // Anchor group BR18: the removed item is not stored anywhere else, so the log keeps it (RM handler format).
+    const removed = item
+        ? `; removed from anchor group "${item.group_name}" (${item.role}${item.yield_per_anchor_unit === null ? "" : `, yield ${item.yield_per_anchor_unit}`})`
+        : "";
+    await logActivity(c, "DELETE", `Soft deleted FG ${result.fg_code}${trashed}${removed}`);
+    const data: ResponseFGDeleteDTO = {
+        slug: result.slug,
+        paired_rm: result.paired_rm
+            ? { slug: result.paired_rm.slug, barcode: result.paired_rm.barcode, name: result.paired_rm.name }
+            : null,
+    };
+    return sendSuccess(c, data, 200);
 };
 
 export const restoreHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await fgService.restore(slug, actorEmail);
-    await logActivity(c, "UPDATE", `Restored FG ${slug}`);
-    return sendSuccess(c, data, 200);
+    const { fg, restored_rm } = await fgService.restore(slug, actorEmail);
+    const restoredRm = restored_rm ? `; restored paired RM ${pairedRmLabel(restored_rm)}` : "";
+    await logActivity(c, "UPDATE", `Restored FG ${fg.code}${restoredRm}`);
+    return sendSuccess(c, fg, 200);
 };
 
 export const cleanHandler = async (c: Context) => {

@@ -1,4 +1,4 @@
-# L116 — Separate REDIS_DB for .env and .env.test
+# L123 — Separate REDIS_DB for .env and .env.test
 
 Date: 2026-11-11 · Area: tooling · Source: execution · Status: active
 Keywords: REDIS_DB, env, env.test, worktree, slot, guard, orchestrator

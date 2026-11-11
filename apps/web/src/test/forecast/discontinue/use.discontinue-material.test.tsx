@@ -1,0 +1,233 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom, notificationAtom } from "@/shared/store";
+
+vi.mock("@/features/forecast/discontinue/discontinue.service", () => ({
+    listFg: vi.fn(),
+    loss: vi.fn(),
+    saveAnchor: vi.fn(),
+    resetAnchor: vi.fn(),
+    listMaterials: vi.fn(),
+    saveWorkOrders: vi.fn(),
+    exportMaterialReportCsv: vi.fn(),
+}));
+vi.mock("@/lib/utils/table-report", () => ({ downloadTableReportCsv: vi.fn() }));
+
+import * as discontinueService from "@/features/forecast/discontinue/discontinue.service";
+import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { downloadTableReportCsv } from "@/lib/utils/table-report";
+import {
+    buildDiscontinueMaterialReportRequest,
+    useActionDiscontinueMaterialReport,
+    useActionDiscontinueWorkOrderSave,
+    useDiscontinueMaterials,
+} from "@/features/forecast/discontinue/use.discontinue-material";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function makeWrapper() {
+    const store = createStore();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    vi.spyOn(qc, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>{children}</JotaiProvider>
+        </QueryClientProvider>
+    );
+    return { store, qc, wrapper };
+}
+
+const saved = { created: 2, updated: 1, deleted: 0, skipped: [], replayed: false };
+const saveMock = () => vi.mocked(discontinueService.saveWorkOrders);
+const sentKey = (call: number): string => saveMock().mock.calls[call]![0].idempotency_key;
+
+afterEach(() => vi.resetAllMocks());
+
+describe("useDiscontinueMaterials", () => {
+    it("calls the service with the params and stays idle without them", async () => {
+        const { wrapper } = makeWrapper();
+        const params = { month: 11, year: 2026, page: 1, take: 20, order: "asc" as const };
+        vi.mocked(discontinueService.listMaterials).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20, query: params });
+
+        const active = renderHook(() => useDiscontinueMaterials(params), { wrapper });
+        await waitFor(() => expect(active.result.current.data?.total).toBe(0));
+        const idle = renderHook(() => useDiscontinueMaterials(null), { wrapper });
+
+        expect(idle.result.current.fetchStatus).toBe("idle");
+        expect(vi.mocked(discontinueService.listMaterials).mock.calls).toEqual([[params]]);
+    });
+});
+
+describe("useActionDiscontinueWorkOrderSave idempotency key (FS10)", () => {
+    const payload = { month: 11, year: 2026 };
+
+    it("sends a UUID idempotency_key with the period", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockResolvedValueOnce(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(payload); });
+
+        expect(saveMock().mock.calls).toHaveLength(1);
+        expect(saveMock().mock.calls[0]![0]).toMatchObject(payload);
+        expect(sentKey(0)).toMatch(UUID);
+    });
+
+    it("reuses the key when the same payload is retried after a failure", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(payload); });
+
+        expect(sentKey(1)).toBe(sentKey(0));
+    });
+
+    it("uses a new key when the payload changes", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync({ month: 12, year: 2026 }); });
+
+        expect(sentKey(1)).not.toBe(sentKey(0));
+        expect(sentKey(1)).toMatch(UUID);
+    });
+
+    it("resets the key after a success", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockResolvedValue(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(payload); });
+        await act(async () => { await result.current.mutateAsync(payload); });
+
+        expect(sentKey(1)).not.toBe(sentKey(0));
+    });
+
+    it("gives a new key each time the dialog opens", async () => {
+        const { wrapper } = makeWrapper();
+        saveMock().mockRejectedValue(new ApiClientError(500, "Gagal"));
+
+        const { result, rerender } = renderHook(({ open }) => useActionDiscontinueWorkOrderSave(open), { wrapper, initialProps: { open: true } });
+        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
+        rerender({ open: false });
+        rerender({ open: true });
+        await act(async () => { await result.current.mutateAsync(payload).catch(() => undefined); });
+
+        expect(sentKey(1)).not.toBe(sentKey(0));
+    });
+});
+
+describe("useActionDiscontinueWorkOrderSave effects", () => {
+    it("invalidates the feature root and the PO Candidate list with type all, and reports the counts", async () => {
+        const { wrapper, qc, store } = makeWrapper();
+        saveMock().mockResolvedValueOnce({ created: 2, updated: 1, deleted: 3, skipped: [{ rm_slug: "rm-a", code: "WORK_ORDER_APPROVED" }], replayed: false });
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }); });
+
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [DISCONTINUE_KEY], type: "all" });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: candidatesKeys.all, type: "all" });
+        expect(store.get(notificationAtom).message).toBe("2 dibuat, 1 diperbarui, 3 dihapus, 1 dilewati");
+    });
+
+    it("tells the user a replay returned the first result", async () => {
+        const { wrapper, store } = makeWrapper();
+        saveMock().mockResolvedValueOnce({ ...saved, replayed: true });
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }); });
+
+        expect(String(store.get(notificationAtom).message)).toContain("sudah tersimpan sebelumnya");
+    });
+
+    it("shows the server message in the error toast and does not invalidate", async () => {
+        const { wrapper, qc, store } = makeWrapper();
+        saveMock().mockRejectedValueOnce(new ApiClientError(409, "Kunci idempotensi dipakai payload lain"));
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ month: 11, year: 2026 }).catch(() => undefined); });
+
+        expect(store.get(errorAtom).message).toBe("Kunci idempotensi dipakai payload lain");
+        expect(qc.invalidateQueries).not.toHaveBeenCalled();
+    });
+});
+
+describe("buildDiscontinueMaterialReportRequest", () => {
+    const query = { month: 11, year: 2026, page: 3, take: 50, search: "alkohol", sortBy: "total_need" as const, order: "desc" as const };
+
+    it("drops paging and keeps the filter, the sort, and the known columns once", () => {
+        const request = buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select", "rm_code", "rm_code", "recommendation", "actions"], selectedSlugs: [] });
+
+        expect(request).toEqual({
+            scope: "ALL",
+            query: { month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc" },
+            columns: ["rm_code", "recommendation"],
+        });
+    });
+
+    it("sends the selected rm_slug values only for SELECTED", () => {
+        const request = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query, columnIds: ["rm_name"], selectedSlugs: ["rm-a", "rm-a", "rm-b"] });
+
+        expect(request).toMatchObject({ scope: "SELECTED", selected_ids: ["rm-a", "rm-b"], columns: ["rm_name"] });
+    });
+
+    it("refuses a report without a known column", () => {
+        expect(() => buildDiscontinueMaterialReportRequest({ scope: "ALL", query, columnIds: ["select"], selectedSlugs: [] })).toThrow("Pilih minimal satu kolom laporan");
+    });
+});
+
+describe("useActionDiscontinueMaterialReport", () => {
+    const query = { month: 11, year: 2026, page: 1, take: 20, order: "asc" as const };
+    const options = { scope: "ALL" as const, query, columnIds: ["rm_code"], selectedSlugs: [] };
+
+    it("downloads the CSV blob with the dataset filename and shows the success toast", async () => {
+        const { wrapper, store } = makeWrapper();
+        const blob = new Blob(["a"]);
+        vi.mocked(discontinueService.exportMaterialReportCsv).mockResolvedValueOnce(blob);
+
+        const { result } = renderHook(() => useActionDiscontinueMaterialReport(), { wrapper });
+        await act(async () => { await result.current.exportCsv(options); });
+
+        expect(vi.mocked(discontinueService.exportMaterialReportCsv).mock.calls).toEqual([
+            [{ scope: "ALL", query: { month: 11, year: 2026, order: "asc" }, columns: ["rm_code"] }],
+        ]);
+        expect(vi.mocked(downloadTableReportCsv).mock.calls).toEqual([[blob, "discontinue-material.csv"]]);
+        expect(store.get(notificationAtom).message).toBe("CSV berhasil diunduh");
+    });
+
+    it("drops a second click while the first export runs", async () => {
+        const { wrapper } = makeWrapper();
+        let release: (blob: Blob) => void = () => undefined;
+        vi.mocked(discontinueService.exportMaterialReportCsv).mockReturnValueOnce(new Promise<Blob>((resolve) => { release = resolve; }));
+
+        const { result } = renderHook(() => useActionDiscontinueMaterialReport(), { wrapper });
+        let first: Promise<void> = Promise.resolve();
+        act(() => { first = result.current.exportCsv(options); });
+        await act(async () => { await result.current.exportCsv(options); });
+        await act(async () => { release(new Blob(["a"])); await first; });
+
+        expect(discontinueService.exportMaterialReportCsv).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the server message in the error toast and downloads nothing", async () => {
+        const { wrapper, store } = makeWrapper();
+        vi.mocked(discontinueService.exportMaterialReportCsv).mockRejectedValueOnce(new ApiClientError(400, "Data terlalu besar. Persempit filter; maksimal 50.000 baris."));
+
+        const { result } = renderHook(() => useActionDiscontinueMaterialReport(), { wrapper });
+        await act(async () => { await result.current.exportCsv(options); });
+
+        expect(store.get(errorAtom).message).toBe("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+        expect(downloadTableReportCsv).not.toHaveBeenCalled();
+    });
+});

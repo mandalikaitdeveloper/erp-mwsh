@@ -1,4 +1,4 @@
-# L118 — Map null to null in number setValueAs
+# L125 — Map null to null in number setValueAs
 
 Date: 2026-11-11 · Area: frontend · Source: browser · Status: active
 Keywords: setValueAs, react-hook-form, reset, Number, null, lead_time, min_buy, edit
