@@ -75,6 +75,7 @@ export async function createProdevWorkOrder(options: {
   return prisma.rMWorkOrder.create({
     data: {
       rm_id: options.rmId,
+      source: "PRODEV",
       prodev_projection_id: options.projectionId,
       month: options.month ?? LAUNCH.month,
       year: options.year ?? LAUNCH.year,

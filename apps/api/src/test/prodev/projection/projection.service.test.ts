@@ -1044,7 +1044,7 @@ describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
 
   test("a refused delete soft deletes nothing: a Work Order exists", async () => {
     const { world, created } = await createMixed();
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, prodev_projection_id: created.id } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:created.id } });
 
     await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
@@ -1136,7 +1136,7 @@ describe("destroy", () => {
   test("refuses a delete when a Prodev Work Order exists (BR17)", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, prodev_projection_id: created.id } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:created.id } });
 
     await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
@@ -1165,8 +1165,8 @@ describe("list and detail", () => {
       data: { forecast_group_id: secondGroup.id, reference_group_id: world.referenceGroup.id, launch_month: 1, launch_year: 2032, horizon: 3, status: "FINISHED", created_by: ACTOR },
     });
     await addForecast(first.id, world.newMain.id);
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, prodev_projection_id: first.id } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm2.id, month: 6, year: 2031, quantity: 10, status: "APPROVED", created_by: ACTOR, prodev_projection_id: first.id } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, source: "PRODEV", prodev_projection_id:first.id } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm2.id, month: 6, year: 2031, quantity: 10, status: "APPROVED", created_by: ACTOR, source: "PRODEV", prodev_projection_id:first.id } });
 
     const all = await projectionService.list({ page: 1, take: 20, sortBy: "launch", sortOrder: "desc", search: "PRDV World" });
     const open = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", status: "OPEN" });

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
+import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 
 /**
  * Work Order approval and correction writers shared by Forecast RM and Purchase
@@ -132,7 +133,7 @@ const lockCorrectableWorkOrder = async (
 ): Promise<void> => {
   const rows = await tx.$queryRaw<Array<{ status: "DRAFT" | "APPROVED" }>>(Prisma.sql`
     SELECT status FROM "rm_work_orders"
-    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} AND prodev_projection_id IS NULL FOR UPDATE
+    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} AND ${generalWorkOrderSql()} FOR UPDATE
   `);
   const current = rows[0];
   if (current && current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
