@@ -60,8 +60,8 @@ export function MaterialTab({ table }: Props) {
     });
 
     const columns = useMemo(
-        () => getDiscontinueMaterialColumns({ sortBy: table.sortBy, order: table.order, onSort: table.onSort }),
-        [table.sortBy, table.order, table.onSort],
+        () => getDiscontinueMaterialColumns({ sortBy: table.sortBy, order: table.order, onSort: table.onSort, period }),
+        [table.sortBy, table.order, table.onSort, period],
     );
     const rows = materials.data?.items ?? [];
 
