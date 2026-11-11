@@ -29,6 +29,10 @@ import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseI
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
+import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
+import { previewChargesFromForm } from "../../po-charge-preview";
+import { summarizeChargeScopes } from "../../po-charge-scope";
+import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import type { PurchaseOrderEditorSection } from "./po-editor-drawer";
 import { PoConflictNotice } from "./po-conflict-notice";
@@ -182,6 +186,7 @@ export function PurchaseOrderEditor({
     const correctionSlice = { items: items.map((item) => ({ ...item })) };
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
+    const chargeCategories = useChargeCategorySelector();
     const watchedNoCharges = useWatch({ control: form.control, name: "no_additional_charges" }) === true;
     const watchedVatExempt = useWatch({ control: form.control, name: "vat_exempt" }) === true;
     const incompleteNotes = [...new Set(incompleteKeys
@@ -205,16 +210,16 @@ export function PurchaseOrderEditor({
         return Number.isFinite(lineTotal) && Number.isFinite(nextTotal) ? nextTotal : Number.NaN;
     }, 0);
     const subtotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
-    const roundHalfUp2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-    const chargeTotal = watchedCharges.reduce((sum, charge) => sum + roundHalfUp2(charge.charge_type === "FIXED" ? Number(charge.fixed_amount ?? 0) : subtotal * Number(charge.percent_value ?? 0) / 100), 0);
-    const grandTotal = roundHalfUp2(subtotal + (Number.isFinite(chargeTotal) ? chargeTotal : 0));
+    // Preview only (FD09): a discount row lowers the total; the server computes the saved totals (po-discount BR12).
+    const chargePreview = summarizeChargeScopes(subtotal, previewChargesFromForm(watchedCharges, chargeCategories.bySlug), negotiatedRate ?? 1);
+    const grandTotal = chargePreview.total;
     const grandTotalDisplay = new Intl.NumberFormat("id-ID", {
         style: "currency",
         currency: displayCurrency,
         maximumFractionDigits: 2,
     }).format(grandTotal);
     const grandTotalIdrDisplay = negotiatedRate !== undefined
-        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * negotiatedRate)
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(chargePreview.totalIdr)
         : null;
 
     const addLine = () => {
@@ -259,6 +264,10 @@ export function PurchaseOrderEditor({
             const incomplete = parseIncompleteKeys(error);
             if (incomplete !== null) {
                 markIncomplete(incomplete);
+                return;
+            }
+            if (isDiscountExceedsError(error)) {
+                form.setError("charges", { type: "server", message: DISCOUNT_EXCEEDS_MESSAGE });
                 return;
             }
             const handled = handleApiFormError(error, form.setError, {

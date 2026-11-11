@@ -1,6 +1,7 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
+import { formatDeduction } from "../po-discount";
 import { purchaseOrderStatusLabel } from "../po.labels";
 import { brand } from "@/lib/brand";
 
@@ -86,8 +87,18 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   const totalIdrCell = showIdr
     ? `<td class="num">${escapeHtml(formatIdr(po.supplier_payable_amount_idr))}</td>`
     : "";
+  // A discount amount is positive on the wire; the print shows it as a deduction (po-discount BR2). The sign follows the row treatment.
+  const chargeAmount = (charge: (typeof supplierCharges)[number]) =>
+    charge.treatment === "DISCOUNT" ? formatDeduction(charge.amount, po.currency) : formatCurrencyAmount(charge.amount, po.currency);
   const chargesHtml = supplierCharges.length > 0
-    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${supplierCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? formatCurrencyAmount(charge.amount, po.currency) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${supplierCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? chargeAmount(charge) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(chargeAmount(charge))}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
+  // `charge_discount` is present only when the PO has a discount row (BR7): list the goods subtotal and the discount before the TOTAL.
+  const discount = po.charge_discount;
+  const idrTd = (text: string) => (showIdr ? `<td class="num">${escapeHtml(text)}</td>` : "");
+  const discountRowsHtml = discount
+    ? `<tr><td colspan="6" class="total-label">SUBTOTAL BARANG</td><td class="num">${escapeHtml(formatCurrencyAmount(po.subtotal_amount, po.currency))}</td>${idrTd(formatIdr(po.subtotal_amount_idr))}</tr>
+            <tr><td colspan="6" class="total-label">DISKON</td><td class="num">${escapeHtml(formatDeduction(discount.amount, po.currency))}</td>${idrTd(formatDeduction(discount.amount_idr, "IDR"))}</tr>`
     : "";
   const paymentTermsHtml = (po.payment_terms ?? []).length > 0
     ? `<section class="financial-section"><h2>Termin Pembayaran</h2><table><thead><tr><th>Termin</th><th>Jatuh Tempo</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>${(po.payment_terms ?? []).map((term, index) => `<tr><td>Termin ${index + 1} (${escapeHtml(term.percent_of_total)}% dari tagihan supplier)</td><td>${escapeHtml(formatPrintDate(term.due_date))}</td><td>${escapeHtml(term.status)}</td><td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
@@ -255,6 +266,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         </thead>
         <tbody>${tbody}</tbody>
         <tfoot>
+            ${discountRowsHtml}
             <tr class="total-row">
                 <td colspan="6" class="total-label">TOTAL TAGIHAN SUPPLIER</td>
                 <td class="num">${escapeHtml(formatCurrencyAmount(po.supplier_payable_amount, po.currency))}</td>

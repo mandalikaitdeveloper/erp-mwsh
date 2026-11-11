@@ -1,14 +1,15 @@
 // Preview only: the server recomputes every amount. Rounding mirrors po.service.ts
 // (subtotal rounded once, each charge rounded, IDR rounded per part, half-up to 2 dp).
-import type { PurchaseChargeBilledByDTO } from "@erp/shared";
-import { round2, summarizeChargeScopes } from "./po-charge-scope";
+import { round2, summarizeChargeScopes, type ScopeCharge } from "./po-charge-scope";
 
 export { round2 };
 
 export type AmendCalcLine = { effectiveQty: number; unitPrice: number };
-export type AmendCalcCharge = { charge_type: "PERCENT" | "FIXED"; percent_value?: number; fixed_amount?: number; billed_by?: PurchaseChargeBilledByDTO };
+export type AmendCalcCharge = ScopeCharge;
 export type AmendTotals = {
+    // chargeTotal holds the charges that are not discounts; the discount has its own positive fields (po-discount BR2, BR5).
     subtotal: number; chargeTotal: number; total: number; totalIdr: number;
+    discount: number; discountIdr: number; netGoods: number; discountExceedsSubtotal: boolean;
     // Goods + supplier-billed charges: the payment-term basis.
     supplierPayable: number; supplierPayableIdr: number; thirdParty: number; thirdPartyIdr: number;
 };
@@ -16,7 +17,8 @@ export type AmendTotals = {
 export function calculateAmendTotals(lines: readonly AmendCalcLine[], charges: readonly AmendCalcCharge[], rate: number): AmendTotals {
     const scopes = summarizeChargeScopes(lines.reduce((sum, line) => sum + line.effectiveQty * line.unitPrice, 0), charges, rate);
     return {
-        subtotal: scopes.subtotal, chargeTotal: round2(scopes.total - scopes.subtotal), total: scopes.total, totalIdr: scopes.totalIdr,
+        subtotal: scopes.subtotal, chargeTotal: round2(scopes.total - scopes.netGoods), total: scopes.total, totalIdr: scopes.totalIdr,
+        discount: scopes.discount, discountIdr: scopes.discountIdr, netGoods: scopes.netGoods, discountExceedsSubtotal: scopes.discountExceedsSubtotal,
         supplierPayable: scopes.supplierPayable, supplierPayableIdr: scopes.supplierPayableIdr, thirdParty: scopes.thirdParty, thirdPartyIdr: scopes.thirdPartyIdr,
     };
 }

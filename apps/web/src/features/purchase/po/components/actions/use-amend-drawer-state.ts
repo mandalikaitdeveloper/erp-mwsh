@@ -3,7 +3,9 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
 import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, type AmendTermRow } from "../../po-amend-calc";
-import { amendQtyError, amendStateFromDetail, chargesFromState, type AmendLine, type AmendState } from "./amend-form";
+import type { ChargeMasterLookup } from "../../po-charge-preview";
+import { previewChargeAmounts } from "../../po-charge-scope";
+import { amendQtyError, amendStateFromDetail, chargesFromState, previewAmendCharges, type AmendChargeRow, type AmendLine, type AmendState } from "./amend-form";
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 // Local calendar day (Jakarta users), not the UTC day that toISOString() would give before 07:00 WIB.
@@ -19,7 +21,10 @@ const lineEffectiveQty = (line: AmendLine): number => {
 const masterRateFor = (rates: ResponseExchangeRateDTO | undefined, currency: SupplierCurrencyDTO): number | undefined =>
     currency === "IDR" ? 1 : rates?.rates[currency];
 
-export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined }) {
+const NO_MASTERS: ChargeMasterLookup = new Map();
+
+// `masters` are the active charge categories: they let the preview follow the master pair of a discount (po-discount BR8).
+export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: { open: boolean; po: ResponsePurchaseOrderDTO; rates: ResponseExchangeRateDTO | undefined; masters?: ChargeMasterLookup }) {
     const [source, setSource] = useState(po);
     const initial = useMemo(() => amendStateFromDetail(source), [source]);
     const [state, setState] = useState<AmendState>(initial);
@@ -42,7 +47,12 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
     const rateUnavailable = rate === undefined;
     const rateChanged = currencyChanged || rate !== source.exchange_rate;
     const before = calculateAmendTotals(initial.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: l.initialPrice })), chargesFromState(initial.charges), source.exchange_rate);
-    const after = calculateAmendTotals(state.lines.map((l) => ({ effectiveQty: lineEffectiveQty(l), unitPrice: Number(l.price) || 0 })), chargesFromState(state.charges), typeof rate === "number" ? rate : 0);
+    const afterCharges = previewAmendCharges(initial, state, masters);
+    const afterLines = state.lines.map((l) => ({ effectiveQty: lineEffectiveQty(l), unitPrice: Number(l.price) || 0 }));
+    const after = calculateAmendTotals(afterLines, afterCharges, typeof rate === "number" ? rate : 0);
+    // Amount of each charge row in the PO currency, for the minus sign of a discount row (N6).
+    const chargeRows: AmendChargeRow[] = previewChargeAmounts(after.subtotal, afterCharges, typeof rate === "number" ? rate : 0)
+        .map((row, index) => ({ ...row, discount: afterCharges[index]?.treatment === "DISCOUNT" }));
 
     // Totals move → rebalance through the last unlocked term; right after a currency switch the original shares are rescaled.
     const initialTerms = initial.terms;
@@ -89,7 +99,7 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
     const supplierCurrency = source.supplier.currency;
     return {
         source, initial, state, patch, changeCurrency, updateTerms, reset,
-        currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after,
+        currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after, chargeRows,
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
         // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.
         totalChanged: rateChanged || after.total !== before.total || after.totalIdr !== before.totalIdr,

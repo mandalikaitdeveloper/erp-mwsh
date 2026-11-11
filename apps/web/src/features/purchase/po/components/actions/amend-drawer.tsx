@@ -20,6 +20,7 @@ import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-r
 import { useActionPurchaseOrder } from "../../use.po";
 import { buildPurchaseOrderAmendPayload } from "../../po-amend-payload";
 import { formatPoNumberLabel } from "../../po-number-label";
+import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { amendFieldPath, amendSnapshotId, amendStateFromDetail, snapshotFromState, type AmendFormValues } from "./amend-form";
@@ -41,20 +42,25 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const setError = useSetAtom(errorAtom);
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
+    // Active masters feed the preview of a discount (po-discount BR8); the picker below adds the PO's own categories.
+    const masters = useChargeCategorySelector().bySlug;
     const {
         source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rateChanged, rateUnavailable, masterRate,
-        before, after, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
-    } = useAmendDrawerState({ open, po, rates });
+        before, after, chargeRows, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
+    } = useAmendDrawerState({ open, po, rates, masters });
     const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
     const picker = useChargeCategorySelector({ extraOptions: knownCategories });
     const form = useForm<AmendFormValues>({ defaultValues: { ...initial, reason: "" } });
     const [formError, setFormError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    // 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL from the server: shown on the charge section (po-discount BR3, ui.md).
+    const [chargeError, setChargeError] = useState<string | null>(null);
     useEffect(() => {
         if (open) {
             form.reset({ ...amendStateFromDetail(source), reason: "" });
             setFormError(null);
             setFieldErrors({});
+            setChargeError(null);
         }
     }, [open, source, form]);
 
@@ -79,6 +85,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         if (amend.isPending || isReloading) return;
         setFormError(null);
         setFieldErrors({});
+        setChargeError(null);
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Alasan amend wajib diisi" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
@@ -104,6 +111,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             onSuccess: () => onOpenChange(false),
             onError: (error) => {
                 if (error.status === 409) return markStale();
+                if (isDiscountExceedsError(error)) return setChargeError(DISCOUNT_EXCEEDS_MESSAGE);
                 const handled = handleApiFormError<Record<string, string>>(
                     error,
                     // Paths the drawer does not render must not disappear into fieldErrors.
@@ -160,6 +168,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
                     <PoChargeFlagSwitches idPrefix="amend" flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
                     <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
+                        currency={state.currency} rowAmounts={chargeRows} sectionError={chargeError ?? (after.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null)}
                         onChange={(charges) => patch({ charges, flags: reconcileChargeFlags(state.flags, charges) })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
                     {rateChanged && !currencyChanged && <p className="text-[11px] text-muted-foreground">Kurs berubah: nominal IDR baris, biaya, dan termin ikut dihitung ulang.</p>}

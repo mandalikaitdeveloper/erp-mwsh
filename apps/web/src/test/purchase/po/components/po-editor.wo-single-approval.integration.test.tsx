@@ -113,6 +113,28 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
         expect(screen.getByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
     });
 
+    // po-discount AC15, BR12: the editor total is a preview that subtracts a discount row; the server decides the saved total.
+    const discountRow = { label: "Diskon", charge_type: "FIXED" as const, percent_value: null, amount: 50, category: { slug: "diskon", name: "Diskon" }, treatment: "DISCOUNT" as const };
+    const withDiscount = (): ResponsePurchaseOrderDTO => ({ ...withAllocation(), charges: buildPurchaseOrder({ charges: [discountRow] }).charges });
+
+    test("the editor total subtracts a discount row, and the body sends no treatment (AB2)", async () => {
+        replaceDraftMock.mockResolvedValue({ ...withDiscount() });
+        render(<PurchaseOrderEditor initial={withDiscount()} />, { wrapper });
+        expect(screen.getByText(/Total PO:/).textContent).toMatch(/^Total PO:\s*Rp\s*400$/);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
+        const [, body] = replaceDraftMock.mock.calls[0] as [string, { charges: Array<Record<string, unknown>> }];
+        expect(body.charges).toEqual([{ label: "Diskon", charge_type: "FIXED", category_slug: "diskon", fixed_amount: 50 }]);
+    });
+
+    test("a PO_DISCOUNT_EXCEEDS_SUBTOTAL 422 shows the message on the charge section", async () => {
+        replaceDraftMock.mockRejectedValue(new ApiClientError(422, "Discount is more than the subtotal", { code: "PO_DISCOUNT_EXCEEDS_SUBTOTAL" }));
+        render(<PurchaseOrderEditor initial={withDiscount()} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Diskon melebihi nilai barang")).toBeDefined();
+        expect(setAtomMock).not.toHaveBeenCalled();
+    });
+
     test("a PO_CHARGE_CHOICE_CONFLICT 422 shows a message on the form", async () => {
         replaceDraftMock.mockRejectedValue(new ApiClientError(422, "Pilihan biaya bentrok dengan biaya yang ada", { code: "PO_CHARGE_CHOICE_CONFLICT" }));
         render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
