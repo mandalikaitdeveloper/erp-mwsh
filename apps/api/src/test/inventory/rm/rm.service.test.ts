@@ -4,6 +4,7 @@ import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
+import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
 
 const ACTOR = "rm.test@test.local";
@@ -819,5 +820,39 @@ describe("rmService.exportRows", () => {
         const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: false });
         expect(data.columns.map((c) => c.key)).not.toContain("zValue");
         expect(Object.keys(data.rows[0]!)).not.toContain("zValue");
+    });
+});
+
+describe("AC11: RM readers use the link currency", () => {
+    const createUsdLinkOfIdrSupplier = async () => {
+        const rm = await createTestRM();
+        const supplier = await prisma.supplier.create({
+            data: { code: "SUP-RM-AC11", name: "RM-Supp-Ac11", slug: "rm-supp-ac11", country: "ID", source: "LOCAL", currency: "IDR" },
+        });
+        await prisma.supplierMaterial.create({
+            data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 12.5, currency: "USD", is_preferred: true },
+        });
+        return rm;
+    };
+
+    test("list and detail return the link currency and keep supplier_currency", async () => {
+        const rm = await createUsdLinkOfIdrSupplier();
+
+        const listed = (await rmService.list({ search: rm.name })).items.find((item) => item.slug === rm.slug);
+        const detailed = await rmService.detail(rm.slug);
+
+        for (const result of [listed!, detailed]) {
+            expect(ResponseRMSchema.safeParse(result).success).toBe(true);
+            expect(result.suppliers.map((s) => [s.currency, s.supplier_currency])).toEqual([["USD", "IDR"]]);
+        }
+    });
+
+    test("export rows show the link currency and convert with its rate", async () => {
+        const rm = await createUsdLinkOfIdrSupplier();
+
+        const data = await rmService.exportRows({ search: rm.name }, MOCK_RATES, { includeForecast: true });
+
+        const row = data.rows.find((r) => r.slug === rm.slug);
+        expect([row?.currency, row?.priceIdr]).toEqual(["USD", 200_000]);
     });
 });

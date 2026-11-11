@@ -131,8 +131,8 @@ describe("rmToDataRow", () => {
         expect(row[4]).toBe("SUP-ABC"); // F
     });
 
-    test("col G: supplier currency", () => {
-        const sm = makeSupplierMaterial({ is_preferred: true, supplier: { ...makeSupplierMaterial().supplier, currency: "USD" as SupplierCurrency } });
+    test("col G: AC11 link currency, not the supplier currency", () => {
+        const sm = makeSupplierMaterial({ is_preferred: true, currency: "USD" as SupplierCurrency, supplier: { ...makeSupplierMaterial().supplier, currency: "IDR" as SupplierCurrency } });
         const row = rmToDataRow(makeRM({ supplier_materials: [sm] }));
         expect(row[5]).toBe("USD"); // G
     });

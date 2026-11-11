@@ -64,6 +64,7 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
         supplier_country:  sm.supplier.country,
         supplier_source:   sm.supplier.source,
         supplier_currency: sm.supplier.currency,
+        currency:          sm.currency,
         unit_price:        Number(sm.unit_price),
         min_buy:           sm.min_buy != null ? Number(sm.min_buy) : null,
         lead_time:         sm.lead_time,
@@ -468,9 +469,9 @@ const resolveRMExportRows = async (
             zValue:    rm.forecast_param?.z_value != null
                 ? rm.forecast_param.z_value.toNumber()
                 : DEFAULT_RM_Z_VALUE,
-            currency:  preferred?.supplier.currency     ?? "",
+            currency:  preferred?.currency              ?? "",
             priceIdr:  preferred
-                ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)
+                ? toIdr(preferred.unit_price.toNumber(), preferred.currency, rates)
                 : 0,
             updatedBy: rm.updated_by ?? "",
         };
