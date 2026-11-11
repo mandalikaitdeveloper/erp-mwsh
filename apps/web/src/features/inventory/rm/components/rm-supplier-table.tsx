@@ -8,7 +8,7 @@ import { SupplierCurrencySelect } from "./supplier-currency-select";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
-import type { RMFormValues, SupplierRowFormValues } from "../rm.schema";
+import { optionalNumber, type RMFormValues, type SupplierRowFormValues } from "../rm.schema";
 
 // A new row has no currency until a supplier is picked (BR11); the converter refuses it empty.
 const EMPTY_SUPPLIER_ROW: SupplierRowFormValues = {
@@ -113,7 +113,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
         control: form.control,
         name: `suppliers.${index}.currency`,
     }) || null;
-    const currencyError = form.formState.errors.suppliers?.[index]?.currency?.message;
+    const rowErrors = form.formState.errors.suppliers?.[index];
+    const currencyError = rowErrors?.currency?.message;
+    const minBuyError = rowErrors?.min_buy?.message;
+    const leadTimeError = rowErrors?.lead_time?.message;
     const numericPrice = Number(unitPrice);
     const { idr, rate, stale } = useConvertToIdr(
         Number.isFinite(numericPrice) ? numericPrice : 0,
@@ -198,8 +201,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     step="0.01"
                     min={0}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.min_buy`, { setValueAs: (value) => value === "" ? null : Number(value) })}
+                    aria-invalid={minBuyError ? true : undefined}
+                    {...form.register(`suppliers.${index}.min_buy`, { setValueAs: optionalNumber })}
                 />
+                {minBuyError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{minBuyError}</p>}
             </td>
             <td className="p-1">
                 <Input
@@ -207,8 +212,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     type="number"
                     min={1}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.lead_time`, { setValueAs: (value) => value === "" ? null : Number(value) })}
+                    aria-invalid={leadTimeError ? true : undefined}
+                    {...form.register(`suppliers.${index}.lead_time`, { setValueAs: optionalNumber })}
                 />
+                {leadTimeError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{leadTimeError}</p>}
             </td>
             <td className="p-1">
                 <div className="flex items-center justify-center h-8">

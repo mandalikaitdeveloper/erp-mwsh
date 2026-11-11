@@ -14,6 +14,12 @@ export type { QueryRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 // ── FE-only enum helpers (not in shared) ──────────────────────────
 export const SUPPLIER_CURRENCY_VALUES = SupplierCurrency;
 
+// react-hook-form calls `setValueAs` with the stored value too (`null` after `reset`), not only with the
+// input text. `Number(null)` is 0, so an empty optional number must map both "" and null to null.
+export function optionalNumber(value: unknown): number | null {
+    return value === "" || value == null ? null : Number(value);
+}
+
 // ── Supplier row in a form (BR3, BR11, FF02) ──────────────────────
 // A new row has no currency until a supplier is picked, so the form type lets it stay empty.
 // The request DTO always carries it: `toRMRequest` and `toSupplierMaterialRequest` refuse a row without it.
