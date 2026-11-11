@@ -16,6 +16,7 @@ import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
+import { deleteDescription, restoreDescription } from "../../fg-trash-text";
 import { ForecastGroupLabel } from "./forecast-group-label";
 
 interface Props {
@@ -37,19 +38,6 @@ const formatPct = (v: number | null | undefined): string =>
 
 const formatLeadTime = (v: number | null | undefined): string =>
     v == null ? "—" : `${v} hari`;
-
-// The paired RM moves to trash and back with its FG (plan N7). Name it in the confirm dialogs.
-const deleteDescription = ({ name, paired_rm }: ResponseFGDTO): string => {
-    const base = `Pindahkan produk "${name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`;
-    if (!paired_rm || paired_rm.is_deleted) return base;
-    const barcode = paired_rm.barcode === null ? "" : ` (${paired_rm.barcode})`;
-    return `${base} RM pasangan "${paired_rm.name}"${barcode} juga dipindah ke trash.`;
-};
-
-const restoreDescription = ({ name, paired_rm }: ResponseFGDTO): string => {
-    const base = `Pulihkan produk "${name}" dari trash kembali ke daftar aktif?`;
-    return paired_rm?.is_deleted ? `${base} RM pasangan "${paired_rm.name}" juga dipulihkan.` : base;
-};
 
 const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
