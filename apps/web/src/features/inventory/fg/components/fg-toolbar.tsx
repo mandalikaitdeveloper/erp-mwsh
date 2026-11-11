@@ -1,12 +1,12 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, FileSpreadsheet, Plus, RefreshCw, Settings2, Upload } from "lucide-react";
+import { ChevronDown, Download, Ellipsis, FileSpreadsheet, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, formatNumber } from "@/lib/utils";
 import { FGPrintButton } from "./fg-print-button";
 import { FGExportButton } from "./fg-export-button";
 import { FGSheetLinkButton } from "./fg-sheet-link-button";
@@ -26,51 +26,160 @@ export function FGCreateButton({ onCreate }: { onCreate: () => void }) {
     );
 }
 
+type OthersAction = {
+    selectedOnPage: number;
+    pending: boolean;
+    onChange: (value: boolean) => void;
+};
+
 type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof FGExportButton>, "exportCsv"> & {
+    title: string;
+    total?: number;
+    selectedCount: number;
+    columnSettings?: ReactNode;
+    statusAction?: ReactNode;
+    trashAction?: ReactNode;
+    selectedReports?: ReactNode;
+    others?: OthersAction;
+    canManageData?: boolean;
+    onClearSelection: () => void;
     onCsvReport?: ComponentProps<typeof FGExportButton>["onReport"];
     onPrintReport?: ComponentProps<typeof FGPrintButton>["onReport"];
-    isReportPending?: boolean;
     isFetching: boolean;
     onRefresh: () => void;
     onSync: () => void;
 };
 
-export function FGToolbar({ isFetching, onRefresh, onSync, ...props }: Props) {
+function OthersActions({ selectedOnPage, pending, onChange }: OthersAction) {
+    const disabled = pending || selectedOnPage === 0;
     return (
-        <div role="group" aria-label="Aksi Daftar Produk" className="flex flex-wrap items-center gap-2">
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button variant="outline" size="sm" className="gap-1.5">
-                        <Settings2 aria-hidden="true" /> Aksi <ChevronDown aria-hidden="true" className="size-3" />
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 [&>div]:w-full [&>button]:w-full [&>button]:justify-start [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <p className="px-1 text-xs font-semibold text-muted-foreground">Kelola Data</p>
-                        <FGSheetLinkButton />
-                        <Button variant="outline" size="sm" onClick={onSync}>
-                            <FileSpreadsheet aria-hidden="true" /> Sinkronkan Sheet
+        <div role="group" aria-label="Penanda Others" className="grid gap-1">
+            <p className="px-3 py-1 text-xs text-muted-foreground">
+                {selectedOnPage > 0
+                    ? `${formatNumber(selectedOnPage)} produk terpilih di halaman ini.`
+                    : "Pilih produk di halaman ini."}
+            </p>
+            <Button variant="ghost" size="sm" className="justify-start" disabled={disabled} onClick={() => onChange(true)}>
+                Tandai Others
+            </Button>
+            <Button variant="ghost" size="sm" className="justify-start" disabled={disabled} onClick={() => onChange(false)}>
+                Lepas Tanda Others
+            </Button>
+            {pending && <span role="status" className="px-3 text-xs text-muted-foreground">Memproses...</span>}
+        </div>
+    );
+}
+
+export function FGToolbar({
+    title, total, selectedCount, columnSettings, statusAction, trashAction, selectedReports, others,
+    canManageData, onClearSelection, isFetching, onRefresh, onSync, ...props
+}: Props) {
+    return (
+        <div role="group" aria-label="Toolbar Daftar Produk" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="text-sm font-semibold text-foreground">
+                    {title}
+                    {!!total && <span className="ml-2 font-normal tabular-nums text-muted-foreground">({formatNumber(total)})</span>}
+                </h2>
+                <span aria-live="polite" className="text-xs font-semibold tabular-nums text-primary">
+                    {selectedCount > 0 && `${formatNumber(selectedCount)} terpilih`}
+                </span>
+                {selectedCount > 0 && (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button variant="ghost" size="xs" className="size-7 p-0 text-muted-foreground"
+                                aria-label="Batalkan Pilihan" onClick={onClearSelection}>
+                                <X aria-hidden="true" className="size-4" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Batalkan pilihan</TooltipContent>
+                    </Tooltip>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                {statusAction}
+                {others && (
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="hidden xl:inline-flex">
+                                Others <ChevronDown aria-hidden="true" className="size-3" />
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" aria-label="Penanda Others" className="w-48 p-1">
+                            <OthersActions {...others} />
+                        </PopoverContent>
+                    </Popover>
+                )}
+                {trashAction}
+                {columnSettings}
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button variant="outline" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3">
+                            <Download aria-hidden="true" className="hidden sm:block" /> Ekspor <ChevronDown aria-hidden="true" className="size-3" />
                         </Button>
-                        <Button variant="outline" size="sm" asChild>
-                            <Link to="/inventory/fg/import"><Upload aria-hidden="true" /> Impor Produk</Link>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" aria-label="Ekspor dan Cetak Produk" className="grid w-64 gap-3 p-3">
+                        {selectedCount > 0 && (
+                            <div role="group" aria-label="Baris Terpilih" className="grid gap-2 border-b border-border pb-3 [&>div>button]:w-full [&>div>button]:justify-start">
+                                <p className="text-xs font-semibold text-muted-foreground">Baris Terpilih ({formatNumber(selectedCount)})</p>
+                                {selectedReports}
+                            </div>
+                        )}
+                        <div role="group" aria-label="Semua Hasil Filter" className="grid gap-2">
+                            <p className="text-xs font-semibold text-muted-foreground">Semua Hasil Filter</p>
+                            <Can perm={PERMISSIONS.inventory.fgRead}>
+                                <FGExportButton onReport={props.onCsvReport} isReportPending={props.isReportPending}
+                                    exportCsv={props.exportCsv} queryParams={props.queryParams} />
+                            </Can>
+                            <FGPrintButton onReport={props.onPrintReport} isReportPending={props.isReportPending}
+                                printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
+                        </div>
+                    </PopoverContent>
+                </Popover>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
+                            disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? "Memuat Produk" : "Muat Ulang Produk"}>
+                            <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
                         </Button>
-                        <div className="border-t border-border" />
-                    </Can>
-                    <p className="px-1 text-xs font-semibold text-muted-foreground">Unduh dan Cetak</p>
-                    <FGPrintButton onReport={props.onPrintReport} isReportPending={props.isReportPending} printAll={props.printAll} queryParams={props.queryParams} onPopupBlocked={props.onPopupBlocked} />
-                    <Can perm={PERMISSIONS.inventory.fgRead}>
-                        <FGExportButton onReport={props.onCsvReport} isReportPending={props.isReportPending} exportCsv={props.exportCsv} queryParams={props.queryParams} />
-                    </Can>
-                </PopoverContent>
-            </Popover>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="text-muted-foreground" disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? "Memuat Produk" : "Muat Ulang Produk"}>
-                        <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
-                    </Button>
-                </TooltipTrigger>
-                <TooltipContent>Muat ulang produk</TooltipContent>
-            </Tooltip>
+                    </TooltipTrigger>
+                    <TooltipContent>Muat ulang produk</TooltipContent>
+                </Tooltip>
+                <Popover>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" aria-label="Lainnya"
+                                    className={cn("px-2 sm:px-3", !canManageData && "xl:hidden")}>
+                                    <Ellipsis aria-hidden="true" /> <span className="hidden sm:inline">Lainnya</span>
+                                </Button>
+                            </PopoverTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent>Aksi lainnya</TooltipContent>
+                    </Tooltip>
+                    <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-2 p-2">
+                        <div className="grid gap-1 xl:hidden">
+                            {others && <OthersActions {...others} />}
+                            <Button variant="ghost" size="sm" className="justify-start" disabled={isFetching} onClick={onRefresh}>
+                                <RefreshCw aria-hidden="true" /> Muat Ulang Produk
+                            </Button>
+                        </div>
+                        {canManageData && (
+                            <div className="grid gap-1 [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
+                                <p className="px-3 text-xs font-semibold text-muted-foreground">Kelola Data</p>
+                                <FGSheetLinkButton />
+                                <Button variant="ghost" size="sm" className="justify-start" onClick={onSync}>
+                                    <FileSpreadsheet aria-hidden="true" /> Sinkronkan Sheet
+                                </Button>
+                                <Button variant="ghost" size="sm" className="justify-start" asChild>
+                                    <Link to="/inventory/fg/import"><Upload aria-hidden="true" /> Impor Produk</Link>
+                                </Button>
+                            </div>
+                        )}
+                    </PopoverContent>
+                </Popover>
+            </div>
         </div>
     );
 }

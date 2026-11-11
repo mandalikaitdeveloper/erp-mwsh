@@ -618,12 +618,15 @@ screen that differs is a Known Deviation.
   `success` variant and counts as that primary action.
 - **DS-B02** Finishing actions (save, create, cancel) MUST sit in the footer of
   the page or dialog. Other page actions sit in the header at the right. Table
-  actions sit in the table toolbar. Row actions sit in the row.
+  actions sit in one toolbar above the column headings. Put the title and counts
+  on the left. Keep result and selection counts distinct. Group business actions,
+  column settings, and export on the right. Label the selected and filtered scopes
+  when both export scopes are available. Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
   no other primary action beside it.
-- **DS-B04** When space runs out, actions SHOULD move into a `DropdownMenu`
-  from the right. Create, add, delete, and the main action never move there.
+- **DS-B04** When space runs out, secondary actions SHOULD move into a menu
+  named "Lainnya" from the right. Keep create, add, delete, and the main action visible.
 - **DS-B05** An icon-only button SHOULD serve only an action every user knows.
   It always has an `aria-label` and a `Tooltip` (DS-A03).
 

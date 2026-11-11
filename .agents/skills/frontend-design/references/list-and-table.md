@@ -6,7 +6,7 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 
 ## Filter row
 
-- Order the row: search, then filters, then the reset action. Bulk actions sit at the right.
+- Order the row: search, then filters, then the reset action.
 - Show by default only the filters that are required, used often, or reduce the list strongly.
 - Preset a value that makes sense, most of all for a required filter and a date range.
 - Use the simplest control that fits. Use a date range picker for a time filter.
@@ -36,21 +36,25 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 
 ## Table toolbar and title
 
-- Name the table when nearby text does not: "Baris PO (12)". Leave the count out at zero.
-- The count covers every row the user can reach, not only the loaded rows.
-- Order actions by group: business actions, then create or add, then delete or remove, then
-  sort and column settings, then export.
-- Never move create, add, delete, or the main action into an overflow menu.
-- Pair a create action ("Buat", "Tambah") with "Hapus". Pair adding a link with "Keluarkan"
-  (`ux-writing.md`).
-- Give the page at most one primary action. A table action is not primary when the page
-  already has one.
+Use one toolbar immediately above the column headings (DS-B02, DS-B04).
+
+- Put the title and counts on the left. Omit a repeated title when the surrounding area names the table.
+- Put the result count in parentheses, such as "Produk (374)". Omit the count at zero.
+- Count every row the user can reach across pages. Show the selected count separately, such as "12 terpilih".
+- Put the clear-selection control beside the selected count. Give an icon-only control a tooltip and an accessible name.
+- Put actions on the right. Group business actions, create or add, delete or remove, column settings, and export in that order.
+- Keep column settings in the same toolbar. Reuse the settings control that belongs to `DataTable`.
+- When space runs out, move secondary actions from the right into a menu named "Lainnya".
+- Keep the main action and any create, add, or delete action visible. Use a neutral variant if the page already has a primary action.
+- **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
+- Use one export menu when both scopes are available. Label its groups "Baris Terpilih" and "Semua Hasil Filter".
+- Show "Baris Terpilih" only with an active selection. Keep CSV and print or PDF under the scope they use.
 
 ## Row actions and navigation
 
 | Action scope | Place |
 |---|---|
-| The whole table or the selected rows | Table toolbar or the bulk-action area |
+| The whole table or the selected rows | Table toolbar |
 | One row, or depends on the row state | Last column, in a `DropdownMenu` or as icon buttons |
 | One cell | Inside the cell |
 

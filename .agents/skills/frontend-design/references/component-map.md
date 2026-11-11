@@ -28,7 +28,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 | Search field | `Input` with `useDebouncedUrlInput` (`shared/hooks.ts`) | |
 | Variant management | None | Use URL state and tabs; do not build saved views |
 | Responsive table, grid table | `DataTable` (`components/ui/table/data.tsx`) | Small static table: `Table*` |
-| Table toolbar | Right side of the filter row, or a row above the table | |
+| Table toolbar | One row above the column headings with title, counts, and grouped actions | Use `DataTable` `renderToolbar` to place its column settings in the same row |
 | Table personalization | `DataTable` column settings and pinning | |
 | View settings (sort) | `SortableHeader` | The API sorts (FU06) |
 | Growing list, "More" | "Muat lagi" footer of the `infinite` mode | Mode is asked per screen |

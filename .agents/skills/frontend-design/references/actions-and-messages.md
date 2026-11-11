@@ -12,7 +12,7 @@ Put each action next to the content it changes.
 |---|---|---|
 | Changes the whole page or object, does not finish the task | Page header, right side | "Ubah", "Hapus", "Cetak" |
 | Finishes the task | Footer of the page or dialog | "Simpan", "Tambah", "Batal" |
-| Works on the table or the selected rows | Table toolbar / bulk-action area | "Tambah Baris", "Hapus (3)" |
+| Works on the table or the selected rows | Table toolbar | "Tambah Baris", "Hapus (3)" |
 | Works on one row | Last column of the row | "Ubah", row menu |
 | Navigation back or up | Left side of the header | Back link |
 
@@ -44,8 +44,8 @@ Put each action next to the content it changes.
 
 ## Overflow and icon-only actions
 
-- When space runs out, move actions into a `DropdownMenu` from the right. The most used action
-  stays visible longest.
+- When space runs out, move secondary actions from the right into a menu named "Lainnya".
+- Use a `DropdownMenu` for simple actions. Use a popover when the group contains compound controls.
 - Every action in the menu has a text label, also when its button was icon-only.
 - Use an icon-only button only for an action every user knows: search, close, more, print.
 - Every icon-only button has an `aria-label` and a `Tooltip` (DS-A03).

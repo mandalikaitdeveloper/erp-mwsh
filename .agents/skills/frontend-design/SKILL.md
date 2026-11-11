@@ -81,6 +81,7 @@ Short form of the binding rules. The reference files hold the detail.
 - A wizard has 3 to 8 steps and ends with a read-only summary.
 
 **Lists (DS-G)**
+- Use one table toolbar for the counts, row-selection actions, column settings, and export.
 - The identifier is the first data column, in bold, after the selection column. It cannot be
   hidden.
 - Text and status align left. Numbers and amounts align right (DS-T02).
@@ -142,6 +143,7 @@ Short form of the binding rules. The reference files hold the detail.
 - [ ] Create and edit use a dialog or a page by the dialog test (DS-F04).
 - [ ] At most one primary action per page and per dialog; finishing actions in the footer
       (DS-B01, DS-B02).
+- [ ] One table toolbar groups row-selection actions, column settings, and export (DS-B02, DS-B04).
 - [ ] Identifier as the first data column; alignment by data type; at most two row buttons
       (DS-G02–G04).
 - [ ] Empty, loading, error, and busy states are defined for every data region (DS-G06, DS-M04, FU04).
@@ -158,7 +160,7 @@ Short form of the binding rules. The reference files hold the detail.
 | File | Read when |
 |---|---|
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
-| `references/list-and-table.md` | Designing a filter row, tabs, a table toolbar, columns, selection, or empty states |
+| `references/list-and-table.md` | Designing a filter row, tabs, a table toolbar, export scopes, columns, selection, or empty states |
 | `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
 | `references/ux-writing.md` | Writing any Indonesian UI text: labels, buttons, titles, messages, empty states |

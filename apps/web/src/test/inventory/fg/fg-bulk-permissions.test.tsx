@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { ReactNode } from "react";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -28,10 +29,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState> }) => {
+    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState>; renderToolbar?: (columns: ReactNode) => ReactNode }) => {
         multiSelectState.enabled = props.enableMultiSelect ?? null;
         return (
             <>
+                {props.renderToolbar?.(null)}
                 <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.((previous) => ({
                     ...previous, [`fg-${props.page}`]: true, unchecked: false,
                 }))}>Select report row</button>
@@ -50,7 +52,10 @@ vi.mock("@/features/inventory/fg/sheet/use.sheet", () => ({
 vi.mock("@/features/inventory/fg/components/form/create", () => ({ CreateFGBody: () => null }));
 vi.mock("@/features/inventory/fg/components/form/edit", () => ({ EditFGBody: () => null }));
 vi.mock("@/features/inventory/fg/components/fg-sheet-sync-drawer", () => ({ FGSheetSyncDrawer: () => null }));
-vi.mock("@/features/inventory/fg/components/fg-toolbar", () => ({ FGToolbar: () => null, FGCreateButton: () => null }));
+vi.mock("@/features/inventory/fg/components/fg-toolbar", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@/features/inventory/fg/components/fg-toolbar")>(),
+    FGCreateButton: () => null,
+}));
 vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
     CreateFGDialog: () => null,
     EditFGDialog: () => null,
@@ -138,6 +143,7 @@ describe("FG list bulk-write permission gate", () => {
 
         expect(multiSelectState.enabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByText("Tandai Others")).toBeNull();

@@ -1,7 +1,7 @@
 import { FG_REPORT_COLUMN_KEYS } from "@erp/shared/inventory/fg/fg.schema";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useMemo, useState } from "react";
-import { Package, Search, Trash2, ToggleLeft, X } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Package, Search, Trash2, X } from "lucide-react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
@@ -14,7 +14,6 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { formatNumber } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -96,6 +95,70 @@ export function FGList() {
         : table.isDiscontinueMode ? "Produk berstatus Discontinue akan muncul di sini."
         : "Produk yang ditambahkan akan muncul di daftar ini.";
 
+    const renderToolbar = (columnSettings?: ReactNode) => (
+        <FGToolbar
+            title={table.isTrashMode ? "Produk di Sampah" : table.isDiscontinueMode ? "Produk Discontinue" : "Produk"}
+            total={meta?.total}
+            selectedCount={selection.selectedCount}
+            columnSettings={columnSettings}
+            onClearSelection={selection.clearSelection}
+            canManageData={canWrite}
+            others={canWrite && hasSelected ? {
+                pending: bulkForecast.isPending,
+                selectedOnPage: selectedSlugs.length,
+                onChange: (value) => bulkForecast.mutate({ slugs: selectedSlugs, is_others: value }),
+            } : undefined}
+            statusAction={canWrite && hasSelected && !table.isTrashMode && (
+                <FGBulkStatusDialog
+                    selection={rowSelection}
+                    slugs={selection.selectedIds}
+                    isPending={changeBulkStatus.isPending}
+                    onApply={changeBulkStatus.mutateAsync}
+                    onApplied={selection.clearSelectionIfCurrent}
+                    onRemoveBlockers={(slugs) => {
+                        const blocked = new Set(slugs);
+                        setRowSelection((current) => Object.fromEntries(
+                            Object.entries(current).filter(([slug]) => !blocked.has(slug)),
+                        ));
+                    }}
+                />
+            )}
+            trashAction={table.isTrashMode && canDelete && (
+                <ConfirmDialog
+                    trigger={
+                        <Button variant="outline" size="sm" className="text-destructive" disabled={clean.isPending}>
+                            <Trash2 aria-hidden="true" /> Kosongkan Sampah
+                        </Button>
+                    }
+                    title="Kosongkan Sampah Produk?"
+                    description="Semua produk di sampah akan dihapus permanen."
+                    confirmLabel="Kosongkan Sampah"
+                    variant="destructive"
+                    onConfirm={async () => { await clean.mutateAsync(); }}
+                />
+            )}
+            selectedReports={hasSelected && (
+                <GenericReportActions
+                    scope="SELECTED"
+                    selectedCount={selection.selectedCount}
+                    isPending={report.isPending}
+                    onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                    onPrint={() => void report.printPdf(reportOptions("SELECTED"))}
+                />
+            )}
+            onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
+            onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
+            isReportPending={report.isPending}
+            isFetching={isFetching}
+            onRefresh={() => void refetch()}
+            printAll={printAll}
+            exportCsv={exportCsv}
+            queryParams={table.queryParams}
+            onSync={() => setSyncDrawerOpen(true)}
+            onPopupBlocked={() => setError({ message: "Popup cetak diblokir. Izinkan popup untuk situs ini." })}
+        />
+    );
+
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="sticky top-0 z-40 flex flex-col gap-3 bg-background sm:flex-row sm:items-center sm:justify-between">
@@ -160,112 +223,10 @@ export function FGList() {
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
-                        <h2 className="text-sm font-semibold text-foreground">
-                            {table.isTrashMode ? "Produk di Sampah" : table.isDiscontinueMode ? "Produk Discontinue" : "Produk"}
-                            {!!meta?.total && (
-                                <span className="ml-2 font-normal tabular-nums text-muted-foreground">({formatNumber(meta.total)})</span>
-                            )}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {table.isTrashMode && (
-                                <Can perm={PERMISSIONS.inventory.fgDelete}>
-                                    <ConfirmDialog
-                                        trigger={
-                                            <Button variant="outline" size="sm" className="text-destructive" disabled={clean.isPending}>
-                                                <Trash2 aria-hidden="true" /> Kosongkan Sampah
-                                            </Button>
-                                        }
-                                        title="Kosongkan Sampah Produk?"
-                                        description="Semua produk di sampah akan dihapus permanen."
-                                        confirmLabel="Kosongkan Sampah"
-                                        variant="destructive"
-                                        onConfirm={async () => { await clean.mutateAsync(); }}
-                                    />
-                                </Can>
-                            )}
-                            <FGToolbar
-                                onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
-                                onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
-                                isReportPending={report.isPending}
-                                isFetching={isFetching}
-                                onRefresh={() => void refetch()}
-                                printAll={printAll}
-                                exportCsv={exportCsv}
-                                queryParams={table.queryParams}
-                                onSync={() => setSyncDrawerOpen(true)}
-                                onPopupBlocked={() => setError({ message: "Popup cetak diblokir. Izinkan popup untuk situs ini." })}
-                            />
-                        </div>
-                    </div>
-
-                    {hasSelected && (
-                        <div role="group" aria-label="Aksi Produk Terpilih" className="mx-3 mb-2 flex items-start justify-between gap-2 rounded-md border border-border bg-muted/60 px-3 py-2 sm:mx-4 sm:items-center">
-                            <div className="flex min-w-0 flex-wrap items-center gap-3">
-                                <span aria-live="polite" className="text-sm font-semibold tabular-nums text-foreground">
-                                    {formatNumber(selection.selectedCount)} terpilih
-                                </span>
-                                <div aria-hidden="true" className="h-4 w-px bg-border" />
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                                        {!table.isTrashMode && (
-                                            <FGBulkStatusDialog
-                                                selection={rowSelection}
-                                                slugs={selection.selectedIds}
-                                                isPending={changeBulkStatus.isPending}
-                                                onApply={changeBulkStatus.mutateAsync}
-                                                onApplied={selection.clearSelectionIfCurrent}
-                                                onRemoveBlockers={(slugs) => {
-                                                    const blocked = new Set(slugs);
-                                                    setRowSelection((current) => Object.fromEntries(
-                                                        Object.entries(current).filter(([slug]) => !blocked.has(slug)),
-                                                    ));
-                                                }}
-                                            />
-                                        )}
-                                    </Can>
-                                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                            disabled={bulkForecast.isPending || selectedSlugs.length === 0}
-                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
-                                        >
-                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                            {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                            disabled={bulkForecast.isPending || selectedSlugs.length === 0}
-                                            onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
-                                        >
-                                            <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                            {bulkForecast.isPending ? "Memproses..." : "Lepas Tanda Others"}
-                                        </Button>
-                                        <div aria-hidden="true" className="h-4 w-px bg-border" />
-                                    </Can>
-                                    <GenericReportActions scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
-                                        onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
-                                        onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
-                                </div>
-                            </div>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 shrink-0 p-0"
-                                aria-label="Batalkan Pilihan"
-                                onClick={selection.clearSelection}
-                            >
-                                <X className="size-4 text-muted-foreground" />
-                            </Button>
-                        </div>
-                    )}
                 </CardHeader>
 
                 <CardContent className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+                    {(isLoading || data.length === 0) && renderToolbar()}
                     {isError && (
                         <Alert variant="destructive" className="rounded-md">
                             <AlertTitle>{data.length > 0 ? "Daftar Produk Gagal Diperbarui" : "Daftar Produk Gagal Dimuat"}</AlertTitle>
@@ -280,6 +241,7 @@ export function FGList() {
                     ) : data.length > 0 ? (
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
+                            renderToolbar={renderToolbar}
                             tableId="fg-table"
                             columns={columns}
                             data={data}

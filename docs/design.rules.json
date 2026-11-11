@@ -449,7 +449,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Finishing actions in the footer of the page or dialog; other page actions in the header at the right; table actions in the table toolbar; row actions in the row."
+      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Group business actions, column settings, and export on the right. Label both export scopes when available. Place row actions in the row."
     },
     {
       "id": "DS-B03",
@@ -465,7 +465,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Move actions into a DropdownMenu from the right when space runs out. Create, add, delete, and the main action never move there."
+      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep create, add, delete, and the main action visible."
     },
     {
       "id": "DS-B05",

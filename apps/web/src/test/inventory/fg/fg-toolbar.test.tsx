@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ComponentProps, ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -29,11 +29,22 @@ describe("FG secondary actions", () => {
         const printAll: ComponentProps<typeof FGToolbar>["printAll"] = {
             ...idle, mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ columns: [], rows: [] })),
         };
-        render(<FGToolbar isFetching={false} onRefresh={vi.fn()} onSync={vi.fn()}
+        const onSelectedCsv = vi.fn();
+        render(<FGToolbar title="Produk" total={374} selectedCount={2} onClearSelection={vi.fn()}
+            columnSettings={<button>Kolom</button>} selectedReports={<button onClick={onSelectedCsv}>CSV Terpilih</button>} isFetching={false} onRefresh={vi.fn()} onSync={vi.fn()}
             exportCsv={exportCsv} printAll={printAll} queryParams={{ search: "bottle" }} onPopupBlocked={vi.fn()} />);
 
         expect(screen.queryByRole("button", { name: "Ekspor CSV" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+        const toolbar = screen.getByRole("group", { name: "Toolbar Daftar Produk" });
+        expect(within(toolbar).getByText("2 terpilih")).toBeTruthy();
+        expect(within(toolbar).getByRole("button", { name: "Kolom" })).toBeTruthy();
+        fireEvent.click(within(toolbar).getByRole("button", { name: /^Ekspor$/ }));
+        const all = screen.getByRole("group", { name: "Semua Hasil Filter" });
+        const selected = screen.getByRole("group", { name: "Baris Terpilih" });
+        fireEvent.click(within(selected).getByRole("button", { name: "CSV Terpilih" }));
+        expect(onSelectedCsv).toHaveBeenCalledTimes(1);
+        expect(mutate).not.toHaveBeenCalled();
+        expect(within(all).getByRole("button", { name: "Ekspor CSV" })).toBeTruthy();
         expect(await screen.findByRole("button", { name: "Cetak PDF" })).toBeDefined();
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih kolom ekspor" }), { key: "ArrowDown" });
         const choices = await screen.findAllByRole("menuitemcheckbox");

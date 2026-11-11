@@ -28,8 +28,9 @@ Regions, top to bottom:
 ```text
 Title + description                    [primary action, optional]
 Category / status tabs (optional)
-Filter row: search + filters            [bulk actions] [reset]
-Table: toolbar, header, rows, paging
+Filter row: search + filters            [reset]
+Table toolbar: title and counts          [selected actions] [columns] [export] [more]
+Table: column headings, rows, paging
 ```
 
 - The title is the plural business object. Keep it and the primary action visible at all times.

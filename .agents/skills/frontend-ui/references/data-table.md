@@ -69,6 +69,13 @@ Modes 2 and 3 have no screen yet. Build them from these parts:
   `features/inventory/issuance/*` do that only to load a full option list.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
 
+## Table toolbar
+
+Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolbar in the feature.
+Place the supplied settings control between business actions and export. Keep the result count and
+the selected count separate. Use the toolbar above the grid for selection-dependent actions.
+Omit `renderToolbar` when the default settings row meets the screen's needs.
+
 ## Feature columns — `components/table/columns.tsx`
 
 A function that takes sort state and callbacks, and returns `ColumnDef<ResponseXDTO>[]`
