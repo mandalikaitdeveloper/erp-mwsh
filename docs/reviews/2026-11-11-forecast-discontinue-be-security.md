@@ -3,8 +3,8 @@
 Scope: apps/api (forecast/discontinue/**, forecast/forecast.route.ts, forecast/rm/rm-forecast.service.ts, forecast/rm/internal/**, prodev/work-order/work-order.service.ts, purchase/po/candidates/candidates.service.ts), diff `0d8b1623..ad045eec`
 Skill: backend-security-review
 Findings: 0 high (🔴); 3 low (🟡): F1 S15 rate limit not testable; F2 S22 FG search without a trigram index; F3 D14 broad RM lock in the Work Order save
-Remediation: none applied in this launch (security checkpoint); proposed fixes per finding below
-Re-review: not run yet; it runs after the user or the orchestrator decides on F1–F3
+Remediation: F1 accepted risk, follow-up — `rate.limit.ts:111` disables the limiter for every route under `NODE_ENV=test`; a testable limiter changes `src/middleware/`, outside this track. F2 accepted risk, follow-up — the scan is bounded by `finish_goods_status_idx`; a trigram index needs a migration this track does not have. F3 accepted risk, follow-up — the broad RM lock is correct; the cost is contention on a monthly action, bounded by the 30 s transaction timeout. Dispositions by the orchestrator.
+Re-review: no code changed after the review; HEAD `5a489c39` (last code commit `ad045eec`) is the reviewed code
 Status: PASS
 
 `bun run check:security` before this file: 0 BSEC findings, 1 evidence error (this file was missing).
