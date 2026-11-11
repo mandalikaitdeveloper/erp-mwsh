@@ -169,6 +169,11 @@ Notes (decisions a skill template cannot show):
   breaks the `kind` narrowing in `candidateSourceLabel` (`candidates.source.ts:11-14`, TS2339 x4). It is the only
   narrowing of the Work Order source in `apps/web`. T1 adds one branch that returns "Discontinue"; T11 keeps the
   label set, `canCorrect`, and the tests.
+- N9 — fe checkpoint corrections (orchestrator, 2026-11-11): (a) the sidebar entry "Discontinue" is a sibling of
+  "Forecast RM" in the PPIC group, not a child: the page is not an RM planning group of `/forecast/rm`. (b) `fe` also
+  owns `apps/web/src/test/layout/sidebar.permissions.test.ts` (it pins the PPIC titles; L055 miss of this plan).
+  (c) Hook tests `use.*.test.tsx` run with `test:logic` (`apps/web/vitest.logic.config.ts:9`), not `test:ui`; the T9
+  Verification reads that way.
 
 ## Ownership
 
@@ -176,7 +181,7 @@ Notes (decisions a skill template cannot show):
 |---|---|---|---|---|
 | contract | claude:opus (main executor) | `feature/forecast-discontinue` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/forecast-discontinue.test.ts`, `apps/api/src/test/migration/prodev.test.ts`, `apps/api/src/test/setup.ts`, `packages/shared/src/forecast/discontinue/`, `packages/shared/src/enums.ts`, `packages/shared/src/purchase/po/candidates/candidates.schema.ts` + test, `packages/shared/src/forecast/rm/work-order.schema.ts`, `apps/web/src/features/purchase/po/candidates/candidates.source.ts` (one branch, N8; `fe` owns it after the contract SHA) (no route, flow §6.2) | the rest of `apps/web/`, `apps/api/src/modules/` |
 | be | claude:opus | `feature/forecast-discontinue-be` | `apps/api/src/modules/application/forecast/discontinue/`, `apps/api/src/modules/application/forecast/forecast.route.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/modules/application/prodev/work-order/work-order.service.ts`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts`, `apps/api/src/test/forecast/discontinue/`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/prodev/`, `apps/api/src/test/purchase/po/candidates/`; after the contract SHA also the contract paths | `apps/web/` |
-| fe | claude:sonnet | `feature/forecast-discontinue-fe` | `apps/web/src/features/forecast/discontinue/`, `apps/web/src/app/(application)/forecast/discontinue.tsx`, `apps/web/src/test/forecast/discontinue/`, `apps/web/src/features/purchase/po/candidates/`, `apps/web/src/test/purchase/po/candidates/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| fe | claude:sonnet | `feature/forecast-discontinue-fe` | `apps/web/src/features/forecast/discontinue/`, `apps/web/src/app/(application)/forecast/discontinue.tsx`, `apps/web/src/test/forecast/discontinue/`, `apps/web/src/features/purchase/po/candidates/`, `apps/web/src/test/purchase/po/candidates/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts` (N9), `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
 | docs | orchestrator (claude:opus-5-5) | `feature/forecast-discontinue`, after the tracks merge | `docs/modules/forecast/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/forecast-discontinue-fe-uit.md`, `docs/modules/table-reports.md`, the plan's ledger | `apps/*/src/`, `packages/` |
 
 The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belongs to `contract` (T1).
@@ -235,3 +240,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | O5 | – | claude:opus-5-5 (orchestrator) | `0d8b1623` | `git worktree add` be + fe; be `.env`/`.env.test` → `flamboyan_fdisc_be(_test)`, `REDIS_DB` 11; `bun install`, `migrate deploy` (be dev + test), `prisma generate`, `apps/api build`, `codegraph init` in both | 0 | worktrees `ERP-FLAMBOYAN-forecast-discontinue-be`, `-fe` |
 | launch be | T2–T8 | claude:opus (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/be-1.spec`, out `be-1.out` | – | Orca tab "Claude worker opus — be T2–T8" |
 | launch fe | T9–T11 | claude:sonnet (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/fe-1.spec`, out `fe-1.out` | – | Orca tab "Claude worker sonnet — fe T9–T11" |
+| fe checkpoint | T9–T11 | claude:sonnet (cli, `--max-budget-usd 25`) | `0d8b1623` → `341b3974` | typecheck, conventions, build, `test:ui` 133, `test:logic` 72 + 98, verify-greps, parity, web gate | gate 1, failed | commits `e1cce07d` T9, `96e3b9f5` T10, `0e6427cc` sidebar, `ab79f89d` T11, `440796d2` period fix, `341b3974` security (3 low, OPEN); gate red only at `sidebar.permissions.test.ts:114` (outside ownership, N9); report `/tmp/forecast-discontinue/fe-1.out` |
