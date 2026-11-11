@@ -1,6 +1,6 @@
 # Inventory RM — Currency per supplier price
 
-Status: designed
+Status: implemented (plan [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/` and `inventory/shared/`, readers in `purchase/po/`, `forecast/rm/`, `forecast/recipe/materials/`; contract `packages/shared/src/inventory/rm/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/purchase/po/`
 Base path: `/api/app/inventory/rm`, `/api/app/purchase/po`
 Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md)
@@ -64,10 +64,10 @@ No new permission key.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Inventory staff | Set the currency of an RM–supplier link in the RM form | `inventory:rm:write` | all | planned |
-| Inventory staff | Set the currency of an RM–supplier link in the FG builder | `inventory:fg:write` | all | planned |
-| Purchasing | Write the PO price and the PO currency to the link with `sync_master_price` (draft) | `purchase:po:<category>:write` | PO category | planned |
-| Purchasing | The same through an amend | `purchase:po:<category>:amend` | PO category | planned |
+| Inventory staff | Set the currency of an RM–supplier link in the RM form | `inventory:rm:write` | all | implemented |
+| Inventory staff | Set the currency of an RM–supplier link in the FG builder | `inventory:fg:write` | all | implemented |
+| Purchasing | Write the PO price and the PO currency to the link with `sync_master_price` (draft) | `purchase:po:<category>:write` | PO category | implemented |
+| Purchasing | The same through an amend | `purchase:po:<category>:amend` | PO category | implemented |
 
 ## Scope
 
@@ -93,17 +93,17 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Every link has a currency. `unit_price` is always in the link currency. | DB `NOT NULL` + service | planned |
-| BR2 | The migration sets each link currency to the currency of its supplier. No price changes. | migration | planned |
-| BR3 | The RM form and the FG builder send a currency on every supplier row; the API refuses a row without it with 422 `VALIDATION_ERROR`. The service stores the price and the currency together. A price is never written without its currency, except by the RM import (BR5). | shared schema + service | planned |
-| BR4 | A change of `Supplier.currency` (form or supplier import) changes no link. It changes only the default for a new link and for a new PO. | service (no cascade) | planned |
-| BR5 | The RM import file has no CURRENCY column. For an existing link, PRICE is read in the stored link currency. A new link takes `Supplier.currency`. The import writes the currency explicitly. | import worker | planned |
-| BR6 | A PO line uses its master price only when its link currency equals the PO currency. Otherwise the line has no master price, as on a currency mismatch today. This per-line compare replaces every compare of the PO currency with `Supplier.currency`: the draft `currencyMismatch` (`po.service.ts:1514`, `:1888`), the completeness check (`po.service.ts:1231`), and the PO editor (`po-editor.tsx:200`, `po-line-editor.tsx:88-117`). | service + PO editor | planned |
-| BR7 | A line with `sync_master_price = true` writes the line unit price and the PO currency to its link, in the draft save and in the amend. The old guard "PO currency ≠ supplier currency" is removed. | service | planned |
-| BR8 | One PO has one currency. "Add To PO" merges only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, it creates a draft in the link currency. The supplier compare shows as `merge_draft` the same draft that the merge picks. | service | planned |
-| BR9 | A new PO from the PO editor takes `Supplier.currency` as its default currency, as today. | PO editor | planned (kept) |
-| BR10 | Every reader that shows or converts a master price uses the link currency: RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, recipe materials. IDR conversion uses the same rate source as today. | service | planned |
-| BR11 | The RM form and the FG builder show a currency select on each supplier row. For an existing link, the default is the link currency; for a new row, the currency of the selected supplier. | RM form + FG builder | planned |
+| BR1 | Every link has a currency. `unit_price` is always in the link currency. | DB `NOT NULL` + service | implemented |
+| BR2 | The migration sets each link currency to the currency of its supplier. No price changes. | migration | implemented |
+| BR3 | The RM form and the FG builder send a currency on every supplier row; the API refuses a row without it with 422 `VALIDATION_ERROR`. The service stores the price and the currency together. A price is never written without its currency, except by the RM import (BR5). | shared schema + service | implemented |
+| BR4 | A change of `Supplier.currency` (form or supplier import) changes no link. It changes only the default for a new link and for a new PO. | service (no cascade) | implemented |
+| BR5 | The RM import file has no CURRENCY column. For an existing link, PRICE is read in the stored link currency. A new link takes `Supplier.currency`. The import writes the currency explicitly. | import worker | implemented |
+| BR6 | A PO line uses its master price only when its link currency equals the PO currency. Otherwise the line has no master price, as on a currency mismatch today. This per-line compare replaces every compare of the PO currency with `Supplier.currency`: the draft `currencyMismatch` (`po.service.ts:1514`, `:1888`), the completeness check (`po.service.ts:1231`), and the PO editor (`po-editor.tsx:200`, `po-line-editor.tsx:88-117`). | service + PO editor | implemented |
+| BR7 | A line with `sync_master_price = true` writes the line unit price and the PO currency to its link, in the draft save and in the amend. The old guard "PO currency ≠ supplier currency" is removed. | service | implemented |
+| BR8 | One PO has one currency. "Add To PO" merges only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, it creates a draft in the link currency. The supplier compare shows as `merge_draft` the same draft that the merge picks. | service | implemented |
+| BR9 | A new PO from the PO editor takes `Supplier.currency` as its default currency, as today. | PO editor | implemented (kept) |
+| BR10 | Every reader that shows or converts a master price uses the link currency: RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, recipe materials. IDR conversion uses the same rate source as today. | service | implemented |
+| BR11 | The RM form and the FG builder show a currency select on each supplier row. For an existing link, the default is the link currency; for a new row, the currency of the selected supplier. | RM form + FG builder | implemented |
 
 ## Acceptance criteria
 
@@ -130,11 +130,11 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Unknown currency | Client sends a currency outside `SupplierCurrency` for a link | 422 `VALIDATION_ERROR`; nothing written | S12 | shared schema test | planned |
-| AB2 | Master change through a PO without the key | An actor without the PO category key sends `sync_master_price` | 403 `FORBIDDEN`; link unchanged | S05 | existing category-key route tests | planned |
-| AB3 | Silent re-denomination | An actor changes the supplier currency to change the value of stored prices | No link changes (BR4) | S13 | service test (AC5) | planned |
-| AB4 | Mixed-currency PO | Client merges an RM whose link is USD into an IDR draft through "Add To PO" | The service picks or creates a USD draft (BR8); the IDR draft is unchanged | S10 | service test (AC10) | planned |
-| AB5 | Mixed pair on a link | A stale RM form (opened before a PO sync changed the currency) or a request without `currency` saves a price | A request without `currency` gets 422. A request with `currency` writes the price and the currency together, so the stored pair always comes from one writer (BR3) | D14 | route test (AC3) + service test (AC4a) + held-lock race test | planned |
+| AB1 | Unknown currency | Client sends a currency outside `SupplierCurrency` for a link | 422 `VALIDATION_ERROR`; nothing written | S12 | shared schema test | implemented |
+| AB2 | Master change through a PO without the key | An actor without the PO category key sends `sync_master_price` | 403 `FORBIDDEN`; link unchanged | S05 | existing category-key route tests | implemented |
+| AB3 | Silent re-denomination | An actor changes the supplier currency to change the value of stored prices | No link changes (BR4) | S13 | service test (AC5) | implemented |
+| AB4 | Mixed-currency PO | Client merges an RM whose link is USD into an IDR draft through "Add To PO" | The service picks or creates a USD draft (BR8); the IDR draft is unchanged | S10 | service test (AC10) | implemented |
+| AB5 | Mixed pair on a link | A stale RM form (opened before a PO sync changed the currency) or a request without `currency` saves a price | A request without `currency` gets 422. A request with `currency` writes the price and the currency together, so the stored pair always comes from one writer (BR3) | D14 | route test (AC3) + service test (AC4a) + held-lock race test | implemented |
 
 ## SOP decisions
 
@@ -173,9 +173,17 @@ Out of scope:
 3. The insert trigger (AC13) stays as a guard for a writer that omits the column. It does not
    make an overlap of the two versions safe.
 
+## Accepted risks and follow-ups
+
+- Accepted risk (low, CODE review be r2–r3): a refused RM update waits on the `SUPPLIER_CATEGORY`
+  advisory lock before its 403. BR18 requires that lock as the first statement.
+- Follow-up (security review be F2, pre-existing): the `suppliers` array of the RM and FG builder
+  requests has no maximum length (S22). A limit is a contract change outside this design.
+
 ## Open questions
 
-- ASSUMPTION: the supplier form label "Mata Uang" stays as it is. Renaming it to "Mata Uang
-  Default" is a UI choice for the user.
-- ASSUMPTION: the RM list column shows the link currency of the preferred link, as it shows the
-  supplier currency today.
+- The supplier form label "Mata Uang" is unchanged (no task renamed it). Renaming it to "Mata
+  Uang Default" is a UI choice for the user.
+- Resolved: the RM list supplier popover shows each link's price with its own link currency
+  (`apps/web/src/features/inventory/rm/components/table/columns.tsx:148`); the export, the sheet,
+  and PRICE IDR use the preferred link (BR10).

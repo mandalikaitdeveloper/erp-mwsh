@@ -9942,7 +9942,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Patchouli Oil 100ml\",\n  \"unit\": \"KG\",\n  \"barcode\": \"RM-001\",\n  \"min_stock\": 50,\n  \"raw_mat_category\": \"Fragrance\",\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"pt-alpha-chemicals\",\n      \"unit_price\": 250000,\n      \"min_buy\": 10,\n      \"lead_time\": 7,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"Patchouli Oil 100ml\",\n  \"unit\": \"KG\",\n  \"barcode\": \"RM-001\",\n  \"min_stock\": 50,\n  \"raw_mat_category\": \"Fragrance\",\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"pt-alpha-chemicals\",\n      \"currency\": \"IDR\",\n      \"unit_price\": 250000,\n      \"min_buy\": 10,\n      \"lead_time\": 7,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9980,7 +9980,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Rose Oil 50ml\",\n  \"unit\": \"Liter\",\n  \"barcode\": \"RM-002\",\n  \"min_stock\": 20,\n  \"raw_mat_category\": \"Essential Oil\",\n  \"suppliers\": [\n    {\n      \"supplier\": {\n        \"name\": \"PT Nusantara Aroma\",\n        \"country\": \"Indonesia\",\n        \"source\": \"LOCAL\",\n        \"currency\": \"IDR\",\n        \"phone\": \"021-55512345\",\n        \"addresses\": \"Jl. Industri No. 10, Tangerang\"\n      },\n      \"unit_price\": 185000,\n      \"min_buy\": 5,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"Rose Oil 50ml\",\n  \"unit\": \"Liter\",\n  \"barcode\": \"RM-002\",\n  \"min_stock\": 20,\n  \"raw_mat_category\": \"Essential Oil\",\n  \"suppliers\": [\n    {\n      \"supplier\": {\n        \"name\": \"PT Nusantara Aroma\",\n        \"country\": \"Indonesia\",\n        \"source\": \"LOCAL\",\n        \"currency\": \"IDR\",\n        \"phone\": \"021-55512345\",\n        \"addresses\": \"Jl. Industri No. 10, Tangerang\"\n      },\n      \"currency\": \"IDR\",\n      \"unit_price\": 185000,\n      \"min_buy\": 5,\n      \"lead_time\": 14,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -10044,7 +10044,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Patchouli Oil Updated\",\n  \"min_stock\": 100,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"pt-alpha-chemicals\",\n      \"unit_price\": 275000,\n      \"is_preferred\": true\n    }\n  ]\n}",
+                  "raw": "{\n  \"name\": \"Patchouli Oil Updated\",\n  \"min_stock\": 100,\n  \"suppliers\": [\n    {\n      \"supplier_slug\": \"pt-alpha-chemicals\",\n      \"currency\": \"IDR\",\n      \"unit_price\": 275000,\n      \"is_preferred\": true\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"

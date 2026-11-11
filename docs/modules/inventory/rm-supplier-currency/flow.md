@@ -18,12 +18,12 @@ The RM import file has no CURRENCY column (README BR5).
 
 | Caller | Reads | Change | Status |
 |---|---|---|---|
-| `inventory/rm` list, export, sheet | preferred link | currency and IDR price from the link currency | planned |
-| `purchase/po/candidates` bucket | preferred link | `currency` from the link | planned |
-| `purchase/po/suppliers` compare | every link of the RM | `currency` from each link | planned |
-| `purchase/po` draft save and replace | link of each line | master price default only when the link currency = PO currency | planned |
-| `forecast/rm` work order list | preferred link | `preferred_supplier.currency` from the link | planned |
-| `forecast/recipe/materials` | preferred link | `commercial.currency` from the link | planned |
+| `inventory/rm` list, export, sheet | preferred link | currency and IDR price from the link currency | implemented |
+| `purchase/po/candidates` bucket | preferred link | `currency` from the link | implemented |
+| `purchase/po/suppliers` compare | every link of the RM | `currency` from each link | implemented |
+| `purchase/po` draft save and replace | link of each line | master price default only when the link currency = PO currency | implemented |
+| `forecast/rm` work order list | preferred link | `preferred_supplier.currency` from the link | implemented |
+| `forecast/recipe/materials` | preferred link | `commercial.currency` from the link | implemented |
 
 ## Add To PO
 
@@ -67,11 +67,12 @@ There is no currency guard any more (README BR7). A line without a link still fa
 ## Lock order
 
 One order for every writer of a link (README D14): supplier → PO → RM → link, each set
-`ORDER BY id`, inside one transaction. This is the order of the code today; the change keeps it.
+`ORDER BY id`, inside one transaction. Before any row lock, a supplier-category writer takes the
+`SUPPLIER_CATEGORY` advisory lock as its first statement (purchase BR18).
 
 | Writer | Locks today | Status |
 |---|---|---|
-| RM form, FG builder (`syncSuppliers`) | RM (`rm-write.shared.ts:37`) → links (`:44`) | implemented (kept) |
+| RM form, FG builder | `SUPPLIER_CATEGORY` (BR18) → fragrance access check → suppliers `FOR KEY SHARE` (`resolveSuppliers`, `rm-write.shared.ts:58-93`) → RM → links. Before this change the RM was locked first; that order deadlocked with PO submit (security review be F1, race 5) | implemented |
 | RM import | supplier → RM → links (`rm/import/bulk/bulk.upsert.ts:26`, `:42`, `:57`) | implemented (kept) |
 | PO draft create and replace (`lockDraftResources`) | supplier → RM → links (`po.service.ts:1049-1108`) | implemented (kept) |
 | PO amend | supplier and PO (`lockPurchaseOrder`) → items → links (`amend.service.ts:34`, `:136-139`) | implemented (kept) |
@@ -91,6 +92,7 @@ Race results:
 | Two creators on the same link | Serialized by the RM row lock; the second sees the first's row |
 | Creator and updater on an existing link | Serialized by the link row lock; the stored price and currency come from the last commit, as one pair (README BR3, BR7) |
 | Amend sync while a creator inserts the missing link | The amend reads the links under its lock. A link that is not committed yet is not found, and the amend fails with "Supplier belum terdaftar untuk RM ini", as today. A retry after the commit succeeds |
+| PO submit (supplier → RM) while an RM form adds a link of the same supplier and RM | Serialized: the form locks the supplier before the RM (no `40P01`) |
 | Amend sync while a creator deletes the link | The second writer waits on the link row lock. If the delete commits first, the amend fails with the same error; if the amend commits first, the delete then removes the link |
 
 The race test covers each row of this table.
