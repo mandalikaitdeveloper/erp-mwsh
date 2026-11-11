@@ -107,7 +107,7 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. T15 run
 - GitHub tracking: yes
 - Team mode: solo
 - Contract SHA: 99437884
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): 25c9e3d9 (contract SHA 99437884 + plan ledger only, so workers read the recorded contract SHA)
 - Base commit: 3137dc8b
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   - contract: `flamboyan_smc_contract`, `flamboyan_smc_contract_test`, REDIS_DB 8, no server
@@ -148,3 +148,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | plan-fix | T1 | orchestrator | – → 3cf93ebf | T1 owns `sheet.utils.test.ts` and `purchase-index-plans.test.ts` fixture edits; N6 corrected | – | plan diff |
 | implement-B continuation | T1 | claude:opus | 3cf93ebf → 99437884 | `bun run test:migration`; shared gate; `check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0; 0; 0; 0 (migration 218 pass / 3 skip; shared 1174 pass) | `/tmp/supplier-material-currency/t1-cont.out` |
 | verify | T1 | orchestrator | 99437884 | `shasum -a 256 migration.sql` vs `_prisma_migrations.checksum` on both contract DBs; `bun test src/inventory/rm` (shared) | equal (47a91fc5…); 35 pass, 0 fail | this session |
+| fan-out | – | orchestrator | 25c9e3d9 | `git worktree add` `../ERP-FLAMBOYAN-smc-be`, `../ERP-FLAMBOYAN-smc-fe`; `bun install --frozen-lockfile`; be DBs migrated; `bun run --cwd apps/api build` in both | 0 | this session |
+| implement | T11 | claude:sonnet | 25c9e3d9 → 0c447d85 | `test:logic rm.schema.test.ts`; `test:ui src/test/inventory/rm`; `gate` | 1 (RED); 0; 0 | `/tmp/supplier-material-currency/fe.out` |
+| implement | T12 | claude:sonnet | 0c447d85 → 7d796318 | `test:logic src/test/inventory/fg/builder`; `test:ui …/fg/builder`; `gate` | 1 (RED); 0; 0 | same |
+| implement | T13 | claude:sonnet | 7d796318 → 7cce8cce | `test:logic` (3 files); `test:ui` rm, fg/builder, purchase/po; `gate`; `verify-greps.ts --include-ui` | 1 (RED); 0; 0; 0 (UI 465 pass, logic 2450 pass) | same |
+| security | T11–T13 | claude:sonnet | 7cce8cce → 2dec2456 | `frontend-security-review` | checkpoint; F1 low | `docs/reviews/2026-11-11-rm-supplier-currency-fe-security.md` |
+| disposition | fe F1 | orchestrator | – | F1 accepted; optional part rejected (BR11: a different supplier is a new link) | – | evidence file |
+| continuation | fe F1 | claude:sonnet | 2dec2456 → 0034ee01 | 2 UI tests RED→GREEN; `gate`; `test:ui`; greps; `check:parity`; `check:security` | 0 all; UI 467 pass; `security-quality: PASS` | `/tmp/supplier-material-currency/fe-cont.out` |
+| review-CODE-fe-r1 | – | codex:gpt-6-luna (medium, new session) | 0034ee01 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-rm-supplier-currency-code-fe-r1.md` |
