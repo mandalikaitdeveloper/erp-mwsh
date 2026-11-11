@@ -133,6 +133,7 @@ Copy and adjust. `Files` lists exact paths.
       host (`printTableReportInHost`, L057); a legacy popup sets `opener = null`.
 - [ ] Every interpolated value passes through an `escapeHtml` (FS03).
 - [ ] Print CSS is grayscale; screen tokens are not used in print (DS-P01).
+- [ ] Keep each quantity on one line when a wide print table gets a larger font (L097).
 - [ ] Global actions send ALL; selected actions send SELECTED with the selected ids.
 - [ ] The UIT document and `docs/modules/table-reports.md` list the new dataset.
 

@@ -68,6 +68,11 @@ Another orchestrator CLI: run `nohup <command> & echo $!`, then poll `$OUT`. Rec
 or the PID in the ledger. Timeout: 60 minutes per launch unless the plan says otherwise. On
 timeout, read `$OUT` before you decide anything.
 
+**Live view (every launch).** At each launch, give the user one command that shows the live output (L109).
+`claude -p` writes `$OUT` only at the end, so a Claude worker has no live `$OUT`:
+- Claude worker: `tail -n 30 -F "$(ls -t ~/.claude/projects/<worktree path with / as ->/*.jsonl | head -1)" | jq --unbuffered -r 'select(.type=="assistant") | .message.content[]? | .text // (.name + " " + (.input.command // .input.file_path // ""))'`
+- Codex worker or reviewer: `tail -f "$OUT.log"`
+
 **Heartbeat (every launch).** Watch each worker with one bounded loop (Claude Code: `Monitor`)
 that prints a line on a new commit, on a worktree change, on new output in the worker's live
 stream (Claude and AGY: `$OUT`; Codex: `$OUT.log`, because `-o $OUT` holds only the final reply), or

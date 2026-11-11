@@ -28,6 +28,10 @@ Constraints:
   - Testing: docs/conventions/testing-policy.md. Write the failing test first where it
     requires TDD (backend, @erp/shared contracts, frontend service, hooks, and logic).
     Presentation-only UI: visual evidence; ask the orchestrator before any browser run (FQ06).
+    Record one failing run for each new logic test before the task commit (L107).
+    For a test written after its code: break the behavior, run the test, restore the code.
+  - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
+    `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
     port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
     `env DATABASE_URL=<db url> REDIS_DB=<n>` on every Prisma command; the Prisma CLI reads only
@@ -60,7 +64,7 @@ Security row (when it is in this unit):
 Final report (last message), in this order:
   1. Changed files
   2. Commands run, each with its exit code
-  3. RED → GREEN evidence per TDD task (failing output, then passing output)
+  3. RED → GREEN evidence per new test group (failing output, then passing output; L107)
   4. Visual evidence paths for UI tasks
   5. Skills read, per task
   6. Rules marked N/A, with reasons

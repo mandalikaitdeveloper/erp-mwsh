@@ -83,6 +83,8 @@ Also in O3, while the user is present:
    slots in `Environment per track`: owner, database, `REDIS_DB`, command scope. Never give one
    slot to two runners at the same time. The orchestrator reuses the `be` slot in O7 only after
    that track settles.
+   Before you assign a `REDIS_DB` index, run `redis-cli -n <n> dbsize`. Use the index only at 0 (L105).
+   The API tests flush their index.
 3. Tell the user which commands of the unattended phase are on the `ask` list of
    `.claude/settings.json`, or on no list (they prompt by default): `git worktree add` and
    `remove`, `git merge`, `bunx prisma migrate dev` (O4 phase A), `bunx prisma migrate deploy`,

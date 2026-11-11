@@ -58,12 +58,13 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
-| `Verification` | A command, or `visual: <screen>` for presentation-only UI |
+| `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file runs with `test:logic`; a `.test.tsx` file runs with `test:ui` (L102) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
 1. **One task = one commit** in one layer and one track. Split a task that needs two skills
    from different tracks.
-2. **Contract first.** On Full with a frontend track, the `contract` tasks come first:
+2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
+   On Full with a frontend track, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
    the inspected model, flow §6.2 step 1). A worker cannot run `bunx prisma migrate dev`, so a
    migration task that a worker owns has two phases (`orchestrator` O4): the worker edits
@@ -117,6 +118,7 @@ One row per track. A worker writes only its `May write` paths.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
+- Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
 
 ## Checklist
 

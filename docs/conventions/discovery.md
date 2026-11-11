@@ -49,6 +49,7 @@ Answer these with evidence (`path:line`) before you ask the user anything:
    (`packages/shared/src/<module>/`) exist that the change must follow.
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).
+   Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).
 5. What is missing: write "not found" for each item you searched for and did not find.
 
 Tools, in this order:
