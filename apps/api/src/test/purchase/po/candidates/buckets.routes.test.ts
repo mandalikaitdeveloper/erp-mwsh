@@ -210,6 +210,8 @@ describe("fragrance candidate scoped workflow", () => {
   test("compare names the merge draft, and a merge keeps its rate while a new draft takes the entered rate (D4)", async () => {
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
     await prisma.supplier.update({ where: { id: supplier.id }, data: { currency: "USD" } });
+    // BR4: a supplier currency change keeps the links; the USD price lives on the link (BR8).
+    await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplier.id }, data: { currency: "USD" } });
     const usd = (supplier_slug: string, qty: number, exchange_rate: number) => ({ supplier_slug, qty, unit_price: 1, currency: "USD" as const, exchange_rate, exchange_rate_date: "2026-10-23" });
     const compareBefore = SupplierEnvelopeSchema.parse(await (await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) })).json()).data;
     expect(compareBefore.suppliers.find((row) => row.supplier_slug === fragranceSupplier)?.merge_draft).toBeNull();

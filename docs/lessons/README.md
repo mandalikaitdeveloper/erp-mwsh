@@ -145,3 +145,10 @@ Historical menu search review replies and ledger rows retain their original iden
 | L116 | 2026-11-11 | database | When a rule limits decimals below the column scale, add round(x, n) = x to the CHECK. | CHECK, decimal, scale, round, precision, D13, quantity, migration | active |
 | L117 | 2026-11-11 | review | Give a review slice only the plan sections it needs; split a slice whose reading list blocks the reviewer. | BLOCKED, slice, reading, plan, codex, whole-branch, review, L004, L002 | active |
 | L118 | 2026-11-11 | process | When a main merge conflicts in the lesson index, renumber this branch's lessons and every citation. | lessons, id, collision, merge, main, README, renumber, parallel, branch | active |
+| L119 | 2026-11-11 | shell | Write a worker spec with a quoted heredoc and fill variables in a separate Python step. | heredoc, backtick, spec, worker, orchestrator, EOF | active |
+| L120 | 2026-11-11 | process | Before you write a test path into a Verification, check the glob of the package script that runs it. | test:migration, glob, package.json, Verification, plan, path | active |
+| L121 | 2026-11-11 | process | Before a task makes a contract field required, grep every caller and fixture; list each file in the task. | contract, required, optional, fixture, ownership, tighten, feature-plan, N6 | active |
+| L122 | 2026-11-11 | database | With @default(dbgenerated()), fix fixtures typed as the model and test tables copied with LIKE. | dbgenerated, default, prisma, model, fixture, LIKE, INCLUDING | active |
+| L123 | 2026-11-11 | tooling | Give a worktree .env and .env.test different REDIS_DB indexes; the test guard refuses equal ones. | REDIS_DB, env, env.test, worktree, slot, guard, orchestrator | active |
+| L124 | 2026-11-11 | tooling | In a worker spec, name Edit for a revert; git apply -R is not on CLAUDE_WORKER_TOOLS. | git | active |
+| L125 | 2026-11-11 | frontend | In a number setValueAs, map null and empty string to null; reset passes null, and Number(null) is 0. | setValueAs, react-hook-form, reset, Number, null, lead_time, min_buy, edit | active |

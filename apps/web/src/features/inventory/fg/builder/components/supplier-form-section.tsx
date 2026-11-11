@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useFieldArray, useFormContext } from "react-hook-form";
+import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { SupplierCurrency, SupplierSource } from "@erp/shared";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,9 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import type { FGBuilderFormValues } from "../builder.schema";
+import { currencyOfSupplier, newExistingSupplierRow, newInlineSupplierRow } from "../builder.utils";
+
+const CURRENCY_OPTIONS = SupplierCurrency.map((currency) => ({ value: currency, label: currency }));
 
 // A slug link needs the read key of that supplier's master (general or fragrance).
 const SUPPLIER_READ_KEYS = [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead];
@@ -40,12 +43,12 @@ export function SupplierFormSection({ name, label }: Props) {
         <h4 className="text-sm font-semibold">{label}</h4>
         <div className="flex flex-wrap gap-2">
           <Can anyOf={SUPPLIER_READ_KEYS}>
-            <Button type="button" variant="outline" size="sm" onClick={() => append({ supplier_slug: "", unit_price: 0, is_preferred: fields.length === 0 })}>
+            <Button type="button" variant="outline" size="sm" onClick={() => append(newExistingSupplierRow(fields.length === 0))}>
               <Plus className="mr-2 h-4 w-4" />Supplier tersedia
             </Button>
           </Can>
           <Can perm={PERMISSIONS.supplier.create}>
-            <Button type="button" variant="outline" size="sm" onClick={() => append({ supplier: { name: "", country: "Indonesia", source: "LOCAL", currency: "IDR" }, unit_price: 0, is_preferred: fields.length === 0 })}>
+            <Button type="button" variant="outline" size="sm" onClick={() => append(newInlineSupplierRow(fields.length === 0))}>
               <Plus className="mr-2 h-4 w-4" />Supplier baru
             </Button>
           </Can>
@@ -85,13 +88,20 @@ function SupplierRow({ path }: { path: SupplierRowPath }) {
             <InputForm required control={form.control} name={`${path}.supplier.name`} label="NAMA SUPPLIER BARU" />
             <InputForm required control={form.control} name={`${path}.supplier.country`} label="NEGARA" />
             <SelectForm control={form.control} name={`${path}.supplier.source`} label="SUMBER" options={SupplierSource.map((source) => ({ value: source, label: source }))} />
-            <SelectForm control={form.control} name={`${path}.supplier.currency`} label="MATA UANG" options={SupplierCurrency.map((currency) => ({ value: currency, label: currency }))} />
+            <SelectForm control={form.control} name={`${path}.supplier.currency`} label="MATA UANG" options={CURRENCY_OPTIONS}
+              // The row currency follows the currency of the new supplier (BR11); the user can still change it.
+              onValueChange={(value) => {
+                const currency = SupplierCurrency.find((item) => item === value);
+                if (currency) form.setValue(`${path}.currency`, currency, { shouldDirty: true, shouldValidate: true });
+              }} />
           </div>
         </Can>
       ) : (
         <Can anyOf={SUPPLIER_READ_KEYS}><ExistingSupplier path={path} /></Can>
       )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <SelectForm required control={form.control} name={`${path}.currency`} label="MATA UANG HARGA" options={CURRENCY_OPTIONS}
+          error={form.getFieldState(`${path}.currency`, form.formState).error} />
         <InputForm required type="number" step="0.0001" control={form.control} name={`${path}.unit_price`} label="HARGA" />
         <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.min_buy`} label="MIN BELI" />
         <InputForm type="number" blankNumberValue={null} control={form.control} name={`${path}.lead_time`} label="LEAD TIME (HARI)" />
@@ -104,11 +114,20 @@ function ExistingSupplier({ path }: { path: SupplierRowPath }) {
   const form = useFormContext<FGBuilderFormValues>();
   const [search, setSearch] = useState("");
   const { suppliers, isLoading, isError } = useReadableSupplierOptions({ search, take: 50 });
+  // The slug of the last render: the field already holds the new slug when onValueChange runs.
+  const pickedSlug = useWatch({ control: form.control, name: `${path}.supplier_slug` });
   return (
     <div className="space-y-2">
       <Input aria-label="Cari supplier" placeholder="Cari nama supplier..." value={search} onChange={(event) => setSearch(event.target.value)} />
       <SelectForm required control={form.control} name={`${path}.supplier_slug`} label="SUPPLIER TERSEDIA" isLoading={isLoading}
         options={suppliers.map((supplier) => ({ value: supplier.slug, label: `${supplier.name} (${supplier.country ?? "-"})` }))}
+        // A different supplier is a new link: its currency defaults to the supplier currency (BR11).
+        // The same supplier keeps the row currency (BR3).
+        onValueChange={(slug) => {
+          if (slug === pickedSlug) return;
+          const currency = currencyOfSupplier(suppliers, slug);
+          if (currency) form.setValue(`${path}.currency`, currency, { shouldDirty: true, shouldValidate: true });
+        }}
         error={form.getFieldState(`${path}.supplier_slug`, form.formState).error} />
       {isError && <p role="alert" className="text-xs text-destructive">Gagal memuat supplier.</p>}
     </div>

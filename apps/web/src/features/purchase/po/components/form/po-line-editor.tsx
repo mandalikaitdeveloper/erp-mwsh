@@ -14,6 +14,7 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn, formatQuantity } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
+import { lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
 
 export function PoLineEditor({
     index,
@@ -25,7 +26,6 @@ export function PoLineEditor({
     isEditing = false,
     lineId,
     onSupplierRmTransitionChange,
-    currencyMismatch = false,
 }: {
     index: number;
     onRemove?: () => void;
@@ -36,8 +36,6 @@ export function PoLineEditor({
     isEditing?: boolean;
     lineId: string;
     onSupplierRmTransitionChange?: (lineId: string, isBlocking: boolean) => void;
-    // PO currency differs from the supplier: master prices are in another currency.
-    currencyMismatch?: boolean;
 }) {
     const { control, watch, getValues, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
@@ -85,9 +83,13 @@ export function PoLineEditor({
     useEffect(() => {
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
-    const masterPrice = supplierSlug && selectedRm
-        ? selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)?.unit_price
+    // BR6: the master price counts only when the currency of this line's link equals the PO currency.
+    const selectedLink = supplierSlug && selectedRm
+        ? selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)
         : undefined;
+    const masterPrice = lineMasterPrice(selectedLink, currency);
+    const linkMismatch = linkCurrencyMismatch(selectedLink, currency);
+    const linkCurrency = selectedLink?.currency;
     useEffect(() => {
         if (rm !== initialRmRef.current) rmWasChangedRef.current = true;
     }, [rm]);
@@ -105,23 +107,18 @@ export function PoLineEditor({
         setValue(`items.${index}.paired_fg`, next, { shouldDirty: false });
     }, [getValues, index, pairKnown, pairedFgCode, pairedFgName, setValue]);
     useEffect(() => {
-        setValue(
-            `items.${index}.master_unit_price`,
-            !currencyMismatch && typeof masterPrice === "number" && Number.isFinite(masterPrice) ? String(masterPrice) : null,
-            { shouldDirty: false },
-        );
-        if (currencyMismatch) setValue(`items.${index}.sync_master_price`, false);
-    }, [currencyMismatch, index, masterPrice, setValue]);
+        setValue(`items.${index}.master_unit_price`, masterPrice, { shouldDirty: false });
+    }, [index, masterPrice, setValue]);
     useEffect(() => {
         const preserveInitialEditSnapshot = isEditing && !rmWasChangedRef.current;
-        if (currencyMismatch || preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
-        if (typeof masterPrice !== "number" || !Number.isFinite(masterPrice)) return;
+        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        if (masterPrice === null) return;
 
-        const priceKey = `${supplierSlug}:${selectedRm.slug}`;
+        const priceKey = `${supplierSlug}:${selectedRm.slug}:${currency}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
-        setValue(`items.${index}.unit_price`, String(masterPrice), { shouldDirty: false });
-    }, [currencyMismatch, formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
+        setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
+    }, [currency, formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {
@@ -280,16 +277,18 @@ export function PoLineEditor({
                                 suffix={CURRENCY_SYMBOL[currency]}
                                 error={errors?.unit_price}
                             />
-                            {rm && selectedRm && currencyMismatch && (
-                                <p className="text-[11px] text-muted-foreground">Simpan ke harga master nonaktif: mata uang PO berbeda dari supplier.</p>
-                            )}
-                            {rm && selectedRm && !currencyMismatch && (
+                            {rm && selectedRm && (
                                 <CheckboxForm
                                     name={`items.${index}.sync_master_price`}
                                     control={control}
                                     label={`Update harga master supplier baris ${index + 1}`}
                                     error={errors?.sync_master_price}
                                 />
+                            )}
+                            {rm && selectedRm && linkMismatch && (
+                                <p className="text-[11px] text-muted-foreground">
+                                    Harga master memakai {linkCurrency}, berbeda dari PO. Simpan ke harga master (mata uang menjadi {currency}).
+                                </p>
                             )}
                             {isPriceEditing && (
                                 <Button

@@ -14,9 +14,15 @@ describe("draft currency rules", () => {
         const result = PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], master_unit_price: null }] });
         expect(result.error?.issues.find((i) => i.path.join(".") === "items.0.override_reason")).toBeUndefined();
     });
-    it("rejects sync_master_price when currencies differ", () => {
+    // BR7: a sync writes the price and the PO currency to the link, so a currency mismatch no longer blocks it.
+    it("accepts sync_master_price when the PO currency differs from the supplier currency", () => {
         const result = PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], override_reason: "USD", sync_master_price: true }] });
-        expect(result.error?.issues.map((i) => i.path.join("."))).toContain("items.0.sync_master_price");
+        expect(result.success).toBe(true);
+        expect(result.error?.issues.map((i) => i.path.join("."))).toBeUndefined();
+    });
+    it("sends sync_master_price on a currency mismatch", () => {
+        const parsed = PurchaseOrderFormSchema.parse({ ...base, items: [{ ...base.items[0], override_reason: "USD", sync_master_price: true }] });
+        expect(toPurchaseOrderRequest(parsed)).toMatchObject({ currency: "USD", items: [{ rm_slug: "rm-1", sync_master_price: true }] });
     });
     it("passes with reasons and no sync", () => {
         expect(PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], override_reason: "Harga USD" }] }).success).toBe(true);

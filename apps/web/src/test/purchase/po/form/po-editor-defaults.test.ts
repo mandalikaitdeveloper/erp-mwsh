@@ -1,6 +1,8 @@
 import { describe, test, expect } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildDefaultValues } from "@/features/purchase/po/components/form/po-editor-defaults";
+import {
+    buildDefaultValues, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults,
+} from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 import { buildPurchaseOrder } from "../fixtures";
 
@@ -77,5 +79,62 @@ describe("charge flags in the form", () => {
         const values = { ...buildDefaultValues(withExtras({})), destination_warehouse_slug: "wh-a" };
         expect(toPurchaseOrderRequest({ ...values, vat_exempt: true })).toMatchObject({ vat_exempt: true });
         expect(toPurchaseOrderRequest(values)).not.toHaveProperty("vat_exempt");
+    });
+});
+
+describe("master price per line by link currency (BR6, AC7, AC7a)", () => {
+    const idrLink = { unit_price: 185000, currency: "IDR" as const, supplier_currency: "IDR" as const };
+    // A supplier with default IDR whose link for this RM is in USD.
+    const usdLinkOfIdrSupplier = { unit_price: 12.5, currency: "USD" as const, supplier_currency: "IDR" as const };
+
+    test("AC7: a USD PO has no master price default for an IDR link", () => {
+        expect(lineMasterPrice(idrLink, "USD")).toBeNull();
+        expect(linkCurrencyMismatch(idrLink, "USD")).toBe(true);
+    });
+
+    test("AC7a: a USD PO fills the master price of a USD link of an IDR supplier", () => {
+        expect(lineMasterPrice(usdLinkOfIdrSupplier, "USD")).toBe("12.5");
+        expect(linkCurrencyMismatch(usdLinkOfIdrSupplier, "USD")).toBe(false);
+    });
+
+    test("the same link has no default in an IDR PO (compare per line, not per supplier)", () => {
+        expect(lineMasterPrice(usdLinkOfIdrSupplier, "IDR")).toBeNull();
+        expect(linkCurrencyMismatch(usdLinkOfIdrSupplier, "IDR")).toBe(true);
+    });
+
+    test("an IDR PO fills the master price of an IDR link", () => {
+        expect(lineMasterPrice(idrLink, "IDR")).toBe("185000");
+        expect(linkCurrencyMismatch(idrLink, "IDR")).toBe(false);
+    });
+
+    test("the link currency decides, the supplier currency never does (plan N6 removed)", () => {
+        // Supplier default IDR, link in EUR: only a EUR PO gets the master price.
+        const eurLink = { unit_price: 1250, currency: "EUR" as const, supplier_currency: "IDR" as const };
+        expect(lineMasterPrice(eurLink, "EUR")).toBe("1250");
+        expect(lineMasterPrice(eurLink, "IDR")).toBeNull();
+        expect(linkCurrencyMismatch(eurLink, "IDR")).toBe(true);
+    });
+
+    test("a line without a loaded link has no mismatch and no default", () => {
+        expect(lineMasterPrice(undefined, "USD")).toBeNull();
+        expect(linkCurrencyMismatch(undefined, "USD")).toBe(false);
+    });
+
+    test("a non-finite master price gives no default", () => {
+        expect(lineMasterPrice({ ...idrLink, unit_price: Number.NaN }, "IDR")).toBeNull();
+    });
+});
+
+describe("new PO default currency (BR9)", () => {
+    test("a new PO takes the supplier currency, also when its links are in another currency", () => {
+        // Supplier default IDR with a USD link: the PO still starts in IDR; the line compare handles the link.
+        expect(supplierCurrencyDefaults({ currency: "IDR" })).toEqual({ currency: "IDR", supplier_currency: "IDR" });
+        expect(supplierCurrencyDefaults({ currency: "USD" })).toEqual({ currency: "USD", supplier_currency: "USD" });
+    });
+
+    test("a new draft has no currency before a supplier is picked", () => {
+        const fresh = buildDefaultValues();
+        expect(fresh.currency).toBeUndefined();
+        expect(fresh.supplier_currency).toBeUndefined();
     });
 });

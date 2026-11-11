@@ -26,7 +26,7 @@ import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
-import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
+import { buildDefaultValues, defaultLine, supplierCurrencyDefaults } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
@@ -96,8 +96,10 @@ function useSupplierCurrencySync(
         if (!selectedSupplier || lastSupplierSlug.current === selectedSupplier.slug) return;
         const isInitialEdit = lastSupplierSlug.current === undefined && form.getValues("supplier_currency") !== undefined;
         lastSupplierSlug.current = selectedSupplier.slug;
-        form.setValue("supplier_currency", selectedSupplier.currency);
-        if (!isInitialEdit) changeCurrency(selectedSupplier.currency);
+        // BR9: a new PO starts in the supplier currency; a line compares its own link currency (BR6).
+        const defaults = supplierCurrencyDefaults(selectedSupplier);
+        form.setValue("supplier_currency", defaults.supplier_currency);
+        if (!isInitialEdit) changeCurrency(defaults.currency);
     }, [changeCurrency, form, selectedSupplier]);
 
     return {
@@ -197,7 +199,6 @@ export function PurchaseOrderEditor({
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
     const displayCurrency = currency || "IDR";
     const supplierCurrency = form.watch("supplier_currency");
-    const currencyMismatch = supplierCurrency !== undefined && currency !== undefined && currency !== supplierCurrency;
     const calculatedGrandTotal = items.reduce((total, item) => {
         const quantity = item.ordered_qty;
         const price = item.unit_price;
@@ -357,7 +358,7 @@ export function PurchaseOrderEditor({
                         <div id="po-editor-items" className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
                             {fields.map((field, index) => (
-                                <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} selectedRmSlugs={items.map((item) => item.rm_slug)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierRmTransitionChange={onSupplierRmTransitionChange} currencyMismatch={currencyMismatch} />
+                                <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} selectedRmSlugs={items.map((item) => item.rm_slug)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierRmTransitionChange={onSupplierRmTransitionChange} />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>+ Tambah Baris</Button>
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>

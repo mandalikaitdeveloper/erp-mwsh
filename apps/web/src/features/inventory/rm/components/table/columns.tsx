@@ -145,7 +145,7 @@ export const RMColumns = ({
                                             {s.supplier_name}
                                         </span>
                                         <span className="font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
-                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.supplier_currency}
+                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.currency}
                                         </span>
                                     </li>
                                 ))}

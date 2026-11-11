@@ -4,7 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { DEFAULT_RM_Z_VALUE, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import { optionalNumber, type RMFormValues } from "../../rm.schema";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
@@ -13,7 +14,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean }) {
-    const form = useFormContext<RequestRMDTO>();
+    const form = useFormContext<RMFormValues>();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
@@ -59,7 +60,7 @@ export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = tr
                     <div><h3 id={`${idPrefix}-settings`} className="text-sm font-bold text-foreground">Pengaturan</h3><p className="text-xs text-muted-foreground">Stok minimum dan pengaturan forecast bahan baku.</p></div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field id={`${idPrefix}-min-stock`} label="Min Stock">
-                        <Input id={`${idPrefix}-min-stock`} type="number" step="0.01" {...form.register("min_stock", { setValueAs: (value) => value === "" ? null : Number(value) })} />
+                        <Input id={`${idPrefix}-min-stock`} type="number" step="0.01" {...form.register("min_stock", { setValueAs: optionalNumber })} />
                     </Field>
                 {canEditForecast && <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastWrite]}><Field id={`${idPrefix}-z-value`} label="Z-Value (Forecast Safety Stock)" error={form.formState.errors.z_value?.message}>
                     <Input

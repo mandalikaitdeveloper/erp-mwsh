@@ -4,12 +4,14 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "./supplier-picker";
+import { SupplierCurrencySelect } from "./supplier-currency-select";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
-import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { optionalNumber, type RMFormValues, type SupplierRowFormValues } from "../rm.schema";
 
-const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
+// A new row has no currency until a supplier is picked (BR11); the converter refuses it empty.
+const EMPTY_SUPPLIER_ROW: SupplierRowFormValues = {
     supplier_slug: undefined,
     unit_price: 0,
     min_buy: null,
@@ -18,7 +20,7 @@ const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
 };
 
 export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: readonly SupplierOption[] }) {
-    const form = useFormContext<RequestRMDTO>();
+    const form = useFormContext<RMFormValues>();
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "suppliers",
@@ -50,7 +52,7 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
     return (
         <section className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4" aria-label="Supplier material">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><h3 className="text-sm font-bold text-foreground">Supplier</h3><p className="text-xs text-muted-foreground">Harga, minimum pembelian, lead time, dan supplier utama.</p></div>
+                <div><h3 className="text-sm font-bold text-foreground">Supplier</h3><p className="text-xs text-muted-foreground">Mata uang, harga, minimum pembelian, lead time, dan supplier utama.</p></div>
                 <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" onClick={() => append(EMPTY_SUPPLIER_ROW)}>
                     <Plus className="size-4" />Tambah supplier
                 </Button>
@@ -60,6 +62,7 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
                     <thead className="bg-muted">
                         <tr>
                             <th className="text-left p-2 font-bold uppercase text-[10px] min-w-[220px]">Supplier</th>
+                            <th className="text-left p-2 font-bold uppercase text-[10px] w-[110px]">Mata Uang</th>
                             <th className="text-left p-2 font-bold uppercase text-[10px] min-w-[170px]">Harga (Native)</th>
                             <th className="text-left p-2 font-bold uppercase text-[10px] w-[100px]">MoQ</th>
                             <th className="text-left p-2 font-bold uppercase text-[10px] w-[110px]">Lead (hari)</th>
@@ -70,7 +73,7 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
                     <tbody>
                         {fields.length === 0 && (
                             <tr>
-                                <td colSpan={6} className="text-center p-4 text-muted-foreground">
+                                <td colSpan={7} className="text-center p-4 text-muted-foreground">
                                     Belum ada supplier. Klik "+ Tambah supplier" untuk menambah.
                                 </td>
                             </tr>
@@ -99,18 +102,21 @@ interface SupplierRowProps {
 }
 
 function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: SupplierRowProps) {
-    const form = useFormContext<RequestRMDTO>();
-    const supplierSlug = useWatch({
-        control: form.control,
-        name: `suppliers.${index}.supplier_slug`,
-    }) as string | null | undefined;
+    const form = useFormContext<RMFormValues>();
     const unitPrice = useWatch({
         control: form.control,
         name: `suppliers.${index}.unit_price`,
     }) as number | string | null | undefined;
 
-    const selectedSupplier = supplierList.find((s) => s.slug === supplierSlug);
-    const currency = selectedSupplier?.currency ?? null;
+    // The price is in the row currency (link currency), not the supplier default (BR1, BR11).
+    const currency = useWatch({
+        control: form.control,
+        name: `suppliers.${index}.currency`,
+    }) || null;
+    const rowErrors = form.formState.errors.suppliers?.[index];
+    const currencyError = rowErrors?.currency?.message;
+    const minBuyError = rowErrors?.min_buy?.message;
+    const leadTimeError = rowErrors?.lead_time?.message;
     const numericPrice = Number(unitPrice);
     const { idr, rate, stale } = useConvertToIdr(
         Number.isFinite(numericPrice) ? numericPrice : 0,
@@ -133,11 +139,32 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     render={({ field: f }) => (
                         <SupplierPicker
                             value={(f.value as string | null | undefined) ?? null}
-                            onChange={(slug) => f.onChange(slug ?? undefined)}
+                            onChange={(slug) => {
+                                const changed = slug !== f.value;
+                                f.onChange(slug ?? undefined);
+                                // A different supplier is a new link: its currency defaults to the supplier currency (BR11).
+                                // The same supplier keeps the row currency (BR3).
+                                const picked = supplierList.find((s) => s.slug === slug);
+                                if (changed && picked) form.setValue(`suppliers.${index}.currency`, picked.currency, { shouldDirty: true, shouldValidate: true });
+                            }}
                             suppliers={supplierList}
                         />
                     )}
                 />
+            </td>
+            <td className="p-1">
+                <Controller
+                    control={form.control}
+                    name={`suppliers.${index}.currency`}
+                    render={({ field: f }) => (
+                        <SupplierCurrencySelect
+                            aria-label={`Mata uang supplier ${index + 1}`}
+                            value={f.value || null}
+                            onChange={f.onChange}
+                        />
+                    )}
+                />
+                {currencyError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{currencyError}</p>}
             </td>
             <td className="p-1">
                 <div className="relative">
@@ -174,8 +201,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     step="0.01"
                     min={0}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.min_buy`, { setValueAs: (value) => value === "" ? null : Number(value) })}
+                    aria-invalid={minBuyError ? true : undefined}
+                    {...form.register(`suppliers.${index}.min_buy`, { setValueAs: optionalNumber })}
                 />
+                {minBuyError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{minBuyError}</p>}
             </td>
             <td className="p-1">
                 <Input
@@ -183,8 +212,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     type="number"
                     min={1}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.lead_time`, { setValueAs: (value) => value === "" ? null : Number(value) })}
+                    aria-invalid={leadTimeError ? true : undefined}
+                    {...form.register(`suppliers.${index}.lead_time`, { setValueAs: optionalNumber })}
                 />
+                {leadTimeError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{leadTimeError}</p>}
             </td>
             <td className="p-1">
                 <div className="flex items-center justify-center h-8">
