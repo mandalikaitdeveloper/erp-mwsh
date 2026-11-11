@@ -7,7 +7,7 @@ import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/
 
 function Harness({ terms = [] }: { terms?: PurchaseOrderFormValues["payment_terms"] }) {
     const form = useForm<PurchaseOrderFormValues>({ defaultValues: { payment_terms: terms } });
-    return <FormProvider {...form}><POPaymentTermsEditor grandTotal={10000} currency="IDR" /></FormProvider>;
+    return <FormProvider {...form}><POPaymentTermsEditor payableTotal={10000} currency="IDR" /></FormProvider>;
 }
 
 describe("POPaymentTermsEditor", () => {

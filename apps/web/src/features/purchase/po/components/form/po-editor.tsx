@@ -368,7 +368,7 @@ export function PurchaseOrderEditor({
                         </div>
 
                         <div id="po-editor-terms" className="border-t border-border pt-4">
-                            <POPaymentTermsEditor grandTotal={grandTotal} currency={displayCurrency} />
+                            <POPaymentTermsEditor payableTotal={chargePreview.supplierPayable}currency={displayCurrency} />
                         </div>
 
                         <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />

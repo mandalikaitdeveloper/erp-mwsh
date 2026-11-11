@@ -30,6 +30,8 @@ vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: vi.fn
 vi.mock("@/features/inventory/rm/rm.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }) }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({ getRates: vi.fn().mockResolvedValue({ id: "r", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }) }));
+const chargeCategoryListMock = vi.fn();
+vi.mock("@/features/master/charge-category/charge-category.service", () => ({ list: (...args: unknown[]) => chargeCategoryListMock(...args) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true, hasAny: () => true }) }));
 vi.mock("jotai", async () => {
@@ -62,6 +64,8 @@ beforeEach(() => {
     replaceDraftMock.mockReset();
     detailMock.mockReset();
     setAtomMock.mockReset();
+    chargeCategoryListMock.mockReset();
+    chargeCategoryListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 500, query: {} });
 });
 
 describe("saving keeps the reason (AC36)", () => {
@@ -125,6 +129,28 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, { charges: Array<Record<string, unknown>> }];
         expect(body.charges).toEqual([{ label: "Diskon", charge_type: "FIXED", category_slug: "diskon", fixed_amount: 50 }]);
+    });
+
+    // po-discount BR11, C-F1: the term amounts use the supplier payable (goods - discount + supplier charges), not the grand total.
+    test("the payment term preview uses the supplier payable, while Total PO keeps the grand total", async () => {
+        // The form row keeps no billed_by; the master list tells the preview that "bea-masuk" is a third-party charge.
+        chargeCategoryListMock.mockResolvedValue({ items: [
+            { slug: "diskon", name: "Diskon", treatment: "DISCOUNT", billed_by: "SUPPLIER" },
+            { slug: "bea-masuk", name: "Bea masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" },
+        ], total: 2, page: 1, take: 500, query: {} });
+        const po = buildPurchaseOrder({
+            items: [{ rmSlug: "rm-a", qty: 100, price: 10_000 }],
+            payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
+            charges: [
+                { label: "Diskon", charge_type: "FIXED", percent_value: null, amount: 100_000, category: { slug: "diskon", name: "Diskon" }, treatment: "DISCOUNT" },
+                { label: "Bea masuk", charge_type: "FIXED", percent_value: null, amount: 50_000, category: { slug: "bea-masuk", name: "Bea masuk" }, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" },
+            ],
+        });
+        render(<PurchaseOrderEditor initial={{ ...po, destination_warehouse: { slug: "wh-rm", name: "Gudang RM" } }} />, { wrapper });
+        const termRow = screen.getByLabelText("Persentase termin 1").closest(".grid");
+        await waitFor(() => expect(termRow?.textContent).toMatch(/Rp\s*900\.000/));
+        expect(termRow?.textContent).not.toMatch(/950\.000/);
+        expect(screen.getByText(/Total PO:/).textContent).toMatch(/^Total PO:\s*Rp\s*950\.000$/);
     });
 
     test("a PO_DISCOUNT_EXCEEDS_SUBTOTAL 422 shows the message on the charge section", async () => {
