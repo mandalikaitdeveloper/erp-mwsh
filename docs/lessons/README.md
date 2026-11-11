@@ -158,3 +158,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L129 | 2026-11-11 | frontend | Give a DataTable a pageLength whose largest choice is at most the query take cap. | pageLength, take, too_big, page-size, DataTable, DataTablePagination, VALIDATION_ERROR | active |
 | L130 | 2026-11-11 | database | In a CHECK that refuses blank text, use note ~ '[^[:space:]]'; btrim() alone trims only spaces. | btrim, check, blank, whitespace, newline, migration | active |
 | L131 | 2026-11-11 | backend | Pass a report-sized id list to a batched reader as one array parameter: rm_id = ANY(ids::text[]). | findMany, in, ANY, array, report, batched, 50000, timeout | active |
+| L132 | 2026-11-11 | backend | When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first. | cleanup, fixture, restrict, revision, deleteMany, rawMaterial | active |
