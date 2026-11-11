@@ -27,6 +27,10 @@ Batal @muted | Simpan @primary
 - When the discounts are more than the subtotal, the section shows "Diskon melebihi nilai
   barang" and the server error maps to the charge rows.
 - A negative value shows the existing field error.
+- Amend drawer only: when a charge row has a category that is not active, the section shows
+  "Jenis biaya nonaktif memakai perlakuan tersimpan pada pratinjau. Nilai akhir dihitung oleh
+  server." The browser cannot read the master pair of an inactive category (README BR8); the
+  saved totals come from the server.
 
 ```wireframe
 Biaya Tambahan | + Tambah Biaya @muted
