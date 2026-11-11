@@ -4,14 +4,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Dialog "Riwayat Catatan". Plan T7.
 const historyState = vi.hoisted(() => ({ calls: [] as Array<{ slug: string; query: Record<string, unknown>; enabled: boolean }>, result: {} as Record<string, unknown> }));
-vi.mock("@/features/forecast/rm-note/use.rm-note", () => ({
+vi.mock("@/features/forecast/rm/note/use.rm-note", () => ({
     useRmNoteHistory: (slug: string, query: Record<string, unknown>, enabled: boolean) => {
         historyState.calls.push({ slug, query, enabled });
         return historyState.result;
     },
 }));
 
-import { RmNoteHistoryDialog } from "@/features/forecast/rm-note/components/rm-note-history-dialog";
+import { RmNoteHistoryDialog } from "@/features/forecast/rm/note/components/rm-note-history-dialog";
 
 const at = "2026-11-11T07:00:00.000Z";
 const items = [

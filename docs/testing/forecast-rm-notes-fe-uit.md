@@ -49,7 +49,7 @@ Use non-system accounts for every case. A system position passes every permissio
 ## Evidence
 
 Automated coverage (Vitest, branch `feature/rm-recommendation-notes`):
-`apps/web/src/test/forecast/rm-note/` (service, queries, hooks, cell, edit dialog, history dialog),
+`apps/web/src/test/forecast/rm/note/` (service, queries, hooks, cell, edit dialog, history dialog),
 `apps/web/src/test/forecast/rm/components/columns.test.tsx` and `recommendation-columns.test.tsx` (the column on Master RM and Recommendation),
 `apps/web/src/test/forecast/discontinue/components/material-tab.test.tsx` (the column and the period on the Discontinue material view),
 `apps/web/src/test/forecast/rm/planning-report.test.ts` (print escaping). Backend coverage: `apps/api/src/test/forecast/rm/note/`.

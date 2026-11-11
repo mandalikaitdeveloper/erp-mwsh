@@ -7,8 +7,8 @@ import type {
     RequestRmNoteSaveDTO,
     ResponseRmNoteSaveDTO,
 } from "@erp/shared/forecast/rm/note.schema";
-import { forecastRmKeys } from "../rm/rm.queries";
-import { DISCONTINUE_KEY } from "../discontinue/discontinue.queries";
+import { forecastRmKeys } from "../rm.queries";
+import { DISCONTINUE_KEY } from "../../discontinue/discontinue.queries";
 import * as rmNoteService from "./rm-note.service";
 import { RM_NOTE_KEY, rmNoteQueries } from "./rm-note.queries";
 

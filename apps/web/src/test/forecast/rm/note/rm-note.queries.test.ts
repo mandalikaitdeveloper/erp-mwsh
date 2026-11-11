@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 const historyMock = vi.fn();
-vi.mock("@/features/forecast/rm-note/rm-note.service", () => ({
+vi.mock("@/features/forecast/rm/note/rm-note.service", () => ({
     save: vi.fn(),
     history: (...args: unknown[]) => historyMock(...args),
 }));
 
-import { RM_NOTE_KEY, rmNoteQueries } from "@/features/forecast/rm-note/rm-note.queries";
+import { RM_NOTE_KEY, rmNoteQueries } from "@/features/forecast/rm/note/rm-note.queries";
 
 describe("rmNoteQueries", () => {
     it("history keys by RM and query and calls the service", async () => {

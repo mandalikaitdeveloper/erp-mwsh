@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
-import { RmNoteCell } from "@/features/forecast/rm-note/components/rm-note-cell";
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
 
 interface Props {

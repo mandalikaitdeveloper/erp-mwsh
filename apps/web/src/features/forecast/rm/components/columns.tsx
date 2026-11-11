@@ -1,5 +1,5 @@
 // apps/web/src/features/forecast/rm/components/columns.tsx
-import { RmNoteCell } from "@/features/forecast/rm-note/components/rm-note-cell";
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";

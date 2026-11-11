@@ -1,5 +1,5 @@
 import type { Cell, ColumnDef } from "@tanstack/react-table";
-import { RmNoteCell } from "@/features/forecast/rm-note/components/rm-note-cell";
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";

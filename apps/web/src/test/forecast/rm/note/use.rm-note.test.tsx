@@ -10,13 +10,13 @@ import { ApiClientError } from "@/lib/api";
 
 const saveMock = vi.fn();
 const historyMock = vi.fn();
-vi.mock("@/features/forecast/rm-note/rm-note.service", () => ({
+vi.mock("@/features/forecast/rm/note/rm-note.service", () => ({
     save: (...args: unknown[]) => saveMock(...args),
     history: (...args: unknown[]) => historyMock(...args),
 }));
 
-import { useFormRmNote, useRmNoteHistory } from "@/features/forecast/rm-note/use.rm-note";
-import { RM_NOTE_KEY } from "@/features/forecast/rm-note/rm-note.queries";
+import { useFormRmNote, useRmNoteHistory } from "@/features/forecast/rm/note/use.rm-note";
+import { RM_NOTE_KEY } from "@/features/forecast/rm/note/rm-note.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
 

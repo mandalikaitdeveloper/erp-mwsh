@@ -7,11 +7,11 @@ import { errorAtom } from "@/shared/store";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Dialog "Catatan RM". Plan T7.
 const mutateAsync = vi.fn();
-vi.mock("@/features/forecast/rm-note/use.rm-note", () => ({
+vi.mock("@/features/forecast/rm/note/use.rm-note", () => ({
     useFormRmNote: () => ({ mutateAsync, isPending: false }),
 }));
 
-import { RmNoteDialog } from "@/features/forecast/rm-note/components/rm-note-dialog";
+import { RmNoteDialog } from "@/features/forecast/rm/note/components/rm-note-dialog";
 
 const note = { text: "Order normal", version: 2, updated_by: "planner@test.local", updated_at: new Date("2026-11-11T07:00:00Z") };
 const props = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { month: 11, year: 2026 } };

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
-import * as rmNoteService from "@/features/forecast/rm-note/rm-note.service";
+import * as rmNoteService from "@/features/forecast/rm/note/rm-note.service";
 
 // docs/modules/forecast/rm-notes/api.md. Plan T6.
 const apiFetchMock = apiFetch as unknown as Mock;

@@ -160,3 +160,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L131 | 2026-11-11 | backend | Pass a report-sized id list to a batched reader as one array parameter: rm_id = ANY(ids::text[]). | findMany, in, ANY, array, report, batched, 50000, timeout | active |
 | L132 | 2026-11-11 | backend | When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first. | cleanup, fixture, restrict, revision, deleteMany, rawMaterial | active |
 | L133 | 2026-11-11 | frontend | Build even a one-field dialog with useForm and handleApiFormError; mock 422 errors with the backend details body. | react-hook-form, handleApiFormError, 422, details, dialog, FF01, FF06, mock | active |
+| L134 | 2026-11-11 | process | Name a new FE feature folder by the BE module path; run check-parity --strict in the plan's FE task. | parity, orphan, feature | active |

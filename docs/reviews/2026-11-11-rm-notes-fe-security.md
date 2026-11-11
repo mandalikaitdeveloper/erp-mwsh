@@ -1,7 +1,7 @@
 # Frontend security evidence — RM notes per month
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/forecast/rm-note, apps/web/src/features/forecast/rm (components/columns.tsx, components/recommendation-columns.tsx, planning-report.ts), apps/web/src/features/forecast/discontinue/components (material-columns.tsx, material-tab.tsx)
+Scope: apps/web/src/features/forecast/rm/note, apps/web/src/features/forecast/rm (components/columns.tsx, components/recommendation-columns.tsx, planning-report.ts), apps/web/src/features/forecast/discontinue/components (material-columns.tsx, material-tab.tsx)
 Findings: 0 high, 0 medium, 1 low (L1 FF08: an empty save clears the note without a confirmation; accepted, see below)
 Remediation: not needed
 Re-review: diff af548da0..45cfccab under apps/web/src (12 source files, 11 test files); greps for Web Storage, dangerouslySetInnerHTML, window.location, navigate, import.meta.env, console, and raw fetch on added lines: no hit; `verify-greps.ts --include-ui`: no hit; web gate 2569 pass; `bun run check:security`: `security-quality: PASS (74 changed files, 2 security scope(s))`

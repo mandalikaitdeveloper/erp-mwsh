@@ -8,15 +8,15 @@ vi.mock("@/features/auth/use.permissions", () => {
     const has = (key: string) => key !== "forecast:rm:adjust" || permission.adjust;
     return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
 });
-vi.mock("@/features/forecast/rm-note/components/rm-note-dialog", () => ({
+vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({
     RmNoteDialog: ({ period, note }: { period: { month: number; year: number }; note: { version: number } | null }) =>
         <div data-testid="note-dialog">{`${period.month}/${period.year} v${note?.version ?? 0}`}</div>,
 }));
-vi.mock("@/features/forecast/rm-note/components/rm-note-history-dialog", () => ({
+vi.mock("@/features/forecast/rm/note/components/rm-note-history-dialog", () => ({
     RmNoteHistoryDialog: ({ period }: { period: { month: number; year: number } }) => <div data-testid="history-dialog">{`${period.month}/${period.year}`}</div>,
 }));
 
-import { RmNoteCell } from "@/features/forecast/rm-note/components/rm-note-cell";
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 
 const note = { text: "Supplier libur, order maju", version: 3, updated_by: "a@b.c", updated_at: new Date("2026-11-11T07:00:00Z") };
 const base = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { month: 11, year: 2026 } };
