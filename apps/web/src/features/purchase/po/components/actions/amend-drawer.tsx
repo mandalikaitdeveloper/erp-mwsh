@@ -21,6 +21,7 @@ import { useActionPurchaseOrder } from "../../use.po";
 import { buildPurchaseOrderAmendPayload } from "../../po-amend-payload";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
+import { hasInactiveChargeCategory } from "../../po-charge-preview";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { amendFieldPath, amendSnapshotId, amendStateFromDetail, snapshotFromState, type AmendFormValues } from "./amend-form";
@@ -43,7 +44,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     // Active masters feed the preview of a discount (po-discount BR8); the picker below adds the PO's own categories.
-    const masters = useChargeCategorySelector().bySlug;
+    const { bySlug: masters, isLoading: mastersLoading, error: mastersError } = useChargeCategorySelector();
     const {
         source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rateChanged, rateUnavailable, masterRate,
         before, after, chargeRows, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
@@ -168,7 +169,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
                     <PoChargeFlagSwitches idPrefix="amend" flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
                     <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
-                        currency={state.currency} rowAmounts={chargeRows} sectionError={chargeError ?? (after.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null)}
+                        currency={state.currency} rowAmounts={chargeRows} inactiveCategoryNotice={hasInactiveChargeCategory(state.charges, masters, !mastersLoading && mastersError === null)} sectionError={chargeError ?? (after.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null)}
                         onChange={(charges) => patch({ charges, flags: reconcileChargeFlags(state.flags, charges) })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
                     {rateChanged && !currencyChanged && <p className="text-[11px] text-muted-foreground">Kurs berubah: nominal IDR baris, biaya, dan termin ikut dihitung ulang.</p>}

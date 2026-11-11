@@ -14,7 +14,9 @@ import type { useChargeCategorySelector } from "@/features/master/charge-categor
 
 const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }];
 
-export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange, currency, rowAmounts, sectionError }: {
+export const INACTIVE_CATEGORY_NOTICE = "Jenis biaya nonaktif memakai perlakuan tersimpan pada pratinjau. Nilai akhir dihitung oleh server.";
+
+export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange, currency, rowAmounts, sectionError, inactiveCategoryNotice }: {
     charges: AmendState["charges"];
     currencyChanged: boolean;
     picker: ReturnType<typeof useChargeCategorySelector>;
@@ -26,6 +28,8 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
     rowAmounts: readonly AmendChargeRow[];
     // PO_DISCOUNT_EXCEEDS_SUBTOTAL from the server, or the preview of the same rule.
     sectionError: string | null;
+    // A row has a category outside the active masters: its preview keeps the stored pair (BR8).
+    inactiveCategoryNotice: boolean;
 }) {
     const { control } = useFormContext<AmendFormValues>();
     const fieldError = (key: string) => (fieldErrors[key] ? { message: fieldErrors[key] } : undefined);
@@ -71,6 +75,7 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
                 <span className="font-black tabular-nums">{rowAmounts[index]?.discount ? formatDeduction(rowAmounts[index].amount, currency) : formatCurrencyAmount(rowAmounts[index]?.amount ?? 0, currency)}</span>
             </div>
         </CardContent></Card>)}
+        {inactiveCategoryNotice && <p className="text-[11px] text-muted-foreground">{INACTIVE_CATEGORY_NOTICE}</p>}
         {sectionError && <p role="alert" className="text-xs text-destructive">{sectionError}</p>}
     </section>;
 }
