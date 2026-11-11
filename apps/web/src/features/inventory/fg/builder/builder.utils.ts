@@ -1,5 +1,27 @@
+import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import type { RecipeItemDTO } from "@erp/shared/inventory/fg/builder/builder.schema";
+import type { RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { FGBuilderFormValues } from "./builder.schema";
+
+// Supplier rows (BR11): a row for a new supplier starts with that supplier's currency;
+// a row for an existing supplier gets its currency when the supplier is picked.
+export const newInlineSupplierRow = (isPreferred: boolean): RequestSupplierMaterialDTO => ({
+  supplier: { name: "", country: "Indonesia", source: "LOCAL", currency: "IDR" },
+  currency: "IDR",
+  unit_price: 0,
+  is_preferred: isPreferred,
+});
+
+export const newExistingSupplierRow = (isPreferred: boolean): RequestSupplierMaterialDTO => ({
+  supplier_slug: "",
+  unit_price: 0,
+  is_preferred: isPreferred,
+});
+
+export const currencyOfSupplier = (
+  suppliers: readonly { slug: string; currency: SupplierCurrencyDTO }[],
+  slug: string,
+): SupplierCurrencyDTO | undefined => suppliers.find((supplier) => supplier.slug === slug)?.currency;
 
 export const toggleRecipe = (values: FGBuilderFormValues, enabled: boolean): FGBuilderFormValues => ({
   ...values,
