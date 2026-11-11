@@ -98,7 +98,7 @@ Out of scope:
 |---|---|---|
 | D11 | Note: hard delete on clear. Revision: append-only, never deleted. RM foreign keys `onDelete: Restrict` | The revision table is the history the user asked for |
 | D13 | Unique `(rm_id, month, year)`; atomic update with a `version` guard; P2002 → 409 | Holds BR1 and BR5 under parallel saves |
-| D09 (no N+1) | One batch read per page or report: `rm_id = ANY(ids)`, month, year (L131) | Lists hold up to 500 RM; reports up to 50,000 |
+| D09 (no N+1) | One batch read per page or report: `rm_id = ANY(ids)`, month, year (L132) | Lists hold up to 500 RM; reports up to 50,000 |
 | H06 | Additive only: optional `note` on the RM row and on the Discontinue material row; new report column id `note` | Existing clients still parse the responses |
 | S05 | No row scope; permission only | Planning data is global |
 | D10, FD04 | History: paged, `take` ≤ 100, newest first. Mode: paged in the dialog | One RM can collect many revisions |

@@ -1,4 +1,4 @@
-# L130 — Blank text CHECK with btrim
+# L131 — Blank text CHECK with btrim
 
 Date: 2026-11-11 · Area: database · Source: execution · Status: active
 Keywords: btrim, check, blank, whitespace, newline, migration

@@ -39,7 +39,7 @@ between the read and the write gives 0 rows and a 409. No `FOR UPDATE` is needed
 - RM list (`GET /forecast/rm`, all groups) and its reports: the RM reader adds one reader
   call to its existing `Promise.all` batch (`rm-forecast.read.shared.ts`). The reader runs one
   `$queryRaw` with `rm_id = ANY(ids)`, `start_month`, and `start_year`: one bound array, even for
-  a 50,000-row report (L131).
+  a 50,000-row report (L132).
 - Discontinue material view and its reports: the material service calls the same reader once
   with the RM ids of its rows and the view's `month` and `year`.
 - History (`GET /forecast/rm/notes/:rm_slug/history`): revisions of one RM, newest first, paged,

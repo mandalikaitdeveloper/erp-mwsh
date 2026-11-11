@@ -3,7 +3,7 @@
 Skill: backend-security-review
 Scope: apps/api/src/modules/application/forecast/rm (note/, internal/rm-note.read.shared.ts, internal/rm-forecast.read.shared.ts, internal/rm-planning.report.shared.ts, rm-forecast.route.ts, rm-forecast.service.ts), apps/api/src/modules/application/forecast/discontinue/material/material.service.ts, packages/shared/src/forecast (note, rm-forecast, rm-planning, discontinue schemas), apps/api/prisma (rm_planning_notes migration)
 Findings: 0 high, 0 medium, 3 low (L1 S15/S22 no save rate limit, L2 H04 note text in the request log, L3 H04 actor emails in note responses); all accepted with reasons below
-Remediation: none needed for high or medium. During T4 a regression was fixed before this review: the note reader used a Prisma `in` list and the 50,000-row Discontinue CSV timed out; it now binds one array (`= ANY`), L131
+Remediation: none needed for high or medium. During T4 a regression was fixed before this review: the note reader used a Prisma `in` list and the 50,000-row Discontinue CSV timed out; it now binds one array (`= ANY`), L132
 Re-review: diff af548da0..c4858cb6 under apps/api and packages/shared; 26 route registrations in rm-forecast.route.ts and note.route.ts; tests rerun: note service and routes 34 pass, RM and Discontinue folders 676 pass, report tests 110 pass, migration 5 pass
 Status: PASS
 

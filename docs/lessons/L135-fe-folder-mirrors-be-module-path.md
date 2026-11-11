@@ -1,4 +1,4 @@
-# L134 — FE feature folder mirrors the BE module path
+# L135 — FE feature folder mirrors the BE module path
 
 Date: 2026-11-12 · Area: process · Source: verify · Status: active
 Keywords: parity, orphan, feature folder, check-parity, strict, naming, plan

@@ -200,7 +200,7 @@ Limitations:
 
 | Finding | Disposition | Evidence / change |
 |---|---|---|
-| F1 high (FF01, FF06) | accepted | Confirmed: `validator.ts:15` throws `ValidationError("Validasi gagal", issues)`, and the dialog showed only `message`. The dialog now uses `useForm` + `zodResolver(RequestRmNoteSaveSchema.pick({ text: true }))`, `<Form>`, and `TextareaForm`; 400/422 details map to the field through `handleApiFormError`; other non-409 errors go to the `errorAtom` toast. Tests now mock the real body (details), plus a 500 toast case and a client-side 2001-character case (RED 3 fail → GREEN). Lesson L133 |
+| F1 high (FF01, FF06) | accepted | Confirmed: `validator.ts:15` throws `ValidationError("Validasi gagal", issues)`, and the dialog showed only `message`. The dialog now uses `useForm` + `zodResolver(RequestRmNoteSaveSchema.pick({ text: true }))`, `<Form>`, and `TextareaForm`; 400/422 details map to the field through `handleApiFormError`; other non-409 errors go to the `errorAtom` toast. Tests now mock the real body (details), plus a 500 toast case and a client-side 2001-character case (RED 3 fail → GREEN). Lesson L134 |
 | F2 low (FT06) | accepted | `RmNoteCell`, `RmNoteDialog`, and `RmNoteHistoryDialog` now type their props with a named `Props` interface |
 
 Re-run after the fix: rm-note UI 21 pass; forecast UI 585 pass; web gate 2569 pass (0 error, 1 old F003 warn); `verify-greps.ts --include-ui` no hit.
