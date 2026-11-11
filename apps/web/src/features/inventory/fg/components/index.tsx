@@ -90,7 +90,7 @@ export function FGList() {
     const othersValue = selectedProducts.some(({ is_others }) => is_others !== firstOthersValue)
         ? "mixed"
         : firstOthersValue;
-    const hasSelected = selection.selectedCount > 0;
+    const hasSelected = !table.isTrashMode && selection.selectedCount > 0;
     const hasFilters = Boolean(
         table.search || table.queryParams.search || table.queryParams.gender ||
         table.queryParams.category_slug || table.queryParams.size !== undefined ||
@@ -125,7 +125,7 @@ export function FGList() {
                     onApply={(slugs, is_others) => bulkForecast.mutateAsync({ slugs, is_others })}
                 />
             )}
-            statusAction={canWrite && hasSelected && !table.isTrashMode && (
+            statusAction={canWrite && hasSelected && (
                 <FGBulkStatusDialog
                     selection={rowSelection}
                     slugs={selection.selectedIds}
@@ -268,9 +268,9 @@ export function FGList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect
-                            rowSelection={rowSelection}
-                            onRowSelectionChange={setRowSelection}
+                            enableMultiSelect={!table.isTrashMode}
+                            rowSelection={table.isTrashMode ? undefined : rowSelection}
+                            onRowSelectionChange={table.isTrashMode ? undefined : setRowSelection}
                             getRowId={(row: ResponseFGDTO) => row.slug}
                         />
                     ) : !isError && (
