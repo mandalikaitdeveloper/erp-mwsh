@@ -8,13 +8,14 @@ import { fgRow, makeTable, PERIOD, withUser } from "./discontinue.fixtures";
 const mocks = vi.hoisted(() => ({
     useDiscontinueFg: vi.fn(),
     resetMutateAsync: vi.fn(),
+    saveMutateAsync: vi.fn(),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue", () => ({
     useDiscontinueFg: mocks.useDiscontinueFg,
     useActionDiscontinueAnchorReset: () => ({ mutateAsync: mocks.resetMutateAsync, isPending: false }),
-    // The dialogs mount only after a click; these tests do not open them.
+    // The dialogs mount only after a click.
     useDiscontinueLoss: () => ({ data: undefined, isLoading: true, isError: false }),
-    useFormDiscontinueAnchor: () => ({ save: { mutateAsync: vi.fn(), isPending: false } }),
+    useFormDiscontinueAnchor: () => ({ save: { mutateAsync: mocks.saveMutateAsync, isPending: false } }),
 }));
 
 import { FgTab } from "@/features/forecast/discontinue/components/fg-tab";
@@ -80,6 +81,36 @@ describe("FgTab", () => {
         renderTab(ADJUST);
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
         fireEvent.click(await screen.findByRole("button", { name: "Reset anchor" }));
+
+        await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgSlug: "fg-aurora", period: PERIOD }]]));
+    });
+
+    it("keeps the period of the click in the anchor dialog header and request when the month changes", async () => {
+        mocks.useDiscontinueFg.mockReturnValue(query([fgRow()]));
+        mocks.saveMutateAsync.mockResolvedValueOnce(fgRow());
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const ui = (table: ReturnType<typeof makeTable>) => (
+            <QueryClientProvider client={qc}>{withUser(ADJUST, <FgTab table={table} />)}</QueryClientProvider>
+        );
+        const { rerender } = render(ui(makeTable()));
+
+        fireEvent.click(screen.getByRole("button", { name: "Ubah anchor" }));
+        expect((await screen.findByText(/FG-1 · Aurora/)).textContent).toContain("Nov 2026");
+        rerender(ui(makeTable({ period: { month: 12, year: 2026 } })));
+        expect(screen.getByText(/FG-1 · Aurora/).textContent).toContain("Nov 2026");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(mocks.saveMutateAsync.mock.calls).toEqual([[{ fg_slug: "fg-aurora", month: 11, year: 2026, anchor_rm_slug: "rm-alkohol", quantity: 10 }]]));
+    });
+
+    it("names the period in the reset confirm dialog and resets that period", async () => {
+        mocks.useDiscontinueFg.mockReturnValue(query([fgRow()]));
+        mocks.resetMutateAsync.mockResolvedValueOnce({ reset: true });
+
+        renderTab(ADJUST);
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+        expect(await screen.findByText("Anchor FG-1 bulan Nov 2026 dihapus. Kebutuhan RM FG ini menjadi 0.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Reset anchor" }));
 
         await waitFor(() => expect(mocks.resetMutateAsync.mock.calls).toEqual([[{ fgSlug: "fg-aurora", period: PERIOD }]]));
     });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import type { ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import type { QueryDiscontinuePeriodDTO, ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
@@ -19,17 +19,19 @@ export function FgTab({ table }: Props) {
     const { fgQuery, period } = table;
     const fg = useDiscontinueFg(fgQuery);
     const resetAnchor = useActionDiscontinueAnchorReset();
-    const [anchorRow, setAnchorRow] = useState<ResponseDiscontinueFgDTO | null>(null);
+    // The anchor dialog keeps the period of the click: a month change while it is open must not move the save.
+    const [anchorTarget, setAnchorTarget] = useState<{ row: ResponseDiscontinueFgDTO; period: QueryDiscontinuePeriodDTO } | null>(null);
     const [lossRow, setLossRow] = useState<ResponseDiscontinueFgDTO | null>(null);
 
     const columns = useMemo(
         () => getDiscontinueFgColumns({
+            period,
             sortBy: table.sortBy,
             order: table.order,
             onSort: table.onSort,
-            onAnchor: setAnchorRow,
+            onAnchor: (row) => setAnchorTarget({ row, period }),
             onLoss: setLossRow,
-            onReset: async (row) => { await resetAnchor.mutateAsync({ fgSlug: row.fg_slug, period }); },
+            onReset: async (row, resetPeriod) => { await resetAnchor.mutateAsync({ fgSlug: row.fg_slug, period: resetPeriod }); },
         }),
         [table.sortBy, table.order, table.onSort, resetAnchor, period],
     );
@@ -75,7 +77,7 @@ export function FgTab({ table }: Props) {
                     virtualize={false}
                 />
             )}
-            {anchorRow && <AnchorDialog row={anchorRow} period={period} onClose={() => setAnchorRow(null)} />}
+            {anchorTarget && <AnchorDialog row={anchorTarget.row} period={anchorTarget.period} onClose={() => setAnchorTarget(null)} />}
             {lossRow && <LossDialog target={lossRow} period={period} onClose={() => setLossRow(null)} />}
         </div>
     );

@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { useState } from "react";
+import type { QueryDiscontinuePeriodDTO, ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -7,14 +8,16 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
+import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 
 interface Props {
+    period: QueryDiscontinuePeriodDTO;
     sortBy?: string;
     order?: "asc" | "desc";
     onSort: (key: string) => void;
     onAnchor: (row: ResponseDiscontinueFgDTO) => void;
     onLoss: (row: ResponseDiscontinueFgDTO) => void;
-    onReset: (row: ResponseDiscontinueFgDTO) => Promise<void>;
+    onReset: (row: ResponseDiscontinueFgDTO, period: QueryDiscontinuePeriodDTO) => Promise<void>;
 }
 
 const PILL = {
@@ -30,9 +33,31 @@ export function AnchorStatus({ anchor }: { anchor: ResponseDiscontinueFgDTO["anc
         : <StatusPill className={PILL.invalid}>Anchor tidak valid</StatusPill>;
 }
 
-const plainHeader = (label: string) => <span className="text-[9px] uppercase">{label}</span>;
+interface ResetAnchorButtonProps {
+    fg: ResponseDiscontinueFgDTO;
+    period: QueryDiscontinuePeriodDTO;
+    onReset: Props["onReset"];
+}
 
-export const getDiscontinueFgColumns = ({ sortBy, order, onSort, onAnchor, onLoss, onReset }: Props): ColumnDef<ResponseDiscontinueFgDTO>[] => [
+/** The click captures the period: the dialog names it and the reset sends it, even if the month changes while it is open. */
+function ResetAnchorButton({ fg, period, onReset }: ResetAnchorButtonProps) {
+    const [clickedPeriod, setClickedPeriod] = useState<QueryDiscontinuePeriodDTO | null>(null);
+    const target = clickedPeriod ?? period;
+    return (
+        <ConfirmDialog
+            trigger={<Button size="sm" variant="outline" className="text-destructive" onClick={() => setClickedPeriod(period)}>Reset</Button>}
+            title="Reset anchor?"
+            description={`Anchor ${fg.fg_code} bulan ${formatForecastPeriod(target.month, target.year)} dihapus. Kebutuhan RM FG ini menjadi 0.`}
+            confirmLabel="Reset anchor"
+            variant="destructive"
+            onConfirm={() => onReset(fg, target)}
+        />
+    );
+}
+
+const plainHeader =(label: string) => <span className="text-[9px] uppercase">{label}</span>;
+
+export const getDiscontinueFgColumns = ({ period, sortBy, order, onSort, onAnchor, onLoss, onReset }: Props): ColumnDef<ResponseDiscontinueFgDTO>[] => [
     {
         id: "code",
         meta: { label: "KODE FG" },
@@ -80,16 +105,7 @@ export const getDiscontinueFgColumns = ({ sortBy, order, onSort, onAnchor, onLos
                     <Button size="sm" variant="outline" onClick={() => onLoss(fg)}>Cek kerugian</Button>
                     <Can perm={PERMISSIONS.forecastRm.adjust}>
                         <Button size="sm" variant="outline" onClick={() => onAnchor(fg)}>{fg.anchor ? "Ubah anchor" : "Atur anchor"}</Button>
-                        {fg.anchor && (
-                            <ConfirmDialog
-                                trigger={<Button size="sm" variant="outline" className="text-destructive">Reset</Button>}
-                                title="Reset anchor?"
-                                description={`Anchor ${fg.fg_code} bulan ini dihapus. Kebutuhan RM FG ini menjadi 0.`}
-                                confirmLabel="Reset anchor"
-                                variant="destructive"
-                                onConfirm={() => onReset(fg)}
-                            />
-                        )}
+                        {fg.anchor && <ResetAnchorButton fg={fg} period={period} onReset={onReset} />}
                     </Can>
                 </div>
             );
