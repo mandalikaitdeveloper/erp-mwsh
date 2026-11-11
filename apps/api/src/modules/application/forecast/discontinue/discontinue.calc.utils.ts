@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 
 const ZERO = new Prisma.Decimal(0);
-/** Final need scale (BR5): the anchor quantity scale, DECIMAL(24,8). */
-const NEED_DECIMALS = 8;
+/** Final need scale (BR5): the anchor quantity scale, DECIMAL(24,8). The response also shows the equivalent FG at it. */
+export const NEED_DECIMALS = 8;
 /** Money scale of the loss values. */
 const VALUE_DECIMALS = 2;
 /** Unit price scale of `supplier_materials.unit_price`. */
@@ -38,6 +38,7 @@ export type AnchorNeeds = { valid: boolean; equivalentFg: Prisma.Decimal; needs:
 /**
  * BR5: equivalent FG = anchor quantity ÷ effective quantity of the anchor RM; need per RM =
  * equivalent FG × its effective quantity. The need multiplies before it divides and rounds once.
+ * The equivalent FG keeps full precision; only the response rounds it.
  * No anchor, or an anchor RM that is not a counted recipe RM with effective quantity > 0, is invalid.
  */
 export const computeAnchorNeeds = (
@@ -54,7 +55,7 @@ export const computeAnchorNeeds = (
     ]));
     return {
         valid: true,
-        equivalentFg: anchor.quantity.div(anchorEffective).toDecimalPlaces(NEED_DECIMALS, Prisma.Decimal.ROUND_HALF_UP),
+        equivalentFg: anchor.quantity.div(anchorEffective),
         needs,
     };
 };

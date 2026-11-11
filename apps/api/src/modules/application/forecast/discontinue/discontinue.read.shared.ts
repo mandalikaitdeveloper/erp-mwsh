@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { EXCLUDED_FORECAST_RM_BARCODES } from "../rm/internal/rm-planning.scope.shared.js";
 import { VALID_SNAPSHOT_WHERE } from "../rm/internal/rm-work-order.shared.js";
-import { computeAnchorNeeds, effectiveQuantityByRm, priceInIdr, type DiscontinueRecipeLine } from "./discontinue.calc.utils.js";
+import { computeAnchorNeeds, effectiveQuantityByRm, NEED_DECIMALS, priceInIdr, type DiscontinueRecipeLine } from "./discontinue.calc.utils.js";
 
 /** Reads of the Discontinue views; the anchor and the material features share them. */
 export type DiscontinueDb = Prisma.TransactionClient;
@@ -105,7 +105,13 @@ export const toFgRow = (
         fg_code: fg.code,
         fg_name: fg.name,
         anchor: anchor
-            ? { rm_slug: anchor.anchor_rm.slug, rm_name: anchor.anchor_rm.name, quantity: anchor.quantity.toNumber(), equivalent_fg: needs.equivalentFg.toNumber(), valid: needs.valid }
+            ? {
+                rm_slug: anchor.anchor_rm.slug,
+                rm_name: anchor.anchor_rm.name,
+                quantity: anchor.quantity.toNumber(),
+                equivalent_fg: needs.equivalentFg.toDecimalPlaces(NEED_DECIMALS, Prisma.Decimal.ROUND_HALF_UP).toNumber(),
+                valid: needs.valid,
+            }
             : null,
         recipe_rms: recipe.map((rm) => ({ rm_slug: rm.rm_slug, rm_code: rm.rm_code, rm_name: rm.rm_name, uom: rm.uom, effective_quantity: rm.effective.toNumber() })),
     };

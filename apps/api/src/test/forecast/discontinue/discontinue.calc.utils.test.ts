@@ -46,8 +46,17 @@ describe("BR5 anchor needs", () => {
     const result = computeAnchorNeeds({ rm_id: "anchor", quantity: D("100") }, effective);
 
     expect(result.valid).toBe(true);
-    expect(result.equivalentFg.toFixed()).toBe("333.33333333");
+    expect(result.equivalentFg.eq(D("100").div(D("0.3")))).toBe(true);
     expect(asText(result.needs)).toEqual({ anchor: "100", other: "233.33333333", third: "0.00033333" });
+  });
+
+  test("keeps the equivalent FG unrounded, so a need from it keeps its 8th decimal", () => {
+    const result = computeAnchorNeeds({ rm_id: "anchor", quantity: D("1") }, new Map([["anchor", D("3")], ["other", D("1000")]]));
+
+    // A rounded equivalent (0.33333333 × 1000 = 333.33333) changes the 8th decimal of the need.
+    const needFromEquivalent = result.equivalentFg.mul(D("1000")).toDecimalPlaces(8, Prisma.Decimal.ROUND_HALF_UP);
+    expect(needFromEquivalent.toFixed()).toBe("333.33333333");
+    expect(result.needs.get("other")?.toFixed()).toBe("333.33333333");
   });
 
   test("rounds only the final need half-up to 8 decimals", () => {
