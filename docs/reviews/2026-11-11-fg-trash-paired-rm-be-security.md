@@ -7,8 +7,8 @@ Reviewer: claude:opus (building session, flow §7).
 Scope: apps/api (inventory/fg service and controller, inventory/rm service, inventory/shared/rm-trash.shared.ts, lib/prisma-errors.ts, tests)
 Skill: backend-security-review
 Findings: F1 low (D4, L061), F2 low (A10, D03), F3 info (S03, API3). No high or medium finding.
-Remediation: none in this launch (the worker spec forbids fixes). A proposed fix is under each finding; the orchestrator sets the disposition.
-Re-review: not run; no code changed after the review. `bun run check:security` ran after this file was written.
+Remediation: F2 fixed in `319127f9` (`{ maxWait: 5_000, timeout: 15_000 }` on the `softDelete` and `restore` transactions). F1 deferred to issue #255 (option A; T7 records the behavior). F3 no change: D2 asks for the FG codes in the 409. Dispositions by the orchestrator.
+Re-review: `git diff 73774152..319127f9` re-checked: 2 lines in `fg.service.ts`, transaction options only. No new query, lock, route, or response field. The lock order FG → RM and the 409 mapping are unchanged. No new test for F2: a held-lock test that waits for the timeout makes the suite slow.
 Status: PASS
 
 Routes reviewed: 14 registrations in `apps/api/src/modules/application/inventory/fg/fg.route.ts`, each with `requirePerm` (14 of 14).
@@ -24,16 +24,19 @@ None.
 1. **`apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts:104,167` — an FG import revives a trashed FG and leaves its paired RM in trash (D4, L061).**
    Risk: an FG that comes back through the import has a trashed paired RM. The RM stays hidden from the RM list and the purchase recommendation. No data is lost; this state was possible before the change (D3: a direct RM delete).
    Proposed fix: out of this plan's scope. Option A: record the behavior in `docs/modules/inventory/fg/` (T7) and open a follow-up issue. Option B: in a new task, the import locks the revived FG rows, then their trashed paired RM rows (lock order FG → RM), and calls `restoreRawMaterial`. Recommendation: A in this branch, B as a follow-up.
+   Disposition: option A accepted. Deferred to issue #255; T7 records the behavior. No code change in this branch.
 
 2. **`apps/api/src/modules/application/inventory/fg/fg.service.ts` `softDelete` and `restore` — the transactions use the Prisma defaults (`maxWait` 2 s, `timeout` 5 s) (A10, D03).**
    Risk: the delete now waits for the paired RM row lock. A recipe import or a PO approve that holds the RM row for more than 5 s makes the delete end with P2028. P2028 is not a lock conflict (plan N3), so the client gets 500, not 409. Nothing partial is written.
    Proposed fix: pass `{ maxWait: 5_000, timeout: 15_000 }`, as `changeBulkStatus` does. A test is optional; a held-lock test that waits for the timeout makes the suite slow.
+   Disposition: accepted and fixed in `319127f9`. No new test, for the reason above.
 
 ## ℹ️ Info
 
 3. **`fg.service.ts` `assertPairedRmNotInUse` — the 409 message and `details.fg_codes` list the codes of other FG to a caller who holds only `inventory:fg:delete` (S03, API3).**
    Risk: low. FG codes are master data, D2 asks for the list, and the codes are capped at 20.
    Proposed fix: none (accepted by D2). If needed later: send `fg_codes` only when `hasPerm(c, inventory:fg:read)`.
+   Disposition: rejected as a change. D2 asks for the FG codes in the 409. No change.
 
 ## Coverage (owasp.md)
 
@@ -78,3 +81,11 @@ None.
 - `bun run --cwd apps/api test src/test/lib/prisma-errors.test.ts`: exit 0, 8 pass.
 - `bun run check:parity`: exit 0.
 - `bun run --cwd apps/web typecheck`: exit 2, 4 errors, all `paired_rm` missing in `ResponseFGDTO` fixtures under `apps/web/src/test/inventory/fg/`. The `fe` track owns them (T5).
+
+## Checks run after the F2 fix (`319127f9`)
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0 (conventions 0 error, 1 warn in an untouched file; arch 23 pass; typecheck clean).
+- `bun run --cwd apps/api test src/test/inventory/fg/`: exit 0, 507 pass, 0 fail.
+- `bun run --cwd apps/api test src/test/lib/prisma-errors.test.ts`: exit 0, 8 pass.
+- `bun run check:parity`: exit 0.
+- `bun run check:security`: exit 0, PASS (15 changed files, 1 security scope), run after this file was updated.
