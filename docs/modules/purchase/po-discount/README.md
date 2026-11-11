@@ -22,8 +22,9 @@ value, the supplier payable, and the base of the percent charges.
 - Exists: a charge amount cannot be negative. `fixed_amount` uses
   `PurchaseNonnegativeDecimalSchema` (`packages/shared/src/purchase/po/po.schema.ts:39`, `:75`).
 - Exists: a charge category has a `treatment` (`LANDED_COST`, `INPUT_VAT`, `PREPAID_TAX`,
-  `PERIOD_EXPENSE`) and a `billed_by` (`apps/api/prisma/schema.prisma:105-115`). No treatment
-  means "deduction". Accounting edits the categories in the master screen.
+  `PERIOD_EXPENSE`) and a `billed_by` (`apps/api/prisma/schema.prisma:105-115`). Every treatment
+  adds to the total; the enum has no `DISCOUNT` value. Accounting edits the categories in the
+  master screen.
 - Exists: each charge row stores a snapshot of `treatment` and `billed_by`
   (`schema.prisma:1496-1516`). A PO that already uses a category keeps its old snapshot on the
   next charge write (`purchase-order.shared.ts:311-323`).
@@ -48,6 +49,15 @@ value, the supplier payable, and the base of the percent charges.
 - Exists: the web parses the PO list and detail responses with the strict shared schema at run
   time (`apps/web/src/features/purchase/po/po.service.ts:126-135`). A browser tab with an old
   bundle refuses an unknown key or enum value.
+- Affected: submit recomputes the totals from the stored charge rows and writes the PO totals
+  (`apps/api/src/modules/application/purchase/po/approval/approval.service.ts:160-183`). Approve
+  (publish) recomputes with the locked rate, writes the charge rows again, and writes the PO
+  totals (`approval.service.ts:61-84`). The approval preview returns the same computed totals
+  (`approval.service.ts:230-255`). All three use `calculatePurchaseOrderTotals`.
+- Exists: an amend keeps every `PAID` term and refuses a supplier payable below the paid sum
+  with 400 `AMEND_TOTAL_BELOW_PAID`
+  (`apps/api/src/modules/application/purchase/po/amend/amend.utils.ts:45-60`; legacy rule BR-15,
+  `docs/App/purchase/PRD.md:174`).
 - Exists: the trigger fires on `purchase_orders` only for an update of the two flags
   (`migration.sql:73-76`), not for a subtotal update.
 - Not affected: the integration PO contract has no price, amount, or charge field
@@ -56,8 +66,8 @@ value, the supplier payable, and the base of the percent charges.
   read only by `charge_breakdown`.
 - Deployment fact (user, 2026-11-10): one deployment has a category "Diskon" with treatment
   `LANDED_COST`, billed by `SUPPLIER`, active.
-- Practice: a trade discount lowers the tax base of VAT (DPP) on an Indonesian tax invoice
-  [Likely; the user confirmed the rule for this product on 2026-11-10].
+- Product decision (user, 2026-11-10): VAT and the other percent charges use subtotal minus
+  discount. No external source is cited; the rule holds because the user set it.
 
 Recommendation: add the treatment `DISCOUNT`. The sign belongs to the category, not to the
 label or the amount. The amount stays positive on the wire and in the database. The server
@@ -97,16 +107,17 @@ subtotal minus the sum of the discount amounts.
 |---|---|---|---|
 | BR1 | A category with treatment `DISCOUNT` has `billed_by = SUPPLIER`. | shared schema + master service + DB `CHECK` on both tables | planned |
 | BR2 | A discount amount is positive on the wire and in the database. `FIXED` is the amount. `PERCENT` is the percent of the subtotal. | shared schema + service | planned |
-| BR3 | The sum of the discounts of one PO is not more than its subtotal, in the PO currency and in IDR. If it is more, the write fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`. This covers every writer of the subtotal or the charges: draft create and replace, financials edit, amend, and remainder cancel. | service + deferred DB trigger ([data.md](data.md)) | planned |
+| BR3 | The sum of the discounts of one PO is not more than its subtotal, in the PO currency and in IDR. If it is more, the write fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`. This covers every writer of the subtotal, the charges, or the rate: draft create and replace, financials edit, submit, approve (publish), amend, and remainder cancel. | service + deferred DB trigger ([data.md](data.md)) | planned |
 | BR3a | Remainder cancel never changes a discount amount. When the lower subtotal breaks BR3, the cancel fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and nothing is written. The actor first lowers or removes the discount with an amend. | service | planned |
 | BR4 | A `PERCENT` charge that is not a discount is computed from net goods. | service | planned |
 | BR5 | `total_amount` = net goods + all charges that are not discounts. `supplier_payable_amount` = net goods + supplier charges that are not discounts. | service | planned |
 | BR6 | IDR amounts use the same formula on the rounded IDR parts. Each part is rounded half-up to 2 decimals, as today. Exception for discounts: in `sort_order`, the IDR amount of a discount row is the smaller of its rounded IDR amount and the subtotal IDR that the earlier discount rows left. So the IDR discount sum is never more than the subtotal IDR. | service | planned |
 | BR7 | `charge_breakdown` gets a `discount` pair when the PO has a discount row; the key is absent otherwise. `landed_cost` = net goods + `LANDED_COST` charges. | service + shared schema | planned |
 | BR8 | On a charge write (draft save, financials edit, amend with `charges`), a row takes the pair `treatment` and `billed_by` of the master when the master treatment or the old snapshot treatment is `DISCOUNT`. The two values always move together. Any other snapshot pair stays as it is. The supplier payable and the payment terms of that write use the new pair. | service | planned |
-| BR9 | A write that does not send `charges` keeps every stored snapshot and recomputes with it. | service | implemented (kept) |
+| BR9 | A write that does not send `charges` keeps every stored snapshot and recomputes with it. This covers submit, approve (publish), remainder cancel, and an amend without `charges`. The approval preview shows the same totals as the approve that follows. | service | implemented (kept) |
 | BR10 | A discount row is a charge row for the charge-choice rule: it conflicts with `no_additional_charges = true`. | service + existing trigger | implemented (kept) |
 | BR11 | The payment terms use the supplier payable of BR5. | service | implemented (kept) |
+| BR11a | An amend that lowers the supplier payable keeps every `PAID` term as it is. The unpaid terms take the new amounts. An amend that lowers the supplier payable below the paid sum is refused with 400 `AMEND_TOTAL_BELOW_PAID`, as today. Such a PO is not corrected by this change; Accounting settles the overpayment outside ERP. | service | implemented (kept) |
 | BR12 | The browser preview uses the same formula. The saved totals come only from the server (FD09, S10). | web preview | planned |
 
 ## Acceptance criteria
@@ -123,11 +134,11 @@ subtotal minus the sum of the discount amounts.
 | AC8 | Given a PO with a discount and two payment terms, when saved, then the term amounts sum to the supplier payable of BR5. | service test |
 | AC9 | Given a category create or update with `DISCOUNT` and `THIRD_PARTY`, then 422 `VALIDATION_ERROR`. A partial update that sets only one of the two fields is checked on the merged row. | shared schema test + master route test |
 | AC10 | Given a PO whose "Diskon" row has a `LANDED_COST` snapshot, and the master is now `DISCOUNT`, when its charges are written again, then the row snapshot is `DISCOUNT` and the total goes down. | service test |
-| AC11 | Given the PO of AC10 that is ordered, when an amend changes only a unit price and sends no `charges`, then the snapshot stays `LANDED_COST`. | service test |
-| AC12 | Given the PO of AC10 that is ordered, when an amend sends its charges, then the `AMENDED` change row holds the treatment before and after. | service test |
+| AC11 | Given an ordered PO whose "Diskon" row has a `LANDED_COST` snapshot, and the master is now `DISCOUNT`, when an amend changes only a unit price and sends no `charges`, then the snapshot stays `LANDED_COST` and the row still adds. | service test |
+| AC12 | Given a second ordered PO in the start state of AC11, when an amend sends its charges, then the snapshot is `DISCOUNT`, the total goes down, and the `AMENDED` change row holds the treatment before and after. | service test |
 | AC13 | Given a PO with a discount, when the detail is read, then `charge_breakdown.discount` holds the discount sum and `landed_cost` follows BR7. The response passes `ResponsePurchaseOrderSchema`. | route test |
 | AC14 | Given a PO without a discount, when it is saved, then every total equals the value before this change. | existing tests stay green |
-| AC15 | Given a discount row in the editor or the amend drawer, then the row amount and the summary show it with a minus sign, and the previewed total equals the server total for AC1–AC4. | web logic test |
+| AC15 | Given a discount row in the editor or the amend drawer, then the row amount and the summary show it with a minus sign, and the previewed totals equal the server totals for AC1–AC4 and for the non-IDR case of AC22 (PO currency and IDR). | web logic test |
 | AC16 | Given the master form with treatment "Diskon", then "Ditagih oleh" is fixed to Supplier. | web logic test + visual |
 | AC17 | Given a PO with a discount, when it is printed, then the discount line shows a minus amount and TOTAL equals the supplier payable. | web logic test (`po-print`) |
 | AC18 | Given a database write outside the services that breaks BR1 or BR3, then the database refuses it. | migration test |
@@ -138,6 +149,10 @@ subtotal minus the sum of the discount amounts.
 | AC23 | Given a PO row with the snapshot `LANDED_COST` and `THIRD_PARTY`, and the master is now `DISCOUNT` and `SUPPLIER`, when its charges are written again, then the snapshot pair is `DISCOUNT` and `SUPPLIER`, and the supplier payable goes down. | service test |
 | AC24 | Given a PO row with the snapshot `DISCOUNT`, and the master is now `LANDED_COST`, when its charges are written again, then the row takes the master pair and adds to the total. | service test |
 | AC25 | Given a PO without a discount row, when the list or the detail is read, then the response has no `charge_breakdown.discount` key and no `DISCOUNT` value, and it passes a frozen copy of the response schema from before this change. | shared compat test + route test |
+| AC27 | Given a draft PO with a discount, when it is submitted and then approved, then the stored totals and the charge rows follow BR4–BR6 with the locked rate, and the approval preview returned the same totals before the approve. | service test |
+| AC28 | Given a pending PO whose stored discount rows are more than its subtotal (written outside the services), when approve runs, then 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and the PO stays pending. | service test |
+| AC29 | Given an ordered PO with payable 1,100,000 in two terms, the first `PAID` at 550,000, when an amend turns its "Diskon" row into a discount and the new payable is 900,000, then the paid term stays 550,000 and the unpaid term is 350,000. | service test |
+| AC30 | Given the PO of AC29 with the first term `PAID` at 950,000, when the same amend runs, then 400 `AMEND_TOTAL_BELOW_PAID` and nothing is written. | service test |
 | AC26 | Given a direct database update that lowers `purchase_orders.subtotal_amount` below the discount sum, then the commit fails. | migration test |
 
 ## Abuse cases
@@ -180,7 +195,8 @@ subtotal minus the sum of the discount amounts.
 2. Accounting opens "Jenis Biaya", edits "Diskon", sets "Perlakuan" to "Diskon", and saves.
    The request passes BR1 because the row is billed by Supplier.
 3. For each PO that already uses "Diskon": open its charges and save them again (draft), or
-   amend its charges (ordered). The total then goes down (BR8).
+   amend its charges (ordered). The total then goes down (BR8). A PO whose paid terms are more
+   than the corrected payable cannot be amended (BR11a); Accounting handles it outside ERP.
 
 ## Open questions
 
