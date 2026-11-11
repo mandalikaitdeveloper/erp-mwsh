@@ -27,6 +27,7 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
   await prisma.unit.deleteMany({ where: { slug: `${SLUG}-unit` } });
   await prisma.exchangeRateHistory.deleteMany({ where: { fetched_at: { gte: RATE_FETCHED_FROM } } });
+  await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "fdisc." } } });
 }
 
 export async function createRm(key: string, options: { barcode?: string | null; is_others?: boolean; deleted?: boolean } = {}) {
