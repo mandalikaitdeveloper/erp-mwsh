@@ -52,3 +52,8 @@ Plan: `docs/plans/2026-11-11-rm-notes.md` (T5 web part, T6–T8). Module docs: `
 - API3: not found — the UI shows the actor email the response already carries (backend review L3).
 - API4: not found — `maxLength` 2000 in the textarea; history take 20.
 - API7, API9, API10: n/a — no outbound call, no new route, no third-party API in the browser.
+
+## Addendum 2026-11-12 — PO editor money format (user decision: fix on this branch)
+
+- Scope: `apps/web/src/features/purchase/po/components/form/po-editor.tsx`, display only. "Total PO" and its IDR equivalent now use `formatCurrencyAmount` (`@/lib/utils`) instead of `Intl` currency style.
+- Checked: no request, permission, storage, or rendering change; the value is a number from the form preview, rendered as React text. Findings: none. Status stays PASS.

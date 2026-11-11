@@ -162,3 +162,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L133 | 2026-11-11 | backend | When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first. | cleanup, fixture, restrict, revision, deleteMany, rawMaterial | active |
 | L134 | 2026-11-11 | frontend | Build even a one-field dialog with useForm and handleApiFormError; mock 422 errors with the backend details body. | react-hook-form, handleApiFormError, 422, details, dialog, FF01, FF06, mock | active |
 | L135 | 2026-11-11 | process | Name a new FE feature folder by the BE module path; run check-parity --strict in the plan's FE task. | parity, orphan, feature | active |
+| L136 | 2026-11-11 | frontend | Format a money amount with formatCurrencyAmount; Intl currency style adds ,00 to IDR on Node 22 and Bun. | currency, IDR, Intl, formatCurrencyAmount, Total | active |
