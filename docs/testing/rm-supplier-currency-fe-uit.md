@@ -40,7 +40,7 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-01 | A1 | Open RM-1 in the RM form | The PT Aroma row shows "Mata Uang" USD and the "$" prefix | Not run |
 | U-02 | A1 | Add a supplier row, pick CV Wangi | The row currency becomes IDR and the prefix "Rp" | Not run |
 | U-03 | A1 | On RM-1, pick PT Aroma again in its row | The row currency stays USD (security fe F1) | Not run |
-| U-04 | A1 | Add a row, do not pick a supplier currency source, save | "Mata uang wajib diisi" on that row; no request is sent | Not run |
+| U-04 | A1 | Add a supplier row and save without picking a supplier | The row shows the supplier error and "Mata uang wajib diisi"; no request is sent | Not run |
 | U-05 | A1 | Change RM-2 row currency to USD, price 2.4, save | The list popover shows RM-2 PT Aroma "2,4 USD" | Not run |
 | U-06 | A1 | In the FG builder materials step, add a supplier row | "MATA UANG HARGA" select shows; it follows the picked supplier | Not run |
 | U-07 | A2 | New PO for PT Aroma | PO currency defaults to USD (BR9) | Not run |

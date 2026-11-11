@@ -174,3 +174,9 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | sweep | T15 | orchestrator | – | `bunx tsc --noEmit` (1 error left) and a grep of JSON bodies with supplier rows without `currency` (only the AC3 tests) | – | this session |
 | implement run 1 | T16 | claude:sonnet | 2e28efee → – | logic RED→GREEN 107 pass; `bun run gate` | failed: 1 (`po-editor-defaults.test.ts:113` N6 fallback test outside T16) | `/tmp/supplier-material-currency/t16.out` |
 | sweep | T16 | orchestrator | – | grep `supplierLinkCurrency`, `?? supplier_currency` in `apps/web/src` | hits only in rm (owned) and PO form (added) | this session |
+| implement run 2 | T15 | claude:opus | 335e5116 → – | see above | failed (1 fixture) | `/tmp/supplier-material-currency/t15-cont.out` |
+| implement run 3 | T15 | claude:opus | 04846df0 → 2e28efee | api gate; rm, fg/builder, supplier-category-lock, bulk-approve tests; shared gate | 0; 0 (465 pass); 0 (1174 pass) | `/tmp/supplier-material-currency/t15-run3.out` |
+| implement continuation | T16 | claude:sonnet | fed7a2b5 → ec5309af | web gate; `test:ui` rm, fg/builder, purchase/po; greps; parity | 0 (logic 2463); 0 (467); 0; 0 — the two rewritten N6 tests have no separate RED run | `/tmp/supplier-material-currency/t16-cont.out` |
+| verify | T15, T16 | orchestrator | ec5309af | `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; grep `supplierLinkCurrency` | 0 (3/3); 0 hits | this session |
+| github | T16 | orchestrator | – | `issue tick --number 260 --task T16` | failed: T16 is not in the issue body (added after creation); gh.ts has no body update | report |
+| docs | T14 | orchestrator | ec5309af → 4aff9696 | module docs `implemented`, lock order and race 5, accepted risks and follow-ups, UI strings from code, Postman RM bodies with `currency`, UIT `docs/testing/rm-supplier-currency-fe-uit.md`, PRD row `in progress` (missed at O5); `postman:validate` | 0 | commit 4aff9696 |
