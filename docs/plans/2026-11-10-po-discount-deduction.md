@@ -102,8 +102,8 @@ folders that reads the changed functions (`calculatePurchaseOrderCharges`,
 - Finish: push + draft PR + CI check
 - GitHub tracking: `yes`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `5e6b5b6c`
+- Fork SHA (track worktrees start here): `5e6b5b6c`
 - Base commit: `b0b042c1` (merge of `origin/main` at `94d93237` into the branch, N7)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -142,3 +142,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | readiness | – | claude:opus, Claude Code 2.1.311, transport cli | `b0b042c1` | worker probe (`transports.md` §4) in a scratch worktree, throwaway branch, `--max-budget-usd 3` | pass | both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt; worktree and branch removed |
 | readiness | – | claude:sonnet, Claude Code 2.1.311, transport cli | – | – | pass (existing row) | `transports.md` §4, 2026-11-06, same CLI version |
 | readiness | – | codex:gpt-6-luna, Codex CLI 0.167.0, reviewer | – | – | pass (existing row) | `transports.md` §4, 2026-11-06; ten review rounds in this plan returned a verdict |
+| contract-lock phase A | T1 | claude:opus, transport cli, cap USD 15 | `81c2a80a` → working tree | schema edit only; `bunx prisma validate` | 0, checkpoint | `/tmp/po-discount/t1-phaseA.out`; one line added to `schema.prisma` |
+| contract-lock migration SQL | T1 | orchestrator | working tree | `env DATABASE_URL=<track dev db> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (`migrate dev` refuses a non-interactive session, L085) | 0 | `20261111040118_po_discount_treatment/migration.sql`: one `ALTER TYPE … ADD VALUE`, no `DROP` |
+| contract-lock | T1 | claude:opus, transport cli, cap USD 15 | `81c2a80a` → `5e6b5b6c` | migrate deploy dev+test; migrate status; prisma generate; `bun run test:migration`; shared test `src/purchase/po src/master/charge-category`; shared gate; API gate; `check:parity` | 0 (each final run), succeeded | test:migration 210 pass / 0 fail (RED 11 fail first); shared 197 pass (RED 7 fail first); shared gate 1168 pass; API gate green (1 R007 warning, existing); parity 0 error; web typecheck not run (N5). Orchestrator check: commit exists, shared tests rerun 197 pass, migration 2 read (no row write), both checksums match on the dev database |
