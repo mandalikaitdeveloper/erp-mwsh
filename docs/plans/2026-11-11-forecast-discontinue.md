@@ -1,6 +1,6 @@
 # Plan: Forecast Discontinue
 
-Date: 2026-11-11 · Branch: `feature/forecast-discontinue` (flow §2.0) · Tier: Full, short form (user decision: a plan with a design note; no full module docs set)
+Date: 2026-11-11 · Branch: `feature/forecast-discontinue` (flow §2.0) · Tier: Full, short form (user decision: a plan with a design note; no full module docs set) · Status: approved 2026-11-11 (user), mode 1; PLAN review r6 APPROVED at `eab278ca`
 Modules: [forecast](../modules/forecast/README.md) → new sub-module `forecast/discontinue`
 
 ## Change brief
@@ -179,7 +179,7 @@ The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belo
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-11-11)
 - Transport: `cli` (`ORCA_TERMINAL_HANDLE` unset in this session)
 - Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5` (this session)
@@ -211,3 +211,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r4 | – | codex:gpt-6-luna (high) | `ad6a5915` | `codex exec -s read-only` | REVISE, 3 medium open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r4.md` (F9 rejected with evidence, F10, F11 accepted) |
 | review-PLAN-r5 | – | codex:gpt-6-luna (high) | `8d0cd763` | `codex exec -s read-only` | REVISE, 1 medium open (cap reached) | `docs/reviews/2026-11-11-forecast-discontinue-plan-r5.md` (F9 rejection confirmed; F12 accepted) |
 | review-PLAN-r6 | – | codex:gpt-6-luna (high) | `6f01bd51` | `codex exec -s read-only` (fix-only) | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r6.md` |
+| approval | – | user | `5525f905` | plan approval + execution mode | approved, mode 1 | this plan (Status line) |
