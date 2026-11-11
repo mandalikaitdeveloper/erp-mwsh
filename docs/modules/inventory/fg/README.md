@@ -33,6 +33,8 @@ Pair an existing FG that has no paired RM from the Edit FG dialog. Link an exist
 - **Reuse.** `RmPicker` lists RM through the RM list query (`apps/web/src/features/inventory/rm/components/rm-picker.tsx`).
 - **Affected.** A PO of paired RM only may go to an FG warehouse. The QC handover then posts RM −qty and FG +qty of the paired FG, one to one ([QC handover to FG](../../qc/handover-to-fg/README.md#scope)). A pair with different units books wrong FG stock.
 - **Affected.** PO submit and approve lock RM rows, then the paired FG rows (`apps/api/src/modules/application/purchase/po/po.service.ts:1160`). That is the reverse of the FG → RM order.
+- **Affected.** Four writers can change a unit or `is_others` after a pair: FG edit (`apps/api/src/modules/application/inventory/fg/fg.service.ts:380`), RM edit (`apps/api/src/modules/application/inventory/rm/rm.service.ts:206`), RM import (`apps/api/src/modules/application/inventory/rm/import/bulk/bulk.upsert.ts:143`), and FG import (`apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts:100`). Builder pairs have this gap today.
+- **Affected.** Both imports mark a bad row in the preview with a row error and skip it at execute (`apps/api/src/modules/application/inventory/rm/import/import.service.ts:220`).
 - **Constraint.** The FG code allows 100 characters (`packages/shared/src/inventory/fg/fg.schema.ts:7`). The RM barcode allows 50 (`packages/shared/src/inventory/rm/rm.schema.ts:43`).
 - **Not found.** No endpoint or screen pairs an existing FG with an RM. `rm.service.update` does not write `paired_fg_id`. The RM list query has no pair filter (`packages/shared/src/inventory/rm/rm.schema.ts:88`).
 - **Recommendation.** Add one FG endpoint that links or creates the paired RM and adds it to the recipe in one transaction. Call it from a new section in the Edit FG dialog. Reuse the builder rules so a link and a builder pair look the same.
@@ -53,7 +55,7 @@ Add the bulk status action to the current FG list in Data Master.
 
 Move the paired RM with an FG soft delete and an FG restore. Out of scope: RM delete (it does not trash the FG), FG and RM purge, RM `forceDelete`, bulk delete, and the FG import revive path (follow-up [#255](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/255)).
 
-Pair one FG at a time from the Edit FG dialog. Out of scope: unpair, replace a pair, a bulk or automatic pair run, pairing from the RM dialog, suppliers for the new RM, and a quantity other than 1.
+Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder pair, consistent in FG edit, RM edit, FG import, and RM import (P11, P12). Out of scope: unpair, replace a pair, a bulk or automatic pair run, pairing from the RM dialog, suppliers for the new RM, and a quantity other than 1.
 
 ## Business rules
 
@@ -80,6 +82,8 @@ Pair one FG at a time from the Edit FG dialog. Out of scope: unpair, replace a p
 | P8 | Write the pair, the new RM, and the recipe item in one transaction. Lock the FG row first, then the RM row (D14). | planned (plan TBD) |
 | P9 | No unpair and no replace. A paired FG shows its RM read only. | planned (plan TBD) |
 | P10 | A deadlock or serialization failure answers 409 `Data sedang diproses. Coba lagi.` Nothing partial is written (D14, as AB9). | planned (plan TBD) |
+| P11 | Pair invariant: a paired FG and its paired RM keep the same unit, and the paired RM stays not `is_others`. It applies to every pair, also a builder pair, live or in Trash. | planned (plan TBD) |
+| P12 | FG edit and RM edit refuse a change that breaks P11 with 422 `PAIR_UNIT_LOCKED`. FG import and RM import mark that row with a row error in the preview, and check it again at execute under the row lock; the other rows continue. | planned (plan TBD) |
 
 ## Acceptance criteria
 
@@ -98,6 +102,8 @@ Pair one FG at a time from the Edit FG dialog. Out of scope: unpair, replace a p
 | AC11 | Open Edit FG for a paired FG. | The section shows the RM name and barcode read only, with **Di Trash** when the RM is in Trash. No pair action shows. | planned (plan TBD) |
 | AC12 | Open Edit FG without one of the three write permissions. Then open it with them but without `inventory:rm:read`. | First: the pair actions do not show. Second: only **Buat RM dari FG** shows. | planned (plan TBD) |
 | AC13 | Open Edit FG for an FG whose code has more than 50 characters, or whose unit differs from the proposed RM. | **Buat RM dari FG** is disabled with a hint. An RM with another unit is not proposed and the server refuses it with 422. | planned (plan TBD) |
+| AC14 | Change the unit of a paired FG or RM in its edit dialog, or set a paired RM to Others. | The save fails with **Unit tidak bisa diubah: produk ini punya pasangan FG/RM**. Nothing changes. | planned (plan TBD) |
+| AC15 | Import an FG or RM file that changes the unit of a paired row. | The preview shows a row error on that row. The other rows import. | planned (plan TBD) |
 
 ## Abuse cases
 
@@ -119,6 +125,9 @@ Pair one FG at a time from the Edit FG dialog. Out of scope: unpair, replace a p
 | AB14 | Link a trashed or `is_others` RM through a direct API call. | Return 404 or 422. Nothing is written. | P2 | Service test | planned (plan TBD) |
 | AB15 | Pair while a PO submit or approve locks the same RM and FG. | A deadlock answers 409, not 500. Nothing partial is written. | P10, D14 | Service deadlock mapping test | planned (plan TBD) |
 | AB16 | Link an RM with another unit through a direct API call, to book QC handover stock in the wrong unit. | Return 422 `PAIR_UNIT_MISMATCH`. Nothing is written. | P2 | Service test | planned (plan TBD) |
+| AB17 | Change the unit of a paired row between the import preview and execute. | Execute skips that row with a row error. The pair keeps one unit. | P12, D13 | Import execute test | planned (plan TBD) |
+| AB18 | Create mode without `inventory:rm:read` when an RM has the FG code as barcode. | Return 409 `RM_BARCODE_TAKEN` without the RM identity. | P5, H04 | Route test | planned (plan TBD) |
+| AB19 | Put CR or LF in an FG code or RM barcode, then pair. | The activity log entry has no control character. | S26 | Service test | planned (plan TBD) |
 
 ## SOP decisions
 
@@ -136,10 +145,13 @@ Pair one FG at a time from the Edit FG dialog. Out of scope: unpair, replace a p
 | D14, L061 | Trash and restore lock the FG row first, then the paired RM row. Map a deadlock or serialization failure to 409. | Recipe save, recipe import, and Prodev lock FG → RM. PO submit and approve lock RM → FG; no single order avoids every pair. |
 | A02 | Share the RM trash and restore rows through `inventory/shared/rm-trash.shared.ts`. | The FG service never imports the RM service. |
 | S02 | Log the FG by code and the RM by id and barcode first. | The activity log cuts after 252 characters; an RM slug can have 255. |
-| H06 | Pair: a new FG endpoint and an additive optional `paired` filter on the RM list query. | No existing response changes shape; `paired_rm` is already on `ResponseFGSchema`. |
+| H06 | Pair: a new FG endpoint, additive optional `paired` and exact `barcode` filters on the RM list query, and a new 422 code on FG and RM edit and import. | No existing response changes shape; `paired_rm` is already on `ResponseFGSchema`. |
 | S01, FS01 | Pair: require `inventory:fg:write` on the route; check `inventory:rm:write` and `forecast:recipe:write` after validation, and `inventory:rm:read` in link mode, as the builder does. Gate the actions and the picker with the same keys. | The action writes FG, RM, and recipe rows. |
 | D14, D03 | Pair: lock the FG row, then the RM row. Map P2002 on `paired_fg_id` or `barcode` to 409, and a deadlock or serialization failure to 409. | The same order as recipe save and FG trash. PO submit locks RM → FG; no single order avoids every pair (L061). The unique index closes the race. |
 | C01 | Pair: run in the request. Enqueue the RM sheet sync after commit. | One bounded write; the user needs the result. |
+| D13 | Pair invariant (P11, P12): guard in the four writers, not only at pair time. | A check at pair time alone breaks after a later edit or import. |
+| S26 | Pair log: remove control characters from the FG code and RM barcode before the activity log. | The FG code and RM barcode allow control characters inside the value. |
+| H04 | `RM_BARCODE_TAKEN` names the RM only for a caller with `inventory:rm:read`. | Create mode does not need that key. |
 | A02 | Pair: reuse `createRMWithParams` and `assertNotOpenProdevMember` from `inventory/shared/`. | The FG service never imports the RM or recipe service. |
 
 ## Decision on 2026-11-11
