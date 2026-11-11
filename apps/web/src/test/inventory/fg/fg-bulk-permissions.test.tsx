@@ -281,7 +281,7 @@ describe("FG list bulk-write permission gate", () => {
 
         tableState.trash = true;
         refresh();
-        selectRow();
+        expect(multiSelectState.enabled).toBe(false);
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
     });
 
