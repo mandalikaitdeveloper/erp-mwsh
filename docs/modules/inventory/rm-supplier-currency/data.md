@@ -47,5 +47,7 @@ No change. A link is removed when the RM form leaves it out (`rm-write.shared.ts
   An old-version insert before the trigger exists is filled by the backfill; an insert after it
   is filled by the trigger. No gap remains, so the migration needs no table lock (AC13).
 - The migration changes no price and no PO (README S13).
-- Prisma keeps the column required. The trigger exists only for a writer that does not send it.
+- Prisma declares `@default(dbgenerated())` on `currency`: the Prisma create input is optional,
+  and the database column stays `NOT NULL` without a default. A writer that omits it gets the
+  supplier currency from the trigger. Every service writer sends it (README BR3), checked by tests.
 - Read `migration.sql` for a `DROP INDEX` of the raw partial unique index before deploy (L014).
