@@ -7,6 +7,7 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { makeDiscountFixture } from "./po-discount.fixture.js";
 
 // T5: the PO routes with a discount charge. README AC5 (route), AC13, AC25 (route), AB2 (create, replace, financials, amend), AB4.
+// AB2 amend: RequestPurchaseOrderAmendSchema is strict and the route validates with 400, so a top-level total is refused.
 const fx = makeDiscountFixture("pdr");
 
 let writeToken = "";
@@ -131,8 +132,15 @@ describe("AB2: tampered treatment, billed_by, amount, or totals", () => {
         expect(money(po.total_amount)).toBe("700000.00");
     });
 
-    test("amend on an ORDERED PO drops the unknown charge keys; the stored snapshot pair and totals equal the server values", async () => {
+    test("amend on an ORDERED PO refuses an unknown top-level total and drops the unknown charge keys; the stored totals equal the server values", async () => {
         const ordered = await fx.orderedPo({ charges: [fx.discount(100_000)] });
+
+        const refused = await send(amendToken, "PATCH", `/${ordered.slug}/amend`, { expected_version: ordered.version, reason: "Ubah diskon", charges: [fx.discount(250_000)], total_amount: 1 });
+
+        expect(refused.status).toBe(400);
+        expect(((await refused.json()) as Envelope).code).toBe("VALIDATION_ERROR");
+        const unchanged = await fx.stored(ordered.slug);
+        expect([unchanged.version, money(unchanged.total_amount), money(unchanged.supplier_payable_amount)]).toEqual([ordered.version, "900000.00", "900000.00"]);
 
         const res = await send(amendToken, "PATCH", `/${ordered.slug}/amend`, { expected_version: ordered.version, reason: "Ubah diskon", charges: [tampered(250_000)] });
 
