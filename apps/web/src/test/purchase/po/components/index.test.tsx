@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
@@ -38,10 +38,10 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/purchase/po/use.po")>();
     return {
         ...actual,
-        usePurchaseOrderInfinite: (query: unknown) => {
+        usePurchaseOrderInfinite: (query: Parameters<typeof actual.usePurchaseOrderInfinite>[0]) => {
             feedMock(query);
             return {
-                data: { pages: [{ items: [row("a", "DRAFT")], total: 10, page: 1, take: 25 }] },
+                data: { pages: [{ items: [row("a", query?.status ?? "DRAFT")], total: 10, page: 1, take: 25 }] },
                 isLoading: false,
                 isError: false,
                 hasNextPage: mockHasNextPage,
@@ -81,6 +81,12 @@ function renderList(search: Record<string, unknown> = { category: "LOCAL", statu
             <PurchaseOrderListPage search={search as never} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
+}
+
+function getListResults() {
+    const results = screen.getByRole("table").closest<HTMLElement>('[data-slot="card-content"]');
+    if (!results) throw new Error("Expected the PO table inside the results card");
+    return within(results);
 }
 
 describe("PurchaseOrderListPage", () => {
@@ -158,6 +164,17 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.getByRole("button", { name: /per po/i })).toBeDefined();
     });
 
+    test("Per PO shows loaded orders and Muat lagi without page controls", () => {
+        mockHasNextPage = true;
+        renderList({ category: "LOCAL", status: "ORDERED" });
+        fireEvent.click(screen.getByRole("button", { name: "Per PO" }));
+
+        const results = getListResults();
+        expect(results.getByRole("cell", { name: "PO-a" })).toBeDefined();
+        expect(results.getByRole("button", { name: "Muat lagi" })).toBeDefined();
+        expect(results.queryByRole("combobox", { hidden: true })).toBeNull();
+    });
+
     test("AC4 & FU04: renders virtual rows and visible 'Muat lagi' button with loading and hide behavior", async () => {
         mockHasNextPage = true;
         renderList({ category: "LOCAL", status: "DRAFT" });
@@ -220,11 +237,16 @@ describe("PurchaseOrderListPage", () => {
             continues_on_next: false,
         }];
 
-        const { container } = renderList({ category: "FRAGRANCE", status: "PARTIALLY_RECEIVED" });
+        renderList({ category: "FRAGRANCE", status: "PARTIALLY_RECEIVED" });
         fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
 
-        expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
-        expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Menampilkan 1 dari 1");
-        expect(screen.queryByText("Baris")).toBeNull();
+        const results = getListResults();
+        expect(results.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
+        const feedCount = results.getByText(
+            (_, element) => element?.textContent === "Menampilkan 1 dari 1",
+            { selector: "p" },
+        );
+        expect(feedCount.getAttribute("aria-live")).toBe("polite");
+        expect(results.queryByRole("combobox", { hidden: true })).toBeNull();
     });
 });
