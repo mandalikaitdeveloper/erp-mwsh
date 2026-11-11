@@ -93,7 +93,7 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
  * Kept as an explicit code-level exclusion (no master column exists for a
  * forecast-specific hide) so it is reviewable and single-sourced.
  */
-const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
+export const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
 
 const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
     ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
