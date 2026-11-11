@@ -46,4 +46,4 @@ The plan reads the route `validate(...)` status and confirms 422 or 400 per endp
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-11 | New note save and history endpoints; optional `note` on RM and Discontinue material rows; report column `note` | no | planned |
+| 2026-11-11 | New note save and history endpoints; optional `note` on RM and Discontinue material rows; report column `note` | no | [2026-11-11-rm-notes](../../../plans/2026-11-11-rm-notes.md) |

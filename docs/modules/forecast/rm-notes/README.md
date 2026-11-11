@@ -1,6 +1,6 @@
 # Forecast — RM notes per month
 
-Status: planned (plan path TBD by `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-11-rm-notes.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/note/` (new), contract `packages/shared/src/forecast/rm/note.schema.ts` (new), frontend `apps/web/src/features/forecast/rm/` and `apps/web/src/features/forecast/discontinue/`
 Base path: `/api/app/forecast/rm/notes`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
