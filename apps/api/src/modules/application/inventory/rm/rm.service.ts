@@ -6,6 +6,7 @@ import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-c
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
+import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
@@ -281,9 +282,6 @@ export const setForecastEligibility = async (
     return { affected: result.count };
 };
 
-/** The anchor group item that a soft delete removed, for the activity log (anchor group BR18). */
-export type RemovedAnchorGroupItem = { group_name: string; role: "ANCHOR" | "MEMBER"; yield_per_anchor_unit: number | null };
-
 export const softDelete = async (
     slug: string,
     actorEmail: string,
@@ -294,42 +292,24 @@ export const softDelete = async (
         const existing = await tx.rawMaterial.findFirst({ where: { slug } });
         if (!existing)           throw new NotFoundError("Raw material tidak ditemukan");
         if (existing.deleted_at) throw new BadRequestError("Raw material sudah berada pada status deleted");
-        await tx.rawMaterial.update({
-            where: { id: existing.id },
-            data:  { deleted_at: new Date(), updated_by: actorEmail },
-        });
-        // Anchor group BR18: a deleted RM leaves its group, so the group stays valid for its other RM.
-        const item = await tx.rmAnchorGroupItem.findUnique({
-            where:  { rm_id: existing.id },
-            select: { role: true, yield_per_anchor_unit: true, group: { select: { name: true } } },
-        });
-        await tx.rmAnchorGroupItem.deleteMany({ where: { rm_id: existing.id } });
+        const item = await trashRawMaterial(tx, existing.id, actorEmail);
         return { rm: existing, item };
     });
-    void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug });
-    return {
-        deleted: true,
-        removed_anchor_group_item: item
-            ? { group_name: item.group.name, role: item.role, yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? null }
-            : null,
-    };
+    enqueueRawMaterialTrashSync("delete", rm);
+    return { deleted: true, removed_anchor_group_item: item };
 };
 
 export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm)            throw new NotFoundError("Raw material tidak ditemukan");
-    if (!rm.deleted_at) throw new BadRequestError("Raw material tidak berada pada status deleted");
-    try {
-        await prisma.rawMaterial.update({
-            where: { id: rm.id },
-            data:  { deleted_at: null, updated_by: actorEmail },
-        });
-        void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
-        return { restored: true };
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Raw material tidak ditemukan");
-        throw err;
-    }
+    const rm = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE slug = ${slug} FOR UPDATE`;
+        const existing = await tx.rawMaterial.findFirst({ where: { slug } });
+        if (!existing)            throw new NotFoundError("Raw material tidak ditemukan");
+        if (!existing.deleted_at) throw new BadRequestError("Raw material tidak berada pada status deleted");
+        await restoreRawMaterial(tx, existing.id, actorEmail);
+        return existing;
+    });
+    enqueueRawMaterialTrashSync("upsert", rm);
+    return { restored: true };
 };
 
 export const forceDelete = async (slug: string, _actorEmail: string): Promise<{ deleted: boolean }> => {

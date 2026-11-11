@@ -21,11 +21,11 @@ type Row = ResponsePurchaseRmCandidateBucketDTO;
 interface Props {
     rateSnapshot: ResponseExchangeRateDTO | undefined;
     showDetail: boolean;
-    /** By Work Order id: one RM can have a General and a Prodev bucket in the same month. */
+    /** By Work Order id: one RM can have a General, a Prodev, and a Discontinue bucket in the same month. */
     onDetail: (workOrderId: number) => void;
     scope: PurchaseOrderCategoryDTO;
-    /** RM that have a Prodev bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
-    prodevRms: ReadonlySet<string>;
+    /** RM that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
+    sourcedRms: ReadonlySet<string>;
     /** Bulk Work Order approve (AC24, AC25). Omit it and the table has no checkbox column. */
     bulk?: BulkApproveColumnState;
 }
@@ -33,13 +33,13 @@ interface Props {
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
 const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-/** The RM name; with the source label when the RM has a Prodev bucket, so the two rows of one RM differ for a reader. */
-const rowName = (row: Row, prodevRms: ReadonlySet<string>): string => {
-    const source = candidateRowSourceLabel(row, prodevRms);
+/** The RM name; with the source label when the RM has a Prodev or Discontinue bucket, so the rows of one RM differ for a reader. */
+const rowName = (row: Row, sourcedRms: ReadonlySet<string>): string => {
+    const source = candidateRowSourceLabel(row, sourcedRms);
     return source === null ? row.rm_name : `${row.rm_name} · ${source}`;
 };
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, prodevRms, bulk }: Props): ColumnDef<Row>[] => [
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, sourcedRms, bulk }: Props): ColumnDef<Row>[] => [
     ...(bulk
         ? [{
             // Not "select": DataTable reserves that id for its own row-selection column.
@@ -48,7 +48,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
             header: () => <BulkApproveSelectAll state={bulk} />,
             enableHiding: false,
             cell: ({ row }) => (
-                <BulkApproveRowCheckbox candidate={candidateBulkCandidate(row.original, scope)} rowLabel={rowName(row.original, prodevRms)} state={bulk} />
+                <BulkApproveRowCheckbox candidate={candidateBulkCandidate(row.original, scope)} rowLabel={rowName(row.original, sourcedRms)} state={bulk} />
             ),
         } satisfies ColumnDef<Row>]
         : []),
@@ -63,12 +63,12 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
             </div>
         ),
     },
-    ...(prodevRms.size > 0
+    ...(sourcedRms.size > 0
         ? [{
             id: "work_order_source",
             meta: { label: "Sumber" },
             header: header("Sumber"),
-            cell: ({ row }) => <span className="whitespace-normal text-xs text-foreground">{candidateRowSourceLabel(row.original, prodevRms) ?? "—"}</span>,
+            cell: ({ row }) => <span className="whitespace-normal text-xs text-foreground">{candidateRowSourceLabel(row.original, sourcedRms) ?? "—"}</span>,
         } satisfies ColumnDef<Row>]
         : []),
     {
@@ -167,7 +167,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
                 <Button
                     variant="outline"
                     size="sm"
-                    aria-label={`Detail ${rowName(row.original, prodevRms)}`}
+                    aria-label={`Detail ${rowName(row.original, sourcedRms)}`}
                     onClick={() => onDetail(row.original.work_order_id)}
                 >
                     Detail

@@ -121,8 +121,11 @@ export const buildPurchaseOrder = (overrides: {
     items?: ItemSeed[];
     payment_terms?: Array<{ percent_of_total: number; due_date: string }>;
     charges?: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number;
-        category?: { slug: string; name: string }; treatment?: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE"; billed_by?: "SUPPLIER" | "THIRD_PARTY" }>;
+        category?: { slug: string; name: string }; treatment?: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE" | "DISCOUNT"; billed_by?: "SUPPLIER" | "THIRD_PARTY" }>;
     supplier_payable_amount?: number;
+    /** po-discount BR7: the PO-level discount sum; send it only for a PO that has a DISCOUNT row. */
+    charge_discount?: { amount: number; amount_idr: number };
+    charge_breakdown?: ResponsePurchaseOrderDTO["charge_breakdown"];
     approvals?: ApprovalSeed[];
 } = {}): ResponsePurchaseOrderDTO => ResponsePurchaseOrderSchema.parse({
     ...fullDraftPoFixture,
@@ -137,5 +140,7 @@ export const buildPurchaseOrder = (overrides: {
         category: { slug: "legacy-other", name: "Biaya lain (legacy)" }, treatment: "LANDED_COST", billed_by: "SUPPLIER", ...charge,
     })),
     ...(overrides.supplier_payable_amount === undefined ? {} : { supplier_payable_amount: overrides.supplier_payable_amount, supplier_payable_amount_idr: overrides.supplier_payable_amount }),
+    ...(overrides.charge_discount === undefined ? {} : { charge_discount: overrides.charge_discount }),
+    ...(overrides.charge_breakdown === undefined ? {} : { charge_breakdown: overrides.charge_breakdown }),
     approvals: (overrides.approvals ?? []).map(buildApproval),
 });

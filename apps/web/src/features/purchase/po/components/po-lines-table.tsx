@@ -1,6 +1,7 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { usePurchaseOrderProdevSources } from "../use.po";
 import { PurchaseOrderProdevNote } from "./po-prodev-note";
+import { formatDeduction } from "../po-discount";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -39,7 +40,9 @@ export function PurchaseOrderLinesTable({
     const thirdPartyCharges = indexed.filter(({ charge }) => charge.billed_by === "THIRD_PARTY");
     const chargeRow = (charge: PurchaseOrderChargeResponseDTO, chargeIndex: number) => {
         const thirdParty = charge.billed_by === "THIRD_PARTY";
-        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={8} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{formatIdr(charge.amount_idr)}</td>}<td /></tr>;
+        // The amount of a discount row is positive on the wire; the screen shows a deduction (po-discount BR2, N6).
+        const discount = charge.treatment === "DISCOUNT";
+        return <tr key={charge.slug} className="border-t border-border/60 bg-muted/10"><td colSpan={8} className={`px-3 py-2 text-right text-[10px] font-bold ${thirdParty ? "text-warning" : "text-muted-foreground"}`}><span className="mr-1 font-normal">{charge.category.name} ·</span>{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}{thirdParty && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}{corrected?.chargeIndexes.includes(chargeIndex) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}</td><td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="px-3 py-2 text-right font-mono text-xs font-bold tabular-nums">{discount ? formatDeduction(charge.amount_idr, "IDR") : formatIdr(charge.amount_idr)}</td>}<td /></tr>;
     };
     return (
         <div className="overflow-x-auto rounded-md border border-border">

@@ -85,7 +85,7 @@ export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
 export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED"] as const;
 export const PurchaseOrderTermDocumentType = ["SUPPLIER_INVOICE", "PAYMENT_PROOF", "OTHER"] as const;
 export const PurchaseOrderChargeType = ["PERCENT", "FIXED"] as const;
-export const PurchaseChargeTreatment = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE"] as const;
+export const PurchaseChargeTreatment = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"] as const;
 export const PurchaseChargeBilledBy = ["SUPPLIER", "THIRD_PARTY"] as const;
 export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] as const;
 export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
@@ -246,3 +246,5 @@ export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
 export const RM_ANCHOR_ROLES = ["ANCHOR", "MEMBER"] as const;
+// Prisma enum RMWorkOrderSource (forecast-discontinue D1).
+export const RM_WORK_ORDER_SOURCE = ["GENERAL", "PRODEV", "DISCONTINUE"] as const;

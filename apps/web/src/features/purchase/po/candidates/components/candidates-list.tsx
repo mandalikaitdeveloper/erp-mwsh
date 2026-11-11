@@ -15,7 +15,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
 import { candidateBulkCandidate, candidateRowKey, type BulkApproveColumnState } from "../candidates.bulk";
-import { candidateRowSourceLabel, isProdevBucket, prodevRmSlugs } from "../candidates.source";
+import { candidateRowSourceLabel, isNonGeneralBucket, sourcedRmSlugs } from "../candidates.source";
 import { useBulkApproveSelection } from "../use.candidates";
 import { BulkApproveBar } from "./bulk-approve";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
@@ -63,11 +63,11 @@ export function RmCandidatesList({
     const { has } = usePermissions();
     const candidates = data ?? EMPTY_ROWS;
     // Track the Work Order id, not the row and not the RM slug: approve/correction refetch the list and the
-    // open detail sheet must follow the refreshed Work Order state. One RM can have a General and a Prodev
-    // Work Order in the same month, so the RM slug picks the wrong one.
+    // open detail sheet must follow the refreshed Work Order state. One RM can have a General, a Prodev, and a
+    // Discontinue Work Order in the same month, so the RM slug picks the wrong one.
     const [selectedWorkOrderId, setSelectedWorkOrderId] = useState<number | null>(null);
     const selectedCandidate = selectedWorkOrderId === null ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
-    const prodevRms = useMemo(() => prodevRmSlugs(candidates), [candidates]);
+    const sourcedRms = useMemo(() => sourcedRmSlugs(candidates), [candidates]);
     // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(candidates);
@@ -108,8 +108,8 @@ export function RmCandidatesList({
         [enableBulkApprove, selection, failures, viewCandidates, bulkApprove.isPending, toggle, selectAll, deselect],
     );
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, scope, prodevRms, bulk }),
-        [rateSnapshot, showDetail, scope, prodevRms, bulk],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, scope, sourcedRms, bulk }),
+        [rateSnapshot, showDetail, scope, sourcedRms, bulk],
     );
 
     if (!has(readPerm)) return null;
@@ -236,9 +236,9 @@ export function RmCandidatesList({
                 remainingQty={selectedCandidate?.remaining_qty}
                 activePo={selectedCandidate?.active_po ?? null}
                 correction={selectedCandidate?.correction ?? null}
-                // A Prodev bucket has no candidate correction (BR21).
-                canCorrect={selectedCandidate === null || !isProdevBucket(selectedCandidate)}
-                sourceLabel={selectedCandidate ? candidateRowSourceLabel(selectedCandidate, prodevRms) : null}
+                // A Prodev or Discontinue bucket has no candidate correction (BR21, BR11).
+                canCorrect={selectedCandidate === null || !isNonGeneralBucket(selectedCandidate)}
+                sourceLabel={selectedCandidate ? candidateRowSourceLabel(selectedCandidate, sourcedRms) : null}
                 uom={selectedCandidate?.uom}
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}

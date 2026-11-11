@@ -155,8 +155,9 @@ describe("wo-single-approval: compatibility with the main schemas (AC32)", () =>
 });
 
 describe("wo-single-approval: error codes (api.md)", () => {
+  // po.discount.schema.test.ts asserts the full code list since po-discount added PO_DISCOUNT_EXCEEDS_SUBTOTAL.
   test("names the four new codes", () => {
-    expect(PURCHASE_ORDER_ERROR_CODE).toEqual({
+    expect(PURCHASE_ORDER_ERROR_CODE).toMatchObject({
       PO_INCOMPLETE: "PO_INCOMPLETE",
       PO_CHARGE_CHOICE_CONFLICT: "PO_CHARGE_CHOICE_CONFLICT",
       IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",

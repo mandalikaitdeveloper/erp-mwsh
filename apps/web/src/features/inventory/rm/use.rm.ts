@@ -15,6 +15,7 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateRawMaterialQueries } from "@/lib/rm-cache";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
 import type {
@@ -63,11 +64,7 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
 export function useFormInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const qc = useQueryClient();
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
-    qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
-    qc.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" });
-  };
+  const invalidate = () => invalidateRawMaterialQueries(qc);
 
   const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
     mutationKey: ["inventory.rm", "create"],
@@ -98,11 +95,7 @@ export function useActionInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
   const qc = useQueryClient();
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
-    qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
-    qc.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" });
-  };
+  const invalidate = () => invalidateRawMaterialQueries(qc);
 
   const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
     mutationFn: (slug) => rmService.softDelete(slug),

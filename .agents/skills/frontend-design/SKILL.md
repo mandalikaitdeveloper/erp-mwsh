@@ -134,7 +134,7 @@ Short form of the binding rules. The reference files hold the detail.
 
 1. Before you write a new rule, grep its topic (not only an id) in `.agents/skills/`,
    `docs/DESIGN.md`, and `frontend-dev-flow/references/rules.md`. Align with the rule that
-   exists, or change both in the same commit (L101).
+   exists, or change both in the same commit (L119).
 2. Change `docs/DESIGN.md` and `docs/design.rules.json` together (`DESIGN.md` → Change Process).
 3. Grep the rule id and its key phrase repo-wide. Change every hit in the same commit (L005).
 4. Update this skill and `frontend-ui` when the rule text they carry changes.

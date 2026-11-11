@@ -109,6 +109,8 @@ stateDiagram-v2
     Trash --> [*] : DELETE /clean (permanent)
 ```
 
+Sejak 2026-11-11, soft delete dan restore FG juga memindahkan RM pasangannya (`raw_materials.paired_fg_id`) ke trash dan kembali. Aturan terbaru ada di [docs modul FG](../../../../../../docs/modules/inventory/fg/README.md#business-rules) (T1–T6).
+
 ---
 
 ## 3. DTO / Schema (SSOT)

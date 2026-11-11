@@ -117,6 +117,8 @@ After the last task of a track:
    and the exact line `Status: PASS` when every finding has its disposition. It must name
    `backend-security-review` for `apps/api` scope and `frontend-security-review` for
    `apps/web` scope.
+   Give each branch its own security evidence file. Never append to the file of a merged branch (L098).
+   Two open branches that edit one evidence file conflict at merge.
 2. Fix the accepted findings test-first. Rerun the affected checks. Write each disposition under
    its finding in the same file. An accepted finding that shows a wrong habit, not a one-off
    slip, becomes a lesson (`lessons-learned`).

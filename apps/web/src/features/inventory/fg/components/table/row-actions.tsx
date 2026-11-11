@@ -16,9 +16,10 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
+import { deleteDescription } from "../../fg-trash-text";
 
 export interface FGRowActionsProps {
-    product: Pick<ResponseFGDTO, "slug" | "code" | "name" | "status">;
+    product: ResponseFGDTO;
     onEdit?: (slug: string, triggerId: string) => void;
     onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
     onResync?: (slug: string) => void;
@@ -30,7 +31,7 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
     const [deleteOpen, setDeleteOpen] = useState(false);
     const actionTrigger = useRef<HTMLButtonElement>(null);
     const openAfterMenuClose = useRef<(() => void) | null>(null);
-    const { slug, code, name, status } = product;
+    const { slug, code, status } = product;
     const triggerId = `fg-row-action-${slug}`;
 
     return (
@@ -101,7 +102,7 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
                         actionTrigger.current?.focus();
                     }}
                     title={`Hapus Produk ${code}?`}
-                    description={`Produk ${name} akan dipindahkan ke Sampah.`}
+                    description={deleteDescription(product)}
                     confirmLabel="Hapus"
                     variant="destructive"
                     onConfirm={() => onDelete(slug)}

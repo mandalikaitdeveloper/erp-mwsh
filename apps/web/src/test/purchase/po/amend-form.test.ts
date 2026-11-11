@@ -1,5 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError } from "@/features/purchase/po/components/actions/amend-form";
+import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, previewAmendCharges, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+
+describe("previewAmendCharges (po-discount BR8, BR9)", () => {
+    const masters = new Map([["diskon", { treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const }], ["freight", { treatment: "LANDED_COST" as const, billed_by: "THIRD_PARTY" as const }]]);
+    const stored: AmendState["charges"] = [
+        { label: "Diskon", charge_type: "FIXED", value: "100000", category_slug: "diskon", billed_by: "THIRD_PARTY", treatment: "LANDED_COST" },
+        { label: "Freight", charge_type: "FIXED", value: "5000", category_slug: "freight", billed_by: "THIRD_PARTY", treatment: "LANDED_COST" },
+    ];
+    const state = (charges: AmendState["charges"], currency: AmendState["currency"] = "IDR") => ({ currency, charges }) as AmendState;
+
+    it("AC11: keeps the stored snapshots when the amend sends no charges", () => {
+        const rows = previewAmendCharges(state(stored), state(stored), masters);
+        expect(rows.map((row) => row.treatment)).toEqual(["LANDED_COST", "LANDED_COST"]);
+        expect(rows).toEqual(chargesFromState(stored));
+    });
+    it("AC12: gives each row the master pair when the charges changed", () => {
+        const edited = [stored[0]!, { ...stored[1]!, value: "6000" }];
+        const rows = previewAmendCharges(state(stored), state(edited), masters);
+        expect(rows.map((row) => [row.treatment, row.billed_by])).toEqual([["DISCOUNT", "SUPPLIER"], ["LANDED_COST", "THIRD_PARTY"]]);
+    });
+    it("treats a currency change as a charge write", () => {
+        const rows = previewAmendCharges(state(stored), state(stored, "USD"), masters);
+        expect(rows[0]?.treatment).toBe("DISCOUNT");
+    });
+    it("never reads a label to decide the sign", () => {
+        const rows = previewAmendCharges(state(stored), state([{ ...stored[1]!, label: "Diskon", value: "5001" }]), masters);
+        expect(rows[0]?.treatment).toBe("LANDED_COST");
+    });
+});
 
 describe("amendSnapshotId", () => {
     it("keeps the PO snapshot while the currency is unchanged", () => {

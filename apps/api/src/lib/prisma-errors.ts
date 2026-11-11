@@ -62,3 +62,13 @@ export function isPrismaSerializationError(err: unknown): boolean {
     const sqlState = rawQuerySqlState(err);
     return sqlState === "40001" || sqlState === "40P01";
 }
+
+// A serialization failure or a deadlock that Postgres aborted; a retry can succeed.
+// P2028 is excluded: an expired or closed transaction is a server fault, not a lock conflict.
+export function isPrismaLockConflictError(err: unknown): boolean {
+    if (!isPrismaError(err)) return false;
+    if (err.code === "P2034") return true;
+    if (err.code !== "P2010") return false;
+    const sqlState = rawQuerySqlState(err);
+    return sqlState === "40001" || sqlState === "40P01";
+}

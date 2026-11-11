@@ -4,20 +4,32 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
-import type { AmendState, AmendFormValues } from "./amend-form";
+import { formatCurrencyAmount } from "@/lib/utils";
+import type { SupplierCurrencyDTO } from "@erp/shared";
+import { formatDeduction } from "../../po-discount";
+import type { AmendChargeRow, AmendState, AmendFormValues } from "./amend-form";
 import { PoChargeCategorySelect } from "../form/po-charge-category-select";
 import { applyChargeCategoryDefaults } from "../../po-charge-defaults";
 import type { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }];
 
-export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange }: {
+export const INACTIVE_CATEGORY_NOTICE = "Jenis biaya nonaktif memakai perlakuan tersimpan pada pratinjau. Nilai akhir dihitung oleh server.";
+
+export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange, currency, rowAmounts, sectionError, inactiveCategoryNotice }: {
     charges: AmendState["charges"];
     currencyChanged: boolean;
     picker: ReturnType<typeof useChargeCategorySelector>;
     // Server issues keyed by payload path; the payload sends every charge in state order.
     fieldErrors: Record<string, string>;
     onChange: (charges: AmendState["charges"]) => void;
+    currency: SupplierCurrencyDTO;
+    // Preview of each row in the PO currency (preview only, FD09). A discount row is a deduction (po-discount N6).
+    rowAmounts: readonly AmendChargeRow[];
+    // PO_DISCOUNT_EXCEEDS_SUBTOTAL from the server, or the preview of the same rule.
+    sectionError: string | null;
+    // A row has a category outside the active masters: its preview keeps the stored pair (BR8).
+    inactiveCategoryNotice: boolean;
 }) {
     const { control } = useFormContext<AmendFormValues>();
     const fieldError = (key: string) => (fieldErrors[key] ? { message: fieldErrors[key] } : undefined);
@@ -58,6 +70,12 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
             <div className="col-span-2 flex justify-end sm:col-span-1">
                 <Button type="button" variant="destructive" size="icon" className="size-8 rounded-md shadow-none" aria-label={`Hapus biaya ${index + 1}`} onClick={() => onChange(charges.filter((_, i) => i !== index))}><Trash2 className="size-4" /></Button>
             </div>
+            <div className="col-span-2 flex items-baseline justify-end gap-2 text-xs sm:col-span-5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Jumlah</span>
+                <span className="font-black tabular-nums">{rowAmounts[index]?.discount ? formatDeduction(rowAmounts[index].amount, currency) : formatCurrencyAmount(rowAmounts[index]?.amount ?? 0, currency)}</span>
+            </div>
         </CardContent></Card>)}
+        {inactiveCategoryNotice && <p className="text-[11px] text-muted-foreground">{INACTIVE_CATEGORY_NOTICE}</p>}
+        {sectionError && <p role="alert" className="text-xs text-destructive">{sectionError}</p>}
     </section>;
 }

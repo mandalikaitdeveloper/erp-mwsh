@@ -7616,6 +7616,318 @@
               }
             }
           ]
+        },
+        {
+          "name": "Discontinue",
+          "item": [
+            {
+              "name": "List Discontinue FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg?month=11&year=2026&page=1&take=25&search=&sortBy=code&order=asc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "fg"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "code"
+                    },
+                    {
+                      "key": "order",
+                      "value": "asc"
+                    }
+                  ]
+                },
+                "description": "Permission forecast:rm:read. Paged list of DISCONTINUE FG with the anchor of the month and the anchor picker options (BR1-BR3)."
+              }
+            },
+            {
+              "name": "Loss check per FG",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/fg/{{fg_slug}}/loss?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "fg",
+                    "{{fg_slug}}",
+                    "loss"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Permission forecast:rm:read. Stock, Open PO, need, need to buy, remaining, remaining value, purchase value per recipe RM (BR6, BR7)."
+              }
+            },
+            {
+              "name": "Save anchor",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/anchors",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "anchors"
+                  ]
+                },
+                "description": "Permission forecast:rm:adjust. Upsert per FG and month; quantity > 0, <= 999999999, at most 6 decimals (BR4, N10).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"anchor_rm_slug\": \"{{rm_slug}}\",\n  \"quantity\": 125.5\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Reset anchor",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/anchors/{{fg_slug}}?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "anchors",
+                    "{{fg_slug}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Permission forecast:rm:adjust. Hard delete; 404 when no anchor."
+              }
+            },
+            {
+              "name": "List material view",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/materials?month=11&year=2026&page=1&take=25&search=&sortBy=recommendation&order=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "materials"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "recommendation"
+                    },
+                    {
+                      "key": "order",
+                      "value": "desc"
+                    }
+                  ]
+                },
+                "description": "Permission forecast:rm:read. Needs of all Discontinue FG per RM; recommendation = max(0, total need - stock - Open PO) (BR8)."
+              }
+            },
+            {
+              "name": "Save Discontinue Work Orders",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/materials/work-orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "materials",
+                    "work-orders"
+                  ]
+                },
+                "description": "Permission forecast:rm:workorder-write. Creates or updates DRAFT DISCONTINUE Work Orders; skips APPROVED and allocated ones; a replay returns replayed: true (BR9, S11).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Material view CSV",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/discontinue/materials/report/csv",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "discontinue",
+                    "materials",
+                    "report",
+                    "csv"
+                  ]
+                },
+                "description": "Permission forecast:rm:read. CSV of the material view, cap 50,000 rows (BR12, S18).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"month\": 11,\n    \"year\": 2026,\n    \"search\": \"\",\n    \"sortBy\": \"recommendation\",\n    \"order\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_code\",\n    \"rm_name\",\n    \"uom\",\n    \"stock\",\n    \"open_po\",\n    \"total_need\",\n    \"recommendation\",\n    \"work_order_status\",\n    \"work_order_quantity\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -8238,7 +8550,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set)."
+                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Permission: inventory:fg:delete."
               }
             },
             {
@@ -8265,7 +8577,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug \u2014 restore dari trash."
+                "description": "PATCH /restore/:slug \u2014 restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
               }
             },
             {
@@ -11401,6 +11713,42 @@
               "response": []
             },
             {
+              "name": "Create PO Manual (discount)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"},{\"label\":\"PPN\",\"charge_type\":\"PERCENT\",\"percent_value\":11,\"category_slug\":\"ppn-lokal-11\"}]}"
+                },
+                "description": "Create a manual DRAFT PO with a discount charge. Goods 4,500,000, discount 100,000, VAT 11% of 4,400,000 = 484,000, total 4,884,000. po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row."
+              },
+              "response": []
+            },
+            {
               "name": "Create PO From Forecast",
               "request": {
                 "method": "POST",
@@ -11496,6 +11844,43 @@
                   "mode": "raw",
                   "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Replace PO Draft (discount)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}]}"
+                },
+                "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row."
               },
               "response": []
             },
@@ -11741,6 +12126,49 @@
               ]
             },
             {
+              "name": "Update PO Draft Financials (discount)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/financials",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "financials"
+                  ]
+                },
+                "description": "Set the charges of a DRAFT PO with a discount. An unknown top-level key returns 400 VALIDATION_ERROR (strict schema). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"charges\": [\n    {\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"},\n    {\"label\":\"PPN\",\"charge_type\":\"PERCENT\",\"percent_value\":11,\"category_slug\":\"ppn-lokal-11\"}\n  ],\n  \"no_additional_charges\": false,\n  \"vat_exempt\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Delete PO Draft",
               "request": {
                 "method": "DELETE",
@@ -11810,6 +12238,44 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ],\n  \"no_additional_charges\": false,\n  \"vat_exempt\": false\n}"
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Amend PO (discount)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/amend",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "amend"
+                  ]
+                },
+                "description": "Amend the charges of an ORDERED PO so that its discount row is a deduction. Prerequisite: an ORDERED IDR PO with goods 4,500,000 and one UNPAID term. The unpaid terms take the new supplier payable (here 4,400,000); a PAID term keeps its amount. 400 AMEND_TOTAL_BELOW_PAID when the new payable is below the paid sum. The AMENDED change row holds the treatment before and after. po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Diskon supplier dicatat sebagai pengurang\",\n  \"charges\": [\n    {\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}\n  ],\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 4400000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ]\n}"
                 }
               },
               "response": []

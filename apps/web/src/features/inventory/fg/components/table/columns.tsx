@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { History, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
@@ -9,6 +10,7 @@ import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
+import { restoreDescription } from "../../fg-trash-text";
 import { ForecastGroupLabel } from "./forecast-group-label";
 import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
@@ -16,7 +18,7 @@ interface Props extends Omit<FGRowActionsProps, "product"> {
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort: (key: string) => void;
-    onRestore?: (slug: string) => void;
+    onRestore?: (slug: string) => Promise<unknown>;
     isRestoring?: boolean;
     isTrashMode?: boolean;
     canViewForecast?: boolean;
@@ -275,9 +277,17 @@ export const FGColumns = ({
                 const product = row.original;
                 if (isTrashMode) {
                     return (
-                        <Button variant="outline" size="xs" disabled={isRestoring} onClick={() => onRestore?.(product.slug)}>
-                            <History aria-hidden="true" /> Pulihkan
-                        </Button>
+                        <ConfirmDialog
+                            trigger={
+                                <Button variant="outline" size="xs" disabled={isRestoring}>
+                                    <History aria-hidden="true" /> Pulihkan
+                                </Button>
+                            }
+                            title="Pulihkan Produk?"
+                            description={restoreDescription(product)}
+                            confirmLabel="Pulihkan"
+                            onConfirm={async () => { await onRestore?.(product.slug); }}
+                        />
                     );
                 }
 

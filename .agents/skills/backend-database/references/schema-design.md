@@ -48,6 +48,7 @@ D07 owns the type table. These rules add to it:
 | Client text | `@db.VarChar(n)` that matches the shared schema `max()`; a `CHECK` for a minimum length when the rule needs one |
 | Format | a named `CHECK` for a key format or a hash prefix |
 | Counter or quantity that must not go below zero | a named `CHECK (x >= 0)` (D13) |
+| Decimal with fewer allowed decimals than the column scale | add `x = round(x, n)` to the named `CHECK` (D13, L116) |
 | Time order | a named `CHECK (ends_at > starts_at)` and similar |
 | Foreign key | `onDelete: Restrict` by default; `Cascade` only for rows that live and die with the parent (document items) |
 

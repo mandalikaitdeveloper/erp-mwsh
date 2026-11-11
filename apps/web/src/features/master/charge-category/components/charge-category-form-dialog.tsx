@@ -36,7 +36,9 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
     const { create, update } = useFormChargeCategory();
     const form = useForm<ChargeCategoryFormValues>({ resolver: zodResolver(ChargeCategoryFormSchema), defaultValues: EMPTY });
     const defaultType = useWatch({ control: form.control, name: "default_charge_type" });
+    const treatment = useWatch({ control: form.control, name: "treatment" });
     const locked = isEdit && chargeCategory?.is_system === true;
+    const isDiscount = treatment === "DISCOUNT";
 
     useEffect(() => {
         if (!open) return;
@@ -74,8 +76,10 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <InputForm name="name" control={form.control} label="Nama jenis biaya" placeholder="Bea Masuk" readOnly={locked} error={form.formState.errors.name} />
-                    <SelectForm name="treatment" control={form.control} label="Perlakuan" options={TREATMENT_OPTIONS} disabled={locked} error={form.formState.errors.treatment} />
-                    <SelectForm name="billed_by" control={form.control} label="Ditagih oleh" options={BILLED_BY_OPTIONS} disabled={locked} error={form.formState.errors.billed_by} />
+                    <SelectForm name="treatment" control={form.control} label="Perlakuan" options={TREATMENT_OPTIONS} disabled={locked} error={form.formState.errors.treatment}
+                        onValueChange={(next) => { if (next === "DISCOUNT") form.setValue("billed_by", "SUPPLIER"); }} />
+                    <SelectForm name="billed_by" control={form.control} label="Ditagih oleh" options={BILLED_BY_OPTIONS} disabled={locked || isDiscount} error={form.formState.errors.billed_by} />
+                    {isDiscount && <p className="text-[11px] text-muted-foreground">Diskon selalu ditagih oleh Supplier (terkunci).</p>}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <SelectForm name="default_charge_type" control={form.control} label="Default tipe" options={DEFAULT_TYPE_OPTIONS}
                             onValueChange={(type) => { if (type !== "PERCENT") form.setValue("default_percent_value", ""); }} />

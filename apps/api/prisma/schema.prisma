@@ -42,6 +42,12 @@ enum RMWorkOrderChangeType {
   PO_ALLOCATED
 }
 
+enum RMWorkOrderSource {
+  GENERAL
+  PRODEV
+  DISCONTINUE
+}
+
 enum PurchaseOrderStatus {
   DRAFT
   PENDING_APPROVAL
@@ -107,6 +113,7 @@ enum PurchaseChargeTreatment {
   INPUT_VAT
   PREPAID_TAX
   PERIOD_EXPENSE
+  DISCOUNT
 }
 
 enum PurchaseChargeBilledBy {
@@ -406,6 +413,7 @@ model FinishGood {
 
   prodev_member        ProdevProjectionMember?  @relation("ProdevMemberFg")
   prodev_reference_for ProdevProjectionMember[] @relation("ProdevReferenceFg")
+  discontinue_anchors  DiscontinueAnchor[]
 
   @@index([category_id])
   @@index([size_id])
@@ -860,6 +868,7 @@ model RawMaterial {
   purchase_order_items          PurchaseOrderItem[]
   purchase_approval_corrections PurchaseApprovalCorrection[]
   anchor_group_item             RmAnchorGroupItem?
+  discontinue_anchors           DiscontinueAnchor[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -891,8 +900,10 @@ model RMWorkOrder {
   created_at               DateTime          @default(now())
   updated_at               DateTime          @updatedAt
 
-  // Null = General Work Order. Set = Prodev Work Order of that Projection (BR9).
-  prodev_projection_id String? @db.VarChar(36)
+  // Source of the Work Order (D1). PRODEV rows carry their Projection; GENERAL and DISCONTINUE rows carry none.
+  // CHECK rm_work_orders_source_projection_check is added by SQL: (source = 'PRODEV') = (prodev_projection_id IS NOT NULL).
+  source               RMWorkOrderSource @default(GENERAL)
+  prodev_projection_id String?           @db.VarChar(36)
 
   rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
@@ -900,9 +911,10 @@ model RMWorkOrder {
 
   po_allocations POWorkOrderAllocation[]
 
-  // One General and one Prodev Work Order per Projection for the same RM and month (BR9).
-  @@unique([rm_id, month, year], where: raw("prodev_projection_id IS NULL"), map: "rm_work_orders_general_period_key")
-  @@unique([rm_id, month, year, prodev_projection_id], where: raw("prodev_projection_id IS NOT NULL"), map: "rm_work_orders_prodev_period_key")
+  // One General, one Discontinue, and one Prodev Work Order per Projection for the same RM and month (BR9, D1).
+  @@unique([rm_id, month, year], where: raw("source = 'GENERAL'"), map: "rm_work_orders_general_period_key")
+  @@unique([rm_id, month, year], where: raw("source = 'DISCONTINUE'"), map: "rm_work_orders_discontinue_period_key")
+  @@unique([rm_id, month, year, prodev_projection_id], where: raw("source = 'PRODEV'"), map: "rm_work_orders_prodev_period_key")
   @@index([year, month, status])
   @@index([exchange_rate_history_id])
   @@index([prodev_projection_id])
@@ -1069,6 +1081,47 @@ model ProdevWorkOrderBatch {
   @@unique([idempotency_scope, idempotency_key])
   @@index([projection_id, created_at])
   @@map("prodev_work_order_batches")
+}
+
+// Discontinue anchor: the planned quantity of one recipe RM of a DISCONTINUE FG for one month (D2, BR4).
+// Reset is a hard delete; the activity log keeps the audit.
+// CHECK discontinue_anchors_quantity_check is added by SQL: quantity > 0 AND quantity <= 999999999 AND quantity = round(quantity, 6) (N10).
+model DiscontinueAnchor {
+  id           String   @id @default(uuid())
+  fg_id        String   @db.VarChar(36)
+  month        Int      @db.SmallInt
+  year         Int      @db.SmallInt
+  anchor_rm_id String   @db.VarChar(36)
+  quantity     Decimal  @db.Decimal(24, 8)
+  created_by   String   @db.VarChar(100)
+  updated_by   String?  @db.VarChar(100)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  fg        FinishGood  @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  anchor_rm RawMaterial @relation(fields: [anchor_rm_id], references: [id], onDelete: Restrict)
+
+  @@unique([fg_id, month, year])
+  @@index([year, month])
+  @@index([anchor_rm_id])
+  @@map("discontinue_anchors")
+}
+
+// Idempotency for the Discontinue Work Order save (S11): scope DISCONTINUE_WORK_ORDER_SAVE:<actor id>.
+// A replay returns `result`; another payload for the same key is 409.
+model DiscontinueWorkOrderBatch {
+  id                String   @id @default(uuid())
+  month             Int      @db.SmallInt
+  year              Int      @db.SmallInt
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  result            Json
+  created_by        String   @db.VarChar(100)
+  created_at        DateTime @default(now())
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@map("discontinue_work_order_batches")
 }
 
 model RMWorkOrderChange {

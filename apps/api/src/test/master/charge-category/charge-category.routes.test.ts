@@ -72,4 +72,26 @@ describe("master charge-category routes", () => {
         expect(renamed.status).toBe(200);
         expect(((await renamed.json()) as { data: { is_active: boolean } }).data.is_active).toBe(false);
     });
+
+    test("AC9: DISCOUNT with THIRD_PARTY is 422 on POST and on a partial PUT checked on the merged row", async () => {
+        const post = await app.request("/api/app/master/charge-category", { method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${PREFIX}Diskon Bea`, treatment: "DISCOUNT", billed_by: "THIRD_PARTY" }) });
+        const created = await app.request("/api/app/master/charge-category", { method: "POST", headers: auth(superToken), body: JSON.stringify({ name: `${PREFIX}Bea Diskon`, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }) });
+        const { data } = (await created.json()) as { data: { id: number } };
+
+        const put = await app.request(`/api/app/master/charge-category/${data.id}`, { method: "PUT", headers: auth(superToken), body: JSON.stringify({ treatment: "DISCOUNT" }) });
+
+        expect([post.status, created.status, put.status]).toEqual([422, 201, 422]);
+        expect([((await post.json()) as { code: string }).code, ((await put.json()) as { code: string }).code]).toEqual(["VALIDATION_ERROR", "VALIDATION_ERROR"]);
+        expect((await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { id: data.id } })).treatment).toBe("LANDED_COST");
+    });
+
+    test("AC9: 401 without a token and 403 without the update key on the DISCOUNT PUT", async () => {
+        const legacy = await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "legacy-other" } });
+        const body = JSON.stringify({ treatment: "DISCOUNT" });
+
+        const noToken = await app.request(`/api/app/master/charge-category/${legacy.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+        const readOnly = await app.request(`/api/app/master/charge-category/${legacy.id}`, { method: "PUT", headers: auth(readOnlyToken), body });
+
+        expect([noToken.status, readOnly.status]).toEqual([401, 403]);
+    });
 });

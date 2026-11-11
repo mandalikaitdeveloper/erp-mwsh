@@ -56,6 +56,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
+  // Discontinue anchors restrict their FG and RM; the batch table has no FK.
+  await prisma.discontinueWorkOrderBatch.deleteMany();
+  await prisma.discontinueAnchor.deleteMany();
   // Prodev rows reference their Projection (CASCADE) and the Work Orders above (RESTRICT):
   // children first, then members, then the Projection.
   await prisma.prodevWorkOrderBatch.deleteMany();

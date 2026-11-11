@@ -18,6 +18,7 @@ const product: ResponseFGDTO = {
     is_others: false,
     forecast_group: null,
     forecast_param: null,
+    paired_rm: null,
     updated_by: null,
     created_at: new Date("2026-11-01T00:00:00.000Z"),
     updated_at: new Date("2026-11-01T00:00:00.000Z"),

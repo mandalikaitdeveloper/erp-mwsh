@@ -21,6 +21,9 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
   files before the context files. A truncated read does not count as read.
 - Run the slices in parallel. Each slice gets its own output file and its own record section.
+- Give a CODE reviewer the list of files to open. Say that truncated output is no reason to stop (L101).
+  Give the read order too: the earlier dispositions, the diff, each changed file, then the callers.
+- An import that ends in `.js` names a `.ts` file on disk. Write the `.ts` path in the prompt (L101).
 
 ## The prompt names only files that exist (L003)
 
@@ -28,6 +31,8 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   file in the slice list, or a review record that is not written yet.
 - List deleted files separately ("check in the diff only"). Write the record of round N before
   round N+1 starts, and name only records that exist.
+- Give each input as a commit-pinned path or a copy in `/tmp/<topic>/` (L099). A branch switch in the
+  worktree then hides nothing: `git show <sha>:<path> > /tmp/<topic>/<copy>`.
 
 ## A BLOCKED reply is not an approval (L004)
 
@@ -54,3 +59,4 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - Give `codex exec` its prompt from a file on stdin (`- < "$SPEC"`), as the reviewer row of
   `orchestrator/references/transports.md` §2 shows. A prompt argument with an open stdin waits.
 - Wait for the output file with one background `until` loop (L011), never with chained `sleep`.
+- Give a review slice only the plan sections it needs. When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L117).

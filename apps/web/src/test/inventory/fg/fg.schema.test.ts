@@ -31,6 +31,7 @@ const sampleResponse = {
         distribution_percentage: 0,
         safety_percentage: 0,
     },
+    paired_rm: null,
 };
 
 describe("ResponseFGSchema", () => {

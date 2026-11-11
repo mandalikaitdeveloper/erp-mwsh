@@ -13,6 +13,17 @@ describe("RequestChargeCategorySchema", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(["default_percent_value"]);
   });
+  test("accepts a DISCOUNT category billed by the supplier (po-discount BR1)", () => {
+    expect(RequestChargeCategorySchema.safeParse({ name: "Diskon", treatment: "DISCOUNT", billed_by: "SUPPLIER" }).success).toBe(true);
+  });
+  test("rejects a DISCOUNT category billed by a third party on billed_by (po-discount BR1, AC9 schema part)", () => {
+    const result = RequestChargeCategorySchema.safeParse({ name: "Diskon", treatment: "DISCOUNT", billed_by: "THIRD_PARTY" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["billed_by"]);
+  });
+  test("keeps a third party allowed for the other treatments", () => {
+    expect(RequestChargeCategorySchema.safeParse({ name: "Freight", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }).success).toBe(true);
+  });
   test("base schema supports partial for PUT", () => {
     expect(RequestChargeCategoryBaseSchema.partial().safeParse({ is_active: false }).success).toBe(true);
   });
