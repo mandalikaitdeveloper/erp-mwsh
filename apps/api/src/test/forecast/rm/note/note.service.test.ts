@@ -242,17 +242,15 @@ describe("RM note service: history", () => {
     });
 });
 
-// Counts findMany calls and forwards them to the real Prisma client (no mock of the query).
+// Counts $queryRaw calls and forwards them to the real Prisma client (no mock of the query).
 function countingDb() {
     const calls: unknown[] = [];
     const db = {
-        rmPlanningNote: {
-            findMany: ((args: Parameters<typeof prisma.rmPlanningNote.findMany>[0]) => {
-                calls.push(args);
-                return prisma.rmPlanningNote.findMany(args);
-            }) as typeof prisma.rmPlanningNote.findMany,
-        },
-    } as Pick<typeof prisma, "rmPlanningNote">;
+        $queryRaw: ((...args: Parameters<typeof prisma.$queryRaw>) => {
+            calls.push(args);
+            return prisma.$queryRaw(...args);
+        }) as typeof prisma.$queryRaw,
+    } as Pick<typeof prisma, "$queryRaw">;
     return { db, calls };
 }
 

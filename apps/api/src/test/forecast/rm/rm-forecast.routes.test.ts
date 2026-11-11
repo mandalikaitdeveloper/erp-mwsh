@@ -81,6 +81,8 @@ async function cleanupRouteFixtures() {
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rmPlanningNote.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PO_PREFIX } } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
@@ -329,6 +331,45 @@ describe("GET /api/app/forecast/rm", () => {
         expect(parsed.data.recommendation_quantity).toBe(
             Math.max(0, parsed.data.total_need - parsed.data.available_stock),
         );
+    });
+});
+
+describe("GET /api/app/forecast/rm — RM notes (rm-notes AC1, H06)", () => {
+    const list = (query: string) => app.request(`/api/app/forecast/rm?${query}&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
+
+    test("AC1: the note of the read month shows on Master RM and on its Recommendation group, not on another month", async () => {
+        await useRmEngineMode();
+        // A Recommendation group lists only RM in the BOM of an eligible FG (rm-planning.scope.shared.ts:248).
+        const { rm } = await seedRecipeLinkedRm("NOTE", { seedOwnRmIssuance: true });
+        await prisma.rmPlanningNote.create({
+            data: { rm_id: rm.id, month: 11, year: 2026, note: "Order maju", created_by: ROUTE_ACTOR_EMAIL, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+
+        const master = findRow((await (await list("start_month=11&start_year=2026")).json()).data.items, rm.slug);
+        const october = findRow((await (await list("start_month=10&start_year=2026")).json()).data.items, rm.slug);
+        const grouped: (ResponseForecastRmDTO | undefined)[] = [];
+        for (const group of ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]) {
+            const res = await list(`start_month=11&start_year=2026&group=${group}&visibility=ALL`);
+            expect(res.status).toBe(200);
+            grouped.push(findRow((await res.json()).data.items, rm.slug));
+        }
+
+        expect(ResponseForecastRmSchema.safeParse(master).success).toBe(true);
+        expect(master?.note).toMatchObject({ text: "Order maju", version: 1, updated_by: ROUTE_ACTOR_EMAIL });
+        expect(october?.note).toBeNull();
+        const inGroup = grouped.filter((row) => row !== undefined);
+        expect(inGroup).toHaveLength(1);
+        expect(inGroup[0]?.note?.text).toBe("Order maju");
+    });
+
+    test("a row without a note returns note: null", async () => {
+        await useRmEngineMode();
+        const rm = await seedRmWithHistory("NO-NOTE");
+
+        const row = findRow((await (await list("start_month=11&start_year=2026")).json()).data.items, rm.slug);
+
+        expect(row).toBeDefined();
+        expect(row?.note).toBeNull();
     });
 });
 

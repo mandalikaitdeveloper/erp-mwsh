@@ -19,6 +19,8 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.rMWorkOrderChange.deleteMany({ where: rmWhere });
   await prisma.rMWorkOrder.deleteMany({ where: rmWhere });
   await prisma.rMForecast.deleteMany({ where: rmWhere });
+  await prisma.rmPlanningNoteRevision.deleteMany({ where: rmWhere });
+  await prisma.rmPlanningNote.deleteMany({ where: rmWhere });
   await prisma.rMStock.deleteMany({ where: rmWhere });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });

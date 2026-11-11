@@ -8,6 +8,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
+import { readRmNotes } from "../../rm/internal/rm-note.read.shared.js";
 import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
@@ -42,8 +43,8 @@ const ZERO = new Prisma.Decimal(0);
 /**
  * BR8: every material row of one month, unsorted. The needs of every valid anchor of a Discontinue FG are
  * summed per RM; an RM with a Discontinue Work Order of the month is a row even without a need, so the save
- * can remove that DRAFT. Five batched reads whatever the FG and RM counts (N5): anchors, recipes, Work
- * Orders, stock, Open PO. The anchor count is bounded by the Discontinue FG count.
+ * can remove that DRAFT. Six batched reads whatever the FG and RM counts (N5): anchors, recipes, Work
+ * Orders, stock, Open PO, RM notes. The anchor count is bounded by the Discontinue FG count.
  */
 export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promise<MaterialRow[]> => {
     const anchors = await db.discontinueAnchor.findMany({
@@ -80,9 +81,11 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
     }
 
     const rmIds = [...needs.keys()];
-    const [stock, openPo] = await Promise.all([
+    const [stock, openPo, notes] = await Promise.all([
         loadOperationalRmStock(db, rmIds, period.month, period.year),
         fetchOpenPoQuantityMap(db, rmIds),
+        // rm-notes N3: one note query per material view, for the view's month.
+        readRmNotes(db, rmIds, period.month, period.year),
     ]);
     return [...needs].map(([rmId, entry]) => {
         const rmStock = stock.get(rmId) ?? 0;
@@ -102,6 +105,7 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
             recommendationExact,
             breakdown: entry.breakdown,
             work_order: order ? { id: order.id, status: order.status, quantity: order.quantity.toNumber(), version: order.version } : null,
+            note: notes.get(rmId) ?? null,
         };
     });
 };
