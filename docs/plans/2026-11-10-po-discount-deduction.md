@@ -164,3 +164,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-be-r1 (try 1) | – | codex:gpt-6-luna (medium) | `b193f182` | `codex exec -s read-only`, diff `/tmp/po-discount/review-be-b193f182.diff` | BLOCKED: partial read, no code finding; not an approval | `/tmp/po-discount/code-be-r1.blocked.out`; retried once with full-read rules (`review-loop.md` step 3) |
 | review-CODE-fe-r1 | – | codex:gpt-6-luna (medium) | `a41a7be5` | `codex exec -s read-only`, diff `/tmp/po-discount/review-fe-a41a7be5.diff` | APPROVED, 0 open | `docs/reviews/2026-11-10-po-discount-code-fe-r1.md` |
 
+| review-CODE-be-r1 (retry) | – | codex:gpt-6-luna (medium) | `b193f182` | `codex exec -s read-only`, diff `/tmp/po-discount/review-be-b193f182.diff`, full-read rules | APPROVED, 0 open | `docs/reviews/2026-11-10-po-discount-code-be-r1.md` |
