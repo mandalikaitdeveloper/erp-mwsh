@@ -5,6 +5,7 @@
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
+| RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write` | planned (plan TBD) |
 
 ## Selection bar
 
@@ -52,3 +53,23 @@ The delete dialog adds **RM pasangan "<name>" (<barcode>) juga dipindah ke trash
 The restore dialog adds **RM pasangan "<name>" juga dipulihkan.** when the paired RM is in Trash.
 
 The delete toast names the RM that moved. A 409 shows the server message, which lists the FG codes that use the RM.
+
+## RM pasangan section
+
+The section sits in the Edit FG dialog, below the FG fields. It has its own action and its own request. The FG **Simpan** button does not send the pair.
+
+```wireframe
+RM Pasangan
+Belum ada RM pasangan @muted
+RM dengan barcode FG-001 ditemukan: Kertas Tester FG-001 | Hubungkan @primary
+Atau pilih RM lain | Pilih material RM
+Hubungkan @primary | Buat RM dari FG
+```
+
+1. Paired FG: show **<name> (<barcode>)** read only. Add the badge **Di Trash** when `paired_rm.is_deleted`. No action.
+2. Unpaired FG with a proposal: search the RM list with the FG code and `paired=false`. Propose the RM whose barcode equals the FG code exactly (README P3).
+3. Unpaired FG: show `RmPicker` with `paired=false` and `is_others=false`, and the **Hubungkan** button.
+4. Show **Buat RM dari FG** only when no RM proposal exists. Disable it with the hint **Isi unit FG dulu** when the FG has no unit.
+5. Confirm each action with `ConfirmDialog`. The text names the RM and says **RM akan ditambahkan ke resep dengan jumlah 1 jika belum ada di resep.**
+6. On success, show a toast and keep the dialog open with the read-only state. On 409 or 422, show the server message. For `RM_BARCODE_TAKEN`, name the RM from the details.
+7. Hide the actions without `inventory:rm:write` or `forecast:recipe:write`.

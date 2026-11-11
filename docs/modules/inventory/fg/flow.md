@@ -40,3 +40,31 @@ flowchart TD
 The restore locks the trashed FG row, writes it, then locks and restores its trashed paired RM in the same transaction.
 A deadlock or serialization failure answers 409 (README AB9).
 The web app refreshes the FG caches and the RM list caches after a delete or restore. It keeps the RM forecast run status, as `invalidateRecipeBom` already refreshes the other RM forecast queries.
+
+## Pair an FG with an RM
+
+Status is planned (plan TBD). See the [business rules](README.md#business-rules) P1–P9.
+
+```mermaid
+flowchart TD
+  Req[POST /inventory/fg/:slug/paired-rm] --> LockFG[Lock the live FG row]
+  LockFG --> Paired{FG has a paired RM?}
+  Paired -->|Yes| R1[409 FG_ALREADY_PAIRED]
+  Paired -->|No| Mode{Mode}
+  Mode -->|EXISTING| LockRM[Lock the RM row]
+  LockRM --> Valid{Live, not is_others, unpaired?}
+  Valid -->|No| R2[404, 422, or 409 RM_ALREADY_PAIRED]
+  Valid -->|Yes| Link[Set paired_fg_id]
+  Mode -->|NEW| Barcode{An RM has the FG code as barcode?}
+  Barcode -->|Yes| R3[409 RM_BARCODE_TAKEN]
+  Barcode -->|No| Create[createRMWithParams with paired_fg_id]
+  Link --> Recipe{Recipe has the RM?}
+  Create --> Recipe
+  Recipe -->|Yes| Done[Commit]
+  Recipe -->|No| Prodev{Open Prodev member?}
+  Prodev -->|Yes| R4[409, nothing written]
+  Prodev -->|No| Add[Add the item, quantity 1] --> Done
+  Done --> After[After commit: RM sheet job, activity log]
+```
+
+The web app refreshes the FG caches, the RM list caches, and the recipe BOM caches (`invalidateRecipeBom`) after a pair.

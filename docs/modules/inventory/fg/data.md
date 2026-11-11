@@ -25,3 +25,5 @@ erDiagram
 FG in Trash have a deletion timestamp. See the [existing soft-delete lifecycle](../../../../apps/api/docs/application/inventory/fg/README.md#soft-delete-lifecycle).
 
 The soft delete and the restore also set or clear `raw_materials.deleted_at` of the paired RM (README T1–T4). No schema change: the relation `FGPairedRM` already exists.
+
+The pair action sets `raw_materials.paired_fg_id`, may create a `RawMaterial` with its `RawMaterialForecastParam`, and may create an `FGRecipe` and one `FGRecipeItem` (README P1–P9). It never clears `paired_fg_id`. No schema change: the unique index on `paired_fg_id` and on `barcode` closes the races (README AB12, AB13).
