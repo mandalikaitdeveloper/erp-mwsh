@@ -108,8 +108,8 @@ task writes another track's paths.
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (this worktree has no `apps/api/.env` or `.env.test` yet)
+- Base commit: `5b533241` (plan approved; `origin/main` = `79698fa0`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): all tracks in this worktree: dev `flamboyan_fgpair` (`REDIS_DB` 13), test `flamboyan_fgpair_test` (`REDIS_DB` 14), both `dbsize` 0 at preflight, migrated to `79698fa0`; API 3000, Vite 3001 (browser checks only after approval)
 
 ## GitHub
 
@@ -134,3 +134,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | codex:gpt-6-luna (high) | 7de0ae3b | `codex exec -s read-only` | REVISE, 2 medium → all accepted | docs/reviews/2026-11-11-fg-paired-rm-plan-r2.md |
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | 612a2f6e | `codex exec -s read-only` | APPROVED, 0 high/medium; 1 low fixed in the next commit | docs/reviews/2026-11-11-fg-paired-rm-plan-r3.md |
 | plan-approved | – | user | b1b91347 | approval in chat, mode 1 | ok | milestone #16, issues #271–#274 |
+| preflight | – | claude:claude-opus-5-5 | 5b533241 | `createdb flamboyan_fgpair`, `createdb flamboyan_fgpair_test`; `prisma migrate deploy` on both; `prisma generate`; `redis-cli -n 13/14 dbsize` = 0 | 0 | Environment per track |
