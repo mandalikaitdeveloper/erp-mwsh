@@ -100,10 +100,8 @@ export const resolveSuppliers = async (
 // can't both clear and re-set the preferred flag. Lock order (D14): suppliers
 // (resolveSuppliers), RM, then its links ORDER BY id. A query count
 // independent of the row count (D09). Each link gets its price and its
-// currency together (BR3). Until T15 a row without currency keeps the stored
-// link currency; a new link takes the supplier currency. Returns the slugs of
-// any suppliers resolveSuppliers newly created, so composite callers can
-// report them.
+// currency together (BR3). Returns the slugs of any suppliers resolveSuppliers
+// newly created, so composite callers can report them.
 export const syncSuppliers = async (
     tx: Prisma.TransactionClient,
     rawMaterialId: string,
@@ -112,14 +110,13 @@ export const syncSuppliers = async (
     await tx.$queryRaw(Prisma.sql`
         SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
     `);
-    const stored = await tx.$queryRaw<Array<{ supplier_id: number; currency: string }>>(Prisma.sql`
-        SELECT sm.supplier_id, sm.currency::text AS currency
+    await tx.$queryRaw(Prisma.sql`
+        SELECT sm.id
         FROM "supplier_materials" sm
         WHERE sm.raw_material_id = ${rawMaterialId}
         ORDER BY sm.raw_material_id, sm.id
         FOR UPDATE OF sm
     `);
-    const storedCurrency = new Map(stored.map((row) => [row.supplier_id, row.currency]));
 
     if ([...rows.values()].some((entry) => entry.is_preferred)) {
         await tx.supplierMaterial.updateMany({
@@ -134,10 +131,7 @@ export const syncSuppliers = async (
             ${supplierId},
             ${rawMaterialId},
             ${Number(entry.unit_price)},
-            COALESCE(
-                CAST(${entry.currency ?? storedCurrency.get(supplierId) ?? null} AS "SupplierCurrency"),
-                (SELECT s.currency FROM suppliers s WHERE s.id = ${supplierId})
-            ),
+            CAST(${entry.currency} AS "SupplierCurrency"),
             ${entry.min_buy != null ? Number(entry.min_buy) : null},
             ${entry.lead_time != null ? Number(entry.lead_time) : null},
             ${entry.is_preferred ?? false},

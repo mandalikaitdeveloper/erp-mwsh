@@ -4,7 +4,7 @@ import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
-import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
+import { RequestSupplierMaterialSchema, ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
 
 const ACTOR = "rm.test@test.local";
@@ -208,7 +208,7 @@ describe("rmService.create", () => {
         });
         const result = await rmService.create({
             ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 50000 }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 50000, currency: "IDR" }],
         }, ACTOR);
         expect(result.suppliers[0]!.supplier_name).toBe("RM-Supp-Alpha");
         expect(result.suppliers[0]!.unit_price).toBe(50000);
@@ -220,6 +220,7 @@ describe("rmService.create", () => {
             suppliers: [{
                 supplier: { name: "RM-Supp-Beta", country: "SG", source: "IMPORT", currency: "CNY" },
                 unit_price: 75000,
+                currency: "CNY",
                 is_preferred: true,
             }],
         }, ACTOR);
@@ -239,7 +240,7 @@ describe("rmService.create", () => {
         await expect(
             rmService.create({
                 ...BASE_RM,
-                suppliers: [{ supplier_slug: "nonexistent-supplier-999", unit_price: 100 }],
+                suppliers: [{ supplier_slug: "nonexistent-supplier-999", unit_price: 100, currency: "IDR" }],
             }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
@@ -256,7 +257,7 @@ describe("rmService.create", () => {
         await expect(
             rmService.create({
                 ...BASE_RM,
-                suppliers: [{ supplier_slug: "rm-supp-deleted", unit_price: 100 }],
+                suppliers: [{ supplier_slug: "rm-supp-deleted", unit_price: 100, currency: "IDR" }],
             }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
@@ -306,7 +307,7 @@ describe("rmService.update", () => {
         });
         const rm = await rmService.create({
             ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000, currency: "IDR" }],
         }, ACTOR);
         const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Keep" }, ACTOR);
         expect(result.suppliers.length).toBe(1);
@@ -319,7 +320,7 @@ describe("rmService.update", () => {
         });
         const rm = await rmService.create({
             ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000, currency: "IDR" }],
         }, ACTOR);
         const result = await rmService.update(rm.slug, { suppliers: [] }, ACTOR);
         expect(result.suppliers.length).toBe(0);
@@ -371,19 +372,21 @@ describe("syncSuppliers — link currency (BR3)", () => {
         expect([link.currency, Number(link.unit_price)]).toEqual(["IDR", 185000]);
     });
 
-    test("a row without currency takes the supplier currency for a new link and keeps the stored currency of an existing link (plan N6)", async () => {
+    test("a row without currency is refused; a sent row writes its currency over the stored link and the supplier default (H06)", async () => {
+        expect(RequestSupplierMaterialSchema.safeParse({ supplier_slug: "rm-supp-any", unit_price: 11 }).success).toBe(false);
+
         const usdSupplier = await createSupplier("NewUsd", "USD");
         const idrSupplier = await createSupplier("KeepIdr");
         const rm = await rmService.create({ ...BASE_RM, suppliers: [{ supplier_slug: idrSupplier.slug, unit_price: 10, currency: "EUR" }] }, ACTOR);
 
         await rmService.update(rm.slug, { suppliers: [
-            { supplier_slug: idrSupplier.slug, unit_price: 11 },
-            { supplier_slug: usdSupplier.slug, unit_price: 3 },
+            { supplier_slug: idrSupplier.slug, unit_price: 11, currency: "JPY" },
+            { supplier_slug: usdSupplier.slug, unit_price: 3, currency: "CNY" },
         ] }, ACTOR);
 
-        const kept = await linkOf(rm.slug, idrSupplier.id);
-        expect([kept.currency, Number(kept.unit_price)]).toEqual(["EUR", 11]);
-        expect((await linkOf(rm.slug, usdSupplier.id)).currency).toBe("USD");
+        const existing = await linkOf(rm.slug, idrSupplier.id);
+        expect([existing.currency, Number(existing.unit_price)]).toEqual(["JPY", 11]);
+        expect((await linkOf(rm.slug, usdSupplier.id)).currency).toBe("CNY");
     });
 
     test("a supplier sent twice keeps the last row, as before", async () => {
@@ -647,7 +650,7 @@ describe("rmService.forceDelete", () => {
         });
         const rm = await rmService.create({
             ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000, currency: "IDR" }],
         }, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
         await rmService.forceDelete(rm.slug, ACTOR);

@@ -26,8 +26,8 @@ export const RequestSupplierMaterialSchema = z.object({
   supplier_slug: z.string().trim().min(1).optional(),
   supplier: SupplierRefSchema.optional(),
   unit_price: UnitPriceSchema,
-  // Currency of unit_price (BR3). Optional until T15 makes it required (plan N6).
-  currency: z.enum(SupplierCurrency).optional(),
+  // Currency of unit_price (BR3). Required: a price is never written without its currency (H06).
+  currency: z.enum(SupplierCurrency),
   min_buy: z.number().min(0).nullable().optional(),
   lead_time: z.number().int().positive().nullable().optional(),
   is_preferred: z.boolean().default(false),
@@ -59,8 +59,8 @@ export const ResponseSupplierMaterialSchema = z.object({
   supplier_country: z.string().nullable(),
   supplier_source: z.enum(SupplierSource),
   supplier_currency: z.enum(SupplierCurrency),
-  // Link currency of unit_price; supplier_currency stays the supplier default (H06). Optional until T15 (plan N6).
-  currency: z.enum(SupplierCurrency).optional(),
+  // Link currency of unit_price; supplier_currency stays the supplier default (H06).
+  currency: z.enum(SupplierCurrency),
   unit_price: z.number(),
   min_buy: z.number().nullable(),
   lead_time: z.number().nullable(),

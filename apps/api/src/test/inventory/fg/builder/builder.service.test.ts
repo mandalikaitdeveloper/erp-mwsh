@@ -66,7 +66,7 @@ describe("builder.create — success paths", () => {
                     mode: "NEW",
                     rm: {
                         name: "Alkohol 96%", unit: "LITER",
-                        suppliers: [{ supplier: { name: "PT Kimia Jaya", country: "Indonesia" }, unit_price: 50000, is_preferred: true }],
+                        suppliers: [{ supplier: { name: "PT Kimia Jaya", country: "Indonesia" }, unit_price: 50000, currency: "IDR", is_preferred: true }],
                     },
                     quantity: 2, use_size_calc: false,
                 }],
@@ -115,7 +115,7 @@ describe("builder.create — success paths", () => {
             fg: baseFG,
             create_paired_rm: true,
             paired_rm_suppliers: [
-                { supplier: { name: "PT Beli Jadi", country: "Indonesia" }, unit_price: 120000, is_preferred: true },
+                { supplier: { name: "PT Beli Jadi", country: "Indonesia" }, unit_price: 120000, currency: "IDR", is_preferred: true },
             ],
         }, ACTOR);
 
@@ -241,7 +241,7 @@ describe("builder.create — rollback leaves nothing behind", () => {
     test("unknown supplier slug rolls everything back", async () => {
         await expect(builderService.create({
             fg: baseFG, create_paired_rm: true,
-            paired_rm_suppliers: [{ supplier_slug: "tidak-ada", unit_price: 1000, is_preferred: false }],
+            paired_rm_suppliers: [{ supplier_slug: "tidak-ada", unit_price: 1000, currency: "IDR", is_preferred: false }],
         }, ACTOR)).rejects.toThrow();
 
         await expectEmpty();
@@ -281,8 +281,8 @@ describe("builder.create — created supplier reporting", () => {
             fg: baseFG,
             create_paired_rm: true,
             paired_rm_suppliers: [
-                { supplier_slug: "pt-lama", unit_price: 1000, is_preferred: false },
-                { supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 2000, is_preferred: true },
+                { supplier_slug: "pt-lama", unit_price: 1000, currency: "IDR", is_preferred: false },
+                { supplier: { name: "PT Baru", country: "Indonesia" }, unit_price: 2000, currency: "IDR", is_preferred: true },
             ],
         }, ACTOR);
 
@@ -309,10 +309,10 @@ describe("builder supplier sheet hooks", () => {
         await builderService.create({
             fg: baseFG, create_paired_rm: true,
             paired_rm_suppliers: [
-                { supplier_slug: "old", unit_price: 1 },
-                { supplier: { name: "New", country: "Indonesia" }, unit_price: 1 },
+                { supplier_slug: "old", unit_price: 1, currency: "IDR" },
+                { supplier: { name: "New", country: "Indonesia" }, unit_price: 1, currency: "IDR" },
             ],
-            recipe: { items: [{ mode: "NEW", rm: { name: "Bottle", unit: "PCS", suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 2 }] }, quantity: 1 }] },
+            recipe: { items: [{ mode: "NEW", rm: { name: "Bottle", unit: "PCS", suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 2, currency: "IDR" }] }, quantity: 1 }] },
         }, ACTOR);
         await Promise.all(checks);
         expect(enqueue).toHaveBeenCalledTimes(1);
@@ -322,7 +322,7 @@ describe("builder supplier sheet hooks", () => {
     test("does not enqueue suppliers when the transaction rolls back", async () => {
         enqueue.mockResolvedValue(undefined);
         await expect(builderService.create({ fg: baseFG, create_paired_rm: true,
-            paired_rm_suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 1 }],
+            paired_rm_suppliers: [{ supplier: { name: "New", country: "Indonesia" }, unit_price: 1, currency: "IDR" }],
             recipe: { items: [{ mode: "EXISTING", rm_slug: "missing", quantity: 1 }] },
         }, ACTOR)).rejects.toThrow();
         expect(enqueue).not.toHaveBeenCalled();
@@ -368,7 +368,7 @@ describe("builder.create — transaction options", () => {
             rm: {
                 name: `Bulk Material ${index}`,
                 unit: "PCS",
-                suppliers: [{ supplier: { name: `Bulk Supplier ${index}`, country: "Indonesia" }, unit_price: 1000 }],
+                suppliers: [{ supplier: { name: `Bulk Supplier ${index}`, country: "Indonesia" }, unit_price: 1000, currency: "IDR" as const }],
             },
             quantity: 1,
             use_size_calc: false,

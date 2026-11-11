@@ -101,8 +101,8 @@ test("F1: an update of a fragrance RM without fragrance read gets 403 before the
     const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-ffo-f1", code: "RT-RM-ffo-f1", name: "RT-RM-Supp-FFO F1", is_fragrance: true } });
     const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo-f1", name: "RT-RM-ffo-f1", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 123, is_preferred: true } } } });
     const suppliers = [
-        { supplier: { name: "RT-RM-Supp-Inline F1", country: "Indonesia" }, unit_price: 1 },
-        { supplier_slug: "RT-RM-Supp-unknown-f1", unit_price: 1 },
+        { supplier: { name: "RT-RM-Supp-Inline F1", country: "Indonesia" }, unit_price: 1, currency: "IDR" },
+        { supplier_slug: "RT-RM-Supp-unknown-f1", unit_price: 1, currency: "IDR" },
     ];
     const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ suppliers }) });
     expect(response.status).toBe(403);
@@ -214,6 +214,20 @@ describe("POST /api/app/inventory/rm", () => {
         expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
     });
 
+    test("AC3: 422 VALIDATION_ERROR on a supplier row without currency, and nothing is written", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-nocur", code: "RT-RM-NOCUR",name: "RT-RM-Supp-NoCur", currency: "USD" } });
+
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken),
+            body: JSON.stringify({ ...BASE_BODY, suppliers: [{ supplier_slug: supplier.slug, unit_price: 10 }] }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
+    });
+
     test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {
         const res = await app.request("/api/app/inventory/rm", {
             method: "POST", headers: json(noFcstToken),
@@ -295,6 +309,22 @@ describe("PUT /api/app/inventory/rm/:slug", () => {
         const body = (await res.json()) as { data: { name: string } };
         expect(res.status).toBe(200);
         expect(body.data.name).toBe("RT-RM-Updated Oil");
+    });
+
+    test("AC3: 422 VALIDATION_ERROR on a supplier row without currency, and the stored link is unchanged", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-nocur-put", code: "RT-RM-NOCUR-P",name: "RT-RM-Supp-NoCur-Put", currency: "IDR" } });
+        const rm = await createRM({ suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] });
+
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "PUT", headers: json(superToken),
+            body: JSON.stringify({ name: "RT-RM-NoCur Renamed", suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000 }] }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplier.id } });
+        expect([link.currency, Number(link.unit_price)]).toEqual(["USD", 12.5]);
     });
 
     test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {

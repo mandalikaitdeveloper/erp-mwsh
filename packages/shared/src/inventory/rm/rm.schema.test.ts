@@ -16,7 +16,7 @@ describe("RM forecast param field", () => {
     expect(schema.safeParse({}).success).toBe(true);
   });
   test("supplier unit_price accepts up to 4 decimals and rejects a fifth (no silent rounding)", () => {
-    const rm = (unit_price: number) => RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: [{ supplier_slug: "supplier-a", unit_price, is_preferred: true }] }).success;
+    const rm = (unit_price: number) => RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: [{ supplier_slug: "supplier-a", unit_price, currency: "IDR", is_preferred: true }] }).success;
     expect(rm(0.0035)).toBe(true);
     expect(rm(0.00001)).toBe(false);
   });
@@ -105,11 +105,11 @@ describe("RM supplier link currency (BR1, BR3, AB1)", () => {
     expect(parsed.data?.suppliers?.[0]?.currency).toBe("USD");
   });
 
-  test("a request without currency still parses until T15 makes it required (N6)", () => {
+  test("AC3: a request refuses a supplier row without currency (H06)", () => {
     const parsed = request({});
 
-    expect(parsed.success).toBe(true);
-    expect(parsed.data?.suppliers?.[0]?.currency).toBeUndefined();
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["suppliers", 0, "currency"]);
   });
 
   test("a response carries the link currency next to supplier_currency", () => {
@@ -123,7 +123,10 @@ describe("RM supplier link currency (BR1, BR3, AB1)", () => {
     expect(ResponseSupplierMaterialSchema.safeParse({ ...responseSupplier, currency: "GBP" }).success).toBe(false);
   });
 
-  test("a response without currency still parses until T15 makes it required (N6)", () => {
-    expect(ResponseSupplierMaterialSchema.safeParse(responseSupplier).success).toBe(true);
+  test("a response refuses a supplier row without currency (H06)", () => {
+    const parsed = ResponseSupplierMaterialSchema.safeParse(responseSupplier);
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["currency"]);
   });
 });
