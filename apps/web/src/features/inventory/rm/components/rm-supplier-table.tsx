@@ -135,10 +135,12 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         <SupplierPicker
                             value={(f.value as string | null | undefined) ?? null}
                             onChange={(slug) => {
+                                const changed = slug !== f.value;
                                 f.onChange(slug ?? undefined);
-                                // Picking a supplier sets the row currency to its default (BR11).
+                                // A different supplier is a new link: its currency defaults to the supplier currency (BR11).
+                                // The same supplier keeps the row currency (BR3).
                                 const picked = supplierList.find((s) => s.slug === slug);
-                                if (picked) form.setValue(`suppliers.${index}.currency`, picked.currency, { shouldDirty: true, shouldValidate: true });
+                                if (changed && picked) form.setValue(`suppliers.${index}.currency`, picked.currency, { shouldDirty: true, shouldValidate: true });
                             }}
                             suppliers={supplierList}
                         />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useFieldArray, useFormContext } from "react-hook-form";
+import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { SupplierCurrency, SupplierSource } from "@erp/shared";
 import { Button } from "@/components/ui/button";
@@ -114,13 +114,17 @@ function ExistingSupplier({ path }: { path: SupplierRowPath }) {
   const form = useFormContext<FGBuilderFormValues>();
   const [search, setSearch] = useState("");
   const { suppliers, isLoading, isError } = useReadableSupplierOptions({ search, take: 50 });
+  // The slug of the last render: the field already holds the new slug when onValueChange runs.
+  const pickedSlug = useWatch({ control: form.control, name: `${path}.supplier_slug` });
   return (
     <div className="space-y-2">
       <Input aria-label="Cari supplier" placeholder="Cari nama supplier..." value={search} onChange={(event) => setSearch(event.target.value)} />
       <SelectForm required control={form.control} name={`${path}.supplier_slug`} label="SUPPLIER TERSEDIA" isLoading={isLoading}
         options={suppliers.map((supplier) => ({ value: supplier.slug, label: `${supplier.name} (${supplier.country ?? "-"})` }))}
-        // Picking a supplier sets the row currency to the supplier default (BR11).
+        // A different supplier is a new link: its currency defaults to the supplier currency (BR11).
+        // The same supplier keeps the row currency (BR3).
         onValueChange={(slug) => {
+          if (slug === pickedSlug) return;
           const currency = currencyOfSupplier(suppliers, slug);
           if (currency) form.setValue(`${path}.currency`, currency, { shouldDirty: true, shouldValidate: true });
         }}

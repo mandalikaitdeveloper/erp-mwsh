@@ -149,6 +149,24 @@ describe("RMSupplierTable currency per row (BR11, AC12)", () => {
         expect(latestForm?.getValues("suppliers.0.supplier_slug")).toBe("pt-aroma");
     });
 
+    it("keeps the row currency when the same supplier is picked again (F1)", async () => {
+        supplierState.suppliers = [{ slug: "pt-aroma", name: "PT Aroma", currency: "IDR", country: "Indonesia" }];
+        render(
+            wrap(
+                <Harness
+                    defaultValues={{
+                        suppliers: [{ supplier_slug: "pt-aroma", currency: "USD", unit_price: 12.5, is_preferred: true }],
+                    }}
+                />,
+            ),
+        );
+        fireEvent.click(screen.getByText("PT Aroma"));
+        const options = await screen.findAllByText("PT Aroma");
+        fireEvent.click(options[options.length - 1]!);
+        await waitFor(() => expect(latestForm?.getValues("suppliers.0.supplier_slug")).toBe("pt-aroma"));
+        expect(latestForm?.getValues("suppliers.0.currency")).toBe("USD");
+    });
+
     it("shows the price prefix of the row currency", () => {
         supplierState.suppliers = [{ slug: "pt-aroma", name: "PT Aroma", currency: "USD", country: null }];
         render(
