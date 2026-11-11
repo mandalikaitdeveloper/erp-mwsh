@@ -6,18 +6,20 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { makeDiscountFixture } from "./po-discount.fixture.js";
 
-// T5: the PO routes with a discount charge. README AC5 (route), AC13, AC25 (route), AB2, AB4.
+// T5: the PO routes with a discount charge. README AC5 (route), AC13, AC25 (route), AB2 (create, replace, financials, amend), AB4.
 const fx = makeDiscountFixture("pdr");
 
 let writeToken = "";
 let readToken = "";
 let otherCategoryToken = "";
+let amendToken = "";
 const staff = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: fx.actor });
 
 beforeAll(async () => {
     writeToken = await staff(["purchase:po:local:write", "purchase:po:local:read"]);
     readToken = await staff(["purchase:po:local:read"]);
     otherCategoryToken = await staff(["purchase:po:import:write", "purchase:po:import:read"]);
+    amendToken = await staff(["purchase:po:local:amend", "purchase:po:local:read"]);
 });
 beforeEach(fx.setup);
 afterAll(fx.cleanup);
@@ -128,6 +130,19 @@ describe("AB2: tampered treatment, billed_by, amount, or totals", () => {
         expect(po.charges.map((charge) => [charge.treatment, charge.billed_by, money(charge.amount)])).toEqual([["DISCOUNT", "SUPPLIER", "300000.00"]]);
         expect(money(po.total_amount)).toBe("700000.00");
     });
+
+    test("amend on an ORDERED PO drops the unknown charge keys; the stored snapshot pair and totals equal the server values", async () => {
+        const ordered = await fx.orderedPo({ charges: [fx.discount(100_000)] });
+
+        const res = await send(amendToken, "PATCH", `/${ordered.slug}/amend`, { expected_version: ordered.version, reason: "Ubah diskon", charges: [tampered(250_000)] });
+
+        expect(res.status).toBe(200);
+        const po = await fx.stored(ordered.slug);
+        expect([po.status, po.version]).toEqual(["ORDERED", ordered.version + 1]);
+        expect(po.charges.map((charge) => [charge.treatment, charge.billed_by, money(charge.amount), money(charge.amount_idr)])).toEqual([["DISCOUNT", "SUPPLIER", "250000.00", "250000.00"]]);
+        expect([money(po.total_amount), money(po.total_amount_idr), money(po.supplier_payable_amount), money(po.supplier_payable_amount_idr)])
+            .toEqual(["750000.00", "750000.00", "750000.00", "750000.00"]);
+    });
 });
 
 describe("AB4: an actor without the PO category key", () => {
@@ -139,6 +154,16 @@ describe("AB4: an actor without the PO category key", () => {
 
         expect([replaced.status, financials.status]).toEqual([403, 403]);
         expect([((await replaced.json()) as Envelope).code, ((await financials.json()) as Envelope).code]).toEqual(["FORBIDDEN", "FORBIDDEN"]);
+        const po = await fx.stored(draft.slug);
+        expect([po.version, money(po.total_amount), po.charges.map((charge) => charge.treatment)]).toEqual([1, "1050000.00", ["LANDED_COST"]]);
+    });
+
+    test("financials with a discount and no token is 401; the stored charges and totals are unchanged", async () => {
+        const draft = await fx.create({ charges: [fx.thirdParty(50_000)] });
+
+        const res = await send(null, "PATCH", `/${draft.slug}/financials`, { expected_version: 1, charges: [fx.discount(500_000)] });
+
+        expect(res.status).toBe(401);
         const po = await fx.stored(draft.slug);
         expect([po.version, money(po.total_amount), po.charges.map((charge) => charge.treatment)]).toEqual([1, "1050000.00", ["LANDED_COST"]]);
     });
