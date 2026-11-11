@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { isPrismaSerializationError, isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
+import { isPrismaLockConflictError, isPrismaSerializationError, isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
 
 const START_TIMEOUT_MESSAGE = "Transaction API error: Unable to start a transaction in the given time.";
 const EXPIRY_MESSAGE = "Transaction API error: A commit cannot be executed on an expired transaction. The timeout for this transaction was 50 ms, however 60 ms passed since the start of the transaction.";
@@ -43,6 +43,22 @@ describe("isPrismaSerializationError", () => {
 
     test("is false for another raw query failure", () => {
         expect(isPrismaSerializationError(knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode: "23505" } } }))).toBe(false);
+    });
+});
+
+describe("isPrismaLockConflictError", () => {
+    test("is true for P2034 and for a raw query P2010 whose PostgreSQL code is 40001 or 40P01", () => {
+        expect(isPrismaLockConflictError(knownError("P2034", "write conflict"))).toBe(true);
+        for (const originalCode of ["40001", "40P01"]) {
+            expect(isPrismaLockConflictError(knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode } } }))).toBe(true);
+        }
+    });
+
+    test("is false for P2028, another raw query failure, and plain errors", () => {
+        expect(isPrismaLockConflictError(knownError("P2028", EXPIRY_MESSAGE, { operation: "commit", timeout: 50, timeTaken: 60 }))).toBe(false);
+        expect(isPrismaLockConflictError(knownError("P2028"))).toBe(false);
+        expect(isPrismaLockConflictError(knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode: "23505" } } }))).toBe(false);
+        expect(isPrismaLockConflictError(new Error("40P01"))).toBe(false);
     });
 });
 

@@ -549,7 +549,7 @@ describe("fgService.softDelete and restore", () => {
         await fgService.create(BASE_FG, ACTOR);
         await fgService.softDelete("test-fg-one", ACTOR);
         const result = await fgService.restore("test-fg-one", ACTOR);
-        expect(result.deleted_at).toBeNull();
+        expect(result.fg.deleted_at).toBeNull();
     });
 });
 
