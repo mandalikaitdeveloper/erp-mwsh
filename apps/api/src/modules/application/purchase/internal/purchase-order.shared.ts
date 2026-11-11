@@ -312,7 +312,8 @@ type ChargeWireInput = z.output<typeof PurchaseOrderChargeInputSchema>;
 // Resolves category_slug → snapshot inside the caller's transaction. A category this PO already
 // carries keeps the PO's own snapshot (and may be inactive), so neither a retirement nor a
 // re-classification by Accounting changes a PO that merely resends its charges; other categories
-// take the current master values and must be active.
+// take the current master values and must be active. Exception (BR8): when the master or the
+// snapshot treatment is DISCOUNT, the row takes the master pair.
 export async function resolveChargeCategories(
     tx: Prisma.TransactionClient,
     inputs: readonly ChargeWireInput[],
@@ -336,11 +337,13 @@ export async function resolveChargeCategories(
         if (!category) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya tidak ditemukan" }); return null; }
         const snapshot = poSnapshots.get(category.id);
         if (!category.is_active && !snapshot) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
+        // BR8: a DISCOUNT on either side takes the master pair; the pair always moves together.
+        const takesMaster = !snapshot || snapshot.treatment === "DISCOUNT" || category.treatment === "DISCOUNT";
         return {
             label: input.label, charge_type: input.charge_type,
             ...(input.percent_value === undefined ? {} : { percent_value: input.percent_value }),
             ...(input.fixed_amount === undefined ? {} : { fixed_amount: input.fixed_amount }),
-            category: { id: category.id, ...(snapshot ?? { treatment: category.treatment, billed_by: category.billed_by }) },
+            category: { id: category.id, ...(takesMaster ? { treatment: category.treatment, billed_by: category.billed_by } : snapshot) },
         };
     });
     if (issues.length > 0) throw new ValidationError("Jenis biaya tidak valid", issues);

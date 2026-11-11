@@ -10,7 +10,7 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/term-document.utils.js";
 import { type SupplierCoverageSummary } from "./purchase.coverage.shared.js";
-import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, isRateLocked, type LockedPurchaseOrderRow, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
+import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, chargeDiscountFromRows, isRateLocked, type LockedPurchaseOrderRow, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
 type PurchaseOrderChangeType = (typeof PurchaseOrderChangeType)[number];
 type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -184,6 +184,7 @@ export function mapPurchaseOrderDetail(
         (sum, item) => sum.plus(item.open_qty),
         zero,
     );
+    const chargeDiscount = chargeDiscountFromRows(payload.charges);
     const raw = {
         slug: payload.po.slug,
         po_number: payload.po.po_number,
@@ -290,6 +291,8 @@ export function mapPurchaseOrderDetail(
             category: charge.category, treatment: charge.treatment, billed_by: charge.billed_by,
         })),
         charge_breakdown: chargeBreakdownFromRows(payload.charges, payload.po.subtotal_amount, payload.po.subtotal_amount_idr),
+        // BR7, H06: the key exists only when the PO has a discount row.
+        ...(chargeDiscount === undefined ? {} : { charge_discount: chargeDiscount }),
         payment_terms: payload.payment_terms.map((term) => ({
             slug: term.slug, percent_of_total: toMoneyNumber(term.percent_of_total), due_date: term.due_date,
             amount: toMoneyNumber(term.amount), amount_idr: toMoneyNumber(term.amount_idr), status: term.status,
