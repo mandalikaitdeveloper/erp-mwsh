@@ -190,3 +190,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | security | T1, T15 | claude:opus | 441d26a8 → 9d16a058 | `backend-security-review` on contract diffs; `check:security`; shared rm tests | PASS (0 must-fix, 1 should-fix); 0; 35 pass | `docs/reviews/2026-11-11-rm-supplier-currency-contract-security.md` |
 | disposition | contract F1 | orchestrator | – | accepted as follow-up #266 (changes D01; after rollout) | – | evidence file |
 | github | – | orchestrator | – | milestone #15 follow-ups; issues #263, #264, #265, #266 | – | – |
+| browser | UIT | orchestrator (Playwright) | b6f5ff02 | `docs/testing/rm-supplier-currency-fe-uit.md` matrix on `flamboyan_smc_contract` (seeded), API :3000 and web :3001 | 8 Pass, 1 Fail (U-04, follow-up #269), 5 Not run (fixtures) | UIT document; `/tmp/erp-browser-evidence/` |
+| bug-fix | browser regression | claude:sonnet | 8ed6cb6d → b6f5ff02 | RED (no PUT) → GREEN; `gate`; `test:ui` 469 pass; greps | 0 | `/tmp/supplier-material-currency/fe-bug1.out`; lesson L118 |
+| regression check | – | orchestrator | 3f282785 (main, temp worktree, removed) | same browser steps on main web | main sends the PUT: the defect is a branch regression | this session |
