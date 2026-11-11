@@ -71,12 +71,12 @@ Out of scope:
 |---|---|---|
 | AC1 | Given RM X and November 2026 without a note. When a planner saves "Order maju". Then the Master RM and the FFO Recommendation of November 2026 show "Order maju" for X. October 2026 shows no note. | route test + UI test |
 | AC2 | Given RM X with a note for November 2026. When a planner saves a note for December 2026. Then November 2026 keeps its text, December 2026 shows the new note, and the history returns revisions of both months. | route test |
-| AC3 | Given a note. When the planner saves an empty text. Then the row disappears from the list and the history shows the revision with the old text and an empty after-text. | route test |
+| AC3 | Given RM X with a note. When the planner saves an empty text. Then the RM X row stays in the list with "—" in the "Catatan" column, the `rm_planning_notes` row is deleted, and the history shows a revision with the old text and an empty after-text. | route test |
 | AC4 | Given two planners who read version 1. When both save. Then one gets 200 and the other gets 409. | parallel service test |
 | AC5 | Given only `forecast:rm:read`. Then the lists and the history return 200 and the save returns 403. Without a token, 401. | route test |
 | AC6 | Given a finalized RM period. When a planner saves a note for that month. Then 200. | route test |
 | AC7 | Given a note. When the RM forecast of that month runs or resets. Then the note and its revisions stay. | service test |
-| AC8 | Given notes on a list page of 500 RM. Then the list reads the notes in the same SQL statement as the page, not per row. | service test (query count) |
+| AC8 | Given notes on a list page of 500 RM. Then the list reads the notes in one batch query for the page (`findMany` inside the reader's `Promise.all`), not per row. The Discontinue material view reads them in one reader call. | service test (query count) |
 | AC9 | Given a note that starts with `=`. When the CSV is exported. Then the cell starts with `'`. Given `<b>` in a note. Then print shows the literal text. | report test |
 | AC10 | Given a note. Then the Discontinue material view of the same month shows it for that RM. | route test |
 
