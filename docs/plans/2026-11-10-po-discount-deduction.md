@@ -1,0 +1,122 @@
+# Plan: PO discount as a deduction
+
+Date: 2026-11-11 · Branch: `bugfix/po-discount-deduction` (flow §2.0, escalated) · Tier: Full
+Modules: [purchase/po-discount](../modules/purchase/po-discount/README.md)
+
+## Change brief
+
+A PO charge of the category "Diskon" adds to the PO total, and a negative amount is refused.
+The cause is the design: every charge treatment adds
+(`apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:217`). This plan
+adds the charge treatment `DISCOUNT`. The amount stays positive; the server subtracts it. The
+rules are README [BR1–BR12](../modules/purchase/po-discount/README.md#business-rules); the data
+change is in [data.md](../modules/purchase/po-discount/data.md); the contract change is in
+[api.md](../modules/purchase/po-discount/api.md); the screens are in
+[ui.md](../modules/purchase/po-discount/ui.md).
+
+Non-goals: automatic repair of a stored PO, a discount per item line, a third-party discount,
+stock valuation, a data migration that matches a category name. No new endpoint, no new
+permission key, no new queue.
+
+The design was approved by the user on 2026-11-11, after DESIGN review r5 `APPROVED`
+(`docs/reviews/2026-11-10-po-discount-design-r5.md`, reviewed commit `bfc30664`).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_po_discount_treatment/migration.sql` | `backend-database` | D01, D06, G12 | Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` by the main session → SQL reviewed (only `ALTER TYPE … ADD VALUE 'DISCOUNT'`, no `DROP`). Then from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<track test db> bunx prisma migrate deploy` | – |
+| T2 | contract | migration | `apps/api/prisma/migrations/<later ts>_po_discount_constraints/migration.sql` (hand-made folder, N1), `apps/api/src/test/migration/po-discount.migration.test.ts` | `backend-database`, `backend-testing` | D01, D13, S12 | `bun run --cwd apps/api test:migration` (the new test fails first): AC18, AC26, the `CHECK` on both tables, a stored `LANDED_COST` "Diskon" row passes; checksum check of N1 | T1 |
+| T3 | contract | shared contract | `packages/shared/src/enums.ts`, `packages/shared/src/master/charge-category/charge-category.schema.ts`, `charge-category.schema.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `po.schema.test.ts`, `packages/shared/src/purchase/po/compat-pre-discount/` (frozen copy, N2), `packages/shared/src/purchase/po/po.discount.schema.test.ts` | `backend-module` | H01, H06, H07, G12, S12 | `cd packages/shared && bun test src/purchase/po src/master/charge-category` (fails first): AB1, AC9 (schema part), AC25 and AC31 (compat), `charge_discount` optional, error code `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
+| T4 | be | service | `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/test/purchase/po/po.charges.test.ts`, `apps/api/src/test/purchase/po/po.discount.calc.test.ts` | `backend-database`, `backend-testing` | S10, S12, D07, G11, E01 | `bun run --cwd apps/api test src/test/purchase/po/po.discount.calc.test.ts src/test/purchase/po/po.charges.test.ts` (fails first): AC1–AC4, AC6, AC7, AC22, BR7 breakdown, BR3 error; AC14 (the existing cases stay green) | T3 |
+| T5 | be | service | `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts` (`resolveChargeCategories`), `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts` (draft create, replace, financials), `apps/api/src/test/purchase/po/po.discount.writers.test.ts`, `apps/api/src/test/purchase/po/po.discount.routes.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | S10, D03, D14, H04, E01, E03 | `bun run --cwd apps/api test src/test/purchase/po/po.discount.writers.test.ts src/test/purchase/po/po.discount.routes.test.ts` (fails first): AC5 (create, replace, financials), AC8, AC10, AC13, AC23, AC24, AC25 (route), AB2 per writer, AB3; response parsed with `ResponsePurchaseOrderSchema` | T4 |
+| T6 | be | service | `apps/api/src/modules/application/purchase/po/approval/approval.service.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts` (remainder cancel), `apps/api/src/test/purchase/po/po.discount.lifecycle.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D03, D12, D14, S12, E01 | `bun run --cwd apps/api test src/test/purchase/po/po.discount.lifecycle.test.ts` (fails first): AC20, AC21, AC27, AC28, AB6 (held-lock race, see N3); `src/test/purchase/po/po.approval.test.ts` and `po.cancel-incoming.test.ts` stay green | T5 |
+| T7 | be | service | `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `amend.utils.ts`, `apps/api/src/test/purchase/po/amend/amend.discount.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D03, S13, S14, S02, E01 | `bun run --cwd apps/api test src/test/purchase/po/amend` (the new test fails first): AC5 (amend), AC11, AC12, AC29, AC30, AB5 | T5 |
+| T8 | be | service | `apps/api/src/modules/application/master/charge-category/charge-category.service.ts`, `apps/api/prisma/seed-data/purchase-charge-categories.ts`, `apps/api/src/test/master/charge-category/charge-category.service.test.ts`, `charge-category.routes.test.ts`, `charge-category.seed.test.ts` | `backend-endpoint`, `backend-testing` | E03, D13, S02, H02 | `bun run --cwd apps/api test src/test/master/charge-category` (new cases fail first): AC9 (merged row on a partial update, 422), AC19 (seed skips an existing name or slug); 401 and 403 cases stay green | T3 |
+| T9 | fe | api-client | `apps/web/src/features/purchase/po/po-charge-scope.ts`, `po-amend-calc.ts`, `po-charge-defaults.ts`, `apps/web/src/test/purchase/po/po-charge-scope.test.ts`, `po-amend-calc.test.ts`, `apps/web/src/test/purchase/po/fixtures.ts` | `frontend-api-client`, `frontend-testing` | FD09, FT02, FQ01, FT01 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-charge-scope.test.ts src/test/purchase/po/po-amend-calc.test.ts` (fails first): AC15 with the numbers of AC1–AC4 and AC22 | T3 |
+| T10 | fe | form | `apps/web/src/features/master/charge-category/charge-category.labels.ts`, `charge-category-form.schema.ts`, `components/charge-category-form-dialog.tsx`, `use.charge-category-picker.ts`, `apps/web/src/test/master/charge-category/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FU07, FF02, FF06, FU01, FU08 | `bun run --cwd apps/web test:logic src/test/master/charge-category` (fails first): AC16 (the converter forces `SUPPLIER`), the label of `DISCOUNT`; `bun run --cwd apps/web typecheck`; visual: master form dialog with "Diskon" | T3 |
+| T11 | fe | form | `apps/web/src/features/purchase/po/components/form/po-charges-editor.tsx`, `components/actions/amend-charges.tsx`, `amend-summary.tsx`, `amend-form.ts`, `use-amend-drawer-state.ts`, `components/po-charge-scope-summary.tsx`, `apps/web/src/test/purchase/po/components/po-charges-editor.test.tsx`, `amend-summary.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FD08, FF06, FU01, FU02, FU08, FA08 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-charges-editor.test.tsx src/test/purchase/po/components/amend-summary.test.tsx` (new cases fail first): minus sign on the row and the summary, the `PO_DISCOUNT_EXCEEDS_SUBTOTAL` message on the charge section; visual: editor and amend drawer | T9, T10 |
+| T12 | fe | ui | `apps/web/src/features/purchase/po/components/po-charge-breakdown-card.tsx`, `po-lines-table.tsx`, `po-print.ts`, `apps/web/src/test/purchase/po/components/po-charge-breakdown-card.test.tsx`, `po-print.test.ts`, `po-detail.test.tsx` | `frontend-ui`, `print-report`, `frontend-testing` | FD08, FS03, FU08, FT02 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-charge-breakdown-card.test.tsx src/test/purchase/po/components/po-print.test.ts` (new cases fail first): AC17, the "Diskon" line from `charge_discount`; visual: PO detail | T9 |
+| T13 | docs | docs | `docs/modules/purchase/po-discount/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/purchase-po-discount-fe-uit.md` | `module-documentation` | – | Links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; the UIT document lists the screens of `ui.md`; runs before the last CODE review | T6, T7, T8, T11, T12 |
+
+Notes:
+
+- N1: migration 1 only adds the enum value. PostgreSQL refuses a new enum value in the
+  transaction that adds it, so the constraints and the trigger go in migration 2. Migration 2 is
+  a hand-made folder with a later timestamp (`orchestrator` O4, L072): two `CHECK` constraints,
+  `CREATE OR REPLACE FUNCTION purchase_order_charge_choice_check` with the discount rule in the
+  PO currency and in IDR, and a drop and create of the trigger on `purchase_orders` with
+  `subtotal_amount` and `subtotal_amount_idr` in its `UPDATE OF` list. After phase B, compare
+  each `_prisma_migrations.checksum` with `shasum -a 256` of its file. No statement updates or
+  deletes a row.
+- N2: `compat-pre-discount/` is a frozen copy of `po.schema.ts` at the fork SHA, as
+  `compat-main/` is for an earlier change. AC25 parses a response without a discount with it.
+  AC31 parses a response with a discount with a second copy that differs only by the enum value.
+- N3: every writer already takes the PO row lock first (`lockPurchaseOrder`). The discount rule
+  adds no lock. The service check of BR3 runs inside the transaction, after the lock, on the
+  recomputed subtotal. The AB6 test holds the PO row lock in one transaction and starts the
+  second writer (`backend-testing`, held-lock race).
+- N4: BR8 lives in `resolveChargeCategories` (`purchase-order.shared.ts:296-328`): take the
+  master pair when the master treatment or the snapshot treatment is `DISCOUNT`; else keep the
+  snapshot. BR6 lives in `calculatePurchaseOrderCharges`: cap each discount IDR amount to the
+  subtotal IDR that is left, in `sort_order`. T4 and T5 both edit this file; they are in one
+  track and in order.
+- N5: after the contract SHA, `apps/web` does not typecheck until T10 adds the label of
+  `DISCOUNT` to `CHARGE_TREATMENT_LABELS` (`Record<PurchaseChargeTreatmentDTO, …>`). T10 has no
+  dependency inside the `fe` track, so the `fe` worker runs it first.
+- N6: the web formula mirrors of T9 are preview only (FD09). The sign in the UI comes from the
+  `treatment` of the charge row or of the picked category, never from the label.
+- N7: the plan branch is behind `main` (PR #243 merged after the branch point). The
+  orchestrator merges `main` into the branch before the contract lock and records the commit as
+  `Base commit`. The merge changes no file of this plan.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus | `bugfix/po-discount-deduction` (feature worktree `../ERP-FLAMBOYAN-po-discount`) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/po-discount.migration.test.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/master/charge-category/`, `packages/shared/src/purchase/po/` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` except the one migration test |
+| be | claude:opus | `bugfix/po-discount-deduction-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/modules/application/master/charge-category/`, `apps/api/src/test/purchase/`, `apps/api/src/test/master/charge-category/`, `apps/api/prisma/seed-data/purchase-charge-categories.ts` | `apps/web/`, `packages/`, `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` |
+| fe | claude:sonnet | `bugfix/po-discount-deduction-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/features/master/charge-category/`, `apps/web/src/test/purchase/po/`, `apps/web/src/test/master/charge-category/` | `apps/api/`, `packages/` |
+| docs | orchestrator | `bugfix/po-discount-deduction`, after the tracks merge | `docs/modules/purchase/po-discount/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/purchase-po-discount-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+No renamed label and no removed symbol: the L055 grep found no test or screen outside these
+folders that reads the changed functions (`calculatePurchaseOrderCharges`,
+`calculatePurchaseOrderTotals`, `chargeBreakdownFromRows`, `summarizeChargeScopes`,
+`calculateAmendTotals`, `CHARGE_TREATMENT_LABELS`).
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: `claude:claude-fable-5-2` (this session)
+- Doc author: `claude:claude-fable-5-2` (the orchestrator)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract + be): `claude:opus`, cost cap USD 15 per launch (`--max-budget-usd`)
+- Parallel executors (fe, be-<module>, or `none`): fe = `claude:sonnet`, cost cap USD 15 per launch
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: 5 per stage
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | codex:gpt-6-luna (high), Codex CLI 0.167.0, transport cli | `27c31c04` | `codex exec -s read-only` | REVISE, 5 medium | `docs/reviews/2026-11-10-po-discount-design-r1.md` |
+| review-DESIGN-r2 | – | codex:gpt-6-luna (high) | `c872cca1` | `codex exec -s read-only` | REVISE, 3 medium | `docs/reviews/2026-11-10-po-discount-design-r2.md` |
+| review-DESIGN-r3 | – | codex:gpt-6-luna (high) | `2d564794` | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-10-po-discount-design-r3.md` |
+| review-DESIGN-r4 | – | codex:gpt-6-luna (high) | `499c129c` | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-10-po-discount-design-r4.md` |
+| review-DESIGN-r5 | – | codex:gpt-6-luna (high) | `bfc30664` | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-10-po-discount-design-r5.md` |
