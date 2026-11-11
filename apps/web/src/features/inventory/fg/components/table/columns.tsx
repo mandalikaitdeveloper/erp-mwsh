@@ -38,6 +38,19 @@ const formatPct = (v: number | null | undefined): string =>
 const formatLeadTime = (v: number | null | undefined): string =>
     v == null ? "—" : `${v} hari`;
 
+// The paired RM moves to trash and back with its FG (plan N7). Name it in the confirm dialogs.
+const deleteDescription = ({ name, paired_rm }: ResponseFGDTO): string => {
+    const base = `Pindahkan produk "${name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`;
+    if (!paired_rm || paired_rm.is_deleted) return base;
+    const barcode = paired_rm.barcode === null ? "" : ` (${paired_rm.barcode})`;
+    return `${base} RM pasangan "${paired_rm.name}"${barcode} juga dipindah ke trash.`;
+};
+
+const restoreDescription = ({ name, paired_rm }: ResponseFGDTO): string => {
+    const base = `Pulihkan produk "${name}" dari trash kembali ke daftar aktif?`;
+    return paired_rm?.is_deleted ? `${base} RM pasangan "${paired_rm.name}" juga dipulihkan.` : base;
+};
+
 const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "safety_percentage",
@@ -341,7 +354,7 @@ export const FGColumns = ({
                                 </Button>
                             }
                             title="Pulihkan Produk"
-                            description={`Pulihkan produk "${row.original.name}" dari trash kembali ke daftar aktif?`}
+                            description={restoreDescription(row.original)}
                             confirmLabel="Ya, Pulihkan"
                             onConfirm={() => onRestore?.(row.original.slug)}
                         />
@@ -386,7 +399,7 @@ export const FGColumns = ({
                             </Button>
                         }
                         title="Hapus Produk"
-                        description={`Pindahkan produk "${row.original.name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`}
+                        description={deleteDescription(row.original)}
                         confirmLabel="Ya, Hapus"
                         variant="destructive"
                         onConfirm={() => onDelete?.(row.original.slug)}
