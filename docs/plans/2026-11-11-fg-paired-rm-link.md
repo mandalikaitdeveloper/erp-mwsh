@@ -94,7 +94,7 @@ task writes another track's paths.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution), chosen by the user on 2026-11-11
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -113,9 +113,9 @@ task writes another track's paths.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #16
+- Issues: contract #271, be #272, fe #273, docs #274
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`)
 
 ## Ledger
 
@@ -133,3 +133,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r1 | – | codex:gpt-6-luna (high) | 01f9fa95 | `codex exec -s read-only` | REVISE, 3 medium → all accepted | docs/reviews/2026-11-11-fg-paired-rm-plan-r1.md |
 | review-PLAN-r2 | – | codex:gpt-6-luna (high) | 7de0ae3b | `codex exec -s read-only` | REVISE, 2 medium → all accepted | docs/reviews/2026-11-11-fg-paired-rm-plan-r2.md |
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | 612a2f6e | `codex exec -s read-only` | APPROVED, 0 high/medium; 1 low fixed in the next commit | docs/reviews/2026-11-11-fg-paired-rm-plan-r3.md |
+| plan-approved | – | user | b1b91347 | approval in chat, mode 1 | ok | milestone #16, issues #271–#274 |

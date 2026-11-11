@@ -43,7 +43,7 @@ The web app refreshes the FG caches and the RM list caches after a delete or res
 
 ## Pair an FG with an RM
 
-Status is planned (plan TBD). See the [business rules](README.md#business-rules) P1–P9.
+Status is planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)). See the [business rules](README.md#business-rules) P1–P9.
 
 ```mermaid
 flowchart TD
