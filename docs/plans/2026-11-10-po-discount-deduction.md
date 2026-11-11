@@ -104,8 +104,18 @@ folders that reads the changed functions (`calculatePurchaseOrderCharges`,
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `b0b042c1` (merge of `origin/main` at `94d93237` into the branch, N7)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Development database | Test database | `REDIS_DB` (dev / test) | Command scope |
+  |---|---|---|---|---|
+  | contract (feature worktree `../ERP-FLAMBOYAN-po-discount`) | `flamboyan_podiscount` | `flamboyan_podiscount_test` | 4 / 6 | Prisma commands, `test:migration`, shared tests |
+  | be (`../ERP-FLAMBOYAN-po-discount-be`) | `flamboyan_podiscount` | `flamboyan_podiscount_test` | 4 / 6 | `apps/api` tests; takes the slot after the contract SHA |
+  | fe (`../ERP-FLAMBOYAN-po-discount-fe`) | none | none | none | Vitest only; no dev server |
+  | orchestrator (O7) | `flamboyan_podiscount` | `flamboyan_podiscount_test` | 4 / 6 | full verify; takes the slot after the `be` track settles |
+
+  One slot, three owners in turn: never two runners at the same time. Redis index 5 was not
+  used: it held keys of another session.
 
 ## GitHub
 
@@ -129,3 +139,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | `8f2f9900` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-po-discount-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna (high) | `c4079dd5` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-po-discount-plan-r4.md` |
 | review-PLAN-r5 | – | codex:gpt-6-luna (high) | `ff817a32` | `codex exec -s read-only` | APPROVED, 0 open high/medium, 1 low accepted | `docs/reviews/2026-11-10-po-discount-plan-r5.md` |
+| readiness | – | claude:opus, Claude Code 2.1.311, transport cli | `b0b042c1` | worker probe (`transports.md` §4) in a scratch worktree, throwaway branch, `--max-budget-usd 3` | pass | both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt; worktree and branch removed |
+| readiness | – | claude:sonnet, Claude Code 2.1.311, transport cli | – | – | pass (existing row) | `transports.md` §4, 2026-11-06, same CLI version |
+| readiness | – | codex:gpt-6-luna, Codex CLI 0.167.0, reviewer | – | – | pass (existing row) | `transports.md` §4, 2026-11-06; ten review rounds in this plan returned a verdict |
