@@ -75,8 +75,8 @@ The six lists keep their current mode.
 
 ## Reports
 
-The column picker of the CSV and print reports offers "Catatan" on the six screens (README
-ASSUMPTION A1). Print escapes the text through `apps/web/src/lib/utils/print-report.ts`.
+The column picker of the reports offers "Catatan" on the six screens (README A1). The
+Discontinue material view has CSV only. Print escapes the text through `apps/web/src/lib/utils/print-report.ts`.
 
 ## States
 

@@ -43,7 +43,7 @@ In scope:
 - A "Catatan" column on Master RM, on the four Recommendation groups, and on the Discontinue material view. The column shows the note of the selected month.
 - Write, change, and clear a note in a dialog.
 - A "Riwayat Catatan" dialog per RM: the notes of all months and every revision.
-- The note in the CSV and print reports of the six screens (ASSUMPTION A1).
+- The note in the reports of the six screens: CSV and print on the RM screens, CSV on the Discontinue material view (it has no print) (ASSUMPTION A1).
 
 Out of scope:
 - A note per screen or per planning group. One note per RM and month shows on every screen (BR1).
@@ -111,6 +111,6 @@ Out of scope:
 - Decided 2026-11-11 (user): one note per RM and month, shared by every screen.
 - Decided 2026-11-11 (user): each month keeps its own note; every change is a revision, and a "Riwayat Catatan" dialog shows it.
 - Decided 2026-11-11 (user): a finalized period does not lock notes; write needs `forecast:rm:adjust`, read needs `forecast:rm:read`.
-- ASSUMPTION A1: the note column goes into the CSV and print reports of the six screens. — owner: user
-- ASSUMPTION A2: an empty save clears the note; the revision keeps the old text. — owner: user
+- Approved 2026-11-11 (user, with the docs): A1, the note column goes into the reports of the six screens (Discontinue material: CSV only, it has no print).
+- Approved 2026-11-11 (user, with the docs): A2, an empty save clears the note; the revision keeps the old text.
 - Known effect: a note written on the Discontinue view also shows on the General Recommendation (BR1).
