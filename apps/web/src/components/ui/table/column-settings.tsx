@@ -6,10 +6,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export function ColumnSettings<TData>({ table, columnOrder, enableReorder, onOrderChange, onResetPinning }: {
+export function ColumnSettings<TData>({ table, columnOrder, enableReorder, compactTrigger = false, onOrderChange, onResetPinning }: {
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
+    compactTrigger?: boolean;
     onOrderChange: (updater: Updater<ColumnOrderState>) => void;
     onResetPinning: () => void;
 }) {
@@ -19,11 +20,14 @@ export function ColumnSettings<TData>({ table, columnOrder, enableReorder, onOrd
                 <Button
                     variant="outline"
                     size="sm"
-                    className="z-1 bg-card text-muted-foreground hover:text-primary transition-all rounded"
+                    className={cn(
+                        "z-1 rounded bg-card text-muted-foreground transition-all hover:text-primary",
+                        compactTrigger && "gap-1 px-2 sm:gap-2 sm:px-3",
+                    )}
                 >
-                    <Settings2 className="mr-2 h-4 w-4" />
+                    <Settings2 aria-hidden="true" className={cn("size-4", compactTrigger ? "sm:mr-2" : "mr-2")} />
                     Kolom
-                    <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
+                    <ChevronDown aria-hidden="true" className={cn("size-3 opacity-50", compactTrigger ? "hidden sm:ml-2 sm:block" : "ml-2")} />
                 </Button>
             </PopoverTrigger>
             <PopoverContent

@@ -69,6 +69,13 @@ Modes 2 and 3 have no screen yet. Build them from these parts:
   `features/inventory/issuance/*` do that only to load a full option list.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
 
+## Table toolbar
+
+Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolbar in the feature.
+Put selection actions beside the selected count. Place the supplied settings control before export
+in the table tools group. Keep the result count and the selected count separate.
+Omit `renderToolbar` when the default settings row meets the screen's needs.
+
 ## Feature columns — `components/table/columns.tsx`
 
 A function that takes sort state and callbacks, and returns `ColumnDef<ResponseXDTO>[]`
@@ -93,20 +100,20 @@ interface Props {
 export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
     {
         id: "name",
-        meta: { label: "NAMA" },
-        header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
+        meta: { label: "Nama" },
+        header: () => <SortableHeader label="Nama" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.name}</span>,
     },
     {
         id: "treatment",
-        meta: { label: "PERLAKUAN" },
-        header: () => <span className="text-[9px] uppercase">PERLAKUAN</span>,
+        meta: { label: "Perlakuan" },
+        header: () => <span className="text-[9px] uppercase">Perlakuan</span>,
         cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
     },
     {
         id: "actions",
-        meta: { label: "AKSI" },
-        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        meta: { label: "Aksi" },
+        header: () => <span className="text-[9px] font-black uppercase">Aksi</span>,
         cell: ({ row }) => (
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
                 <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Edit</Button>
@@ -226,5 +233,6 @@ virtualization library.
 - [ ] Row actions behind `<Can>`; delete through `ConfirmDialog` (FS01, FF08).
 - [ ] Labels from `<feature>.labels.ts` (FU07).
 - [ ] `meta.label` on every column with a renderer `header` (FU09, F008).
+- [ ] Check sticky table dividers at fractional display scales after resetting filters and scrolling the table (L127).
 - [ ] `TableSkeleton` while loading; an empty message; errors through toasts or `RouteError` (FU04).
 - [ ] Mode recorded in `ui.md`; modes 2 and 3 have a visible "Muat lagi" and a live count.

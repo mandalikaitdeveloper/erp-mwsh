@@ -1,34 +1,25 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Trash2, History, RefreshCw, ChevronDown, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
+import { History, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ParseDate, cn } from "@/lib/utils";
-import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
+import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
-import { deleteDescription, restoreDescription } from "../../fg-trash-text";
+import { restoreDescription } from "../../fg-trash-text";
 import { ForecastGroupLabel } from "./forecast-group-label";
+import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
-interface Props {
+interface Props extends Omit<FGRowActionsProps, "product"> {
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort: (key: string) => void;
-    onEdit?: (slug: string) => void;
-    onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
-    onDelete?: (slug: string) => void;
-    onRestore?: (slug: string) => void;
-    onResync?: (slug: string) => void;
-    resyncDisabled?: boolean;
+    onRestore?: (slug: string) => Promise<unknown>;
+    isRestoring?: boolean;
     isTrashMode?: boolean;
     canViewForecast?: boolean;
 }
@@ -39,16 +30,18 @@ const formatPct = (v: number | null | undefined): string =>
 const formatLeadTime = (v: number | null | undefined): string =>
     v == null ? "—" : `${v} hari`;
 
+const numericCell = () => "text-right tabular-nums";
+
 const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "safety_percentage",
         accessorKey: "forecast_param.safety_percentage",
-        meta: { label: "% SAFETY" },
+        meta: { label: "Safety (%)", getCellClassName: numericCell },
         header: () => (
-            <span className="text-[9px] font-black uppercase">% SAFETY</span>
+            <span className="ml-auto text-right">Safety (%)</span>
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-bold text-warning">
+            <span className="font-mono text-xs text-foreground">
                 {formatPct(row.original.forecast_param?.safety_percentage)}
             </span>
         ),
@@ -56,12 +49,12 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "distribution_percentage",
         accessorKey: "forecast_param.distribution_percentage",
-        meta: { label: "% DISTRIBUSI" },
+        meta: { label: "Distribusi (%)", getCellClassName: numericCell },
         header: () => (
-            <span className="text-[9px] font-black uppercase">% DISTRIBUSI</span>
+            <span className="ml-auto text-right">Distribusi (%)</span>
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-bold text-info">
+            <span className="font-mono text-xs text-foreground">
                 {formatPct(row.original.forecast_param?.distribution_percentage)}
             </span>
         ),
@@ -69,12 +62,12 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "z_value",
         accessorKey: "forecast_param.z_value",
-        meta: { label: "Z VALUE" },
+        meta: { label: "Nilai Z", getCellClassName: numericCell },
         header: () => (
-            <span className="text-[9px] font-black uppercase">Z VALUE</span>
+            <span className="ml-auto text-right">Nilai Z</span>
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-bold text-foreground">
+            <span className="font-mono text-xs text-foreground">
                 {row.original.forecast_param?.z_value ?? "—"}
             </span>
         ),
@@ -82,12 +75,12 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "lead_time",
         accessorKey: "forecast_param.lead_time",
-        meta: { label: "LEAD TIME" },
+        meta: { label: "Lead Time", getCellClassName: numericCell },
         header: () => (
-            <span className="text-[9px] font-black uppercase">LEAD TIME</span>
+            <span className="ml-auto text-right">Lead Time</span>
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-bold text-foreground">
+            <span className="font-mono text-xs text-foreground">
                 {formatLeadTime(row.original.forecast_param?.lead_time)}
             </span>
         ),
@@ -129,7 +122,8 @@ export const FGColumns = ({
     onDelete,
     onRestore,
     onResync,
-    resyncDisabled,
+    isRestoring,
+    isResyncing,
     isTrashMode,
     canViewForecast,
 }: Props): ColumnDef<ResponseFGDTO>[] => [
@@ -137,10 +131,10 @@ export const FGColumns = ({
         id: "code",
         accessorKey: "code",
         enableHiding: false,
-        meta: { label: "KODE" },
+        meta: { label: "Kode" },
         header: () => (
             <SortableHeader
-                label="KODE"
+                label="Kode"
                 sortKey="code"
                 activeSortBy={sortBy}
                 activeSortOrder={sortOrder}
@@ -148,7 +142,7 @@ export const FGColumns = ({
             />
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-black text-foreground bg-muted px-2 py-0.5 rounded-md border border-border">
+            <span className="font-mono text-xs font-bold text-foreground">
                 {row.original.code}
             </span>
         ),
@@ -157,10 +151,10 @@ export const FGColumns = ({
         id: "name",
         accessorKey: "name",
         enableHiding: false,
-        meta: { label: "NAMA PRODUK" },
+        meta: { label: "Nama Produk" },
         header: () => (
             <SortableHeader
-                label="NAMA PRODUK"
+                label="Nama Produk"
                 sortKey="name"
                 activeSortBy={sortBy}
                 activeSortOrder={sortOrder}
@@ -169,11 +163,11 @@ export const FGColumns = ({
         ),
         cell: ({ row }) => (
             <div className="flex min-w-44 flex-col items-start gap-1">
-                <span className="text-sm font-bold text-foreground leading-tight">
+                <span className="text-sm font-semibold leading-tight text-foreground">
                     {row.original.name}
                 </span>
-                <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight">
-                    {row.original.category ?? "General"}
+                <span className="text-xs text-muted-foreground">
+                    {row.original.category ?? "—"}
                 </span>
                 <ForecastGroupLabel group={row.original.forecast_group} />
             </div>
@@ -182,12 +176,12 @@ export const FGColumns = ({
     {
         id: "size",
         accessorKey: "size",
-        meta: { label: "UKURAN" },
+        meta: { label: "Ukuran", getCellClassName: numericCell },
         header: () => (
-            <span className="text-[9px] font-black uppercase">UKURAN</span>
+            <span className="ml-auto text-right">Ukuran</span>
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-sm font-bold text-foreground">
+            <span className="font-mono text-xs text-foreground">
                 {formatFGSize(row.original.size, row.original.category)}
             </span>
         ),
@@ -210,17 +204,7 @@ export const FGColumns = ({
         header: () => (
             <span className="text-[9px] font-black uppercase">GENDER</span>
         ),
-        cell: ({ row }) => (
-            <StatusPill
-                className={cn(
-                    row.original.gender === "MEN" && "bg-info/10 text-info border-info/25",
-                    row.original.gender === "WOMEN" && "bg-destructive/10 text-destructive border-destructive/25",
-                    row.original.gender === "UNISEX" && "bg-muted text-foreground border-border"
-                )}
-            >
-                {row.original.gender}
-            </StatusPill>
-        ),
+        cell: ({ row }) => <span>{row.original.gender}</span>,
     },
     {
         id: "is_others",
@@ -244,59 +228,21 @@ export const FGColumns = ({
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
         cell: ({ row }) => {
             const status = row.original.status;
-            const meta = STATUS_META[status];
-            const Icon = meta.icon;
-            const pill = (
-                <StatusPill className={cn("gap-1", meta.className)}>
-                    <Icon className="h-3 w-3" />
+            const { className, icon: Icon } = STATUS_META[status];
+            return (
+                <StatusPill className={cn("gap-1", className)}>
+                    <Icon aria-hidden="true" className="size-3" />
                     {FG_STATUS_LABEL[status]}
                 </StatusPill>
-            );
-
-            // No status changer in trash mode or without write access.
-            if (isTrashMode || !onStatus) return pill;
-
-            return (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-auto gap-1 px-1 py-0.5"
-                            aria-label="Ubah status produk"
-                        >
-                            {pill}
-                            <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-40">
-                        {FG_STATUS.map((s) => {
-                            const m = STATUS_META[s];
-                            const ItemIcon = m.icon;
-                            return (
-                                <DropdownMenuItem
-                                    key={s}
-                                    disabled={s === status}
-                                    className="cursor-pointer text-xs font-bold"
-                                    onClick={() => onStatus(row.original.slug, s)}
-                                >
-                                    <ItemIcon className="h-3.5 w-3.5 mr-2" />
-                                    {FG_STATUS_LABEL[s]}
-                                </DropdownMenuItem>
-                            );
-                        })}
-                    </DropdownMenuContent>
-                </DropdownMenu>
             );
         },
     },
     {
         id: "updated_at",
-        meta: { label: "DIPERBARUI" },
+        meta: { label: "Diperbarui" },
         header: () => (
             <SortableHeader
-                label="DIPERBARUI"
+                label="Diperbarui"
                 sortKey="updated_at"
                 activeSortBy={sortBy}
                 activeSortOrder={sortOrder}
@@ -323,77 +269,39 @@ export const FGColumns = ({
             </Tooltip>
         ),
     },
-    {
-        id: "actions",
-        meta: { label: "AKSI" },
-        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
-        cell: ({ row }) => {
-            if (isTrashMode) {
-                return (
-                    <div className="flex items-center gap-1">
+    ...((isTrashMode ? onRestore : onEdit || onStatus || onResync || onDelete)
+        ? [{
+            id: "actions",
+            header: "Aksi",
+            cell: ({ row }) => {
+                const product = row.original;
+                if (isTrashMode) {
+                    return (
                         <ConfirmDialog
                             trigger={
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-success/10 text-success hover:bg-success/10 border-success/25 transition-all"
-                                >
-                                    <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
+                                <Button variant="outline" size="xs" disabled={isRestoring}>
+                                    <History aria-hidden="true" /> Pulihkan
                                 </Button>
                             }
-                            title="Pulihkan Produk"
-                            description={restoreDescription(row.original)}
-                            confirmLabel="Ya, Pulihkan"
-                            onConfirm={() => onRestore?.(row.original.slug)}
+                            title="Pulihkan Produk?"
+                            description={restoreDescription(product)}
+                            confirmLabel="Pulihkan"
+                            onConfirm={async () => { await onRestore?.(product.slug); }}
                         />
-                    </div>
-                );
-            }
+                    );
+                }
 
-            return (
-                <div className="flex items-center gap-1">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25 transition-all"
-                        onClick={() => onEdit?.(row.original.slug)}
-                    >
-                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
-                    </Button>
-                    <ConfirmDialog
-                        trigger={
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={resyncDisabled}
-                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-warning hover:bg-warning/10 border-warning/25 transition-all"
-                            >
-                                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Resync
-                            </Button>
-                        }
-                        title="Resync ke Google Sheet"
-                        description={`Enqueue ulang job sync untuk FG ${row.original.code}?`}
-                        confirmLabel="Ya, Resync"
-                        onConfirm={() => onResync?.(row.original.slug)}
+                return (
+                    <FGRowActions
+                        product={product}
+                        onEdit={onEdit}
+                        onStatus={onStatus}
+                        onResync={onResync}
+                        onDelete={onDelete}
+                        isResyncing={isResyncing}
                     />
-                    <ConfirmDialog
-                        trigger={
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30 transition-all"
-                            >
-                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
-                            </Button>
-                        }
-                        title="Hapus Produk"
-                        description={deleteDescription(row.original)}
-                        confirmLabel="Ya, Hapus"
-                        variant="destructive"
-                        onConfirm={() => onDelete?.(row.original.slug)}
-                    />
-                </div>
-            );
-        },
-    },
+                );
+            },
+        } satisfies ColumnDef<ResponseFGDTO>]
+        : []),
 ];

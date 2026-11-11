@@ -92,7 +92,7 @@ const blocker = useBlocker({
         <DialogTitle>Perubahan belum disimpan</DialogTitle>
         <DialogDescription>Tinggalkan halaman tanpa menyimpan?</DialogDescription>
         <DialogFooter>
-            <Button variant="outline" onClick={() => blocker.reset?.()}>Tetap di sini</Button>
+            <Button variant="outline" onClick={() => blocker.reset?.()}>Batal</Button>
             <Button variant="destructive" onClick={() => blocker.proceed?.()}>Tinggalkan</Button>
         </DialogFooter>
     </DialogContent>

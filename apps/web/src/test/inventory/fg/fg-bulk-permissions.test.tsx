@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { ReactNode } from "react";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -17,7 +18,9 @@ const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
 const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
-const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false }));
+const bulkForecast = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const clean = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false, mixedOthers: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -28,13 +31,15 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState> }) => {
+    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState>; renderToolbar?: (columns: ReactNode) => ReactNode }) => {
         multiSelectState.enabled = props.enableMultiSelect ?? null;
         return (
             <>
+                {props.renderToolbar?.(null)}
                 <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.((previous) => ({
                     ...previous, [`fg-${props.page}`]: true, unchecked: false,
                 }))}>Select report row</button>
+                <button onClick={() => props.onRowSelectionChange?.({ "fg-1": true, "fg-2": true })}>Select mixed rows</button>
                 <button onClick={() => props.onRowSelectionChange?.(Object.fromEntries(
                     Array.from({ length: 501 }, (_, index) => [`fg-${index}`, true]),
                 ))}>Select 501 rows</button>
@@ -50,19 +55,26 @@ vi.mock("@/features/inventory/fg/sheet/use.sheet", () => ({
 vi.mock("@/features/inventory/fg/components/form/create", () => ({ CreateFGBody: () => null }));
 vi.mock("@/features/inventory/fg/components/form/edit", () => ({ EditFGBody: () => null }));
 vi.mock("@/features/inventory/fg/components/fg-sheet-sync-drawer", () => ({ FGSheetSyncDrawer: () => null }));
-vi.mock("@/features/inventory/fg/components/fg-toolbar", () => ({ FGToolbar: () => null, FGCreateButton: () => null }));
+vi.mock("@/features/inventory/fg/components/fg-toolbar", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@/features/inventory/fg/components/fg-toolbar")>(),
+    FGCreateButton: () => null,
+}));
 vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
     CreateFGDialog: () => null,
     EditFGDialog: () => null,
 }));
-vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilterDialog: () => null }));
+vi.mock("@/features/inventory/fg/components/fg-filters", () => ({ FGFilters: () => null }));
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, ...queryState, refetch: vi.fn() }),
+    useInventoryFGQuery: () => {
+        const data = queryState.isEmpty ? [] : [{ slug: `fg-${tableState.page}`, is_others: tableState.page === 2 }];
+        if (queryState.mixedOthers) data.push({ slug: "fg-2", is_others: true });
+        return { data, meta: { total: data.length }, ...queryState, refetch: vi.fn() };
+    },
     useInventoryFGTableState: () => ({
         queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
         search: tableState.search,
@@ -71,7 +83,8 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         sortOrder: "desc",
         onSort: vi.fn(),
         isTrashMode: tableState.trash,
-        toggleTrashMode: vi.fn(),
+        view: tableState.trash ? "trash" : "products",
+        setView: vi.fn(),
         resetFilters: vi.fn(),
         setPage: vi.fn(),
         setPageSize: vi.fn(),
@@ -82,10 +95,10 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         changeBulkStatus: bulkStatus,
         remove: { mutate: vi.fn(), isPending: false },
         restore: { mutate: vi.fn(), isPending: false },
-        clean: { mutate: vi.fn(), isPending: false },
+        clean,
         exportCsv: {},
         printAll: {},
-        bulkForecast: { mutate: vi.fn(), isPending: false },
+        bulkForecast,
     }),
 }));
 
@@ -116,6 +129,16 @@ function confirm(dialog: HTMLElement) {
     fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
 }
 
+function openOthersDialog() {
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    return screen.getByRole("dialog", { name: "Ubah Others" });
+}
+
+function chooseOthers(dialog: HTMLElement, name: "Aktif" | "Nonaktif") {
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Nilai Others" }));
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${name}$`) }));
+}
+
 describe("FG list bulk-write permission gate", () => {
     beforeEach(() => {
         permissionState.permissions = new Set();
@@ -123,10 +146,15 @@ describe("FG list bulk-write permission gate", () => {
         tableState.page = 1;
         tableState.trash = false;
         tableState.search = "";
+        clean.mutateAsync.mockReset().mockResolvedValue({ count: 0, skipped_count: 0 });
         bulkStatus.mutateAsync.mockReset();
+        bulkForecast.mutateAsync.mockReset().mockResolvedValue({ affected: 1 });
         HTMLElement.prototype.scrollIntoView ??= () => {};
         queryState.isLoading = false;
         queryState.isFetching = false;
+        queryState.isError = false;
+        queryState.isEmpty = false;
+        queryState.mixedOthers = false;
     });
 
     test("read-only users can select reports and see no bulk write actions", () => {
@@ -135,11 +163,108 @@ describe("FG list bulk-write permission gate", () => {
 
         expect(multiSelectState.enabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
-        expect(screen.queryByText("Tandai Others")).toBeNull();
-        expect(screen.queryByText("Batal Others")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah Others" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+    });
+
+    test("shows cleanup only to users who can delete products in Trash", () => {
+        tableState.trash = true;
+        const { refresh } = renderAsWriter();
+
+        expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
+        permissionState.permissions.add("inventory:fg:delete");
+        refresh();
+        expect(screen.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
+    });
+
+    test("confirms permanent cleanup beyond the current filter", async () => {
+        tableState.trash = true;
+        tableState.search = "no matching products";
+        queryState.isEmpty = true;
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:delete"]);
+        render(<FGList />);
+
+        const cleanup = screen.getByRole("button", { name: "Kosongkan Sampah" });
+        fireEvent.click(cleanup);
+        const dialog = screen.getByRole("dialog", { name: "Kosongkan Sampah Produk?" });
+        expect(within(dialog).getByText(/termasuk produk di luar hasil filter/)).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(clean.mutateAsync).not.toHaveBeenCalled();
+
+        fireEvent.click(cleanup);
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Kosongkan Sampah" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(clean.mutateAsync).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    test("shows the scope and saves only checked products on the current page", async () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        tableState.page = 2;
+        refresh();
+        expect(screen.getByRole("button", { name: "Ubah Others" })).toHaveProperty("disabled", true);
+        selectRow();
+
+        const dialog = openOthersDialog();
+        expect(within(dialog).getByText("Perubahan berlaku untuk 1 dari 2 produk terpilih di halaman ini.")).toBeTruthy();
+        expect(within(dialog).getByRole("combobox", { name: "Nilai Others" }).textContent).toBe("Aktif");
+        expect(within(dialog).getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+
+        chooseOthers(dialog, "Nonaktif");
+        expect(bulkForecast.mutateAsync).not.toHaveBeenCalled();
+        const save = within(dialog).getByRole("button", { name: "Simpan" });
+        fireEvent.click(save);
+        fireEvent.click(save);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(bulkForecast.mutateAsync).toHaveBeenCalledExactlyOnceWith({ slugs: ["fg-2"], is_others: false });
+        expect(screen.getByText("2 terpilih")).toBeTruthy();
+    });
+
+    test("defaults mixed values to keep and discards changes on cancel", () => {
+        queryState.mixedOthers = true;
+        renderAsWriter();
+        fireEvent.click(screen.getByRole("button", { name: "Select mixed rows" }));
+        const dialog = openOthersDialog();
+        expect(within(dialog).getByRole("combobox", { name: "Nilai Others" }).textContent).toBe("Pertahankan Nilai");
+        expect(within(dialog).getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", true);
+        chooseOthers(dialog, "Aktif");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+
+        expect(bulkForecast.mutateAsync).not.toHaveBeenCalled();
+        expect(within(openOthersDialog()).getByRole("combobox", { name: "Nilai Others" }).textContent).toBe("Pertahankan Nilai");
+    });
+
+    test("keeps the dialog open after a failed save and maps the field error", async () => {
+        bulkForecast.mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Invalid value", {
+            details: [{ path: "is_others", message: "Nilai Others tidak dapat disimpan" }],
+        }));
+        renderAsWriter();
+        selectRow();
+        const dialog = openOthersDialog();
+        chooseOthers(dialog, "Aktif");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        expect(await within(dialog).findByText("Nilai Others tidak dapat disimpan")).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(bulkForecast.mutateAsync).toHaveBeenCalledTimes(2);
+    });
+
+    test("discards the open dialog when its current-page selection changes", () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        chooseOthers(openOthersDialog(), "Aktif");
+        tableState.page = 2;
+        refresh();
+        expect(screen.queryByRole("dialog", { name: "Ubah Others" })).toBeNull();
+
+        tableState.page = 1;
+        refresh();
+        expect(screen.queryByRole("dialog", { name: "Ubah Others" })).toBeNull();
+        expect(bulkForecast.mutateAsync).not.toHaveBeenCalled();
     });
 
     test("shows the status action only after checking an FG outside Trash", () => {
@@ -278,6 +403,9 @@ describe("FG list loading state", () => {
         permissionState.permissions = new Set(["inventory:fg:read"]);
         queryState.isLoading = false;
         queryState.isFetching = false;
+        queryState.isError = false;
+        queryState.isEmpty = false;
+        queryState.mixedOthers = false;
     });
 
     test("keeps the table on a background refetch after a mutation invalidates the list", () => {
@@ -295,5 +423,25 @@ describe("FG list loading state", () => {
 
         expect(screen.getByTestId("table-skeleton")).toBeTruthy();
         expect(screen.queryByTestId("datatable")).toBeNull();
+    });
+
+    test("distinguishes an empty catalog from an unmatched search", () => {
+        queryState.isEmpty = true;
+        const { refresh } = renderAsWriter();
+        expect(screen.getByRole("heading", { name: "Belum Ada Produk" })).toBeTruthy();
+
+        tableState.search = "missing";
+        refresh();
+        expect(screen.getByRole("heading", { name: "Produk Tidak Ditemukan" })).toBeTruthy();
+    });
+
+    test("offers a retry when loading the catalog fails", () => {
+        queryState.isEmpty = true;
+        queryState.isError = true;
+        render(<FGList />);
+
+        expect(screen.getByRole("alert").textContent).toContain("Daftar Produk Gagal Dimuat");
+        expect(screen.getByRole("button", { name: "Muat Ulang Daftar" })).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "Belum Ada Produk" })).toBeNull();
     });
 });

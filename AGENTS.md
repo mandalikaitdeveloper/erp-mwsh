@@ -279,6 +279,10 @@ important:
 - shadcn/ui components from `src/components/ui/` only: no native `<select>`, raw
   `<button>`/`<input>`, `window.confirm`, `<dialog>`, or `title` tooltips (DS-N01–N04). Colors
   come only from `src/styles.css`. Dark mode is a target, not implemented.
+- Screen patterns follow `docs/DESIGN.md` → Screen Patterns (DS-F, DS-G, DS-O, DS-B, DS-M,
+  DS-W): one floorplan per screen, at most one primary action, the message channel by situation, the
+  standard Indonesian wording. Load `frontend-design` before `frontend-ui` for a new or changed
+  screen. The ERP keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
 - `<Can>` and route guards are UX only. The backend `requirePerm` is the authority.
 
 ## Docs
@@ -405,6 +409,7 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `frontend-api-client`      | `@erp/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks                                            |
 | `frontend-route`           | File routes under `src/app/`, search params, loaders, invalidation                                                            |
 | `frontend-forms`           | react-hook-form + Zod 4, mutations, server validation, error mapping, dialogs                                                 |
+| `frontend-design`           | Screen design before `frontend-ui`: floorplan, dialog or page, action placement, messages, Indonesian UI wording              |
 | `frontend-ui`              | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting                                  |
 | `frontend-auth`            | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests                                                |
 | `frontend-testing`         | Vitest logic and UI projects, fakes, browser checks                                                                           |

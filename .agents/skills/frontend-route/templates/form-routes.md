@@ -105,7 +105,7 @@ const [editId, setEditId] = useState<number | null>(null);
             <Trash2 className="mr-1 size-3.5" /> Hapus</Button>}
         title="Hapus Jenis Biaya"
         description={`Hapus jenis biaya "${row.original.name}"? Ditolak jika sudah dipakai PO.`}
-        confirmLabel="Ya, Hapus"
+        confirmLabel="Hapus"
         variant="destructive"
         onConfirm={() => onDelete(row.original.id)}
     />

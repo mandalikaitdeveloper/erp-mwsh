@@ -152,3 +152,6 @@ Historical menu search review replies and ledger rows retain their original iden
 | L123 | 2026-11-11 | tooling | Give a worktree .env and .env.test different REDIS_DB indexes; the test guard refuses equal ones. | REDIS_DB, env, env.test, worktree, slot, guard, orchestrator | active |
 | L124 | 2026-11-11 | tooling | In a worker spec, name Edit for a revert; git apply -R is not on CLAUDE_WORKER_TOOLS. | git | active |
 | L125 | 2026-11-11 | frontend | In a number setValueAs, map null and empty string to null; reset passes null, and Number(null) is 0. | setValueAs, react-hook-form, reset, Number, null, lead_time, min_buy, edit | active |
+| L126 | 2026-11-11 | docs | Before you write a rule on a topic, grep that topic in the skills and rule catalogs, then align. | new rule, skill, contradiction, topic, grep, DESIGN.md, frontend-design, review | active |
+| L127 | 2026-11-11 | frontend | Check sticky table dividers at fractional display scales after resetting filters and scrolling the table. | DataTable, sticky header, collapsed border, filter reset, divider, display scale | active |
+| L128 | 2026-11-11 | frontend | Give a stretched split menu button a flexible action area and a fixed-width trigger. | split button, dropdown, report, trigger alignment, arrow, export | active |
