@@ -1,8 +1,9 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { Pool, type PoolClient } from "pg";
+import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { Client, Pool, type PoolClient } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
+import { syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
 
 const ACTOR = "rm.test@test.local";
@@ -335,6 +336,88 @@ describe("rmService.update", () => {
         await expect(
             rmService.update("rm-unknown-9999", { name: "RM-TEST-X" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("syncSuppliers — link currency (BR3)", () => {
+    const createSupplier = (suffix: string, currency: "IDR" | "USD" = "IDR") => prisma.supplier.create({
+        data: { code: `SUP-RM-${suffix}`, name: `RM-Supp-${suffix}`, slug: `rm-supp-${suffix.toLowerCase()}`, country: "ID", source: "LOCAL", currency },
+    });
+    const linkOf = (rmSlug: string, supplierId: number) => prisma.supplierMaterial.findFirstOrThrow({
+        where: { raw_material: { slug: rmSlug }, supplier_id: supplierId },
+    });
+
+    test("AC2: two RMs of one supplier keep their own link currency", async () => {
+        const supplier = await createSupplier("Mix");
+
+        const usdRm = await rmService.create({ ...BASE_RM, name: "RM-TEST-Usd Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] }, ACTOR);
+        const idrRm = await rmService.create({ ...BASE_RM, name: "RM-TEST-Idr Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000, currency: "IDR" }] }, ACTOR);
+
+        const usdLink = await linkOf(usdRm.slug, supplier.id);
+        const idrLink = await linkOf(idrRm.slug, supplier.id);
+        expect([usdLink.currency, Number(usdLink.unit_price)]).toEqual(["USD", 12.5]);
+        expect([idrLink.currency, Number(idrLink.unit_price)]).toEqual(["IDR", 185000]);
+    });
+
+    test("AC4a: an RM form save writes its price and its currency over a link that a PO sync made USD", async () => {
+        const supplier = await createSupplier("Sync");
+        const rm = await rmService.create({ ...BASE_RM, suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000, currency: "IDR" }] }, ACTOR);
+        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplier.id }, data: { unit_price: 12, currency: "USD" } });
+
+        await rmService.update(rm.slug, { suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000, currency: "IDR" }] }, ACTOR);
+
+        const link = await linkOf(rm.slug, supplier.id);
+        expect([link.currency, Number(link.unit_price)]).toEqual(["IDR", 185000]);
+    });
+
+    test("a row without currency takes the supplier currency for a new link and keeps the stored currency of an existing link (plan N6)", async () => {
+        const usdSupplier = await createSupplier("NewUsd", "USD");
+        const idrSupplier = await createSupplier("KeepIdr");
+        const rm = await rmService.create({ ...BASE_RM, suppliers: [{ supplier_slug: idrSupplier.slug, unit_price: 10, currency: "EUR" }] }, ACTOR);
+
+        await rmService.update(rm.slug, { suppliers: [
+            { supplier_slug: idrSupplier.slug, unit_price: 11 },
+            { supplier_slug: usdSupplier.slug, unit_price: 3 },
+        ] }, ACTOR);
+
+        const kept = await linkOf(rm.slug, idrSupplier.id);
+        expect([kept.currency, Number(kept.unit_price)]).toEqual(["EUR", 11]);
+        expect((await linkOf(rm.slug, usdSupplier.id)).currency).toBe("USD");
+    });
+
+    test("a supplier sent twice keeps the last row, as before", async () => {
+        const supplier = await createSupplier("Twice");
+
+        const rm = await rmService.create({ ...BASE_RM, suppliers: [
+            { supplier_slug: supplier.slug, unit_price: 1, currency: "IDR", is_preferred: true },
+            { supplier_slug: supplier.slug, unit_price: 2, currency: "USD" },
+        ] }, ACTOR);
+
+        const link = await linkOf(rm.slug, supplier.id);
+        expect([link.currency, Number(link.unit_price), link.is_preferred]).toEqual(["USD", 2, false]);
+    });
+
+    test("D09: one call runs the same number of queries for 1 and 3 supplier rows", async () => {
+        const suppliers = await Promise.all(["Q1", "Q2", "Q3"].map((suffix) => createSupplier(suffix)));
+        const one = await createTestRM({ name: "RM-TEST-Query One" });
+        const three = await createTestRM({ name: "RM-TEST-Query Three" });
+        const rows = suppliers.map((supplier, index) => ({ supplier_slug: supplier.slug, unit_price: index + 1, currency: "USD" as const, is_preferred: index === 0 }));
+        const countQueries = async (rmId: string, entries: typeof rows): Promise<number> => {
+            const querySpy = spyOn(Client.prototype, "query");
+            try {
+                await prisma.$transaction((tx) => syncSuppliers(tx, rmId, entries));
+                return querySpy.mock.calls.length;
+            } finally {
+                querySpy.mockRestore();
+            }
+        };
+
+        const oneCount = await countQueries(one.id, rows.slice(0, 1));
+        const threeCount = await countQueries(three.id, rows);
+
+        expect(oneCount).toBeGreaterThan(0);
+        expect(threeCount).toBe(oneCount);
+        expect(await prisma.supplierMaterial.count({ where: { raw_material_id: three.id, currency: "USD" } })).toBe(3);
     });
 });
 

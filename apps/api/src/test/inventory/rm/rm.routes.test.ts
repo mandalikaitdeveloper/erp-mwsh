@@ -175,6 +175,32 @@ describe("POST /api/app/inventory/rm", () => {
         expect(res.status).toBe(422);
     });
 
+    test("AC2: 201 stores the currency of each supplier row on its link", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-cur", code: "RT-RM-SUPP-CUR", name: "RT-RM-Supp-Cur", currency: "IDR" } });
+
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken),
+            body: JSON.stringify({ ...BASE_BODY, suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] }),
+        });
+
+        expect(res.status).toBe(201);
+        const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplier.id } });
+        expect([link.currency, Number(link.unit_price)]).toEqual(["USD", 12.5]);
+    });
+
+    test("AB1: 422 on a currency outside SupplierCurrency, and nothing is written", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-gbp", code: "RT-RM-SUPP-GBP", name: "RT-RM-Supp-Gbp", currency: "IDR" } });
+
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken),
+            body: JSON.stringify({ ...BASE_BODY, suppliers: [{ supplier_slug: supplier.slug, unit_price: 10, currency: "GBP" }] }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
+    });
+
     test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {
         const res = await app.request("/api/app/inventory/rm", {
             method: "POST", headers: json(noFcstToken),

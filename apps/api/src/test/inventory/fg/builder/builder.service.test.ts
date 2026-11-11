@@ -123,6 +123,21 @@ describe("builder.create — success paths", () => {
         expect(await prisma.supplierMaterial.count()).toBe(1);
     });
 
+    test("BR3: the paired RM row and a NEW material row store their own link currency for one supplier", async () => {
+        const supplier = await prisma.supplier.create({ data: { code: "SUP-FGB-CUR", name: "PT Dua Mata Uang", slug: "pt-dua-mata-uang", country: "Indonesia", currency: "IDR" } });
+
+        await builderService.create({
+            fg: baseFG,
+            create_paired_rm: true,
+            paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD", is_preferred: true }],
+            recipe: { items: [{ mode: "NEW", rm: { name: "Alkohol 96%", unit: "LITER", suppliers: [{ supplier_slug: supplier.slug, unit_price: 50000, currency: "IDR" }] }, quantity: 2, use_size_calc: false }] },
+        }, ACTOR);
+
+        const links = await prisma.supplierMaterial.findMany({ where: { supplier_id: supplier.id }, include: { raw_material: true } });
+        const byName = Object.fromEntries(links.map((link) => [link.raw_material.name, [link.currency, Number(link.unit_price)]]));
+        expect(byName).toEqual({ "Parfum X 100ml": ["USD", 12.5], "Alkohol 96%": ["IDR", 50000] });
+    });
+
     test("combines a paired RM with additional recipe materials", async () => {
         const unit = await prisma.unit.create({ data: { name: "LITER", slug: "liter" } });
         await prisma.rawMaterial.create({
