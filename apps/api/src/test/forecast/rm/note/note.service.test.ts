@@ -32,8 +32,9 @@ async function seedRm(): Promise<{ id: string; slug: string }> {
     return { id, slug: id };
 }
 
-const save = (slug: string, text: string, version: number, period = { month: 11, year: 2026 }, actor = ACTOR) =>
+const saveOutcome = (slug: string, text: string, version: number, period = { month: 11, year: 2026 }, actor = ACTOR) =>
     noteService.save(slug, { ...period, text, version }, actor);
+const save = async (...args: Parameters<typeof saveOutcome>) => (await saveOutcome(...args)).note;
 
 const revisions = (rmId: string) =>
     prisma.rmPlanningNoteRevision.findMany({ where: { rm_id: rmId }, orderBy: [{ changed_at: "asc" }, { id: "asc" }] });
@@ -104,7 +105,9 @@ describe("RM note service: save", () => {
         const same = await save(rm.slug, " Order maju ", 0);
 
         expect(same).toMatchObject({ text: "Order maju", version: 1 });
-        expect(await revisions(rm.id)).toHaveLength(1);
+        expect((await saveOutcome(rm.slug, "Order maju", 1)).changed).toBe(false);
+        expect((await saveOutcome(rm.slug, "Order baru", 1)).changed).toBe(true);
+        expect(await revisions(rm.id)).toHaveLength(2);
     });
 
     test("BR6: an empty save without a note writes nothing and returns null", async () => {
@@ -112,6 +115,7 @@ describe("RM note service: save", () => {
 
         expect(await save(rm.slug, "   ", 0)).toBeNull();
         expect(await save(rm.slug, "", 3)).toBeNull();
+        expect((await saveOutcome(rm.slug, "", 0)).changed).toBe(false);
         expect(await revisions(rm.id)).toHaveLength(0);
     });
 

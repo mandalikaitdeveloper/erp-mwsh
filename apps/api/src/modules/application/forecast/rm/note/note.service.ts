@@ -17,6 +17,9 @@ type NoteRow = Prisma.RmPlanningNoteGetPayload<{ select: typeof NOTE_SELECT }>;
 
 const toResponse = (row: NoteRow) => ({ text: row.note, version: row.version, updated_by: row.updated_by, updated_at: row.updated_at });
 
+/** `changed` is false for a BR6 no-op: nothing was written, so the controller writes no activity log. */
+export type RmNoteSaveOutcome = { note: ResponseRmNoteSaveDTO; changed: boolean };
+
 const changedByOther = () => new ConflictError("Catatan sudah diubah pengguna lain. Muat ulang data.");
 const rmNotFound = () => new NotFoundError("RM tidak ditemukan");
 
@@ -32,7 +35,7 @@ async function findRmId(rmSlug: string): Promise<string> {
  * version (BR5), then write with a `version` guard and append one revision (BR4). A parallel
  * change gives 0 rows or P2002; both answer 409.
  */
-export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmail: string): Promise<ResponseRmNoteSaveDTO> => {
+export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmail: string): Promise<RmNoteSaveOutcome> => {
     const rmId = await findRmId(rmSlug);
     const text = body.text.trim();
     const { month, year, version } = body;
@@ -42,8 +45,8 @@ export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmai
                 where: { rm_id_month_year: { rm_id: rmId, month, year } },
                 select: NOTE_SELECT,
             });
-            if (!current && text === "") return null;
-            if (current && current.note === text) return toResponse(current);
+            if (!current && text === "") return { note: null, changed: false };
+            if (current && current.note === text) return { note: toResponse(current), changed: false };
             if (version !== (current?.version ?? 0)) throw changedByOther();
 
             const revision = { rm_id: rmId, month, year, changed_by: actorEmail };
@@ -53,13 +56,13 @@ export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmai
                     select: NOTE_SELECT,
                 });
                 await tx.rmPlanningNoteRevision.create({ data: { ...revision, note_before: null, note_after: text, version_after: 1 } });
-                return toResponse(created);
+                return { note: toResponse(created), changed: true };
             }
             if (text === "") {
                 const removed = await tx.rmPlanningNote.deleteMany({ where: { id: current.id, version } });
                 if (removed.count === 0) throw changedByOther();
                 await tx.rmPlanningNoteRevision.create({ data: { ...revision, note_before: current.note, note_after: null, version_after: 0 } });
-                return null;
+                return { note: null, changed: true };
             }
             const updated = await tx.rmPlanningNote.updateMany({
                 where: { id: current.id, version },
@@ -67,7 +70,7 @@ export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmai
             });
             if (updated.count === 0) throw changedByOther();
             await tx.rmPlanningNoteRevision.create({ data: { ...revision, note_before: current.note, note_after: text, version_after: version + 1 } });
-            return toResponse(await tx.rmPlanningNote.findUniqueOrThrow({ where: { id: current.id }, select: NOTE_SELECT }));
+            return { note: toResponse(await tx.rmPlanningNote.findUniqueOrThrow({ where: { id: current.id }, select: NOTE_SELECT })), changed: true };
         });
     } catch (error) {
         if (isPrismaUniqueError(error)) throw changedByOther();
