@@ -45,7 +45,7 @@ Non-goals: other list screens with a 100 cap (they pass a `pageLength` that ends
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-11)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -59,7 +59,7 @@ Non-goals: other list screens with a 100 cap (they pass a `pageLength` that ends
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
+- Base commit: `3ae62a50`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 
 ## Ledger
