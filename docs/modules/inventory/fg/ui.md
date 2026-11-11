@@ -77,4 +77,4 @@ Hubungkan @primary | Buat RM dari FG
 
 ## Pair invariant in the edit dialogs and imports
 
-The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED` on the unit field, or on **Others** for an RM. The import previews show the row error in the existing error column. No new control.
+The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED`: the unit message on the unit field, the Others message on **Others** for an RM. The import previews show the row error in the existing error column. No new control.
