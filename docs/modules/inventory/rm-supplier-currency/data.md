@@ -8,7 +8,7 @@ No new model. Source of columns: `apps/api/prisma/schema.prisma`.
 |---|---|---|---|
 | `SupplierMaterial` (`supplier_materials`) | Add `currency` of enum `SupplierCurrency`, `NOT NULL` | README BR1 | planned |
 | `SupplierMaterial` | Backfill `currency` from `suppliers.currency` | README BR2 | planned |
-| Trigger on `supplier_materials` | `BEFORE INSERT`: when `NEW.currency` is null, set it from the supplier of `NEW.supplier_id` | README BR3, AC13 (D01) | planned |
+| Trigger on `supplier_materials` | `BEFORE INSERT`: when `NEW.currency` is null, set it from the supplier of `NEW.supplier_id` | README AC13 (D01): the old API version during deploy | planned |
 | `Supplier` (`suppliers`) | No column change. `currency` is now the default for a new link and a new PO | README BR4, BR9 | planned |
 
 ```mermaid

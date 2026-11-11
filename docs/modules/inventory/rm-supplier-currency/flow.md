@@ -4,14 +4,15 @@
 
 ```mermaid
 flowchart TD
-    W[Writer: RM form, FG builder, RM import] --> C{Currency sent?}
-    C -- yes --> S[Store the sent currency]
-    C -- no --> E{Link exists?}
+    F[RM form, FG builder] --> C{Currency on the row?}
+    C -- no --> R[422 VALIDATION_ERROR]
+    C -- yes --> S[Store price and currency together]
+    I[RM import] --> E{Link exists?}
     E -- yes --> K[Keep the stored link currency]
     E -- no --> D[Take Supplier.currency]
 ```
 
-The RM import never sends a currency (README BR5). The FG builder sends none in this change.
+The RM import file has no CURRENCY column (README BR5).
 
 ## Cross-module readers
 

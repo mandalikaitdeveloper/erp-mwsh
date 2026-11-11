@@ -5,7 +5,8 @@ in `@erp/shared`.
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/inventory/rm` | Each supplier entry accepts an optional `currency` (README BR3) | `inventory:rm:write` | 201 | 401, 403, 422 | planned |
+| POST | `/api/app/inventory/rm` | Each supplier entry requires `currency` (README BR3) | `inventory:rm:write` | 201 | 401, 403, 422 | planned |
+| POST | `/api/app/inventory/fg/builder` | Each entry of `paired_rm_suppliers` and of the recipe item suppliers requires `currency` | `inventory:fg:write` | 201 | 401, 403, 422 | planned |
 | PUT | `/api/app/inventory/rm/:slug` | The same | `inventory:rm:write` | 200 | 401, 403, 404, 422 | planned |
 | GET | `/api/app/inventory/rm`, `/api/app/inventory/rm/:slug` | Each supplier entry returns `currency` (link). `supplier_currency` stays | `inventory:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/inventory/rm/export`, `/export/print` | CURRENCY and PRICE IDR use the link currency | `inventory:rm:read` | 200 | 401, 403 | planned |
@@ -21,7 +22,7 @@ in `@erp/shared`.
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `VALIDATION_ERROR` | RM write with a `currency` outside `SupplierCurrency` | planned |
+| 422 | `VALIDATION_ERROR` | RM or FG builder write with a supplier row without `currency`, or with a value outside `SupplierCurrency` | planned |
 | 400 | `VALIDATION_ERROR` | "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier" | removed (BR7) |
 | 400 | `VALIDATION_ERROR` | `sync_master_price` on a line whose supplier has no link for the RM | implemented (kept) |
 
@@ -29,4 +30,5 @@ in `@erp/shared`.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-11 | `RequestSupplierMaterialSchema.currency` optional; `ResponseSupplierMaterialSchema.currency` added | no | TBD |
+| 2026-11-11 | `ResponseSupplierMaterialSchema.currency` added | no | TBD |
+| 2026-11-11 | `RequestSupplierMaterialSchema.currency` required | yes: an old tab gets 422 on save until reload (README H06, user accepted) | TBD |
