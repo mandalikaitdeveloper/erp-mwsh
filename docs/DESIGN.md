@@ -579,10 +579,13 @@ screen that differs is a Known Deviation.
   selection column when the table has one. The user cannot hide it.
 - **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
   right (DS-T02). A header aligns like its cells.
-- **DS-G04** A row MUST show at most two action buttons; the rest go into a
-  `DropdownMenu`. Keep the main row action visible. In a row menu, mark a
-  destructive action and separate it from other actions. The action column is last.
-  Hide a row action the user cannot use for that row.
+- **DS-G04** Keep the action column last. Default to one `DropdownMenu` for
+  multiple actions on a list report row. Put the main action first in the menu.
+  Use a direct button when the view offers one row action or the task needs
+  one-click access.
+  A row MUST show at most two action buttons. Put any remaining actions in the
+  menu. Place destructive menu actions at the bottom with a separator when
+  other actions are present. Confirm a row delete. Hide actions the user cannot use.
 - **DS-G05** A row checkbox MUST NOT be disabled. Disable a bulk action when no
   selected row qualifies. A partial run MUST warn first with the counts.
 - **DS-G06** Each empty case MUST have its own text: no object yet, no search
@@ -624,8 +627,10 @@ screen that differs is a Known Deviation.
   actions sit in one toolbar above the column headings. Put the title and counts
   on the left. Keep result and selection counts distinct. Put actions for
   selected rows next to the selection count. Group reload, column settings,
-  export, and overflow in that order on the right. Label the selected and
-  filtered scopes when both export scopes are available. Row actions sit in the row.
+  export, and overflow in that order on the right. Place permanent trash
+  cleanup after those tools, with a divider. State its scope in the confirmation.
+  Label the selected and filtered scopes when both export scopes are available.
+  Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
   no other primary action beside it.

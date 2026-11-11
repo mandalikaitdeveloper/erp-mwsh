@@ -44,7 +44,9 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Put the clear-selection control beside the selected count. Give an icon-only control a tooltip and an accessible name.
 - Put actions for selected rows next to the selected count.
 - Put tools for the whole table on the right. Order reload, column settings, export, and overflow.
-- Place a table-wide business action before these tools.
+- Place a business action that operates on the table results before these tools.
+- Place permanent trash cleanup after the tools. Separate it with a divider.
+- In the cleanup confirmation, name the scope. State when it includes records outside the current filter.
 - Keep column settings in the same toolbar. Reuse the settings control that belongs to `DataTable`.
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
 - Keep the main action and any create, add, or delete action visible. Use a neutral variant if the page already has a primary action.
@@ -60,12 +62,20 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 | One row, or depends on the row state | Last column, in a `DropdownMenu` or as icon buttons |
 | One cell | Inside the cell |
 
-- The row title opens the object page. Inner controls handle their own clicks.
-- Keep the main action visible. Use a labeled edit icon when edit is the main action.
-- Show at most two buttons in a row. Put secondary actions in a `DropdownMenu`.
-- In the menu, separate a destructive action from other actions. Give it the destructive variant.
-- Confirm a row delete with `ConfirmDialog`. Return focus to its trigger after cancellation.
-- Keep the action column last. Give it an accessible name and `meta.label` (FU09).
+- Keep the action column last. Give it an accessible name. Use `meta.label` for a renderer header (FU09).
+- Default to one `DropdownMenu` when a list report has multiple actions per row (DS-G04).
+- Use an ellipsis for the trigger. Use the tooltip "Pilih aksi" and include the row identifier in its accessible name.
+- Put the main action first. Daftar Produk uses "Edit Produk", "Ubah Status", and "Sinkronkan Sheet" in that order.
+- Use a direct button when the view offers one row action or the task needs one-click access.
+- Show at most two action buttons per row. Put any remaining actions in the menu.
+- Keep the menu when permissions limit its items.
+- Use a labeled edit icon when the action enters edit mode in the row.
+- When the row has an object page, keep its identifier link or navigation indicator visible.
+- Keep row controls independent from row navigation.
+- Put a destructive action at the bottom. Use a separator when the menu has other actions.
+- Use the destructive menu variant and `ConfirmDialog` for a row delete.
+- Close the menu before opening its dialog. On close, return focus to the trigger for the same row.
+- Resolve that trigger by stable row identity if the table can replace its DOM element.
 - Hide a row action the user cannot use for that row. Do not show it disabled.
 - Show a new record first in the list until the next refresh, when the sort allows it.
 

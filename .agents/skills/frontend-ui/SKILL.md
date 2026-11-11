@@ -16,7 +16,8 @@ other rule is a review rule. Do not claim more automation than that.
 
 `frontend-design` decides the pattern of a screen before this skill builds it: the floorplan,
 dialog or page, action placement, the message channel, and the wording (FU10; DS-F, DS-G, DS-O,
-DS-B, DS-M, DS-W). Load it first for a new or changed screen.
+DS-B, DS-M, DS-W). Load it first for a new screen or a change to its layout, filters, table
+toolbar, or row actions.
 
 shadcn primitives in `src/components/ui/` are the only primitive layer (FU01). Their source
 lives in the repo, tuned to the tokens in `src/styles.css` (FU02). Feature components in

@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: 'UX design conventions for ERP screens in apps/web, adapted from the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). Chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page), decides dialog versus page for create and edit, places actions and sets button emphasis, picks the message channel (toast, field, Alert, dialog), defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use BEFORE frontend-ui whenever a new screen is designed, a screen layout or flow changes, a ui.md or wireframe is written, or the user says "desain halaman", "rancang layar", "layout halaman", "pola Fiori", "floorplan", "list report", "object page", "halaman detail", "dialog atau halaman", "taruh tombol di mana", "pesan error di mana", "empty state", "teks tombol", "wording", "konfirmasi hapus". Frontend only; it never changes apps/api or packages/shared.'
+description: 'UX design conventions for ERP screens in apps/web, adapted from the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). Chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page), decides dialog versus page for create and edit, places actions and sets button emphasis, picks the message channel (toast, field, Alert, dialog), defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use before frontend-ui for new screens, layout or flow changes, and edits to filters, table toolbars, row actions, wording, or UI states. Use for ui.md and wireframes, and when the user asks for "desain halaman", "pola Fiori", "list report", "object page", "dialog atau halaman", "urutan toolbar", "aksi per baris", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
 ---
 
 # Frontend — Screen Design Conventions
@@ -9,7 +9,8 @@ This skill decides **which pattern** a screen uses. `frontend-ui` decides **how 
 components and tokens. Load this skill first, then `frontend-ui`.
 
 The conventions come from the SAP Fiori for Web design guidelines (v1.154), rewritten for this
-stack. The skill is self-contained: it needs no SAP document, SAPUI5 control, or SAP theme.
+stack. Apply the ERP rules in this skill for implementation. When asked to check a SAP guideline,
+start with the bundled export in `docs/sap-fiori/`.
 
 **Authority.** `docs/DESIGN.md` holds the binding rules (`DS-xxx`); `docs/design.rules.json` is
 their machine-readable form. This skill explains how to apply them. When the two differ,
@@ -41,8 +42,9 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    (DS-F04).
 4. **Lay out the regions** in the order of the floorplan. For a list, ask the loading mode
    (`AGENTS.md` → Open decisions).
-5. **Place the actions** and choose at most one primary action
-   (`references/actions-and-messages.md`, DS-B01–B05).
+5. **Place the actions** and choose at most one primary action (DS-B01–B05).
+   For list filters, toolbars, and row actions, read `references/list-and-table.md`.
+   For page actions and emphasis, read `references/actions-and-messages.md`.
 6. **Define the states:** the empty cases, loading, error, busy, and the confirmations
    (DS-M01–M06).
 7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W05).
@@ -73,7 +75,7 @@ Regions, behaviors, and limits: `references/floorplans.md`.
 Short form of the binding rules. The reference files hold the detail.
 
 **Page (DS-F)**
-- Every screen names one floorplan. Every page has one `h1` and keeps its title and actions visible.
+- Every screen names one floorplan and has one `h1`. Follow the floorplan for header scrolling (DS-F06).
 - A list report has a filter row. A worklist has none; it uses tabs with counts.
 - An object page keeps one layout for display, edit, and create.
 - Outside a wizard, use a dialog for 8 fields or fewer, one group, and no line items. Otherwise
@@ -85,7 +87,7 @@ Short form of the binding rules. The reference files hold the detail.
 - The identifier is the first data column, in bold, after the selection column. It cannot be
   hidden.
 - Text and status align left. Numbers and amounts align right (DS-T02).
-- A row shows two action buttons at most; the rest go into a menu.
+- Default to one row action menu when a list report has multiple actions per row (DS-G04).
 - Never disable a row checkbox. Disable the bulk action when no selected row qualifies.
 - Each of the four empty cases has its own text. Never a generic "Tidak ada data".
 
@@ -145,8 +147,8 @@ Short form of the binding rules. The reference files hold the detail.
 - [ ] At most one primary action per page and per dialog; finishing actions in the footer
       (DS-B01, DS-B02).
 - [ ] One table toolbar groups row-selection actions, column settings, and export (DS-B02, DS-B04).
-- [ ] Identifier as the first data column; alignment by data type; at most two row buttons
-      (DS-G02–G04).
+- [ ] Identifier as the first data column and alignment by data type (DS-G02, DS-G03).
+- [ ] Row actions follow DS-G04. Put the main action first in the menu. Separate destructive actions at the bottom.
 - [ ] Empty, loading, error, and busy states are defined for every data region (DS-G06, DS-M04, FU04).
 - [ ] The message channel fits the situation; confirmations only where data is lost (DS-M01–M03).
 - [ ] Required marks from the wrapper; controls chosen by option count (DS-O01, DS-O02).
@@ -161,7 +163,7 @@ Short form of the binding rules. The reference files hold the detail.
 | File | Read when |
 |---|---|
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
-| `references/list-and-table.md` | Designing a filter row, tabs, a table toolbar, export scopes, columns, selection, or empty states |
+| `references/list-and-table.md` | Designing or changing filters, tabs, table toolbars, row actions, selection, export, columns, or empty states |
 | `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
 | `references/ux-writing.md` | Writing any Indonesian UI text: labels, buttons, titles, messages, empty states |
