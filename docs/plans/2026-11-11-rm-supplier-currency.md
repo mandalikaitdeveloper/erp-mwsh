@@ -1,0 +1,129 @@
+# Plan: RM supplier price currency
+
+Date: 2026-11-11 · Branch: `feature/supplier-material-currency` (flow §2.0) · Tier: Full
+Modules: [inventory/rm-supplier-currency](../modules/inventory/rm-supplier-currency/README.md)
+
+## Change brief
+
+Each RM–supplier link (`SupplierMaterial`) gets its own `currency`; `Supplier.currency` becomes the
+default for a new link and a new PO ([README → Purpose](../modules/inventory/rm-supplier-currency/README.md#purpose)).
+The RM form and the FG builder send a required currency per supplier row (BR3, BR11). The RM import
+has no CURRENCY column (BR5). Every reader of a master price uses the link currency (BR6, BR10). A
+PO sync writes the price and the PO currency to the link (BR7). "Add To PO" and the supplier compare
+pick the draft by link currency (BR8). The migration backfills from the supplier and changes no
+price ([data.md](../modules/inventory/rm-supplier-currency/data.md)). Lock order and race results:
+[flow.md → Lock order](../modules/inventory/rm-supplier-currency/flow.md#lock-order).
+
+Non-goals: more than one price per RM per supplier; conversion of a master price into another PO
+currency; a CURRENCY import column; a version check against a stale RM form; changes to Work Order
+approve ([README → Scope](../modules/inventory/rm-supplier-currency/README.md#scope)).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_supplier_material_currency/migration.sql`, `apps/api/src/test/inventory/rm/supplier-currency.migration.test.ts`, `packages/shared/src/inventory/rm/rm.schema.ts`, `packages/shared/src/inventory/rm/rm.schema.test.ts` | `backend-database`, `backend-module` | D01, D06, D13, H01, H06, H07, G12 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` (or `migrate diff`, L085) by the main session → SQL reviewed: order per N1, no `DROP INDEX supplier_materials_one_preferred_per_rm` (L014). Then from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<track test db> bunx prisma migrate deploy`; `bun run test:migration` (AC1, AC13 fail first). Then `cd packages/shared && bun test src/inventory/rm` (AC3 schema part, AB1 fail first); `bun run --cwd packages/shared gate`; `bun run check:parity` | – |
+| T2 | be | service (link writer) | `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts`, `apps/api/src/modules/application/inventory/rm/rm.service.ts` (create, update), `apps/api/src/test/inventory/rm/rm.service.test.ts`, `apps/api/src/test/inventory/rm/rm.routes.test.ts`, `apps/api/src/test/inventory/fg/builder/` | `backend-endpoint`, `backend-database`, `backend-testing` | D03, D09, D14, H02, S10, T01, T02, T09, T11 | `bun test --serial --timeout 60000 src/test/inventory/rm/rm.service.test.ts src/test/inventory/rm/rm.routes.test.ts src/test/inventory/fg/builder` from `apps/api` (AC2, AC3 route part for RM and FG builder, AC4a, AB1 fail first); one query count per `syncSuppliers` call independent of the row count (D09, see N2) | T1 |
+| T3 | be | service (RM readers) | `apps/api/src/modules/application/inventory/rm/rm.service.ts` (list, detail, export, report), `apps/api/src/modules/application/inventory/rm/sheet/sheet.utils.ts`, `apps/api/src/test/inventory/rm/rm.service.test.ts`, `apps/api/src/test/inventory/rm/sheet/` | `backend-endpoint`, `backend-testing` | H04, D09, T01 | `bun test --serial --timeout 60000 src/test/inventory/rm` from `apps/api` (AC11 RM list, export, sheet with a USD link of an IDR supplier fail first); response passes `ResponseRMSchema` | T2 |
+| T4 | be | jobs (RM import) | `apps/api/src/modules/application/inventory/rm/import/bulk/bulk.upsert.ts`, `apps/api/src/test/inventory/rm/import/` | `backend-jobs`, `backend-database`, `backend-testing`, `import-pipeline` | D04, D09, D14, T01 | `bun test --serial --timeout 60000 src/test/inventory/rm/import` from `apps/api` (AC4 import part, AC6 fail first) | T1 |
+| T5 | be | tests (supplier no cascade) | `apps/api/src/test/suppliers/supplier-currency-default.test.ts` | `backend-testing` | T01, T11, S13 | `bun test --serial --timeout 60000 src/test/suppliers/supplier-currency-default.test.ts` from `apps/api` (AC5, AB3); break check per L009 if it passes first (expected: no code change, BR4 holds by the new column) | T1 |
+| T6 | be | service (PO draft) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/purchase/po/po.supplier-currency.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | D14, S10, S02, T01, T02 | `bun test --serial --timeout 60000 src/test/purchase/po/po.supplier-currency.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.completeness-gate.test.ts` from `apps/api` (AC7, AC7a, AC8 fail first; old guard test updated, not weakened: it now asserts the link currency write) | T1 |
+| T7 | be | service (PO amend) | `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `apps/api/src/test/purchase/po/amend/` | `backend-endpoint`, `backend-testing` | D14, S02, S17, T01 | `bun test --serial --timeout 60000 src/test/purchase/po/amend` from `apps/api` (AC9 fail first) | T6 |
+| T8 | be | service (candidates, compare) | `apps/api/src/modules/application/purchase/po/suppliers/suppliers.service.ts`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts`, `apps/api/src/test/purchase/po/suppliers/`, `apps/api/src/test/purchase/po/candidates/` | `backend-endpoint`, `backend-database`, `backend-testing` | D04, D09, S10, S11, T01, T08, T11 | `bun test --serial --timeout 60000 src/test/purchase/po/suppliers src/test/purchase/po/candidates` from `apps/api` (AC10, AC10a, AB4, AC11 candidate and compare fail first; existing idempotency replay tests stay green) | T6 |
+| T9 | be | service (forecast readers) | `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/forecast/recipe/` | `backend-endpoint`, `backend-testing` | H04, T01 | `bun test --serial --timeout 60000 src/test/forecast/rm src/test/forecast/recipe` from `apps/api` (AC11 forecast work order and recipe materials fail first) | T1 |
+| T10 | be | tests (races) | `apps/api/src/test/inventory/rm/supplier-currency.races.test.ts` | `backend-testing`, `backend-database` | D14, T07, T11 | `bun test --serial --timeout 60000 src/test/inventory/rm/supplier-currency.races.test.ts` from `apps/api`: one held-lock test per row of flow.md → Lock order race table, in both lock orders (user decision 2026-11-11, AB5); break check per L009 | T2, T4, T6, T7 |
+| T11 | fe | form, ui (RM) | `apps/web/src/features/inventory/rm/components/rm-supplier-table.tsx`, `apps/web/src/features/inventory/rm/components/form/` (`edit.tsx`, `create.tsx`, `rm-form-fields.tsx`), `apps/web/src/features/inventory/rm/rm.schema.ts`, `apps/web/src/features/inventory/rm/components/table/columns.tsx`, `apps/web/src/test/inventory/rm/rm.schema.test.ts`, `apps/web/src/test/inventory/rm/rm-supplier-table.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FT02, FF02, FF03, FF06, FU01, FU07, FQ01 | `bun run --cwd apps/web test:logic src/test/inventory/rm/rm.schema.test.ts` (row currency required and sent fail first); `bun run --cwd apps/web test:ui src/test/inventory/rm/rm-supplier-table.test.tsx` (AC12: default from supplier, existing link opens with its own currency); `visual: RM form dialog` | T1 |
+| T12 | fe | form, ui (FG builder) | `apps/web/src/features/inventory/fg/builder/components/supplier-form-section.tsx`, `apps/web/src/features/inventory/fg/builder/` (form schema and payload converter files that build `paired_rm_suppliers` and recipe item suppliers), `apps/web/src/test/inventory/fg/builder/` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FT02, FF02, FF03, FF06, FQ01 | `bun run --cwd apps/web test:logic src/test/inventory/fg/builder` (payload carries `currency` per supplier row fail first); `visual: FG builder materials step` | T1 |
+| T13 | fe | form (PO editor, amend) | `apps/web/src/features/purchase/po/components/form/po-editor.tsx`, `apps/web/src/features/purchase/po/components/form/po-line-editor.tsx`, `apps/web/src/features/purchase/po/components/form/po-editor-defaults.ts`, `apps/web/src/features/purchase/po/components/actions/use-amend-drawer-state.ts`, `apps/web/src/features/purchase/po/components/actions/amend-price-lines.tsx`, `apps/web/src/test/purchase/po/po-form-currency.test.ts`, `apps/web/src/test/purchase/po/use-amend-drawer-state.test.ts`, `apps/web/src/test/purchase/po/form/po-editor-defaults.test.ts` | `frontend-forms`, `frontend-testing` | FT02, FD09, FF05, FQ01 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-form-currency.test.ts src/test/purchase/po/use-amend-drawer-state.test.ts src/test/purchase/po/form/po-editor-defaults.test.ts` (AC7, AC7a per-line default by link currency; sync enabled on mismatch with the BR7 hint, fail first); `visual: PO editor line with mismatch` | T1 |
+| T14 | docs | docs | `docs/modules/inventory/rm-supplier-currency/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/rm-supplier-currency-fe-uit.md` | `module-documentation` | H06 | links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T3, T5, T8, T9, T10, T11, T12, T13 |
+
+T1 is the contract lock. After T1, the API and web typechecks fail where callers build an RM or FG
+builder request without `currency`; T2 (API tests) and T11, T12 (web) fix them. The `fe` track
+types against the T1 DTOs.
+
+Notes (only decisions a skill template cannot show):
+- N1: Migration order (data.md → Migration notes, review r1 F1): add the column nullable → create the
+  `BEFORE INSERT` trigger function and trigger → `UPDATE supplier_materials sm SET currency =
+  s.currency FROM suppliers s WHERE sm.supplier_id = s.id AND sm.currency IS NULL` → `SET NOT NULL`.
+  Write the SQL by hand after `--create-only`; Prisma does not generate the trigger.
+- N2: `syncSuppliers` (D09): resolve every `supplier_slug` in one query, create inline suppliers
+  first, lock the RM row then the links `ORDER BY id` (D14, flow.md → Lock order), write the links
+  with one `INSERT … ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET unit_price, currency,
+  …`, then delete the links not sent. Pattern: `rm/import/bulk/bulk.upsert.ts:253-311`.
+- N3: `findMergeDrafts` takes `(supplier_slug, currency)` pairs; the compare passes each link
+  currency, add-to-draft passes the link currency of the requested RM. `createDraft` from a
+  candidate sends `currency` = link currency (BR8).
+- N4: PO per-line compare (BR6) replaces `currencyMismatch` at `po.service.ts:1514`, `:1888`, and the
+  completeness compare at `:1231`. The sync `UPDATE` sets `unit_price` and `currency` together
+  (BR7); the "mata uang PO berbeda dari supplier" error is removed, the missing-link error stays.
+- N5: The candidate list, the supplier compare dialog, and the recipe materials screen read
+  `currency` from the response and need no web change (README H06). T14 records them in the UIT.
+
+## Business rule → task map (L007)
+
+| Rule / AC / AB | Task |
+|---|---|
+| BR1, BR2, AC1, AC13 | T1 |
+| BR3, AC2, AC3, AC4a, AB1 | T1 (schema), T2 |
+| BR4, AC5, AB3 | T5 |
+| BR5, AC4, AC6 | T4 |
+| BR6, AC7, AC7a | T6, T13 |
+| BR7, AC8, AC9 | T6, T7, T13 |
+| BR8, AC10, AC10a, AB4 | T8 |
+| BR9 | T13 (default kept) |
+| BR10, AC11 | T3, T8, T9 |
+| BR11, AC12 | T11, T12 |
+| AB2 | existing PO category-key route tests stay green (T6, T7) |
+| AB5, D14 race table | T10 |
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus (main executor) | `feature/supplier-material-currency` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/inventory/rm/`, `apps/api/src/test/inventory/rm/supplier-currency.migration.test.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/modules/` |
+| be | claude:opus (main executor) | `feature/supplier-material-currency-be` | `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts`, `apps/api/src/modules/application/inventory/rm/` (`rm.service.ts`, `sheet/sheet.utils.ts`, `import/bulk/bulk.upsert.ts`), `apps/api/src/modules/application/purchase/po/` (`po.service.ts`, `amend/amend.service.ts`, `suppliers/suppliers.service.ts`, `candidates/candidates.service.ts`), `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`, `apps/api/src/test/inventory/rm/`, `apps/api/src/test/inventory/fg/builder/`, `apps/api/src/test/suppliers/`, `apps/api/src/test/purchase/po/`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/forecast/recipe/`; after the contract SHA also the contract paths | `apps/web/` |
+| fe | claude:sonnet | `feature/supplier-material-currency-fe` | `apps/web/src/features/inventory/rm/`, `apps/web/src/features/inventory/fg/builder/`, `apps/web/src/features/purchase/po/components/form/`, `apps/web/src/features/purchase/po/components/actions/`, `apps/web/src/test/inventory/rm/`, `apps/web/src/test/inventory/fg/builder/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/` |
+| docs | claude:claude-opus-5-5 (orchestrator) | `feature/supplier-material-currency`, after the tracks merge | `docs/modules/inventory/rm-supplier-currency/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/rm-supplier-currency-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+No permission key is added, so `fe` does not own `permission-scopes.ts`.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: claude:claude-opus-5-5 (this session)
+- Doc author: claude:claude-opus-5-5
+- Doc reviewer: codex:gpt-6-luna, effort medium (user choice; L083 risk told)
+- Main executor (contract + be): claude:opus
+- Parallel executors (fe, be-<module>, or `none`): fe = claude:sonnet
+- Code reviewer: codex:gpt-6-luna, effort medium
+- Review cap: 5 per stage
+- Cost cap per Claude worker launch: USD 30 (`--max-budget-usd`)
+- Finish: stop before push
+- GitHub tracking: yes
+- Team mode: solo
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | codex:gpt-6-luna (codex-cli 0.167.0, medium) | 2f85c8ca | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-11-rm-supplier-currency-design-r1.md` |
+| review-DESIGN-r2 | – | codex:gpt-6-luna | 8357d6ec | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-11-rm-supplier-currency-design-r2.md` |
+| review-DESIGN-r3 | – | codex:gpt-6-luna | 987db12d | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-11-rm-supplier-currency-design-r3.md` |
+| review-DESIGN-r4 | – | codex:gpt-6-luna | 0cf6f5da | `codex exec -s read-only` | REVISE, 1 high, 1 medium | `docs/reviews/2026-11-11-rm-supplier-currency-design-r4.md` |
+| review-DESIGN-r5 | – | codex:gpt-6-luna | a05abe90 | `codex exec -s read-only` | REVISE, 2 medium, 1 low | `docs/reviews/2026-11-11-rm-supplier-currency-design-r5.md` |
+| review-DESIGN-r6 (fix-only) | – | codex:gpt-6-luna | b20a306f | `codex exec -s read-only` | REVISE, 1 medium rejected with evidence; user accepted the rejection, approved docs | `docs/reviews/2026-11-11-rm-supplier-currency-design-r6.md` |
