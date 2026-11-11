@@ -37,7 +37,15 @@ const assertNameAvailable = async (client: Prisma.TransactionClient, name: strin
     if (clash) throw new BadRequestError(DUPLICATE_NAME);
 };
 
-const mapResponse = (row: PurchaseChargeCategory): ResponseChargeCategoryDTO => ({
+// po-discount BR1 on the resolved row: a discount lowers the supplier payable, so only the supplier bills it.
+// The shared schema refuses it on create; a partial PUT is checked here on the merged row (AC9). The DB CHECK is the backstop.
+const assertDiscountBilledBySupplier = (row: Pick<PurchaseChargeCategory, "treatment" | "billed_by">): void => {
+    if (row.treatment === "DISCOUNT" && row.billed_by !== "SUPPLIER") {
+        throw new ValidationError("Diskon hanya bisa ditagih oleh Supplier", [{ path: ["billed_by"], message: "Diskon hanya bisa ditagih oleh Supplier" }]);
+    }
+};
+
+const mapResponse =(row: PurchaseChargeCategory): ResponseChargeCategoryDTO => ({
     id: row.id, slug: row.slug, name: row.name, treatment: row.treatment, billed_by: row.billed_by,
     default_charge_type: row.default_charge_type, default_percent_value: row.default_percent_value?.toNumber() ?? null,
     is_active: row.is_active, is_system: row.is_system, created_at: row.created_at, updated_at: row.updated_at,
@@ -80,6 +88,7 @@ const percentValue = (value: number | null | undefined): Prisma.Decimal | null =
     value === null || value === undefined ? null : new Prisma.Decimal(value);
 
 export const create = async (data: RequestChargeCategoryDTO, _actorEmail: string): Promise<ResponseChargeCategoryDTO> => {
+    assertDiscountBilledBySupplier(data);
     try {
         const row = await prisma.$transaction(async (tx) => {
             await acquireCapacityLock(tx);
@@ -123,10 +132,11 @@ export const update = async (id: number, data: Partial<RequestChargeCategoryDTO>
             if (defaultPercent !== null && defaultType !== "PERCENT") {
                 throw new ValidationError("Persentase default hanya untuk tipe Persentase", [{ path: ["default_percent_value"], message: "Persentase default hanya untuk tipe Persentase" }]);
             }
+            const treatment = data.treatment ?? existing.treatment;
+            const billedBy = data.billed_by ?? existing.billed_by;
+            assertDiscountBilledBySupplier({ treatment, billed_by: billedBy });
             return tx.purchaseChargeCategory.update({ where: { id }, data: {
-                name, slug,
-                treatment: data.treatment ?? existing.treatment,
-                billed_by: data.billed_by ?? existing.billed_by,
+                name, slug, treatment, billed_by: billedBy,
                 default_charge_type: defaultType,
                 default_percent_value: defaultPercent,
                 // Never rewrite is_active from the snapshot: only an explicit value changes it.
