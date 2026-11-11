@@ -19,7 +19,9 @@ stock valuation, a data migration that matches a category name. No new endpoint,
 permission key, no new queue.
 
 The design was approved by the user on 2026-11-11, after DESIGN review r5 `APPROVED`
-(`docs/reviews/2026-11-10-po-discount-design-r5.md`, reviewed commit `bfc30664`).
+(`docs/reviews/2026-11-10-po-discount-design-r5.md`, reviewed commit `bfc30664`). The user approved
+this plan on 2026-11-11, after PLAN review r5 `APPROVED`
+(`docs/reviews/2026-11-10-po-discount-plan-r5.md`), with the exact BR2 of PLAN review r4.
 
 ## Tasks
 
@@ -88,7 +90,7 @@ folders that reads the changed functions (`calculatePurchaseOrderCharges`,
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-11-11)
 - Transport: `cli`
 - Orchestrator: `claude:claude-fable-5-2` (this session)
 - Doc author: `claude:claude-fable-5-2` (the orchestrator)
@@ -107,8 +109,8 @@ folders that reads the changed functions (`calculatePurchaseOrderCharges`,
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #12
+- Issues: contract #244, be #245, fe #246, docs #247
 - Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
 
 ## Ledger
