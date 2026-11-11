@@ -3,7 +3,9 @@ import { zQueryNumber } from "../../lib/boundary.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
 
 // Mirrors CHECK discontinue_anchors_quantity_check of migration 20261111080000_forecast_discontinue (DECIMAL(24,8)).
-const MAX_ANCHOR_QUANTITY = 999_999_999_999;
+// A JSON number holds about 15 significant digits: 9 integer digits + 6 decimals (N10).
+const MAX_ANCHOR_QUANTITY = 999_999_999;
+const ANCHOR_QUANTITY_DECIMALS = 6;
 
 const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
 
@@ -81,8 +83,8 @@ export const RequestDiscontinueAnchorSaveSchema = z.object({
   quantity: z.number("Kuantitas harus berupa angka")
     .finite("Kuantitas harus berupa angka")
     .gt(0, "Kuantitas harus lebih dari 0")
-    .max(MAX_ANCHOR_QUANTITY, "Kuantitas maksimal 999.999.999.999")
-    .refine((value) => hasMaxDecimals(value, 8), "Kuantitas maksimal 8 angka desimal"),
+    .max(MAX_ANCHOR_QUANTITY, "Kuantitas maksimal 999.999.999")
+    .refine((value) => hasMaxDecimals(value, ANCHOR_QUANTITY_DECIMALS), "Kuantitas maksimal 6 angka desimal"),
 }).strict();
 export type RequestDiscontinueAnchorSaveDTO = z.input<typeof RequestDiscontinueAnchorSaveSchema>;
 
