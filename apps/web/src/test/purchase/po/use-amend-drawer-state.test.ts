@@ -92,6 +92,35 @@ describe("useAmendDrawerState", () => {
         expect(result.current.rate).toBe(15500);
     });
 
+    describe("discount (po-discount AC11, AC12, AC15)", () => {
+        // PO of 10 × 1 = 10 with a stored "Diskon" row of 2 that still adds (snapshot LANDED_COST, master now DISCOUNT).
+        const stored = { label: "Diskon", charge_type: "FIXED" as const, percent_value: null, amount: 2, category: { slug: "diskon", name: "Diskon" }, treatment: "LANDED_COST" as const };
+        const poWithDiskon = buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "a", qty: 10, price: 1 }], charges: [stored] });
+        const masters = new Map([["diskon", { treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const }]]);
+        const setupDiskon = () => renderHook(() => useAmendDrawerState({ open: true, po: poWithDiskon, rates, masters }));
+
+        it("AC11: an amend that sends no charges keeps the snapshot, so the row still adds", () => {
+            const { result } = setupDiskon();
+            act(() => result.current.patch({ lines: result.current.state.lines.map((line) => ({ ...line, price: "2" })) }));
+            expect(result.current.after).toMatchObject({ subtotal: 20, discount: 0, chargeTotal: 2, total: 22 });
+            expect(result.current.chargeRows).toEqual([{ amount: 2, amountIdr: 2, discount: false }]);
+        });
+
+        it("AC12: an amend that sends the charges takes the master pair, so the row deducts", () => {
+            const { result } = setupDiskon();
+            act(() => result.current.patch({ charges: result.current.state.charges.map((charge) => ({ ...charge, value: "3" })) }));
+            expect(result.current.after).toMatchObject({ subtotal: 10, discount: 3, netGoods: 7, chargeTotal: 0, total: 7, supplierPayable: 7 });
+            expect(result.current.chargeRows).toEqual([{ amount: 3, amountIdr: 3, discount: true }]);
+            expect(result.current.after.discountExceedsSubtotal).toBe(false);
+        });
+
+        it("flags a discount above the subtotal", () => {
+            const { result } = setupDiskon();
+            act(() => result.current.patch({ charges: result.current.state.charges.map((charge) => ({ ...charge, value: "11" })) }));
+            expect(result.current.after.discountExceedsSubtotal).toBe(true);
+        });
+    });
+
     it("flags a charge without a category so the drawer can block submit", () => {
         const { result } = setup();
         expect(result.current.categoriesMissing).toBe(false);

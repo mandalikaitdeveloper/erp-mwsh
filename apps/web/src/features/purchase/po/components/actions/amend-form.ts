@@ -3,6 +3,7 @@ import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO, SupplierCur
 import type { PoChargeFlags } from "../../po-flags";
 import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
+import { resolveChargePair, type ChargeMasterLookup } from "../../po-charge-preview";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 
 // Hotfix 2026-11-04: `qty` is the new ordered quantity as typed; `minQty` is the server floor.
@@ -59,10 +60,33 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
     };
 }
 
+// `treatment` only drives the preview of a discount (po-discount N6); the payload builder never sends it.
 export const chargesFromState = (charges: AmendState["charges"]): AmendCharge[] => charges.map((charge) => ({
     label: charge.label, charge_type: charge.charge_type, category_slug: charge.category_slug, billed_by: charge.billed_by,
+    ...(charge.treatment ? { treatment: charge.treatment } : {}),
     ...(charge.charge_type === "PERCENT" ? { percent_value: Number(charge.value) } : { fixed_amount: Number(charge.value) }),
 }));
+
+// One row of the amend preview: its amount in the PO currency, and whether the row is a deduction (N6).
+export type AmendChargeRow = { amount: number; amountIdr: number; discount: boolean };
+
+const chargesKey = (charges: AmendState["charges"]): string =>
+    JSON.stringify(charges.map((charge) => [charge.label.trim(), charge.charge_type, Number(charge.value), charge.category_slug]));
+
+/**
+ * Charges of the amend preview. The amend sends `charges` only when they changed (or the currency did); a write
+ * with charges gives each row the master pair when the master or the snapshot treatment is DISCOUNT (po-discount
+ * BR8). A write without charges keeps the stored snapshots (BR9, AC11).
+ */
+export function previewAmendCharges(initial: AmendState, current: AmendState, masters: ChargeMasterLookup): AmendCharge[] {
+    const chargesSent = current.currency !== initial.currency || chargesKey(initial.charges) !== chargesKey(current.charges);
+    const rows = chargesFromState(current.charges);
+    if (!chargesSent) return rows;
+    return rows.map((row) => {
+        const pair = resolveChargePair(row, masters);
+        return { ...row, ...(pair.billed_by ? { billed_by: pair.billed_by } : {}), ...(pair.treatment ? { treatment: pair.treatment } : {}) };
+    });
+}
 
 export function snapshotFromState(state: AmendState, exchangeRateHistoryId: string | null): AmendSnapshot {
     return {

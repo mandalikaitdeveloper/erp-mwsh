@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { describe, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { FormProvider, useForm } from "react-hook-form";
+import { AmendCharges } from "@/features/purchase/po/components/actions/amend-charges";
+import type { AmendChargeRow, AmendFormValues, AmendState } from "@/features/purchase/po/components/actions/amend-form";
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+globalThis.ResizeObserver = ResizeObserverMock;
+HTMLElement.prototype.scrollIntoView = vi.fn();
+
+const picker = { options: [], bySlug: new Map(), isLoading: false, error: null };
+const discount: AmendState["charges"][number] = { label: "Diskon", charge_type: "FIXED", value: "100000", category_slug: "diskon", billed_by: "SUPPLIER", treatment: "DISCOUNT" };
+const vat: AmendState["charges"][number] = { label: "PPN", charge_type: "PERCENT", value: "11", category_slug: "ppn", billed_by: "SUPPLIER", treatment: "INPUT_VAT" };
+const discountRow: AmendChargeRow = { amount: 100_000, amountIdr: 100_000, discount: true };
+const vatRow: AmendChargeRow = { amount: 99_000, amountIdr: 99_000, discount: false };
+
+function Harness({ charges, rowAmounts, sectionError }: { charges: AmendState["charges"]; rowAmounts: AmendChargeRow[]; sectionError?: string | null }) {
+    const form = useForm<AmendFormValues>({ defaultValues: { charges } as Partial<AmendFormValues> });
+    return <FormProvider {...form}>
+        <AmendCharges charges={charges} currencyChanged={false} picker={picker} fieldErrors={{}} onChange={() => undefined}
+            currency="IDR" rowAmounts={rowAmounts} sectionError={sectionError ?? null} />
+    </FormProvider>;
+}
+
+describe("AmendCharges discount rows (po-discount AC15, ui.md)", () => {
+    test("shows a discount row amount with a minus sign and another row without it", () => {
+        render(<Harness charges={[discount, vat]} rowAmounts={[discountRow, vatRow]} />);
+        expect(screen.getByText("− Rp100.000")).toBeDefined();
+        expect(screen.getByText("Rp99.000")).toBeDefined();
+        expect(screen.queryByText("− Rp99.000")).toBeNull();
+    });
+
+    test("takes the sign from the preview row, not from the stored treatment of the state (BR8)", () => {
+        render(<Harness charges={[{ ...discount, treatment: "LANDED_COST" }]} rowAmounts={[discountRow]} />);
+        expect(screen.getByText("− Rp100.000")).toBeDefined();
+    });
+
+    test("shows the message of the charge section, from the preview or from the server", () => {
+        render(<Harness charges={[discount]} rowAmounts={[discountRow]} sectionError="Diskon melebihi nilai barang" />);
+        expect(screen.getByText("Diskon melebihi nilai barang").getAttribute("role")).toBe("alert");
+    });
+
+    test("shows no alert without an error", () => {
+        render(<Harness charges={[discount]} rowAmounts={[discountRow]} />);
+        expect(screen.queryByText("Diskon melebihi nilai barang")).toBeNull();
+    });
+});
