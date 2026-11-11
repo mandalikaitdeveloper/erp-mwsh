@@ -246,6 +246,14 @@ describe("Work Order Purchase coverage and reset guard", () => {
         });
     });
 
+    test("AC11: preferred_supplier shows the link currency, not the supplier currency", async () => {
+        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: WO_RM_ID }, data: { currency: "USD", unit_price: 12.5 } });
+
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2026, page: 1, take: 25 });
+
+        expect(result.items.find((item) => item.work_order_id === workOrderId)?.preferred_supplier).toMatchObject({ currency: "USD", unit_price: 12.5 });
+    });
+
     test("rejects reset when any Purchase allocation exists", async () => {
         await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, workOrderId, 1, WO_ACTOR)).rejects.toMatchObject({
             statusCode: 409, code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",

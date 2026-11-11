@@ -96,6 +96,19 @@ test("RM masks FFO suppliers and blocks edit without fragrance read", async () =
     expect(permitted.status).toBe(200);
 });
 
+test("F1: an update of a fragrance RM without fragrance read gets 403 before the supplier lookup, not 404", async () => {
+    const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
+    const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-ffo-f1", code: "RT-RM-ffo-f1", name: "RT-RM-Supp-FFO F1", is_fragrance: true } });
+    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo-f1", name: "RT-RM-ffo-f1", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 123, is_preferred: true } } } });
+    const suppliers = [
+        { supplier: { name: "RT-RM-Supp-Inline F1", country: "Indonesia" }, unit_price: 1 },
+        { supplier_slug: "RT-RM-Supp-unknown-f1", unit_price: 1 },
+    ];
+    const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ suppliers }) });
+    expect(response.status).toBe(403);
+    expect(await prisma.supplier.count({ where: { name: "RT-RM-Supp-Inline F1" } })).toBe(0);
+});
+
 test("RM General edit remains available without fragrance read", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
     const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-general", name: "RT-RM-general" } });
@@ -173,6 +186,32 @@ describe("POST /api/app/inventory/rm", () => {
             body: JSON.stringify({ unit: "RT-RM-Unit-KG" }),
         });
         expect(res.status).toBe(422);
+    });
+
+    test("AC2: 201 stores the currency of each supplier row on its link", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-cur", code: "RT-RM-SUPP-CUR", name: "RT-RM-Supp-Cur", currency: "IDR" } });
+
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken),
+            body: JSON.stringify({ ...BASE_BODY, suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] }),
+        });
+
+        expect(res.status).toBe(201);
+        const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplier.id } });
+        expect([link.currency, Number(link.unit_price)]).toEqual(["USD", 12.5]);
+    });
+
+    test("AB1: 422 on a currency outside SupplierCurrency, and nothing is written", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "rt-rm-supp-gbp", code: "RT-RM-SUPP-GBP", name: "RT-RM-Supp-Gbp", currency: "IDR" } });
+
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken),
+            body: JSON.stringify({ ...BASE_BODY, suppliers: [{ supplier_slug: supplier.slug, unit_price: 10, currency: "GBP" }] }),
+        });
+
+        expect(res.status).toBe(422);
+        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
     });
 
     test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {

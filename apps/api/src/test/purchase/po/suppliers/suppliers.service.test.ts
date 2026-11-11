@@ -221,7 +221,10 @@ describe("suppliers.service", () => {
         },
       },
     } as unknown as typeof prisma;
-    const picked = await findMergeDrafts(counting, RM_SLUG, [supplierA.slug, `${SLUG_PREFIX}supplier-b`]);
+    const picked = await findMergeDrafts(counting, RM_SLUG, [
+      { supplier_slug: supplierA.slug, currency: "IDR" },
+      { supplier_slug: `${SLUG_PREFIX}supplier-b`, currency: "IDR" },
+    ]);
     expect([...picked.keys()]).toEqual([supplierA.slug]);
     expect(picked.get(supplierA.slug)?.slug).toBe(`${SLUG_PREFIX}bulk-0`);
     expect(returned).toEqual([1]);

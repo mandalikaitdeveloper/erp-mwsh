@@ -1,12 +1,12 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import {
     DEFAULT_RM_Z_VALUE,
     type RequestSupplierMaterialDTO,
 } from "@erp/shared/inventory/rm/rm.schema";
-import { resolveSupplierBySlug, getOrCreateSupplier } from "./supplier-resolve.shared.js";
+import { getOrCreateSupplier } from "./supplier-resolve.shared.js";
 
 // Slugs must be unique; collisions append an incrementing suffix. The cap
 // prevents an unbounded scan when a name is pathologically duplicated.
@@ -24,67 +24,142 @@ export const generateRMSlug = async (
     return slug;
 };
 
+// Resolves every supplier_slug in one query, with the same errors as
+// resolveSupplierBySlug, reported for the first failing entry.
+const resolveSupplierSlugs = async (
+    tx: Prisma.TransactionClient,
+    slugs: readonly string[],
+): Promise<Map<string, number>> => {
+    if (slugs.length === 0) return new Map();
+    const rows = await tx.supplier.findMany({
+        where: { slug: { in: [...new Set(slugs)] } },
+        select: { id: true, slug: true, deleted_at: true },
+    });
+    const bySlug = new Map(rows.map((row) => [row.slug, row]));
+    for (const slug of slugs) {
+        const row = bySlug.get(slug);
+        if (!row) throw new NotFoundError("Supplier tidak ditemukan");
+        if (row.deleted_at !== null) {
+            throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
+        }
+    }
+    return new Map(rows.map((row) => [row.slug, row.id]));
+};
+
+export type ResolvedSuppliers = {
+    rows: Map<number, RequestSupplierMaterialDTO>;
+    createdSupplierSlugs: string[];
+};
+
+// Resolves the supplier rows of a form and locks the existing ones FOR KEY
+// SHARE ORDER BY id. Call it before the RM row lock: the link INSERT takes
+// FOR KEY SHARE on the supplier through the FK, and PO submit locks the
+// supplier before the RM. Lock order (D14): supplier, RM, link.
+export const resolveSuppliers = async (
+    tx: Prisma.TransactionClient,
+    suppliers: RequestSupplierMaterialDTO[],
+): Promise<ResolvedSuppliers> => {
+    const createdSupplierSlugs: string[] = [];
+    const createdIds = new Set<number>();
+    const slugIds = await resolveSupplierSlugs(
+        tx,
+        suppliers.flatMap((entry) => (entry.supplier_slug ? [entry.supplier_slug] : [])),
+    );
+    // Inline creation stays one call per new supplier: it is rare and needs a unique code.
+    const rows = new Map<number, RequestSupplierMaterialDTO>();
+    for (const entry of suppliers) {
+        let supplierId: number;
+        if (entry.supplier_slug) {
+            supplierId = slugIds.get(entry.supplier_slug)!;
+        } else {
+            const resolved = await getOrCreateSupplier(tx, entry.supplier!);
+            supplierId = resolved.id;
+            if (resolved.created) {
+                createdSupplierSlugs.push(resolved.slug);
+                createdIds.add(resolved.id);
+            }
+        }
+        // A supplier sent twice keeps its last row, as the per-row upsert did.
+        rows.set(supplierId, entry);
+    }
+
+    // A supplier created in this transaction is a new row: no other writer can hold it.
+    const existingIds = [...rows.keys()].filter((id) => !createdIds.has(id)).sort((a, b) => a - b);
+    if (existingIds.length > 0) {
+        await tx.$queryRaw(Prisma.sql`
+            SELECT id FROM "suppliers"
+            WHERE id IN (${Prisma.join(existingIds)})
+            ORDER BY id
+            FOR KEY SHARE
+        `);
+    }
+    return { rows, createdSupplierSlugs };
+};
+
 // Row locks serialize concurrent supplier edits on the same RM so two writers
-// can't both clear and re-set the preferred flag. Returns the slugs of any
-// suppliers this call newly created, so composite callers can report them.
+// can't both clear and re-set the preferred flag. Lock order (D14): suppliers
+// (resolveSuppliers), RM, then its links ORDER BY id. A query count
+// independent of the row count (D09). Each link gets its price and its
+// currency together (BR3). Until T15 a row without currency keeps the stored
+// link currency; a new link takes the supplier currency. Returns the slugs of
+// any suppliers resolveSuppliers newly created, so composite callers can
+// report them.
 export const syncSuppliers = async (
     tx: Prisma.TransactionClient,
     rawMaterialId: string,
-    suppliers: RequestSupplierMaterialDTO[],
+    { rows, createdSupplierSlugs }: ResolvedSuppliers,
 ): Promise<string[]> => {
-    const createdSupplierSlugs: string[] = [];
     await tx.$queryRaw(Prisma.sql`
         SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
     `);
-    await tx.$queryRaw(Prisma.sql`
-        SELECT sm.id
+    const stored = await tx.$queryRaw<Array<{ supplier_id: number; currency: string }>>(Prisma.sql`
+        SELECT sm.supplier_id, sm.currency::text AS currency
         FROM "supplier_materials" sm
         WHERE sm.raw_material_id = ${rawMaterialId}
         ORDER BY sm.raw_material_id, sm.id
         FOR UPDATE OF sm
     `);
-    const resolvedIds: number[] = [];
+    const storedCurrency = new Map(stored.map((row) => [row.supplier_id, row.currency]));
 
-    if (suppliers.some((entry) => entry.is_preferred)) {
+    if ([...rows.values()].some((entry) => entry.is_preferred)) {
         await tx.supplierMaterial.updateMany({
             where: { raw_material_id: rawMaterialId, is_preferred: true },
             data: { is_preferred: false },
         });
     }
 
-    for (const entry of suppliers) {
-        let supplierId: number;
-        if (entry.supplier_slug) {
-            supplierId = await resolveSupplierBySlug(tx, entry.supplier_slug);
-        } else {
-            const resolved = await getOrCreateSupplier(tx, entry.supplier!);
-            supplierId = resolved.id;
-            if (resolved.created) createdSupplierSlugs.push(resolved.slug);
-        }
-
-        resolvedIds.push(supplierId);
-
-        await tx.supplierMaterial.upsert({
-            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: rawMaterialId } },
-            create: {
-                supplier_id: supplierId,
-                raw_material_id: rawMaterialId,
-                unit_price: Number(entry.unit_price),
-                min_buy: entry.min_buy != null ? Number(entry.min_buy) : null,
-                lead_time: entry.lead_time != null ? Number(entry.lead_time) : null,
-                is_preferred: entry.is_preferred ?? false,
-            },
-            update: {
-                unit_price: Number(entry.unit_price),
-                min_buy: entry.min_buy != null ? Number(entry.min_buy) : null,
-                lead_time: entry.lead_time != null ? Number(entry.lead_time) : null,
-                is_preferred: entry.is_preferred ?? false,
-            },
-        });
+    if (rows.size > 0) {
+        const now = new Date();
+        const values = [...rows].map(([supplierId, entry]) => Prisma.sql`(
+            ${supplierId},
+            ${rawMaterialId},
+            ${Number(entry.unit_price)},
+            COALESCE(
+                CAST(${entry.currency ?? storedCurrency.get(supplierId) ?? null} AS "SupplierCurrency"),
+                (SELECT s.currency FROM suppliers s WHERE s.id = ${supplierId})
+            ),
+            ${entry.min_buy != null ? Number(entry.min_buy) : null},
+            ${entry.lead_time != null ? Number(entry.lead_time) : null},
+            ${entry.is_preferred ?? false},
+            ${now},
+            ${now}
+        )`);
+        await tx.$executeRaw`
+            INSERT INTO supplier_materials
+                (supplier_id, raw_material_id, unit_price, currency, min_buy, lead_time, is_preferred, created_at, updated_at)
+            VALUES ${Prisma.join(values)}
+            ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET
+                unit_price   = EXCLUDED.unit_price,
+                currency     = EXCLUDED.currency,
+                min_buy      = EXCLUDED.min_buy,
+                lead_time    = EXCLUDED.lead_time,
+                is_preferred = EXCLUDED.is_preferred,
+                updated_at   = EXCLUDED.updated_at
+        `;
     }
 
     await tx.supplierMaterial.deleteMany({
-        where: { raw_material_id: rawMaterialId, supplier_id: { notIn: resolvedIds } },
+        where: { raw_material_id: rawMaterialId, supplier_id: { notIn: [...rows.keys()] } },
     });
 
     return createdSupplierSlugs;

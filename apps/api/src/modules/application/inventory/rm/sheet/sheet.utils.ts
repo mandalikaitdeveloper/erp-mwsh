@@ -26,7 +26,7 @@ export function rmToDataRow(rm: RMSheetWithRelations): string[] {
         rm.name,                                                     // D: MATERIAL NAME
         rm.unit?.name                             ?? "",            // E: UOM
         p?.supplier.code                          ?? "",            // F: SUPPLIER (code)
-        p?.supplier.currency                      ?? "",            // G: CURRENCY
+        p?.currency                               ?? "",            // G: CURRENCY (link currency)
         p ? p.unit_price.toString()               : "",             // H: PRICE
         p?.min_buy != null ? p.min_buy.toString() : "",             // I: MOQ
         p?.lead_time != null ? String(p.lead_time): "",             // J: LEAD TIME

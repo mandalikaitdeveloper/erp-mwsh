@@ -39,7 +39,7 @@ export const detail = async (
                     where: { is_preferred: true },
                     orderBy: { id: "asc" },
                     take: 1,
-                    select: { unit_price: true, supplier: { select: { name: true, source: true, currency: true } } },
+                    select: { unit_price: true, currency: true, supplier: { select: { name: true, source: true } } },
                 },
             },
         });
@@ -133,7 +133,7 @@ export const detail = async (
                 category: rm.raw_mat_category?.name ?? null,
                 source: preferred?.supplier.source ?? null,
                 price: preferred ? Number(preferred.unit_price) : null,
-                currency: preferred?.supplier.currency ?? null,
+                currency: preferred?.currency ?? null,
             },
         };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
