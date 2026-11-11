@@ -40,8 +40,9 @@ Tagihan supplier Rp 999.000 @primary
 ## PO detail — planned
 
 - The charge list shows a discount row with a minus amount.
-- The charge breakdown card gets the line "Diskon", read from `charge_discount`. "Harga pokok persediaan" already
-  includes the deduction.
+- The charge breakdown card gets the line "Diskon", read from `charge_discount`. Its landed
+  cost line is a summary on the PO: it shows `charge_breakdown.landed_cost`, which already has
+  the deduction. This change does not alter stock valuation.
 
 ## PO print — planned
 

@@ -161,7 +161,7 @@ subtotal minus the sum of the discount amounts.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Negative amount | Client sends a negative `fixed_amount` or `percent_value` to add value through a discount | 422 `VALIDATION_ERROR` | S12 | shared schema test | planned |
-| AB2 | Tampered totals or treatment | Client sends `total_amount`, `treatment`, or `billed_by` in the body | Field ignored or refused; the server reads the treatment from the master and computes the totals | S10 | route test | planned |
+| AB2 | Tampered totals or treatment | Client sends `treatment`, `billed_by`, or `amount` inside a charge, or `total_amount` in the body | Every writer drops an unknown key inside a charge (the charge input object is not strict). Financials refuses an unknown top-level key such as `total_amount` with 422 `VALIDATION_ERROR` (its request schema is strict, `po.schema.ts:230-237`); the other writers drop it. In every accepted case the stored snapshot equals the master and the stored totals equal the server formula | S10 | route test per writer | planned |
 | AB3 | Discount above goods value | Discounts sum to more than the subtotal, to make the payable negative | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; no payable below 0 | S12, D13 | service test + migration test | planned |
 | AB4 | Cross-scope write | An actor without the PO category key adds a discount to that PO | 403 `FORBIDDEN`; PO unchanged | S05 | existing category-key route tests cover the charge writers | implemented |
 | AB5 | Reclassify to change posted totals | An actor with only the master key sets a used category to `DISCOUNT` to lower an ordered PO | No PO total changes; a PO changes only through its own charge write with its own key (BR8, BR9) | S13, S14 | service test (AC11) | planned |
@@ -175,7 +175,7 @@ subtotal minus the sum of the discount amounts.
 | S12 | Discount amounts stay positive; the service subtracts | Every money column and schema stays nonnegative |
 | D13 | BR1 is a `CHECK` on `purchase_charge_categories` and `purchase_order_charges`; BR3 extends the deferred trigger | BR3 spans two tables |
 | D01 | Two migrations: add the enum value, then the constraints | PostgreSQL cannot use a new enum value in the transaction that adds it |
-| H06 | No key is added to a strict response schema (L034). The discount sum is a new PO-level optional field, `charge_discount`; the PO response object is not strict (`po.schema.ts:506`, pattern of `item_extras`). One break remains and the user is told: the new enum value `DISCOUNT` on a charge row. A browser tab with an old bundle cannot parse a PO that has a discount row until the page is reloaded. It reads every other PO as before (AC25). The web is updated in the same change | A discount row cannot be shown to an old client as another treatment without a wrong total on its screen |
+| H06 | No key is added to a strict response schema (L034). The discount sum is a new PO-level optional field, `charge_discount`; the PO response object is not strict (`po.schema.ts:506`, pattern of `item_extras`). One break remains and the user is told: the new enum value `DISCOUNT`. After a category has the treatment `DISCOUNT`, a browser tab with an old bundle fails in three places until the page is reloaded: the master "Jenis Biaya" list, the charge category picker of the PO editor and the amend drawer (`use.charge-category-picker.ts:29-32` reads a label that the old bundle does not have), and a PO that has a discount row. Before a category has that treatment, an old tab works as before (AC25). The Rollout puts the reload before the category change. The web is updated in the same change | A discount row cannot be shown to an old client as another treatment without a wrong total on its screen |
 | S13 | No stored PO is recomputed by the migration or by the master edit | Posted totals change only through an audited PO write |
 | D11 | No delete strategy change | No new table |
 
@@ -186,24 +186,27 @@ subtotal minus the sum of the discount amounts.
 - Existing POs are not changed automatically. A draft is corrected by saving its charges
   again; an ordered PO is corrected by an amend.
 - A discount lowers the landed cost in the breakdown and has its own line.
-- 2026-11-11: the user was told about the H06 break (old browser tab, PO with a discount row).
+- 2026-11-11: the user was told about the H06 break (old browser tab after a category has the
+  treatment `DISCOUNT`).
+- 2026-11-11: Accounting changes the deployment category "Diskon" in the master screen
+  (Rollout step 3). No data migration matches a category name.
+- 2026-11-11: a discount equal to the subtotal is valid; net goods is then 0 (AC6).
 - 2026-11-11: remainder cancel is refused when a `FIXED` discount is more than the new
   subtotal (BR3a). The system never lowers a discount by itself.
 
 ## Rollout
 
-1. Deploy the API, the worker, and the web together. A browser tab that stayed open
-   from before the deploy shows a load error on a PO with a discount row; a reload fixes it
-   (SOP decisions, H06). Such a PO exists only after step 2.
-2. Accounting opens "Jenis Biaya", edits "Diskon", sets "Perlakuan" to "Diskon", and saves.
+1. Deploy the API, the worker, and the web together. Nothing changes for the users yet: no
+   category has the treatment `DISCOUNT`.
+2. Every user of the master "Jenis Biaya" screen and of the PO screens reloads the page. The
+   deployer confirms this before step 3. A tab that is not reloaded fails in the three places
+   of SOP decisions, H06, after step 3; a reload fixes it.
+3. Accounting opens "Jenis Biaya", edits "Diskon", sets "Perlakuan" to "Diskon", and saves.
    The request passes BR1 because the row is billed by Supplier.
-3. For each PO that already uses "Diskon": open its charges and save them again (draft), or
+4. For each PO that already uses "Diskon": open its charges and save them again (draft), or
    amend its charges (ordered). The total then goes down (BR8). A PO whose paid terms are more
    than the corrected payable cannot be amended (BR11a); Accounting handles it outside ERP.
 
 ## Open questions
 
-- ASSUMPTION: the deployment row "Diskon" is changed by Accounting in the master screen
-  (Rollout step 2), not by a data migration that matches the name. Reason: the product holds no
-  deployment data in code (`docs/product-context.md`). — owner: user, blocks: nothing if accepted.
-- ASSUMPTION: a discount equal to the subtotal is valid (AC6). — owner: user, blocks: nothing.
+None.
