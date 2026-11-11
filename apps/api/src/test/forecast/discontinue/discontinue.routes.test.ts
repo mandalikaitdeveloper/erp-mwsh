@@ -78,13 +78,13 @@ describe("403 without the permission", () => {
 });
 
 describe("400 invalid input", () => {
-  test("an invalid anchor body, a missing period, and take over 100 are 400", async () => {
+  test("an invalid anchor body, a missing period, and take over 500 are 400", async () => {
     const { fg, anchor } = await seedFg();
 
     const badBody = await call("PUT", "/anchors", adjustToken, { ...saveBody(fg.slug, anchor.slug), quantity: 0 });
     const extraKey = await call("PUT", "/anchors", adjustToken, { ...saveBody(fg.slug, anchor.slug), created_by: "x" });
     const noPeriod = await call("GET", "/fg", readToken);
-    const bigTake = await call("GET", `/fg?${PERIOD_QUERY}&take=101`, readToken);
+    const bigTake = await call("GET", `/fg?${PERIOD_QUERY}&take=501`, readToken);
     const badMonth = await call("DELETE", `/anchors/${fg.slug}?month=13&year=${PERIOD.year}`, adjustToken);
 
     expect([badBody.status, extraKey.status, noPeriod.status, bigTake.status, badMonth.status]).toEqual([400, 400, 400, 400, 400]);
@@ -93,6 +93,15 @@ describe("400 invalid input", () => {
 });
 
 describe("success with the exact permission", () => {
+  test("the FG list takes 500 rows per page", async () => {
+    await seedFg();
+
+    const response = await call("GET", `/fg?${PERIOD_QUERY}&take=500`, readToken);
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { data: { take: number } }).data.take).toBe(500);
+  });
+
   test("FG list and loss return their shared shapes", async () => {
     const { fg, anchor } = await seedFg();
     await setAnchor(fg.id, anchor.id, 10);

@@ -18,7 +18,8 @@ const queryMonth = zQueryNumber.pipe(bodyMonth);
 const queryYear = zQueryNumber.pipe(bodyYear);
 
 const page = zQueryNumber.pipe(z.number().int().min(1)).default(1);
-const take = zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20);
+// Same cap as the inventory FG list; the DataTable offers up to 500 rows per page.
+const take = zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20);
 const search = z.string().trim().max(100, "Pencarian maksimal 100 karakter").optional();
 const order = z.enum(["asc", "desc"]).default("asc");
 

@@ -155,3 +155,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L126 | 2026-11-11 | docs | Before you write a rule on a topic, grep that topic in the skills and rule catalogs, then align. | new rule, skill, contradiction, topic, grep, DESIGN.md, frontend-design, review | active |
 | L127 | 2026-11-11 | frontend | Check sticky table dividers at fractional display scales after resetting filters and scrolling the table. | DataTable, sticky header, collapsed border, filter reset, divider, display scale | active |
 | L128 | 2026-11-11 | frontend | Give a stretched split menu button a flexible action area and a fixed-width trigger. | split button, dropdown, report, trigger alignment, arrow, export | active |
+| L129 | 2026-11-11 | frontend | Give a DataTable a pageLength whose largest choice is at most the query take cap. | pageLength, take, too_big, page-size, DataTable, DataTablePagination, VALIDATION_ERROR | active |
