@@ -6,6 +6,14 @@
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 
+## List loading
+
+Use paged loading. Show confirmed Status and Others values in the table as soon as the save succeeds.
+
+Keep the table visible during automatic revalidation. Show the refresh indicator when the user requests a refresh.
+
+Keep pagination available if the current page is empty and other matching products exist.
+
 ## Selection bar
 
 ```wireframe

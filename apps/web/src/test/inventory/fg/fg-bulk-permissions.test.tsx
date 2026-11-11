@@ -20,7 +20,8 @@ const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const bulkForecast = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const clean = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
-const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false, mixedOthers: false }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false, mixedOthers: false, total: undefined as number | undefined }));
+const listRefetch = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -73,7 +74,7 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     useInventoryFGQuery: () => {
         const data = queryState.isEmpty ? [] : [{ slug: `fg-${tableState.page}`, is_others: tableState.page === 2 }];
         if (queryState.mixedOthers) data.push({ slug: "fg-2", is_others: true });
-        return { data, meta: { total: data.length }, ...queryState, refetch: vi.fn() };
+        return { data, meta: { total: queryState.total ?? data.length }, ...queryState, refetch: listRefetch };
     },
     useInventoryFGTableState: () => ({
         queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
@@ -239,6 +240,18 @@ describe("FG list bulk-write permission gate", () => {
 
         expect(bulkForecast.mutateAsync).not.toHaveBeenCalled();
         expect(within(openOthersDialog()).getByRole("combobox", { name: "Nilai Others" }).textContent).toBe("Pertahankan Nilai");
+    });
+
+    test("keeps Others available while the visible list refreshes in the background", () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+
+        queryState.isFetching = true;
+        refresh();
+
+        const dialog = openOthersDialog();
+        chooseOthers(dialog, "Aktif");
+        expect(within(dialog).getByRole("button", { name: "Simpan" })).toHaveProperty("disabled", false);
     });
 
     test("keeps the dialog open after a failed save and maps the field error", async () => {
@@ -410,6 +423,8 @@ describe("FG list loading state", () => {
         queryState.isError = false;
         queryState.isEmpty = false;
         queryState.mixedOthers = false;
+        queryState.total = undefined;
+        listRefetch.mockReset();
     });
 
     test("keeps the table on a background refetch after a mutation invalidates the list", () => {
@@ -418,6 +433,21 @@ describe("FG list loading state", () => {
 
         expect(screen.getByTestId("datatable")).toBeTruthy();
         expect(screen.queryByTestId("table-skeleton")).toBeNull();
+        expect(screen.getByRole("button", { name: "Muat Ulang Produk" })).toHaveProperty("disabled", false);
+    });
+
+    test("shows loading feedback while the user manually refreshes the list", async () => {
+        let finish = () => {};
+        listRefetch.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+        render(<FGList />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Produk" }));
+
+        expect(listRefetch).toHaveBeenCalledExactlyOnceWith();
+        expect(screen.getByRole("button", { name: "Memuat Produk" })).toHaveProperty("disabled", true);
+        expect(screen.getByTestId("datatable")).toBeTruthy();
+        await act(async () => finish());
+        expect(screen.getByRole("button", { name: "Muat Ulang Produk" })).toHaveProperty("disabled", false);
     });
 
     test("shows the skeleton on the first load", () => {
@@ -427,6 +457,19 @@ describe("FG list loading state", () => {
 
         expect(screen.getByTestId("table-skeleton")).toBeTruthy();
         expect(screen.queryByTestId("datatable")).toBeNull();
+    });
+
+    test("keeps the table mounted if a status change removes its last visible row", () => {
+        const { refresh } = renderAsWriter();
+        const table = screen.getByTestId("datatable");
+
+        queryState.isEmpty = true;
+        queryState.isFetching = true;
+        queryState.total = 26;
+        refresh();
+
+        expect(screen.getByTestId("datatable")).toBe(table);
+        expect(screen.queryByTestId("table-skeleton")).toBeNull();
     });
 
     test("distinguishes an empty catalog from an unmatched search", () => {

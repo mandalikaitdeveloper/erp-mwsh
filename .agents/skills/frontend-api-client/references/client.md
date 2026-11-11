@@ -26,6 +26,7 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 - [Option lists and pickers](#option-lists-and-pickers)
 - [Infinite query](#infinite-query)
 - [Idempotency key (FS10)](#idempotency-key-fs10)
+- [Update a loaded list after a save](#update-a-loaded-list-after-a-save)
 - [Cross-feature invalidation](#cross-feature-invalidation)
 - [Tests outline](#tests-outline)
 
@@ -318,6 +319,20 @@ When the shared request schema has `idempotency_key`, the WRITE hook owns the ke
    `idempotency_key`). A retry of the same payload reuses the key.
 4. A new key after success.
 5. The key goes in the JSON body as `idempotency_key`, as the shared schema declares.
+
+## Update a loaded list after a save
+
+Use this pattern when a loaded list must show a confirmed change immediately.
+
+- Apply confirmed field values to affected cached rows before invalidating a loaded list (L130).
+- Patch rows that the response identifies or guarantees have the saved value.
+- Revalidate ambiguous bulk results. Let the server supply the order, page boundaries, and total.
+- Respect each cached query's filters. Remove a cached row when its confirmed value excludes it.
+- Let revalidation insert rows into filtered pages.
+- Keep the table visible and controls usable during background revalidation (DS-M04).
+- Show the refresh indicator on a loaded list only during a user-requested refresh.
+- Use a skeleton when the list has no cached result and its initial query is pending.
+- Hold the list response in a regression test. Assert the new value, the mounted table, and the idle refresh indicator.
 
 ## Cross-feature invalidation
 
