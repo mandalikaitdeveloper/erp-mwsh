@@ -603,7 +603,7 @@ export const softDelete = async (
         });
         const removedItem = liveRm ? await trashRawMaterial(tx, liveRm.id, actorEmail) : null;
         return { fg, liveRm, removedItem };
-    }).catch((err: unknown) => { throw mapLockConflict(err); });
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
     void enqueueFGSheetSync({ action: "delete", fgId: result.fg.id });
     if (result.liveRm) enqueueRawMaterialTrashSync("delete", result.liveRm);
     return {
@@ -639,7 +639,7 @@ export const restore = async (
         if (rm) await restoreRawMaterial(tx, rm.id, actorEmail);
         const fg = await tx.finishGood.findUniqueOrThrow({ where: { id: locked.id }, include: FG_INCLUDE });
         return { fg, rm };
-    }).catch((err: unknown) => { throw mapLockConflict(err); });
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
     void enqueueFGSheetSync({ action: "upsert", fgId: result.fg.id });
     if (result.rm) enqueueRawMaterialTrashSync("upsert", result.rm);
     return {
