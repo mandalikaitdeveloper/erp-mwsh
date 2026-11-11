@@ -19,6 +19,7 @@ write one subfolder here (`module-documentation` → split rule).
 | Work Order PO gap marker on the Open PO cell of the General Recommendation | implemented ([plan](../../plans/2026-11-06-po-wo-qty-gap.md)) | this README → Decisions |
 | FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1, RM safety per FG Forecast mode, Sales History display filter and MoM, shared Forecast FG horizon | implemented (2026-11-10, inline build without a plan) | [`fg-safety-stock/`](fg-safety-stock/README.md) |
 | Forecast Discontinue: anchor per Discontinue FG and month, loss check, material view, Discontinue Work Order as the third Work Order source, material CSV | implemented ([plan](../../plans/2026-11-11-forecast-discontinue.md)) | this README → Decisions; the plan holds the design note, BR1–BR12, and the API contract |
+| RM notes per month: one "Catatan" per RM and month on Master RM, the Recommendation groups, and the Discontinue material view, with a revision history | planned | [`rm-notes/`](rm-notes/README.md) |
 
 ## Decisions
 
