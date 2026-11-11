@@ -1,0 +1,102 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { ChevronRight } from "lucide-react";
+import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ui/status-pill";
+import { SortableHeader } from "@/components/ui/table/sortable";
+import { formatQuantity } from "@/lib/utils";
+import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
+
+interface Props {
+    sortBy?: string;
+    order?: "asc" | "desc";
+    onSort: (key: string) => void;
+}
+
+const WORK_ORDER_PILL = {
+    DRAFT: "border-warning/25 bg-warning/10 text-warning",
+    APPROVED: "border-success/25 bg-success/10 text-success",
+} as const;
+
+const plainHeader = (label: string) => <span className="text-[9px] uppercase">{label}</span>;
+const quantityCell = (value: number) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
+
+/** Column ids that match the CSV report keys, except `work_order` (two report keys) and `breakdown` (none). */
+export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort }: Props): ColumnDef<ResponseDiscontinueMaterialDTO>[] => [
+    {
+        id: "rm_code",
+        meta: { label: "KODE RM" },
+        header: () => <SortableHeader label="KODE RM" sortKey="code" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.rm_code ?? "—"}</span>,
+    },
+    {
+        id: "rm_name",
+        meta: { label: "NAMA RM" },
+        header: () => <SortableHeader label="NAMA RM" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.rm_name}</span>,
+    },
+    {
+        id: "uom",
+        meta: { label: "SATUAN" },
+        header: () => plainHeader("SATUAN"),
+        cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.uom ?? "—"}</span>,
+    },
+    {
+        id: "stock",
+        meta: { label: "STOK" },
+        header: () => plainHeader("STOK"),
+        cell: ({ row }) => quantityCell(row.original.stock),
+    },
+    {
+        id: "open_po",
+        meta: { label: "OPEN PO" },
+        header: () => plainHeader("OPEN PO"),
+        cell: ({ row }) => quantityCell(row.original.open_po),
+    },
+    {
+        id: "total_need",
+        meta: { label: "TOTAL KEBUTUHAN" },
+        header: () => <SortableHeader label="TOTAL KEBUTUHAN" sortKey="total_need" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => quantityCell(row.original.total_need),
+    },
+    {
+        id: "recommendation",
+        meta: { label: "REKOMENDASI" },
+        header: () => <SortableHeader label="REKOMENDASI" sortKey="recommendation" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="block text-right text-sm font-bold tabular-nums text-foreground">{formatQuantity(row.original.recommendation, 2)}</span>,
+    },
+    {
+        id: "work_order",
+        meta: { label: "WORK ORDER" },
+        header: () => plainHeader("WORK ORDER"),
+        cell: ({ row }) => {
+            const workOrder = row.original.work_order;
+            if (!workOrder) return <span className="text-sm text-muted-foreground">—</span>;
+            return (
+                <span className="flex items-center gap-2">
+                    <StatusPill className={WORK_ORDER_PILL[workOrder.status]}>{DISCONTINUE_WORK_ORDER_STATUS_LABELS[workOrder.status]}</StatusPill>
+                    <span className="text-sm tabular-nums">{formatQuantity(workOrder.quantity, 2)}</span>
+                </span>
+            );
+        },
+    },
+    {
+        id: "breakdown",
+        meta: { label: "RINCIAN FG" },
+        header: () => plainHeader("RINCIAN FG"),
+        cell: ({ row }) => (
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                aria-label={`${row.getIsExpanded() ? "Tutup" : "Lihat"} rincian FG ${row.original.rm_name}`}
+                aria-expanded={row.getIsExpanded()}
+                onClick={row.getToggleExpandedHandler()}
+            >
+                <ChevronRight className={`size-3 transition-transform ${row.getIsExpanded() ? "rotate-90" : ""}`} aria-hidden />
+                {row.original.breakdown.length} FG
+            </Button>
+        ),
+    },
+];

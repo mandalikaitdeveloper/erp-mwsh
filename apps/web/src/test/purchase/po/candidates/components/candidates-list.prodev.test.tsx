@@ -40,7 +40,10 @@ const GENERAL: Source = { kind: "GENERAL" };
 const PRODEV: Source = { kind: "PRODEV", projection_id: PROJECTION_ID, name: "Grup Aurora", fg_names: ["AURORA 100", "AURORA 2"], finished: false };
 const PRODEV_FINISHED: Source = { kind: "PRODEV", projection_id: PROJECTION_ID, name: "Grup Zenith", fg_names: ["ZENITH 100"], finished: true };
 
+const DISCONTINUE: Source = { kind: "DISCONTINUE" };
+
 const GENERAL_LABEL = "General";
+const DISCONTINUE_LABEL = "Discontinue";
 const PRODEV_LABEL = "Prodev · Grup Aurora · AURORA 100, AURORA 2";
 
 const bucket = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO>): ResponsePurchaseRmCandidateBucketDTO => ({
@@ -56,6 +59,9 @@ const bucket = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO>): ResponseP
 // One RM, one month: a General Work Order (11) and a Prodev Work Order (22). A Prodev bucket has no correction (BR21).
 const generalRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 11, work_order_version: 2, work_order_source: GENERAL, ...patch });
 const prodevRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 22, work_order_version: 3, work_order_quantity: 40, work_order_source: PRODEV, correction: null, ...patch });
+
+// A Discontinue Work Order (33) beside the General one: no General correction either (BR11).
+const discontinueRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 33, work_order_version: 5, work_order_quantity: 60, work_order_source: DISCONTINUE, correction: null, ...patch });
 
 function Screen({ rows, enableBulkApprove }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; enableBulkApprove?: boolean }) {
     return <RmCandidatesList scope="LOCAL" viewKey="2026-8" title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
@@ -201,5 +207,53 @@ describe("PO Candidate correction control (BR21)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
 
         expect(screen.getByLabelText("Kuantitas koreksi")).toBeDefined();
+    });
+
+    test("a Discontinue bucket has no correction control", () => {
+        render(<Screen rows={[generalRow(), discontinueRow()]} />, { wrapper: Wrapper });
+
+        fireEvent.click(detailOf(DISCONTINUE_LABEL));
+
+        expect(screen.getByText("Work Order")).toBeDefined();
+        expect(screen.queryByText("Usulan Koreksi")).toBeNull();
+        expect(screen.queryByLabelText("Kuantitas koreksi")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Simpan koreksi" })).toBeNull();
+    });
+
+    test("the General bucket of an RM that also has a Discontinue one keeps its correction control", () => {
+        render(<Screen rows={[generalRow(), discontinueRow()]} />, { wrapper: Wrapper });
+
+        fireEvent.click(detailOf(GENERAL_LABEL));
+
+        expect(screen.getByText("Usulan Koreksi")).toBeDefined();
+        expect(screen.getByLabelText("Kuantitas koreksi")).toBeDefined();
+    });
+});
+
+describe("PO Candidate Discontinue bucket", () => {
+    test("labels a Discontinue-only RM under the Sumber column", () => {
+        render(<Screen rows={[discontinueRow()]} />, { wrapper: Wrapper });
+
+        expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
+        expect(screen.getByText(DISCONTINUE_LABEL)).toBeDefined();
+    });
+
+    test("labels both buckets of an RM that has a General and a Discontinue one, and no other RM", () => {
+        render(<Screen rows={[generalRow(), discontinueRow(), generalRow({ work_order_id: 12, rm_slug: "rm-c", rm_name: "RM C" })]} />, { wrapper: Wrapper });
+
+        expect(screen.getAllByText(GENERAL_LABEL)).toHaveLength(1);
+        expect(screen.getByText(DISCONTINUE_LABEL)).toBeDefined();
+        expect(within(rowOf(DISCONTINUE_LABEL)).getByText("RM A")).toBeDefined();
+    });
+
+    test("Detail of the Discontinue row opens that Work Order and shows its label", () => {
+        render(<Screen rows={[generalRow(), discontinueRow()]} />, { wrapper: Wrapper });
+
+        fireEvent.click(detailOf(DISCONTINUE_LABEL));
+
+        const panel = within(screen.getByRole("region", { name: "Work Order kandidat" }));
+        expect(panel.getByText("60 KG")).toBeDefined();
+        expect(panel.getByText("v5")).toBeDefined();
+        expect(panel.getByText(DISCONTINUE_LABEL)).toBeDefined();
     });
 });
