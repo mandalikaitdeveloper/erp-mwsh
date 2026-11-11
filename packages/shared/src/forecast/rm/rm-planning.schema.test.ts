@@ -89,6 +89,8 @@ describe("RM planning query contract", () => {
       "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation", "recommendation_correction",
       "workorder", "current_stock", "net_stock", "current_stock_open_po",
       "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
+      // rm-notes A1: the "Catatan" column of the CSV and print reports.
+      "note",
     ]) {
       expect(RmPlanningColumnSchema.safeParse(column).success).toBe(true);
     }

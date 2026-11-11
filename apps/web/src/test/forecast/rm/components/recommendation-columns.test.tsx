@@ -87,6 +87,20 @@ function Table({ locked = false, readOnly = false, correction = null, workOrder 
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id} className={cell.column.columnDef.meta?.getCellClassName?.(row.original, cell)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
 
+test("rm-notes: the Catatan column shows the note cell of the read month; read-only hides the edit action", () => {
+    const { unmount } = render(<Table />);
+
+    expect(screen.getByText("Catatan")).toBeTruthy();
+    const cell = screen.getByTestId("note");
+    expect(within(cell).getByText("—")).toBeTruthy();
+    expect(within(cell).getByRole("button", { name: "Tambah catatan" })).toBeTruthy();
+    expect(within(cell).getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
+    unmount();
+
+    render(<Table readOnly />);
+    expect(within(screen.getByTestId("note")).queryByRole("button", { name: "Tambah catatan" })).toBeNull();
+});
+
 test("month labels live in headers while body quantities keep period-specific actions", () => {
     permission.adjust = true;
     render(<Table />);

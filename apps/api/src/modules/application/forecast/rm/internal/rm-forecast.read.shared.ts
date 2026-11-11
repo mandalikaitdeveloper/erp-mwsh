@@ -1,3 +1,4 @@
+import { readRmNotes } from "./rm-note.read.shared.js";
 import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
@@ -525,7 +526,7 @@ export const getForecastRm = async (
         report ? (query.sales_history_view !== undefined ? Promise.resolve(Number(query.sales_history_view)) : fetchSalesHistoryMonths(db)) : Promise.resolve(DISPLAY_SALES_HISTORY_MONTHS),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities, notesByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -564,6 +565,8 @@ export const getForecastRm = async (
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
                 select: { rm_id: true, hidden_at: true },
             }),
+            // rm-notes N3: one note query per batch, for the read month.
+            readRmNotes(db, rmIds, anchorMonth, anchorYear),
         ]);
 
     const forecastsByRm = new Map<string, typeof forecasts>();
@@ -625,6 +628,10 @@ export const getForecastRm = async (
             workOrderPoGapsByRm.get(rm.id) ?? [],
         ),
     );
+    orderedRms.forEach((rm, index) => {
+        const response = batchItems[index];
+        if (response) response.note = notesByRm.get(rm.id) ?? null;
+    });
 
     if (planning) {
         const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm, prodevSupplyByRm] = planning;

@@ -11,6 +11,21 @@ describe("RM planning report", () => {
   expect(html).toContain(">321</td>");
  });
 
+ it("rm-notes AC9, AB6: prints the Catatan column as escaped text and a dash without a note", () => {
+  const note = { text: "<b>Order</b> & cek", version: 1, updated_by: "planner", updated_at: new Date() };
+  const rows = [
+   { rm_name: "Oil", note, sales_history: [], open_po_monthly: [] },
+   { rm_name: "Gas", note: null, sales_history: [], open_po_monthly: [] },
+  ] as unknown as ResponseForecastRmDTO[];
+  for (const group of [undefined, "FFO"] as const) {
+   const html = renderRmPlanningReport(rows, { group }, ["rm_name", "note"]);
+   expect(html).toContain("Catatan");
+   expect(html).toContain("&lt;b&gt;Order&lt;/b&gt; &amp; cek");
+   expect(html).not.toContain("<b>Order</b>");
+  }
+  expect(buildRmPlanningReportQuery({}, ["rm_name", "note"], []).export_columns).toBe("rm_name,note");
+ });
+
  it("README handover-to-fg AC8: prints Di QC with the whole-number rule of every quantity column", () => {
   const row = { rm_name: "Oil", current_stock: 100, in_qc_quantity: 10.25, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
   const html = renderRmPlanningReport([row], { group: "FFO" }, ["current_stock", "in_qc"]);

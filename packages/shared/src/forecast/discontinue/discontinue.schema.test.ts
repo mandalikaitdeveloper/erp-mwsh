@@ -184,6 +184,14 @@ describe("material row response (BR8)", () => {
     expect(ResponseDiscontinueMaterialSchema.parse({ ...row, work_order: null }).work_order).toBeNull();
   });
 
+  test("note is optional and nullable (rm-notes BR1, H06)", () => {
+    const note = { text: "Cek MOQ", version: 2, updated_by: "a@b.c", updated_at: "2026-11-11T07:00:00.000Z" };
+    expect(ResponseDiscontinueMaterialSchema.parse(row).note).toBeUndefined();
+    expect(ResponseDiscontinueMaterialSchema.parse({ ...row, note: null }).note).toBeNull();
+    expect(ResponseDiscontinueMaterialSchema.parse({ ...row, note }).note?.text).toBe("Cek MOQ");
+    expect(ok(ResponseDiscontinueMaterialSchema, { ...row, note: "Cek MOQ" })).toBe(false);
+  });
+
   test("the Work Order status is DRAFT or APPROVED", () => {
     expect(ok(ResponseDiscontinueMaterialSchema, { ...row, work_order: { ...row.work_order, status: "APPROVED" } })).toBe(true);
     expect(ok(ResponseDiscontinueMaterialSchema, { ...row, work_order: { ...row.work_order, status: "RESET" } })).toBe(false);
@@ -269,6 +277,8 @@ describe("material report request (BR12, S18)", () => {
 
   test("columns come from DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS and are unique", () => {
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS).toContain("recommendation");
+    // rm-notes A1: the "Catatan" column of the material CSV, last in the display order.
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.at(-1)).toBe("note");
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "recommendation"] })).toBe(true);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["unknown"] })).toBe(false);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "rm_code"] })).toBe(false);

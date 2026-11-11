@@ -49,6 +49,7 @@ import runRmRoute from "./run/run.route.js";
 import recommendationSettingsRoute from "./recommendation-settings/recommendation-settings.route.js";
 import anchorGroupRoute from "./anchor-group/anchor-group.route.js";
 import bufferRoute from "./buffer/buffer.route.js";
+import noteRoute from "./note/note.route.js";
 
 const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -60,6 +61,7 @@ rmForecastRoute.route("/run", runRmRoute);
 rmForecastRoute.route("/settings", recommendationSettingsRoute);
 rmForecastRoute.route("/anchor-groups", anchorGroupRoute);
 rmForecastRoute.route("/buffers", bufferRoute);
+rmForecastRoute.route("/notes", noteRoute);
 rmForecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:rm:adjust"),

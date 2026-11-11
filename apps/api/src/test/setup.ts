@@ -55,6 +55,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.stockDocumentSequence.deleteMany();
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
+  // RM notes restrict their RM; the revision log has no other parent.
+  await prisma.rmPlanningNoteRevision.deleteMany();
+  await prisma.rmPlanningNote.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
   // Discontinue anchors restrict their FG and RM; the batch table has no FK.
   await prisma.discontinueWorkOrderBatch.deleteMany();

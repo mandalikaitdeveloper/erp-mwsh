@@ -10,6 +10,7 @@ import {
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
+import { ResponseRmNoteSchema } from "./note.schema.js";
 
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
@@ -165,6 +166,8 @@ export const ResponseForecastRmSchema = z.object({
   forecast_buffer: z.object({ name: z.string().nullable(), percentage: z.number() }).nullable().optional(),
   // Additive (BR8): "Cadangan Prodev", the part of the supply that open Prodev Work Orders hold. Shown only when above 0.
   prodev_reservation: z.number().finite().nonnegative().optional(),
+  // Additive (rm-notes BR1): the note of this RM for the read month; null = none.
+  note: ResponseRmNoteSchema.nullable().optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 

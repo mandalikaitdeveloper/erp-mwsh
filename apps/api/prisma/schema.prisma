@@ -863,6 +863,8 @@ model RawMaterial {
   recipe_items                  FGRecipeItem[]
   work_orders                   RMWorkOrder[]
   recommendation_corrections    RMRecommendationCorrection[]
+  planning_notes                RmPlanningNote[]
+  planning_note_revisions       RmPlanningNoteRevision[]
   prodev_corrections            ProdevRecommendationCorrection[]
   work_order_changes            RMWorkOrderChange[]
   purchase_order_items          PurchaseOrderItem[]
@@ -939,6 +941,49 @@ model RMRecommendationCorrection {
   @@unique([rm_id, month, year])
   @@index([year, month, rm_id])
   @@map("rm_recommendation_corrections")
+}
+
+// Planner note of one RM and one month ("Catatan"). Shown on Master RM, every Recommendation
+// group, and the Discontinue material view. An empty save deletes the row; the revision keeps it.
+// CHECKs (migration SQL): rm_planning_notes_month_check (1-12), _year_check (2000-2100),
+// _note_check (note has a non-space character). Docs: docs/modules/forecast/rm-notes/data.md.
+model RmPlanningNote {
+  id         String   @id @default(uuid())
+  rm_id      String   @db.VarChar(36)
+  month      Int      @db.SmallInt
+  year       Int      @db.SmallInt
+  note       String   @db.VarChar(2000)
+  version    Int      @default(1)
+  created_by String   @db.VarChar(100)
+  updated_by String   @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@unique([rm_id, month, year])
+  @@map("rm_planning_notes")
+}
+
+// Append-only log of every create, change, and clear of an RmPlanningNote. Never updated or
+// deleted. note_before null = create, note_after null = clear. CHECKs (migration SQL): month and
+// year ranges, rm_planning_note_revisions_text_check (note_before or note_after is not null).
+model RmPlanningNoteRevision {
+  id            String   @id @default(uuid())
+  rm_id         String   @db.VarChar(36)
+  month         Int      @db.SmallInt
+  year          Int      @db.SmallInt
+  note_before   String?  @db.VarChar(2000)
+  note_after    String?  @db.VarChar(2000)
+  version_after Int
+  changed_by    String   @db.VarChar(100)
+  changed_at    DateTime @default(now())
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@index([rm_id, changed_at(sort: Desc)])
+  @@index([rm_id, year, month])
+  @@map("rm_planning_note_revisions")
 }
 
 enum ProdevProjectionStatus {
