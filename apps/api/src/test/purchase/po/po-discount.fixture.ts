@@ -79,7 +79,7 @@ export function makeDiscountFixture(prefix: string) {
         const draft = await create(extra, qty);
         await completeDraftForGate(draft.slug);
         const pending = await submitPurchaseOrderData(draft.slug, { expected_version: draft.version }, system, `${prefix}-submitter@test.local`);
-        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, `${prefix}-approver@test.local`);
+        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, APPROVER);
         await clearChargeChoices(draft.slug);
         return ordered;
     }
@@ -100,4 +100,6 @@ export function makeDiscountFixture(prefix: string) {
     };
 }
 
-export const discountExceeds = { statusCode: 422, code: "PO_DISCOUNT_EXCEEDS_SUBTOTAL" };
+/** A seeded system account (src/test/setup.ts): it passes the approval hierarchy. */
+export const APPROVER = "approver@test.local";
+export const discountExceeds ={ statusCode: 422, code: "PO_DISCOUNT_EXCEEDS_SUBTOTAL" };
