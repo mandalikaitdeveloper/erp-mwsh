@@ -277,6 +277,8 @@ describe("material report request (BR12, S18)", () => {
 
   test("columns come from DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS and are unique", () => {
     expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS).toContain("recommendation");
+    // rm-notes A1: the "Catatan" column of the material CSV, last in the display order.
+    expect(DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.at(-1)).toBe("note");
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "recommendation"] })).toBe(true);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["unknown"] })).toBe(false);
     expect(ok(RequestDiscontinueMaterialReportSchema, { scope: "ALL", query, columns: ["rm_code", "rm_code"] })).toBe(false);

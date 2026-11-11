@@ -53,10 +53,19 @@ describe("BR12 material CSV", () => {
 
     expect(csv.startsWith("﻿")).toBe(true);
     const lines = csv.slice(1).split("\r\n");
-    expect(lines[0]).toBe("Kode RM,Nama RM,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order");
-    expect(lines[1]).toBe(`${a.barcode},${a.name},KG,0,0,10,10,,`);
-    expect(lines[2]).toBe(`${s.barcode},"'=SUM(1,2)",KG,0,0,20,20,APPROVED,20`);
+    expect(lines[0]).toBe("Kode RM,Nama RM,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order,Catatan");
+    expect(lines[1]).toBe(`${a.barcode},${a.name},KG,0,0,10,10,,,`);
+    expect(lines[2]).toBe(`${s.barcode},"'=SUM(1,2)",KG,0,0,20,20,APPROVED,20,`);
     expect(lines[3]).toBe("");
+  });
+
+  test("rm-notes AC9, AB6: the Catatan column carries the note of the view's month, formula-guarded", async () => {
+    const { s } = await seed();
+    await prisma.rmPlanningNote.create({ data: { rm_id: s.id, ...PERIOD, note: "@cmd, cek", created_by: ACTOR, updated_by: ACTOR } });
+
+    const csv = (await reportCsv({ scope: "SELECTED", selected_ids: [s.slug], query: { ...PERIOD }, columns: ["rm_code", "note"] })).toString("utf8");
+
+    expect(csv.slice(1).split("\r\n")).toEqual(["Kode RM,Catatan", `${s.barcode},"'@cmd, cek"`, ""]);
   });
 
   test("SELECTED keeps the chosen rows and columns in the request order of columns", async () => {

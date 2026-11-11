@@ -39,6 +39,7 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rmPlanningNote.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
 }
 beforeEach(cleanup);
@@ -168,6 +169,22 @@ describe("buildRmPlanningTableCsv", () => {
         expect(line!.startsWith("'=CMD()")).toBe(true);
         expect(line).toMatch(/,'?0$/);
         void rm;
+    });
+
+    test("rm-notes AC9, AB6: the NOTE column carries the read-month note, formula-guarded; no note is empty", async () => {
+        const noted = await seedRm("NOTE-A");
+        await seedRm("NOTE-B");
+        await prisma.rmPlanningNote.create({
+            data: { rm_id: noted.id, month: ANCHOR.month, year: ANCHOR.year, note: "=HYPERLINK(\"x\")", created_by: ACTOR, updated_by: ACTOR },
+        });
+        const rows = await getRmPlanningReport(prisma, { search: `${RM_PREFIX}NOTE`, start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2, sortBy: "code", sortOrder: "asc" });
+
+        const csv = buildRmPlanningTableCsv(rows, ["rm_code", "note"]).toString("utf8");
+
+        const [header, first, second] = csv.split("\r\n");
+        expect(header).toBe("\uFEFFRM_CODE,NOTE");
+        expect(first).toBe(`${RM_PREFIX}NOTE-A,"'=HYPERLINK(""x"")"`);
+        expect(second).toBe(`${RM_PREFIX}NOTE-B,`);
     });
 
     test("escapes commas and quotes in untrusted text", async () => {

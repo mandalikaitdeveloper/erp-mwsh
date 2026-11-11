@@ -193,6 +193,8 @@ export const DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS = [
   "recommendation",
   "work_order_status",
   "work_order_quantity",
+  // rm-notes A1: the note of the RM and the view's month ("Catatan").
+  "note",
 ] as const;
 
 // Filter and sort only. No page or take: ALL exports every row up to the cap. Strict.
