@@ -1,6 +1,6 @@
 # Purchase — PO discount as a deduction
 
-Status: planned (docs/plans/2026-11-10-po-discount-deduction.md)
+Status: implemented (docs/plans/2026-11-10-po-discount-deduction.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/master/charge-category/`, contract `packages/shared/src/purchase/po/` and `packages/shared/src/master/charge-category/`, frontend `apps/web/src/features/purchase/po/` and `apps/web/src/features/master/charge-category/`
 Base path: `/api/app/purchase/po`, `/api/app/master/charge-categories`
 Plans: [2026-11-10-po-discount-deduction](../../../plans/2026-11-10-po-discount-deduction.md)
@@ -80,9 +80,9 @@ No new permission key.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Accounting | Set a charge category to treatment `DISCOUNT` | `master:charge_category:create`, `master:charge_category:update` | all | planned (keys implemented) |
-| Purchasing | Add a discount row to a draft PO | `purchase:po:<category>:write` | PO category | planned (key implemented) |
-| Purchasing | Add or change a discount row on an ordered PO | `purchase:po:<category>:amend` | PO category | planned (key implemented) |
+| Accounting | Set a charge category to treatment `DISCOUNT` | `master:charge_category:create`, `master:charge_category:update` | all | implemented |
+| Purchasing | Add a discount row to a draft PO | `purchase:po:<category>:write` | PO category | implemented |
+| Purchasing | Add or change a discount row on an ordered PO | `purchase:po:<category>:amend` | PO category | implemented |
 
 ## Scope
 
@@ -91,6 +91,8 @@ In scope:
 - PO totals, supplier payable, payment-term basis, percent-charge base, and `charge_breakdown`.
 - Editor, amend drawer, detail, and print show a discount as a deduction.
 - A seed row "Diskon" for a new deployment.
+
+All in-scope items are implemented.
 
 Out of scope:
 - Automatic repair of a PO saved before this change. Its totals stay as stored (user decision).
@@ -105,20 +107,20 @@ subtotal minus the sum of the discount amounts.
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | A category with treatment `DISCOUNT` has `billed_by = SUPPLIER`. | shared schema + master service + DB `CHECK` on both tables | planned |
-| BR2 | A discount value is positive on the wire, as for every charge: a `FIXED` amount is more than 0 and a `PERCENT` value is 0.01 to 100 (`po.schema.ts:26`, `:85`). `FIXED` is the amount. `PERCENT` is the percent of the subtotal. The stored `amount` and `amount_idr` of a discount row are never negative; a small percent can round to 0.00, and BR6 can cap an IDR amount to 0. | shared schema + service + DB `CHECK` ([data.md](data.md)) | planned |
-| BR3 | The sum of the discounts of one PO is not more than its subtotal, in the PO currency and in IDR. If it is more, the write fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`. This covers every writer of the subtotal, the charges, or the rate: draft create and replace, financials edit, submit, approve (publish), amend, and remainder cancel. | service + deferred DB trigger ([data.md](data.md)) | planned |
-| BR3a | Remainder cancel never changes a `FIXED` discount amount. A `PERCENT` discount keeps its percent, so its amount follows the new subtotal, as every `PERCENT` charge does today. When the lower subtotal breaks BR3, the cancel fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and nothing is written. The actor first lowers or removes the discount with an amend. | service | planned |
-| BR4 | A `PERCENT` charge that is not a discount is computed from net goods. | service | planned |
-| BR5 | `total_amount` = net goods + all charges that are not discounts. `supplier_payable_amount` = net goods + supplier charges that are not discounts. | service | planned |
-| BR6 | IDR amounts use the same formula on the rounded IDR parts. Each part is rounded half-up to 2 decimals, as today. Exception for discounts: in `sort_order`, the IDR amount of a discount row is the smaller of its rounded IDR amount and the subtotal IDR that the earlier discount rows left. So the IDR discount sum is never more than the subtotal IDR. | service | planned |
-| BR7 | The PO detail gets a new PO-level field `charge_discount` (amount pair) when the PO has a discount row; the field is absent otherwise. `charge_breakdown` keeps its five keys; its `landed_cost` = net goods + `LANDED_COST` charges. | service + shared schema | planned |
-| BR8 | On a charge write (draft save, financials edit, amend with `charges`), a row takes the pair `treatment` and `billed_by` of the master when the master treatment or the old snapshot treatment is `DISCOUNT`. The two values always move together. Any other snapshot pair stays as it is. The supplier payable and the payment terms of that write use the new pair. | service | planned |
+| BR1 | A category with treatment `DISCOUNT` has `billed_by = SUPPLIER`. | shared schema + master service + DB `CHECK` on both tables | implemented |
+| BR2 | A discount value is positive on the wire, as for every charge: a `FIXED` amount is more than 0 and a `PERCENT` value is 0.01 to 100 (`po.schema.ts:26`, `:85`). `FIXED` is the amount. `PERCENT` is the percent of the subtotal. The stored `amount` and `amount_idr` of a discount row are never negative; a small percent can round to 0.00, and BR6 can cap an IDR amount to 0. | shared schema + service + DB `CHECK` ([data.md](data.md)) | implemented |
+| BR3 | The sum of the discounts of one PO is not more than its subtotal, in the PO currency and in IDR. If it is more, the write fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`. This covers every writer of the subtotal, the charges, or the rate: draft create and replace, financials edit, submit, approve (publish), amend, and remainder cancel. | service + deferred DB trigger ([data.md](data.md)) | implemented |
+| BR3a | Remainder cancel never changes a `FIXED` discount amount. A `PERCENT` discount keeps its percent, so its amount follows the new subtotal, as every `PERCENT` charge does today. When the lower subtotal breaks BR3, the cancel fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and nothing is written. The actor first lowers or removes the discount with an amend. | service | implemented |
+| BR4 | A `PERCENT` charge that is not a discount is computed from net goods. | service | implemented |
+| BR5 | `total_amount` = net goods + all charges that are not discounts. `supplier_payable_amount` = net goods + supplier charges that are not discounts. | service | implemented |
+| BR6 | IDR amounts use the same formula on the rounded IDR parts. Each part is rounded half-up to 2 decimals, as today. Exception for discounts: in `sort_order`, the IDR amount of a discount row is the smaller of its rounded IDR amount and the subtotal IDR that the earlier discount rows left. So the IDR discount sum is never more than the subtotal IDR. | service | implemented |
+| BR7 | The PO detail gets a new PO-level field `charge_discount` (amount pair) when the PO has a discount row; the field is absent otherwise. `charge_breakdown` keeps its five keys; its `landed_cost` = net goods + `LANDED_COST` charges. | service + shared schema | implemented |
+| BR8 | On a charge write (draft save, financials edit, amend with `charges`), a row takes the pair `treatment` and `billed_by` of the master when the master treatment or the old snapshot treatment is `DISCOUNT`. The two values always move together. Any other snapshot pair stays as it is. The supplier payable and the payment terms of that write use the new pair. | service | implemented |
 | BR9 | A write that does not send `charges` keeps every stored snapshot and recomputes with it. This covers submit, approve (publish), remainder cancel, and an amend without `charges`. The approval preview shows the same totals as the approve that follows. | service | implemented (kept) |
 | BR10 | A discount row is a charge row for the charge-choice rule: it conflicts with `no_additional_charges = true`. | service + existing trigger | implemented (kept) |
 | BR11 | The payment terms use the supplier payable of BR5. | service | implemented (kept) |
 | BR11a | An amend that lowers the supplier payable keeps every `PAID` term as it is. The unpaid terms take the new amounts. An amend that lowers the supplier payable below the paid sum is refused with 400 `AMEND_TOTAL_BELOW_PAID`, as today. Such a PO is not corrected by this change; Accounting settles the overpayment outside ERP. | service | implemented (kept) |
-| BR12 | The browser preview uses the same formula. The saved totals come only from the server (FD09, S10). | web preview | planned |
+| BR12 | The browser preview uses the same formula. The saved totals come only from the server (FD09, S10). | web preview | implemented |
 
 ## Acceptance criteria
 
@@ -160,12 +162,12 @@ subtotal minus the sum of the discount amounts.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Negative amount | Client sends a negative `fixed_amount` or `percent_value` to add value through a discount | 422 `VALIDATION_ERROR` | S12 | shared schema test | planned |
-| AB2 | Tampered totals or treatment | Client sends `treatment`, `billed_by`, or `amount` inside a charge, or `total_amount` in the body | Every writer drops an unknown key inside a charge (the charge input object is not strict). Financials refuses an unknown top-level key such as `total_amount` with 422 `VALIDATION_ERROR` (its request schema is strict, `po.schema.ts:230-237`); the other writers drop it. In every accepted case the stored snapshot equals the master and the stored totals equal the server formula | S10 | route test per writer | planned |
-| AB3 | Discount above goods value | Discounts sum to more than the subtotal, to make the payable negative | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; no payable below 0 | S12, D13 | service test + migration test | planned |
+| AB1 | Negative amount | Client sends a negative `fixed_amount` or `percent_value` to add value through a discount | 422 `VALIDATION_ERROR` | S12 | shared schema test | implemented |
+| AB2 | Tampered totals or treatment | Client sends `treatment`, `billed_by`, or `amount` inside a charge, or `total_amount` in the body | Every writer drops an unknown key inside a charge (the charge input object is not strict). Financials refuses an unknown top-level key such as `total_amount` with 400 `VALIDATION_ERROR` (its request schema is strict, `po.schema.ts:230-237`, and the route validates with status 400); the other writers drop it. In every accepted case the stored snapshot equals the master and the stored totals equal the server formula | S10 | route test per writer | implemented |
+| AB3 | Discount above goods value | Discounts sum to more than the subtotal, to make the payable negative | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`; no payable below 0 | S12, D13 | service test + migration test | implemented |
 | AB4 | Cross-scope write | An actor without the PO category key adds a discount to that PO | 403 `FORBIDDEN`; PO unchanged | S05 | existing category-key route tests cover the charge writers | implemented |
-| AB5 | Reclassify to change posted totals | An actor with only the master key sets a used category to `DISCOUNT` to lower an ordered PO | No PO total changes; a PO changes only through its own charge write with its own key (BR8, BR9) | S13, S14 | service test (AC11) | planned |
-| AB6 | Lost update on the subtotal | Parallel replace lowers the subtotal while financials adds a discount | The PO row lock serializes them; BR3 holds on the committed state | D14 | held-lock race test | planned |
+| AB5 | Reclassify to change posted totals | An actor with only the master key sets a used category to `DISCOUNT` to lower an ordered PO | No PO total changes; a PO changes only through its own charge write with its own key (BR8, BR9) | S13, S14 | service test (AC11) | implemented |
+| AB6 | Lost update on the subtotal | Parallel replace lowers the subtotal while financials adds a discount | The PO row lock serializes them; BR3 holds on the committed state | D14 | held-lock race test | implemented |
 
 ## SOP decisions
 

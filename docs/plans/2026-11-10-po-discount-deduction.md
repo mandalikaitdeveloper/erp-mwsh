@@ -165,3 +165,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-fe-r1 | – | codex:gpt-6-luna (medium) | `a41a7be5` | `codex exec -s read-only`, diff `/tmp/po-discount/review-fe-a41a7be5.diff` | APPROVED, 0 open | `docs/reviews/2026-11-10-po-discount-code-fe-r1.md` |
 
 | review-CODE-be-r1 (retry) | – | codex:gpt-6-luna (medium) | `b193f182` | `codex exec -s read-only`, diff `/tmp/po-discount/review-be-b193f182.diff`, full-read rules | APPROVED, 0 open | `docs/reviews/2026-11-10-po-discount-code-be-r1.md` |
+| integration | – | orchestrator | `0442bdc3` → `2b62c56b`, `405dffc9` | `git merge --no-ff bugfix/po-discount-deduction-be`; `git merge --no-ff bugfix/po-discount-deduction-fe` | 0, no conflict | default merge subjects |
+| execute | T13 | orchestrator | `405dffc9` → this commit | `bun run --cwd apps/api postman:validate`; `grep -c "(discount)"` on the collection; `git diff --check` | 0 | 4 example requests read (create, replace, financials, amend), add-only diff of 154 lines; module docs, index, and PRD row `implemented`; README AB2 corrected to 400 (be security F2); UIT document `docs/testing/purchase-po-discount-fe-uit.md`, status not run |

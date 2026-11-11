@@ -8,12 +8,12 @@ No new endpoint and no new permission key. The wire contract is `@erp/shared`
 
 | Item | Change | Status |
 |---|---|---|
-| `PurchaseChargeTreatmentEnumSchema` | New value `DISCOUNT` | planned |
-| `RequestChargeCategorySchema` | Refuses `DISCOUNT` with `THIRD_PARTY` (README BR1) | planned |
-| `ResponsePurchaseOrderSchema` | New optional PO-level field `charge_discount` (amount pair). Present only when the PO has a discount row (README H06, AC25, AC31) | planned |
-| `PurchaseOrderChargeBreakdownSchema` | No new key. `landed_cost` follows README BR7 | planned |
+| `PurchaseChargeTreatmentEnumSchema` | New value `DISCOUNT` | implemented |
+| `RequestChargeCategorySchema` | Refuses `DISCOUNT` with `THIRD_PARTY` (README BR1) | implemented |
+| `ResponsePurchaseOrderSchema` | New optional PO-level field `charge_discount` (amount pair). Present only when the PO has a discount row (README H06, AC25, AC31) | implemented |
+| `PurchaseOrderChargeBreakdownSchema` | No new key. `landed_cost` follows README BR7 | implemented |
 | `PurchaseOrderChargeInputSchema` | No change. A discount is sent as a normal charge with a positive value | implemented |
-| PO error codes | New `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | planned |
+| PO error codes | New `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | implemented |
 
 ## Endpoints with changed behavior
 

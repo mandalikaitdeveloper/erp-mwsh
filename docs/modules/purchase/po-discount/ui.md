@@ -1,9 +1,9 @@
 # PO discount as a deduction — UI
 
-UIT document: `docs/testing/purchase-po-discount-fe-uit.md` (planned).
+UIT document: [`docs/testing/purchase-po-discount-fe-uit.md`](../../../testing/purchase-po-discount-fe-uit.md). Status of every screen below: implemented.
 No new route, no new list screen, no new permission gate.
 
-## Master "Jenis Biaya" form dialog — planned
+## Master "Jenis Biaya" form dialog
 
 - "Perlakuan" gets the option "Diskon", with the help text "Mengurangi nilai barang dan
   tagihan supplier".
@@ -18,7 +18,7 @@ Tipe default | Persen default
 Batal @muted | Simpan @primary
 ```
 
-## PO editor and amend drawer, section "Biaya Tambahan" — planned
+## PO editor and amend drawer, section "Biaya Tambahan"
 
 - The user picks the category "Diskon" and types a positive value, percent or amount.
 - The row amount shows a minus sign, for example "− Rp 100.000".
@@ -37,14 +37,14 @@ Diskon − Rp 100.000
 Tagihan supplier Rp 999.000 @primary
 ```
 
-## PO detail — planned
+## PO detail
 
 - The charge list shows a discount row with a minus amount.
 - The charge breakdown card gets the line "Diskon", read from `charge_discount`. Its landed
   cost line is a summary on the PO: it shows `charge_breakdown.landed_cost`, which already has
   the deduction. This change does not alter stock valuation.
 
-## PO print — planned
+## PO print
 
 - "Biaya Tambahan" lists a discount row with a minus amount.
 - TOTAL equals the supplier payable.
