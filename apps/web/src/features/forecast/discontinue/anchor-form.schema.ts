@@ -10,8 +10,8 @@ export const parseAnchorQuantity = (value: string): number => {
     return normalized === "" ? Number.NaN : Number(normalized);
 };
 
-/** The input text of a saved quantity: a plain decimal, never an exponent (`String(1e-8)` is "1e-8"). */
-export const formatAnchorQuantity = (value: number): string => value.toFixed(8).replace(/\.?0+$/, "");
+/** The input text of a saved quantity: a plain decimal, never an exponent (`String(1e-6)` is "0.000001", `String(1e-7)` is "1e-7"). */
+export const formatAnchorQuantity = (value: number): string => value.toFixed(6).replace(/\.?0+$/, "");
 
 const shape =RequestDiscontinueAnchorSaveSchema.shape;
 
