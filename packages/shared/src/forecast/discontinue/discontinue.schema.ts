@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { zQueryNumber } from "../../lib/boundary.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
+import { ResponseRmNoteSchema } from "../rm/note.schema.js";
 
 // Mirrors CHECK discontinue_anchors_quantity_check of migration 20261111080000_forecast_discontinue (DECIMAL(24,8)).
 // A JSON number holds about 15 significant digits: 9 integer digits + 6 decimals (N10).
@@ -149,6 +150,8 @@ export const ResponseDiscontinueMaterialSchema = z.object({
     quantity,
     version: z.number().int().positive(),
   }).nullable(),
+  // Additive (rm-notes BR1): the note of this RM for the view's month; null = none.
+  note: ResponseRmNoteSchema.nullable().optional(),
 });
 export type ResponseDiscontinueMaterialDTO = z.infer<typeof ResponseDiscontinueMaterialSchema>;
 

@@ -35,6 +35,22 @@ describe("Forecast RM prodev_reservation (BR8, H06)", () => {
   });
 });
 
+describe("Forecast RM note (rm-notes BR1, H06)", () => {
+  const field = ResponseForecastRmSchema.shape.note;
+  const note = { text: "Order maju", version: 1, updated_by: "a@b.c", updated_at: "2026-11-11T07:00:00.000Z" };
+
+  test("the field is optional and nullable, so old responses still parse", () => {
+    expect(field).toBeDefined();
+    expect(field.safeParse(undefined).success).toBe(true);
+    expect(field.parse(null)).toBeNull();
+  });
+
+  test("parses the note object and refuses a bare string", () => {
+    expect(field.parse(note)?.text).toBe("Order maju");
+    expect(field.safeParse("Order maju").success).toBe(false);
+  });
+});
+
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
     const parsed = RequestForecastRmSchema.safeParse({
