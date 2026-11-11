@@ -116,10 +116,11 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 - Put the save action and "Batal" in the footer of the page or the dialog. Keep it visible.
 - Order the actions: primary, secondary, then "Batal".
-- **ERP:** label the finishing action of a form "Simpan", for create, copy, and edit
-  (`ux-writing.md`).
+- Label the finishing action of a create or copy form with the create verb of the object:
+  "Tambah" or "Buat". Label it "Simpan" on an edit form (`ux-writing.md`, DS-W01).
 - Use "Terapkan" for a line or sub-item when the parent form saves everything.
-- Confirm success with a toast, never with a dialog.
+- Confirm success with a toast, not with a dialog. The one exception is a value the user must
+  copy once (DS-M02).
 - **ERP:** the save button uses the `success` variant (`docs/DESIGN.md` → Form). It counts as the
   one primary action of its region.
 
@@ -127,7 +128,9 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 - A long page form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
 - Skip the warning when nothing changed.
-- Ask the action as the question: "Buang perubahan?" with `[Buang] [Batal]`.
+- The navigation guard asks "Tinggalkan halaman tanpa menyimpan?" with `[Tinggalkan] [Batal]`,
+  as in the `frontend-forms` recipe.
+- The page "Batal" action on a changed form asks "Buang perubahan?" with `[Buang] [Batal]`.
 - A dialog form has no guard. It closes without a warning.
 - **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
   `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add
@@ -145,7 +148,8 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 ## Copy and mass edit
 
-- Allow a copy for one selected object. Open a prefilled create form and finish with "Simpan".
+- Allow a copy for one selected object. Open a prefilled create form. Finish with the create
+  verb of the object.
 - Offer mass edit only when the selected rows share editable fields. Open it in a dialog.
 - In mass edit, each field offers "Biarkan nilai yang ada" first. Preselect it for mixed values.
 - Do not offer "kosongkan" for a required field.

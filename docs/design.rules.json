@@ -441,7 +441,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "At most one primary action per page, counted across header and footer, and one per dialog. The success-variant save action counts as that primary."
+      "message": "At most one primary action per page, counted across header and footer, and at most one per dialog. The success-variant save action counts as that primary."
     },
     {
       "id": "DS-B02",
@@ -529,7 +529,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (form of a new or changed object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup."
+      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (changes to an existing object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup. A create form finishes with the create verb of its object; an edit form finishes with Simpan."
     },
     {
       "id": "DS-W02",

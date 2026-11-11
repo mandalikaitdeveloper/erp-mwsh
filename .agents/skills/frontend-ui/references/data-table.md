@@ -93,20 +93,20 @@ interface Props {
 export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
     {
         id: "name",
-        meta: { label: "NAMA" },
-        header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
+        meta: { label: "Nama" },
+        header: () => <SortableHeader label="Nama" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.name}</span>,
     },
     {
         id: "treatment",
-        meta: { label: "PERLAKUAN" },
-        header: () => <span className="text-[9px] uppercase">PERLAKUAN</span>,
+        meta: { label: "Perlakuan" },
+        header: () => <span className="text-[9px] uppercase">Perlakuan</span>,
         cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
     },
     {
         id: "actions",
-        meta: { label: "AKSI" },
-        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        meta: { label: "Aksi" },
+        header: () => <span className="text-[9px] font-black uppercase">Aksi</span>,
         cell: ({ row }) => (
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
                 <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Edit</Button>

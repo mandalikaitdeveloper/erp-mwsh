@@ -107,7 +107,8 @@ Modes:
 
 Footer:
 
-- In edit and create mode, the footer always shows "Simpan" and "Batal". Keep it visible.
+- In edit and create mode, the footer always shows the finishing action and "Batal". Keep it
+  visible. The finishing action is "Simpan" on an edit, and the create verb on a new object.
 - Name a combined action in full: "Simpan dan Ajukan".
 - In display mode, use the footer only for a review-then-decide action such as "Setujui" / "Tolak".
   Do not add a primary button beside that pair.

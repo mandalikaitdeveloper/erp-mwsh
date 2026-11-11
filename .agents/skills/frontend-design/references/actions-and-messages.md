@@ -11,7 +11,7 @@ Put each action next to the content it changes.
 | Action | Place | Example |
 |---|---|---|
 | Changes the whole page or object, does not finish the task | Page header, right side | "Ubah", "Hapus", "Cetak" |
-| Finishes the task | Footer of the page or dialog | "Simpan", "Batal" |
+| Finishes the task | Footer of the page or dialog | "Simpan", "Tambah", "Batal" |
 | Works on the table or the selected rows | Table toolbar / bulk-action area | "Tambah Baris", "Hapus (3)" |
 | Works on one row | Last column of the row | "Ubah", row menu |
 | Navigation back or up | Left side of the header | Back link |

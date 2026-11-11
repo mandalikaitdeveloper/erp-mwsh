@@ -614,8 +614,8 @@ screen that differs is a Known Deviation.
 ### Actions
 
 - **DS-B01** A page MUST have at most one primary action, counted across header
-  and footer. A dialog has one. **ERP:** the save action uses the `success`
-  variant and counts as that primary action.
+  and footer. A dialog has at most one. **ERP:** the save action uses the
+  `success` variant and counts as that primary action.
 - **DS-B02** Finishing actions (save, create, cancel) MUST sit in the footer of
   the page or dialog. Other page actions sit in the header at the right. Table
   actions sit in the table toolbar. Row actions sit in the row.
@@ -651,11 +651,13 @@ screen that differs is a Known Deviation.
 
 - **DS-W01** Action labels MUST keep one meaning each: Buat (new document or
   process object), Tambah (new master-data record, or an item into a list),
-  Simpan (the form of a new or changed object), Terapkan (settings, or a
-  sub-item its parent form saves), Ajukan (approval flow), Hapus (saved
-  object), Keluarkan (link or unsaved line), Buang (unsaved changes), Batal
-  (stop a dialog), Tutup (dismiss a message). **ERP:** the split of "Buat" and
-  "Tambah" and the one "Simpan" label follow the existing screens.
+  Simpan (changes to an existing object), Terapkan (settings, or a sub-item
+  its parent form saves), Ajukan (approval flow), Hapus (saved object),
+  Keluarkan (link or unsaved line), Buang (unsaved changes), Batal (stop a
+  dialog), Tutup (dismiss a message). The finishing action of a create form
+  repeats the create verb of its object ("Tambah" or "Buat"); an edit form
+  uses "Simpan". **ERP:** the split of "Buat" and "Tambah" follows the
+  existing screens.
 - **DS-W02** Titles, tabs, menu items (navigation and actions), buttons, field
   labels, and column headers SHOULD use title case. Messages, descriptions,
   placeholders, empty states, and confirmation questions use sentence case.

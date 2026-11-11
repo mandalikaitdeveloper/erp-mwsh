@@ -43,7 +43,7 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 |---|---|---|
 | Buat | **ERP:** the user starts a new document or process object: "Buat PO", "Buat API Key" | Tambah, Simpan |
 | Tambah | **ERP:** the user adds a master-data record, or puts an item or a line into a list: "Tambah Supplier", "Tambah Baris" | Buat |
-| Simpan | **ERP:** the finishing action of a form, for a new and for a changed object | Ajukan, Terapkan |
+| Simpan | The user saves changes to an existing object. A create form finishes with its create verb instead: "Tambah" or "Buat" | Buat, Tambah, Ajukan, Terapkan |
 | Ajukan | The object enters an approval flow | Simpan, Kirim |
 | Kirim | The system sends something to a person or another system | Ajukan |
 | Setujui / Tolak | The user grants or refuses an approval | Terima |
