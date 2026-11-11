@@ -125,6 +125,8 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
         replaceDraftMock.mockResolvedValue({ ...withDiscount() });
         render(<PurchaseOrderEditor initial={withDiscount()} />, { wrapper });
         expect(screen.getByText(/Total PO:/).textContent).toMatch(/^Total PO:\s*Rp\s*400$/);
+        // L136: the line subtotal on the same screen uses the same IDR format (whole rupiah).
+        for (const subtotal of screen.getAllByText(/^Subtotal:/)) expect(subtotal.textContent).toMatch(/^Subtotal:\s*Rp\s*\d{1,3}(\.\d{3})*$/);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, { charges: Array<Record<string, unknown>> }];

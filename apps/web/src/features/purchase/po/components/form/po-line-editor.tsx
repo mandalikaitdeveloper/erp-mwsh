@@ -8,7 +8,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import { useDebounce } from "@/shared/hooks";
-import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils/currency";
+import { CURRENCY_SYMBOL, formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn, formatQuantity } from "@/lib/utils";
@@ -171,11 +171,8 @@ export function PoLineEditor({
         ? numericOrderedQty * numericUnitPrice
         : 0;
     const subtotal = Number.isFinite(calculatedSubtotal) ? calculatedSubtotal : 0;
-    const subtotalDisplay = new Intl.NumberFormat("id-ID", {
-        style: "currency",
-        currency,
-        maximumFractionDigits: 2,
-    }).format(subtotal);
+    // L136: the same money format as "Total PO" (IDR whole, other currencies 2 decimals).
+    const subtotalDisplay = formatCurrencyAmount(subtotal, currency);
     const rmMasterOptions = (supplierTransitioning ? [] : rms)
         .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
         .map((item) => ({
@@ -186,7 +183,7 @@ export function PoLineEditor({
         ? [{ value: selectedRm.slug, label: [selectedRm.barcode, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
         : rmMasterOptions;
     const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
-        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(subtotal * exchangeRate)
+        ? formatCurrencyAmount(subtotal * exchangeRate, "IDR")
         : null;
     const startPriceEditing = () => {
         priceEditSnapshotRef.current = {
