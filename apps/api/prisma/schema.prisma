@@ -1085,7 +1085,7 @@ model ProdevWorkOrderBatch {
 
 // Discontinue anchor: the planned quantity of one recipe RM of a DISCONTINUE FG for one month (D2, BR4).
 // Reset is a hard delete; the activity log keeps the audit.
-// CHECK discontinue_anchors_quantity_check is added by SQL: quantity > 0 AND quantity <= 999999999 (N10).
+// CHECK discontinue_anchors_quantity_check is added by SQL: quantity > 0 AND quantity <= 999999999 AND quantity = round(quantity, 6) (N10).
 model DiscontinueAnchor {
   id           String   @id @default(uuid())
   fg_id        String   @db.VarChar(36)
