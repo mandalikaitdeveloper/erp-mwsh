@@ -42,7 +42,9 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Put the result count in parentheses, such as "Produk (374)". Omit the count at zero.
 - Count every row the user can reach across pages. Show the selected count separately, such as "12 terpilih".
 - Put the clear-selection control beside the selected count. Give an icon-only control a tooltip and an accessible name.
-- Put actions on the right. Group business actions, create or add, delete or remove, column settings, and export in that order.
+- Put actions for selected rows next to the selected count.
+- Put tools for the whole table on the right. Order reload, column settings, export, and overflow.
+- Place a table-wide business action before these tools.
 - Keep column settings in the same toolbar. Reuse the settings control that belongs to `DataTable`.
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
 - Keep the main action and any create, add, or delete action visible. Use a neutral variant if the page already has a primary action.
@@ -72,6 +74,9 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
 - Full success shows a toast. A partial result shows the failed rows with their reason.
 - Keep the rows that still exist selected after the action.
+- Use a labeled switch for an immediate boolean change when the selected rows share one value.
+- Show a mixed state when values differ. Let users choose the new value explicitly.
+- Show the eligible count when an action applies to fewer rows than the selection count.
 - Show the count on the action: "Hapus (3)".
 
 ## Columns

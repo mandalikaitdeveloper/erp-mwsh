@@ -18,6 +18,7 @@ const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
 const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const bulkForecast = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -67,7 +68,7 @@ vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <d
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: queryState.isEmpty ? [] : [{ slug: `fg-${tableState.page}` }], meta: { total: queryState.isEmpty ? 0 : 1 }, ...queryState, refetch: vi.fn() }),
+    useInventoryFGQuery: () => ({ data: queryState.isEmpty ? [] : [{ slug: `fg-${tableState.page}`, is_others: tableState.page === 2 }], meta: { total: queryState.isEmpty ? 0 : 1 }, ...queryState, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
         queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
         search: tableState.search,
@@ -91,7 +92,7 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         clean: { mutate: vi.fn(), isPending: false },
         exportCsv: {},
         printAll: {},
-        bulkForecast: { mutate: vi.fn(), isPending: false },
+        bulkForecast,
     }),
 }));
 
@@ -130,6 +131,7 @@ describe("FG list bulk-write permission gate", () => {
         tableState.trash = false;
         tableState.search = "";
         bulkStatus.mutateAsync.mockReset();
+        bulkForecast.mutate.mockReset();
         HTMLElement.prototype.scrollIntoView ??= () => {};
         queryState.isLoading = false;
         queryState.isFetching = false;
@@ -146,9 +148,32 @@ describe("FG list bulk-write permission gate", () => {
         fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
-        expect(screen.queryByText("Tandai Others")).toBeNull();
-        expect(screen.queryByText("Lepas Tanda Others")).toBeNull();
+        expect(screen.queryByRole("switch", { name: "Others" })).toBeNull();
+        expect(screen.queryByRole("group", { name: "Others" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+    });
+
+    test("shows Others beside the selected count and changes only the selected products on the current page", () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        const firstPageToggle = screen.getByRole("switch", { name: "Others" });
+        expect(firstPageToggle.getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(firstPageToggle);
+        expect(bulkForecast.mutate).toHaveBeenCalledExactlyOnceWith({ slugs: ["fg-1"], is_others: true });
+
+        bulkForecast.mutate.mockClear();
+        tableState.page = 2;
+        refresh();
+        const selectionActions = screen.getByRole("group", { name: "Aksi Baris Terpilih" });
+        expect(within(selectionActions).getByText("Pilih produk di halaman ini.")).toBeTruthy();
+        expect(within(selectionActions).getByRole("switch", { name: "Others" })).toHaveProperty("disabled", true);
+
+        selectRow();
+        const secondPageToggle = within(selectionActions).getByRole("switch", { name: "Others" });
+        expect(secondPageToggle.getAttribute("aria-checked")).toBe("true");
+        expect(within(selectionActions).getByText("1 di halaman ini")).toBeTruthy();
+        fireEvent.click(secondPageToggle);
+        expect(bulkForecast.mutate).toHaveBeenCalledExactlyOnceWith({ slugs: ["fg-2"], is_others: false });
     });
 
     test("shows the status action only after checking an FG outside Trash", () => {

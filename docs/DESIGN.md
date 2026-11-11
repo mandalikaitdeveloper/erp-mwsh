@@ -619,9 +619,10 @@ screen that differs is a Known Deviation.
 - **DS-B02** Finishing actions (save, create, cancel) MUST sit in the footer of
   the page or dialog. Other page actions sit in the header at the right. Table
   actions sit in one toolbar above the column headings. Put the title and counts
-  on the left. Keep result and selection counts distinct. Group business actions,
-  column settings, and export on the right. Label the selected and filtered scopes
-  when both export scopes are available. Row actions sit in the row.
+  on the left. Keep result and selection counts distinct. Put actions for
+  selected rows next to the selection count. Group reload, column settings,
+  export, and overflow in that order on the right. Label the selected and
+  filtered scopes when both export scopes are available. Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
   no other primary action beside it.

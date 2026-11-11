@@ -1,7 +1,9 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, Ellipsis, FileSpreadsheet, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -27,8 +29,9 @@ export function FGCreateButton({ onCreate }: { onCreate: () => void }) {
 }
 
 type OthersAction = {
+    value?: boolean | "mixed";
     selectedOnPage: number;
-    pending: boolean;
+    busy: boolean;
     onChange: (value: boolean) => void;
 };
 
@@ -50,22 +53,38 @@ type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof F
     onSync: () => void;
 };
 
-function OthersActions({ selectedOnPage, pending, onChange }: OthersAction) {
-    const disabled = pending || selectedOnPage === 0;
+function OthersToggle({ value, selectedOnPage, selectedCount, busy, onChange }: OthersAction & { selectedCount: number }) {
+    const id = useId();
+    const hintId = `${id}-scope`;
+    const scopeHint = selectedOnPage === 0
+        ? "Pilih produk di halaman ini."
+        : selectedOnPage < selectedCount ? `${formatNumber(selectedOnPage)} di halaman ini` : undefined;
+    const disabled = busy || value === undefined;
+
     return (
-        <div role="group" aria-label="Penanda Others" className="grid gap-1">
-            <p className="px-3 py-1 text-xs text-muted-foreground">
-                {selectedOnPage > 0
-                    ? `${formatNumber(selectedOnPage)} produk terpilih di halaman ini.`
-                    : "Pilih produk di halaman ini."}
-            </p>
-            <Button variant="ghost" size="sm" className="justify-start" disabled={disabled} onClick={() => onChange(true)}>
-                Tandai Others
-            </Button>
-            <Button variant="ghost" size="sm" className="justify-start" disabled={disabled} onClick={() => onChange(false)}>
-                Lepas Tanda Others
-            </Button>
-            {pending && <span role="status" className="px-3 text-xs text-muted-foreground">Memproses...</span>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-busy={busy}>
+            {value === "mixed" ? (
+                <div role="group" aria-label="Others" aria-describedby={scopeHint ? hintId : undefined}
+                    className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold">Others</span>
+                    <span className="text-xs text-muted-foreground">Campuran</span>
+                    <div className="inline-flex items-center rounded-md border border-border bg-muted p-0.5">
+                        <Button variant="ghost" size="xs" aria-label="Others Aktif" disabled={disabled} onClick={() => onChange(true)}>
+                            Aktif
+                        </Button>
+                        <Button variant="ghost" size="xs" aria-label="Others Nonaktif" disabled={disabled} onClick={() => onChange(false)}>
+                            Nonaktif
+                        </Button>
+                    </div>
+                </div>
+            ) : (
+                <div className="flex items-center gap-2">
+                    <Label htmlFor={id} className="text-xs font-semibold">Others</Label>
+                    <Switch id={id} checked={value === true} disabled={disabled}
+                        aria-describedby={scopeHint ? hintId : undefined} onCheckedChange={onChange} />
+                </div>
+            )}
+            {scopeHint && <span id={hintId} className="text-xs text-muted-foreground">{scopeHint}</span>}
         </div>
     );
 }
@@ -76,42 +95,46 @@ export function FGToolbar({
 }: Props) {
     return (
         <div role="group" aria-label="Toolbar Daftar Produk" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <h2 className="text-sm font-semibold text-foreground">
                     {title}
                     {!!total && <span className="ml-2 font-normal tabular-nums text-muted-foreground">({formatNumber(total)})</span>}
                 </h2>
-                <span aria-live="polite" className="text-xs font-semibold tabular-nums text-primary">
-                    {selectedCount > 0 && `${formatNumber(selectedCount)} terpilih`}
-                </span>
-                {selectedCount > 0 && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button variant="ghost" size="xs" className="size-7 p-0 text-muted-foreground"
-                                aria-label="Batalkan Pilihan" onClick={onClearSelection}>
-                                <X aria-hidden="true" className="size-4" />
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Batalkan pilihan</TooltipContent>
-                    </Tooltip>
-                )}
+                <div role={selectedCount > 0 ? "group" : undefined}
+                    aria-label={selectedCount > 0 ? "Aksi Baris Terpilih" : undefined}
+                    className={cn("flex flex-wrap items-center gap-2", selectedCount > 0 && "sm:border-l sm:border-border sm:pl-4")}>
+                    <span aria-live="polite" className="text-xs font-semibold tabular-nums text-primary">
+                        {selectedCount > 0 && `${formatNumber(selectedCount)} terpilih`}
+                    </span>
+                    {selectedCount > 0 && (
+                        <>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="xs" className="size-7 p-0 text-muted-foreground"
+                                        aria-label="Batalkan Pilihan" onClick={onClearSelection}>
+                                        <X aria-hidden="true" className="size-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Batalkan pilihan</TooltipContent>
+                            </Tooltip>
+                            {statusAction}
+                            {others && <OthersToggle {...others} selectedCount={selectedCount} />}
+                        </>
+                    )}
+                </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {statusAction}
-                {others && (
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <Button variant="outline" size="sm" className="hidden xl:inline-flex">
-                                Others <ChevronDown aria-hidden="true" className="size-3" />
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" aria-label="Penanda Others" className="w-48 p-1">
-                            <OthersActions {...others} />
-                        </PopoverContent>
-                    </Popover>
-                )}
+            <div role="group" aria-label="Alat Tabel" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {trashAction}
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
+                            disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? "Memuat Produk" : "Muat Ulang Produk"}>
+                            <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Muat ulang produk</TooltipContent>
+                </Tooltip>
                 {columnSettings}
                 <Popover>
                     <PopoverTrigger asChild>
@@ -137,15 +160,6 @@ export function FGToolbar({
                         </div>
                     </PopoverContent>
                 </Popover>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
-                            disabled={isFetching} onClick={onRefresh} aria-label={isFetching ? "Memuat Produk" : "Muat Ulang Produk"}>
-                            <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Muat ulang produk</TooltipContent>
-                </Tooltip>
                 <Popover>
                     <Tooltip>
                         <TooltipTrigger asChild>
@@ -160,7 +174,6 @@ export function FGToolbar({
                     </Tooltip>
                     <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-2 p-2">
                         <div className="grid gap-1 xl:hidden">
-                            {others && <OthersActions {...others} />}
                             <Button variant="ghost" size="sm" className="justify-start" disabled={isFetching} onClick={onRefresh}>
                                 <RefreshCw aria-hidden="true" /> Muat Ulang Produk
                             </Button>

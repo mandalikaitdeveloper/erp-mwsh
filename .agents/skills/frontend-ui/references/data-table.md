@@ -72,8 +72,8 @@ Modes 2 and 3 have no screen yet. Build them from these parts:
 ## Table toolbar
 
 Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolbar in the feature.
-Place the supplied settings control between business actions and export. Keep the result count and
-the selected count separate. Use the toolbar above the grid for selection-dependent actions.
+Put selection actions beside the selected count. Place the supplied settings control before export
+in the table tools group. Keep the result count and the selected count separate.
 Omit `renderToolbar` when the default settings row meets the screen's needs.
 
 ## Feature columns — `components/table/columns.tsx`

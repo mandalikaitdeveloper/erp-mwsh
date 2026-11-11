@@ -80,7 +80,11 @@ export function FGList() {
         })
     , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
 
-    const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
+    const selectedProducts = data.filter((row) => rowSelection[row.slug]);
+    const firstOthersValue = selectedProducts[0]?.is_others;
+    const othersValue = selectedProducts.some(({ is_others }) => is_others !== firstOthersValue)
+        ? "mixed"
+        : firstOthersValue;
     const hasSelected = selection.selectedCount > 0;
     const hasFilters = Boolean(
         table.search || table.queryParams.search || table.queryParams.gender ||
@@ -104,9 +108,13 @@ export function FGList() {
             onClearSelection={selection.clearSelection}
             canManageData={canWrite}
             others={canWrite && hasSelected ? {
-                pending: bulkForecast.isPending,
-                selectedOnPage: selectedSlugs.length,
-                onChange: (value) => bulkForecast.mutate({ slugs: selectedSlugs, is_others: value }),
+                value: othersValue,
+                busy: bulkForecast.isPending || isFetching,
+                selectedOnPage: selectedProducts.length,
+                onChange: (value) => bulkForecast.mutate({
+                    slugs: selectedProducts.map(({ slug }) => slug),
+                    is_others: value,
+                }),
             } : undefined}
             statusAction={canWrite && hasSelected && !table.isTrashMode && (
                 <FGBulkStatusDialog
