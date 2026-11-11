@@ -56,6 +56,34 @@ describe("seedPurchaseChargeCategories", () => {
         expect(await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "freight" } })).toMatchObject({ name: "Freight Laut", billed_by: "SUPPLIER", is_active: false });
     });
 
+    test("a new deployment gets the 'Diskon' category as a supplier discount without a default", async () => {
+        await seedPurchaseChargeCategories(prisma);
+
+        expect(await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "diskon" } }))
+            .toMatchObject({ name: "Diskon", treatment: "DISCOUNT", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null });
+    });
+
+    test("AC19: a deployment that already has a category named 'Diskon' gets no new row and the seed does not fail", async () => {
+        await prisma.purchaseChargeCategory.create({ data: { slug: "cc-seed-diskon-lama", name: "diskon", treatment: "LANDED_COST", billed_by: "SUPPLIER" } });
+        try {
+            const result = await seedPurchaseChargeCategories(prisma);
+
+            expect(result.created).toBe(seededSlugs.length - 1);
+            expect(await prisma.purchaseChargeCategory.findUnique({ where: { slug: "diskon" } })).toBeNull();
+            expect(await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "cc-seed-diskon-lama" } })).toMatchObject({ treatment: "LANDED_COST" });
+        } finally {
+            await prisma.purchaseChargeCategory.deleteMany({ where: { slug: "cc-seed-diskon-lama" } });
+        }
+    });
+
+    test("AC19: an existing slug 'diskon' with another name is kept as it is", async () => {
+        await prisma.purchaseChargeCategory.create({ data: { slug: "diskon", name: "Potongan Supplier", treatment: "LANDED_COST", billed_by: "SUPPLIER" } });
+
+        await seedPurchaseChargeCategories(prisma);
+
+        expect(await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "diskon" } })).toMatchObject({ name: "Potongan Supplier", treatment: "LANDED_COST" });
+    });
+
     test("grants the picker permission to the Staff Purchasing Role once, keeping its other permissions", async () => {
         const role = await staffPurchasingRole();
         restorePermissions = role.permissions;
