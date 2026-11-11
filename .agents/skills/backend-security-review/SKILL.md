@@ -118,6 +118,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       `IDEMPOTENCY_CONFLICT`; a concurrent identical request resolves to the winner (S11, T08).
 - [ ] Quantities and amounts are positive unless zero is valid; `CHECK` constraints exist;
       `Decimal` arithmetic, no float (S12, D13).
+      Judge a float risk by the spacing of doubles at the maximum amount, not by 2^53 (L108).
 - [ ] No update or delete path on posted movements, condition documents, receipts, approvals,
       or QC events; corrections are reversal or correction rows; period windows hold (S13).
 - [ ] Sensitive actions (reverse, approve, cancel, role or permission change) have a dedicated
