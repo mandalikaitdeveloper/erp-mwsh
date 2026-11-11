@@ -119,8 +119,8 @@ Finish: stop before push. No push and no PR until the user says so.
 - Finish: stop before push
 - GitHub tracking: `yes`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `74d4d937`
+- Fork SHA (track worktrees start here): `74d4d937`
 - Base commit: `67da6d2e` (plan approved; `origin/main` = `3f282785`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -148,3 +148,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | plan-approved | – | user | c0d5a238 | approval, mode 1, N3 = 409 | ok | milestone #13, issues #251–#254 |
 | O3-probe | – | claude:opus (2.1.311) | throwaway `probe/opus-2026-11-11` | `claude -p --permission-mode acceptEdits CLAUDE_WORKER_TOOLS --model opus` (§4 worker probe) | pass: 2 commits, Postgres and Redis reachable, no prompt; worktree removed | `/tmp/fg-trash-paired-rm/probe-opus.out` |
 | O3-env | – | orchestrator | 67da6d2e | `createdb flamboyan_fgtrash_be`, `createdb flamboyan_fgtrash_be_test`; `redis-cli -n 9/10 dbsize` = 0 | 0 | Environment per track |
+| T1 | T1 | claude:opus | 67da6d2e → 74d4d937 | `bun test src/inventory/fg/fg.schema.test.ts`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api typecheck:heap` | RED 1 → GREEN 0; gate 0; parity 0; typecheck 2 (expected: `fg.service.ts:55` mapFGResponse, be track). Orchestrator reran the test: 100 pass | `/tmp/fg-trash-paired-rm/worker-contract.out` |
+| O5-fanout | – | orchestrator | 74d4d937 | `git worktree add ../FG-Trash-Move-be -b feature/fg-trash-paired-rm-be 74d4d937` (same for fe); be env retargeted; `bun install --frozen-lockfile`; `migrate deploy` dev and test; `prisma generate`; fe `apps/api build` (dist/rpc.d.ts written; 1 expected TS2741) | 0 | Environment per track |
