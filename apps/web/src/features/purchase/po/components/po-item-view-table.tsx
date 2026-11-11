@@ -183,6 +183,7 @@ export function PurchaseOrderItemViewTable({
         <div className="space-y-2">
             <DataTable
                 tableId="purchase-po-item-view"
+                showPagination={false}
                 columns={columns}
                 data={rows}
                 page={page}

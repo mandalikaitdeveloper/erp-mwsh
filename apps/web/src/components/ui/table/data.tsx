@@ -57,6 +57,7 @@ interface DataTableProps<TData, TValue> {
      *  beneath the row when expanded. Backward-compatible: omitting keeps default behavior. */
     renderSubComponent?: (row: TData) => React.ReactNode;
     showFooter?: boolean;
+    showPagination?: boolean;
     stickyFirstColumn?: boolean;
     /** Render only the rows inside the scroll viewport (default on). Ignored with `renderSubComponent`. */
     virtualize?: boolean;
@@ -111,6 +112,7 @@ function DataTableView<TData, TValue>({
     renderSubComponent,
     onVisibleColumnIdsChange,
     showFooter = false,
+    showPagination = true,
     stickyFirstColumn = false,
     virtualize = true,
 }: DataTableProps<TData, TValue>) {
@@ -389,14 +391,16 @@ function DataTableView<TData, TValue>({
                 </div>
             </div>
 
-            <DataTablePagination
-                page={page}
-                take={pageSize}
-                total={total}
-                pageLength={pageLength}
-                onPageChange={onPageChange}
-                onPageSizeChange={onPageSizeChange}
-            />
+            {showPagination && (
+                <DataTablePagination
+                    page={page}
+                    take={pageSize}
+                    total={total}
+                    pageLength={pageLength}
+                    onPageChange={onPageChange}
+                    onPageSizeChange={onPageSizeChange}
+                />
+            )}
         </div>
     );
 }

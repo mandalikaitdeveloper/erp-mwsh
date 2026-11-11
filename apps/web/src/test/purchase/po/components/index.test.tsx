@@ -3,6 +3,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
 const feedMock = vi.fn();
@@ -11,7 +12,11 @@ const patchSearchMock = vi.fn();
 let routeSearch: Record<string, unknown> = {};
 const heldPermissions = new Set<string>();
 
-vi.mock("@/features/purchase/po/po.service", () => ({ list: vi.fn(), listLines: vi.fn() }));
+vi.mock("@/features/purchase/po/po.service", () => ({
+    list: vi.fn(),
+    listLines: vi.fn(),
+    prodevSources: vi.fn().mockResolvedValue({ items: [] }),
+}));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/api")>(), apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
     Link: (props: { children?: ReactNode; href?: string; to?: string }) => <a href={props.href ?? `/${props.to ?? ""}`}>{props.children}</a>,
@@ -26,6 +31,7 @@ vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <d
 
 let mockHasNextPage = false;
 let mockIsFetchingNextPage = false;
+let lineRows: ResponsePurchaseOrderLineDTO[] = [];
 const fetchNextPageMock = vi.fn();
 
 vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
@@ -47,7 +53,7 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
         usePurchaseOrderLinesInfinite: (query: unknown) => {
             linesFeedMock(query);
             return {
-                data: { pages: [{ items: [], total: 0, page: 1, take: 25 }] },
+                data: { pages: [{ items: lineRows, total: lineRows.length, page: 1, take: 25 }] },
                 isLoading: false,
                 isError: false,
                 hasNextPage: false,
@@ -85,6 +91,7 @@ describe("PurchaseOrderListPage", () => {
         fetchNextPageMock.mockReset();
         mockHasNextPage = false;
         mockIsFetchingNextPage = false;
+        lineRows = [];
         routeSearch = {};
         heldPermissions.clear();
         for (const permission of [
@@ -188,5 +195,36 @@ describe("PurchaseOrderListPage", () => {
         const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
         expect(query).not.toHaveProperty("page");
         expect(query).not.toHaveProperty("take");
+    });
+
+    test("Per Item shows loaded materials and the feed count without page controls", () => {
+        heldPermissions.add(PERMISSIONS.purchase.fragranceRead);
+        lineRows = [{
+            po: {
+                slug: "po-a",
+                po_number: "PO-A",
+                category: "FRAGRANCE",
+                status: "PARTIALLY_RECEIVED",
+                currency: "IDR",
+                po_date: new Date("2026-08-11T00:00:00.000Z"),
+                supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            },
+            line: {
+                slug: "line-a",
+                rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+                ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
+                unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
+                expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+            },
+            continues_from_previous: false,
+            continues_on_next: false,
+        }];
+
+        const { container } = renderList({ category: "FRAGRANCE", status: "PARTIALLY_RECEIVED" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+
+        expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
+        expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Menampilkan 1 dari 1");
+        expect(screen.queryByText("Baris")).toBeNull();
     });
 });
