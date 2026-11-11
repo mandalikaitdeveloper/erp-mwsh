@@ -315,6 +315,26 @@ describe("PurchaseOrderDetail", () => {
         expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(9);
     });
 
+    // po-discount ui.md: the charge list shows a discount row with a minus amount; the sign comes from the row treatment.
+    test("shows a discount charge row with a minus amount, and a plain charge without one", () => {
+        const discountPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            total_amount: 900, total_amount_idr: 900, supplier_payable_amount: 900, supplier_payable_amount_idr: 900,
+            charges: [
+                { slug: "c-disc", label: "Diskon supplier", charge_type: "FIXED", percent_value: null, category: { slug: "diskon", name: "Diskon" }, treatment: "DISCOUNT", billed_by: "SUPPLIER", amount: 100, amount_idr: 100 },
+                { slug: "c-fee", label: "Admin", charge_type: "FIXED", percent_value: null, category: { slug: "admin", name: "Admin" }, treatment: "PERIOD_EXPENSE", billed_by: "SUPPLIER", amount: 0, amount_idr: 0 },
+            ],
+            charge_discount: { amount: 100, amount_idr: 100 },
+        };
+        render(<PurchaseOrderDetail po={discountPo} />, { wrapper });
+        const table = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" }));
+        const discountRow = table.getByText("Diskon supplier").closest("tr")!;
+        expect(within(discountRow).getByText("− Rp100")).toBeDefined();
+        const plainRow = table.getByText("Admin").closest("tr")!;
+        expect(within(plainRow).queryByText(/^−/)).toBeNull();
+        expect(within(table.getByText("Tagihan supplier").closest("tr")!).getByText("Rp900")).toBeDefined();
+    });
+
     test("shows the persisted foreign-currency snapshot and IDR equivalent", () => {
         const usdPo: ResponsePurchaseOrderDTO = {
             ...po,

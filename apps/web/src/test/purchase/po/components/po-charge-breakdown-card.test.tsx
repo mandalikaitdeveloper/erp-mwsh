@@ -24,4 +24,34 @@ describe("PoChargeBreakdownCard", () => {
         render(<PoChargeBreakdownCard po={withTerms([555, 600])} />);
         expect(screen.getByText(/berbeda dari tagihan supplier/)).toBeDefined();
     });
+
+    // po-discount BR7, ui.md: the card gets the line "Diskon" from `charge_discount`; its landed cost already has the deduction.
+    describe("discount line (charge_discount)", () => {
+        const withDiscount = (currency: "IDR" | "USD" = "IDR") => buildPurchaseOrder({
+            status: "ORDERED", currency,
+            charge_discount: { amount: 100, amount_idr: currency === "IDR" ? 100 : 1_600_000 },
+            charge_breakdown: { third_party: zero, landed_cost: { amount: 900, amount_idr: currency === "IDR" ? 900 : 14_400_000 }, input_vat: zero, prepaid_tax: zero, period_expense: zero },
+            supplier_payable_amount: 900,
+        });
+
+        test("shows the Diskon line with a minus sign, read from charge_discount", () => {
+            render(<PoChargeBreakdownCard po={withDiscount()} />);
+            expect(screen.getByText("Diskon").nextSibling?.textContent).toBe("− Rp100");
+        });
+
+        test("shows the landed cost as the server sent it, with the deduction in it", () => {
+            render(<PoChargeBreakdownCard po={withDiscount()} />);
+            expect(screen.getByText("Landed cost").nextSibling?.textContent).toBe("Rp900");
+        });
+
+        test("shows the IDR equivalent of the discount for a foreign currency", () => {
+            render(<PoChargeBreakdownCard po={withDiscount("USD")} />);
+            expect(screen.getByText("Diskon").nextSibling?.textContent).toBe("− $100,00(− Rp1.600.000)");
+        });
+
+        test("shows no Diskon line when the PO has no discount (charge_discount is absent)", () => {
+            render(<PoChargeBreakdownCard po={withTerms([555, 555])} />);
+            expect(screen.queryByText("Diskon")).toBeNull();
+        });
+    });
 });
