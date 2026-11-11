@@ -1,6 +1,10 @@
-import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 globalThis.ResizeObserver = class {
@@ -11,6 +15,9 @@ globalThis.ResizeObserver = class {
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
+const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
+const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -21,9 +28,18 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: (props: { enableMultiSelect?: boolean; onRowSelectionChange?: OnChangeFn<RowSelectionState> }) => {
+    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState> }) => {
         multiSelectState.enabled = props.enableMultiSelect ?? null;
-        return <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.({ "fg-selected": true })}>Select report row</button>;
+        return (
+            <>
+                <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.((previous) => ({
+                    ...previous, [`fg-${props.page}`]: true, unchecked: false,
+                }))}>Select report row</button>
+                <button onClick={() => props.onRowSelectionChange?.(Object.fromEntries(
+                    Array.from({ length: 501 }, (_, index) => [`fg-${index}`, true]),
+                ))}>Select 501 rows</button>
+            </>
+        );
     },
 }));
 
@@ -41,18 +57,20 @@ vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
 }));
 vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilterDialog: () => null }));
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
+vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
-vi.mock("@/features/inventory/fg/use.fg", () => ({
+vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
+    readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
+    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, ...queryState, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
-        queryParams: {},
-        search: "",
+        queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
+        search: tableState.search,
         setSearch: vi.fn(),
         sortBy: "updated_at",
         sortOrder: "desc",
         onSort: vi.fn(),
-        isTrashMode: false,
+        isTrashMode: tableState.trash,
         toggleTrashMode: vi.fn(),
         resetFilters: vi.fn(),
         setPage: vi.fn(),
@@ -61,6 +79,7 @@ vi.mock("@/features/inventory/fg/use.fg", () => ({
     }),
     useActionInventoryFG: () => ({
         changeStatus: { mutate: vi.fn(), isPending: false },
+        changeBulkStatus: bulkStatus,
         remove: { mutate: vi.fn(), isPending: false },
         restore: { mutate: vi.fn(), isPending: false },
         clean: { mutate: vi.fn(), isPending: false },
@@ -72,10 +91,42 @@ vi.mock("@/features/inventory/fg/use.fg", () => ({
 
 import { FGList } from "@/features/inventory/fg/components";
 
+const selectRow = () => fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
+const statusButton = () => screen.getByRole("button", { name: "Ubah Status" });
+
+function renderAsWriter() {
+    permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:write"]);
+    const store = createStore();
+    const list = <Provider store={store}><FGList /></Provider>;
+    const view = render(list);
+    return { store, refresh: () => view.rerender(<Provider store={store}><FGList /></Provider>) };
+}
+
+function openStatusDialog() {
+    fireEvent.click(statusButton());
+    return screen.getByRole("dialog", { name: "Ubah Status Produk" });
+}
+
+function chooseFavourite(dialog: HTMLElement) {
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Status baru/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Favorit" }));
+}
+
+function confirm(dialog: HTMLElement) {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
+}
+
 describe("FG list bulk-write permission gate", () => {
     beforeEach(() => {
         permissionState.permissions = new Set();
         multiSelectState.enabled = null;
+        tableState.page = 1;
+        tableState.trash = false;
+        tableState.search = "";
+        bulkStatus.mutateAsync.mockReset();
+        HTMLElement.prototype.scrollIntoView ??= () => {};
+        queryState.isLoading = false;
+        queryState.isFetching = false;
     });
 
     test("read-only users can select reports and see no bulk write actions", () => {
@@ -88,12 +139,161 @@ describe("FG list bulk-write permission gate", () => {
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByText("Tandai Others")).toBeNull();
         expect(screen.queryByText("Batal Others")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
     });
 
-    test("inventory:fg:write users can multi-select for bulk actions", () => {
-        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:write"]);
+    test("shows the status action only after checking an FG outside Trash", () => {
+        const { refresh } = renderAsWriter();
+        expect(multiSelectState.enabled).toBe(true);
+        expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+
+        selectRow();
+        expect(statusButton()).toBeTruthy();
+
+        tableState.trash = true;
+        refresh();
+        selectRow();
+        expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+    });
+
+    test("requires a status and allows cancellation without submitting or clearing the selection", async () => {
+        renderAsWriter();
+        selectRow();
+        const dialog = openStatusDialog();
+
+        expect(within(dialog).getByRole("button", { name: "Ubah Status" })).toHaveProperty("disabled", true);
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByText("1 terpilih")).toBeTruthy();
+        expect(bulkStatus.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    test("submits only checked slugs across pages and guards a second submission", async () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        tableState.page = 2;
+        refresh();
+        selectRow();
+
+        let complete!: (value: { changed_count: number }) => void;
+        bulkStatus.mutateAsync.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
+        const dialog = openStatusDialog();
+        expect(within(dialog).getByText(/2 produk terpilih/)).toBeTruthy();
+        chooseFavourite(dialog);
+        const submit = within(dialog).getByRole("button", { name: "Ubah Status" });
+        fireEvent.click(submit);
+        fireEvent.click(submit);
+
+        await waitFor(() => expect(bulkStatus.mutateAsync.mock.calls).toEqual([[
+            { slugs: ["fg-1", "fg-2"], status: "FAVOURITE" },
+        ]]));
+        await act(async () => { complete({ changed_count: 2 }); });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.queryByText("2 terpilih")).toBeNull();
+        expect(bulkStatus.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    test("closes an unsubmitted dialog when the selection context changes", async () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        openStatusDialog();
+
+        tableState.search = "different";
+        refresh();
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(bulkStatus.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    test("disables the status action when more than 500 products are checked", () => {
+        renderAsWriter();
+        fireEvent.click(screen.getByRole("button", { name: "Select 501 rows" }));
+        expect(statusButton()).toHaveProperty("disabled", true);
+        expect(screen.getByText("Maksimal 500 produk per perubahan")).toBeTruthy();
+    });
+
+    test("lists blockers and removes only their slugs after an explicit click", async () => {
+        const { refresh } = renderAsWriter();
+        selectRow();
+        tableState.page = 2;
+        refresh();
+        selectRow();
+        bulkStatus.mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Status produk terpilih tidak dapat diubah", {
+            code: FG_BULK_STATUS_BLOCKED,
+            details: { blocked: [{ slug: "fg-2", code: "FG-02", reason: "PRODEV_OPEN_MEMBER" }] },
+        }));
+
+        const dialog = openStatusDialog();
+        chooseFavourite(dialog);
+        confirm(dialog);
+
+        expect(await within(dialog).findByText("FG-02")).toBeTruthy();
+        expect(within(dialog).getByText("Status produk terkunci")).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Keluarkan dari pilihan" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByText("1 terpilih")).toBeTruthy();
+        expect(bulkStatus.mutateAsync).toHaveBeenCalledTimes(1);
+
+        bulkStatus.mutateAsync.mockResolvedValueOnce({ changed_count: 1 });
+        const retry = openStatusDialog();
+        chooseFavourite(retry);
+        confirm(retry);
+        await waitFor(() => expect(bulkStatus.mutateAsync).toHaveBeenLastCalledWith({
+            slugs: ["fg-1"], status: "FAVOURITE",
+        }));
+    });
+
+    test("shows server validation on the status field", async () => {
+        renderAsWriter();
+        selectRow();
+        bulkStatus.mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: ["status"], message: "Status tidak valid" }],
+        }));
+        const dialog = openStatusDialog();
+        chooseFavourite(dialog);
+        confirm(dialog);
+
+        expect(await within(dialog).findByText("Status tidak valid")).toBeTruthy();
+    });
+
+    test("reports a server failure and preserves the checked selection", async () => {
+        const { store } = renderAsWriter();
+        selectRow();
+        bulkStatus.mutateAsync.mockRejectedValueOnce(new ApiClientError(500, "Internal Server Error"));
+        const dialog = openStatusDialog();
+        chooseFavourite(dialog);
+        confirm(dialog);
+
+        await waitFor(() => expect(store.get(errorAtom)).toMatchObject({
+            message: "Gagal mengubah status produk. Coba lagi.",
+        }));
+        expect(screen.getByText("1 terpilih")).toBeTruthy();
+        expect(screen.getByRole("dialog", { name: "Ubah Status Produk" })).toBeTruthy();
+    });
+});
+
+describe("FG list loading state", () => {
+    beforeEach(() => {
+        permissionState.permissions = new Set(["inventory:fg:read"]);
+        queryState.isLoading = false;
+        queryState.isFetching = false;
+    });
+
+    test("keeps the table on a background refetch after a mutation invalidates the list", () => {
+        queryState.isFetching = true;
         render(<FGList />);
 
-        expect(multiSelectState.enabled).toBe(true);
+        expect(screen.getByTestId("datatable")).toBeTruthy();
+        expect(screen.queryByTestId("table-skeleton")).toBeNull();
+    });
+
+    test("shows the skeleton on the first load", () => {
+        queryState.isLoading = true;
+        queryState.isFetching = true;
+        render(<FGList />);
+
+        expect(screen.getByTestId("table-skeleton")).toBeTruthy();
+        expect(screen.queryByTestId("datatable")).toBeNull();
     });
 });

@@ -17,14 +17,18 @@ import {
     isPrismaUniqueErrorOn,
     isPrismaNotFoundError,
 } from "../../../../lib/prisma-errors.js";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { FG_BULK_STATUS_BLOCKED } from "./fg.schema.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
     QueryFGDTO,
     ResponseFGExportRowsDTO,
     ResponseFGCleanDTO,
+    FGBulkStatusBlockedDetailsDTO,
+    RequestFGBulkStatusDTO,
+    ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
@@ -84,6 +88,7 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
 const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
     ...(query.status && { status: query.status as FGStatus }),
+    ...(!query.status && query.exclude_status && { status: { not: query.exclude_status as FGStatus } }),
     ...(query.gender && { gender: query.gender as GENDER }),
     ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
@@ -143,6 +148,10 @@ const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
     if (query.status)
         filters.push(
             Prisma.sql`"fg"."status" = CAST(${query.status} AS "FGStatus")`,
+        );
+    else if (query.exclude_status)
+        filters.push(
+            Prisma.sql`"fg"."status" <> CAST(${query.exclude_status} AS "FGStatus")`,
         );
     if (query.gender)
         filters.push(
@@ -432,6 +441,14 @@ export const update = async (
     return result.response;
 };
 
+// Both bulk writers take the same row locks as Prodev before checking membership (BR19).
+const lockLiveFGsBySlug = (tx: Prisma.TransactionClient, slugs: string[]) =>
+    tx.$queryRaw<Array<Pick<FinishGood, "id" | "slug" | "code" | "status" | "is_others">>>(Prisma.sql`
+        SELECT id, slug, code, status, is_others FROM "finish_goods"
+        WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
+        ORDER BY id FOR UPDATE
+    `);
+
 export const setForecastEligibility = async (
     slugs: string[],
     isOthers: boolean,
@@ -439,12 +456,7 @@ export const setForecastEligibility = async (
 ): Promise<{ affected: number }> => {
     if (slugs.length === 0) return { affected: 0 };
     const { activeIds, count } = await prisma.$transaction(async (tx) => {
-        // Lock the rows in id order (BR19), then refuse a flag change of an OPEN Prodev member (BR12).
-        const active = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
-            SELECT id, is_others FROM "finish_goods"
-            WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
-            ORDER BY id FOR UPDATE
-        `);
+        const active = await lockLiveFGsBySlug(tx, slugs);
         const changing = active.filter((fg) => fg.is_others !== isOthers).map((fg) => fg.id);
         if ((await findOpenProdevMemberFgIds(tx, changing)).size > 0) throw prodevOpenFgError();
         const result = await tx.finishGood.updateMany({
@@ -457,6 +469,43 @@ export const setForecastEligibility = async (
         void enqueueFGSheetSync({ action: "upsert", fgId: id });
     }
     return { affected: count };
+};
+
+export const changeBulkStatus = async (
+    { slugs, status }: RequestFGBulkStatusDTO,
+    actorEmail: string,
+): Promise<ResponseFGBulkStatusDTO & { firstChangedSlug: string | null }> => {
+    const selectedSlugs = [...new Set(slugs)];
+
+    return prisma.$transaction(async (tx) => {
+        const locked = await lockLiveFGsBySlug(tx, selectedSlugs);
+        const lockedBySlug = new Map(locked.map((fg) => [fg.slug, fg]));
+        const changing = locked.filter((fg) => fg.status !== status);
+        const changingIds = changing.map((fg) => fg.id);
+        const protectedIds = await findOpenProdevMemberFgIds(tx, changingIds);
+
+        const blocked: FGBulkStatusBlockedDetailsDTO["blocked"] = [];
+        for (const slug of selectedSlugs) {
+            const fg = lockedBySlug.get(slug);
+            if (!fg) {
+                blocked.push({ slug, code: null, reason: "UNAVAILABLE" });
+            } else if (protectedIds.has(fg.id)) {
+                blocked.push({ slug, code: fg.code, reason: "PRODEV_OPEN_MEMBER" });
+            }
+        }
+        if (blocked.length > 0) {
+            throw new ConflictError("Status produk terpilih tidak dapat diubah", FG_BULK_STATUS_BLOCKED, { blocked });
+        }
+
+        const firstChanged = changing[0];
+        if (!firstChanged) return { changed_count: 0, firstChangedSlug: null };
+
+        const { count } = await tx.finishGood.updateMany({
+            where: { id: { in: changingIds } },
+            data: { status, updated_by: actorEmail },
+        });
+        return { changed_count: count, firstChangedSlug: firstChanged.slug };
+    }, { maxWait: 5_000, timeout: 15_000 });
 };
 
 export const changeStatus = async (

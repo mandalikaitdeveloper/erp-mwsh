@@ -9,7 +9,7 @@ import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { invalidateFGForecast } from "./fg-forecast-cache";
@@ -20,7 +20,17 @@ import type {
     ResponseFGDTO,
     QueryFGDTO,
 } from "./fg.schema";
-import type { ResponseFGCleanDTO, ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
+import {
+    FG_BULK_STATUS_BLOCKED,
+    FGBulkStatusBlockedDetailsSchema,
+    type FGBulkStatusBlockedDetailsDTO,
+    type RequestFGBulkForecastDTO,
+    type RequestFGBulkStatusDTO,
+    type ResponseFGBulkStatusDTO,
+    type ResponseFGCleanDTO,
+    type ResponseFGExportRowsDTO,
+} from "@erp/shared/inventory/fg/fg.schema";
+import { FG_STATUS_LABEL } from "./fg.labels";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
@@ -91,13 +101,16 @@ export function useFormInventoryFG() {
     return { create, update };
 }
 
-const STATUS_LABEL: Record<FGStatusEnumDTO, string> = {
-    PENDING: "Pending",
-    ACTIVE: "Aktif",
-    FAVOURITE: "Favorit",
-    DISCONTINUE: "Discontinue",
-    NEW_LAUNCHING: "New Launching",
-};
+export function readFGBulkStatusBlockedDetails(error: unknown): FGBulkStatusBlockedDetailsDTO | undefined {
+    if (!(error instanceof ApiClientError) || error.status !== 409 || apiErrorCode(error) !== FG_BULK_STATUS_BLOCKED) {
+        return undefined;
+    }
+    const body = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body)) return undefined;
+
+    const result = FGBulkStatusBlockedDetailsSchema.safeParse(body.details);
+    return result.success ? result.data : undefined;
+}
 
 export function useActionInventoryFG() {
     const setNotif = useSetAtom(notificationAtom);
@@ -120,12 +133,27 @@ export function useActionInventoryFG() {
         onSuccess: (_data, { status }) => {
             setNotif({
                 title: "Status FG",
-                message: `Status produk diubah ke ${STATUS_LABEL[status]}`,
+                message: `Status produk diubah ke ${FG_STATUS_LABEL[status]}`,
             });
             invalidate();
         },
         onError: (err) => {
             setError({ message: err.message || "Gagal mengubah status produk" });
+        },
+    });
+
+    const changeBulkStatus = useMutation<ResponseFGBulkStatusDTO, ApiClientError, RequestFGBulkStatusDTO>({
+        mutationKey: ["inventory.fg", "bulk-status"],
+        mutationFn: (body) => fgService.changeBulkStatus(body),
+        onSuccess: ({ changed_count }, { status }) => {
+            const label = FG_STATUS_LABEL[status];
+            setNotif({
+                title: "Ubah Status Produk",
+                message: changed_count === 0
+                    ? `Semua produk terpilih sudah berstatus ${label}`
+                    : `${changed_count} produk diubah ke ${label}`,
+            });
+            invalidate();
         },
     });
 
@@ -216,6 +244,7 @@ export function useActionInventoryFG() {
 
     return {
         changeStatus,
+        changeBulkStatus,
         remove,
         restore,
         clean,
@@ -260,7 +289,18 @@ export function useInventoryFGTableState() {
 
     // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
     const isTrashMode = search.trash === true;
-    const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
+    // "Discontinue" mode === active rows with status DISCONTINUE; separate from trash.
+    const isDiscontinueMode = !isTrashMode && search.status === "DISCONTINUE";
+    const toggleTrashMode = () => patch({
+        trash: isTrashMode ? undefined : true,
+        ...(isDiscontinueMode ? { status: undefined } : {}),
+        page: 1,
+    });
+    const toggleDiscontinueMode = () => patch({
+        status: isDiscontinueMode ? undefined : "DISCONTINUE",
+        trash: undefined,
+        page: 1,
+    });
 
     const resetFilters = () => {
         setSearchInput("");
@@ -285,6 +325,8 @@ export function useInventoryFGTableState() {
             sortOrder,
             gender: search.gender,
             status: search.status,
+            // The main view and Trash hide DISCONTINUE; only the Discontinue toggle shows it.
+            exclude_status: !search.status ? "DISCONTINUE" : undefined,
             category_slug: search.category_slug,
             size: search.size,
             trash: search.trash,
@@ -300,6 +342,8 @@ export function useInventoryFGTableState() {
         onSort,
         isTrashMode,
         toggleTrashMode,
+        isDiscontinueMode,
+        toggleDiscontinueMode,
         resetFilters,
         queryParams,
         setPage: (p: number) => patch({ page: p }),

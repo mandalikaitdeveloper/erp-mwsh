@@ -70,6 +70,8 @@ export const QueryFGSchema = z.object({
   unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   gender: z.enum(GENDER).optional(),
   status: z.enum(FG_STATUS).optional(),
+  // Hides one status when `status` is not set (the FG list hides DISCONTINUE by default).
+  exclude_status: z.enum(FG_STATUS).optional(),
   is_others: queryBool.optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
@@ -91,6 +93,35 @@ export const RequestFGBulkForecastSchema = z.object({
   is_others: z.boolean(),
 }).strict();
 export type RequestFGBulkForecastDTO = z.input<typeof RequestFGBulkForecastSchema>;
+
+export const FG_BULK_STATUS_MAX_SELECTION = 500;
+export const FG_BULK_STATUS_BLOCKED = "FG_BULK_STATUS_BLOCKED";
+
+const bulkStatusSlug = z.string()
+  .min(1, "Slug FG wajib diisi")
+  .max(150, "Slug FG maksimal 150 karakter")
+  .refine((slug) => slug.trim().length > 0 && !slug.includes("\0"), "Slug FG tidak valid");
+
+export const RequestFGBulkStatusSchema = z.object({
+  slugs: z.array(bulkStatusSlug)
+    .min(1, "Pilih minimal satu produk")
+    .max(FG_BULK_STATUS_MAX_SELECTION, `Maksimal ${FG_BULK_STATUS_MAX_SELECTION} produk per perubahan`),
+  status: z.enum(FG_STATUS, { message: "Pilih status yang valid" }),
+}).strict();
+export type RequestFGBulkStatusDTO = z.input<typeof RequestFGBulkStatusSchema>;
+
+export const ResponseFGBulkStatusSchema = z.object({
+  changed_count: z.number().int().min(0).max(FG_BULK_STATUS_MAX_SELECTION),
+}).strict();
+export type ResponseFGBulkStatusDTO = z.infer<typeof ResponseFGBulkStatusSchema>;
+
+export const FGBulkStatusBlockedDetailsSchema = z.object({
+  blocked: z.array(z.discriminatedUnion("reason", [
+    z.object({ slug: bulkStatusSlug, code: z.null(), reason: z.literal("UNAVAILABLE") }),
+    z.object({ slug: bulkStatusSlug, code: z.string().max(100), reason: z.literal("PRODEV_OPEN_MEMBER") }),
+  ])).min(1).max(FG_BULK_STATUS_MAX_SELECTION),
+}).strict();
+export type FGBulkStatusBlockedDetailsDTO = z.infer<typeof FGBulkStatusBlockedDetailsSchema>;
 
 export const ExportColumnSchema = z.object({
   key: z.string(),
@@ -126,6 +157,7 @@ const fgReportQuery = z.object({
   unit_id: z.number().and(QueryFGSchema.shape.unit_id).optional(),
   gender: QueryFGSchema.shape.gender,
   status: QueryFGSchema.shape.status,
+  exclude_status: QueryFGSchema.shape.exclude_status,
   is_others: z.boolean().and(QueryFGSchema.shape.is_others).optional(),
   trash: z.boolean().and(QueryFGSchema.shape.trash).optional(),
   search: QueryFGSchema.shape.search,

@@ -10,6 +10,7 @@ import {
     Trash2,
     X,
     ToggleLeft,
+    Ban,
 } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 
@@ -29,6 +30,7 @@ import { CreateFGDialog, EditFGDialog } from "./fg-form-dialog";
 import { CreateFGBody } from "./form/create";
 import { EditFGBody } from "./form/edit";
 import { FGFilterDialog } from "./fg-filter-dialog";
+import { FGBulkStatusDialog } from "./fg-bulk-status-dialog";
 import type { ResponseFGDTO } from "../fg.schema";
 
 import { FGToolbar, FGCreateButton } from "./fg-toolbar";
@@ -55,7 +57,7 @@ export function FGList() {
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
 
     const { data, meta, isLoading, isFetching, refetch } = useInventoryFGQuery(table.queryParams);
-    const { changeStatus, remove, restore, clean, exportCsv, printAll, bulkForecast } = useActionInventoryFG();
+    const { changeStatus, changeBulkStatus, remove, restore, clean, exportCsv, printAll, bulkForecast } = useActionInventoryFG();
     const sheetSync = useFGSheetSync();
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
@@ -77,7 +79,8 @@ export function FGList() {
 
     const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
     const hasSelected = selection.selectedCount > 0;
-    const isTableLoading = isLoading || isFetching;
+    // Skeleton only on a first load; a background refetch after invalidation keeps the rows (spinner on Refresh).
+    const isTableLoading = isLoading;
 
     const activeFilterCount = [
         table.queryParams.gender,
@@ -159,6 +162,21 @@ export function FGList() {
                                 <Trash2 className="size-3.5 shrink-0" />
                                 {table.isTrashMode ? "Lihat Aktif" : "Trash"}
                             </Button>
+                            <Button
+                                variant={table.isDiscontinueMode ? "default" : "outline"}
+                                size="sm"
+                                onClick={table.toggleDiscontinueMode}
+                                aria-pressed={table.isDiscontinueMode}
+                                className={cn(
+                                    "h-9 gap-2 px-2 text-xs font-medium shadow-none",
+                                    table.isDiscontinueMode
+                                        ? "bg-warning hover:bg-warning text-warning-foreground border-warning/25"
+                                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                                )}
+                            >
+                                <Ban className="size-3.5 shrink-0" />
+                                {table.isDiscontinueMode ? "Lihat Semua" : "Discontinue"}
+                            </Button>
                         </FGToolbar>
                         {table.isTrashMode && (
                             <Can perm={PERMISSIONS.inventory.fgDelete}>
@@ -185,13 +203,30 @@ export function FGList() {
                     </div>
 
                     {hasSelected && (
-                        <div className="flex items-center justify-between p-3 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
-                            <div className="flex items-center gap-3">
+                        <div className="flex items-start justify-between gap-2 p-3 bg-primary/5 sm:items-center border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-3">
                                 <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
                                     {selection.selectedCount} terpilih
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                                        {!table.isTrashMode && (
+                                            <FGBulkStatusDialog
+                                                selection={rowSelection}
+                                                slugs={selection.selectedIds}
+                                                isPending={changeBulkStatus.isPending}
+                                                onApply={changeBulkStatus.mutateAsync}
+                                                onApplied={selection.clearSelectionIfCurrent}
+                                                onRemoveBlockers={(slugs) => {
+                                                    const blocked = new Set(slugs);
+                                                    setRowSelection((current) => Object.fromEntries(
+                                                        Object.entries(current).filter(([slug]) => !blocked.has(slug)),
+                                                    ));
+                                                }}
+                                            />
+                                        )}
+                                    </Can>
                                     <Can perm={PERMISSIONS.inventory.fgWrite}>
                                         <Button
                                             variant="ghost"
@@ -223,7 +258,7 @@ export function FGList() {
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 w-8 p-0"
+                                className="h-8 w-8 shrink-0 p-0"
                                 aria-label="Batal pilih"
                                 onClick={selection.clearSelection}
                             >
