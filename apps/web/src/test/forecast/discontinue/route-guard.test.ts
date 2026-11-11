@@ -18,9 +18,9 @@ const makeUser = (permissions: AuthUser["permissions"]): AuthUser => ({
     profile: { first_name: "Mika", last_name: null, photo: null },
 });
 
-function routeContext(user: AuthUser): BeforeLoadContext {
+function routeContext(user: AuthUser | null): BeforeLoadContext {
     const store = createStore();
-    store.set(currentUserAtom, user);
+    if (user) store.set(currentUserAtom, user);
     // reason: the guard reads only `context.store`; the rest of the router context is not built here.
     return { context: { store } } as unknown as BeforeLoadContext;
 }
@@ -28,6 +28,12 @@ function routeContext(user: AuthUser): BeforeLoadContext {
 describe("Forecast Discontinue route guard (FS01, FQ04)", () => {
     it("allows a holder of forecast:rm:read", () => {
         const context = routeContext(makeUser([PERMISSIONS.forecastRm.read]));
+
+        expect(() => Route.options.beforeLoad?.(context)).not.toThrow();
+    });
+
+    it("does not redirect before the user has loaded", () => {
+        const context = routeContext(null);
 
         expect(() => Route.options.beforeLoad?.(context)).not.toThrow();
     });
