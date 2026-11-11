@@ -280,7 +280,7 @@ important:
   `<button>`/`<input>`, `window.confirm`, `<dialog>`, or `title` tooltips (DS-N01–N04). Colors
   come only from `src/styles.css`. Dark mode is a target, not implemented.
 - Screen patterns follow `docs/DESIGN.md` → Screen Patterns (DS-F, DS-G, DS-O, DS-B, DS-M,
-  DS-W): one floorplan per screen, one primary action, the message channel by situation, the
+  DS-W): one floorplan per screen, at most one primary action, the message channel by situation, the
   standard Indonesian wording. Load `frontend-design` before `frontend-ui` for a new or changed
   screen. The ERP keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
 - `<Can>` and route guards are UX only. The backend `requirePerm` is the authority.

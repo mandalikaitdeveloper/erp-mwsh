@@ -11,8 +11,8 @@ Put each action next to the content it changes.
 | Action | Place | Example |
 |---|---|---|
 | Changes the whole page or object, does not finish the task | Page header, right side | "Ubah", "Hapus", "Cetak" |
-| Finishes the task | Footer of the page or dialog | "Simpan", "Buat", "Batal" |
-| Works on the table or the selected rows | Table toolbar / bulk-action area | "Tambah baris", "Hapus (3)" |
+| Finishes the task | Footer of the page or dialog | "Simpan", "Batal" |
+| Works on the table or the selected rows | Table toolbar / bulk-action area | "Tambah Baris", "Hapus (3)" |
 | Works on one row | Last column of the row | "Ubah", row menu |
 | Navigation back or up | Left side of the header | Back link |
 
@@ -27,15 +27,16 @@ Put each action next to the content it changes.
 
 | Role | `Button` variant |
 |---|---|
-| The one primary action of the page or dialog | `default`; **ERP:** `success` for the save action |
+| The primary action of the page or dialog (at most one) | `default`; **ERP:** `success` for the save action |
 | Secondary action at page level | `outline` |
 | Secondary action in a table toolbar or a row | `ghost` or `outline` |
 | Negative path: "Batal", "Tutup" | `outline` or `ghost`, never primary |
 | Destroys data: "Hapus" | `destructive`, always behind `ConfirmDialog` |
 | Decision pair: "Setujui" / "Tolak" | `success` / `destructive`, with no other primary beside them |
 
-- Show one primary action per page, counted across header and footer.
-- A dialog has one primary action.
+- Show at most one primary action per page, counted across header and footer. A user without
+  the permission sees none (`<Can>`).
+- A dialog has at most one primary action.
 - Use a semantic variant (`success`, `destructive`, `warning`) for its meaning only. Never use
   one for decoration.
 - A table's main action is not primary when the page already has a primary action.
@@ -68,7 +69,8 @@ First check whether a better design removes the need for the message.
 - A toast is for short success feedback. Never use it for a warning or a decision.
 - **ERP:** an error that belongs to no field and needs no decision may use the `errorAtom` toast,
   the existing mechanism. An error the user must fix on the form goes to the field or the `Alert`.
-- Never use a dialog to confirm success. The one exception: the user must copy a value shown once.
+- Never use a dialog to confirm success. The one exception: a dialog that shows a value the
+  user must copy once, such as a new API key (DS-M02).
 - Do not put a strip inside a table cell. Do not use a strip for a field error.
 - Show one strip per page or section. Do not stack strips.
 - A strip that states a lasting status has no close action. A dismissible strip has one.
@@ -86,17 +88,19 @@ First check whether a better design removes the need for the message.
 | Information | Non-critical, non-blocking guidance | `info` |
 | Neutral | No semantic meaning. The default | `muted` pair |
 
-- An element has one severity at a time.
+- A form field has one validation state at a time (DS-M06).
 - A field goes back to neutral after a valid entry. Do not mark it green.
-- Never show a severity on a read-only field or in display mode.
+- Never show a validation state on a read-only field or in display mode.
+- A business status and a page message keep their semantic color in every mode.
 
 ## Confirmation
 
 - Confirm before an action that destroys saved data or cannot be undone.
-- Confirm before the user loses unsaved changes on an object page (`object-and-form.md`).
+- Confirm before a long page form loses unsaved changes (`object-and-form.md`).
 - Do not confirm a routine, reversible action. A needless dialog trains users to click through.
 - Do not confirm the removal of an unsaved line that is easy to add again.
-- The title is the question. The action button repeats the verb (`ux-writing.md`).
+- The dialog asks the action as a question. The action button repeats the verb
+  (`ux-writing.md`).
 - After a confirmed delete, show a toast.
 
 ## Busy and loading

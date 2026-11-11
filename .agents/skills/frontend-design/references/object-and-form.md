@@ -7,7 +7,8 @@ DS-O01–O06.
 
 ## Dialog or page
 
-Use a dialog only when every line is true. Otherwise use an object page (`floorplans.md`).
+Check the wizard first (`floorplans.md`). For a form that is not a wizard, use a dialog only
+when every line is true. Otherwise use an object page.
 
 | Test | Dialog allowed when |
 |---|---|
@@ -83,7 +84,8 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - When the reason is not obvious, keep the control enabled and explain on use.
 - Never show a validation state on a read-only field or in display mode.
 - Do not disable the save action because the form is invalid. Validate on submit.
-  **ERP:** disable it only while the mutation is pending (FU04).
+  **ERP:** disable it only while required data loads or the mutation is pending (FU04,
+  `frontend-forms`).
 
 ## Validation
 
@@ -114,7 +116,8 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 - Put the save action and "Batal" in the footer of the page or the dialog. Keep it visible.
 - Order the actions: primary, secondary, then "Batal".
-- Label the action "Buat" for create and copy, and "Simpan" for edit (`ux-writing.md`).
+- **ERP:** label the finishing action of a form "Simpan", for create, copy, and edit
+  (`ux-writing.md`).
 - Use "Terapkan" for a line or sub-item when the parent form saves everything.
 - Confirm success with a toast, never with a dialog.
 - **ERP:** the save button uses the `success` variant (`docs/DESIGN.md` → Form). It counts as the
@@ -122,12 +125,13 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 ## Unsaved changes
 
-- Warn when "Batal" or in-app navigation would drop unsaved changes on an object page.
+- A long page form warns when "Batal" or in-app navigation would drop unsaved changes (DS-O05).
 - Skip the warning when nothing changed.
 - Ask the action as the question: "Buang perubahan?" with `[Buang] [Batal]`.
-- A small edit dialog may close without a warning. Warn when the user typed much data.
-- **ERP:** the app has no shared navigation guard yet. Add one as a shared hook on first use, not
-  inside a feature.
+- A dialog form has no guard. It closes without a warning.
+- **ERP:** no screen has a guard yet. Build it with the `useBlocker` recipe in
+  `frontend-forms` → `references/server-errors-and-dialogs.md` §7. Ask the user before you add
+  the first one.
 
 ## Delete
 
@@ -141,7 +145,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 
 ## Copy and mass edit
 
-- Allow a copy for one selected object. Open a prefilled create form and finish with "Buat".
+- Allow a copy for one selected object. Open a prefilled create form and finish with "Simpan".
 - Offer mass edit only when the selected rows share editable fields. Open it in a dialog.
 - In mass edit, each field offers "Biarkan nilai yang ada" first. Preselect it for mixed values.
 - Do not offer "kosongkan" for a required field.

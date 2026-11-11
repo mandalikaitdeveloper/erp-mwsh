@@ -198,7 +198,7 @@ risk such as permission gating or a keyboard flow (FQ02). Ask before running a b
 - [ ] Enum labels from `labels.ts` typed with the shared enum (FU07).
 - [ ] Every column with a renderer `header` has `meta.label` with the header text (FU09, F008).
 - [ ] Indonesian UI text (FU08). Stable keys from ids (FT08). Component ≤ 400 lines (FA08).
-- [ ] Screen patterns followed: floorplan, one primary action, message channel, wording (FU10,
+- [ ] Screen patterns followed: floorplan, at most one primary action, message channel, wording (FU10,
       `frontend-design`).
 - [ ] Print output stays grayscale (DS-P01).
 - [ ] Visual evidence recorded, or "Browser verification: skipped — not requested".

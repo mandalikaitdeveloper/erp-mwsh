@@ -277,11 +277,11 @@
     },
     {
       "id": "DS-L07",
-      "title": "Responsive sizes and form columns",
+      "title": "Responsive breakpoints and form columns",
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "enforcement": "review",
-      "message": "Sizes: S base, M md, L lg, XL xl. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs are full screen on phones. Page padding belongs to the app shell."
+      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only."
     },
     {
       "id": "DS-E04",
@@ -289,7 +289,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Page content, cards, and tables are flat. Overlays take the shadow of their primitive. Feature code adds no shadow to lift an element."
+      "message": "Page content and tables are flat. A card that must lift may use shadow-card (DS-E02). Overlays take the shadow of their primitive. Feature code adds no other shadow to lift an element."
     },
     {
       "id": "DS-F01",
@@ -297,7 +297,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Name one floorplan (list report, worklist, object page, wizard, overview page, initial page) in ui.md or the plan."
+      "message": "Name one floorplan (list report, worklist, object page, wizard, overview page, initial page) in ui.md or the plan. A Fast-tier change states it in its change report."
     },
     {
       "id": "DS-F02",
@@ -305,7 +305,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "List report: title with one primary action, optional tabs, filter row, table. A worklist has no filter row; it uses tabs with counts."
+      "message": "List report: title, optional tabs, filter row, table. The primary action, when the user has one, sits beside the title, not in the filter row. A worklist has no filter row; it uses tabs with counts."
     },
     {
       "id": "DS-F03",
@@ -321,7 +321,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Use a dialog only for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page."
+      "message": "For create and edit that is not a wizard (DS-F05), use a dialog only for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page."
     },
     {
       "id": "DS-F05",
@@ -345,15 +345,15 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Apply a filter change at once. Keep search, filters, tab, sort, and page in the URL. Show reset only while a filter is active."
+      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active."
     },
     {
       "id": "DS-G02",
-      "title": "Identifier column first",
+      "title": "Identifier is the first data column",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "The identifier column comes first, in bold, and the user cannot hide it."
+      "message": "The identifier is the first data column, in bold, after the selection column when the table has one. The user cannot hide it."
     },
     {
       "id": "DS-G03",
@@ -417,7 +417,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Validate the whole form on save. Put the message at the field and say how to fix it. Do not disable save for an invalid form; disable it only while the mutation is pending."
+      "message": "Validate the whole form on save. Put the message at the field and say how to fix it. Do not disable save for an invalid form; disable it only while required data loads or the mutation is pending."
     },
     {
       "id": "DS-O05",
@@ -425,7 +425,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "An object page in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed."
+      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed. A dialog form has no guard. Use the useBlocker recipe of frontend-forms; ask the user before the first guard is added."
     },
     {
       "id": "DS-O06",
@@ -489,7 +489,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Do not confirm success with a dialog. Do not use a toast for a warning or a decision."
+      "message": "Do not confirm success with a dialog, except a dialog that shows a value the user must copy once. Do not use a toast for a warning or a decision."
     },
     {
       "id": "DS-M03",
@@ -517,11 +517,11 @@
     },
     {
       "id": "DS-M06",
-      "title": "One severity per element",
+      "title": "One validation state per field",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "An element has one severity. A field returns to neutral after a valid entry. No severity on a read-only field or in display mode."
+      "message": "A form field has one validation state. It returns to neutral after a valid entry. No validation state on a read-only field or in display mode. Business status and page messages keep their semantic color in every mode."
     },
     {
       "id": "DS-W01",
@@ -529,7 +529,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Keep one meaning per label: Buat, Tambah, Simpan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup."
+      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (form of a new or changed object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup."
     },
     {
       "id": "DS-W02",
@@ -537,7 +537,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Title case for titles, tabs, and menu items. Sentence case for buttons, labels, messages, placeholders, and questions. Ellipsis for wait text only."
+      "message": "Title case for titles, tabs, menu items, buttons, field labels, and column headers. Sentence case for messages, descriptions, placeholders, empty states, and confirmation questions. Ellipsis for wait text only."
     },
     {
       "id": "DS-W03",
@@ -553,7 +553,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "The title is the action as a question. Buttons are the action verb and Batal. Never Ya, Tidak, OK, or 'Apakah Anda yakin'."
+      "message": "Ask the action as a question in the title or the description. Buttons are the action verb and Batal; a business cancellation uses 'Batalkan <objek>' and Kembali. Never Ya, Tidak, OK, or 'Apakah Anda yakin'."
     },
     {
       "id": "DS-W05",

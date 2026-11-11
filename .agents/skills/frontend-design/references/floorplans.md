@@ -9,8 +9,8 @@ Ask these questions in order. Stop at the first "yes".
 
 | # | Question | Floorplan |
 |---|---|---|
-| 1 | Does the user work on one object: display, create, or edit it? | Object page (or a dialog, see `object-and-form.md`) |
-| 2 | Is the task long or unfamiliar, with 3 to 8 ordered steps? | Wizard |
+| 1 | Is the task a long or unfamiliar create or edit, with 3 to 8 ordered steps? | Wizard |
+| 2 | Does the user work on one object: display, create, or edit it? | Object page (or a dialog, see `object-and-form.md`) |
 | 3 | Does the user process a small, predefined queue of work items? | Worklist |
 | 4 | Does the user find objects in a large set and act on them? | List report |
 | 5 | Does the user need a role-based entry with content from several modules? | Overview page |
@@ -26,15 +26,17 @@ Use it to find and act on objects in a large set. Most ERP list screens are list
 Regions, top to bottom:
 
 ```text
-Title + description                              [primary action]
+Title + description                    [primary action, optional]
 Category / status tabs (optional)
 Filter row: search + filters            [bulk actions] [reset]
 Table: toolbar, header, rows, paging
 ```
 
 - The title is the plural business object. Keep it and the primary action visible at all times.
-- Give the page one primary action: the create action. Place it beside the title.
-- Apply a filter change at once. Keep search, filters, tab, sort, and page in the URL (FD04, FU06).
+- A list report has at most one primary action: the create action, when the user may create
+  (`<Can>`). Place it beside the title, not in the filter row.
+- Apply a filter change at once. Keep search, filters, tab, and sort in the URL. The `paged`
+  mode also keeps `page` and `take` there (FD04, FU06).
 - Use tabs for predefined views such as lifecycle status. Show a count per tab when the API gives it.
 - Remove a filter from the filter row when a tab already applies it.
 - Show the reset action only while a filter is active.
@@ -94,7 +96,7 @@ Navigation and sections:
 - Keep the navigation visible while the page scrolls.
 - Put one form or one table in a subsection. Do not repeat the section title in its subsection.
 - A table inside a section shows up to 20 rows directly. Above that, show 10 rows and a
-  "Lihat semua (n)" action, or move the table to its own tab.
+  "Lihat Semua (n)" action, or move the table to its own tab.
 - Edit a sub-object with fewer than 8 fields inline or in a dialog.
 
 Modes:
@@ -105,8 +107,8 @@ Modes:
 
 Footer:
 
-- In edit and create mode, the footer always shows the save action and "Batal". Keep it visible.
-- Name a combined action in full: "Simpan dan ajukan".
+- In edit and create mode, the footer always shows "Simpan" and "Batal". Keep it visible.
+- Name a combined action in full: "Simpan dan Ajukan".
 - In display mode, use the footer only for a review-then-decide action such as "Setujui" / "Tolak".
   Do not add a primary button beside that pair.
 

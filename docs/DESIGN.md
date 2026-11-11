@@ -289,10 +289,12 @@ Skala spacing mengikuti Tailwind (kelipatan 4px).
 - **Root halaman:** `flex w-full flex-col gap-5` (atau `gap-6`).
 - **Filter row:** `flex flex-col gap-4 rounded-md border border-border
   bg-muted/50 p-4 md:flex-row md:items-center md:justify-between`; kiri =
-  search + filter, kanan = bulk action + tombol create. Tombol reset hanya
+  search + filter, kanan = bulk action. Tombol reset hanya
   muncul saat filter aktif. Kontrol filter `h-9 text-xs bg-card`.
-  Place the create action in the page header when using the
-  [category and status tab pattern](#list-header-with-category-and-status-tabs).
+  Place the create action in the page header, beside the title, with or
+  without the
+  [category and status tab pattern](#list-header-with-category-and-status-tabs)
+  (DS-F02).
 
 Aturan:
 
@@ -315,11 +317,12 @@ Aturan:
   user, bukan label abstrak seperti "Core" atau "System". Sumber: `apps/web/src/components/layout/sidebar.config.ts`;
   urutan grup dan batas kedalaman dicek di
   `apps/web/src/test/layout/sidebar.permissions.test.ts`.
-- **DS-L07** Responsive behavior follows four sizes: S up to 599px (base),
-  M 600–1023px (`md`), L 1024–1439px (`lg`), XL from 1440px (`xl`, `2xl`).
-  Form columns: 1 at base, up to 2 from `md`, up to 3 from `lg`. A form
-  dialog is full screen on a phone. Page padding belongs to the app shell
-  (`p-4 md:p-6`), not to a feature.
+- **DS-L07** Responsive behavior uses the Tailwind breakpoints: base below
+  768px, `md` from 768px, `lg` from 1024px, `xl` from 1280px. Form columns:
+  1 at base, up to 2 from `md`, up to 3 from `lg`. A form dialog SHOULD be
+  full screen below `sm` (640px). Page padding belongs to the app shell
+  (`p-4 md:p-6`), not to a feature. The Fiori sizes (S, M, L, XL) are a
+  reference only; these breakpoints win.
 
 ## Elevation & Depth
 
@@ -331,10 +334,10 @@ Aturan:
   `shadow-[inset_2px_0_0_var(--sidebar-accent)]` (memakai variabel token).
 - **DS-E03** Layer z-index mengikuti primitive shadcn (overlay Radix, toaster
   `z-[100]`). Jangan menaikkan z-index manual untuk "memenangkan" dialog.
-- **DS-E04** Elevation follows the container type. Page content, cards, and
-  tables are flat (DS-E01). Menus, popovers, toasts, dialogs, and sheets take
-  the shadow of their primitive. Feature code never adds a shadow to lift
-  an element.
+- **DS-E04** Elevation follows the container type. Page content and tables
+  are flat (DS-E01). A card that must lift may use `shadow-card` (DS-E02).
+  Menus, popovers, toasts, dialogs, and sheets take the shadow of their
+  primitive. Feature code never adds another shadow to lift an element.
 
 ## Shapes
 
@@ -549,16 +552,18 @@ screen that differs is a Known Deviation.
 
 - **DS-F01** Every screen MUST name one floorplan: list report, worklist,
   object page, wizard, overview page, or initial page. Record it in the module
-  `ui.md` or in the plan.
-- **DS-F02** A list report MUST show, top to bottom: title with the one primary
-  action, optional tabs, the filter row, the table. A worklist MUST NOT have a
-  filter row; it uses tabs with counts.
+  `ui.md` or in the plan. A Fast-tier change has neither; it states the
+  floorplan in its change report.
+- **DS-F02** A list report MUST show, top to bottom: the title, optional tabs,
+  the filter row, the table. Its primary action, when the user has one, sits
+  beside the title, not in the filter row. A worklist MUST NOT have a filter
+  row; it uses tabs with counts.
 - **DS-F03** An object page MUST keep one layout for display, edit, and create.
   Its header shows the object name or code and the status. A key-fact group
   shows at most 5 label and value pairs.
-- **DS-F04** Create and edit MUST use a dialog only when the form has 8 fields
-  or fewer, one group, and no line items or sub-objects. Otherwise use an
-  object page.
+- **DS-F04** Create and edit that is not a wizard (DS-F05) MUST use a dialog
+  only when the form has 8 fields or fewer, one group, and no line items or
+  sub-objects. Otherwise use an object page.
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
   The user submits only from the summary.
 - **DS-F06** Every page MUST have one `h1`. The title, the status, and the page
@@ -566,11 +571,11 @@ screen that differs is a Known Deviation.
 
 ### Lists and tables
 
-- **DS-G01** A filter change MUST apply at once. Search, filters, tab, sort,
-  and page live in the URL. The reset action shows only while a filter is
-  active.
-- **DS-G02** The identifier column MUST come first, in bold. The user cannot
-  hide it.
+- **DS-G01** A filter change MUST apply at once. Search, filters, tab, and
+  sort live in the URL; the `paged` mode also keeps `page` and `take` there
+  (FD04). The reset action shows only while a filter is active.
+- **DS-G02** The identifier MUST be the first data column, in bold, after the
+  selection column when the table has one. The user cannot hide it.
 - **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
   right (DS-T02). A header aligns like its cells.
 - **DS-G04** A row MUST show at most two action buttons; the rest go into a
@@ -596,10 +601,12 @@ screen that differs is a Known Deviation.
   obvious.
 - **DS-O04** The whole form MUST validate on save. A field message sits at the
   field and says how to fix the value. MUST NOT disable the save action because
-  the form is invalid; disable it only while the mutation is pending.
-- **DS-O05** An object page in edit or create mode MUST warn before "Batal" or
-  in-app navigation drops unsaved changes. Skip the warning when nothing
-  changed.
+  the form is invalid; disable it only while required data loads or the
+  mutation is pending.
+- **DS-O05** A long page form in edit or create mode MUST warn before "Batal"
+  or in-app navigation drops unsaved changes. Skip the warning when nothing
+  changed. A dialog form has no guard. Build the guard with the `useBlocker`
+  recipe of `frontend-forms`; ask the user before the first guard is added.
 - **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
   the object type and its code, or the count for several. MUST NOT promise an
   undo.
@@ -626,33 +633,40 @@ screen that differs is a Known Deviation.
   needed → toast; field problem → at the field; page or section status →
   `Alert`; decision or acknowledgment → dialog. **ERP:** an error that belongs
   to no field and needs no decision may use the `errorAtom` toast.
-- **DS-M02** MUST NOT confirm success with a dialog. MUST NOT use a toast for a
-  warning or a decision.
+- **DS-M02** MUST NOT confirm success with a dialog. Exception: a dialog that
+  shows a value the user must copy once, such as a new API key. MUST NOT use a
+  toast for a warning or a decision.
 - **DS-M03** Confirm only an action that destroys saved data, cannot be undone,
   or loses unsaved work. MUST NOT confirm a routine, reversible action.
 - **DS-M04** A busy state MUST cover only the region that waits. Show one busy
   state per region. Never block the app shell for a page load.
 - **DS-M05** An operation that can run longer than 10 seconds SHOULD show
   progress and a way to leave. Run it in a worker and poll its status.
-- **DS-M06** An element has one severity at a time. A field returns to neutral
-  after a valid entry. MUST NOT show a severity on a read-only field or in
-  display mode.
+- **DS-M06** A form field has one validation state at a time. It returns to
+  neutral after a valid entry. MUST NOT show a validation state on a read-only
+  field or in display mode. A business status and a page message keep their
+  semantic color in every mode (DS-C08).
 
 ### Writing
 
-- **DS-W01** Action labels MUST keep one meaning each: Buat (new object),
-  Tambah (item into a list), Simpan (changes), Ajukan (approval flow), Hapus
-  (saved object), Keluarkan (link or unsaved line), Buang (unsaved changes),
-  Batal (stop a dialog), Tutup (dismiss a message).
-- **DS-W02** Titles, tabs, and menu items use title case. Buttons, labels,
-  messages, placeholders, and questions use sentence case. An ellipsis marks
-  wait text only.
+- **DS-W01** Action labels MUST keep one meaning each: Buat (new document or
+  process object), Tambah (new master-data record, or an item into a list),
+  Simpan (the form of a new or changed object), Terapkan (settings, or a
+  sub-item its parent form saves), Ajukan (approval flow), Hapus (saved
+  object), Keluarkan (link or unsaved line), Buang (unsaved changes), Batal
+  (stop a dialog), Tutup (dismiss a message). **ERP:** the split of "Buat" and
+  "Tambah" and the one "Simpan" label follow the existing screens.
+- **DS-W02** Titles, tabs, menu items (navigation and actions), buttons, field
+  labels, and column headers SHOULD use title case. Messages, descriptions,
+  placeholders, empty states, and confirmation questions use sentence case.
+  An ellipsis marks wait text only.
 - **DS-W03** An error message MUST say what happened and what to do. It shows
   no error code or API field name. A success toast SHOULD name the object and
   the result ("PO dibuat") without "berhasil".
-- **DS-W04** A confirmation title MUST be the action as a question ("Hapus PO
-  PO-0012?"). Its buttons are the action verb and "Batal". MUST NOT use "Ya",
-  "Tidak", "OK", or "Apakah Anda yakin".
+- **DS-W04** A confirmation MUST ask the action as a question ("Hapus PO
+  PO-0012?") in its title or its description. Its buttons are the action verb
+  and "Batal". Exception: a business cancellation uses "Batalkan <objek>" and
+  "Kembali". MUST NOT use "Ya", "Tidak", "OK", or "Apakah Anda yakin".
 - **DS-W05** An empty state MUST have a headline that names the business
   object, one short description, and an action when the user may act.
 
@@ -812,7 +826,7 @@ Untuk setiap perubahan UI di `apps/web`:
 - [ ] Poppins; angka `tabular-nums`.
 - [ ] Tabel ber-border penuh; layout full-width dan mobile-first.
 - [ ] Loading, empty, error, dan disabled state ditangani.
-- [ ] Screen patterns followed: floorplan, one primary action, message
+- [ ] Screen patterns followed: floorplan, at most one primary action, message
   channel, wording (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
   `frontend-design`).
 - [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
@@ -841,8 +855,11 @@ jangan menambah yang baru.
 | DS-N04 `RadioGroup` belum ada | `components/ui/` |
 | DS-F, DS-G, DS-O, DS-B, DS-M (screen patterns, added 2026-11-11) | Screens built before these rules were not audited. Check a screen against them when a change touches it |
 | DS-W03 "berhasil" in success toasts | About 70 strings under `features/**` |
+| DS-W04 confirm label "Ya, <aksi>" | About 29 `confirmLabel` values under `features/**` |
+| DS-F02 create action in the filter row | List screens that place it there; not audited |
+| DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
-| DS-O05 no unsaved-change guard | No shared navigation guard exists; object pages in edit mode drop changes silently |
+| DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
 
 ## Change Process
 

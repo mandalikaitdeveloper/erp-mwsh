@@ -20,13 +20,14 @@ Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W05.
 
 | Text | Casing | Punctuation |
 |---|---|---|
-| Page title, dialog title, section title, card title, tab, menu item | Title case: "Pesanan Pembelian" | No period, no colon |
-| Button, menu action | Sentence case: "Simpan perubahan" | No period, hyphen, colon, or parentheses |
-| Field label, column header | Sentence case in the source; the component applies the style | No colon, no asterisk typed by hand |
+| Page title, dialog title, section title, card title, tab | Title case: "Pesanan Pembelian" | No period, no colon |
+| Button, menu item (navigation and action) | Title case: "Simpan Perubahan" | No period, hyphen, colon, or parentheses |
+| Field label, column header | Title case in the source; the component applies the visual style | No colon, no asterisk typed by hand |
 | Message, description, helper text, placeholder, empty state | Sentence case | Period on a full sentence only |
 | Confirmation question | Sentence case: "Hapus PO PO-0012?" | Question mark |
 
 - Title case keeps particles lowercase: di, ke, dari, dan, yang, untuk, dengan.
+- **ERP:** the documented label "Muat lagi" (FU04) keeps its casing.
 - A count on a button goes in parentheses: "Hapus (3)". This is the only use of parentheses.
 - Use an ellipsis only for wait text: "Menyimpan...", "Memuat...". Never on a button that opens a
   dialog and never in a placeholder.
@@ -40,23 +41,23 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 
 | Label | Use when | Never confuse with |
 |---|---|---|
-| Buat | The user creates a new object, also from a copy: "Buat PO" | Tambah, Simpan |
-| Tambah | The user puts an item into a list or adds a line: "Tambah baris" | Buat |
-| Simpan | The user saves changes to an existing object | Buat, Ajukan |
+| Buat | **ERP:** the user starts a new document or process object: "Buat PO", "Buat API Key" | Tambah, Simpan |
+| Tambah | **ERP:** the user adds a master-data record, or puts an item or a line into a list: "Tambah Supplier", "Tambah Baris" | Buat |
+| Simpan | **ERP:** the finishing action of a form, for a new and for a changed object | Ajukan, Terapkan |
 | Ajukan | The object enters an approval flow | Simpan, Kirim |
 | Kirim | The system sends something to a person or another system | Ajukan |
 | Setujui / Tolak | The user grants or refuses an approval | Terima |
 | Hapus | The action destroys a saved object | Keluarkan, Buang |
 | Keluarkan | The action removes only a link, an assignment, or an unsaved line | Hapus |
-| Buang | The action drops unsaved changes or a draft: "Buang perubahan" | Hapus |
+| Buang | The action drops unsaved changes or a draft: "Buang Perubahan" | Hapus |
 | Batal | The user stops a dialog or a function before it completes | Batalkan |
-| Batalkan \<objek\> | The business object is cancelled: "Batalkan PO". Pair it with "Kembali" | Batal |
+| Batalkan \<objek\> | The business object is cancelled: "Batalkan PO". Its confirmation pairs it with "Kembali", not "Batal" | Batal |
 | Tutup | The user dismisses a message or a read-only dialog | Batal, OK |
 | Salin | The user creates an object from an existing one | Duplikat |
 | Lanjut / Kembali | Wizard steps. Add the target when it is unclear: "Lanjut ke Ringkasan" | — |
 | Tinjau | The last wizard step before submit opens the summary | Lanjut |
 | Selesai | The user completes a guided flow | OK |
-| Terapkan | **ERP:** the user applies filter or column settings and stays on the screen | Simpan |
+| Terapkan | **ERP:** the user applies filter or column settings, or confirms a line or sub-item that its parent form saves | Simpan |
 | Muat lagi | The user loads the next rows of an infinite list | — |
 
 - Start every action label with a verb.
@@ -70,7 +71,8 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 - A list page title is the plural business object: "Pesanan Pembelian". An analytic page uses a noun.
 - The page title matches its sidebar entry.
 - A new object without a name shows "\<Objek\> Baru" until it has one.
-- A confirmation dialog title is the question itself (see Messages).
+- A confirmation dialog asks the action as a question, in its title or its description (see
+  Messages).
 - A message dialog title is one of: "Kesalahan", "Peringatan", "Informasi".
 - Do not repeat a section title in its subsection.
 - A table title shows the object and the count: "Baris PO (12)".
@@ -87,7 +89,7 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 
 | Message | Pattern | Example |
 |---|---|---|
-| Success toast | Object + passive verb, no period | "PO dibuat", "Perubahan disimpan" |
+| Success toast | Object + passive verb, no period | "PO dibuat", "Supplier ditambahkan", "Perubahan disimpan" |
 | Required field | Label + "wajib diisi." | "Supplier wajib diisi." |
 | Field error | How to fix it | "Isi jumlah lebih dari 0." |
 | Page or dialog error | What happened. What to do. | "PO tidak dapat disimpan. Periksa baris yang ditandai." |
@@ -98,7 +100,10 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 
 - Avoid "berhasil" in a success toast. The passive verb already says it. Existing uses are old debt.
 - Never write "Apakah Anda yakin". Ask the action as the question.
-- Confirmation buttons are the action verb and "Batal": `[Hapus] [Batal]`.
+- Confirmation buttons are the action verb and "Batal": `[Hapus] [Batal]`. With `ConfirmDialog`,
+  set `confirmLabel` to the verb alone: "Hapus", not "Ya, Hapus".
+- Exception: a business cancellation uses `[Batalkan PO] [Kembali]`. "Batal" there would read
+  as the action itself.
 - Never show an error code, a stack trace, or a field name from the API in the short text (FS06).
 - Never write "Input tidak valid". Say what a valid value is.
 - A notification title stays under 40 characters and its text under 80. Treat this as a guide.
@@ -112,7 +117,10 @@ Every empty state has a headline, one short description, and an action when the 
 | No object yet | "Belum ada \<objek\>" | When objects appear, or the create action |
 | No search or filter result | "\<Objek\> tidak ditemukan" | "Ubah pencarian atau filter." |
 | Load error | "\<Objek\> tidak dapat dimuat" | The retry action |
-| No permission | "Akses Ditolak" | Who can grant access (`RouteError`) |
+| A filter must be set first | "Pilih \<filter\> untuk menampilkan \<objek\>" | Which filter to set, when the headline does not say it |
+
+A route the user may not open is not an empty state. It shows "Akses Ditolak" through
+`RouteError` (`frontend-ui` → States).
 
 - The headline is one line in sentence case with no period.
 - Never show a generic "Tidak ada data".

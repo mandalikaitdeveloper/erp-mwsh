@@ -41,7 +41,7 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    (DS-F04).
 4. **Lay out the regions** in the order of the floorplan. For a list, ask the loading mode
    (`AGENTS.md` → Open decisions).
-5. **Place the actions** and choose the one primary action
+5. **Place the actions** and choose at most one primary action
    (`references/actions-and-messages.md`, DS-B01–B05).
 6. **Define the states:** the empty cases, loading, error, busy, and the confirmations
    (DS-M01–M06).
@@ -52,14 +52,15 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    (`module-documentation`). Render options with `design-board` when the user must compare.
 10. **Build** with `frontend-ui`, `frontend-forms`, and `frontend-route`.
 
-A Fast-tier change skips step 9 but still follows steps 2 to 8 for the part it touches.
+A Fast-tier change skips step 9. It still follows steps 2 to 8 for the part it touches and
+states the decisions in its change report (DS-F01).
 
 ## Floorplan quick pick
 
 | The user... | Floorplan |
 |---|---|
-| Works on one object: display, create, edit | Object page, or a dialog when the dialog test passes |
 | Follows 3 to 8 ordered steps in a long or unfamiliar task | Wizard |
+| Works on one object: display, create, edit | Object page, or a dialog when the dialog test passes |
 | Processes a small predefined queue | Worklist |
 | Finds objects in a large set and acts on them | List report |
 | Needs a role-based entry across modules | Overview page |
@@ -75,11 +76,13 @@ Short form of the binding rules. The reference files hold the detail.
 - Every screen names one floorplan. Every page has one `h1` and keeps its title and actions visible.
 - A list report has a filter row. A worklist has none; it uses tabs with counts.
 - An object page keeps one layout for display, edit, and create.
-- Use a dialog for 8 fields or fewer, one group, and no line items. Otherwise use a page.
+- Outside a wizard, use a dialog for 8 fields or fewer, one group, and no line items. Otherwise
+  use a page.
 - A wizard has 3 to 8 steps and ends with a read-only summary.
 
 **Lists (DS-G)**
-- The identifier column comes first, in bold, and cannot be hidden.
+- The identifier is the first data column, in bold, after the selection column. It cannot be
+  hidden.
 - Text and status align left. Numbers and amounts align right (DS-T02).
 - A row shows two action buttons at most; the rest go into a menu.
 - Never disable a row checkbox. Disable the bulk action when no selected row qualifies.
@@ -91,25 +94,26 @@ Short form of the binding rules. The reference files hold the detail.
   server search above that.
 - Hide what the user can never use. Disable only when the way to enable is obvious.
 - Validate the whole form on save. Do not disable save because the form is invalid.
-- Warn before unsaved changes on an object page are lost.
+- Warn before a long page form loses unsaved changes. A dialog form has no guard.
 
 **Actions (DS-B)**
-- One primary action per page, and one per dialog.
+- At most one primary action per page, and one per dialog.
 - Finishing actions go in the footer. Other page actions go in the header, at the right.
 - A semantic button variant carries its meaning only. "Hapus" is `destructive` and always confirms.
 - Icon-only buttons are for actions every user knows, with `aria-label` and `Tooltip`.
 
 **Messages (DS-M)**
 - Success: toast. Field problem: at the field. Page status: `Alert`. Decision: dialog.
-- Never confirm success with a dialog. Never ask "Apakah Anda yakin".
+- Never confirm success with a dialog, except to show a value the user must copy once. Never
+  ask "Apakah Anda yakin".
 - Confirm only what destroys data or loses unsaved work.
 - Scope a busy state to the smallest region that waits.
 
 **Writing (DS-W)**
-- One term per meaning. Use the standard action labels: Buat, Tambah, Simpan, Hapus, Keluarkan,
-  Buang, Batal, Tutup.
+- One term per meaning. Use the standard action labels: Buat, Tambah, Simpan, Terapkan, Hapus,
+  Keluarkan, Buang, Batal, Tutup.
 - An error message says what happened and what to do.
-- A confirmation title is the action as a question: "Hapus PO PO-0012?".
+- A confirmation asks the action as a question: "Hapus PO PO-0012?". Its button repeats the verb.
 
 ## Visual alignment
 
@@ -124,24 +128,30 @@ Short form of the binding rules. The reference files hold the detail.
 
 ## Change a rule
 
-1. Change `docs/DESIGN.md` and `docs/design.rules.json` together (`DESIGN.md` → Change Process).
-2. Grep the rule id and its key phrase repo-wide. Change every hit in the same commit (L005).
-3. Update this skill and `frontend-ui` when the rule text they carry changes.
-4. A rule is `gated` only when a test or a check enforces it. Do not claim more.
+1. Before you write a new rule, grep its topic (not only an id) in `.agents/skills/`,
+   `docs/DESIGN.md`, and `frontend-dev-flow/references/rules.md`. Align with the rule that
+   exists, or change both in the same commit (L101).
+2. Change `docs/DESIGN.md` and `docs/design.rules.json` together (`DESIGN.md` → Change Process).
+3. Grep the rule id and its key phrase repo-wide. Change every hit in the same commit (L005).
+4. Update this skill and `frontend-ui` when the rule text they carry changes.
+5. A rule is `gated` only when a test or a check enforces it. Do not claim more.
 
 ## Checklist
 
 - [ ] The screen names one floorplan; regions follow its order (DS-F01–F03).
 - [ ] Create and edit use a dialog or a page by the dialog test (DS-F04).
-- [ ] One primary action per page and per dialog; finishing actions in the footer (DS-B01, DS-B02).
-- [ ] Identifier column first; alignment by data type; at most two row buttons (DS-G02–G04).
+- [ ] At most one primary action per page and per dialog; finishing actions in the footer
+      (DS-B01, DS-B02).
+- [ ] Identifier as the first data column; alignment by data type; at most two row buttons
+      (DS-G02–G04).
 - [ ] Empty, loading, error, and busy states are defined for every data region (DS-G06, DS-M04, FU04).
 - [ ] The message channel fits the situation; confirmations only where data is lost (DS-M01–M03).
 - [ ] Required marks from the wrapper; controls chosen by option count (DS-O01, DS-O02).
 - [ ] UI text uses the standard action labels and message patterns (DS-W01–W05).
 - [ ] Every part maps to an ERP block; no UI5 control and no new UI kit (DS-N04).
 - [ ] No visual target applied in a feature file.
-- [ ] The decisions are recorded in `ui.md` or the plan.
+- [ ] The decisions are recorded in `ui.md` or the plan; a Fast-tier change states them in its
+      change report.
 
 ## References
 

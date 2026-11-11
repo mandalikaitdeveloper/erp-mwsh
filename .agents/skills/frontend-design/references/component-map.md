@@ -10,7 +10,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 |---|---|---|
 | Shell bar, side navigation | `Sidebar` + `Topbar` (`components/layout/`, `sidebar.config.ts`) | DS-L06 orders the groups |
 | Launchpad home | The dashboard route | No tiles |
-| Dynamic page title | Page header: `h1`, description, actions; `usePageTitle` | `docs/DESIGN.md` → List header pattern |
+| Dynamic page title | Page header: `h1`, description, actions; `usePageTitle` | `docs/DESIGN.md` → "List header with category and status tabs" |
 | Collapsible header content | Key facts block below the title | No collapse behavior is built |
 | Breadcrumbs | Back link in the header | `breadcrumb` is not installed: DS-N04 |
 | Footer toolbar | `DialogFooter`; a sticky footer bar on an object page | No shared page footer yet: compose one in `components/` on second use |

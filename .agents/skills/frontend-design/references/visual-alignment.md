@@ -34,29 +34,33 @@ What the ERP takes from the Fiori visual foundations, and what it keeps. `docs/D
 
 | Fiori level | Container | ERP |
 |---|---|---|
-| 0 | Page content, cards, tables | Flat: `border border-border` (DS-E01). `shadow-card` only for a card that must lift |
+| 0 | Page content, tables, cards | Flat: `border border-border` (DS-E01). A card that must lift may use `shadow-card` (DS-E02) |
 | 1 | Menus, a sticky footer bar | The shadow of the primitive (`DropdownMenu`, `Select`) |
 | 2 | Popovers, toasts, tooltips | The shadow of the primitive (`Popover`, sonner, `Tooltip`) |
 | 3 | Dialogs, sheets | The shadow of the primitive (`Dialog`, `Sheet`) |
 
-- Elevation follows the container type. Feature code adds no shadow to lift an element.
+- Elevation follows the container type. Feature code adds no other shadow to lift an element.
 - A new overlay primitive uses `shadow-elevated` (DS-E02). Never a literal shadow.
-- The overlay primitives use the Tailwind `shadow-md` and `shadow-lg` utilities today. Moving
-  them to the shadow tokens is a target of the feature branch below.
+- The existing overlay primitives use the Tailwind `shadow-md` and `shadow-lg` utilities. This
+  is a Known Deviation from DS-E02. Moving them to the shadow tokens is a target of the feature
+  branch below.
 
 ### Breakpoints (DS-L07)
 
-| Fiori size | Width | Tailwind |
+The ERP uses the Tailwind breakpoints. They win. The Fiori sizes are a reference only and do
+not match them exactly.
+
+| ERP breakpoint | Width | Nearest Fiori size |
 |---|---|---|
-| S | up to 599 px | base (below `sm`/`md`) |
-| M | 600–1023 px | `md` |
-| L | 1024–1439 px | `lg` |
-| XL | 1440 px and wider | `xl`, `2xl` |
+| base | below 768 px | S (up to 599 px) and the lower part of M |
+| `md` | from 768 px | M (600–1023 px) |
+| `lg` | from 1024 px | L (1024–1439 px) |
+| `xl` | from 1280 px | Upper part of L, and XL (from 1440 px) |
 
 - Write mobile-first: base, then `md`, `lg`, `xl` (DS-L02). The sidebar breakpoint stays `lg`.
 - Page padding grows with the size: `p-4 md:p-6` on `main`. Do not add page padding in a feature.
 - Form columns: 1 at base, up to 2 from `md`, up to 3 from `lg`.
-- A form dialog is full screen on a phone.
+- A form dialog should be full screen below `sm` (640 px).
 
 ### Motion and icons
 

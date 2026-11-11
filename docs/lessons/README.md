@@ -128,3 +128,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L098 | 2026-11-10 | process | Give each branch its own security evidence file; never append a follow-up to the file of a merged branch. | security evidence, docs/reviews, merge conflict, follow-up, branch, append, PR | active |
 | L099 | 2026-11-10 | review | Give a reviewer every input as a commit-pinned path or a copy in /tmp/<topic>/; a branch switch then hides nothing. | reviewer, BLOCKED, worktree, branch switch, review record, git show, codex, round 2 | active |
 | L100 | 2026-11-10 | frontend | Set meta.label on every table column whose header is a renderer. | column, label, header, meta.label, column settings, Kolom, id, F008, FU09, DataTable | active |
+| L101 | 2026-11-11 | docs | Before you write a rule on a topic, grep that topic in the skills and rule catalogs, then align. | new rule, skill, contradiction, topic, grep, DESIGN.md, frontend-design, review | active |

@@ -15,7 +15,8 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 - Do not repeat a filter in the table toolbar when the filter row has it.
 - Remove a filter from the row when a tab or a view switch already applies it.
 - **ERP:** the reset action shows only while a filter is active (`docs/DESIGN.md` → Layout).
-- **ERP:** filter state lives in the URL and goes to the API (FD04, FU06).
+- **ERP:** filter state lives in the URL and goes to the API (FD04, FU06). Only the `paged`
+  mode keeps `page` and `take` there.
 
 ## Search
 
@@ -40,8 +41,10 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 - Order actions by group: business actions, then create or add, then delete or remove, then
   sort and column settings, then export.
 - Never move create, add, delete, or the main action into an overflow menu.
-- Pair "Buat" with "Hapus" and "Tambah" with "Keluarkan" (`ux-writing.md`).
-- Give the page one primary action. A table action is not primary when the page already has one.
+- Pair a create action ("Buat", "Tambah") with "Hapus". Pair adding a link with "Keluarkan"
+  (`ux-writing.md`).
+- Give the page at most one primary action. A table action is not primary when the page
+  already has one.
 
 ## Row actions and navigation
 
@@ -59,7 +62,7 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 
 ## Selection and bulk actions
 
-- Put the checkbox column first.
+- Put the checkbox column first, before the identifier. `DataTable` owns its position.
 - Never disable a row checkbox. Report unsuitable rows after the action starts.
 - Disable a bulk action when no selected row qualifies. Enable it when one row or more qualifies.
 - Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
@@ -69,7 +72,8 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 
 ## Columns
 
-- Put the identifier first, in bold. Never hide it and never let the user hide it.
+- Make the identifier the first data column, in bold, after the selection column when the
+  table has one. Never hide it and never let the user hide it.
 - Show a secondary code below the name or in parentheses after it.
 - Left-align text, codes, and status. Right-align numbers and amounts (DS-T02).
 - Center icons and avatars. Align the header like its cells.
@@ -123,6 +127,7 @@ A table has four distinct empty cases. Each needs its own text (`ux-writing.md` 
 ## Export
 
 - Export the visible columns in the same order, with the same filter and sort (`export-csv`).
-- Export the display text, not the raw code or enum value.
+- **ERP:** a CSV export keeps tokens and raw numbers, so the file can be imported again
+  (`export-csv`). Display text belongs in a print report (`print-report`).
 - Place export last in its action group.
 - Run a large export in a worker and show progress (`export-csv`, `backend-jobs`).
