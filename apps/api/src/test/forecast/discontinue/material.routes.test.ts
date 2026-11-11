@@ -1,0 +1,122 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { ResponseDiscontinueMaterialSchema, ResponseDiscontinueWorkOrderSaveSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { ACTOR, PERIOD, cleanupDiscontinue, createFg, createRm, setAnchor, setRecipe } from "./discontinue.fixtures.js";
+
+const BASE = "/api/app/forecast/discontinue/materials";
+const PERIOD_QUERY = `month=${PERIOD.month}&year=${PERIOD.year}`;
+
+let noPermToken: string;
+let readToken: string;
+let writeToken: string;
+
+beforeAll(async () => {
+  const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: ACTOR });
+  noPermToken = await token([]);
+  readToken = await token(["forecast:rm:read"]);
+  writeToken = await token(["forecast:rm:workorder-write"]);
+});
+beforeEach(cleanupDiscontinue);
+afterEach(cleanupDiscontinue);
+
+const call = (method: string, path: string, token?: string, body?: object | string) =>
+  app.request(`${BASE}${path}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}),
+  });
+
+async function seed() {
+  const fg = await createFg("RM1");
+  const a = await createRm("rma");
+  await setRecipe(fg.id, [{ rm_id: a.id, quantity: 1 }]);
+  await setAnchor(fg.id, a.id, 7);
+  return { a };
+}
+
+const saveBody = () => ({ ...PERIOD, idempotency_key: randomUUID() });
+const csvBody = { scope: "ALL", query: { ...PERIOD } };
+const logCount = (text: string) => prisma.loggingActivity.count({ where: { email: ACTOR, description: { contains: text } } });
+
+describe("401 and 403", () => {
+  test("every route returns 401 without a token", async () => {
+    const responses = await Promise.all([
+      call("GET", `?${PERIOD_QUERY}`),
+      call("POST", "/work-orders", undefined, saveBody()),
+      call("POST", "/report/csv", undefined, csvBody),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401]);
+  });
+
+  test("list and CSV need forecast:rm:read; save needs forecast:rm:workorder-write", async () => {
+    await seed();
+
+    expect((await call("GET", `?${PERIOD_QUERY}`, writeToken)).status).toBe(403);
+    expect((await call("POST", "/report/csv", noPermToken, csvBody)).status).toBe(403);
+    expect((await call("POST", "/work-orders", readToken, saveBody())).status).toBe(403);
+    expect(await prisma.rMWorkOrder.count({ where: { source: "DISCONTINUE", rm: { slug: { startsWith: "fdisc-" } } } })).toBe(0);
+  });
+});
+
+describe("list and save", () => {
+  test("the list returns the shared row shape", async () => {
+    const { a } = await seed();
+
+    const response = await call("GET", `?${PERIOD_QUERY}`, readToken);
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { items: unknown[]; total: number } };
+    expect(ResponseDiscontinueMaterialSchema.parse(body.data.items[0])).toMatchObject({ rm_slug: a.slug, recommendation: 7 });
+  });
+
+  test("save writes one activity log; a replay returns replayed: true and writes none", async () => {
+    await seed();
+    const body = saveBody();
+
+    const first = await call("POST", "/work-orders", writeToken, body);
+    const replay = await call("POST", "/work-orders", writeToken, body);
+
+    expect(first.status).toBe(200);
+    expect(ResponseDiscontinueWorkOrderSaveSchema.parse(((await first.json()) as { data: unknown }).data)).toMatchObject({ created: 1, replayed: false });
+    expect(replay.status).toBe(200);
+    expect(ResponseDiscontinueWorkOrderSaveSchema.parse(((await replay.json()) as { data: unknown }).data).replayed).toBe(true);
+    expect(await logCount("Work Order Discontinue")).toBe(1);
+  });
+
+  test("a save body without an idempotency key, or with an extra key, is 400", async () => {
+    expect((await call("POST", "/work-orders", writeToken, { ...PERIOD })).status).toBe(400);
+    expect((await call("POST", "/work-orders", writeToken, { ...saveBody(), created_by: "x" })).status).toBe(400);
+  });
+});
+
+describe("CSV report (BR12, S18)", () => {
+  test("returns text/csv with a BOM and writes the activity log", async () => {
+    await seed();
+
+    const response = await call("POST", "/report/csv", readToken, csvBody);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(new Uint8Array(await response.arrayBuffer()).slice(0, 3)).toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
+    expect(await logCount("Report Discontinue material")).toBe(1);
+  });
+
+  test("a stale SELECTED id is 409; paging fields in the query are 400", async () => {
+    await seed();
+    const stranger = await createRm("rm-stranger");
+
+    expect((await call("POST", "/report/csv", readToken, { scope: "SELECTED", selected_ids: [stranger.slug], query: { ...PERIOD } })).status).toBe(409);
+    expect((await call("POST", "/report/csv", readToken, { scope: "ALL", query: { ...PERIOD, page: 1 } })).status).toBe(400);
+  });
+
+  test("a body over 16 MiB is 413", async () => {
+    const huge = JSON.stringify({ scope: "ALL", query: { ...PERIOD }, pad: "x".repeat(16 * 1024 * 1024 + 1) });
+
+    expect((await call("POST", "/report/csv", readToken, huge)).status).toBe(413);
+  });
+});

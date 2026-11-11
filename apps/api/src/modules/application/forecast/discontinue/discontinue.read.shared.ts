@@ -16,7 +16,7 @@ export const lockDiscontinuePeriod = async (tx: Prisma.TransactionClient, month:
 };
 
 /** BR3: a counted recipe RM is active, not Others, and not an excluded forecast barcode. */
-const COUNTED_RM_WHERE = {
+export const COUNTED_RM_WHERE = {
     deleted_at: null,
     is_others: false,
     OR: [{ barcode: null }, { barcode: { notIn: [...EXCLUDED_FORECAST_RM_BARCODES] } }],

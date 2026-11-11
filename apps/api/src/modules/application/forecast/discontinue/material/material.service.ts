@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { ConflictError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -11,6 +12,7 @@ import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/inte
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
+    COUNTED_RM_WHERE,
     DISCONTINUE_FG_WHERE,
     effectiveMapOf,
     loadDiscontinueRecipes,
@@ -18,8 +20,10 @@ import {
     type DiscontinueDb,
 } from "../discontinue.read.shared.js";
 import {
+    DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS,
     ResponseDiscontinueWorkOrderSaveSchema,
     type QueryDiscontinueMaterialDTO,
+    type RequestDiscontinueMaterialReportDTO,
     type RequestDiscontinueWorkOrderSaveDTO,
     type ResponseDiscontinueMaterialDTO,
     type ResponseDiscontinueWorkOrderSaveDTO,
@@ -300,3 +304,72 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
         throw error;
     }
 };
+
+type ReportColumn = (typeof DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS)[number];
+type CsvValue = string | number | null;
+
+const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: MaterialRow) => CsvValue }> = {
+    rm_code: { label: "Kode RM", cell: (row) => row.rm_code },
+    rm_name: { label: "Nama RM", cell: (row) => row.rm_name },
+    uom: { label: "Satuan", cell: (row) => row.uom },
+    stock: { label: "Stok", cell: (row) => row.stock },
+    open_po: { label: "Open PO", cell: (row) => row.open_po },
+    total_need: { label: "Total Kebutuhan", cell: (row) => row.total_need },
+    recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },
+    work_order_status: { label: "Status Work Order", cell: (row) => row.work_order?.status ?? null },
+    work_order_quantity: { label: "Kuantitas Work Order", cell: (row) => row.work_order?.quantity ?? null },
+};
+
+/** RFC 4180 cell; a text cell that starts like a formula gets a `'` prefix (S18). */
+const csvCell = (value: CsvValue): string => {
+    if (value === null) return "";
+    if (typeof value === "number") return String(value);
+    const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[",\r\n]/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
+};
+
+/**
+ * S18 cap before any row read: an upper bound of the material rows of the month, the counted recipe RMs of
+ * every anchored Discontinue FG plus the RMs with a Discontinue Work Order of the month.
+ */
+const countMaterialCandidates = (db: DiscontinueDb, period: Period): Promise<number> =>
+    db.rawMaterial.count({
+        where: {
+            OR: [
+                { AND: [COUNTED_RM_WHERE, { recipe_items: { some: { recipe: { fg: { ...DISCONTINUE_FG_WHERE, discontinue_anchors: { some: period } } } } } }] },
+                { work_orders: { some: { source: "DISCONTINUE", month: period.month, year: period.year } } },
+            ],
+        },
+    });
+
+/**
+ * BR12: the material CSV of one month (BOM, CRLF). ALL exports every filtered row up to the cap;
+ * SELECTED exports the chosen RM slugs and refuses a slug that is no longer a material row (409).
+ * @throws BadRequestError over the cap or without a period.
+ * @throws ConflictError when a selected RM is no longer a material row.
+ */
+export const buildMaterialReportCsv = async (db: DiscontinueDb, request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> => {
+    const query = request.query;
+    if (!query) throw new BadRequestError("Periode wajib diisi");
+    const period = { month: query.month, year: query.year };
+    assertReportSize(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length);
+    let rows = filterAndSortMaterials(await loadMaterialRows(db, period), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
+    if (request.scope === "SELECTED") {
+        const selected = new Set(request.selected_ids);
+        rows = rows.filter((row) => selected.has(row.rm_slug));
+        assertSelectedMembership(request.selected_ids, rows.map((row) => row.rm_slug));
+    }
+    const columns = request.columns ?? [...DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS];
+    const lines = [
+        columns.map((key) => csvCell(REPORT_COLUMNS[key].label)).join(","),
+        ...rows.map((row) => columns.map((key) => csvCell(REPORT_COLUMNS[key].cell(row))).join(",")),
+    ];
+    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
+};
+
+/** BR12 in one read-only RepeatableRead transaction, so every read sees one snapshot. */
+export const reportCsv = (request: RequestDiscontinueMaterialReportDTO): Promise<Buffer> =>
+    prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return buildMaterialReportCsv(tx, request);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
