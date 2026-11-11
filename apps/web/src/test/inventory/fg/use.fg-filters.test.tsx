@@ -38,6 +38,31 @@ describe("FG URL filter state", () => {
         const reloaded = renderHook(useInventoryFGTableState);
         expect(reloaded.result.current.queryParams).toMatchObject({ category_slug: "parfum", size: 50, search: "jasmine" });
     });
+    it("switches views through the existing URL filters and returns to page one", () => {
+        const { result, rerender } = renderHook(useInventoryFGTableState);
+        act(() => result.current.setView("discontinued"));
+        rerender();
+        expect(result.current.view).toBe("discontinued");
+        expect(result.current.queryParams).toMatchObject({ status: "DISCONTINUE", trash: undefined, page: 1 });
+
+        act(() => result.current.setView("trash"));
+        rerender();
+        expect(result.current.view).toBe("trash");
+        expect(result.current.queryParams).toMatchObject({ status: undefined, trash: true, category_slug: "parfum" });
+
+        act(() => result.current.setView("products"));
+        rerender();
+        expect(result.current.view).toBe("products");
+        expect(result.current.queryParams).toMatchObject({ status: undefined, trash: undefined, exclude_status: "DISCONTINUE" });
+    });
+    it("resets filters within the discontinued view", () => {
+        router.search.status = "DISCONTINUE";
+        const { result, rerender } = renderHook(useInventoryFGTableState);
+        act(() => result.current.resetFilters());
+        rerender();
+        expect(result.current.view).toBe("discontinued");
+        expect(result.current.queryParams).toMatchObject({ status: "DISCONTINUE", gender: undefined, search: undefined, page: 1 });
+    });
     it("resets all four filters and returns to page one", () => {
         const { result, rerender } = renderHook(useInventoryFGTableState);
         act(() => result.current.resetFilters());

@@ -30,12 +30,10 @@ describe("FG secondary actions", () => {
             ...idle, mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ columns: [], rows: [] })),
         };
         render(<FGToolbar isFetching={false} onRefresh={vi.fn()} onSync={vi.fn()}
-            exportCsv={exportCsv} printAll={printAll} queryParams={{ search: "bottle" }} onPopupBlocked={vi.fn()}>
-            <button>Trash</button>
-        </FGToolbar>);
+            exportCsv={exportCsv} printAll={printAll} queryParams={{ search: "bottle" }} onPopupBlocked={vi.fn()} />);
 
         expect(screen.queryByRole("button", { name: "Ekspor CSV" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Aksi produk" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         expect(await screen.findByRole("button", { name: "Cetak PDF" })).toBeDefined();
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih kolom ekspor" }), { key: "ArrowDown" });
         const choices = await screen.findAllByRole("menuitemcheckbox");
@@ -44,6 +42,5 @@ describe("FG secondary actions", () => {
         expect(await screen.findByRole("button", { name: "Cetak PDF" })).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Ekspor CSV" }));
         expect(mutate).toHaveBeenCalledWith({ search: "bottle", visibleColumns: FG_EXPORT_COLUMN_KEYS.slice(1).join(",") });
-        expect(screen.getByRole("button", { name: "Trash" })).toBeDefined();
     });
 });

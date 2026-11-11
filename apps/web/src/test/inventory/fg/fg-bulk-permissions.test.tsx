@@ -17,7 +17,7 @@ const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
 const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
-const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -55,14 +55,14 @@ vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
     CreateFGDialog: () => null,
     EditFGDialog: () => null,
 }));
-vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilterDialog: () => null }));
+vi.mock("@/features/inventory/fg/components/fg-filters", () => ({ FGFilters: () => null }));
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, ...queryState, refetch: vi.fn() }),
+    useInventoryFGQuery: () => ({ data: queryState.isEmpty ? [] : [{ slug: `fg-${tableState.page}` }], meta: { total: queryState.isEmpty ? 0 : 1 }, ...queryState, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
         queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
         search: tableState.search,
@@ -71,7 +71,8 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         sortOrder: "desc",
         onSort: vi.fn(),
         isTrashMode: tableState.trash,
-        toggleTrashMode: vi.fn(),
+        view: tableState.trash ? "trash" : "products",
+        setView: vi.fn(),
         resetFilters: vi.fn(),
         setPage: vi.fn(),
         setPageSize: vi.fn(),
@@ -127,6 +128,8 @@ describe("FG list bulk-write permission gate", () => {
         HTMLElement.prototype.scrollIntoView ??= () => {};
         queryState.isLoading = false;
         queryState.isFetching = false;
+        queryState.isError = false;
+        queryState.isEmpty = false;
     });
 
     test("read-only users can select reports and see no bulk write actions", () => {
@@ -138,7 +141,7 @@ describe("FG list bulk-write permission gate", () => {
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByText("Tandai Others")).toBeNull();
-        expect(screen.queryByText("Batal Others")).toBeNull();
+        expect(screen.queryByText("Lepas Tanda Others")).toBeNull();
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
     });
 
@@ -278,6 +281,8 @@ describe("FG list loading state", () => {
         permissionState.permissions = new Set(["inventory:fg:read"]);
         queryState.isLoading = false;
         queryState.isFetching = false;
+        queryState.isError = false;
+        queryState.isEmpty = false;
     });
 
     test("keeps the table on a background refetch after a mutation invalidates the list", () => {
@@ -295,5 +300,25 @@ describe("FG list loading state", () => {
 
         expect(screen.getByTestId("table-skeleton")).toBeTruthy();
         expect(screen.queryByTestId("datatable")).toBeNull();
+    });
+
+    test("distinguishes an empty catalog from an unmatched search", () => {
+        queryState.isEmpty = true;
+        const { refresh } = renderAsWriter();
+        expect(screen.getByRole("heading", { name: "Belum Ada Produk" })).toBeTruthy();
+
+        tableState.search = "missing";
+        refresh();
+        expect(screen.getByRole("heading", { name: "Produk Tidak Ditemukan" })).toBeTruthy();
+    });
+
+    test("offers a retry when loading the catalog fails", () => {
+        queryState.isEmpty = true;
+        queryState.isError = true;
+        render(<FGList />);
+
+        expect(screen.getByRole("alert").textContent).toContain("Daftar Produk Gagal Dimuat");
+        expect(screen.getByRole("button", { name: "Muat Ulang Daftar" })).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "Belum Ada Produk" })).toBeNull();
     });
 });
