@@ -144,3 +144,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L115 | 2026-11-11 | process | Before a plan adds a shared union member, grep apps/web narrowings and fix them in the contract task. | union, enum, kind, narrowing, discriminatedUnion, contract, lock, apps/web, typecheck, H06, H07 | active |
 | L116 | 2026-11-11 | database | When a rule limits decimals below the column scale, add round(x, n) = x to the CHECK. | CHECK, decimal, scale, round, precision, D13, quantity, migration | active |
 | L117 | 2026-11-11 | review | Give a review slice only the plan sections it needs; split a slice whose reading list blocks the reviewer. | BLOCKED, slice, reading, plan, codex, whole-branch, review, L004, L002 | active |
+| L118 | 2026-11-11 | process | When a main merge conflicts in the lesson index, renumber this branch's lessons and every citation. | lessons, id, collision, merge, main, README, renumber, parallel, branch | active |
