@@ -1,7 +1,8 @@
 # FG trash with paired RM FE UIT
 
-Browser status is not run. The user has not approved a browser run for this change.
-FE source is branch `feature/fg-trash-paired-rm`, merge commit `5ad30f11`.
+Browser status is run: 5 of 5 cases pass. The user approved the browser run on 2026-11-11.
+FE source is branch `feature/fg-trash-paired-rm`, commit `3e7cb58f`. API on `:3000` and Vite dev server on `:3001`, both from the feature worktree.
+The run used the disposable worktree database `flamboyan_fgtrash_be` (seeded, plus a `UIT-` fixture), not the shared development database.
 
 ## Scope
 
@@ -11,20 +12,26 @@ Use a disposable test database for write cases. Use a non-system account for eac
 
 | Actor | Permission keys |
 |---|---|
-| FG deleter | `inventory:fg:read`, `inventory:fg:delete` |
-| FG editor | `inventory:fg:read`, `inventory:fg:write` |
+| FG deleter | `inventory:fg:read`, `inventory:fg:delete`, `inventory:rm:read` (for the RM list in U-02) |
+| FG editor | `inventory:fg:read`, `inventory:fg:write`, `inventory:rm:read` (for the RM list in U-05) |
 
 ## Browser cases
 
 | Case | Actor | Steps | Expected result | Result |
 |---|---|---|---|---|
-| U-01 | FG deleter | Open **Hapus** on an FG with a live paired RM that has a barcode. | The dialog adds `RM pasangan "<name>" (<barcode>) juga dipindah ke trash.` | Not run |
-| U-02 | FG deleter | Confirm the delete from U-01. Open the RM list. | The toast names the RM. The FG and the RM are in Trash. The RM list no longer shows the RM. | Not run |
-| U-03 | FG deleter | Open **Hapus** on an FG without a paired RM, or with a paired RM already in Trash. | The dialog has no RM line. | Not run |
-| U-04 | FG deleter | Delete an FG whose paired RM another live FG uses in its recipe. | The error toast lists the FG codes. Nothing moves to Trash. | Not run |
-| U-05 | FG editor | In Trash, open **Pulihkan** on the FG from U-02. Confirm. | The dialog adds `RM pasangan "<name>" juga dipulihkan.` Both are live again. | Not run |
+| U-01 | FG deleter | Open **Hapus** on an FG with a live paired RM that has a barcode. | The dialog adds `RM pasangan "<name>" (<barcode>) juga dipindah ke trash.` | Pass. The dialog shows `RM pasangan "UIT Bahan A" (BC-UIT-A-RM) juga dipindah ke trash.` |
+| U-02 | FG deleter | Confirm the delete from U-01. Open the RM list. | The toast names the RM. The FG and the RM are in Trash. The RM list no longer shows the RM. | Pass. `DELETE /api/app/inventory/fg/uit-a` 200. The toast names the RM. The RM list shows no `UIT Bahan A`. |
+| U-03 | FG deleter | Open **Hapus** on an FG without a paired RM, or with a paired RM already in Trash. | The dialog has no RM line. | Pass. No RM line for FG `UIT-B` (no paired RM) and FG `UIT-E` (paired RM in Trash). |
+| U-04 | FG deleter | Delete an FG whose paired RM another live FG uses in its recipe. | The error toast lists the FG codes. Nothing moves to Trash. | Pass. `DELETE /api/app/inventory/fg/uit-c` 409. The toast lists `UIT-D`. `UIT-C` stays in the live list. |
+| U-05 | FG editor | In Trash, open **Pulihkan** on the FG from U-02. Confirm. | The dialog adds `RM pasangan "<name>" juga dipulihkan.` Both are live again. | Pass. The dialog names `UIT Bahan A`. `PATCH /api/app/inventory/fg/restore/uit-a` 200. The RM is back in the live list. |
 
 The requests are `DELETE /api/app/inventory/fg/:slug` and `PATCH /api/app/inventory/fg/restore/:slug`.
+
+## Browser observations
+
+- Screenshots: `/tmp/fg-trash-paired-rm/uit/shots/` (local, not committed).
+- Console errors: the expected 401 of the refresh bootstrap, the expected 409 of U-04, and `GET /api/app/master/unit` 403 for both test accounts. The 403 is older behavior of the FG page for an account without the master permission.
+- For the FG deleter account, the pinned Kode and Nama columns render clipped at 1440 px. The FG editor account renders them correctly. This branch changed only the dialog texts in `columns.tsx`, so this is older behavior. Follow-up: [#256](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/256).
 
 ## Automated evidence
 
