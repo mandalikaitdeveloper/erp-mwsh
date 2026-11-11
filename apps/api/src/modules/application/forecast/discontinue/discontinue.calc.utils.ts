@@ -98,7 +98,15 @@ export const sumLoss = (rows: DiscontinueLossValues[]): { remaining_value: numbe
     missing_prices: rows.filter((row) => row.unit_price === null).length,
 });
 
-export type DiscontinueRates = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
+/** Work Order quantity scale, DECIMAL(18,2). */
+const WORK_ORDER_DECIMALS = 2;
+
+/** BR8: recommendation = max(0, total need − stock − Open PO), rounded half-up to the Work Order scale. */
+export const recommendationOf = (totalNeed: Prisma.Decimal, stock: number, openPo: number): Prisma.Decimal =>
+    Prisma.Decimal.max(0, totalNeed.sub(Math.max(0, stock)).sub(Math.max(0, openPo)))
+        .toDecimalPlaces(WORK_ORDER_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
+
+export type DiscontinueRates ={ usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
 
 /** BR7: the supplier unit price in IDR; a foreign currency without a valid snapshot has no price (N4). */
 export const priceInIdr = (
