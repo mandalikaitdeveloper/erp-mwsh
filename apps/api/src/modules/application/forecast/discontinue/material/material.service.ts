@@ -1,18 +1,29 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
+import { ConflictError } from "../../../../../lib/errors.js";
+import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
+import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
     DISCONTINUE_FG_WHERE,
     effectiveMapOf,
     loadDiscontinueRecipes,
+    lockDiscontinuePeriod,
     type DiscontinueDb,
 } from "../discontinue.read.shared.js";
-import type { QueryDiscontinueMaterialDTO, ResponseDiscontinueMaterialDTO } from "./material.schema.js";
+import {
+    ResponseDiscontinueWorkOrderSaveSchema,
+    type QueryDiscontinueMaterialDTO,
+    type RequestDiscontinueWorkOrderSaveDTO,
+    type ResponseDiscontinueMaterialDTO,
+    type ResponseDiscontinueWorkOrderSaveDTO,
+} from "./material.schema.js";
 
 type Period = { month: number; year: number };
 
@@ -128,4 +139,164 @@ export const listMaterials = async (
     const { skip, take } = GetPagination(query.page, query.take);
     const rows = filterAndSortMaterials(await loadMaterialRows(db, query), query);
     return { items: rows.slice(skip, skip + take).map(toResponse), total: rows.length, page: query.page, take, query };
+};
+
+const SAVE_SCOPE = "DISCONTINUE_WORK_ORDER_SAVE";
+const IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT";
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
+export type SaveActor = { id: string; email: string };
+type SkipCode = ResponseDiscontinueWorkOrderSaveDTO["skipped"][number]["code"];
+type LockedOrder = { id: number; rm_id: string; status: "DRAFT" | "APPROVED"; version: number; quantity: Prisma.Decimal };
+type LockedState = { orders: Map<string, LockedOrder>; allocated: Set<number>; finalized: Set<string> };
+type SavePlan = {
+    creates: Array<{ rm_id: string; quantity: Prisma.Decimal }>;
+    updates: Array<{ order: LockedOrder; quantity: Prisma.Decimal }>;
+    deletes: LockedOrder[];
+    skipped: Array<{ rm_slug: string; code: SkipCode }>;
+};
+
+const staleWorkOrder = () => new ConflictError("Work Order berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
+const snapshotOf = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({
+    quantity: order.quantity.toNumber(), status: order.status, version: order.version,
+});
+
+/** The stored first result of an identical retry; the same key with another payload is a 409 (S11). */
+const findReplay = async (
+    db: DiscontinueDb,
+    scope: string,
+    key: string,
+    requestHash: string,
+): Promise<ResponseDiscontinueWorkOrderSaveDTO | null> => {
+    const batch = await db.discontinueWorkOrderBatch.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: scope, idempotency_key: key } },
+        select: { request_hash: true, result: true },
+    });
+    if (!batch) return null;
+    assertSameRequest(batch.request_hash, requestHash, IDEMPOTENCY_CONFLICT);
+    return { ...ResponseDiscontinueWorkOrderSaveSchema.parse(batch.result), replayed: true };
+};
+
+/**
+ * N3 lock order after the month lock: RM rows FOR UPDATE in id order, then the RM periods FOR SHARE
+ * (the finalized guard), then the Discontinue Work Orders of the month FOR UPDATE in id order.
+ */
+const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], period: Period): Promise<LockedState> => {
+    const rmIds = rows.map((row) => row.rm_id).sort();
+    if (rmIds.length > 0) {
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "raw_materials" WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR UPDATE`);
+    }
+    const finalized = await lockFinalizedWorkOrderPeriods(tx, rmIds.map((rmId) => ({ rmId, month: period.month, year: period.year })));
+    const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
+        SELECT id, rm_id, status, version, quantity FROM "rm_work_orders"
+        WHERE source = 'DISCONTINUE' AND month = ${period.month} AND year = ${period.year}
+        ORDER BY id FOR UPDATE`);
+    const allocations = orders.length === 0 ? [] : await tx.pOWorkOrderAllocation.findMany({
+        where: { work_order_id: { in: orders.map((order) => order.id) } },
+        select: { work_order_id: true },
+        distinct: ["work_order_id"],
+    });
+    return {
+        orders: new Map(orders.map((order) => [order.rm_id, order])),
+        allocated: new Set(allocations.map((allocation) => allocation.work_order_id)),
+        finalized,
+    };
+};
+
+/**
+ * BR9 per material row: create a DRAFT for a new positive recommendation, update a DRAFT whose quantity
+ * changed, delete a DRAFT at 0. A row that would change is skipped when its period is finalized, its Work
+ * Order has a PO allocation, or its Work Order is APPROVED. An unchanged row is not reported.
+ */
+const planSave = (rows: MaterialRow[], locked: LockedState, period: Period): SavePlan => {
+    const plan: SavePlan = { creates: [], updates: [], deletes: [], skipped: [] };
+    for (const row of rows) {
+        const order = locked.orders.get(row.rm_id);
+        const target = row.recommendationExact;
+        if (order ? order.quantity.equals(target) : target.lte(0)) continue;
+        const code: SkipCode | null = locked.finalized.has(workOrderPeriodKey(row.rm_id, period.month, period.year))
+            ? "RM_PERIOD_FINALIZED"
+            : order && locked.allocated.has(order.id)
+                ? "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS"
+                : order?.status === "APPROVED" ? "WORK_ORDER_APPROVED" : null;
+        if (code) plan.skipped.push({ rm_slug: row.rm_slug, code });
+        else if (!order) plan.creates.push({ rm_id: row.rm_id, quantity: target });
+        else if (target.lte(0)) plan.deletes.push(order);
+        else plan.updates.push({ order, quantity: target });
+    }
+    plan.skipped.sort((a, b) => a.rm_slug.localeCompare(b.rm_slug));
+    return plan;
+};
+
+/** One createMany, one guarded set-based UPDATE, one guarded delete, and the change rows (D08, D12). */
+const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: Period, actorEmail: string): Promise<void> => {
+    const created = plan.creates.length === 0 ? [] : await tx.rMWorkOrder.createManyAndReturn({
+        data: plan.creates.map((create) => ({
+            rm_id: create.rm_id, month: period.month, year: period.year, quantity: create.quantity,
+            source: "DISCONTINUE" as const, created_by: actorEmail, updated_by: actorEmail,
+        })),
+        select: { id: true, rm_id: true, status: true, version: true, quantity: true },
+    });
+    const updated = plan.updates.length === 0 ? [] : await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
+        UPDATE "rm_work_orders" AS w
+        SET quantity = v.quantity, version = w.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM unnest(
+            ${plan.updates.map(({ order }) => order.id)}::int[],
+            ${plan.updates.map(({ quantity }) => quantity.toFixed())}::numeric[],
+            ${plan.updates.map(({ order }) => order.version)}::int[]
+        ) AS v(id, quantity, version)
+        WHERE w.id = v.id AND w.version = v.version AND w.status = 'DRAFT' AND w.source = 'DISCONTINUE'
+        RETURNING w.id, w.rm_id, w.status, w.version, w.quantity`);
+    if (updated.length !== plan.updates.length) throw staleWorkOrder();
+    if (plan.deletes.length > 0) {
+        const deleted = await tx.rMWorkOrder.deleteMany({ where: { id: { in: plan.deletes.map((order) => order.id) }, status: "DRAFT", source: "DISCONTINUE" } });
+        if (deleted.count !== plan.deletes.length) throw staleWorkOrder();
+    }
+    const before = new Map(plan.updates.map(({ order }) => [order.id, order]));
+    const change = (order: { id: number; rm_id: string }) => ({ rm_id: order.rm_id, month: period.month, year: period.year, work_order_id: order.id, created_by: actorEmail });
+    const changes = [
+        ...created.map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
+        ...updated.map((order) => ({ ...change(order), type: "QUANTITY_UPDATED" as const, before: snapshotOf(before.get(order.id)!), after: snapshotOf(order) })),
+        ...plan.deletes.map((order) => ({ ...change(order), type: "RESET" as const, before: snapshotOf(order), after: { deleted: true } })),
+    ];
+    if (changes.length > 0) await tx.rMWorkOrderChange.createMany({ data: changes });
+};
+
+/**
+ * BR9: saves the Discontinue Work Orders of one month from the material view, recomputed inside the
+ * transaction under the month lock (N3). Idempotent per actor and key (S11): a replay returns the first
+ * result with `replayed: true`, and the controller then writes no activity log.
+ * @throws ConflictError IDEMPOTENCY_CONFLICT when the key was used for another month.
+ */
+export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, actor: SaveActor): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
+    const scope = `${SAVE_SCOPE}:${actor.id}`;
+    const key = body.idempotency_key.toLowerCase();
+    const period = { month: body.month, year: body.year };
+    const requestHash = hashRequest(period);
+    const replay = await findReplay(prisma, scope, key, requestHash);
+    if (replay) return replay;
+    try {
+        return await prisma.$transaction(async (tx): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
+            await lockDiscontinuePeriod(tx, period.month, period.year);
+            // A parallel identical request that held the month lock first has stored its result by now.
+            const concurrent = await findReplay(tx, scope, key, requestHash);
+            if (concurrent) return concurrent;
+            const rows = await loadMaterialRows(tx, period);
+            const plan = planSave(rows, await lockSaveRows(tx, rows, period), period);
+            await applySave(tx, plan, period, actor.email);
+            const result = { created: plan.creates.length, updated: plan.updates.length, deleted: plan.deletes.length, skipped: plan.skipped, replayed: false };
+            await tx.discontinueWorkOrderBatch.create({
+                data: { ...period, idempotency_scope: scope, idempotency_key: key, request_hash: requestHash, result, created_by: actor.email },
+            });
+            return result;
+        }, TX_OPTIONS);
+    } catch (error) {
+        // The same key of another month ran in parallel under another month lock: its batch row won.
+        if (isPrismaUniqueErrorOn(error, "idempotency_key")) {
+            const concurrent = await findReplay(prisma, scope, key, requestHash);
+            if (concurrent) return concurrent;
+            throw new ConflictError(IDEMPOTENCY_CONFLICT_MESSAGE, IDEMPOTENCY_CONFLICT);
+        }
+        throw error;
+    }
 };
