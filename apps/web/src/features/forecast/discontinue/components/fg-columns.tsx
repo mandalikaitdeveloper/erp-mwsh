@@ -1,0 +1,98 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import type { ResponseDiscontinueFgDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { Can } from "@/components/auth/can";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { StatusPill } from "@/components/ui/status-pill";
+import { SortableHeader } from "@/components/ui/table/sortable";
+import { formatQuantity } from "@/lib/utils";
+import { PERMISSIONS } from "@/shared/permissions";
+
+interface Props {
+    sortBy?: string;
+    order?: "asc" | "desc";
+    onSort: (key: string) => void;
+    onAnchor: (row: ResponseDiscontinueFgDTO) => void;
+    onLoss: (row: ResponseDiscontinueFgDTO) => void;
+    onReset: (row: ResponseDiscontinueFgDTO) => Promise<void>;
+}
+
+const PILL = {
+    valid: "border-success/25 bg-success/10 text-success",
+    invalid: "border-destructive/25 bg-destructive/10 text-destructive",
+    none: "border-border bg-muted text-muted-foreground",
+} as const;
+
+export function AnchorStatus({ anchor }: { anchor: ResponseDiscontinueFgDTO["anchor"] }) {
+    if (!anchor) return <StatusPill className={PILL.none}>Belum ada anchor</StatusPill>;
+    return anchor.valid
+        ? <StatusPill className={PILL.valid}>Valid</StatusPill>
+        : <StatusPill className={PILL.invalid}>Anchor tidak valid</StatusPill>;
+}
+
+const plainHeader = (label: string) => <span className="text-[9px] uppercase">{label}</span>;
+
+export const getDiscontinueFgColumns = ({ sortBy, order, onSort, onAnchor, onLoss, onReset }: Props): ColumnDef<ResponseDiscontinueFgDTO>[] => [
+    {
+        id: "code",
+        meta: { label: "KODE FG" },
+        header: () => <SortableHeader label="KODE FG" sortKey="code" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.fg_code}</span>,
+    },
+    {
+        id: "name",
+        meta: { label: "NAMA FG" },
+        header: () => <SortableHeader label="NAMA FG" sortKey="name" activeSortBy={sortBy} activeSortOrder={order} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.fg_name}</span>,
+    },
+    {
+        id: "anchor_rm",
+        meta: { label: "RM ANCHOR" },
+        header: () => plainHeader("RM ANCHOR"),
+        cell: ({ row }) => <span className="text-sm text-foreground">{row.original.anchor?.rm_name ?? "—"}</span>,
+    },
+    {
+        id: "anchor_quantity",
+        meta: { label: "KUANTITAS ANCHOR" },
+        header: () => plainHeader("KUANTITAS ANCHOR"),
+        cell: ({ row }) => <span className="block text-right text-sm tabular-nums">{row.original.anchor ? formatQuantity(row.original.anchor.quantity, 8) : "—"}</span>,
+    },
+    {
+        id: "equivalent_fg",
+        meta: { label: "SETARA FG" },
+        header: () => plainHeader("SETARA FG"),
+        cell: ({ row }) => <span className="block text-right text-sm tabular-nums">{row.original.anchor ? formatQuantity(row.original.anchor.equivalent_fg, 4) : "—"}</span>,
+    },
+    {
+        id: "status",
+        meta: { label: "STATUS" },
+        header: () => plainHeader("STATUS"),
+        cell: ({ row }) => <AnchorStatus anchor={row.original.anchor} />,
+    },
+    {
+        id: "actions",
+        meta: { label: "AKSI" },
+        header: () => plainHeader("AKSI"),
+        cell: ({ row }) => {
+            const fg = row.original;
+            return (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => onLoss(fg)}>Cek kerugian</Button>
+                    <Can perm={PERMISSIONS.forecastRm.adjust}>
+                        <Button size="sm" variant="outline" onClick={() => onAnchor(fg)}>{fg.anchor ? "Ubah anchor" : "Atur anchor"}</Button>
+                        {fg.anchor && (
+                            <ConfirmDialog
+                                trigger={<Button size="sm" variant="outline" className="text-destructive">Reset</Button>}
+                                title="Reset anchor?"
+                                description={`Anchor ${fg.fg_code} bulan ini dihapus. Kebutuhan RM FG ini menjadi 0.`}
+                                confirmLabel="Reset anchor"
+                                variant="destructive"
+                                onConfirm={() => onReset(fg)}
+                            />
+                        )}
+                    </Can>
+                </div>
+            );
+        },
+    },
+];

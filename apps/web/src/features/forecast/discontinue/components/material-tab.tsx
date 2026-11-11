@@ -1,0 +1,144 @@
+import { useMemo, useState } from "react";
+import { Download, Search } from "lucide-react";
+import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
+import { Can } from "@/components/auth/can";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { formatQuantity } from "@/lib/utils";
+import { PERMISSIONS } from "@/shared/permissions";
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { toReportColumnIds } from "../discontinue-state";
+import type { useDiscontinueTableState } from "../use.discontinue";
+import { useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
+import { getDiscontinueMaterialColumns } from "./material-columns";
+import { WorkOrderSaveDialog } from "./work-order-save-dialog";
+
+interface Props {
+    table: ReturnType<typeof useDiscontinueTableState>;
+}
+
+function Breakdown({ row }: { row: ResponseDiscontinueMaterialDTO }) {
+    return (
+        <div className="px-4 py-3">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>FG</TableHead>
+                        <TableHead className="text-right">Kebutuhan {row.uom ?? ""}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {row.breakdown.map((item) => (
+                        <TableRow key={item.fg_slug}>
+                            <TableCell className="text-sm">{`${item.fg_code} · ${item.fg_name}`}</TableCell>
+                            <TableCell className="text-right text-sm tabular-nums">{formatQuantity(item.need, 4)}</TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </div>
+    );
+}
+
+/** Material tab: the need of every Discontinue FG summed per RM, the recommendation, and the Work Order save (BR8, BR9). Paged (D5). */
+export function MaterialTab({ table }: Props) {
+    const { user } = useAuthQuery();
+    const { materialQuery, period } = table;
+    const materials = useDiscontinueMaterials(materialQuery);
+    const report = useActionDiscontinueMaterialReport();
+    const [saveOpen, setSaveOpen] = useState(false);
+    const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
+    const selection = useTableReportSelection({
+        actor: user?.id ?? null,
+        dataset: "forecast.discontinue.material",
+        // The sort order and the page do not change what a selection means.
+        query: { month: period.month, year: period.year, search: materialQuery?.search },
+    });
+
+    const columns = useMemo(
+        () => getDiscontinueMaterialColumns({ sortBy: table.sortBy, order: table.order, onSort: table.onSort }),
+        [table.sortBy, table.order, table.onSort],
+    );
+    const rows = materials.data?.items ?? [];
+
+    const exportCsv = (scope: "ALL" | "SELECTED") => {
+        if (!materialQuery) return;
+        void report.exportCsv({ scope, query: materialQuery, columnIds: toReportColumnIds(visibleColumnIds), selectedSlugs: selection.selectedIds });
+    };
+
+    return (
+        <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+                <InputGroup className="w-full bg-card md:w-72">
+                    <InputGroupAddon>
+                        <Search className="size-4 text-muted-foreground" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                        placeholder="Cari kode atau nama RM..."
+                        value={table.search}
+                        className="h-9 text-xs font-medium"
+                        aria-label="Cari RM Discontinue"
+                        onChange={(event) => table.setSearch(event.target.value)}
+                    />
+                </InputGroup>
+                <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                    <Can perm={PERMISSIONS.forecastRm.read}>
+                        <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
+                            <Download className="mr-2 size-4" aria-hidden />CSV
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
+                        <Button size="sm" variant="success" disabled={materials.isLoading} onClick={() => setSaveOpen(true)}>
+                            Simpan Work Order
+                        </Button>
+                    </Can>
+                </div>
+            </div>
+            {materials.isError ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    <span>{materials.error.message || "Gagal memuat kebutuhan material"}</span>
+                    <Button size="sm" variant="outline" onClick={() => void materials.refetch()}>Muat ulang</Button>
+                </div>
+            ) : materials.isLoading ? (
+                <TableSkeleton />
+            ) : rows.length === 0 ? (
+                <p className="rounded border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                    Belum ada kebutuhan material. Atur anchor di tab FG Discontinue lebih dulu.
+                </p>
+            ) : (
+                <DataTable
+                    tableId="forecast-discontinue-material"
+                    columns={columns}
+                    data={rows}
+                    page={materialQuery?.page ?? 1}
+                    pageSize={materialQuery?.take ?? 20}
+                    total={materials.data?.total ?? 0}
+                    onPageChange={table.setPage}
+                    onPageSizeChange={table.setPageSize}
+                    getRowId={(row: ResponseDiscontinueMaterialDTO) => row.rm_slug}
+                    enableMultiSelect
+                    rowSelection={selection.rowSelection}
+                    onRowSelectionChange={selection.onRowSelectionChange}
+                    selectedCount={selection.selectedCount}
+                    onVisibleColumnIdsChange={setVisibleColumnIds}
+                    renderSubComponent={(row) => <Breakdown row={row} />}
+                    renderSelectedActions={() => (
+                        <Can perm={PERMISSIONS.forecastRm.read}>
+                            <div className="flex flex-wrap items-center gap-2" aria-label="Laporan terpilih">
+                                <Button size="sm" variant="outline" disabled={report.isPending || selection.selectedCount === 0} onClick={() => exportCsv("SELECTED")}>
+                                    <Download className="mr-2 size-4" aria-hidden />CSV Terpilih
+                                </Button>
+                                <Button size="sm" variant="ghost" disabled={report.isPending} onClick={selection.clearSelection}>Batal pilih</Button>
+                            </div>
+                        </Can>
+                    )}
+                />
+            )}
+            {saveOpen && <WorkOrderSaveDialog period={period} onClose={() => setSaveOpen(false)} />}
+        </div>
+    );
+}
