@@ -210,3 +210,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | `d89d8876` | `codex exec -s read-only` | REVISE, 3 medium open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r3.md` (F6, F7, F8 accepted) |
 | review-PLAN-r4 | – | codex:gpt-6-luna (high) | `ad6a5915` | `codex exec -s read-only` | REVISE, 3 medium open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r4.md` (F9 rejected with evidence, F10, F11 accepted) |
 | review-PLAN-r5 | – | codex:gpt-6-luna (high) | `8d0cd763` | `codex exec -s read-only` | REVISE, 1 medium open (cap reached) | `docs/reviews/2026-11-11-forecast-discontinue-plan-r5.md` (F9 rejection confirmed; F12 accepted) |
+| review-PLAN-r6 | – | codex:gpt-6-luna (high) | `6f01bd51` | `codex exec -s read-only` (fix-only) | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r6.md` |
