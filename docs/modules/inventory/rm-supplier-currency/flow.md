@@ -24,7 +24,7 @@ The RM import never sends a currency (README BR5). The FG builder sends none in 
 | `forecast/rm` work order list | preferred link | `preferred_supplier.currency` from the link | planned |
 | `forecast/recipe/materials` | preferred link | `commercial.currency` from the link | planned |
 
-## Add To PO and Work Order approve
+## Add To PO
 
 ```mermaid
 sequenceDiagram
@@ -42,9 +42,9 @@ sequenceDiagram
 ```
 
 `findMergeDrafts` matches `po.currency` with the link currency instead of `suppliers.currency`
-(README BR8). Its callers are the add-to-draft action, the bulk approve of Work Orders, and the
-supplier compare (`purchase/po/suppliers/suppliers.service.ts:75`), which shows the draft as
-`merge_draft`. All three pass the link currency per supplier, so the compare shows the draft
+(README BR8). Its callers are the add-to-draft action (`candidates.service.ts:547`) and the supplier
+compare (`purchase/po/suppliers/suppliers.service.ts:75`), which shows the draft as
+`merge_draft`. Both pass the link currency per supplier, so the compare shows the draft
 that the merge picks (AC10a).
 
 ## sync_master_price

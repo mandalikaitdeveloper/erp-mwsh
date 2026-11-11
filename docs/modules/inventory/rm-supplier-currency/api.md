@@ -10,7 +10,7 @@ in `@erp/shared`.
 | GET | `/api/app/inventory/rm`, `/api/app/inventory/rm/:slug` | Each supplier entry returns `currency` (link). `supplier_currency` stays | `inventory:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/inventory/rm/export`, `/report/csv`, `/report/print` | CURRENCY and PRICE IDR use the link currency | `inventory:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/purchase/po/candidates/<category>` and `/:rm_slug/suppliers` | `currency` from the link | the candidate read key of the category | 200 | 401, 403 | planned |
-| POST | `/api/app/purchase/po/candidates/<category>/:rm_slug/add-to-draft` and the Work Order approve routes | Draft picked or created by link currency (BR8) | the candidate key of the category | as today | as today | planned |
+| POST | `/api/app/purchase/po/candidates/<category>/:rm_slug/add-to-draft` | Draft picked or created by link currency (BR8) | the candidate key of the category | as today | as today | planned |
 | POST, PUT | `/api/app/purchase/po`, `/api/app/purchase/po/:slug` | Master price default per line by link currency; `sync_master_price` writes price and currency (BR6, BR7) | `purchase:po:<category>:write` | as today | 401, 403, 400 | planned |
 | PATCH | `/api/app/purchase/po/:slug/amend` | `sync_master_price` writes price and currency (BR7) | `purchase:po:<category>:amend` | as today | 401, 403, 400 | planned |
 

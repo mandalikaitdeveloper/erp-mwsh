@@ -70,7 +70,8 @@ In scope:
 - RM form create and edit: a currency per supplier row.
 - Every reader in the findings takes the link currency.
 - `sync_master_price` writes the price and the currency.
-- "Add To PO" and Work Order approve pick or create the draft by supplier and link currency.
+- "Add To PO" picks or creates the draft by supplier and link currency. Work Order approve does
+  not touch PO drafts (`candidates.service.ts:166-179`) and does not change.
 
 Out of scope:
 - More than one price per RM per supplier.
@@ -92,7 +93,7 @@ Out of scope:
 | BR5 | The RM import file has no CURRENCY column. Its PRICE is read in the link currency of BR3. | import worker | planned |
 | BR6 | A PO line gets the master price as its default only when the link currency equals the PO currency. Otherwise the line has no master price, as on a currency mismatch today. | service + PO editor | planned |
 | BR7 | A line with `sync_master_price = true` writes the line unit price and the PO currency to its link, in the draft save and in the amend. The old guard "PO currency ≠ supplier currency" is removed. | service | planned |
-| BR8 | One PO has one currency. "Add To PO" and Work Order approve merge only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, they create a draft in the link currency. The supplier compare shows as `merge_draft` the same draft that the merge picks. | service | planned |
+| BR8 | One PO has one currency. "Add To PO" merges only into a draft of the same supplier whose currency equals the link currency of the RM. If none exists, it creates a draft in the link currency. The supplier compare shows as `merge_draft` the same draft that the merge picks. | service | planned |
 | BR9 | A new PO from the PO editor takes `Supplier.currency` as its default currency, as today. | PO editor | planned (kept) |
 | BR10 | Every reader that shows or converts a master price uses the link currency: RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, recipe materials. IDR conversion uses the same rate source as today. | service | planned |
 | BR11 | The RM form shows a currency select on each supplier row. Its default is the currency of the selected supplier. | RM form | planned |
