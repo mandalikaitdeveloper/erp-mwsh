@@ -6,7 +6,7 @@ Findings: none. Two informational notes, no action needed:
 1. The dialog text reads `paired_rm.is_deleted` from list data that may be stale. The text is UX only. The backend decides what moves (plan D2, D3, D4). The next list refetch corrects it.
 2. The 409 `FG_PAIRED_RM_IN_USE` toast shows `err.message`, which names other FG codes. The text comes from the backend. Verify after merge (be track, plan N3 and N5) that only a user with `inventory:fg:delete` reaches it.
 Remediation: not needed
-Re-review: Checked the full diff against checklist sections 1 to 10 (`bun run check:security` was run after this file; its last line is below).
+Re-review: Checked the full diff against checklist sections 1 to 10. `bun run check:security` last line: `security-quality: PASS (20 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Checklist result
