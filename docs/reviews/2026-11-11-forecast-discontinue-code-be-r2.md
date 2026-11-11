@@ -24,4 +24,4 @@ Limitations: Tidak menjalankan tes sesuai instruksi. Tidak memeriksa baris di lu
 ## Dispositions
 
 - be r1 F1, F4, F5 and the backend side of fe r1 F1: confirmed closed.
-- F6 (medium, D13): **accepted.** The orchestrator spec caused it (it allowed 8 decimals at the column). Fixed in `b4414561`: CHECK adds `quantity = round(quantity, 6)`; the migration test refuses 7 and 8 decimals. Lesson L113.
+- F6 (medium, D13): **accepted.** The orchestrator spec caused it (it allowed 8 decimals at the column). Fixed in `b4414561`: CHECK adds `quantity = round(quantity, 6)`; the migration test refuses 7 and 8 decimals. Lesson L116.

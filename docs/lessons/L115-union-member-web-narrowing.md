@@ -1,4 +1,4 @@
-# L112 — A new shared union member broke a web narrowing
+# L115 — A new shared union member broke a web narrowing
 
 Date: 2026-11-11 · Area: process · Source: execution · Status: active
 Keywords: union, enum, kind, narrowing, discriminatedUnion, contract, lock, apps/web, typecheck, H06, H07
@@ -17,7 +17,7 @@ Before a plan adds a shared union member, grep apps/web narrowings and fix them 
 
 ## Guard
 
-`.agents/skills/feature-plan/SKILL.md` → Ownership rules: the line that ends with `(L112)`. The web typecheck in the contract-lock Verification (H07) still catches a miss.
+`.agents/skills/feature-plan/SKILL.md` → Ownership rules: the line that ends with `(L115)`. The web typecheck in the contract-lock Verification (H07) still catches a miss.
 
 ## Evidence
 

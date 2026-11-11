@@ -1,4 +1,4 @@
-# L113 — A CHECK bounded the value but not the scale
+# L116 — A CHECK bounded the value but not the scale
 
 Date: 2026-11-11 · Area: database · Source: review · Status: active
 Keywords: CHECK, decimal, scale, round, precision, D13, quantity, migration
@@ -17,7 +17,7 @@ When a rule limits decimals below the column scale, add round(x, n) = x to the C
 
 ## Guard
 
-`.agents/skills/backend-database/references/schema-design.md`, the quantity row of the CHECK table: the line that ends with `(L113)`. The migration test `apps/api/src/test/migration/forecast-discontinue.test.ts` refuses 7 and 8 decimals.
+`.agents/skills/backend-database/references/schema-design.md`, the quantity row of the CHECK table: the line that ends with `(L116)`. The migration test `apps/api/src/test/migration/forecast-discontinue.test.ts` refuses 7 and 8 decimals.
 
 ## Evidence
 

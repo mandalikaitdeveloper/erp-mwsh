@@ -59,4 +59,4 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - Give `codex exec` its prompt from a file on stdin (`- < "$SPEC"`), as the reviewer row of
   `orchestrator/references/transports.md` §2 shows. A prompt argument with an open stdin waits.
 - Wait for the output file with one background `until` loop (L011), never with chained `sleep`.
-- Give a review slice only the plan sections it needs. When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L114).
+- Give a review slice only the plan sections it needs. When a slice answers BLOCKED because it could not read every file, split it and shorten its reading list (L117).

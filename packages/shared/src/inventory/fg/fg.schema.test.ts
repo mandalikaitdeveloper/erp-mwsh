@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
+  FG_PAIRED_RM_IN_USE,
   FGBulkStatusBlockedDetailsSchema,
   type FGBulkStatusBlockedDetailsDTO,
+  FGPairedRmInUseDetailsSchema,
+  type FGPairedRmInUseDetailsDTO,
   QueryFGSchema,
   RequestFGBulkStatusSchema,
   RequestFGSchema,
   ResponseFGBulkStatusSchema,
   ResponseFGCleanSchema,
+  ResponseFGDeleteSchema,
+  type ResponseFGDeleteDTO,
   ResponseFGSchema,
 } from "./fg.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
@@ -30,6 +35,7 @@ const responseFG = {
   updated_at: new Date(),
   deleted_at: null,
   forecast_param: null,
+  paired_rm: null,
 };
 
 describe("FG lifecycle statuses", () => {
@@ -106,6 +112,65 @@ describe("FG response forecast group membership", () => {
       },
     }).success).toBe(true);
     expect(ResponseFGSchema.safeParse(responseFG).success).toBe(false);
+  });
+});
+
+describe("FG paired RM contract", () => {
+  const row = { ...responseFG, forecast_group: null };
+  const pairedRm = { slug: "rm-rose-100", barcode: "8990000000001", name: "Rose 100 RM" };
+
+  test("parses a row without a paired RM and a row with a live or trashed paired RM", () => {
+    expect(ResponseFGSchema.parse(row).paired_rm).toBeNull();
+    expect(ResponseFGSchema.parse({ ...row, paired_rm: { ...pairedRm, is_deleted: false } }).paired_rm)
+      .toEqual({ ...pairedRm, is_deleted: false });
+    expect(ResponseFGSchema.parse({ ...row, paired_rm: { ...pairedRm, barcode: null, is_deleted: true } }).paired_rm)
+      .toEqual({ ...pairedRm, barcode: null, is_deleted: true });
+  });
+
+  test.each([
+    { paired_rm: undefined },
+    { paired_rm: pairedRm },
+    { paired_rm: { ...pairedRm, is_deleted: "false" } },
+    { paired_rm: { ...pairedRm, slug: undefined, is_deleted: false } },
+  ])("rejects an invalid paired RM on the row %#", (value) => {
+    expect(ResponseFGSchema.safeParse({ ...row, ...value }).success).toBe(false);
+  });
+
+  test("parses the delete response with and without a trashed paired RM", () => {
+    const withoutRm = { slug: "fg-001", paired_rm: null } satisfies ResponseFGDeleteDTO;
+    const withRm = { slug: "fg-001", paired_rm: pairedRm } satisfies ResponseFGDeleteDTO;
+    const withRmWithoutBarcode = { slug: "fg-001", paired_rm: { ...pairedRm, barcode: null } } satisfies ResponseFGDeleteDTO;
+
+    expect(ResponseFGDeleteSchema.parse(withoutRm)).toEqual(withoutRm);
+    expect(ResponseFGDeleteSchema.parse(withRm)).toEqual(withRm);
+    expect(ResponseFGDeleteSchema.parse(withRmWithoutBarcode)).toEqual(withRmWithoutBarcode);
+    expect(ResponseFGDeleteSchema.safeParse({ slug: "fg-001" }).success).toBe(false);
+    expect(ResponseFGDeleteSchema.safeParse({ paired_rm: null }).success).toBe(false);
+  });
+
+  test("parses the paired RM in use details from 1 to 20 FG codes", () => {
+    const one = { rm_slug: "rm-rose-100", fg_codes: ["FG-002"], total: 1 } satisfies FGPairedRmInUseDetailsDTO;
+    const twenty = {
+      rm_slug: "rm-rose-100",
+      fg_codes: Array.from({ length: 20 }, (_, index) => `FG-${String(index).padStart(3, "0")}`),
+      total: 35,
+    } satisfies FGPairedRmInUseDetailsDTO;
+
+    expect(FG_PAIRED_RM_IN_USE).toBe("FG_PAIRED_RM_IN_USE");
+    expect(FGPairedRmInUseDetailsSchema.parse(one)).toEqual(one);
+    expect(FGPairedRmInUseDetailsSchema.parse(twenty)).toEqual(twenty);
+  });
+
+  test.each([
+    { rm_slug: "rm-rose-100", fg_codes: [], total: 1 },
+    { rm_slug: "rm-rose-100", fg_codes: Array.from({ length: 21 }, (_, index) => `FG-${index}`), total: 21 },
+    { rm_slug: "rm-rose-100", fg_codes: ["FG-002"], total: 0 },
+    { rm_slug: "rm-rose-100", fg_codes: ["FG-002"], total: 1.5 },
+    { rm_slug: "rm-rose-100", fg_codes: ["FG-002", "FG-003"], total: 1 },
+    { fg_codes: ["FG-002"], total: 1 },
+    { rm_slug: "rm-rose-100", fg_codes: ["FG-002"], total: 1, rm_id: "a1b2c3d4-0000-4000-8000-000000000000" },
+  ])("rejects invalid paired RM in use details %#", (value) => {
+    expect(FGPairedRmInUseDetailsSchema.safeParse(value).success).toBe(false);
   });
 });
 

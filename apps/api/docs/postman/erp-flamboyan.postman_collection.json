@@ -8550,7 +8550,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set)."
+                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Permission: inventory:fg:delete."
               }
             },
             {
@@ -8577,7 +8577,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug \u2014 restore dari trash."
+                "description": "PATCH /restore/:slug \u2014 restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
               }
             },
             {

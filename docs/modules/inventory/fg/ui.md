@@ -4,6 +4,7 @@
 |---|---|---|---|
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 
 ## Selection bar
 
@@ -43,3 +44,11 @@ Show the product code when available. Use the requested slug when the product co
 Map `UNAVAILABLE` to **Produk tidak tersedia**. Map `PRODEV_OPEN_MEMBER` to **Status produk terkunci**.
 
 Offer **Keluarkan dari pilihan** to remove the blocking FG from the checked selection and close the dialog. Require confirmation again before a write.
+
+## Delete and restore confirm dialogs
+
+The delete dialog adds **RM pasangan "<name>" (<barcode>) juga dipindah ke trash.** when the paired RM is live. It shows the barcode part only when the barcode is not null.
+
+The restore dialog adds **RM pasangan "<name>" juga dipulihkan.** when the paired RM is in Trash.
+
+The delete toast names the RM that moved. A 409 shows the server message, which lists the FG codes that use the RM.

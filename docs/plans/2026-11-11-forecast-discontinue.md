@@ -208,7 +208,7 @@ The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belo
 - Team mode: solo (`docs/team.md`)
 - Migrations: local development and test databases only (user)
 - Contract SHA: `c689459f` (T1, one commit, L111)
-- Fork SHA (track worktrees start here): `0d8b1623` (contract `c689459f` + plan note N8 + L112)
+- Fork SHA (track worktrees start here): `0d8b1623` (contract `c689459f` + plan note N8 + L115)
 - Base commit: `3f282785` (main at the sync); plan approved at `152533a5`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -241,7 +241,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | T1 phase B | T1 | claude:opus (cli, `--max-budget-usd 25`) | `e644d1d5` → uncommitted | migrate deploy dev + test, migrate status, drift diff, generate, `test:migration`, shared gate, parity, api gate, api build, web typecheck | 2 (web typecheck), failed | migration 221 pass / 0 fail, contract 64 / 0, drift diff empty; web TS2339 x4 at `candidates.source.ts:12-14`; report `/tmp/forecast-discontinue/contract-b.out`; plan gap closed by N8 |
 | T1 continuation (N8) | T1 | claude:opus (cli, `--max-budget-usd 25`) | `4ab914cc` → `c689459f` | one `DISCONTINUE` branch in `candidates.source.ts`; web `typecheck:heap`; web `test:logic src/test/purchase/po/candidates`; commit | 0, succeeded | web typecheck green; candidates logic 93 pass / 0 fail; report `/tmp/forecast-discontinue/contract-c.out` |
 | T1 accept | T1 | claude:opus-5-5 (orchestrator) | `c689459f` | `shasum -a 256` of the migration vs `_prisma_migrations.checksum` on both contract databases; rerun `bun test src/forecast/discontinue src/purchase/po/candidates` in `packages/shared`; read the SQL order and the migration test names | 0 | checksum `7e39e59e…` equal on file, dev, and test; 64 pass / 0 fail; SQL order matches N2 |
-| lesson | – | claude:opus-5-5 (orchestrator) | `570e5b93` | `lessons.ts new` + `check` | 0 | L112 (union member broke a web narrowing); guard line in `.agents/skills/feature-plan/SKILL.md` |
+| lesson | – | claude:opus-5-5 (orchestrator) | `570e5b93` | `lessons.ts new` + `check` | 0 | L115 (union member broke a web narrowing); guard line in `.agents/skills/feature-plan/SKILL.md` |
 | O5 | – | claude:opus-5-5 (orchestrator) | `0d8b1623` | `git worktree add` be + fe; be `.env`/`.env.test` → `flamboyan_fdisc_be(_test)`, `REDIS_DB` 11; `bun install`, `migrate deploy` (be dev + test), `prisma generate`, `apps/api build`, `codegraph init` in both | 0 | worktrees `ERP-FLAMBOYAN-forecast-discontinue-be`, `-fe` |
 | launch be | T2–T8 | claude:opus (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/be-1.spec`, out `be-1.out` | – | Orca tab "Claude worker opus — be T2–T8" |
 | launch fe | T9–T11 | claude:sonnet (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/fe-1.spec`, out `fe-1.out` | – | Orca tab "Claude worker sonnet — fe T9–T11" |
@@ -262,7 +262,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fe fix r1 | fe F1 (N10) | claude:sonnet (cli, `--max-budget-usd 10`) | `9a2c1055` → `7f440265` | RED `1.1234567` → GREEN; logic 76, ui 26, web gate 2512, greps, `check:security` | 0, succeeded | report `fe-3.out` |
 | review-CODE-be-r2 | fix diff | codex:gpt-6-luna (medium) | `6e89e298` | `codex exec -s read-only` | REVISE, 1 medium (F6) | `docs/reviews/2026-11-11-forecast-discontinue-code-be-r2.md` |
 | review-CODE-fe-r2 | fix diff | codex:gpt-6-luna (medium) | `7f440265` | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-code-fe-r2.md`; fe code review gate closed |
-| lesson | – | claude:opus-5-5 (orchestrator) | `82868a44` | `lessons.ts new` + `check` | 0 | L113 (CHECK without the decimal scale); guard row in `backend-database/references/schema-design.md` |
+| lesson | – | claude:opus-5-5 (orchestrator) | `82868a44` | `lessons.ts new` + `check` | 0 | L116 (CHECK without the decimal scale); guard row in `backend-database/references/schema-design.md` |
 | be fix r2 | be F6 | claude:opus (cli) | `6e89e298` → `b4414561` | RED `test:migration` 1 (launch `be-4`, stopped: the RED run applied the old CHECK to the test database); orchestrator recreated the be databases; GREEN `test:migration` 221/0, discontinue 77/0 (`be-5`) | 0, succeeded | reports `be-4.out`, `be-5.out` |
 | review-CODE-be-r3 | fix-only (F6) | codex:gpt-6-luna (medium) | `b4414561` | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-code-be-r3.md`; be code review gate closed |
 | cherry-pick | be F6 | claude:opus-5-5 (orchestrator) | fe `7f440265` → `a2a4224e` | `git cherry-pick b4414561` | 0 | the contract and migration files are identical on both track heads before O7 |
@@ -272,6 +272,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | O7 frontend-verify | – | claude:opus-5-5 (orchestrator) | `679100b6` | web `check`, `test:logic`, `test:ui`, `build`, route tree, `verify-greps` (steps 0 and 7 reused from backend-verify, same inputs) | 0 | conventions 0 error / 1 old warn (F003 `forecast/components/columns.tsx`); logic 2512, ui 1620; build ok; route tree clean; greps no hit (2765 lines) |
 | T12 | T12 | claude:opus-5-5 (orchestrator) | `679100b6` → next | README forecast row and Decisions; PRD row `implemented`; `table-reports.md` CSV row; Postman folder Forecast → Discontinue (7 requests); UIT `docs/testing/forecast-discontinue-fe-uit.md` | `postman:validate` 0 | browser cases not run (needs the user, FQ06) |
 | review-CODE-branch-r1 | all | codex:gpt-6-luna (medium) | `4a7d3fbe` | 6 slices + s4 re-run as s4a, s4b | REVISE, 1 medium open (s5 F1) | `docs/reviews/2026-11-11-forecast-discontinue-code-branch-r1.md`; s2 F1 low accepted risk |
-| lesson | – | claude:opus-5-5 (orchestrator) | – | `lessons.ts new` + `check` | 0 | L114 (heavy slice brief → BLOCKED); guard line in `lessons-learned/references/review-lessons.md` |
+| lesson | – | claude:opus-5-5 (orchestrator) | – | `lessons.ts new` + `check` | 0 | L117 (heavy slice brief → BLOCKED); guard line in `lessons-learned/references/review-lessons.md` |
 | fe fix branch r1 | s5 F1 | claude:sonnet (cli, `--max-budget-usd 5`) | fe `a2a4224e` → `159cb667` | RED inverted assertion 1 fail → GREEN 4 pass | 0, succeeded | report `fe-4.out`; merged as `7f6224ab`; orchestrator rerun `test:logic src/test/forecast/discontinue` 77 pass |
 | review-CODE-branch-r2 | fix-only | codex:gpt-6-luna (medium) | `7f6224ab` | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-code-branch-r2.md`; approved commit `7f6224ab` |

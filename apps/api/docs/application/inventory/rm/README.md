@@ -117,6 +117,8 @@ stateDiagram-v2
     Trash --> [*] : DELETE /clean (bulk hard delete semua trash)
 ```
 
+Sejak 2026-11-11, RM pasangan (`paired_fg_id`) juga masuk trash saat FG-nya di-soft delete, dan kembali saat FG-nya di-restore. Delete RM langsung tidak memindahkan FG. Aturan terbaru ada di [docs modul FG](../../../../../../docs/modules/inventory/fg/README.md#business-rules) (T1–T6).
+
 ---
 
 ## 3. DTO / Schema (SSOT)

@@ -225,16 +225,16 @@ Limitations: Saya tidak menjalankan tes atau gate sesuai instruksi. Saya tidak m
 ## Slice s6
 
 Verdict: APPROVED  
-Summary: **[Certain]** Tidak ada temuan high atau medium yang terbuka pada slice s6. Keputusan README cocok dengan plan dan route; L112, L113, serta guard skill berdiri sendiri dan selaras dengan bukti review sebelumnya.
+Summary: **[Certain]** Tidak ada temuan high atau medium yang terbuka pada slice s6. Keputusan README cocok dengan plan dan route; L115, L116, serta guard skill berdiri sendiri dan selaras dengan bukti review sebelumnya.
 
 Findings:
 - Tidak ada.
 
-Coverage: AGENTS.md, CLAUDE.md, `docs/product-context.md`; plan Forecast Discontinue dan bagian Decisions README; `docs/prd/README.md`, `docs/modules/table-reports.md`, UIT, Postman folder dan route backend terkait; L112, L113, indeks lessons dan template; guard di `.agents/skills/feature-plan/SKILL.md` dan `backend-database/references/schema-design.md`; laporan CODE BE/FE r1–r3 yang tersedia serta bukti security BE/FE. Dicocokkan D1–D6, BR1–BR12, N1–N10, API path, permission, dan disposisi temuan sebelumnya. OWASP: tidak ada kode produksi atau tes pada slice s6; pemeriksaan OWASP backend/frontend tercatat di review track sebelumnya.
+Coverage: AGENTS.md, CLAUDE.md, `docs/product-context.md`; plan Forecast Discontinue dan bagian Decisions README; `docs/prd/README.md`, `docs/modules/table-reports.md`, UIT, Postman folder dan route backend terkait; L115, L116, indeks lessons dan template; guard di `.agents/skills/feature-plan/SKILL.md` dan `backend-database/references/schema-design.md`; laporan CODE BE/FE r1–r3 yang tersedia serta bukti security BE/FE. Dicocokkan D1–D6, BR1–BR12, N1–N10, API path, permission, dan disposisi temuan sebelumnya. OWASP: tidak ada kode produksi atau tes pada slice s6; pemeriksaan OWASP backend/frontend tercatat di review track sebelumnya.
 
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi. `postman:validate` tidak dijalankan; kesesuaian folder Postman diperiksa dengan membandingkan tujuh request terhadap route aktual. UIT menyatakan pemeriksaan browser belum dijalankan.
 ## Dispositions
 
 - s2 F1 (low, S18): **accepted risk.** The cap count is conservative: it also counts the recipe RMs of an anchor that is no longer valid. It can refuse an ALL export that would hold fewer than 50,000 rows only when more than 50,000 candidate RMs exist. No data leaks.
-- s4 BLOCKED: **author side fixed** (L004): the slice asked for the full plan, the earlier records, and 21 files. Re-run as s4a and s4b with the needed plan sections only; both APPROVED. Lesson L114.
+- s4 BLOCKED: **author side fixed** (L004): the slice asked for the full plan, the earlier records, and 21 files. Re-run as s4a and s4b with the needed plan sections only; both APPROVED. Lesson L117.
 - s5 F1 (medium, FQ04): **accepted.** The route guard test has no case for an unloaded user (`apps/web/src/features/auth/require-permission.ts:33-35`). Fix dispatch to the fe owner.

@@ -1,4 +1,4 @@
-# L114 — A heavy slice brief made a reviewer stop
+# L117 — A heavy slice brief made a reviewer stop
 
 Date: 2026-11-11 · Area: review · Source: review · Status: active
 Keywords: BLOCKED, slice, reading, plan, codex, whole-branch, review, L004, L002
@@ -17,7 +17,7 @@ Give a review slice only the plan sections it needs; split a slice whose reading
 
 ## Guard
 
-`.agents/skills/lessons-learned/references/review-lessons.md`: the line that ends with `(L114)`. The 30-file cap of L002 alone did not stop this case.
+`.agents/skills/lessons-learned/references/review-lessons.md`: the line that ends with `(L117)`. The 30-file cap of L002 alone did not stop this case.
 
 ## Evidence
 

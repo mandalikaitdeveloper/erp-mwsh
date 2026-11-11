@@ -12,6 +12,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
 import { invalidateFGForecast } from "./fg-forecast-cache";
 import { inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
@@ -28,6 +29,7 @@ import {
     type RequestFGBulkStatusDTO,
     type ResponseFGBulkStatusDTO,
     type ResponseFGCleanDTO,
+    type ResponseFGDeleteDTO,
     type ResponseFGExportRowsDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
@@ -121,6 +123,8 @@ export function useActionInventoryFG() {
         qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        // An FG delete or restore moves its paired RM too.
+        invalidateRawMaterialListQueries(qc);
     };
 
     // Lifecycle is a status enum; the BE PATCH /status/:slug sets it directly.
@@ -158,10 +162,15 @@ export function useActionInventoryFG() {
     });
 
     // Soft-delete moves the FG to trash (recoverable via restore).
-    const remove = useMutation<{ slug: string }, ApiClientError, string>({
+    const remove = useMutation<ResponseFGDeleteDTO, ApiClientError, string>({
         mutationFn: (slug) => fgService.softDelete(slug),
-        onSuccess: () => {
-            setNotif({ title: "Hapus FG", message: "Produk dipindah ke trash" });
+        onSuccess: ({ paired_rm }) => {
+            setNotif({
+                title: "Hapus FG",
+                message: paired_rm
+                    ? `Produk dipindah ke trash. RM pasangan "${paired_rm.name}" ikut dipindah ke trash.`
+                    : "Produk dipindah ke trash",
+            });
             invalidate();
         },
         onError: (err) => {

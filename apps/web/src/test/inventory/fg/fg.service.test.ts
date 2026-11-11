@@ -79,13 +79,20 @@ describe("fgService.changeStatus", () => {
 });
 
 describe("fgService.softDelete + restore", () => {
-    it("DELETEs /inventory/fg/:slug and returns the slug", async () => {
-        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01" } as never);
+    it("DELETEs /inventory/fg/:slug and returns the slug with the trashed paired RM", async () => {
+        const response = { slug: "fg-01", paired_rm: { slug: "rm-01", barcode: null, name: "Bibit Mawar" } };
+        apiFetchMock.mockResolvedValueOnce(response);
 
         const res = await fgService.softDelete("fg-01");
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/inventory/fg/fg-01", { method: "DELETE" });
-        expect(res).toEqual({ slug: "fg-01" });
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg/fg-01", { method: "DELETE" }]]);
+        expect(res).toEqual(response);
+    });
+
+    it("returns paired_rm null when the FG had no live paired RM", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01", paired_rm: null });
+
+        await expect(fgService.softDelete("fg-01")).resolves.toEqual({ slug: "fg-01", paired_rm: null });
     });
 
     it("PATCHes /inventory/fg/restore/:slug to bring a trashed FG back", async () => {
