@@ -1,4 +1,4 @@
-# L118 — Parallel branches took the same lesson ids
+# L118 — Lesson ids collided on merge
 
 Date: 2026-11-11 · Area: process · Source: execution · Status: active
 Keywords: lessons, id, collision, merge, main, README, renumber, parallel, branch

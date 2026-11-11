@@ -77,6 +77,7 @@ Check these. The status edits were made before the last CODE review round (`feat
   records `N/A — no user-facing UI`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
 - When a merge of `main` conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
+  After the approval this is a change: send the new head to the reviewer, as the end of this section says.
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
