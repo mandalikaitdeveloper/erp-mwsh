@@ -119,6 +119,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
+- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings. Put each web fix in the contract-lock task (L112).
 
 ## Checklist
 
