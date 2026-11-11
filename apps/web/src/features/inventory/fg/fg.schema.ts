@@ -25,7 +25,6 @@ export const RequestFGSchemaForm = RequestFGSchema.extend({
 export const FGBulkOthersFormSchema = RequestFGBulkForecastSchema.extend({
   is_others: z.enum(["KEEP", "ACTIVE", "INACTIVE"], { message: "Pilih nilai Others." }),
 });
-export type FGBulkOthersFormValues = z.input<typeof FGBulkOthersFormSchema>;
 
 export const FG_EXPORT_COLUMN_KEYS = [
   "slug",

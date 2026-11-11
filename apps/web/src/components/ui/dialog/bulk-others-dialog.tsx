@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
-import type { RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { formatNumber } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
-import { FGBulkOthersFormSchema, type FGBulkOthersFormValues } from "../fg.schema";
 
 const OPTIONS = [
     { value: "KEEP", label: "Pertahankan Nilai" },
@@ -17,28 +16,35 @@ const OPTIONS = [
     { value: "INACTIVE", label: "Nonaktif" },
 ];
 
+interface BulkOthersFormValues {
+    slugs: string[];
+    is_others: "KEEP" | "ACTIVE" | "INACTIVE";
+}
+
 interface Props {
+    schema: z.ZodType<BulkOthersFormValues, BulkOthersFormValues>;
+    itemLabel: string;
     selection: RowSelectionState;
     slugs: string[];
     selectedCount: number;
     currentValue?: boolean | "mixed";
     isPending: boolean;
     isFetching: boolean;
-    onApply: (body: RequestFGBulkForecastDTO) => Promise<unknown>;
+    onApply: (slugs: string[], isOthers: boolean) => Promise<unknown>;
 }
 
 interface SelectionSnapshot {
     selection: RowSelectionState;
     scope: string;
-    initialValue: FGBulkOthersFormValues["is_others"];
+    initialValue: BulkOthersFormValues["is_others"];
 }
 
-export function FGBulkOthersDialog({ selection, slugs, selectedCount, currentValue, isPending, isFetching, onApply }: Props) {
+export function BulkOthersDialog({ schema, itemLabel, selection, slugs, selectedCount, currentValue, isPending, isFetching, onApply }: Props) {
     const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null);
     const activeSnapshot = useRef<SelectionSnapshot | null>(null);
     const submitting = useRef(false);
-    const form = useForm<FGBulkOthersFormValues>({
-        resolver: zodResolver(FGBulkOthersFormSchema),
+    const form = useForm<BulkOthersFormValues>({
+        resolver: zodResolver(schema),
         defaultValues: { slugs: [], is_others: "KEEP" },
     });
     const value = useWatch({ control: form.control, name: "is_others" });
@@ -75,13 +81,13 @@ export function FGBulkOthersDialog({ selection, slugs, selectedCount, currentVal
         setSnapshot({ selection, scope, initialValue });
     }
 
-    async function submit({ slugs: submittedSlugs, is_others }: FGBulkOthersFormValues) {
+    async function submit({ slugs: submittedSlugs, is_others }: BulkOthersFormValues) {
         if (!snapshot || activeSnapshot.current !== snapshot || submitting.current || isPending || isFetching) return;
         if (is_others === "KEEP" || is_others === snapshot.initialValue) return;
 
         submitting.current = true;
         try {
-            await onApply({ slugs: submittedSlugs, is_others: is_others === "ACTIVE" });
+            await onApply(submittedSlugs, is_others === "ACTIVE");
             if (activeSnapshot.current === snapshot) closeDialog();
         } catch (error) {
             if (activeSnapshot.current !== snapshot) return;
@@ -100,12 +106,12 @@ export function FGBulkOthersDialog({ selection, slugs, selectedCount, currentVal
             <DialogTrigger asChild>
                 <Button type="button" variant="outline" size="sm" disabled={!canOpen}>Ubah Others</Button>
             </DialogTrigger>
-            {slugs.length === 0 && <span className="text-xs text-muted-foreground">Pilih produk di halaman ini.</span>}
+            {slugs.length === 0 && <span className="text-xs text-muted-foreground">Pilih {itemLabel} di halaman ini.</span>}
 
             <DialogContent className="sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>Ubah Others</DialogTitle>
-                    <DialogDescription>Perubahan berlaku untuk {scopeCount} produk terpilih di halaman ini.</DialogDescription>
+                    <DialogDescription>Perubahan berlaku untuk {scopeCount} {itemLabel} terpilih di halaman ini.</DialogDescription>
                 </DialogHeader>
 
                 <Form methods={form} onSubmit={form.handleSubmit(submit)} className="space-y-4">

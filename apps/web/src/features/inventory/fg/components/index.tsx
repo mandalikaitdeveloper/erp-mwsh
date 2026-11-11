@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { BulkOthersDialog } from "@/components/ui/dialog/bulk-others-dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -24,8 +25,7 @@ import { CreateFGBody } from "./form/create";
 import { EditFGBody } from "./form/edit";
 import { FGFilters } from "./fg-filters";
 import { FGBulkStatusDialog } from "./fg-bulk-status-dialog";
-import { FGBulkOthersDialog } from "./fg-bulk-others-dialog";
-import type { ResponseFGDTO } from "../fg.schema";
+import { FGBulkOthersFormSchema, type ResponseFGDTO } from "../fg.schema";
 
 import { FGToolbar, FGCreateButton } from "./fg-toolbar";
 import { FGSheetSyncDrawer } from "./fg-sheet-sync-drawer";
@@ -113,14 +113,16 @@ export function FGList() {
             onClearSelection={selection.clearSelection}
             canManageData={canWrite}
             othersAction={canWrite && hasSelected && (
-                <FGBulkOthersDialog
+                <BulkOthersDialog
+                    schema={FGBulkOthersFormSchema}
+                    itemLabel="produk"
                     selection={rowSelection}
                     slugs={selectedProducts.map(({ slug }) => slug)}
                     selectedCount={selection.selectedCount}
                     currentValue={othersValue}
                     isPending={bulkForecast.isPending}
                     isFetching={isFetching}
-                    onApply={bulkForecast.mutateAsync}
+                    onApply={(slugs, is_others) => bulkForecast.mutateAsync({ slugs, is_others })}
                 />
             )}
             statusAction={canWrite && hasSelected && !table.isTrashMode && (

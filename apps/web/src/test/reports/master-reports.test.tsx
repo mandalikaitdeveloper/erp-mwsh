@@ -30,8 +30,8 @@ it("maps displayed FG and RM column IDs without printing actions or checkbox col
 });
 
 import { type ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, vi } from "vitest";
 import { FGExportButton } from "@/features/inventory/fg/components/fg-export-button";
 import { FGPrintButton } from "@/features/inventory/fg/components/fg-print-button";
 import { RMExportButton } from "@/features/inventory/rm/components/rm-export-button";
@@ -42,7 +42,18 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     const original = await importOriginal<typeof import("@tanstack/react-router")>();
     return { ...original, Link: ({ children }: { children: ReactNode }) => <span>{children}</span> };
 });
-afterEach(cleanup);
+beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+});
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 const idle = {
     context: undefined, data: undefined, error: null, failureCount: 0, failureReason: null, isError: false, isIdle: true,
     isPaused: false, isPending: false, isSuccess: false, reset: vi.fn(), status: "idle", submittedAt: 0, variables: undefined,
@@ -76,33 +87,69 @@ for (const [name, Component] of [["FG", FGPrintButton], ["RM", RMPrintButton], [
 
 import { RMList } from "@/features/inventory/rm/components";
 const rmPermissions = vi.hoisted(() => ({ write: false }));
+const patchRMFilters = vi.hoisted(() => vi.fn());
+const rmBulkOthers = vi.hoisted(() => vi.fn(async () => ({ affected: 1 })));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (permission: string) => permission === "inventory:rm:write" ? rmPermissions.write : true, hasAny: () => true, hasAll: () => true }) }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/components/ui/table/data", () => ({ DataTable: ({ onRowSelectionChange }: { onRowSelectionChange: (selection: Record<string, boolean>) => void }) => <button onClick={() => onRowSelectionChange({ material: true })}>Select material report</button> }));
-vi.mock("@/features/inventory/rm/components/rm-toolbar", () => ({ RMToolbar: () => null }));
-vi.mock("@/features/inventory/rm/components/rm-filter-dialog", () => ({ RMFilterDialog: () => null }));
+vi.mock("@/components/ui/table/data", () => ({
+    DataTable: ({ onRowSelectionChange, renderToolbar }: {
+        onRowSelectionChange: (selection: Record<string, boolean>) => void;
+        renderToolbar: (columnSettings: ReactNode) => ReactNode;
+    }) => (
+        <>
+            {renderToolbar(<button>Kolom</button>)}
+            <button onClick={() => onRowSelectionChange({ material: true })}>Select material report</button>
+        </>
+    ),
+}));
 vi.mock("@/features/inventory/rm/components/rm-sheet-sync-drawer", () => ({ RMSheetSyncDrawer: () => null }));
 vi.mock("@/features/inventory/rm/components/rm-form-dialog", () => ({ CreateRMDialog: () => null, EditRMDialog: () => null }));
 vi.mock("@/features/inventory/rm/components/form/create", () => ({ CreateRMBody: () => null }));
 vi.mock("@/features/inventory/rm/components/form/edit", () => ({ EditRMBody: () => null }));
 vi.mock("@/features/inventory/rm/sheet/use.sheet", () => ({ useRMSheetSync: () => ({ resyncOne: { mutate: vi.fn() }, disabled: false }) }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [] }) }));
-vi.mock("@/features/master/rm-category/use.rm-category", () => ({ useRMCategorySelector: () => ({ options: [] }) }));
+vi.mock("@/features/master/rm-category/use.rm-category", () => ({ useRMCategorySelector: () => ({ options: [{ value: "packaging", label: "Packaging" }] }) }));
 vi.mock("@/features/suppliers/use.supplier-options", () => ({ useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false }) }));
 vi.mock("@/features/inventory/rm/use.rm", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/inventory/rm/use.rm")>(),
     useActionRMReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryRMTableState: () => ({ queryParams: {}, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: false, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: vi.fn() }),
-    useInventoryRMQuery: () => ({ data: [{ slug: "material", name: "Material" }], meta: { total: 1 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
-    useActionInventoryRM: () => ({ softDelete: { mutate: vi.fn() }, restore: { mutate: vi.fn() }, hardDelete: { mutate: vi.fn() }, clean: { mutate: vi.fn(), isPending: false }, exportCsv: {}, printAll: {}, bulkForecast: { mutate: vi.fn(), isPending: false } }),
+    useInventoryRMTableState: () => ({ queryParams: {}, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: false, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
+    useInventoryRMQuery: () => ({ data: [{ slug: "material", name: "Material", is_others: false }], meta: { total: 1 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
+    useActionInventoryRM: () => ({ softDelete: { mutate: vi.fn() }, restore: { mutate: vi.fn() }, hardDelete: { mutate: vi.fn() }, clean: { mutate: vi.fn(), isPending: false }, exportCsv: {}, printAll: {}, bulkForecast: { mutateAsync: rmBulkOthers, isPending: false } }),
 }));
 it.each([false, true])("RM selected reports remain available while write actions require permission (write=%s)", (write) => {
     rmPermissions.write = write;
     render(<RMList />);
     fireEvent.click(screen.getByRole("button", { name: "Select material report" }));
-    expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Batal pilih" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Tandai Others" }) !== null).toBe(write);
-    expect(screen.queryByRole("button", { name: "Batal Others" }) !== null).toBe(write);
+    const selection = within(screen.getByRole("group", { name: "Aksi Baris Terpilih" }));
+    expect(selection.getByRole("button", { name: "Batalkan Pilihan" })).toBeTruthy();
+    expect(selection.queryByRole("button", { name: "Ubah Others" }) !== null).toBe(write);
+    fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
+    const selectedReports = within(screen.getByRole("group", { name: "Baris Terpilih" }));
+    expect(selectedReports.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+    expect(selectedReports.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Semua Hasil Filter" })).toBeTruthy();
+});
+
+it("RM confirms an Others change for the selected material", async () => {
+    rmPermissions.write = true;
+    rmBulkOthers.mockClear();
+    render(<RMList />);
+    fireEvent.click(screen.getByRole("button", { name: "Select material report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Others" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Ubah Others" }));
+    expect(dialog.getByText("Perubahan berlaku untuk 1 bahan baku terpilih di halaman ini.")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("combobox", { name: "Nilai Others" }));
+    fireEvent.click(screen.getByRole("option", { name: /^Aktif$/ }));
+    expect(rmBulkOthers).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(rmBulkOthers).toHaveBeenCalledExactlyOnceWith({ slugs: ["material"], is_others: true }));
+});
+
+it("RM applies a filter with a single navigation to page one", () => {
+    patchRMFilters.mockClear();
+    render(<RMList />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Kategori Bahan Baku" }));
+    fireEvent.click(screen.getByRole("option", { name: "Packaging" }));
+    expect(patchRMFilters).toHaveBeenCalledExactlyOnceWith({ category_slug: "packaging", page: 1 });
 });

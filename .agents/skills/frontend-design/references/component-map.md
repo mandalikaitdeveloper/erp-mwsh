@@ -28,7 +28,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 | Search field | `Input` with `useDebouncedUrlInput` (`shared/hooks.ts`) | |
 | Variant management | None | Use URL state and tabs; do not build saved views |
 | Responsive table, grid table | `DataTable` (`components/ui/table/data.tsx`) | Small static table: `Table*` |
-| Table toolbar | One row above the column headings with title, counts, and grouped actions | Use `DataTable` `renderToolbar` to place its column settings in the same row |
+| Table toolbar | `ListReportToolbar` | Use `DataTable` `renderToolbar` for column settings. Supply the feature actions and reports. |
 | Table personalization | `DataTable` column settings and pinning | |
 | View settings (sort) | `SortableHeader` | The API sorts (FU06) |
 | Growing list, "More" | "Muat lagi" footer of the `infinite` mode | Mode is asked per screen |
@@ -66,6 +66,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 | Menu button, overflow | `DropdownMenu` | |
 | Link | Router `Link`, or `Button variant="link"` for an action | |
 | Dialog | `Dialog` | |
+| Mass edit of Others | `BulkOthersDialog` | Supply the feature form schema and the editable rows on the active page. |
 | Message box (confirm) | `ConfirmDialog` (`components/ui/dialog/dialog.confirm.tsx`) | FF08 |
 | Message box (inform, error) | `DialogAlert` (`components/ui/dialog/dialog.alert.tsx`) | |
 | Message toast | sonner through `notificationAtom` / `errorAtom` | Features do not call `toast` directly |

@@ -1,6 +1,12 @@
 import { SupplierCurrency } from "@erp/shared";
+import { RequestRMBulkForecastSchema } from "@erp/shared/inventory/rm/rm.schema";
+import { z } from "zod";
 
 export type { QueryRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+
+export const RMBulkOthersFormSchema = RequestRMBulkForecastSchema.extend({
+    is_others: z.enum(["KEEP", "ACTIVE", "INACTIVE"], { message: "Pilih nilai Others." }),
+});
 
 // ── FE-only enum helpers (not in shared) ──────────────────────────
 export const SUPPLIER_CURRENCY_VALUES = SupplierCurrency;
