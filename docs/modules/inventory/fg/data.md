@@ -32,4 +32,4 @@ The pair action sets `raw_materials.paired_fg_id`, may create a `RawMaterial` wi
 
 A migration adds a constraint trigger function on `raw_materials` (insert, and update of `unit_id`, `is_others`, `paired_fg_id`) and on `finish_goods` (update of `unit_id`). It raises `check_violation` when a paired FG and RM have different or empty units, or the paired RM is `is_others` (README P11, P14). The pattern is the PO charge trigger in `20261111050000_po_discount_constraints`. No column or index changes, so `schema.prisma` stays the same.
 
-The trigger checks only new writes. Rows that break P11 before the migration stay as they are until the next write to them. The development database `flamboyan` had 0 pairs on 2026-11-11. Count the production pairs that break P11 before the deploy (Rollout note in the plan).
+The migration first counts the pairs that break P11 and raises an exception when the count is not zero, so it applies nothing (README P15). The development database `flamboyan` had 0 pairs on 2026-11-11. The plan's Rollout note gives the count query and the fix in the edit dialogs.

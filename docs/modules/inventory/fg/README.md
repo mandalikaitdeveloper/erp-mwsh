@@ -35,6 +35,7 @@ Pair an existing FG that has no paired RM from the Edit FG dialog. Link an exist
 - **Affected.** PO submit and approve lock RM rows, then the paired FG rows (`apps/api/src/modules/application/purchase/po/po.service.ts:1160`). That is the reverse of the FG → RM order.
 - **Affected.** Four writers can change a unit or `is_others` after a pair: FG edit (`apps/api/src/modules/application/inventory/fg/fg.service.ts:380`), RM edit (`apps/api/src/modules/application/inventory/rm/rm.service.ts:206`), RM import (`apps/api/src/modules/application/inventory/rm/import/bulk/bulk.upsert.ts:143`), and FG import (`apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts:100`). Builder pairs have this gap today.
 - **Affected.** Both imports mark a bad row in the preview with a row error and skip it at execute (`apps/api/src/modules/application/inventory/rm/import/import.service.ts:220`).
+- **Affected.** The RM Others bulk action (`setForecastEligibility`) sets `is_others` on many RM and locks the RM rows first (`apps/api/src/modules/application/inventory/rm/rm.service.ts:258`). Prodev creates FG with a unit but no paired RM (`prodev/projection/projection.service.ts:326`); no other FG update writes `unit_id`.
 - **Affected.** FG edit locks only the FG row (`fg.service.ts:354`); RM edit locks only the RM row (`rm.service.ts:203`). Two parallel edits can each pass a guard and still leave different units.
 - **Reuse.** A constraint trigger that raises `check_violation` already guards PO charges (`apps/api/prisma/migrations/20261111050000_po_discount_constraints/migration.sql:73`). Prisma does not read triggers, so the schema does not drift.
 - **Constraint.** The FG code allows 100 characters (`packages/shared/src/inventory/fg/fg.schema.ts:7`). The RM barcode allows 50 (`packages/shared/src/inventory/rm/rm.schema.ts:43`).
@@ -49,7 +50,7 @@ Pair an existing FG that has no paired RM from the Edit FG dialog. Link an exist
 | FG reader | Open Daftar Produk and read FG status | `inventory:fg:read` | FG master data | implemented |
 | FG deleter | Move an FG and its live paired RM to Trash (T1) | `inventory:fg:delete` | FG master data and its paired RM | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | FG editor | Restore an FG and its trashed paired RM (T4) | `inventory:fg:write` | FG master data and its paired RM | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
-| FG pair editor | Link or create the paired RM of an FG (P1–P14) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; link mode and the picker also `inventory:rm:read` | FG master data, its paired RM, and its recipe | planned (plan TBD) |
+| FG pair editor | Link or create the paired RM of an FG (P1–P15) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; link mode and the picker also `inventory:rm:read` | FG master data, its paired RM, and its recipe | planned (plan TBD) |
 
 ## Scope
 
@@ -86,8 +87,9 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | P10 | A deadlock or serialization failure answers 409 `Data sedang diproses. Coba lagi.` Nothing partial is written (D14, as AB9). | planned (plan TBD) |
 | P11 | Pair invariant: a paired FG and its paired RM keep the same unit, and the paired RM stays not `is_others`. It applies to every pair, also a builder pair, live or in Trash. | planned (plan TBD) |
 | P12 | FG edit and RM edit refuse a change that breaks P11 with 422 `PAIR_UNIT_LOCKED`. FG import and RM import mark that row with a row error in the preview, and check it again at execute under the row lock; the other rows continue. | planned (plan TBD) |
-| P13 | Lock protocol for every writer of P11 (pair, FG edit, RM edit, FG import, RM import): lock the FG row, then its paired RM row, then check. RM edit and RM import read `paired_fg_id` first, lock that FG, lock the RM, and check that the pair did not change. Imports lock the FG rows in id order, then the RM rows in id order. | planned (plan TBD) |
-| P14 | A database constraint trigger also enforces P11 on `raw_materials` and `finish_goods`. It reads the other row of the pair with a share lock, so a parallel edit waits and then fails. The service maps its `check_violation` to 422 `PAIR_UNIT_LOCKED`. | planned (plan TBD) |
+| P13 | Lock protocol for every writer of P11 (pair, FG edit, RM edit, FG import, RM import, RM Others bulk action): lock the FG row, then its paired RM row, then check. RM edit and RM import read `paired_fg_id` first, lock that FG, lock the RM, and check that the pair did not change. Imports lock the FG rows in id order, then the RM rows in id order. The RM Others bulk action keeps its RM lock and refuses the whole batch with 422 `PAIR_UNIT_LOCKED` when it would set Others on a paired RM; it never takes an FG lock. | planned (plan TBD) |
+| P14 | A database constraint trigger also enforces P11 on `raw_materials` and `finish_goods`. For a unit change it reads the other row of the pair with a share lock, so a parallel edit waits and then fails. The Others check and an unpaired row take no other lock. The service maps its `check_violation` to 422 `PAIR_UNIT_LOCKED`. | planned (plan TBD) |
+| P15 | P11 is in force from the migration on. The migration refuses to apply while any pair breaks P11 and reports the count. Fix each pair first in the edit dialogs: a save that makes the pair consistent passes P12 and P14. | planned (plan TBD) |
 
 ## Acceptance criteria
 
@@ -108,6 +110,7 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | AC13 | Open Edit FG for an FG whose code has more than 50 characters, or whose unit differs from the proposed RM. | **Buat RM dari FG** is disabled with a hint. An RM with another unit is not proposed and the server refuses it with 422. | planned (plan TBD) |
 | AC14 | Change the unit of a paired FG or RM in its edit dialog. Then set a paired RM to Others. | First: the save fails with **Unit tidak bisa diubah: produk ini punya pasangan FG/RM**. Second: the save fails with **RM pasangan FG tidak bisa dijadikan Others**. Nothing changes. | planned (plan TBD) |
 | AC15 | Import an FG or RM file that changes the unit of a paired row. | The preview shows a row error on that row. The other rows import. | planned (plan TBD) |
+| AC16 | Open Edit FG for an unpaired FG when the RM with the FG code as barcode is paired, in Trash, Others, or has another unit. | The section names that RM and the reason. **Buat RM dari FG** does not show. The picker stays. | planned (plan TBD) |
 
 ## Abuse cases
 
@@ -133,6 +136,8 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | AB18 | Create mode without `inventory:rm:read` when an RM has the FG code as barcode. | Return 409 `RM_BARCODE_TAKEN` without the RM identity. | P5, H04 | Route test | planned (plan TBD) |
 | AB19 | Put CR or LF in an FG code or RM barcode, then pair. | The activity log entry has no control character. | S26 | Service test | planned (plan TBD) |
 | AB20 | Change the FG unit and the paired RM unit in two parallel edits, or in a parallel edit and import. | One write succeeds. The other returns 422 `PAIR_UNIT_LOCKED`, or 409 on a deadlock. The pair keeps one unit. | P13, P14, D13, D14 | Held-lock race test and a direct SQL update test against the trigger | planned (plan TBD) |
+| AB21 | Set Others on a paired RM through the RM Others bulk action. | Return 422 `PAIR_UNIT_LOCKED`. No RM in the batch changes. | P11, P13 | Service test | planned (plan TBD) |
+| AB22 | Run the migration on a database with a pair that breaks P11. | The migration stops with the count. Nothing is applied. | P15 | Migration test (`test:migration`) | planned (plan TBD) |
 
 ## SOP decisions
 
@@ -154,7 +159,7 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | S01, FS01 | Pair: require `inventory:fg:write` on the route; check `inventory:rm:write` and `forecast:recipe:write` after validation, and `inventory:rm:read` in link mode, as the builder does. Gate the actions and the picker with the same keys. | The action writes FG, RM, and recipe rows. |
 | D14, D03 | Pair: lock the FG row, then the RM row. Map P2002 on `paired_fg_id` or `barcode` to 409, and a deadlock or serialization failure to 409. | The same order as recipe save and FG trash. PO submit locks RM → FG; no single order avoids every pair (L061). The unique index closes the race. |
 | C01 | Pair: run in the request. Enqueue the RM sheet sync after commit. | One bounded write; the user needs the result. |
-| D13 | Pair invariant (P11–P14): the service guard in the five writers, plus a constraint trigger in the migration SQL. No column changes. | A check at pair time alone breaks after a later edit or import. A cross-table rule cannot be a `CHECK` or a unique index. |
+| D13 | Pair invariant (P11–P15): the service guard in the six writers, plus a constraint trigger in the migration SQL. No column changes. | A check at pair time alone breaks after a later edit or import. A cross-table rule cannot be a `CHECK` or a unique index. |
 | D14 | Pair invariant writers lock FG → RM (P13). | The same order as pair, recipe save, and FG trash. PO submit locks RM → FG; a deadlock answers 409 (P10). |
 | S26 | Pair log: remove control characters from the FG code and RM barcode before the activity log. | The FG code and RM barcode allow control characters inside the value. |
 | H04 | `RM_BARCODE_TAKEN` names the RM only for a caller with `inventory:rm:read`. | Create mode does not need that key. |
