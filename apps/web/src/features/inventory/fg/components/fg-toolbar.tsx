@@ -80,7 +80,6 @@ export function FGToolbar({
             </div>
 
             <div role="group" aria-label="Alat Tabel" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {trashAction}
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
@@ -147,6 +146,11 @@ export function FGToolbar({
                         )}
                     </PopoverContent>
                 </Popover>
+                {trashAction && (
+                    <div role="group" aria-label="Aksi Sampah" className="sm:border-l sm:border-border sm:pl-2">
+                        {trashAction}
+                    </div>
+                )}
             </div>
         </div>
     );

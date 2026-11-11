@@ -86,4 +86,22 @@ describe("FG toolbar", () => {
         ]);
     });
 
+    test.each([0, 3])("places trash cleanup after table tools with %i results", (total) => {
+        render(
+            <FGToolbar {...toolbarProps()} title="Produk di Sampah" total={total} selectedCount={0}
+                columnSettings={total > 0 ? <button>Kolom</button> : undefined}
+                trashAction={<button>Kosongkan Sampah</button>} />,
+        );
+
+        const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
+        const cleanup = within(toolbar.getByRole("group", { name: "Aksi Sampah" }));
+        const columns = toolbar.queryByRole("button", { name: "Kolom" });
+        expect(toolbar.getAllByRole("button")).toEqual([
+            toolbar.getByRole("button", { name: "Muat Ulang Produk" }),
+            ...(columns ? [columns] : []),
+            toolbar.getByRole("button", { name: /^Ekspor$/ }),
+            toolbar.getByRole("button", { name: "Lainnya" }),
+            cleanup.getByRole("button", { name: "Kosongkan Sampah" }),
+        ]);
+    });
 });

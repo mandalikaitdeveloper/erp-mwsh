@@ -19,6 +19,7 @@ const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }))
 const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const bulkForecast = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const clean = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false, mixedOthers: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -94,7 +95,7 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         changeBulkStatus: bulkStatus,
         remove: { mutate: vi.fn(), isPending: false },
         restore: { mutate: vi.fn(), isPending: false },
-        clean: { mutate: vi.fn(), isPending: false },
+        clean,
         exportCsv: {},
         printAll: {},
         bulkForecast,
@@ -145,6 +146,7 @@ describe("FG list bulk-write permission gate", () => {
         tableState.page = 1;
         tableState.trash = false;
         tableState.search = "";
+        clean.mutateAsync.mockReset().mockResolvedValue({ count: 0, skipped_count: 0 });
         bulkStatus.mutateAsync.mockReset();
         bulkForecast.mutateAsync.mockReset().mockResolvedValue({ affected: 1 });
         HTMLElement.prototype.scrollIntoView ??= () => {};
@@ -166,6 +168,36 @@ describe("FG list bulk-write permission gate", () => {
         expect(screen.getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Ubah Others" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
+    });
+
+    test("shows cleanup only to users who can delete products in Trash", () => {
+        tableState.trash = true;
+        const { refresh } = renderAsWriter();
+
+        expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
+        permissionState.permissions.add("inventory:fg:delete");
+        refresh();
+        expect(screen.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
+    });
+
+    test("confirms permanent cleanup beyond the current filter", async () => {
+        tableState.trash = true;
+        tableState.search = "no matching products";
+        queryState.isEmpty = true;
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:delete"]);
+        render(<FGList />);
+
+        const cleanup = screen.getByRole("button", { name: "Kosongkan Sampah" });
+        fireEvent.click(cleanup);
+        const dialog = screen.getByRole("dialog", { name: "Kosongkan Sampah Produk?" });
+        expect(within(dialog).getByText(/termasuk produk di luar hasil filter/)).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(clean.mutateAsync).not.toHaveBeenCalled();
+
+        fireEvent.click(cleanup);
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Kosongkan Sampah" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(clean.mutateAsync).toHaveBeenCalledExactlyOnceWith();
     });
 
     test("shows the scope and saves only checked products on the current page", async () => {
