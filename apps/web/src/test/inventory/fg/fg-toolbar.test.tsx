@@ -64,22 +64,18 @@ describe("FG toolbar", () => {
         expect(props.exportCsv.mutate).toHaveBeenCalledWith({ search: "bottle", visibleColumns: FG_EXPORT_COLUMN_KEYS.slice(1).join(",") });
     });
 
-    test("shows explicit choices for mixed Others and groups selection actions before table tools", () => {
-        const onChange = vi.fn();
+    test("groups selection actions before table tools", () => {
         render(<FGToolbar {...toolbarProps()} canManageData
-            statusAction={<button>Ubah Status</button>} columnSettings={<button>Kolom</button>}
-            others={{ value: "mixed", selectedOnPage: 2, busy: false, onChange }} />);
+            statusAction={<button>Ubah Status</button>} othersAction={<button>Ubah Others</button>}
+            columnSettings={<button>Kolom</button>} />);
 
         const selection = within(screen.getByRole("group", { name: "Aksi Baris Terpilih" }));
         expect(selection.getByText("2 terpilih")).toBeTruthy();
-        expect(selection.getByRole("button", { name: "Ubah Status" })).toBeTruthy();
-        const others = within(selection.getByRole("group", { name: "Others" }));
-        expect(others.getByText("Campuran")).toBeTruthy();
-        expect(others.queryByRole("switch")).toBeNull();
-        expect(onChange).not.toHaveBeenCalled();
-        fireEvent.click(others.getByRole("button", { name: "Others Aktif" }));
-        fireEvent.click(others.getByRole("button", { name: "Others Nonaktif" }));
-        expect(onChange.mock.calls).toEqual([[true], [false]]);
+        expect(selection.getAllByRole("button")).toEqual([
+            selection.getByRole("button", { name: "Batalkan Pilihan" }),
+            selection.getByRole("button", { name: "Ubah Status" }),
+            selection.getByRole("button", { name: "Ubah Others" }),
+        ]);
 
         const tableTools = within(screen.getByRole("group", { name: "Alat Tabel" }));
         expect(tableTools.getAllByRole("button")).toEqual([

@@ -49,7 +49,8 @@ Start with the simplest control that fits.
 
 | Need | Control |
 |---|---|
-| On or off, applied at once | `Switch` |
+| On or off for one setting or one object, applied at once | `Switch` |
+| On or off across selected objects | `SelectForm` in a mass-edit dialog |
 | On or off, saved with the form | `CheckboxForm` |
 | One of up to 8 options that must stay visible | `RadioGroup` (not installed: DS-N04) |
 | One of 2 to 12 options | `SelectForm` |
@@ -151,5 +152,9 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - Allow a copy for one selected object. Open a prefilled create form. Finish with the create
   verb of the object.
 - Offer mass edit only when the selected rows share editable fields. Open it in a dialog.
-- In mass edit, each field offers "Biarkan nilai yang ada" first. Preselect it for mixed values.
-- Do not offer "kosongkan" for a required field.
+- Offer "Pertahankan Nilai" first in a mass-edit field. Preselect it when the affected values differ.
+- Preselect the current value when all affected rows share it.
+- Use a select with "Aktif" and "Nonaktif" for a boolean field.
+- Show how many selected rows the change affects. Name any narrower scope, such as the active page.
+- Enable "Simpan" after the user selects a different value. Apply the change when they save.
+- Do not offer "Kosongkan" for a required field.

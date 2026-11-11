@@ -24,6 +24,7 @@ import { CreateFGBody } from "./form/create";
 import { EditFGBody } from "./form/edit";
 import { FGFilters } from "./fg-filters";
 import { FGBulkStatusDialog } from "./fg-bulk-status-dialog";
+import { FGBulkOthersDialog } from "./fg-bulk-others-dialog";
 import type { ResponseFGDTO } from "../fg.schema";
 
 import { FGToolbar, FGCreateButton } from "./fg-toolbar";
@@ -107,15 +108,17 @@ export function FGList() {
             columnSettings={columnSettings}
             onClearSelection={selection.clearSelection}
             canManageData={canWrite}
-            others={canWrite && hasSelected ? {
-                value: othersValue,
-                busy: bulkForecast.isPending || isFetching,
-                selectedOnPage: selectedProducts.length,
-                onChange: (value) => bulkForecast.mutate({
-                    slugs: selectedProducts.map(({ slug }) => slug),
-                    is_others: value,
-                }),
-            } : undefined}
+            othersAction={canWrite && hasSelected && (
+                <FGBulkOthersDialog
+                    selection={rowSelection}
+                    slugs={selectedProducts.map(({ slug }) => slug)}
+                    selectedCount={selection.selectedCount}
+                    currentValue={othersValue}
+                    isPending={bulkForecast.isPending}
+                    isFetching={isFetching}
+                    onApply={bulkForecast.mutateAsync}
+                />
+            )}
             statusAction={canWrite && hasSelected && !table.isTrashMode && (
                 <FGBulkStatusDialog
                     selection={rowSelection}

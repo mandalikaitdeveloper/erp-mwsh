@@ -94,6 +94,7 @@ Short form of the binding rules. The reference files hold the detail.
 - Choose the control by option count: radio up to 8, select 2 to 12, combobox 13 to about 200,
   server search above that.
 - Hide what the user can never use. Disable only when the way to enable is obvious.
+- Use a dialog with an explicit value and affected count for mass edit (`references/object-and-form.md`).
 - Validate the whole form on save. Do not disable save because the form is invalid.
 - Warn before a long page form loses unsaved changes. A dialog form has no guard.
 

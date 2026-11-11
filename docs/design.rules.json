@@ -401,7 +401,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. Switch applies at once; checkbox saves with the form."
+      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. A switch applies at once to one setting or object. A checkbox saves with the form. For a bulk boolean change, use a select in a dialog. Show the affected count. Preselect Pertahankan Nilai for mixed values."
     },
     {
       "id": "DS-O03",

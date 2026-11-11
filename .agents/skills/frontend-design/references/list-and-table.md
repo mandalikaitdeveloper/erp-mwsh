@@ -74,9 +74,8 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
 - Full success shows a toast. A partial result shows the failed rows with their reason.
 - Keep the rows that still exist selected after the action.
-- Use a labeled switch for an immediate boolean change when the selected rows share one value.
-- Show a mixed state when values differ. Let users choose the new value explicitly.
-- Show the eligible count when an action applies to fewer rows than the selection count.
+- Open a mass-edit dialog to change a shared attribute across selected rows (`object-and-form.md`).
+- Show the affected count before the user saves. Name the scope when it covers fewer rows than the selection.
 - Show the count on the action: "Hapus (3)".
 
 ## Columns

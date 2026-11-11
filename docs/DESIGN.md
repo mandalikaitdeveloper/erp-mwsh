@@ -594,8 +594,9 @@ screen that differs is a Known Deviation.
   dialog.
 - **DS-O02** Choose the control by option count: radio group up to 8 visible
   options, select for 2 to 12, combobox for 13 to about 200, combobox with
-  server search above that. A switch applies at once; a checkbox saves with
-  the form.
+  server search above that. A switch applies at once to one setting or object.
+  A checkbox saves with the form. For a bulk boolean change, use a select in a
+  dialog. Show the affected count. Preselect "Pertahankan Nilai" for mixed values.
 - **DS-O03** Hide a control the user can never use. Show a value that is never
   editable as plain text. Disable a control only when the way to enable it is
   obvious.

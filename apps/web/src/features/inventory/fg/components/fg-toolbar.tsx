@@ -1,9 +1,7 @@
-import { useId, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Download, Ellipsis, FileSpreadsheet, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -28,13 +26,6 @@ export function FGCreateButton({ onCreate }: { onCreate: () => void }) {
     );
 }
 
-type OthersAction = {
-    value?: boolean | "mixed";
-    selectedOnPage: number;
-    busy: boolean;
-    onChange: (value: boolean) => void;
-};
-
 type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof FGExportButton>, "exportCsv"> & {
     title: string;
     total?: number;
@@ -43,7 +34,7 @@ type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof F
     statusAction?: ReactNode;
     trashAction?: ReactNode;
     selectedReports?: ReactNode;
-    others?: OthersAction;
+    othersAction?: ReactNode;
     canManageData?: boolean;
     onClearSelection: () => void;
     onCsvReport?: ComponentProps<typeof FGExportButton>["onReport"];
@@ -53,44 +44,8 @@ type Props = ComponentProps<typeof FGPrintButton> & Pick<ComponentProps<typeof F
     onSync: () => void;
 };
 
-function OthersToggle({ value, selectedOnPage, selectedCount, busy, onChange }: OthersAction & { selectedCount: number }) {
-    const id = useId();
-    const hintId = `${id}-scope`;
-    const scopeHint = selectedOnPage === 0
-        ? "Pilih produk di halaman ini."
-        : selectedOnPage < selectedCount ? `${formatNumber(selectedOnPage)} di halaman ini` : undefined;
-    const disabled = busy || value === undefined;
-
-    return (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1" aria-busy={busy}>
-            {value === "mixed" ? (
-                <div role="group" aria-label="Others" aria-describedby={scopeHint ? hintId : undefined}
-                    className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold">Others</span>
-                    <span className="text-xs text-muted-foreground">Campuran</span>
-                    <div className="inline-flex items-center rounded-md border border-border bg-muted p-0.5">
-                        <Button variant="ghost" size="xs" aria-label="Others Aktif" disabled={disabled} onClick={() => onChange(true)}>
-                            Aktif
-                        </Button>
-                        <Button variant="ghost" size="xs" aria-label="Others Nonaktif" disabled={disabled} onClick={() => onChange(false)}>
-                            Nonaktif
-                        </Button>
-                    </div>
-                </div>
-            ) : (
-                <div className="flex items-center gap-2">
-                    <Label htmlFor={id} className="text-xs font-semibold">Others</Label>
-                    <Switch id={id} checked={value === true} disabled={disabled}
-                        aria-describedby={scopeHint ? hintId : undefined} onCheckedChange={onChange} />
-                </div>
-            )}
-            {scopeHint && <span id={hintId} className="text-xs text-muted-foreground">{scopeHint}</span>}
-        </div>
-    );
-}
-
 export function FGToolbar({
-    title, total, selectedCount, columnSettings, statusAction, trashAction, selectedReports, others,
+    title, total, selectedCount, columnSettings, statusAction, trashAction, selectedReports, othersAction,
     canManageData, onClearSelection, isFetching, onRefresh, onSync, ...props
 }: Props) {
     return (
@@ -118,7 +73,7 @@ export function FGToolbar({
                                 <TooltipContent>Batalkan pilihan</TooltipContent>
                             </Tooltip>
                             {statusAction}
-                            {others && <OthersToggle {...others} selectedCount={selectedCount} />}
+                            {othersAction}
                         </>
                     )}
                 </div>
