@@ -19,7 +19,7 @@ import { FG_STATUS_LABEL } from "../../fg.labels";
 
 export interface FGRowActionsProps {
     product: Pick<ResponseFGDTO, "slug" | "code" | "name" | "status">;
-    onEdit?: (slug: string) => void;
+    onEdit?: (slug: string, triggerId: string) => void;
     onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
     onResync?: (slug: string) => void;
     onDelete?: (slug: string) => Promise<void>;
@@ -28,91 +28,77 @@ export interface FGRowActionsProps {
 
 export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, isResyncing }: FGRowActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
-    const deleteRequested = useRef(false);
-    const deleteOrigin = useRef<HTMLButtonElement>(null);
+    const actionTrigger = useRef<HTMLButtonElement>(null);
+    const openAfterMenuClose = useRef<(() => void) | null>(null);
     const { slug, code, name, status } = product;
-    const hasOtherActions = Boolean(onStatus || onResync);
-    const hasMenu = hasOtherActions || Boolean(onEdit && onDelete);
+    const triggerId = `fg-row-action-${slug}`;
 
     return (
-        <div className="flex items-center gap-1">
-            {onEdit && (
+        <>
+            <DropdownMenu>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Edit Produk ${code}`} onClick={() => onEdit(slug)}>
-                            <Pencil aria-hidden="true" />
-                        </Button>
+                        <DropdownMenuTrigger asChild>
+                            <Button id={triggerId} ref={actionTrigger} type="button" variant="ghost" size="icon" aria-label={`Pilih Aksi untuk ${code}`}>
+                                <Ellipsis aria-hidden="true" />
+                            </Button>
+                        </DropdownMenuTrigger>
                     </TooltipTrigger>
-                    <TooltipContent>Edit produk</TooltipContent>
+                    <TooltipContent>Pilih aksi</TooltipContent>
                 </Tooltip>
-            )}
-            {hasMenu && (
-                <DropdownMenu>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <DropdownMenuTrigger asChild>
-                                <Button ref={deleteOrigin} type="button" variant="ghost" size="icon" aria-label={`Aksi Lainnya untuk ${code}`}>
-                                    <Ellipsis aria-hidden="true" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                        </TooltipTrigger>
-                        <TooltipContent>Aksi lainnya</TooltipContent>
-                    </Tooltip>
-                    <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
-                        if (!deleteRequested.current) return;
-                        event.preventDefault();
-                        deleteRequested.current = false;
-                        setDeleteOpen(true);
-                    }}>
-                        {onStatus && (
-                            <DropdownMenuSub>
-                                <DropdownMenuSubTrigger>
-                                    <ListChecks aria-hidden="true" />
-                                    Ubah Status
-                                </DropdownMenuSubTrigger>
-                                <DropdownMenuSubContent>
-                                    {FG_STATUS.filter((option) => option !== status).map((option) => (
-                                        <DropdownMenuItem key={option} onSelect={() => onStatus(slug, option)}>
-                                            {FG_STATUS_LABEL[option]}
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuSubContent>
-                            </DropdownMenuSub>
-                        )}
-                        {onResync && (
-                            <DropdownMenuItem disabled={isResyncing} onSelect={() => onResync(slug)}>
-                                <RefreshCw aria-hidden="true" /> Sinkronkan Sheet
+                <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
+                    const openDialog = openAfterMenuClose.current;
+                    if (!openDialog) return;
+                    event.preventDefault();
+                    openAfterMenuClose.current = null;
+                    openDialog();
+                }}>
+                    {onEdit && (
+                        <DropdownMenuItem onSelect={() => {
+                            openAfterMenuClose.current = () => onEdit(slug, triggerId);
+                        }}>
+                            <Pencil aria-hidden="true" /> Edit Produk
+                        </DropdownMenuItem>
+                    )}
+                    {onStatus && (
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
+                                <ListChecks aria-hidden="true" />
+                                Ubah Status
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                {FG_STATUS.filter((option) => option !== status).map((option) => (
+                                    <DropdownMenuItem key={option} onSelect={() => onStatus(slug, option)}>
+                                        {FG_STATUS_LABEL[option]}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                    )}
+                    {onResync && (
+                        <DropdownMenuItem disabled={isResyncing} onSelect={() => onResync(slug)}>
+                            <RefreshCw aria-hidden="true" /> Sinkronkan Sheet
+                        </DropdownMenuItem>
+                    )}
+                    {onDelete && (
+                        <>
+                            {(onEdit || onStatus || onResync) && <DropdownMenuSeparator />}
+                            <DropdownMenuItem variant="destructive" onSelect={() => {
+                                openAfterMenuClose.current = () => setDeleteOpen(true);
+                            }}>
+                                <Trash2 aria-hidden="true" /> Hapus Produk
                             </DropdownMenuItem>
-                        )}
-                        {onDelete && (
-                            <>
-                                {hasOtherActions && <DropdownMenuSeparator />}
-                                <DropdownMenuItem variant="destructive" onSelect={() => { deleteRequested.current = true; }}>
-                                    <Trash2 aria-hidden="true" /> Hapus Produk
-                                </DropdownMenuItem>
-                            </>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
-            {onDelete && !hasMenu && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button ref={deleteOrigin} type="button" variant="ghost" size="icon"
-                            aria-label={`Hapus Produk ${code}`} onClick={() => setDeleteOpen(true)}>
-                            <Trash2 aria-hidden="true" />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Hapus produk</TooltipContent>
-                </Tooltip>
-            )}
+                        </>
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
             {onDelete && (
                 <ConfirmDialog
                     open={deleteOpen}
                     onOpenChange={setDeleteOpen}
                     onCloseAutoFocus={(event) => {
                         event.preventDefault();
-                        deleteOrigin.current?.focus();
+                        actionTrigger.current?.focus();
                     }}
                     title={`Hapus Produk ${code}?`}
                     description={`Produk ${name} akan dipindahkan ke Sampah.`}
@@ -121,6 +107,6 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
                     onConfirm={() => onDelete(slug)}
                 />
             )}
-        </div>
+        </>
     );
 }

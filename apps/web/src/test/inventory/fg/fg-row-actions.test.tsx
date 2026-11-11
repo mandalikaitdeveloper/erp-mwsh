@@ -56,25 +56,28 @@ describe("FG row actions", () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    test("shows Edit directly and groups the remaining actions in Lainnya", async () => {
-        const onEdit = vi.fn();
+    test("puts Edit first in the only row action menu", async () => {
+        const onEdit = vi.fn(() => expect(screen.queryByRole("menu")).toBeNull());
         renderActions({ onEdit, onStatus: vi.fn(), onResync: vi.fn(), onDelete: vi.fn() });
 
-        fireEvent.click(screen.getByRole("button", { name: "Edit Produk FG-001" }));
-        expect(onEdit).toHaveBeenCalledExactlyOnceWith("fg-1");
-        expect(screen.queryByRole("button", { name: /^Hapus/ })).toBeNull();
+        const row = within(screen.getAllByRole("row")[1]);
+        const trigger = row.getByRole("button", { name: "Pilih Aksi untuk FG-001" });
+        expect(row.getAllByRole("button")).toEqual([trigger]);
 
-        const menu = within(await openMenu(screen.getByRole("button", { name: "Aksi Lainnya untuk FG-001" })));
+        const menu = within(await openMenu(trigger));
         expect(menu.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
-            "Ubah Status", "Sinkronkan Sheet", "Hapus Produk",
+            "Edit Produk", "Ubah Status", "Sinkronkan Sheet", "Hapus Produk",
         ]);
-        expect(menu.getByRole("separator")).toBeTruthy();
+        const remove = menu.getByRole("menuitem", { name: "Hapus Produk" });
+        expect(menu.getByRole("separator").nextElementSibling).toBe(remove);
+        fireEvent.click(menu.getByRole("menuitem", { name: "Edit Produk" }));
+        await waitFor(() => expect(onEdit).toHaveBeenCalledExactlyOnceWith("fg-1", trigger.id));
     });
 
     test("confirms the row selected in the menu and restores focus after cancel", async () => {
         const onDelete = vi.fn().mockResolvedValue(undefined);
         renderActions({ onEdit: vi.fn(), onStatus: vi.fn(), onDelete });
-        const trigger = screen.getByRole("button", { name: "Aksi Lainnya untuk FG-001" });
+        const trigger = screen.getByRole("button", { name: "Pilih Aksi untuk FG-001" });
 
         fireEvent.click(within(await openMenu(trigger)).getByRole("menuitem", { name: "Hapus Produk" }));
         const dialog = await screen.findByRole("dialog", { name: "Hapus Produk FG-001?" });
@@ -91,13 +94,19 @@ describe("FG row actions", () => {
         expect(onDelete).toHaveBeenCalledExactlyOnceWith("fg-1");
     });
 
-    test("keeps the single delete action reachable with delete permission alone", async () => {
+    test("offers only permitted actions in the menu", async () => {
         const onDelete = vi.fn();
         renderActions({ onDelete });
 
-        expect(screen.queryByRole("button", { name: /^Edit Produk/ })).toBeNull();
-        expect(screen.queryByRole("button", { name: /^Aksi Lainnya/ })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Produk FG-001" }));
+        const row = within(screen.getAllByRole("row")[1]);
+        const trigger = row.getByRole("button", { name: "Pilih Aksi untuk FG-001" });
+        expect(row.getAllByRole("button")).toEqual([trigger]);
+        const menu = within(await openMenu(trigger));
+        const remove = menu.getByRole("menuitem", { name: "Hapus Produk" });
+        expect(menu.getAllByRole("menuitem")).toEqual([remove]);
+        expect(menu.queryByRole("separator")).toBeNull();
+
+        fireEvent.click(remove);
         expect(await screen.findByRole("dialog", { name: "Hapus Produk FG-001?" })).toBeTruthy();
         expect(onDelete).not.toHaveBeenCalled();
     });

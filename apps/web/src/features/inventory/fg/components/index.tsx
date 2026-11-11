@@ -1,6 +1,6 @@
 import { FG_REPORT_COLUMN_KEYS } from "@erp/shared/inventory/fg/fg.schema";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Package, Search, Trash2, X } from "lucide-react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
@@ -53,6 +53,7 @@ export function FGList() {
     const { rowSelection, onRowSelectionChange: setRowSelection } = selection;
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
+    const editTriggerId = useRef<string | null>(null);
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
 
     const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryFGQuery(table.queryParams);
@@ -69,7 +70,10 @@ export function FGList() {
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
-            onEdit: canWrite ? setEditSlug : undefined,
+            onEdit: canWrite ? (slug, triggerId) => {
+                editTriggerId.current = triggerId;
+                setEditSlug(slug);
+            } : undefined,
             onStatus: canWrite ? (slug, status) => changeStatus.mutate({ slug, status }) : undefined,
             onDelete: canDelete ? async (slug) => { await remove.mutateAsync(slug); } : undefined,
             onRestore: canWrite ? (slug) => restore.mutate(slug) : undefined,
@@ -285,6 +289,13 @@ export function FGList() {
                 id={editSlug}
                 open={!!editSlug}
                 onOpenChange={(open) => !open && setEditSlug(null)}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (editTriggerId.current) {
+                        document.getElementById(editTriggerId.current)?.focus({ preventScroll: true });
+                        editTriggerId.current = null;
+                    }
+                }}
             >
                 {editSlug && (
                     <EditFGBody
