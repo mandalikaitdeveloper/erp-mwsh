@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 
 const saveMock = vi.fn();
@@ -69,10 +69,10 @@ describe("useFormRmNote", () => {
         expect(store.get(notificationAtom)).toMatchObject({ message: "Catatan dihapus" });
     });
 
-    it("passes a 409 to the caller as ApiClientError and invalidates nothing", async () => {
+    it("on 409: passes the error to the caller, reloads the lists and history, and shows the reload toast", async () => {
         const conflict = new ApiClientError(409, "Catatan sudah diubah pengguna lain. Muat ulang data.");
         saveMock.mockRejectedValueOnce(conflict);
-        const { wrapper, queryClient } = createTestWrapper();
+        const { wrapper, queryClient, store } = createTestWrapper();
         const spy = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useFormRmNote("rm-a"), { wrapper });
 
@@ -83,7 +83,25 @@ describe("useFormRmNote", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(conflict);
         expect(result.current.error?.status).toBe(409);
+        expect(spy).toHaveBeenCalledWith({ queryKey: [...forecastRmKeys.all, "list"] });
+        expect(spy).toHaveBeenCalledWith({ queryKey: [DISCONTINUE_KEY, "materials"] });
+        expect(spy).toHaveBeenCalledWith({ queryKey: [RM_NOTE_KEY, "history", "rm-a"] });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Catatan sudah diubah pengguna lain. Data dimuat ulang." });
+    });
+
+    it("on another error: reloads nothing and leaves the message to the dialog", async () => {
+        saveMock.mockRejectedValueOnce(new ApiClientError(422, "Catatan maksimal 2000 karakter"));
+        const { wrapper, queryClient, store } = createTestWrapper();
+        const spy = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormRmNote("rm-a"), { wrapper });
+
+        act(() => {
+            result.current.mutate(body);
+        });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
         expect(spy).not.toHaveBeenCalled();
+        expect(store.get(errorAtom).message).toBe("");
     });
 });
 

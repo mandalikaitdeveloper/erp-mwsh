@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { notificationAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import type {
     QueryRmNoteHistoryDTO,
@@ -26,19 +26,29 @@ export function useRmNoteHistory(rmSlug: string, query: QueryRmNoteHistoryDTO, e
 /**
  * Saves the note of one RM and month. One note shows on Master RM, every Recommendation group, and
  * the Discontinue material view (BR1), so a save refreshes all of them and the note history. A 409
- * goes to the caller: the dialog keeps the user's text and reloads the row.
+ * reloads them too and goes to the caller: the dialog keeps the user's text.
  */
 export function useFormRmNote(rmSlug: string) {
     const qc = useQueryClient();
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const reload = () => {
+        void qc.invalidateQueries({ queryKey: [...forecastRmKeys.all, "list"] });
+        void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY, "materials"] });
+        void qc.invalidateQueries({ queryKey: [RM_NOTE_KEY, "history", rmSlug] });
+    };
     return useMutation<ResponseRmNoteSaveDTO, ApiClientError, RequestRmNoteSaveDTO>({
         mutationKey: [RM_NOTE_KEY, "save", rmSlug],
         mutationFn: (body) => rmNoteService.save(rmSlug, body),
         onSuccess: (note) => {
             setNotif({ title: NOTIF_TITLE, message: note ? "Catatan disimpan" : "Catatan dihapus" });
-            void qc.invalidateQueries({ queryKey: [...forecastRmKeys.all, "list"] });
-            void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY, "materials"] });
-            void qc.invalidateQueries({ queryKey: [RM_NOTE_KEY, "history", rmSlug] });
+            reload();
+        },
+        // BR5: another user changed the note. Reload the row; the dialog keeps the user's text.
+        onError: (error) => {
+            if (error.status !== 409) return;
+            setError({ message: "Catatan sudah diubah pengguna lain. Data dimuat ulang." });
+            reload();
         },
     });
 }

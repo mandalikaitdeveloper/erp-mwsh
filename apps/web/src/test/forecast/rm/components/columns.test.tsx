@@ -81,6 +81,17 @@ describe("getForecastRmColumns", () => {
         expect(screen.queryByText("Pembelian 50")).toBeNull();
     });
 
+    test("rm-notes: Master RM shows the Catatan column before AKSI with the read-month note", () => {
+        const note = { text: "Order maju", version: 1, updated_by: "a@b.c", updated_at: new Date() };
+        const columns = getForecastRmColumns({ periods: [{ month: 11, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive: true });
+        const ids = columns.map((column) => column.id);
+
+        expect(ids.indexOf("note")).toBe(ids.indexOf("actions") - 1);
+        render(<TestTable periods={[{ month: 11, year: 2026 }]} rowOverrides={{ note }} />);
+        expect(screen.getByText("Order maju")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Ubah catatan" })).toBeTruthy();
+    });
+
     test("renders the RM code and name", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>

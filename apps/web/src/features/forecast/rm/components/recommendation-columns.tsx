@@ -1,4 +1,5 @@
 import type { Cell, ColumnDef } from "@tanstack/react-table";
+import { RmNoteCell } from "@/features/forecast/rm-note/components/rm-note-cell";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -219,6 +220,8 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         ...anchorCoverageColumns,
+        // rm-notes: the note of the read month (periods[0], plan N8).
+        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.rm_slug} rmName={row.original.rm_name} rmCode={row.original.rm_code} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
