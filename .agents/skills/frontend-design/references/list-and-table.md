@@ -61,7 +61,10 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 | One cell | Inside the cell |
 
 - The row title opens the object page. Inner controls handle their own clicks.
-- Show at most two buttons in a row. Put the rest in a `DropdownMenu`.
+- Keep the main action visible. Use a labeled edit icon when edit is the main action.
+- Show at most two buttons in a row. Put secondary actions in a `DropdownMenu`.
+- In the menu, separate a destructive action from other actions. Give it the destructive variant.
+- Confirm a row delete with `ConfirmDialog`. Return focus to its trigger after cancellation.
 - Keep the action column last. Give it an accessible name and `meta.label` (FU09).
 - Hide a row action the user cannot use for that row. Do not show it disabled.
 - Show a new record first in the list until the next refresh, when the sort allows it.

@@ -369,7 +369,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Show at most two action buttons in a row; put the rest in a DropdownMenu. Keep the action column last. Hide a row action the user cannot use."
+      "message": "Show at most two action buttons per row and put the rest in a DropdownMenu. Keep the main row action visible. Mark destructive actions and separate them from other menu items. Keep the action column last. Hide actions the user cannot use."
     },
     {
       "id": "DS-G05",
@@ -465,7 +465,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep create, add, delete, and the main action visible."
+      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep create, add, delete, and the main action visible in page and table toolbars."
     },
     {
       "id": "DS-B05",

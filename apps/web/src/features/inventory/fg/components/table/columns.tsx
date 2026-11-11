@@ -1,37 +1,23 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Trash2, History, RefreshCw, Ellipsis, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
+import { History, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ParseDate, cn } from "@/lib/utils";
-import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
+import type { FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
 import { ForecastGroupLabel } from "./forecast-group-label";
+import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
-interface Props {
+interface Props extends Omit<FGRowActionsProps, "product"> {
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort: (key: string) => void;
-    onEdit?: (slug: string) => void;
-    onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
-    onDelete?: (slug: string) => Promise<void>;
     onRestore?: (slug: string) => void;
-    onResync?: (slug: string) => void;
     isRestoring?: boolean;
-    isResyncing?: boolean;
     isTrashMode?: boolean;
     canViewForecast?: boolean;
 }
@@ -296,56 +282,14 @@ export const FGColumns = ({
                 }
 
                 return (
-                    <div className="flex items-center gap-1">
-                        {(onEdit || onStatus || onResync) && (
-                            <DropdownMenu>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="icon" aria-label={`Aksi Produk ${product.code}`}>
-                                                <Ellipsis aria-hidden="true" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Aksi produk</TooltipContent>
-                                </Tooltip>
-                                <DropdownMenuContent align="end">
-                                    {onEdit && (
-                                        <DropdownMenuItem onSelect={() => onEdit(product.slug)}>
-                                            <Pencil aria-hidden="true" /> Edit Produk
-                                        </DropdownMenuItem>
-                                    )}
-                                    {onStatus && (
-                                        <DropdownMenuSub>
-                                            <DropdownMenuSubTrigger>Ubah Status</DropdownMenuSubTrigger>
-                                            <DropdownMenuSubContent>
-                                                {FG_STATUS.filter((status) => status !== product.status).map((status) => (
-                                                    <DropdownMenuItem key={status} onSelect={() => onStatus(product.slug, status)}>
-                                                        {FG_STATUS_LABEL[status]}
-                                                    </DropdownMenuItem>
-                                                ))}
-                                            </DropdownMenuSubContent>
-                                        </DropdownMenuSub>
-                                    )}
-                                    {onResync && (
-                                        <DropdownMenuItem disabled={isResyncing} onSelect={() => onResync(product.slug)}>
-                                            <RefreshCw aria-hidden="true" /> Sinkronkan Sheet
-                                        </DropdownMenuItem>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )}
-                        {onDelete && (
-                            <ConfirmDialog
-                                trigger={<Button variant="ghost" size="xs" className="text-destructive"><Trash2 aria-hidden="true" /> Hapus</Button>}
-                                title={`Hapus Produk ${product.code}?`}
-                                description={`Produk ${product.name} akan dipindahkan ke Sampah.`}
-                                confirmLabel="Hapus"
-                                variant="destructive"
-                                onConfirm={() => onDelete(product.slug)}
-                            />
-                        )}
-                    </div>
+                    <FGRowActions
+                        product={product}
+                        onEdit={onEdit}
+                        onStatus={onStatus}
+                        onResync={onResync}
+                        onDelete={onDelete}
+                        isResyncing={isResyncing}
+                    />
                 );
             },
         } satisfies ColumnDef<ResponseFGDTO>]

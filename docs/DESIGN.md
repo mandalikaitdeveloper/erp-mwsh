@@ -579,8 +579,9 @@ screen that differs is a Known Deviation.
 - **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
   right (DS-T02). A header aligns like its cells.
 - **DS-G04** A row MUST show at most two action buttons; the rest go into a
-  `DropdownMenu`. The action column is last. Hide a row action the user cannot
-  use for that row.
+  `DropdownMenu`. Keep the main row action visible. In a row menu, mark a
+  destructive action and separate it from other actions. The action column is last.
+  Hide a row action the user cannot use for that row.
 - **DS-G05** A row checkbox MUST NOT be disabled. Disable a bulk action when no
   selected row qualifies. A partial run MUST warn first with the counts.
 - **DS-G06** Each empty case MUST have its own text: no object yet, no search
@@ -628,7 +629,8 @@ screen that differs is a Known Deviation.
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
   no other primary action beside it.
 - **DS-B04** When space runs out, secondary actions SHOULD move into a menu
-  named "Lainnya" from the right. Keep create, add, delete, and the main action visible.
+  named "Lainnya" from the right. Keep create, add, delete, and the main action
+  visible in page and table toolbars.
 - **DS-B05** An icon-only button SHOULD serve only an action every user knows.
   It always has an `aria-label` and a `Tooltip` (DS-A03).
 

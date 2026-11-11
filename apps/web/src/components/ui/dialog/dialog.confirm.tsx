@@ -11,7 +11,10 @@ import {
 import { Button } from "../button";
 
 interface ConfirmDialogProps {
-    trigger: React.ReactNode;
+    trigger?: React.ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
     title: string;
     description: string;
     confirmLabel?: string;
@@ -22,6 +25,9 @@ interface ConfirmDialogProps {
 
 export function ConfirmDialog({
     trigger,
+    open,
+    onOpenChange,
+    onCloseAutoFocus,
     title,
     description,
     confirmLabel = "Konfirmasi",
@@ -29,7 +35,8 @@ export function ConfirmDialog({
     isPending,
     onConfirm,
 }: ConfirmDialogProps) {
-    const [open, setOpen] = useState(false);
+    const [localOpen, setLocalOpen] = useState(false);
+    const setOpen = onOpenChange ?? setLocalOpen;
     const [loading, setLoading] = useState(false);
 
     const handleConfirm = async () => {
@@ -45,9 +52,9 @@ export function ConfirmDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
-            <DialogContent className="sm:max-w-md">
+        <Dialog open={open ?? localOpen} onOpenChange={setOpen}>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+            <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
