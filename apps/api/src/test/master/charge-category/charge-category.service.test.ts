@@ -126,3 +126,35 @@ describe("charge category service", () => {
         await expect(service.remove(unused.id, ACTOR)).resolves.toEqual({ deleted: 1 });
     });
 });
+
+// po-discount BR1, AC9: a partial update is checked on the merged row.
+describe("charge category treatment DISCOUNT", () => {
+    const validation = { statusCode: 422, code: "VALIDATION_ERROR" };
+
+    test("create accepts DISCOUNT billed by the supplier and refuses it billed by a third party", async () => {
+        const created = await service.create({ name: `${PREFIX}Diskon`, treatment: "DISCOUNT", billed_by: "SUPPLIER" }, ACTOR);
+
+        expect(created).toMatchObject({ treatment: "DISCOUNT", billed_by: "SUPPLIER" });
+        await expect(service.create({ name: `${PREFIX}Diskon Bea`, treatment: "DISCOUNT", billed_by: "THIRD_PARTY" }, ACTOR)).rejects.toMatchObject(validation);
+    });
+
+    test("a partial update that sets only the treatment of a THIRD_PARTY row to DISCOUNT is 422 and the row is unchanged", async () => {
+        const category = await service.create({ name: `${PREFIX}Bea`, treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }, ACTOR);
+
+        await expect(service.update(category.id, { treatment: "DISCOUNT" }, ACTOR)).rejects.toMatchObject(validation);
+
+        expect(await service.detail(category.id)).toMatchObject({ treatment: "LANDED_COST", billed_by: "THIRD_PARTY" });
+    });
+
+    test("a partial update that sets only billed_by of a DISCOUNT row to THIRD_PARTY is 422", async () => {
+        const category = await service.create({ name: `${PREFIX}Diskon 2`, treatment: "DISCOUNT", billed_by: "SUPPLIER" }, ACTOR);
+
+        await expect(service.update(category.id, { billed_by: "THIRD_PARTY" }, ACTOR)).rejects.toMatchObject(validation);
+    });
+
+    test("a partial update that sets the treatment of a SUPPLIER row to DISCOUNT saves", async () => {
+        const category = await service.create({ name: `${PREFIX}Diskon 3`, treatment: "LANDED_COST", billed_by: "SUPPLIER" }, ACTOR);
+
+        expect(await service.update(category.id, { treatment: "DISCOUNT" }, ACTOR)).toMatchObject({ treatment: "DISCOUNT", billed_by: "SUPPLIER" });
+    });
+});

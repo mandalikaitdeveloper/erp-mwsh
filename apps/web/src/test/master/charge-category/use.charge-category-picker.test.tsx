@@ -31,5 +31,24 @@ describe("useChargeCategorySelector", () => {
         expect(result.current.bySlug.get("freight")).toMatchObject({ treatment: "PREPAID_TAX", billed_by: "SUPPLIER", default_charge_type: "FIXED" });
         expect(result.current.options[0]?.description).toBe("Pajak dibayar di muka · Supplier");
     });
+    const masterRow = (treatment: "DISCOUNT" | "LANDED_COST", billed_by: "SUPPLIER" | "THIRD_PARTY") => ({
+        items: [{ id: 9, slug: "diskon", name: "Diskon", treatment, billed_by, default_charge_type: null, default_percent_value: null, is_active: true, is_system: false, created_at: new Date(), updated_at: new Date() }],
+        total: 1, page: 1, take: 500, query: {},
+    });
+    // po-discount BR8, AC23: the master pair wins when the master treatment is DISCOUNT.
+    test("a master DISCOUNT replaces the PO's LANDED_COST and THIRD_PARTY snapshot pair", async () => {
+        listMock.mockResolvedValueOnce(masterRow("DISCOUNT", "SUPPLIER"));
+        const { result } = renderHook(() => useChargeCategorySelector({ extraOptions: [{ slug: "diskon", name: "Diskon", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" }] }), { wrapper });
+        await waitFor(() => expect(result.current.bySlug.get("diskon")?.treatment).toBe("DISCOUNT"));
+        expect(result.current.bySlug.get("diskon")?.billed_by).toBe("SUPPLIER");
+        expect(result.current.options[0]?.description).toBe("Diskon · Supplier");
+    });
+    // po-discount BR8, AC24: the master pair also wins when only the snapshot treatment is DISCOUNT.
+    test("a DISCOUNT snapshot gives way to the master pair LANDED_COST", async () => {
+        listMock.mockResolvedValueOnce(masterRow("LANDED_COST", "THIRD_PARTY"));
+        const { result } = renderHook(() => useChargeCategorySelector({ extraOptions: [{ slug: "diskon", name: "Diskon", treatment: "DISCOUNT", billed_by: "SUPPLIER" }] }), { wrapper });
+        await waitFor(() => expect(result.current.bySlug.get("diskon")?.treatment).toBe("LANDED_COST"));
+        expect(result.current.bySlug.get("diskon")?.billed_by).toBe("THIRD_PARTY");
+    });
 });
 

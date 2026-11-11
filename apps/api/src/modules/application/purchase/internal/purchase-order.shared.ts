@@ -2,7 +2,7 @@ import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } fro
 import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import type { PurchaseOrderChargeBreakdownDTO, PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
@@ -210,14 +210,17 @@ export function calculatePurchaseOrderTotals(
         new Prisma.Decimal(0),
     ));
     const subtotalAmountIdr = round2(subtotalAmount.mul(exchangeRate));
-    const resolvedCharges = calculatePurchaseOrderCharges(subtotalAmount, exchangeRate, charges);
+    const resolvedCharges = calculatePurchaseOrderCharges(subtotalAmount, exchangeRate, charges, subtotalAmountIdr);
+    // BR5: net goods = subtotal − discounts; discounts are not part of the charge sums.
+    const netGoods = subtotalAmount.sub(resolvedCharges.discountTotal);
+    const netGoodsIdr = subtotalAmountIdr.sub(resolvedCharges.discountTotalIdr);
     return {
         subtotalAmount,
         subtotalAmountIdr,
-        totalAmount: round2(subtotalAmount.add(resolvedCharges.chargeTotal)),
-        totalAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.chargeTotalIdr)),
-        supplierPayableAmount: round2(subtotalAmount.add(resolvedCharges.supplierChargeTotal)),
-        supplierPayableAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.supplierChargeTotalIdr)),
+        totalAmount: round2(netGoods.add(resolvedCharges.chargeTotal)),
+        totalAmountIdr: round2(netGoodsIdr.add(resolvedCharges.chargeTotalIdr)),
+        supplierPayableAmount: round2(netGoods.add(resolvedCharges.supplierChargeTotal)),
+        supplierPayableAmountIdr: round2(netGoodsIdr.add(resolvedCharges.supplierChargeTotalIdr)),
         thirdPartyAmount: resolvedCharges.thirdPartyTotal,
         thirdPartyAmountIdr: resolvedCharges.thirdPartyTotalIdr,
         resolvedCharges: resolvedCharges.charges,
@@ -243,12 +246,38 @@ export const chargeBreakdownFromRows = (
             amount_idr: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr))),
         };
     };
+    const discount = sumDiscountRows(rows);
     return {
         third_party: pair((row) => row.billed_by === "THIRD_PARTY"),
-        landed_cost: pair((row) => row.treatment === "LANDED_COST", subtotal, subtotalIdr),
+        // BR7: landed cost = net goods + LANDED_COST charges.
+        landed_cost: pair(
+            (row) => row.treatment === "LANDED_COST",
+            subtotal.sub(discount.amount), subtotalIdr.sub(discount.amountIdr),
+        ),
         input_vat: pair((row) => row.treatment === "INPUT_VAT"),
         prepaid_tax: pair((row) => row.treatment === "PREPAID_TAX"),
         period_expense: pair((row) => row.treatment === "PERIOD_EXPENSE"),
+    };
+};
+
+// BR7: the PO-level `charge_discount` pair; absent when the PO has no discount row (H06, AC25).
+export const chargeDiscountFromRows = (
+    rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
+): { amount: number; amount_idr: number } | undefined => {
+    const discount = sumDiscountRows(rows);
+    if (discount.count === 0) return undefined;
+    return { amount: toMoneyNumber(discount.amount), amount_idr: toMoneyNumber(discount.amountIdr) };
+};
+
+// S12: the discount sum stays a Decimal; callers convert to a number only in their returned pair.
+const sumDiscountRows = (
+    rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
+): { count: number; amount: Prisma.Decimal; amountIdr: Prisma.Decimal } => {
+    const discounts = rows.filter((row) => row.treatment === "DISCOUNT");
+    return {
+        count: discounts.length,
+        amount: round2(discounts.reduce((sum, row) => sum.add(row.amount), new Prisma.Decimal(0))),
+        amountIdr: round2(discounts.reduce((sum, row) => sum.add(row.amount_idr), new Prisma.Decimal(0))),
     };
 };
 
@@ -292,7 +321,8 @@ type ChargeWireInput = z.output<typeof PurchaseOrderChargeInputSchema>;
 // Resolves category_slug → snapshot inside the caller's transaction. A category this PO already
 // carries keeps the PO's own snapshot (and may be inactive), so neither a retirement nor a
 // re-classification by Accounting changes a PO that merely resends its charges; other categories
-// take the current master values and must be active.
+// take the current master values and must be active. Exception (BR8): when the master or the
+// snapshot treatment is DISCOUNT, the row takes the master pair.
 export async function resolveChargeCategories(
     tx: Prisma.TransactionClient,
     inputs: readonly ChargeWireInput[],
@@ -316,11 +346,13 @@ export async function resolveChargeCategories(
         if (!category) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya tidak ditemukan" }); return null; }
         const snapshot = poSnapshots.get(category.id);
         if (!category.is_active && !snapshot) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
+        // BR8: a DISCOUNT on either side takes the master pair; the pair always moves together.
+        const takesMaster = !snapshot || snapshot.treatment === "DISCOUNT" || category.treatment === "DISCOUNT";
         return {
             label: input.label, charge_type: input.charge_type,
             ...(input.percent_value === undefined ? {} : { percent_value: input.percent_value }),
             ...(input.fixed_amount === undefined ? {} : { fixed_amount: input.fixed_amount }),
-            category: { id: category.id, ...(snapshot ?? { treatment: category.treatment, billed_by: category.billed_by }) },
+            category: { id: category.id, ...(takesMaster ? { treatment: category.treatment, billed_by: category.billed_by } : snapshot) },
         };
     });
     if (issues.length > 0) throw new ValidationError("Jenis biaya tidak valid", issues);
@@ -379,33 +411,65 @@ export const calculatePurchaseOrderCharges = (
     subtotal: Prisma.Decimal,
     exchangeRate: Prisma.Decimal,
     charges: ChargeInput[],
+    subtotalIdr: Prisma.Decimal = round2(subtotal.mul(exchangeRate)),
 ): {
     charges: ResolvedCharge[]; chargeTotal: Prisma.Decimal; chargeTotalIdr: Prisma.Decimal;
     supplierChargeTotal: Prisma.Decimal; supplierChargeTotalIdr: Prisma.Decimal;
     thirdPartyTotal: Prisma.Decimal; thirdPartyTotalIdr: Prisma.Decimal;
+    discountTotal: Prisma.Decimal; discountTotalIdr: Prisma.Decimal;
 } => {
+    const percentOf = (charge: ChargeInput): Prisma.Decimal | null =>
+        charge.charge_type === "PERCENT" && charge.percent_value !== undefined ? new Prisma.Decimal(charge.percent_value) : null;
+    const amountOf = (charge: ChargeInput, base: Prisma.Decimal): Prisma.Decimal => {
+        const percentValue = percentOf(charge);
+        return round2(percentValue === null ? new Prisma.Decimal(charge.fixed_amount ?? 0) : base.mul(percentValue).div(100));
+    };
+    // BR2, BR6: discounts first, in sort order. A PERCENT discount is a percent of the subtotal. Each IDR
+    // amount is capped to the subtotal IDR that the earlier discounts left, so no IDR total goes below 0.
+    const discountIdr = new Map<number, Prisma.Decimal>();
+    let discountTotal = new Prisma.Decimal(0);
+    let idrLeft = subtotalIdr;
+    charges.forEach((charge, sortOrder) => {
+        if (charge.category.treatment !== "DISCOUNT") return;
+        const amount = amountOf(charge, subtotal);
+        const amountIdr = Prisma.Decimal.max(0, Prisma.Decimal.min(round2(amount.mul(exchangeRate)), idrLeft));
+        discountTotal = discountTotal.add(amount);
+        idrLeft = idrLeft.sub(amountIdr);
+        discountIdr.set(sortOrder, amountIdr);
+    });
+    // BR3: the service check runs before the deferred trigger (D13), in the PO currency. The IDR cap holds the IDR side.
+    if (discountTotal.greaterThan(subtotal)) {
+        throw new ValidationError(
+            "Total diskon melebihi subtotal Purchase Order",
+            [{ path: ["charges"], message: "Total diskon tidak boleh melebihi subtotal barang" }],
+            422, PURCHASE_ORDER_ERROR_CODE.PO_DISCOUNT_EXCEEDS_SUBTOTAL,
+        );
+    }
+    // BR4: every other PERCENT charge is computed from net goods.
+    const netGoods = subtotal.sub(discountTotal);
     const resolved = charges.map((charge, sortOrder): ResolvedCharge => {
-        const percentValue = charge.charge_type === "PERCENT" && charge.percent_value !== undefined
-            ? new Prisma.Decimal(charge.percent_value) : null;
-        const amount = round2(percentValue === null
-            ? new Prisma.Decimal(charge.fixed_amount ?? 0)
-            : subtotal.mul(percentValue).div(100));
+        const isDiscount = charge.category.treatment === "DISCOUNT";
+        const amount = amountOf(charge, isDiscount ? subtotal : netGoods);
         return {
-            label: charge.label.trim(), chargeType: charge.charge_type, percentValue,
-            amount, amountIdr: round2(amount.mul(exchangeRate)), sortOrder,
+            label: charge.label.trim(), chargeType: charge.charge_type, percentValue: percentOf(charge),
+            amount, amountIdr: discountIdr.get(sortOrder) ?? round2(amount.mul(exchangeRate)), sortOrder,
             categoryId: charge.category.id, treatment: charge.category.treatment, billedBy: charge.category.billed_by,
         };
     });
     const sumWhere = (predicate: (charge: ResolvedCharge) => boolean, pick: (charge: ResolvedCharge) => Prisma.Decimal) =>
         round2(resolved.filter(predicate).reduce((sum, charge) => sum.add(pick(charge)), new Prisma.Decimal(0)));
+    // The charge sums hold only the charges that add; the discounts have their own sums (BR5).
+    const adds = (charge: ResolvedCharge): boolean => charge.treatment !== "DISCOUNT";
     return {
         charges: resolved,
-        chargeTotal: sumWhere(() => true, (c) => c.amount),
-        chargeTotalIdr: sumWhere(() => true, (c) => c.amountIdr),
-        supplierChargeTotal: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amount),
-        supplierChargeTotalIdr: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amountIdr),
-        thirdPartyTotal: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amount),
-        thirdPartyTotalIdr: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amountIdr),
+        chargeTotal: sumWhere(adds, (c) => c.amount),
+        chargeTotalIdr: sumWhere(adds, (c) => c.amountIdr),
+        supplierChargeTotal: sumWhere((c) => adds(c) && c.billedBy === "SUPPLIER", (c) => c.amount),
+        supplierChargeTotalIdr: sumWhere((c) => adds(c) && c.billedBy === "SUPPLIER", (c) => c.amountIdr),
+        thirdPartyTotal: sumWhere((c) => adds(c) && c.billedBy === "THIRD_PARTY", (c) => c.amount),
+        thirdPartyTotalIdr: sumWhere((c) => adds(c) && c.billedBy === "THIRD_PARTY", (c) => c.amountIdr),
+        discountTotal: sumWhere((c) => !adds(c), (c) => c.amount),
+        discountTotalIdr: sumWhere((c) => !adds(c), (c) => c.amountIdr),
     };
 };
 

@@ -18,7 +18,8 @@ export type ChargeCategoryFormValues = z.input<typeof ChargeCategoryFormSchema>;
 // Form (strings) → wire body (strict numbers/null). Called after the form schema validated the input.
 export function toChargeCategoryRequest(values: ChargeCategoryFormValues): RequestChargeCategoryDTO {
     return {
-        name: values.name, treatment: values.treatment, billed_by: values.billed_by, is_active: values.is_active ?? true,
+        // A discount is always billed by the supplier (po-discount BR1); the server refuses any other pair.
+        name: values.name, treatment: values.treatment, billed_by: values.treatment === "DISCOUNT" ? "SUPPLIER" : values.billed_by, is_active: values.is_active ?? true,
         default_charge_type: values.default_charge_type === "" ? null : values.default_charge_type,
         default_percent_value: values.default_charge_type === "PERCENT" ? Number(values.default_percent_value.replace(",", ".")) : null,
     };

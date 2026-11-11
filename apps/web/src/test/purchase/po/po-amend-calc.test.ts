@@ -18,6 +18,38 @@ describe("calculateAmendTotals", () => {
         expect(totals).toMatchObject({ subtotal: 10000, chargeTotal: 1500, supplierPayable: 11000, thirdParty: 500, total: 11500, supplierPayableIdr: 11000 });
     });
 
+    // AC15: the amend drawer preview equals the server totals of AC1–AC4.
+    it("AC1: a discount lowers the total and the supplier payable; chargeTotal holds the other charges only", () => {
+        const totals = calculateAmendTotals([{ effectiveQty: 100, unitPrice: 10_000 }], [{ charge_type: "FIXED", fixed_amount: 100_000, billed_by: "SUPPLIER", treatment: "DISCOUNT" }], 1);
+        expect(totals).toMatchObject({ subtotal: 1_000_000, discount: 100_000, netGoods: 900_000, chargeTotal: 0, total: 900_000, supplierPayable: 900_000, discountExceedsSubtotal: false });
+    });
+    it("AC2: a percent VAT uses net goods", () => {
+        const totals = calculateAmendTotals([{ effectiveQty: 100, unitPrice: 10_000 }], [
+            { charge_type: "FIXED", fixed_amount: 100_000, billed_by: "SUPPLIER", treatment: "DISCOUNT" },
+            { charge_type: "PERCENT", percent_value: 11, billed_by: "SUPPLIER", treatment: "INPUT_VAT" },
+        ], 1);
+        expect(totals).toMatchObject({ chargeTotal: 99_000, total: 999_000, supplierPayable: 999_000 });
+    });
+    it("AC3: a PERCENT discount takes the subtotal as its base", () => {
+        const totals = calculateAmendTotals([{ effectiveQty: 100, unitPrice: 10_000 }], [{ charge_type: "PERCENT", percent_value: 10, billed_by: "SUPPLIER", treatment: "DISCOUNT" }], 1);
+        expect(totals).toMatchObject({ discount: 100_000, total: 900_000 });
+    });
+    it("AC4: a third-party charge stays out of the supplier payable", () => {
+        const totals = calculateAmendTotals([{ effectiveQty: 100, unitPrice: 10_000 }], [
+            { charge_type: "FIXED", fixed_amount: 100_000, billed_by: "SUPPLIER", treatment: "DISCOUNT" },
+            { charge_type: "FIXED", fixed_amount: 50_000, billed_by: "THIRD_PARTY", treatment: "LANDED_COST" },
+        ], 1);
+        expect(totals).toMatchObject({ total: 950_000, supplierPayable: 900_000, thirdParty: 50_000, chargeTotal: 50_000 });
+    });
+    it("AC22: IDR discounts are capped to the subtotal IDR that is left", () => {
+        const discount = { charge_type: "FIXED" as const, fixed_amount: 0.01, billed_by: "SUPPLIER" as const, treatment: "DISCOUNT" as const };
+        expect(calculateAmendTotals([{ effectiveQty: 3, unitPrice: 0.01 }], [discount, discount, discount], 2.5))
+            .toMatchObject({ discountIdr: 0.08, totalIdr: 0, supplierPayableIdr: 0 });
+    });
+    it("flags a discount above the subtotal", () => {
+        expect(calculateAmendTotals([{ effectiveQty: 1, unitPrice: 100 }], [{ charge_type: "FIXED", fixed_amount: 150, treatment: "DISCOUNT" }], 1).discountExceedsSubtotal).toBe(true);
+    });
+
     it("converts with the rate", () => {
         expect(calculateAmendTotals([{ effectiveQty: 10, unitPrice: 0.07 }, { effectiveQty: 5, unitPrice: 0.13 }], [], 16000))
             .toMatchObject({ subtotal: 1.35, chargeTotal: 0, total: 1.35, totalIdr: 21600 });

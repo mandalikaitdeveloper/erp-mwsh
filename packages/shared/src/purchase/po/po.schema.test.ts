@@ -19,6 +19,7 @@ import {
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 import {
+  PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
@@ -525,6 +526,10 @@ describe("purchase order charge & payment enums", () => {
     expect(PurchaseOrderChargeTypeEnumSchema.safeParse("PERCENT").success).toBe(true);
     expect(PurchaseOrderChargeTypeEnumSchema.safeParse("FIXED").success).toBe(true);
     expect(PurchaseOrderChargeTypeEnumSchema.safeParse("DISCOUNT").success).toBe(false);
+  });
+
+  test("charge treatment has the five values, DISCOUNT last (po-discount G12)", () => {
+    expect(PurchaseChargeTreatmentEnumSchema.options).toEqual(["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"]);
   });
 
   test("aggregate payment status has three states", () => {

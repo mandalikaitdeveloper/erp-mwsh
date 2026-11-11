@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { formatCurrencyAmount } from "@/lib/utils";
+import { previewChargesFromForm } from "@/features/purchase/po/po-charge-preview";
+import { previewChargeAmounts, summarizeChargeScopes } from "@/features/purchase/po/po-charge-scope";
+import { DISCOUNT_EXCEEDS_MESSAGE, formatDeduction } from "@/features/purchase/po/po-discount";
 import { defaultCharge } from "./po-editor-defaults";
 import { PoChargeCategorySelect } from "./po-charge-category-select";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
@@ -13,16 +16,20 @@ import { reconcileChargeFlags, type PoChargeFlags } from "@/features/purchase/po
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 
-const numeric = (value: unknown): number => {
-    const result = Number(value ?? "");
-    return Number.isFinite(result) ? result : 0;
-};
+const SummaryLine = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
+    <div className={`flex justify-between gap-6 ${strong ? "font-bold text-foreground" : "text-muted-foreground"}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
+);
 
 export function POChargesEditor({ subtotal, currency }: { subtotal: number; currency: SupplierCurrencyDTO }) {
     const { control, register, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
     const picker = useChargeCategorySelector();
     const { fields, append, remove } = useFieldArray({ control, name: "charges" });
     const charges = useWatch({ control, name: "charges" }) ?? [];
+    // Preview only (FD09, N6): the sign comes from the treatment of the row, with the master pair of BR8; the server decides.
+    const previewCharges = previewChargesFromForm(charges, picker.bySlug);
+    const rowAmounts = previewChargeAmounts(subtotal, previewCharges, 1);
+    const scopes = summarizeChargeScopes(subtotal, previewCharges, 1);
+    const sectionError = formState.errors.charges?.message ?? formState.errors.charges?.root?.message ?? (scopes.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null);
     const flags = {
         noAdditionalCharges: useWatch({ control, name: "no_additional_charges" }) === true,
         vatExempt: useWatch({ control, name: "vat_exempt" }) === true,
@@ -55,7 +62,8 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
         <PoChargeFlagSwitches flags={flags} charges={charges} onChange={setFlags} />
         {fields.map((field, index) => {
             const row = charges[index];
-            const amount = row?.charge_type === "FIXED" ? numeric(row.fixed_amount) : subtotal * numeric(row?.percent_value) / 100;
+            const amount = rowAmounts[index]?.amount ?? 0;
+            const isDiscount = previewCharges[index]?.treatment === "DISCOUNT";
             return <div key={field.id} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[170px_minmax(0,1fr)_140px_120px_auto]" role="row" aria-label={`Biaya ${index + 1}`}>
                 <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} error={formState.errors.charges?.[index]?.category_slug} onValueChange={(slug) => applyCategory(index, slug)} />
                 <Input placeholder="Label biaya" {...register(`charges.${index}.label`)} className="h-9 text-xs" />
@@ -71,8 +79,14 @@ export function POChargesEditor({ subtotal, currency }: { subtotal: number; curr
                     }}
                 />
                 <Input inputMode="decimal" placeholder={row?.charge_type === "FIXED" ? "Nominal" : "%"} {...register(`charges.${index}.${row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value"}`)} className="h-9 text-xs" />
-                <div className="flex items-center gap-1"><span className="min-w-24 text-right text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label="Hapus biaya" onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+                <div className="flex items-center gap-1"><span className="min-w-24 text-right text-xs font-black tabular-nums">{isDiscount ? formatDeduction(amount, currency) : formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label="Hapus biaya" onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
             </div>;
         })}
+        {sectionError && <p role="alert" className="text-xs text-destructive">{sectionError}</p>}
+        {scopes.discount > 0 && <dl aria-label="Ringkasan biaya" className="ml-auto flex w-full max-w-xs flex-col gap-1 text-xs">
+            <SummaryLine label="Subtotal" value={formatCurrencyAmount(scopes.subtotal, currency)} />
+            <SummaryLine label="Diskon" value={formatDeduction(scopes.discount, currency)} />
+            <SummaryLine label="Tagihan supplier" value={formatCurrencyAmount(scopes.supplierPayable, currency)} strong />
+        </dl>}
     </section>;
 }

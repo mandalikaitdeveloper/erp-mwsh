@@ -29,6 +29,8 @@ export const PURCHASE_CHARGE_CATEGORY_SEEDS: readonly PurchaseChargeCategorySeed
     { slug: "ppn-lokal-11", name: "PPN Lokal 11%", treatment: "INPUT_VAT", billed_by: "SUPPLIER", default_charge_type: "PERCENT", default_percent_value: 11 },
     { slug: "ongkos-kirim-lokal", name: "Ongkos Kirim Lokal", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: "FIXED", default_percent_value: null },
     { slug: "biaya-kemasan", name: "Biaya Kemasan / Packing", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: "FIXED", default_percent_value: null },
+    // DISCOUNT = subtracted from the goods value and the supplier payable (po-discount BR1: billed by the supplier only).
+    { slug: "diskon", name: "Diskon", treatment: "DISCOUNT", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null },
     // System row that holds every charge created before categories existed.
     { slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null, is_system: true },
 ];
@@ -36,14 +38,21 @@ export const PURCHASE_CHARGE_CATEGORY_SEEDS: readonly PurchaseChargeCategorySeed
 type SeedClient = PrismaClient | Prisma.TransactionClient;
 
 // Idempotent: creates missing rows only, so names, classification or status changed by Accounting are kept.
+// A seed row is skipped when its slug or its name (case-insensitive, as the master service compares) exists (po-discount AC19).
 // Also grants the picker permission to Staff Purchasing, which the PO draft editor needs.
 export async function seedPurchaseChargeCategories(client: SeedClient): Promise<{ created: number; permissionGranted: boolean }> {
-    const existing = new Set((await client.purchaseChargeCategory.findMany({
-        where: { slug: { in: PURCHASE_CHARGE_CATEGORY_SEEDS.map((seed) => seed.slug) } }, select: { slug: true },
-    })).map((row) => row.slug));
+    const rows = await client.purchaseChargeCategory.findMany({
+        where: { OR: [
+            { slug: { in: PURCHASE_CHARGE_CATEGORY_SEEDS.map((seed) => seed.slug) } },
+            ...PURCHASE_CHARGE_CATEGORY_SEEDS.map((seed) => ({ name: { equals: seed.name, mode: "insensitive" as const } })),
+        ] },
+        select: { slug: true, name: true },
+    });
+    const existingSlugs = new Set(rows.map((row) => row.slug));
+    const existingNames = new Set(rows.map((row) => row.name.toLowerCase()));
     let created = 0;
     for (const seed of PURCHASE_CHARGE_CATEGORY_SEEDS) {
-        if (existing.has(seed.slug)) continue;
+        if (existingSlugs.has(seed.slug) || existingNames.has(seed.name.toLowerCase())) continue;
         await client.purchaseChargeCategory.upsert({ where: { slug: seed.slug }, update: {}, create: { ...seed } });
         created += 1;
     }

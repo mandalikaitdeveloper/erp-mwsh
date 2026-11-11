@@ -36,6 +36,10 @@ export const RequestChargeCategorySchema = RequestChargeCategoryBaseSchema.super
   if (value.default_percent_value != null && value.default_charge_type !== "PERCENT") {
     ctx.addIssue({ code: "custom", path: ["default_percent_value"], message: "Persentase default hanya untuk tipe Persentase" });
   }
+  // po-discount BR1: a discount lowers the supplier payable, so only the supplier bills it.
+  if (value.treatment === "DISCOUNT" && value.billed_by !== "SUPPLIER") {
+    ctx.addIssue({ code: "custom", path: ["billed_by"], message: "Diskon hanya bisa ditagih oleh Supplier" });
+  }
 });
 export type RequestChargeCategoryDTO = z.input<typeof RequestChargeCategorySchema>;
 

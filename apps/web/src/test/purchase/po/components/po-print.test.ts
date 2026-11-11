@@ -1,3 +1,4 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -169,6 +170,70 @@ describe("po-print (Purchase Order document print)", () => {
         restore();
         expect(withNull).not.toContain("Alasan:");
         expect(withoutExtras).not.toContain("Alasan:");
+    });
+
+    // po-discount AC17: the discount line shows a minus amount and TOTAL equals the supplier payable.
+    describe("discount (AC17)", () => {
+        const discountPo = (currency: "IDR" | "USD" = "IDR") => {
+            const rate = currency === "IDR" ? 1 : 16_000;
+            const po = buildPurchaseOrder({
+                status: "ORDERED", currency, items: [{ rmSlug: "a", qty: 1, price: 1000 }],
+                payment_terms: [{ percent_of_total: 100, due_date: "2026-12-01" }],
+                charges: [
+                    { label: "Diskon <promo>", charge_type: "PERCENT", percent_value: 10, amount: 100, billed_by: "SUPPLIER", treatment: "DISCOUNT", category: { slug: "diskon", name: "Diskon" } },
+                    { label: "PPN", charge_type: "PERCENT", percent_value: 11, amount: 99, billed_by: "SUPPLIER", treatment: "INPUT_VAT", category: { slug: "ppn", name: "PPN" } },
+                ],
+                charge_discount: { amount: 100, amount_idr: 100 * rate },
+                supplier_payable_amount: 999,
+            });
+            return { ...po, exchange_rate: rate, subtotal_amount: 1000, subtotal_amount_idr: 1000 * rate, supplier_payable_amount_idr: 999 * rate, total_amount: 999, total_amount_idr: 999 * rate };
+        };
+        const html = (po: ResponsePurchaseOrderDTO) => {
+            const { getHtml, restore } = mockPopup();
+            printPurchaseOrder(po);
+            const written = getHtml();
+            restore();
+            return written;
+        };
+
+        test("prints the Diskon line from charge_discount with a minus amount, before the TOTAL", () => {
+            const out = html(discountPo());
+            expect(out).toContain('<td colspan="6" class="total-label">DISKON</td><td class="num">− Rp100</td>');
+            expect(out.indexOf(">DISKON<")).toBeLessThan(out.indexOf("TOTAL TAGIHAN SUPPLIER"));
+            expect(out).toContain('<td colspan="6" class="total-label">SUBTOTAL BARANG</td><td class="num">Rp1.000</td>');
+        });
+
+        test("TOTAL equals the supplier payable", () => {
+            expect(html(discountPo())).toContain('<td colspan="6" class="total-label">TOTAL TAGIHAN SUPPLIER</td>\n                <td class="num">Rp999</td>');
+        });
+
+        test("lists the discount row of Biaya Tambahan with a minus amount, escaped; another row has none", () => {
+            const out = html(discountPo());
+            expect(out).toContain("<td>Diskon &lt;promo&gt;</td>");
+            expect(out).toContain('<td class="num">10%</td><td class="num">− Rp100</td></tr>');
+            expect(out).toContain('<td class="num">11%</td><td class="num">Rp99</td></tr>');
+            expect(out).not.toContain("<promo>");
+        });
+
+        test("prints the IDR equivalent of the discount for a foreign currency", () => {
+            const out = html(discountPo("USD"));
+            expect(out).toContain('<td class="num">− $100,00</td><td class="num">− Rp1.600.000</td>');
+            expect(out).toContain('<td class="num">Rp15.984.000</td>');
+        });
+
+        test("prints no Diskon or Subtotal Barang line for a PO without charge_discount", () => {
+            const out = html(mockPo);
+            expect(out).not.toContain("DISKON");
+            expect(out).not.toContain("SUBTOTAL BARANG");
+        });
+
+        // Visual evidence for the plan review: the HTML of a PO with a discount, in /tmp/po-discount/.
+        test("writes the print HTML of a PO with a discount to /tmp/po-discount/po-print-discount.html", () => {
+            const out = html(discountPo());
+            mkdirSync("/tmp/po-discount", { recursive: true });
+            writeFileSync("/tmp/po-discount/po-print-discount.html", out);
+            expect(readFileSync("/tmp/po-discount/po-print-discount.html", "utf8")).toContain("− Rp100");
+        });
     });
 
     test("omits the IDR column for an IDR-denominated PO", () => {
