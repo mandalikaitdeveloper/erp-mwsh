@@ -77,7 +77,7 @@ Discontinue (see Design note → D3); full module docs (`data.md`, `flow.md`, `a
 | ID | Decision |
 |---|---|
 | D1 | Work Order marker: new enum `RMWorkOrderSource { GENERAL PRODEV DISCONTINUE }`, column `rm_work_orders.source` default `GENERAL`. Backfill `PRODEV` where `prodev_projection_id IS NOT NULL`. CHECK `(source = 'PRODEV') = (prodev_projection_id IS NOT NULL)`. Partial uniques: General `(rm_id, month, year) WHERE source = 'GENERAL'`, Discontinue `(rm_id, month, year) WHERE source = 'DISCONTINUE'`, Prodev unchanged in columns with `WHERE source = 'PRODEV'`. Every General reader uses `source = 'GENERAL'` (see N1). Legacy has the same shape. |
-| D2 | Anchor: new table `discontinue_anchors` (`fg_id`, `month`, `year`, `anchor_rm_id`, `quantity Decimal(24,8)`, `created_by`, `updated_by`, timestamps), unique `(fg_id, month, year)`, CHECK `quantity > 0 AND quantity <= 999999999999`. Reset = hard delete. The activity log keeps the audit. Idempotency of the Work Order save (S11): new table `discontinue_work_order_batches` (`id`, `month`, `year`, `idempotency_scope`, `idempotency_key uuid`, `request_hash`, `result jsonb`, `created_by`, `created_at`), unique `(idempotency_scope, idempotency_key)`, the same shape as `ProdevWorkOrderBatch` (`schema.prisma`). |
+| D2 | Anchor: new table `discontinue_anchors` (`fg_id`, `month`, `year`, `anchor_rm_id`, `quantity Decimal(24,8)`, `created_by`, `updated_by`, timestamps), unique `(fg_id, month, year)`, CHECK `quantity > 0 AND quantity <= 999999999` (N10). Reset = hard delete. The activity log keeps the audit. Idempotency of the Work Order save (S11): new table `discontinue_work_order_batches` (`id`, `month`, `year`, `idempotency_scope`, `idempotency_key uuid`, `request_hash`, `result jsonb`, `created_by`, `created_at`), unique `(idempotency_scope, idempotency_key)`, the same shape as `ProdevWorkOrderBatch` (`schema.prisma`). |
 | D3 | Stock and Open PO: one shared pool, as in legacy. The Discontinue views read the full operational stock and the full Open PO. The General Recommendation code does not change. A PO of a Discontinue Work Order therefore also counts as Open PO in the General Recommendation. The forecast README records this. |
 | D4 | No new permission key. Read: `forecast:rm:read`. Anchor save and reset: `forecast:rm:adjust`. Discontinue Work Order save: `forecast:rm:workorder-write`. Approval: the existing PO Candidate keys. |
 | D5 | List loading mode: paged for both lists of `/forecast/discontinue` (FG tab, Material tab). |
@@ -90,7 +90,7 @@ Discontinue (see Design note → D3); full module docs (`data.md`, `flow.md`, `a
 | BR1 | A Discontinue FG = `FinishGood.status = 'DISCONTINUE'`, not deleted, with one recipe line or more after the exclusions of BR3. | T4 |
 | BR2 | Effective recipe quantity of a line = `quantity` × (FG size when `use_size_calc`, else 1) × (`stock_per_anchor_unit` when the RM is the `ANCHOR` item of an anchor group, else 1). Lines of one RM in one FG are summed. | T4 |
 | BR3 | Recipe lines of a deleted RM, an Others RM (`is_others`), or a barcode in `EXCLUDED_FORECAST_RM_BARCODES` are not counted. | T4 |
-| BR4 | Anchor save: the FG matches BR1. The anchor RM is a counted recipe RM of that FG with effective quantity > 0. Quantity > 0 and ≤ 999,999,999,999 (24,8). An upsert on `(fg_id, month, year)`. Anchor save and reset have no period guard in this release: the legacy guard is the Recommendation period lock snapshot (`RecommendationPeriodLockService.assertPeriodUnlocked`), which is a non-goal. The per-RM `FINALIZED` guard applies to the Work Order save (BR9). | T4, T5 |
+| BR4 | Anchor save: the FG matches BR1. The anchor RM is a counted recipe RM of that FG with effective quantity > 0. Quantity > 0 and ≤ 999,999,999 with at most 6 decimals (N10; the column stays `Decimal(24,8)`). An upsert on `(fg_id, month, year)`. Anchor save and reset have no period guard in this release: the legacy guard is the Recommendation period lock snapshot (`RecommendationPeriodLockService.assertPeriodUnlocked`), which is a non-goal. The per-RM `FINALIZED` guard applies to the Work Order save (BR9). | T4, T5 |
 | BR5 | Equivalent FG = anchor quantity ÷ effective quantity of the anchor RM. Need per RM = equivalent FG × its effective quantity. Decimal math; round only the final need to 8 decimals. An anchor whose RM is no longer a counted recipe RM is invalid: every need of that FG is 0 and the row shows "Anchor tidak valid". | T4 |
 | BR6 | Loss row per RM: stock = max(0, operational stock); Open PO = max(0, Open PO); need = BR5; need to buy = max(0, need − stock − Open PO); remaining = max(0, stock − need); remaining value = remaining × unit price; purchase value = need to buy × unit price. Totals sum the values. | T4 |
 | BR7 | Unit price = the active preferred supplier `unit_price`, converted to IDR with the latest valid exchange-rate snapshot when the supplier currency is not IDR. No preferred supplier, or no valid rate for a foreign currency → the values are null and the row counts in `missing_prices` (see N4, author decision). | T4 |
@@ -174,6 +174,11 @@ Notes (decisions a skill template cannot show):
   owns `apps/web/src/test/layout/sidebar.permissions.test.ts` (it pins the PPIC titles; L055 miss of this plan).
   (c) Hook tests `use.*.test.tsx` run with `test:logic` (`apps/web/vitest.logic.config.ts:9`), not `test:ui`; the T9
   Verification reads that way.
+- N10 — Anchor quantity precision (user, 2026-11-11, after CODE review fe r1 F1): the wire contract uses a JSON number,
+  which holds about 15 significant digits. BR4 now allows > 0 and ≤ 999,999,999 with at most 6 decimals (15 digits).
+  The shared schema, the web form, and CHECK `discontinue_anchors_quantity_check` follow it. The migration is not
+  merged or pushed, so its file changes in place and the track databases are recreated; the user's databases were
+  never migrated.
 
 ## Ownership
 
@@ -250,3 +255,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | be accept | T2–T8 | claude:opus-5-5 (orchestrator) | `687df379` | rerun `bun run --cwd apps/api test src/test/forecast/discontinue` | 0 | 76 pass / 0 fail |
 | lesson check | – | claude:opus-5-5 (orchestrator) | – | be incidents: limiter off under test (code states it, `rate.limit.ts:111`), `afterAll` restore order in two old tests (fixed in `fe2c4a6c`, the tests now guard it) | – | no lesson: a fact the code states / fixed with a guarding test |
 | review-CODE-be-r1 | T2–T8 | codex:gpt-6-luna (medium) | `687df379` | 2 slices (w1 source 19 files, w2 tests 15 files), `codex exec -s read-only` | running | `/tmp/forecast-discontinue/code-be-r1-w{1,2}.out` |
+| review-CODE-fe-r1 | T9–T11 | codex:gpt-6-luna (medium) | `3579a3a8` | 2 slices | w1 REVISE (1 medium, 1 low), w2 APPROVED | `docs/reviews/2026-11-11-forecast-discontinue-code-fe-r1-w{1,2}.md`: F1 accepted (N10, user), F2 rejected with evidence |
+| review-CODE-be-r1 | T2–T8 | codex:gpt-6-luna (medium) | `687df379` | 2 slices | w1 APPROVED (1 low), w2 REVISE (1 medium, 1 low) | `docs/reviews/2026-11-11-forecast-discontinue-code-be-r1-w{1,2}.md`: F1, F4, F5 accepted |
