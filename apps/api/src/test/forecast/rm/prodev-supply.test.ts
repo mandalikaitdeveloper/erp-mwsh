@@ -44,8 +44,9 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await cleanup();
-  await restoreSetting();
+  // Restore the flag before the pin: the pin restore deletes the row when the pin created it.
   if (previousSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: previousSetting });
+  await restoreSetting();
 });
 beforeEach(async () => {
   await cleanup();

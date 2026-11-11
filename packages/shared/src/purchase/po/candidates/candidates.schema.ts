@@ -30,11 +30,13 @@ export const ResponsePurchaseRmCandidateLockedRateSchema = z.object({
 }).nullable();
 export type ResponsePurchaseRmCandidateLockedRateDTO = z.infer<typeof ResponsePurchaseRmCandidateLockedRateSchema>;
 // Additive (BR11, H06): the Work Order source. A Prodev bucket names its Projection and FG; a finished one shows "Prodev (selesai)".
+// DISCONTINUE (forecast-discontinue BR11): a Discontinue Work Order; it carries `correction: null`.
 export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("GENERAL") }),
   z.object({
     kind: z.literal("PRODEV"), projection_id: z.guid(), name: z.string(), fg_names: z.array(z.string()), finished: z.boolean(),
   }),
+  z.object({ kind: z.literal("DISCONTINUE") }),
 ]);
 export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({

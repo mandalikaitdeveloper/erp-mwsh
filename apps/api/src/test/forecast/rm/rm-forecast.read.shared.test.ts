@@ -537,6 +537,7 @@ const seedGapWorkOrder = async (
         quantity: number;
         woStatus?: "DRAFT" | "APPROVED";
         prodevProjectionId?: string;
+        discontinue?: boolean;
         allocations: { status: GapStatus; allocated: number; cancelled?: number }[];
     },
 ): Promise<void> => {
@@ -545,7 +546,8 @@ const seedGapWorkOrder = async (
         data: {
             rm_id: rmId, year: input.year, month: input.month,
             quantity: new Prisma.Decimal(input.quantity), status: input.woStatus ?? "APPROVED", created_by: ACTOR,
-            ...(input.prodevProjectionId ? { prodev_projection_id: input.prodevProjectionId } : {}),
+            ...(input.prodevProjectionId ? { source: "PRODEV", prodev_projection_id: input.prodevProjectionId } : {}),
+            ...(input.discontinue ? { source: "DISCONTINUE" } : {}),
         },
     });
     for (const [index, alloc] of input.allocations.entries()) {
@@ -626,6 +628,22 @@ describe("Forecast RM work order PO gaps", () => {
         // Oct 2026 is inside the window and has no General Work Order; the PO quantity (40) differs from 100.
         await seedGapWorkOrder(rmA, {
             year: 2026, month: 10, quantity: 100, prodevProjectionId: projection.id,
+            allocations: [{ status: "ORDERED", allocated: 40 }],
+        });
+        const list = await getForecastRm(prisma, {
+            search: OPEN_PREFIX, page: 1, take: 25, start_year: ANCHOR.year, start_month: ANCHOR.month,
+        });
+        expect(list.items.find((row) => row.rm_slug === "rm-open-a")?.work_order_po_gaps).toEqual(EXPECTED_GAPS);
+        const detail = await getForecastRmDetail(prisma, "rm-open-a", ANCHOR.month, ANCHOR.year);
+        expect(detail.work_order_po_gaps).toEqual(EXPECTED_GAPS);
+    });
+
+    test("a Discontinue Work Order never produces a gap, in the list read and the single-RM read (BR10)", async () => {
+        const { rmA } = await seedOpenForecast();
+        await seedGapMatrix(rmA);
+        // Oct 2026 is inside the window and has no General Work Order; the PO quantity (40) differs from 100.
+        await seedGapWorkOrder(rmA, {
+            year: 2026, month: 10, quantity: 100, discontinue: true,
             allocations: [{ status: "ORDERED", allocated: 40 }],
         });
         const list = await getForecastRm(prisma, {

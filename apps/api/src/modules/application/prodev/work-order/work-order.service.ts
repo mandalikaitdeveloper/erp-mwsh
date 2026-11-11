@@ -137,6 +137,7 @@ export const upsert = async (
                         month: row.month,
                         year: row.year,
                         quantity: row.quantity,
+                        source: "PRODEV",
                         prodev_projection_id: projectionId,
                         created_by: actor.email,
                         updated_by: actor.email,

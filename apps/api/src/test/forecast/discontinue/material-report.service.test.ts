@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { BadRequestError } from "../../../lib/errors.js";
+import { buildMaterialReportCsv, reportCsv } from "../../../modules/application/forecast/discontinue/material/material.service.js";
+import { ACTOR, PERIOD, cleanupDiscontinue, createFg, createPrismaCallCounter, createRm, setAnchor, setRecipe } from "./discontinue.fixtures.js";
+
+beforeEach(cleanupDiscontinue);
+afterEach(cleanupDiscontinue);
+
+/** FG with anchor A (1) and S (2): anchor 10 → A 10, S 20. S has a formula-like name. */
+async function seed() {
+  const fg = await createFg("R1");
+  const a = await createRm("ra");
+  const s = await createRm("rs");
+  await prisma.rawMaterial.update({ where: { id: s.id }, data: { name: "=SUM(1,2)" } });
+  await setRecipe(fg.id, [{ rm_id: a.id, quantity: 1 }, { rm_id: s.id, quantity: 2 }]);
+  await setAnchor(fg.id, a.id, 10);
+  await prisma.rMWorkOrder.create({ data: { rm_id: s.id, ...PERIOD, quantity: 20, status: "APPROVED", source: "DISCONTINUE", created_by: ACTOR } });
+  return { a, s };
+}
+
+const CAP = 50_000;
+const BATCH = 1000;
+
+/**
+ * One anchored FG with CAP + 1 counted recipe RMs: CAP + 1 real material rows, each with need 1.
+ * Rows go in batches of BATCH (createMany), as `test/reports/master-reports.service.test.ts` does.
+ * @returns the slugs of the CAP non-anchor RMs.
+ */
+async function seedOverCap(): Promise<string[]> {
+  const fg = await createFg("CAP");
+  const anchor = await createRm("cap-anchor");
+  await setRecipe(fg.id, [{ rm_id: anchor.id, quantity: 1 }]);
+  await setAnchor(fg.id, anchor.id, 1);
+  const slugs: string[] = [];
+  for (let start = 0; start < CAP; start += BATCH) {
+    const keys = Array.from({ length: Math.min(BATCH, CAP - start) }, (_, offset) => `cap-${String(start + offset).padStart(5, "0")}`);
+    const rms = await prisma.rawMaterial.createManyAndReturn({
+      data: keys.map((key) => ({ slug: `fdisc-rm-${key}`, barcode: `FDISC-${key}`, name: `FDISC RM ${key}`, unit_id: anchor.unit_id, updated_by: ACTOR })),
+      select: { id: true, slug: true },
+    });
+    await prisma.fGRecipeItem.createMany({ data: rms.map((rm) => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1 })) });
+    slugs.push(...rms.map((rm) => rm.slug));
+  }
+  return slugs;
+}
+
+describe("BR12 material CSV", () => {
+  test("ALL: BOM, CRLF, default columns, formula escaping, and raw tokens", async () => {
+    const { a, s } = await seed();
+
+    const csv = (await reportCsv({ scope: "ALL", query: { ...PERIOD } })).toString("utf8");
+
+    expect(csv.startsWith("﻿")).toBe(true);
+    const lines = csv.slice(1).split("\r\n");
+    expect(lines[0]).toBe("Kode RM,Nama RM,Satuan,Stok,Open PO,Total Kebutuhan,Rekomendasi,Status Work Order,Kuantitas Work Order");
+    expect(lines[1]).toBe(`${a.barcode},${a.name},KG,0,0,10,10,,`);
+    expect(lines[2]).toBe(`${s.barcode},"'=SUM(1,2)",KG,0,0,20,20,APPROVED,20`);
+    expect(lines[3]).toBe("");
+  });
+
+  test("SELECTED keeps the chosen rows and columns in the request order of columns", async () => {
+    const { s } = await seed();
+
+    const csv = (await reportCsv({ scope: "SELECTED", selected_ids: [s.slug], query: { ...PERIOD }, columns: ["recommendation", "rm_code"] })).toString("utf8");
+
+    expect(csv.slice(1).split("\r\n")).toEqual(["Rekomendasi,Kode RM", `20,${s.barcode}`, ""]);
+  });
+
+  test("SELECTED with an RM that is no longer a material row is 409", async () => {
+    await seed();
+    const stranger = await createRm("stranger");
+
+    await expect(reportCsv({ scope: "SELECTED", selected_ids: [stranger.slug], query: { ...PERIOD } }))
+      .rejects.toMatchObject({ statusCode: 409, message: "Pilihan data berubah. Refresh dan pilih ulang." });
+  });
+
+  test("S18 on real rows: ALL over 50,000 is 400 before any row read; SELECTED 50,000 succeeds", async () => {
+    const selected = await seedOverCap();
+
+    // The Prisma call count shows the count is the only call: no row read starts.
+    const over = createPrismaCallCounter(prisma);
+    const refused = buildMaterialReportCsv(over.db, { scope: "ALL", query: { ...PERIOD } });
+    await expect(refused).rejects.toBeInstanceOf(BadRequestError);
+    await expect(refused).rejects.toThrow("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+    expect(over.prismaCallCount()).toBe(1);
+
+    const csv = (await reportCsv({ scope: "SELECTED", selected_ids: selected, query: { ...PERIOD }, columns: ["rm_code"] })).toString("utf8");
+    const lines = csv.slice(1).split("\r\n");
+    expect(lines).toHaveLength(CAP + 2);
+    expect(lines[1]).toBe("FDISC-cap-00000");
+    expect(lines[CAP]).toBe("FDISC-cap-49999");
+  }, 180_000);
+});

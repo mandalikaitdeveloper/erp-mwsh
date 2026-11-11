@@ -21,6 +21,8 @@ Each row exposes exactly two POST endpoints: append `/report/csv` or `/report/pr
 | Forecast RM / recommendations | `/forecast/rm` | `forecast:rm:read` | same | `rm_slug` | `ForecastRmReport` |
 | FG recipe table | `/forecast/recipe` | `forecast:recipe:read` | same | `fg_slug` | `FGRecipeTableReport` |
 
+CSV only, added later ([plan](../plans/2026-11-11-forecast-discontinue.md)): the Discontinue material view at `/forecast/discontinue/materials/report/csv`, permission `forecast:rm:read`, SELECTED identity `rm_slug`, prefix `DiscontinueMaterialReport`. It has no `/report/print` endpoint. The ALL query holds the period, the search, and the sort, without paging.
+
 The same request shape works for CSV and print. Existing write/lock/import authorization is unchanged. Master FG/RM separately strip forecast columns without `inventory:fg-forecast:read` / `inventory:rm-forecast:read`; a projection containing no permitted columns is rejected. The dedicated Others endpoint forces the Others dataset. RM `group` selects FFO/FP_IMPORT/FP_LOCAL recommendations; omit it for Master RM. Supplier and Fragrance selections cannot cross their dataset boundary.
 
 Excluded from this change: Stock, issuance Channel, Unit, Outlet, Warehouse, admin pages, Purchase, forecast Groups/History and material allocations. Their existing CRUD/import tools remain outside this report contract.

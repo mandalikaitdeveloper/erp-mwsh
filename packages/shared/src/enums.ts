@@ -246,3 +246,5 @@ export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
 export const RM_ANCHOR_ROLES = ["ANCHOR", "MEMBER"] as const;
+// Prisma enum RMWorkOrderSource (forecast-discontinue D1).
+export const RM_WORK_ORDER_SOURCE = ["GENERAL", "PRODEV", "DISCONTINUE"] as const;

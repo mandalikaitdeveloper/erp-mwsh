@@ -28,6 +28,7 @@ import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
+import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import {
     applyRmPlanning,
     fetchPlanningFinalizedKeys,
@@ -163,7 +164,7 @@ const fetchWorkOrderPoGapMap = async (
         JOIN purchase_orders po ON po.id = poi.po_id
         WHERE wo.rm_id = ANY(${rmIds}::text[])
           AND wo.status = 'APPROVED'
-          AND wo.prodev_projection_id IS NULL
+          AND ${generalWorkOrderSql("wo")}
           AND wo.year * 12 + wo.month >= ${floorKey}
           AND wo.year * 12 + wo.month < ${ceilingKey}
           AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')
@@ -549,7 +550,7 @@ export const getForecastRm = async (
             fetchPreferredSupplierMap(db, rmIds),
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, directIssuanceRmIds),
             db.rMWorkOrder.findMany({
-                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear, prodev_projection_id: null },
+                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findMany({
@@ -747,7 +748,7 @@ export const getForecastRmDetail = async (
             fetchPreferredSupplierMap(db, [rm_id]),
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, directIssuanceRmIds),
             db.rMWorkOrder.findFirst({
-                where: { rm_id, month, year, prodev_projection_id: null },
+                where: { rm_id, month, year, ...GENERAL_WORK_ORDER_WHERE },
                 select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findUnique({

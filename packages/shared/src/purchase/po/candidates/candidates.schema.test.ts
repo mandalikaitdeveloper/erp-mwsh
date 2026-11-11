@@ -11,6 +11,7 @@ import {
   RequestPurchaseRmCandidateDraftActionSchema,
   ResponsePurchaseRmCandidateBucketSchema,
   ResponsePurchaseRmCandidateSchema,
+  ResponsePurchaseRmCandidateWorkOrderSourceSchema,
   ResponsePurchaseRmSupplierCompareSchema,
 } from "./candidates.schema.js";
 
@@ -238,6 +239,35 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
       approved_count: 0, failed_count: 1,
       results: [{ work_order_id: 7, status: "FAILED", code: "SELF_APPROVAL", message: "x", work_order: null }],
     }).success).toBe(true);
+  });
+});
+
+describe("forecast-discontinue: DISCONTINUE work_order_source (BR11, H06)", () => {
+  const row = {
+    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    month: 9, year: 2026, approved_qty: 10,
+    work_order_id: 1, work_order_version: 1,
+    work_order_status: "DRAFT", work_order_quantity: 10, correction: null,
+    supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+  };
+  const projectionId = "0b8c3f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+
+  test("accepts the DISCONTINUE source with correction null", () => {
+    const parsed = ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_source: { kind: "DISCONTINUE" } });
+    expect(parsed.work_order_source).toEqual({ kind: "DISCONTINUE" });
+    expect(parsed.correction).toBeNull();
+  });
+
+  test("GENERAL, PRODEV, and a bucket without a source still parse", () => {
+    const prodev = { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: false };
+    for (const work_order_source of [{ kind: "GENERAL" }, prodev, undefined]) {
+      expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source }).success).toBe(true);
+    }
+  });
+
+  test("the DISCONTINUE source stays non-strict for a later additive key (L034)", () => {
+    expect(ResponsePurchaseRmCandidateWorkOrderSourceSchema.safeParse({ kind: "DISCONTINUE", later_key: 1 }).success).toBe(true);
   });
 });
 

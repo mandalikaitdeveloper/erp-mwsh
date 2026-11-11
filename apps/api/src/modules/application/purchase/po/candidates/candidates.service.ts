@@ -1,5 +1,5 @@
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
-import { Prisma } from "@prisma/client";
+import { Prisma, type RMWorkOrderSource } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -361,9 +361,9 @@ const listCandidatesForSupplierWhere = async (
   // so show which active PO of this month holds the RM; the rest goes into that PO.
   const activePoByRm = await poService.findActivePoByRm(prisma, open.map((row) => row.rm_id), now);
 
-  // BR21: a correction belongs to the General recommendation; a Prodev bucket has none. One batched read of the
-  // Projection labels serves every Prodev bucket of the page (N10).
-  const generalRows = open.filter((row) => row.prodev_projection_id === null);
+  // BR21: a correction belongs to the General recommendation; a Prodev or Discontinue bucket has none (BR11). One
+  // batched read of the Projection labels serves every Prodev bucket of the page (N10).
+  const generalRows = open.filter((row) => row.source === "GENERAL");
   const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
   const corrections = generalRows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
     where: { month, year, rm_id: { in: generalRows.map((row) => row.rm_id) } },
@@ -390,8 +390,8 @@ const listCandidatesForSupplierWhere = async (
       work_order_quantity: row.quantity.toNumber(),
       remaining_qty: remainingOf(row).toNumber(),
       active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
-      work_order_source: sourceOf(row.prodev_projection_id, labels),
-      correction: row.prodev_projection_id === null ? correctionByRm.get(row.rm_id) ?? null : null,
+      work_order_source: sourceOf(row, labels),
+      correction: row.source === "GENERAL" ? correctionByRm.get(row.rm_id) ?? null : null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -413,10 +413,15 @@ const listCandidatesForSupplierWhere = async (
   }));
 };
 
-const sourceOf = (projectionId: string | null, labels: Map<string, ProdevProjectionLabel>): ResponsePurchaseRmCandidateWorkOrderSourceDTO => {
-  if (projectionId === null) return { kind: "GENERAL" };
-  const label = labels.get(projectionId);
-  return { kind: "PRODEV", projection_id: projectionId, name: label?.name ?? "Prodev", fg_names: label?.fg_names ?? [], finished: label?.finished ?? false };
+// The `source` column decides the kind (D1). A PRODEV row always has a Projection (CHECK rm_work_orders_source_projection_check).
+const sourceOf = (
+  row: { source: RMWorkOrderSource; prodev_projection_id: string | null },
+  labels: Map<string, ProdevProjectionLabel>,
+): ResponsePurchaseRmCandidateWorkOrderSourceDTO => {
+  if (row.source === "DISCONTINUE") return { kind: "DISCONTINUE" };
+  if (row.source === "GENERAL" || row.prodev_projection_id === null) return { kind: "GENERAL" };
+  const label = labels.get(row.prodev_projection_id);
+  return { kind: "PRODEV", projection_id: row.prodev_projection_id, name: label?.name ?? "Prodev", fg_names: label?.fg_names ?? [], finished: label?.finished ?? false };
 };
 
 /**
