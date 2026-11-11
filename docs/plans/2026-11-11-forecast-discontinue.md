@@ -198,7 +198,7 @@ The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belo
 - Team mode: solo (`docs/team.md`)
 - Migrations: local development and test databases only (user)
 - Contract SHA: `c689459f` (T1, one commit, L111)
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `0d8b1623` (contract `c689459f` + plan note N8 + L112)
 - Base commit: `3f282785` (main at the sync); plan approved at `152533a5`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -232,3 +232,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | T1 continuation (N8) | T1 | claude:opus (cli, `--max-budget-usd 25`) | `4ab914cc` → `c689459f` | one `DISCONTINUE` branch in `candidates.source.ts`; web `typecheck:heap`; web `test:logic src/test/purchase/po/candidates`; commit | 0, succeeded | web typecheck green; candidates logic 93 pass / 0 fail; report `/tmp/forecast-discontinue/contract-c.out` |
 | T1 accept | T1 | claude:opus-5-5 (orchestrator) | `c689459f` | `shasum -a 256` of the migration vs `_prisma_migrations.checksum` on both contract databases; rerun `bun test src/forecast/discontinue src/purchase/po/candidates` in `packages/shared`; read the SQL order and the migration test names | 0 | checksum `7e39e59e…` equal on file, dev, and test; 64 pass / 0 fail; SQL order matches N2 |
 | lesson | – | claude:opus-5-5 (orchestrator) | `570e5b93` | `lessons.ts new` + `check` | 0 | L112 (union member broke a web narrowing); guard line in `.agents/skills/feature-plan/SKILL.md` |
+| O5 | – | claude:opus-5-5 (orchestrator) | `0d8b1623` | `git worktree add` be + fe; be `.env`/`.env.test` → `flamboyan_fdisc_be(_test)`, `REDIS_DB` 11; `bun install`, `migrate deploy` (be dev + test), `prisma generate`, `apps/api build`, `codegraph init` in both | 0 | worktrees `ERP-FLAMBOYAN-forecast-discontinue-be`, `-fe` |
+| launch be | T2–T8 | claude:opus (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/be-1.spec`, out `be-1.out` | – | Orca tab "Claude worker opus — be T2–T8" |
+| launch fe | T9–T11 | claude:sonnet (cli, `--max-budget-usd 25`) | `0d8b1623` → running | spec `/tmp/forecast-discontinue/fe-1.spec`, out `fe-1.out` | – | Orca tab "Claude worker sonnet — fe T9–T11" |
