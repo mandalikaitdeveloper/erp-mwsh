@@ -107,6 +107,7 @@ enum PurchaseChargeTreatment {
   INPUT_VAT
   PREPAID_TAX
   PERIOD_EXPENSE
+  DISCOUNT
 }
 
 enum PurchaseChargeBilledBy {

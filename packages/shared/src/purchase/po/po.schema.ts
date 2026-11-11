@@ -247,6 +247,8 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   PO_CHARGE_CHOICE_CONFLICT: "PO_CHARGE_CHOICE_CONFLICT",
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   PURCHASE_ORDER_INVALID_STATUS: "PURCHASE_ORDER_INVALID_STATUS",
+  // po-discount BR3: the discount sum is more than the subtotal (PO currency or IDR).
+  PO_DISCOUNT_EXCEEDS_SUBTOTAL: "PO_DISCOUNT_EXCEEDS_SUBTOTAL",
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
@@ -558,6 +560,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
   // Detail-only: derived from charge rows (treatment/billed_by snapshots).
   charge_breakdown: PurchaseOrderChargeBreakdownSchema.optional(),
+  // po-discount BR7: the sum of the DISCOUNT charges; present only when the PO has one. PO level, because
+  // charge_breakdown is strict and a deployed web build parses it (H06, L034).
+  charge_discount: MoneyPairSchema.optional(),
   payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
   approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
   pending_submission: z.object({

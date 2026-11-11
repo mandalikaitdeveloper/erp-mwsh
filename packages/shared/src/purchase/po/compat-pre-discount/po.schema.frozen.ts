@@ -1,0 +1,657 @@
+// Frozen copy of packages/shared/src/purchase/po/po.schema.ts at b0b042c1 (before po-discount) for the
+// AC25 compat test: a deployed web build parses new responses with it. The charge treatment enum is
+// frozen here as well, so the new value DISCOUNT does not leak in. Never edit.
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { hasMaxDecimals } from "../../../lib/decimal.js";
+import { UnitPriceSchema } from "../../../lib/unit-price.js";
+import { ResponsePurchaseApprovalSchema } from "./approval.schema.frozen.js";
+import {
+  PurchaseOrderCategory,
+  PurchaseOrderSource,
+  PurchaseOrderStatus,
+  PurchaseReceiptType,
+  SupplierCurrency,
+  PurchaseOrderChargeTypeEnumSchema,
+  PurchaseChargeBilledByEnumSchema,
+  PurchaseOrderPaymentStatusEnumSchema,
+  PurchaseOrderPaymentTermStatusEnumSchema,
+  PurchaseOrderTermDocumentTypeEnumSchema,
+} from "../../../enums.js";
+import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document.schema.frozen.js";
+const PurchaseChargeTreatmentEnumSchema = z.enum(["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE"]);
+export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
+export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
+export const PurchaseExchangeRateSchema = z.number().finite().min(0.000001).max(1_000_000)
+  .refine(hasMaxDecimals(6), "Maksimal 6 angka desimal");
+export type PurchaseExchangeRateDTO = z.infer<typeof PurchaseExchangeRateSchema>;
+const PurchasePercentSchema = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100")
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka di belakang koma");
+const PurchaseOrderPaymentTermAuditSchema = z.object({
+  slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
+  amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),
+  status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+  paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
+});
+
+// Money/quantity fields that may legitimately be zero (a fully-allocated line has
+// manual_qty 0, a charge may be 0). Same 2-decimal precision rule as
+// PurchaseQuantitySchema (columns are Decimal(18,2)), but without its min(0.01)
+// floor. Unit prices use UnitPriceSchema (4 decimals) instead.
+export const PurchaseNonnegativeDecimalSchema = z
+  .number()
+  .finite()
+  .min(0)
+  .max(1_000_000_000)
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
+export type PurchaseNonnegativeDecimalDTO = z.infer<typeof PurchaseNonnegativeDecimalSchema>;
+export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refine((value) => value > 0, "Nominal wajib lebih dari 0");
+
+// QC Incoming supplier coverage (additive, optional on PO responses until the QC readers fill it).
+// supplier_received = net receipts + net count corrections;
+// supplier_open = max(ordered − cancelled − supplier_received − legacy_settled_missing, 0).
+// Goods Issue, loans, quality decisions, and handovers do not change supplier coverage.
+const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
+const PurchaseCoverageQuantitySchema = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)
+  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+export const PurchaseOrderQCSummarySchema = z.object({
+  // Quantity allocated to active Incoming documents that QC did not receive yet.
+  active_incoming_qty: PurchaseCoverageQuantitySchema,
+  // Net quantity received through QC Incoming (receipts minus RECEIVE corrections).
+  received_qc_qty: PurchaseCoverageQuantitySchema,
+  // Net count corrections; negative is a shortage that the supplier still owes.
+  count_adjustment_qty: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
+    .refine(hasTwoDecimals, "Maksimal 2 angka desimal"),
+  // Physical quantity still in QC custody (GOOD + HOLD + REJECT); not operational stock.
+  in_qc_qty: PurchaseCoverageQuantitySchema,
+  supplier_received_qty: PurchaseCoverageQuantitySchema,
+  legacy_settled_missing_qty: PurchaseCoverageQuantitySchema,
+  supplier_open_qty: PurchaseCoverageQuantitySchema,
+});
+export type PurchaseOrderQCSummaryDTO = z.infer<typeof PurchaseOrderQCSummarySchema>;
+export type PurchasePositiveMoneyDTO = z.infer<typeof PurchasePositiveMoneySchema>;
+
+export const PurchaseOrderChargeInputSchema = z.object({
+  label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),
+  charge_type: PurchaseOrderChargeTypeEnumSchema,
+  percent_value: PurchasePercentSchema.optional(),
+  fixed_amount: PurchaseNonnegativeDecimalSchema.optional(),
+  category_slug: z.string().trim().min(1, "Jenis biaya wajib dipilih").max(100),
+}).superRefine((value, ctx) => {
+  const isPresent = (field: unknown): boolean => field !== undefined && field !== "";
+  if (value.charge_type === "PERCENT") {
+    if (!isPresent(value.percent_value)) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase wajib diisi" });
+    if (isPresent(value.fixed_amount)) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
+  } else {
+    if (!isPresent(value.fixed_amount) || Number(value.fixed_amount) <= 0) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap wajib lebih dari 0" });
+    if (isPresent(value.percent_value)) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
+  }
+});
+export type PurchaseOrderChargeInputDTO = z.input<typeof PurchaseOrderChargeInputSchema>;
+
+export const PurchaseOrderPaymentTermInputSchema = z.object({
+  slug: z.string().trim().min(1).max(255).optional(),
+  percent_of_total: PurchasePercentSchema,
+  due_date: zDate,
+});
+export type PurchaseOrderPaymentTermInputDTO = z.input<typeof PurchaseOrderPaymentTermInputSchema>;
+const PurchaseOrderPaymentTermsInputArraySchema = z
+  .array(PurchaseOrderPaymentTermInputSchema)
+  .max(20, "Maksimal 20 termin pembayaran")
+  .superRefine((terms, ctx) => {
+    const totalBps = terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
+    if (terms.length > 0 && totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });
+  });
+
+const PurchaseOrderItemInputSchema = z.object({
+  item_slug: z.string().trim().min(1).max(255).optional(),
+  rm_slug: z.string().trim().min(1).max(255),
+  ordered_qty: PurchaseQuantitySchema,
+  manual_qty: PurchaseNonnegativeDecimalSchema,
+  manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  unit_price: UnitPriceSchema,
+  expected_delivery_date: zDate.nullable().optional(),
+  notes: z.string().trim().max(1_000).nullable().optional(),
+  override_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  sync_master_price: z.boolean().optional(),
+  allocations: z
+    .array(
+      z.object({
+        work_order_id: z.number().int().positive(),
+        allocated_qty: PurchaseQuantitySchema,
+      }),
+    )
+    .max(100)
+    .superRefine((allocations, ctx) => {
+      const seen = new Set<number>();
+      allocations.forEach((allocation, index) => {
+        if (seen.has(allocation.work_order_id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "work_order_id"],
+            message: "Work Order tidak boleh duplikat dalam satu item",
+          });
+        }
+        seen.add(allocation.work_order_id);
+      });
+    }),
+});
+
+const PurchaseOrderCancellationSchema = z.object({
+  item_slug: z.string().trim().min(1).max(255),
+  cancel_qty: PurchaseQuantitySchema,
+  allocation_cancellations: z
+    .array(
+      z.object({
+        work_order_id: z.number().int().positive(),
+        cancel_qty: PurchaseQuantitySchema,
+      }),
+    )
+    .max(100)
+    // A repeated work_order_id would be validated twice against the same
+    // starting cancelled_qty, so both entries pass even when their sum exceeds
+    // the allocation, then collide as duplicate ids in one UPDATE ... FROM
+    // (VALUES ...) where Postgres applies an arbitrary single row.
+    .superRefine((allocations, ctx) => {
+      const seen = new Set<number>();
+      allocations.forEach((allocation, index) => {
+        if (seen.has(allocation.work_order_id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "work_order_id"],
+            message: "Work Order tidak boleh duplikat dalam satu item",
+          });
+        }
+        seen.add(allocation.work_order_id);
+      });
+    }),
+  manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+});
+
+export const RequestPurchaseOrderSchema = z.object({
+  supplier_slug: z.string().trim().min(1).max(255).optional(),
+  destination_warehouse_slug: z.string().trim().min(1).max(255).optional(),
+  po_date: zDate.optional(),
+  expected_delivery_date: zDate.nullable().optional(),
+  currency: z.enum(SupplierCurrency).optional(),
+  exchange_rate: PurchaseExchangeRateSchema.optional(),
+  exchange_rate_date: zDate.nullable().optional(),
+  notes: z.string().trim().max(2_000).nullable().optional(),
+  expected_version: z.number().int().positive().optional(),
+  reason: z.string().trim().min(1).max(500).optional(),
+  items: z
+    .array(PurchaseOrderItemInputSchema)
+    .min(1)
+    .max(100)
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.rm_slug)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "rm_slug"],
+            message: "Raw Material tidak boleh duplikat dalam satu PO",
+          });
+        }
+        seen.add(item.rm_slug);
+      });
+    })
+    .optional(),
+  cancellations: z
+    .array(PurchaseOrderCancellationSchema)
+    .min(1)
+    .max(100)
+    // Same reason as allocation_cancellations: duplicate item_slug entries are
+    // each checked against the untouched cancelled_qty, so the accumulated
+    // over-cancel slips through and the batched UPDATE keeps only one row.
+    .superRefine((cancellations, ctx) => {
+      const seen = new Set<string>();
+      cancellations.forEach((cancellation, index) => {
+        if (seen.has(cancellation.item_slug)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "item_slug"],
+            message: "Item PO tidak boleh duplikat dalam satu pembatalan",
+          });
+        }
+        seen.add(cancellation.item_slug);
+      });
+    })
+    .optional(),
+  charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
+  payment_terms: PurchaseOrderPaymentTermsInputArraySchema.optional(),
+  // Explicit "Tanpa biaya tambahan" and "Non-PPN" choices (BR11). No default: draft create writes
+  // false for an omitted flag, and replace, financials, and amend keep the stored value.
+  no_additional_charges: z.boolean().optional(),
+  vat_exempt: z.boolean().optional(),
+});
+export type RequestPurchaseOrderDTO = z.input<
+  typeof RequestPurchaseOrderSchema
+>;
+
+// PATCH /po/:slug/financials: charges, terms, or a flag of a draft; a flag alone is a change.
+export const RequestPurchaseOrderFinancialsSchema = z.object({
+  expected_version: z.number().int().positive(),
+  charges: RequestPurchaseOrderSchema.shape.charges,
+  payment_terms: RequestPurchaseOrderSchema.shape.payment_terms,
+  no_additional_charges: RequestPurchaseOrderSchema.shape.no_additional_charges,
+  vat_exempt: RequestPurchaseOrderSchema.shape.vat_exempt,
+}).strict().refine(
+  (value) => value.charges !== undefined || value.payment_terms !== undefined
+    || value.no_additional_charges !== undefined || value.vat_exempt !== undefined,
+  "Biaya, termin, atau pilihan biaya wajib diisi",
+);
+export type RequestPurchaseOrderFinancialsDTO = z.input<typeof RequestPurchaseOrderFinancialsSchema>;
+
+// Error codes of the PO lifecycle that the web maps to UI text (api.md → errors).
+export const PURCHASE_ORDER_ERROR_CODE = {
+  PO_INCOMPLETE: "PO_INCOMPLETE",
+  PO_CHARGE_CHOICE_CONFLICT: "PO_CHARGE_CHOICE_CONFLICT",
+  IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
+  PURCHASE_ORDER_INVALID_STATUS: "PURCHASE_ORDER_INVALID_STATUS",
+} as const;
+export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
+
+export const RequestPurchaseOrderDeleteSchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500).nullable().optional(),
+}).strict();
+export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
+
+export const QueryPurchaseOrderSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(PurchaseOrderStatus).optional(),
+  scope: z.enum(["draft", "lifecycle"]).optional(),
+  category: z.enum(PurchaseOrderCategory).optional(),
+  supplier_slug: z.string().trim().min(1).max(255).optional(),
+  rm_slug: z.string().trim().min(1).max(255).optional(),
+  po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
+  sort_by: z
+    .enum(["created_at", "po_date", "po_number", "total_amount"])
+    .default("created_at")
+    .optional(),
+  sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
+});
+export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
+
+export const QueryPurchaseOrderApprovalSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  category: z.enum(PurchaseOrderCategory).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
+  sort_by: z.enum(["submitted_at", "po_date", "total_amount"]).default("submitted_at").optional(),
+  sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+}).strict();
+export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>;
+
+export const ParamPurchaseOrderSchema = z.object({
+  slug: z.string().trim().min(1).max(255),
+  rm_slug: z.string().trim().min(1).max(255).optional(),
+});
+export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
+
+export const ParamPurchaseOrderPaymentTermSchema = z.object({
+  slug: z.string().min(1),
+  term_slug: z.string().min(1),
+});
+export type ParamPurchaseOrderPaymentTermDTO = z.infer<typeof ParamPurchaseOrderPaymentTermSchema>;
+
+export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
+  expected_version: z.number().int().positive(),
+});
+export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
+
+export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
+  expected_version: z.number().int().positive(),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
+
+const PurchaseOrderItemResponseSchema = z.object({
+  slug: z.string(),
+  rm: z.object({
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
+    // Additive: the paired FG (Kertas Tester); the editor offers FG warehouses when every item has one.
+    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
+  }),
+  ordered_qty: z.number().positive(),
+  net_received_qty: z.number().nonnegative(),
+  missing_qty: z.number().nonnegative(),
+  cancelled_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
+  manual_qty: z.number().nonnegative(),
+  manual_reason: z.string().nullable().optional(),
+  unit_price: z.number().nonnegative(),
+  unit_price_idr: z.number().nonnegative(),
+  line_total: z.number().nonnegative(),
+  line_total_idr: z.number().nonnegative(),
+  expected_delivery_date: zDate.nullable(),
+  estimated_arrival_date: zDate.nullable(),
+  notes: z.string().nullable(),
+  override_reason: z.string().nullable(),
+  allocations: z.array(
+    z.object({
+      work_order_id: z.number().int().positive(),
+      month: z.number().int().min(1).max(12),
+      year: z.number().int().min(2000).max(2100),
+      approved_qty: z.number().nonnegative(),
+      allocated_qty: z.number().positive(),
+      cancelled_qty: z.number().nonnegative(),
+      active_qty: z.number().nonnegative(),
+    }),
+  ),
+  qc: PurchaseOrderQCSummarySchema.optional(),
+}).strict();
+export const PurchaseOrderChargeResponseSchema = z.object({
+  slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
+  percent_value: z.number().nullable(), amount: z.number(), amount_idr: z.number(),
+  category: z.object({ slug: z.string(), name: z.string() }).strict(),
+  // Snapshot taken when the charge was written; the master may change later.
+  treatment: PurchaseChargeTreatmentEnumSchema,
+  billed_by: PurchaseChargeBilledByEnumSchema,
+}).strict();
+export type PurchaseOrderChargeResponseDTO = z.infer<typeof PurchaseOrderChargeResponseSchema>;
+
+const MoneyPairSchema = z.object({ amount: z.number().nonnegative(), amount_idr: z.number().nonnegative() }).strict();
+export const PurchaseOrderChargeBreakdownSchema = z.object({
+  third_party: MoneyPairSchema,
+  landed_cost: MoneyPairSchema,
+  input_vat: MoneyPairSchema,
+  prepaid_tax: MoneyPairSchema,
+  period_expense: MoneyPairSchema,
+}).strict();
+export type PurchaseOrderChargeBreakdownDTO = z.infer<typeof PurchaseOrderChargeBreakdownSchema>;
+
+export const PurchaseOrderPaymentTermResponseSchema = z.object({
+  slug: z.string(), percent_of_total: z.number(), due_date: zDate, amount: z.number(), amount_idr: z.number(),
+  status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+  documents: z.array(ResponsePurchaseOrderTermDocumentSchema).optional(),
+}).strict();
+export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
+
+
+export const PurchaseOrderAmendAuditSchema = z.object({
+  version: z.number().int().positive(),
+  expected_delivery_date: zDate.nullable(),
+  currency: z.enum(SupplierCurrency).optional(),
+  exchange_rate: z.number().positive().optional(),
+  exchange_rate_history_id: z.string().nullable().optional(),
+  // ordered_qty: present on both sides when the amend changed the line quantity (hotfix 2026-11-04).
+  items: z.array(z.object({ item_slug: z.string(), rm_name: z.string(), unit_price: z.number().nonnegative(), ordered_qty: z.number().positive().optional() }).strict()).optional(),
+  charges: z.array(z.object({
+    label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
+    percent_value: z.number().nullable(), amount: z.number().nonnegative(),
+    // Absent on audits written before charge categories existed.
+    category_name: z.string().optional(),
+    treatment: PurchaseChargeTreatmentEnumSchema.optional(),
+    billed_by: PurchaseChargeBilledByEnumSchema.optional(),
+  }).strict()).optional(),
+  subtotal_amount: z.number().nonnegative().optional(),
+  total_amount: z.number().nonnegative().optional(),
+  total_amount_idr: z.number().nonnegative().optional(),
+  supplier_payable_amount: z.number().nonnegative().optional(),
+  supplier_payable_amount_idr: z.number().nonnegative().optional(),
+}).strict();
+export type PurchaseOrderAmendAuditDTO = z.infer<typeof PurchaseOrderAmendAuditSchema>;
+
+export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("SUBMITTED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
+  }),
+  z.object({
+    type: z.literal("APPROVED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string().min(1) }),
+  }),
+  z.object({
+    type: z.literal("CORRECTION_REQUESTED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
+    after: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
+  }),
+  z.object({
+    type: z.literal("AMENDED"),
+    reason: z.string().min(1),
+    actor: z.string(),
+    created_at: zDate,
+    before: PurchaseOrderAmendAuditSchema,
+    after: PurchaseOrderAmendAuditSchema,
+  }),
+  z.object({
+    type: z.literal("REMAINDER_CANCELLED"),
+    reason: z.string().min(1),
+    actor: z.string(),
+    created_at: zDate,
+    before: z.object({
+      version: z.number().int().positive(),
+      status: z.enum(PurchaseOrderStatus),
+    }),
+    after: z.object({
+      version: z.number().int().positive(),
+      status: z.enum(PurchaseOrderStatus),
+    }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERMS_AMENDED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
+    after: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_PAID"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_UNPAID"), reason: z.string().trim().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({
+      version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative(),
+      paid_at: zDate, paid_by: z.string(),
+    }),
+    after: z.object({ version: z.number().int().positive() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_DOCUMENT_ADDED"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(), document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_DOCUMENT_REMOVED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(), document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string() }),
+  }),
+]);
+export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
+const PurchaseOrderReceiptSummarySchema = z.object({
+  slug: z.string(),
+  receipt_number: z.string(),
+  type: z.enum(PurchaseReceiptType),
+  warehouse: z.object({ slug: z.string(), name: z.string() }),
+  receipt_date: zDate,
+  original_receipt_slug: z.string().nullable(),
+  created_by: z.string(),
+  created_at: zDate,
+  qc_incoming: z.object({ slug: z.string(), incoming_number: z.string() }).nullable().optional(),
+  items: z.array(
+    z.object({
+      slug: z.string(),
+      po_item_slug: z.string(),
+      rm: z.object({
+        slug: z.string(),
+        code: z.string().nullable(),
+        name: z.string(),
+        uom: z.string().nullable(),
+      }),
+      type: z.enum(PurchaseReceiptType),
+      qty: z.number().nonnegative(),
+      missing_qty: z.number().nonnegative(),
+      over_receipt_reason: z.string().nullable(),
+      reversal_reason: z.string().nullable(),
+      reversal_of_item_slug: z.string().nullable(),
+      reversed_by_item_slug: z.string().nullable(),
+      is_reversible: z.boolean(),
+      created_by: z.string(),
+      created_at: zDate,
+      qc_lot: z.object({ slug: z.string(), lot_code: z.string() }).nullable().optional(),
+      // Net immutable count corrections on this receipt item (signed).
+      count_adjustment_qty: PurchaseOrderQCSummarySchema.shape.count_adjustment_qty.optional(),
+    }),
+  ),
+});
+export const ResponsePurchaseOrderSchema = z.object({
+  slug: z.string(),
+  po_number: z.string().nullable(),
+  supplier: z.object({ slug: z.string(), code: z.string(), name: z.string(), currency: z.enum(SupplierCurrency).optional() }),
+  category: z.enum(PurchaseOrderCategory),
+  source: z.enum(PurchaseOrderSource),
+  status: z.enum(PurchaseOrderStatus),
+  destination_warehouse: z.object({ slug: z.string(), name: z.string() }).nullable().optional(),
+  currency: z.enum(SupplierCurrency),
+  exchange_rate: z.number().positive(),
+  exchange_rate_date: zDate.nullable(),
+  // Master snapshot locked at approval (null for IDR and pre-lock POs); amounts are estimates until rate_locked.
+  exchange_rate_history_id: z.string().nullable(),
+  rate_locked: z.boolean(),
+  version: z.number().int().positive(),
+  po_date: zDate,
+  expected_delivery_date: zDate.nullable(),
+  notes: z.string().nullable(),
+  total_amount: z.number().nonnegative(),
+  total_amount_idr: z.number().nonnegative(),
+  subtotal_amount: z.number().nonnegative(),
+  subtotal_amount_idr: z.number().nonnegative(),
+  // Goods + charges billed by the supplier (payment-term basis). Always present: the migration backfills every PO.
+  supplier_payable_amount: z.number().nonnegative(),
+  supplier_payable_amount_idr: z.number().nonnegative(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema,
+  ordered_by: z.string().nullable(),
+  ordered_at: zDate.nullable(),
+  cancelled_by: z.string().nullable(),
+  cancelled_at: zDate.nullable(),
+  created_by: z.string(),
+  updated_by: z.string(),
+  created_at: zDate,
+  updated_at: zDate,
+  // Line-level aggregates. Always present, on both the detail and the list
+  // response, so one schema covers both (backend-dev-flow rule H01: "Single schema
+  // for detail AND list items").
+  item_count: z.number().int().nonnegative(),
+  ordered_qty: z.number().nonnegative(),
+  net_received_qty: z.number().nonnegative(),
+  missing_qty: z.number().nonnegative(),
+  cancelled_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
+  qc: PurchaseOrderQCSummarySchema.optional(),
+  // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).
+  correction_requested: z.boolean().optional(),
+  // Detail-only collections: the list endpoint omits them to keep its payload
+  // and its aggregate-only SQL unchanged.
+  items: z.array(PurchaseOrderItemResponseSchema).optional(),
+  receipts: z.array(PurchaseOrderReceiptSummarySchema).optional(),
+  timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
+  timeline_legacy_skipped: z.boolean().optional(),
+  charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
+  // Detail-only: derived from charge rows (treatment/billed_by snapshots).
+  charge_breakdown: PurchaseOrderChargeBreakdownSchema.optional(),
+  payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
+  approvals: z.array(ResponsePurchaseApprovalSchema).optional(),
+  pending_submission: z.object({
+    submitted_by: z.string(),
+    submitted_at: zDate,
+    submission_no: z.number().int().positive(),
+  }).nullable().optional(),
+  // Detail-only (#110): true when the caller may approve or request a correction now
+  // (PENDING_APPROVAL, approve key, Position hierarchy, SoD). The decision endpoints still decide.
+  viewer_can_decide: z.boolean().optional(),
+  // wo-single-approval (N3). PO level only: the item, approval, and amend-audit schemas are strict,
+  // and a deployed web build parses them. Required since T18 (plan N7); detail-only fields are null on list rows.
+  no_additional_charges: z.boolean(),
+  vat_exempt: z.boolean(),
+  // True when submit published the PO with the approval flag off (approval row auto_published).
+  published_without_approval: z.boolean(),
+  // Detail-only: missing field keys of the completeness gate (flow.md); null on list and past PENDING_APPROVAL.
+  completeness_missing: z.array(z.string()).nullable(),
+  // Detail-only: keyed by item slug; null on list. wo_open_qty is null for a line with no allocation.
+  item_extras: z.record(z.string(), z.object({
+    manual_reason: z.string().nullable(),
+    wo_open_qty: z.number().nonnegative().nullable(),
+  }).strict()).nullable(),
+  // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
+  amend_choice_changes: z.array(z.object({
+    change_created_at: zDate,
+    field: z.enum(["no_additional_charges", "vat_exempt"]),
+    before: z.boolean(),
+    after: z.boolean(),
+  }).strict()).nullable(),
+});
+export type ResponsePurchaseOrderDTO = z.infer<
+  typeof ResponsePurchaseOrderSchema
+>;
+
+// Lifecycle per-item list: the PO list filters with one exact lifecycle status and no draft scope.
+export const QueryPurchaseOrderLineSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  status: z.enum(["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"]),
+  category: z.enum(PurchaseOrderCategory).optional(),
+  supplier_slug: z.string().trim().min(1).max(255).optional(),
+  rm_slug: z.string().trim().min(1).max(255).optional(),
+  po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
+  sort_by: z
+    .enum(["created_at", "po_date", "po_number", "total_amount"])
+    .default("created_at")
+    .optional(),
+  sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
+}).strict();
+export type QueryPurchaseOrderLineDTO = z.infer<typeof QueryPurchaseOrderLineSchema>;
+
+// One PO line with its PO summary. Detail-only fields (allocations, manual/override reasons) are excluded.
+export const ResponsePurchaseOrderLineSchema = z.object({
+  po: z.object({
+    slug: z.string(),
+    po_number: z.string().nullable(),
+    category: z.enum(PurchaseOrderCategory),
+    status: z.enum(PurchaseOrderStatus),
+    currency: z.enum(SupplierCurrency),
+    po_date: zDate,
+    supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }).strict(),
+  }).strict(),
+  line: z.object({
+    slug: z.string(),
+    rm: z.object({
+      slug: z.string(),
+      code: z.string().nullable(),
+      name: z.string(),
+      uom: z.string().nullable(),
+    }).strict(),
+    ordered_qty: z.number().positive(),
+    net_received_qty: z.number().nonnegative(),
+    missing_qty: z.number().nonnegative(),
+    cancelled_qty: z.number().nonnegative(),
+    open_qty: z.number().nonnegative(),
+    unit_price: z.number().nonnegative(),
+    unit_price_idr: z.number().nonnegative(),
+    line_total: z.number().nonnegative(),
+    line_total_idr: z.number().nonnegative(),
+    expected_delivery_date: zDate.nullable(),
+    estimated_arrival_date: zDate.nullable(),
+    notes: z.string().nullable(),
+    qc: PurchaseOrderQCSummarySchema.optional(),
+  }).strict(),
+  // True only on the first page row whose PO started on the previous page.
+  continues_from_previous: z.boolean(),
+  // True only on the last page row whose PO continues on the next page.
+  continues_on_next: z.boolean(),
+}).strict();
+export type ResponsePurchaseOrderLineDTO = z.infer<typeof ResponsePurchaseOrderLineSchema>;
