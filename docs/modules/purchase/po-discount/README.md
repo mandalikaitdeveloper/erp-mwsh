@@ -170,6 +170,8 @@ subtotal minus the sum of the discount amounts.
 - Existing POs are not changed automatically. A draft is corrected by saving its charges
   again; an ordered PO is corrected by an amend.
 - A discount lowers the landed cost in the breakdown and has its own line.
+- 2026-11-11: remainder cancel is refused when a `FIXED` discount is more than the new
+  subtotal (BR3a). The system never lowers a discount by itself.
 
 ## Rollout
 
@@ -186,6 +188,3 @@ subtotal minus the sum of the discount amounts.
   (Rollout step 2), not by a data migration that matches the name. Reason: the product holds no
   deployment data in code (`docs/product-context.md`). — owner: user, blocks: nothing if accepted.
 - ASSUMPTION: a discount equal to the subtotal is valid (AC6). — owner: user, blocks: nothing.
-- DECISION NEEDED: remainder cancel with a `FIXED` discount above the new subtotal. The design
-  refuses the cancel (BR3a). The alternative lowers the discount to the new subtotal
-  automatically. — owner: user, blocks: BR3a, AC20.
