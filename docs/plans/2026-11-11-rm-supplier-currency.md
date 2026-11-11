@@ -106,10 +106,14 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. T15 run
 - Finish: stop before push
 - GitHub tracking: yes
 - Team mode: solo
-- Contract SHA: `PENDING`
+- Contract SHA: 99437884
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: 3137dc8b
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  - contract: `flamboyan_smc_contract`, `flamboyan_smc_contract_test`, REDIS_DB 8, no server
+  - be: `flamboyan_smc_be`, `flamboyan_smc_be_test`, REDIS_DB 9, no server
+  - fe: no database, no Redis (Vitest only), no server
+  - O7 reuses the `be` slot after the `be` track settles
 
 ## GitHub
 
@@ -136,3 +140,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6-luna | ed3a3389 | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna | 9d402ad3 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r4.md` |
 | review-PLAN-r5 | – | codex:gpt-6-luna | 4be5238f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r5.md` |
+| smoke | – | claude:opus (Claude 2.1.311, cli) | 3137dc8b → throwaway branch | §4 worker probe in `../probe-opus-worker` | pass: 2 commits, bun 1.3.14, pg and redis ok, no prompt, no file left; worktree and branch removed | `/tmp/supplier-material-currency/probe-opus.out` |
+| implement-A | T1 | claude:opus | 3137dc8b → – | schema edit only (O4 phase A) | checkpoint | `/tmp/supplier-material-currency/t1-phaseA.out` |
+| migrate-create | T1 | orchestrator | – | `env DATABASE_URL=<contract dev> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085) | 0; only `ADD COLUMN … NOT NULL`, no `DROP INDEX` | `20261111083831_supplier_material_currency` |
+| implement-B (aborted) | T1 | claude:opus | 3137dc8b → – | worker stopped by the orchestrator: unquoted heredoc removed backtick words from the spec | killed (143); no file changed, migration not applied (migrate status pending on both DBs) | `/tmp/supplier-material-currency/t1-phaseB.spec.txt` |
+| implement-B run 1 | T1 | claude:opus | 3137dc8b → – | phase B per spec; `bunx turbo run typecheck …`; `bun run test:migration` | failed: 2; 1 (fixtures outside ownership; plan N6 gap) | `/tmp/supplier-material-currency/t1-phaseB.out` |
+| plan-fix | T1 | orchestrator | – → 3cf93ebf | T1 owns `sheet.utils.test.ts` and `purchase-index-plans.test.ts` fixture edits; N6 corrected | – | plan diff |
+| implement-B continuation | T1 | claude:opus | 3cf93ebf → 99437884 | `bun run test:migration`; shared gate; `check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0; 0; 0; 0 (migration 218 pass / 3 skip; shared 1174 pass) | `/tmp/supplier-material-currency/t1-cont.out` |
+| verify | T1 | orchestrator | 99437884 | `shasum -a 256 migration.sql` vs `_prisma_migrations.checksum` on both contract DBs; `bun test src/inventory/rm` (shared) | equal (47a91fc5…); 35 pass, 0 fail | this session |
