@@ -343,7 +343,7 @@ const listCandidatesForSupplierWhere = async (
             orderBy: { id: "asc" },
             // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
             take: 1,
-            select: { unit_price: true, min_buy: true, supplier: { select: { slug: true, name: true, source: true, currency: true } } },
+            select: { unit_price: true, currency: true, min_buy: true, supplier: { select: { slug: true, name: true, source: true } } },
           },
         },
       },
@@ -396,7 +396,7 @@ const listCandidatesForSupplierWhere = async (
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
       unit_price: preferred.unit_price.toNumber(),
-      currency: preferred.supplier.currency,
+      currency: preferred.currency,
       min_buy: preferred.min_buy?.toNumber() ?? null,
       locked_rate: row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
         ? {
@@ -542,19 +542,29 @@ const addCandidateToDraft = async (
         await tx.purchaseCandidateDraftRequest.create({ data: { idempotency_scope: key.scope, idempotency_key: key.key, request_hash: key.hash, po_id: poId } });
       },
     };
-    const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { slug: true, currency: true } });
+    // BR8: the draft currency is the link currency of (supplier, RM); one PO has one currency.
+    const link = await prisma.supplierMaterial.findFirst({
+      where: { supplier: { slug: body.supplier_slug }, raw_material: { slug: rmSlug } },
+      select: { currency: true },
+    });
+    const linkCurrency = link?.currency;
+    if (linkCurrency !== undefined && body.currency !== linkCurrency) {
+      throw new ConflictError("Mata uang harga supplier berubah; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
+    }
     // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
-    const draft = supplier ? (await findMergeDrafts(prisma, rmSlug, [supplier.slug])).get(supplier.slug) ?? null : null;
-    const supplierCurrency = supplier?.currency;
+    const draft = linkCurrency
+      ? (await findMergeDrafts(prisma, rmSlug, [{ supplier_slug: body.supplier_slug, currency: linkCurrency }])).get(body.supplier_slug) ?? null
+      : null;
     const exchangeFields = body.currency === "IDR"
       ? {}
       : { exchange_rate: body.exchange_rate, exchange_rate_date: new Date(body.exchange_rate_date) };
 
     if (!draft) {
-      const createBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, items: true, charges: true, payment_terms: true })
+      const createBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, currency: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, items: true, charges: true, payment_terms: true })
         .required({ supplier_slug: true, po_date: true, items: true }).parse({
           supplier_slug: body.supplier_slug,
           po_date: new Date(),
+          currency: body.currency,
           ...exchangeFields,
           items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,
             allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] }],
@@ -563,7 +573,7 @@ const addCandidateToDraft = async (
     }
 
     const detail = await poService.detailForWrite(draft.slug, actor);
-    if (detail.currency !== supplierCurrency) {
+    if (detail.currency !== linkCurrency) {
       throw new ConflictError("Mata uang draft berubah; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
     }
     const currentItems = detail.items ?? [];
@@ -589,10 +599,12 @@ const addCandidateToDraft = async (
     if (!existing) items.push({ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price, expected_delivery_date: null, notes: null, override_reason: null,
       allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] });
 
-    const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })
+    const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, currency: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })
       .required({ supplier_slug: true, po_date: true, expected_version: true, items: true }).parse({
         supplier_slug: detail.supplier.slug,
         po_date: detail.po_date,
+        // Without it replaceDraft falls back to the supplier currency and re-denominates the draft.
+        currency: detail.currency,
         expected_delivery_date: detail.expected_delivery_date,
         exchange_rate: detail.exchange_rate,
         exchange_rate_date: detail.exchange_rate_date,
