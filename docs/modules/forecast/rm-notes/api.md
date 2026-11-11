@@ -14,20 +14,20 @@ Changed responses (additive, H06):
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `GET /api/app/forecast/rm` (Master RM and every group) | Optional `note` on each row: text, version, `updated_by`, `updated_at`, or null | planned |
-| `GET /api/app/forecast/rm/export`, `POST /report/csv`, `POST /report/print` | New column id `note` in `RmPlanningColumnSchema` | planned |
-| Discontinue material list and its CSV | Optional `note` on each row; new report column `note` | planned |
+| `GET /api/app/forecast/rm` (Master RM and every group) | Optional `note` on each row: an object with `text`, `version`, `updated_by`, `updated_at`, or null | planned |
+| `GET /api/app/forecast/rm/export`, `POST /report/csv`, `POST /report/print` | New column id `note` in `RmPlanningColumnSchema`; `singleValue`, the API report labels, and the web `planning-report.ts` labels handle it (README → Affected) | planned |
+| Discontinue material list and its CSV | Optional `note` on each row (same object); `note` in `DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS` | planned |
 
 ## Save body
 
-`month`, `year`, `note`, `version`. The schema is strict. The actor comes from the token.
+`month`, `year`, `text`, `version`. The wire name of the note text is `text` in the request, the response, and the history (`text_before`, `text_after`); the DB column is `note`. The schema is strict. The actor comes from the token.
 
 ## History query
 
 | Param | Values | Default |
 |---|---|---|
 | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
-| `month`, `year` | both or none | all months |
+| `month`, `year` | one period: both or none | all months |
 
 Sort is fixed: `changed_at` desc, then `id` desc.
 
@@ -38,7 +38,7 @@ Sort is fixed: `changed_at` desc, then `id` desc.
 | 404 | `NOT_FOUND` | No RM with this slug | planned |
 | 409 | `CONFLICT` | `version` differs from the current note, or a parallel first save won (BR5, AB3) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over the route body limit | planned |
-| 422 | `VALIDATION_ERROR` | Note over 2000 characters, month or year out of range, unknown field, `month` without `year` | planned |
+| 422 | `VALIDATION_ERROR` | Text over 2000 characters, month or year out of range, unknown field, `month` without `year` | planned |
 
 The plan reads the route `validate(...)` status and confirms 422 or 400 per endpoint (L106).
 

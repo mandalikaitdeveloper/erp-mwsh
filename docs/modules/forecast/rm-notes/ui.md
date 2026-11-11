@@ -46,7 +46,7 @@ Batal | Simpan @primary
 
 ```wireframe
 Riwayat Catatan — RM-001 Alkohol @primary
-Filter Periode: Semua | Bulan | Tahun
+Filter Periode: Semua | Periode (bulan + tahun)
 Nov 2026 · planner@… · 11 Nov 14:02 · Diubah
   Sebelum: Order normal @muted
   Sesudah: Supplier libur, order maju
@@ -57,7 +57,7 @@ Sep 2026 · admin@… · 2 Sep 11:00 · Dihapus
 < 1 2 > @muted
 ```
 
-Action label from the revision: "Dibuat" (no before-text), "Dihapus" (no after-text), else "Diubah".
+The period filter sends one month and year together, or none. Action label from the revision: "Dibuat" (no before-text), "Dihapus" (no after-text), else "Diubah".
 
 ## List loading mode (FD04)
 
@@ -71,7 +71,7 @@ The six lists keep their current mode.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Catatan RM | `note` (`month`, `year`, `version` from the row) | 409 → toast and reload; 422 → field `note` | planned |
+| Catatan RM | `text` (`month`, `year`, `version` from the row) | 409 → toast and reload; 422 → field `text` | planned |
 
 ## Reports
 

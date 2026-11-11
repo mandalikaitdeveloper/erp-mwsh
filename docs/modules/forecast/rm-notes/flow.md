@@ -9,30 +9,38 @@ sequenceDiagram
     participant A as API PUT /forecast/rm/notes/:rm_slug
     participant DB as Postgres
     P->>W: Edit "Catatan" of RM X, month M
-    W->>A: month, year, note, version (read value; 0 = none)
+    W->>A: month, year, text, version (read value; 0 = none)
     A->>A: requirePerm forecast:rm:adjust, validate (strict)
     A->>DB: find RM by slug (404 if missing)
-    alt note empty after trim
-        A->>DB: tx: delete note where version = v; insert revision (before, null)
-    else no current note and version = 0
-        A->>DB: tx: insert note version 1; insert revision (null, after)
+    A->>DB: tx begin: read current note of (RM, M)
+    alt trimmed text equals current text, or empty and no note (BR6)
+        A-->>W: 200, current note, no write
+    else version differs from current version, 0 when none (BR5)
+        A-->>W: 409
+    else empty text
+        A->>DB: delete note where version = v; insert revision (before, null)
+    else no current note
+        A->>DB: insert note version 1; insert revision (null, after)
     else current note
-        A->>DB: tx: update note set version + 1 where version = v; insert revision (before, after)
+        A->>DB: update note set version + 1 where version = v; insert revision (before, after)
     end
-    DB-->>A: 0 rows or P2002 → 409
+    DB-->>A: 0 rows (parallel change) or P2002 (parallel create) → rollback, 409
     A->>A: logActivity UPDATE
     A-->>W: 200, the note or null
     W->>W: invalidate the RM list, the Discontinue material list, and the note history
 ```
 
-Same text as the current note: 200 with the current note, no write, no revision (BR6).
+BR6 runs before BR5, so a retried save of the same text returns 200. The `before` text comes
+from the read inside the transaction. The write keeps the `version` guard, so a change committed
+between the read and the write gives 0 rows and a 409. No `FOR UPDATE` is needed (D12).
 
 ## Read
 
-- RM list (`GET /forecast/rm`, all groups) and its reports: the page query joins
-  `rm_planning_notes` on `rm_id` and the read month (`start_month`, `start_year`).
-- Discontinue material view and its reports: the material query joins the same table on the
-  view's `month` and `year`.
+- RM list (`GET /forecast/rm`, all groups) and its reports: the RM reader adds one
+  `findMany` on `rm_planning_notes` (`rm_id IN` page ids, `start_month`, `start_year`) to its
+  existing `Promise.all` batch (`rm-forecast.read.shared.ts:528-567`).
+- Discontinue material view and its reports: the material service calls the same reader once
+  with the RM ids of its rows and the view's `month` and `year`.
 - History (`GET /forecast/rm/notes/:rm_slug/history`): revisions of one RM, newest first, paged,
   with an optional month and year filter.
 
@@ -40,9 +48,8 @@ Same text as the current note: 200 with the current note, no write, no revision 
 
 The Discontinue material service (`forecast/discontinue/material/`) reads notes through one
 reader in `forecast/rm/internal/` (for example `rm-note.read.shared.ts`), the same way it reads
-other RM data today. It never imports the note service. The reader returns a map
-`rm_id → note` for one month and a list of `rm_id`, or a SQL fragment for the existing join.
-The plan picks one of the two forms after it reads the material query.
+other RM data today. It never imports the note service. The reader takes a list of `rm_id`, a month, and a year,
+and returns a map `rm_id → note` from one query.
 
 ## Not affected
 
