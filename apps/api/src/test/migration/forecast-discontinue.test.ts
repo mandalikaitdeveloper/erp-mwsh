@@ -241,16 +241,17 @@ describe("20261111080000_forecast_discontinue: discontinue_anchors (D2)", () => 
     });
   });
 
-  test("refuses quantity 0, -1, and above 999,999,999,999; allows 0.00000001 and 999,999,999,999", async () => {
+  test("refuses quantity 0, -1, and above 999,999,999; allows 0.00000001 and 999,999,999 (N10)", async () => {
     await inRolledBackTransaction(async () => {
       await seedFinishGood("fg-fdisc-q");
       await seedRawMaterial("rm-fdisc-q");
       const check = "discontinue_anchors_quantity_check";
-      for (const quantity of ["0", "-1", "999999999999.00000001", "1000000000000"]) {
+      for (const quantity of ["0", "-1", "999999999.00000001", "1000000000"]) {
         await expectRefused(INSERT_ANCHOR, "23514", ["fg-fdisc-q", 11, "rm-fdisc-q", quantity], check);
       }
+      // The column keeps DECIMAL(24,8): the CHECK bounds the value, the request schema bounds the scale.
       await client.query(INSERT_ANCHOR, ["fg-fdisc-q", 11, "rm-fdisc-q", "0.00000001"]);
-      await client.query(INSERT_ANCHOR, ["fg-fdisc-q", 12, "rm-fdisc-q", "999999999999"]);
+      await client.query(INSERT_ANCHOR, ["fg-fdisc-q", 12, "rm-fdisc-q", "999999999"]);
       await expectRefused(
         `UPDATE "discontinue_anchors" SET quantity = $1 WHERE fg_id = 'fg-fdisc-q' AND month = 11`,
         "23514",
@@ -260,7 +261,7 @@ describe("20261111080000_forecast_discontinue: discontinue_anchors (D2)", () => 
       const stored = await client.query<{ quantity: string }>(
         `SELECT quantity::text AS quantity FROM "discontinue_anchors" WHERE fg_id = 'fg-fdisc-q' ORDER BY month`,
       );
-      expect(stored.rows).toEqual([{ quantity: "0.00000001" }, { quantity: "999999999999.00000000" }]);
+      expect(stored.rows).toEqual([{ quantity: "0.00000001" }, { quantity: "999999999.00000000" }]);
     });
   });
 
