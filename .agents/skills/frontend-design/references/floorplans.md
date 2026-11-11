@@ -33,7 +33,8 @@ Table toolbar: title and counts          [selected actions] [columns] [export] [
 Table: column headings, rows, paging
 ```
 
-- The title is the plural business object. Keep it and the primary action visible at all times.
+- The title is the plural business object. Keep the title and primary action visible during scroll.
+- Let the header scroll with the list when the screen design calls for it (DS-F06).
 - A list report has at most one primary action: the create action, when the user may create
   (`<Can>`). Place it beside the title, not in the filter row.
 - Apply a filter change at once. Keep search, filters, tab, and sort in the URL. The `paged`

@@ -333,11 +333,11 @@
     },
     {
       "id": "DS-F06",
-      "title": "One h1 and a visible page header",
+      "title": "One h1 and page header visibility",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Every page has one h1. The title, the status, and the page actions stay visible while the page scrolls."
+      "message": "Every page has one h1. Keep the title, status, and page actions visible during scroll. A list report may scroll its header with the page when the screen design calls for it."
     },
     {
       "id": "DS-G01",

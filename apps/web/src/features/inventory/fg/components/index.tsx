@@ -172,7 +172,7 @@ export function FGList() {
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
-            <header className="sticky top-0 z-40 flex flex-col gap-3 bg-background sm:flex-row sm:items-center sm:justify-between">
+            <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Daftar Produk</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Kelola produk jadi dan pantau statusnya.</p>

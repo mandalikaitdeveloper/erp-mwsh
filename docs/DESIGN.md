@@ -566,8 +566,9 @@ screen that differs is a Known Deviation.
   sub-objects. Otherwise use an object page.
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
   The user submits only from the summary.
-- **DS-F06** Every page MUST have one `h1`. The title, the status, and the page
-  actions stay visible while the page scrolls.
+- **DS-F06** Every page MUST have one `h1`. Keep the title, status, and page
+  actions visible during scroll. A list report may scroll its header with the
+  page when the screen design calls for it.
 
 ### Lists and tables
 
