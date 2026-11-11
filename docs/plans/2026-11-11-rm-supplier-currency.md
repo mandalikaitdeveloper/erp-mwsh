@@ -193,3 +193,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | browser | UIT | orchestrator (Playwright) | b6f5ff02 | `docs/testing/rm-supplier-currency-fe-uit.md` matrix on `flamboyan_smc_contract` (seeded), API :3000 and web :3001 | 8 Pass, 1 Fail (U-04, follow-up #269), 5 Not run (fixtures) | UIT document; `/tmp/erp-browser-evidence/` |
 | bug-fix | browser regression | claude:sonnet | 8ed6cb6d → b6f5ff02 | RED (no PUT) → GREEN; `gate`; `test:ui` 469 pass; greps | 0 | `/tmp/supplier-material-currency/fe-bug1.out`; lesson L118 |
 | regression check | – | orchestrator | 3f282785 (main, temp worktree, removed) | same browser steps on main web | main sends the PUT: the defect is a branch regression | this session |
+| verify-fe | after fix | orchestrator | b2ef0e72 | web gate; web test:ui; verify-greps; check:security; check-parity --strict | 0 (1603 pass); 0; 0; PASS (103 files); 0 | `/tmp/supplier-material-currency/fe-verify/` |
+| review-CODE-branch-r3 (fix-only) | – | codex:gpt-6-luna (new session) | b2ef0e72 | `codex exec -s read-only` | APPROVED; 1 low accepted | `docs/reviews/2026-11-11-rm-supplier-currency-code-branch-r3.md` |
