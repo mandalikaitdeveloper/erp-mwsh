@@ -236,7 +236,8 @@ export function FGList() {
 
                 </CardHeader>
 
-                <CardContent className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+                {/* Separate cell borders so the sticky header paints its own dividers. */}
+                <CardContent className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
                     {(isLoading || data.length === 0) && renderToolbar()}
                     {isError && (
                         <Alert variant="destructive" className="rounded-md">
