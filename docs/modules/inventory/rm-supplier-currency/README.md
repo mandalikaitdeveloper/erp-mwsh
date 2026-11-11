@@ -43,6 +43,11 @@ RMs in USD and other RMs in IDR. This change gives each RM–supplier link its o
   orders (`rm-forecast.service.ts:498`), recipe materials (`materials.service.ts:136`), the PO
   editor (`apps/web/src/features/purchase/po/components/form/po-editor.tsx:200`,
   `po-line-editor.tsx:88-117`).
+- Affected: the RM edit form loads each row currency from `supplier_currency`
+  (`apps/web/src/features/inventory/rm/components/form/edit.tsx:36-41`); it must load the link
+  `currency`. The amend drawer disables sync when the PO currency differs from the supplier
+  currency (`apps/web/src/features/purchase/po/components/actions/use-amend-drawer-state.ts:112-113`);
+  BR7 removes that guard.
 - Exists: `ResponseSupplierMaterialSchema` is not strict
   (`packages/shared/src/inventory/rm/rm.schema.ts:54`). The candidate and compare responses
   already carry a `currency` field (`candidates.schema.ts:56`, `:125`).
@@ -135,7 +140,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D01 | One migration: add the column nullable, add a `BEFORE INSERT` trigger that fills a null currency from the supplier, backfill from `suppliers`, then set `NOT NULL` | The old API version still inserts links without the column during `migrate deploy` (AC13) |
+| D01 | One migration: add the column nullable, add a `BEFORE INSERT` trigger that fills a null currency from the supplier, backfill from `suppliers`, then set `NOT NULL`. The old and the new API version never serve at the same time (Rollout step 1) | A writer that omits the column still gets a valid row (AC13); a conflict update by an old instance is prevented by the Rollout, not by the database |
 | D13 | `NOT NULL` on `supplier_materials.currency` | BR1 holds for every writer, also raw SQL |
 | D09 | `syncSuppliers` resolves the suppliers in one query and writes the links in one statement, as the RM import does | Today it runs a resolve and an upsert per row (`rm-write.shared.ts:50-83`); this change rewrites that function |
 | D14 | Keep the one lock order of today: supplier → PO → RM → link, each set `ORDER BY id`. A writer may skip a step but never inverts two. A new link is serialized by the lock on its RM row, which every link writer takes first. Per writer, see [flow.md#lock-order](flow.md#lock-order) | Lock on links alone cannot prevent a deadlock when a writer holds an earlier resource |
@@ -155,6 +160,18 @@ Out of scope:
 
 - 2026-11-11 (DESIGN review r3): the RM form and the FG builder must send a currency on every
   supplier row. An old browser tab fails with 422 until it is reloaded. The user accepted it.
+
+## Rollout
+
+1. Stop every API and worker instance of the old version. Then run `migrate deploy`. Then start
+   the new API, worker, and web. The two versions never serve at the same time. Reason: only the
+   new version changes a link currency (BR7), and an old instance would still write a price
+   without a currency on a conflict update (`rm-write.shared.ts:67-80`,
+   `rm/import/bulk/bulk.upsert.ts:299-311`).
+2. Every user of the RM screen, the FG builder, and the PO screens reloads the page. A tab that
+   is not reloaded gets 422 on an RM or FG builder save (SOP decisions, H06); a reload fixes it.
+3. The insert trigger (AC13) stays as a guard for a writer that omits the column. It does not
+   make an overlap of the two versions safe.
 
 ## Open questions
 

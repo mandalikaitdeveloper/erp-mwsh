@@ -77,6 +77,20 @@ One order for every writer of a link (README D14): supplier → PO → RM → li
 | PO amend | supplier and PO (`lockPurchaseOrder`) → items → links (`amend.service.ts:34`, `:136-139`) | implemented (kept) |
 | Supplier form and import | supplier only; no link write (README BR4) | implemented (kept) |
 
-A new link has no row to lock. Two writers that insert the same `(supplier_id, raw_material_id)`
-both hold the RM row lock first, so they run one after the other. The race test pairs each two
-writers of the table on the same link.
+Link creators and link updaters differ:
+
+- Creators insert, update, and delete links: RM form, FG builder, RM import. Each locks the RM
+  row first, so two creators of the same `(supplier_id, raw_material_id)` run one after the other.
+- Updaters only update an existing link: PO draft sync and PO amend sync. They never insert a
+  link. The amend locks the link rows, not the RM row.
+
+Race results:
+
+| Race | Result |
+|---|---|
+| Two creators on the same link | Serialized by the RM row lock; the second sees the first's row |
+| Creator and updater on an existing link | Serialized by the link row lock; the stored price and currency come from the last commit, as one pair (README BR3, BR7) |
+| Amend sync while a creator inserts the missing link | The amend reads the links under its lock. A link that is not committed yet is not found, and the amend fails with "Supplier belum terdaftar untuk RM ini", as today. A retry after the commit succeeds |
+| Amend sync while a creator deletes the link | The second writer waits on the link row lock. If the delete commits first, the amend fails with the same error; if the amend commits first, the delete then removes the link |
+
+The race test covers each row of this table.
