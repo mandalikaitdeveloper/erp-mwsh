@@ -3,8 +3,8 @@
 Scope: apps/api (purchase PO charge calculation, PO detail mapper, master charge category service, charge category seed), diff 5e6b5b6c..7749efad
 Skill: backend-security-review
 Findings: F1 low (S12): `chargeBreakdownFromRows` subtracts the discount from the subtotal through JS numbers. F2 low (docs, H05): README AB2 says 422 for an unknown top-level financials key; the route returns 400 `VALIDATION_ERROR`. No high or medium finding.
-Remediation: none applied in this launch (orchestrator instruction). Proposed fixes are listed under each finding.
-Re-review: pending. Re-check F1 after the fix with `src/test/purchase/po/po.discount.calc.test.ts`; re-check F2 when the docs task (T13) edits the README.
+Remediation: F1 fixed in commit 56a09f4a (Decimal discount sum in `chargeBreakdownFromRows`). F2 accepted, fixed by the orchestrator in T13.
+Re-review: F1 passed on 2026-11-11: `src/test/purchase/po/po.discount.calc.test.ts` failed before the fix (0.01) and passes after it (0.02). F2 re-check belongs to T13.
 Status: PASS
 
 ## Routes reviewed
@@ -14,14 +14,16 @@ Each registration keeps `requirePerm` or `requireAnyPerm` before `validate`. The
 
 ## Findings
 
-### 🟡 F1 — float arithmetic in the breakdown landed cost (S12)
+### 🟡 F1 — float arithmetic in the breakdown landed cost (S12) — fixed
 
 - File: `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts` (`chargeBreakdownFromRows`).
-- The base of `landed_cost` is `subtotal.sub(discount?.amount ?? 0)`. `discount.amount` is a JS number from `toMoneyNumber`.
-- Risk: low. The value is display-only and is not stored. `MAX_DOCUMENT_TOTAL` (9 × 10^13) keeps the cents below 2^53, so no rounding error occurs today. The code still breaks the "Decimal arithmetic, no float" rule.
-- Proposed fix: sum the discount rows as `Prisma.Decimal` inside `chargeBreakdownFromRows` (or let `chargeDiscountFromRows` share a Decimal helper), and convert to a number only in the returned pair.
+- The base of `landed_cost` was `subtotal.sub(discount?.amount ?? 0)`. `discount.amount` was a JS number from `toMoneyNumber`.
+- Risk: low. The value is display-only and is not stored. Correction: an error can occur below `MAX_DOCUMENT_TOTAL` (9 × 10^13). Above 2^46 (about 7.04 × 10^13) the gap between doubles is 0.015625, larger than one cent.
+- Example: subtotal 80000000000000.03, discount 80000000000000.01. The number path gave `landed_cost` 0.01; the correct value is 0.02.
+- Fix: commit 56a09f4a. `sumDiscountRows` sums the discount rows as `Prisma.Decimal`. `chargeBreakdownFromRows` subtracts that Decimal; `chargeDiscountFromRows` converts it to a number only in its returned pair.
+- Test: `src/test/purchase/po/po.discount.calc.test.ts` → "landed_cost subtracts the discount as a Decimal, exact at amounts where a JS number loses cents (S12)". RED before the fix, GREEN after it.
 
-### 🟡 F2 — AB2 status code in the module docs (H05, docs)
+### 🟡 F2 — AB2 status code in the module docs (H05, docs) — accepted, fixed by the orchestrator in T13
 
 - File: `docs/modules/purchase/po-discount/README.md` AB2 row.
 - `PATCH /:slug/financials` validates with `validate("json", RequestPurchaseOrderFinancialsSchema, 400)`. An unknown top-level key such as `total_amount` returns 400 `VALIDATION_ERROR`, not 422.
