@@ -44,7 +44,7 @@ The output is about 5.5 MB because Mermaid is inlined. `.design-board/` must be 
 | `feature-design` step 2: a question has 2–3 options with a diagram | `--board` | user, before answering |
 | `feature-design` step 6: approval of the module docs | `--module` | user, doc reviewer |
 | `feature-plan` step 7: approval of the plan | `--module --plan`, plus `--doc` for each linked ADR | user |
-| `frontend-ui` before a new screen: compare layouts | `--board` with `wireframe` cards, or `--module` | user |
+| `frontend-design` or `frontend-ui` before a new screen: compare layouts | `--board` with `wireframe` cards, or `--module` | user |
 
 Do not render for a Fast-tier change, or when every question has a plain yes/no answer.
 

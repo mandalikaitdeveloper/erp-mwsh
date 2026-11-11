@@ -5,7 +5,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
-import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
+import { generateRMSlug, resolveSuppliers, syncSuppliers } from "../shared/rm-write.shared.js";
 import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
@@ -65,6 +65,7 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
         supplier_country:  sm.supplier.country,
         supplier_source:   sm.supplier.source,
         supplier_currency: sm.supplier.currency,
+        currency:          sm.currency,
         unit_price:        Number(sm.unit_price),
         min_buy:           sm.min_buy != null ? Number(sm.min_buy) : null,
         lead_time:         sm.lead_time,
@@ -165,7 +166,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string, access: Sup
             });
 
             if (data.suppliers?.length) {
-                await syncSuppliers(tx, created.id, data.suppliers);
+                await syncSuppliers(tx, created.id, await resolveSuppliers(tx, data.suppliers));
             }
 
             await tx.rawMaterialForecastParam.create({
@@ -200,7 +201,12 @@ export const update = async (
             if (data.suppliers !== undefined) await takeDomainLock(tx, SUPPLIER_CATEGORY);
             const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
             if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
+            // S05: reject before any supplier lookup, inline create, or lock.
+            await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
+            // D14: the supplier rows before the RM row, as PO submit locks them.
+            const suppliers = data.suppliers !== undefined ? await resolveSuppliers(tx, data.suppliers) : undefined;
             await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;
+            // Again under the RM lock: a fragrance link can commit between the first check and the lock.
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
 
             const unitId = data.unit !== undefined
@@ -226,8 +232,8 @@ export const update = async (
                 },
             });
 
-            if (data.suppliers !== undefined) {
-                await syncSuppliers(tx, existing.id, data.suppliers);
+            if (suppliers !== undefined) {
+                await syncSuppliers(tx, existing.id, suppliers);
             }
 
             if (data.z_value !== undefined) {
@@ -448,9 +454,9 @@ const resolveRMExportRows = async (
             zValue:    rm.forecast_param?.z_value != null
                 ? rm.forecast_param.z_value.toNumber()
                 : DEFAULT_RM_Z_VALUE,
-            currency:  preferred?.supplier.currency     ?? "",
+            currency:  preferred?.currency              ?? "",
             priceIdr:  preferred
-                ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)
+                ? toIdr(preferred.unit_price.toNumber(), preferred.currency, rates)
                 : 0,
             updatedBy: rm.updated_by ?? "",
         };

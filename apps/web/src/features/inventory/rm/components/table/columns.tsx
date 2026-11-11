@@ -1,25 +1,16 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Trash2, History, RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ParseDate, cn } from "@/lib/utils";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
-interface Props {
+import { RMRowActions, type RMRowActionsProps } from "./row-actions";
+
+interface Props extends Omit<RMRowActionsProps, "material"> {
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort: (key: string) => void;
-    onEdit?: (slug: string) => void;
-    onDelete?: (slug: string) => void;
-    onRestore?: (slug: string) => void;
-    onHardDelete?: (slug: string) => void;
-    onResync?: (slug: string) => void;
-    canSync?: boolean;
-    syncDisabled?: boolean;
-    isTrashMode?: boolean;
 }
 
 export const RMColumns = ({
@@ -31,8 +22,6 @@ export const RMColumns = ({
     onRestore,
     onHardDelete,
     onResync,
-    canSync,
-    syncDisabled,
     isTrashMode,
 }: Props): ColumnDef<ResponseRMDTO>[] => [
     {
@@ -145,7 +134,7 @@ export const RMColumns = ({
                                             {s.supplier_name}
                                         </span>
                                         <span className="font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
-                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.supplier_currency}
+                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.currency}
                                         </span>
                                     </li>
                                 ))}
@@ -174,104 +163,15 @@ export const RMColumns = ({
             </span>
         ),
     },
-    {
-        id: "actions",
-        meta: { label: "AKSI" },
-        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
-        cell: ({ row }) => {
-            if (isTrashMode) {
-                return (
-                    <div className="flex items-center justify-center gap-1">
-                        <ConfirmDialog
-                            trigger={
-                                <Button
-                                    aria-label={`Pulihkan ${row.original.name}`}
-                                    title="Pulihkan"
-                                    variant="outline"
-                                    size="sm"
-                                    className="size-8 shrink-0 p-0 bg-success/10 text-success hover:bg-success/10 border-success/25"
-                                >
-                                    <History className="size-3.5" />
-                                </Button>
-                            }
-                            title="Pulihkan Raw Material"
-                            description={`Pulihkan raw material "${row.original.name}" dari trash kembali ke daftar aktif?`}
-                            confirmLabel="Ya, Pulihkan"
-                            onConfirm={() => onRestore?.(row.original.slug)}
-                        />
-                        <ConfirmDialog
-                            trigger={
-                                <Button
-                                    aria-label={`Hapus permanen ${row.original.name}`}
-                                    title="Hapus permanen"
-                                    variant="outline"
-                                    size="sm"
-                                    className="size-8 shrink-0 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
-                                >
-                                    <Trash2 className="size-3.5" />
-                                </Button>
-                            }
-                            title="Hapus Permanen"
-                            description="Hapus permanen RM ini? Tidak bisa dibatalkan."
-                            confirmLabel="Ya, Hapus Permanen"
-                            variant="destructive"
-                            onConfirm={() => onHardDelete?.(row.original.slug)}
-                        />
-                    </div>
-                );
-            }
-            return (
-                <div className="flex items-center justify-center gap-1">
-                    {row.original.can_edit !== false && onEdit && <Button
-                        aria-label={`Edit ${row.original.name}`}
-                        title="Edit"
-                        variant="outline"
-                        size="sm"
-                        className="size-8 shrink-0 p-0 text-info hover:bg-info/10 border-info/25"
-                        onClick={() => onEdit?.(row.original.slug)}
-                    >
-                        <Pencil className="size-3.5" />
-                    </Button>}
-                    {canSync && onResync && (
-                        <ConfirmDialog
-                            trigger={
-                                <Button
-                                    aria-label={`Sync ke Google Sheet ${row.original.name}`}
-                                    title="Sync ke Google Sheet"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={syncDisabled}
-                                    className="size-8 shrink-0 p-0 text-warning hover:bg-warning/10 border-warning/25"
-                                >
-                                    <RefreshCw className="size-3.5" />
-                                </Button>
-                            }
-                            title="Sync ke Google Sheet"
-                            description={`Jadwalkan ulang sync ke sheet untuk raw material "${row.original.name}"?`}
-                            confirmLabel="Ya, Sync"
-                            onConfirm={() => onResync?.(row.original.slug)}
-                        />
-                    )}
-                    <ConfirmDialog
-                        trigger={
-                            <Button
-                                aria-label={`Hapus ${row.original.name}`}
-                                title="Hapus"
-                                variant="outline"
-                                size="sm"
-                                className="size-8 shrink-0 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
-                            >
-                                <Trash2 className="size-3.5" />
-                            </Button>
-                        }
-                        title="Hapus Raw Material"
-                        description={`Pindahkan raw material "${row.original.name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`}
-                        confirmLabel="Ya, Hapus"
-                        variant="destructive"
-                        onConfirm={() => onDelete?.(row.original.slug)}
-                    />
-                </div>
-            );
-        },
-    },
+    ...((isTrashMode ? onRestore || onHardDelete : onEdit || onResync || onDelete)
+        ? [{
+            id: "actions",
+            header: "Aksi",
+            cell: ({ row }) => (
+                <RMRowActions material={row.original} onEdit={onEdit} onDelete={onDelete}
+                    onRestore={onRestore} onHardDelete={onHardDelete} onResync={onResync}
+                    isTrashMode={isTrashMode} />
+            ),
+        } satisfies ColumnDef<ResponseRMDTO>]
+        : []),
 ];

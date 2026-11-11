@@ -263,6 +263,8 @@ export function useActionInventoryFG() {
     };
 }
 
+type FGView = "products" | "discontinued" | "trash";
+
 export function useInventoryFGTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
@@ -296,27 +298,22 @@ export function useInventoryFGTableState() {
         [sortBy, sortOrder, patch],
     );
 
-    // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
     const isTrashMode = search.trash === true;
-    // "Discontinue" mode === active rows with status DISCONTINUE; separate from trash.
     const isDiscontinueMode = !isTrashMode && search.status === "DISCONTINUE";
-    const toggleTrashMode = () => patch({
-        trash: isTrashMode ? undefined : true,
-        ...(isDiscontinueMode ? { status: undefined } : {}),
-        page: 1,
-    });
-    const toggleDiscontinueMode = () => patch({
-        status: isDiscontinueMode ? undefined : "DISCONTINUE",
-        trash: undefined,
-        page: 1,
-    });
+    const view: FGView = isTrashMode ? "trash" : isDiscontinueMode ? "discontinued" : "products";
+    const setView = (next: FGView) => {
+        if (next === view) return;
+        const status = next === "discontinued" ? "DISCONTINUE"
+            : search.status === "DISCONTINUE" ? undefined : search.status;
+        void patch({ status, trash: next === "trash" ? true : undefined, page: 1 });
+    };
 
     const resetFilters = () => {
         setSearchInput("");
         patch({
             search: undefined,
             gender: undefined,
-            status: undefined,
+            status: isDiscontinueMode ? "DISCONTINUE" : undefined,
             category_slug: undefined,
             size: undefined,
             sortBy: undefined,
@@ -350,9 +347,9 @@ export function useInventoryFGTableState() {
         sortOrder,
         onSort,
         isTrashMode,
-        toggleTrashMode,
         isDiscontinueMode,
-        toggleDiscontinueMode,
+        view,
+        setView,
         resetFilters,
         queryParams,
         setPage: (p: number) => patch({ page: p }),

@@ -47,3 +47,6 @@ ecosystem.config.cjs
 
 # design-board render output (local only)
 .design-board/
+
+# Local SAP Fiori reference export.
+/docs/sap-fiori/

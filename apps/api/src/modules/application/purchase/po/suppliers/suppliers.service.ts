@@ -7,27 +7,31 @@ import {
 } from "./suppliers.schema.js";
 
 type MergeDraft = { slug: string; exchange_rate: Prisma.Decimal };
+export type MergeDraftTarget = { supplier_slug: string; currency: string };
 
 /**
- * Draft that "Add To PO" merges into, per supplier: same supplier and supplier currency (replaceDraft
- * re-denominates to that currency); a draft of this month that already holds the RM wins (BR-1 allows only
- * that PO), else the newest draft. DISTINCT ON returns at most one row per supplier, so the compare list and
- * the merge pick the same draft without loading every draft.
+ * Draft that "Add To PO" merges into, per supplier: same supplier and the link currency of the RM (BR8: one
+ * PO has one currency); a draft of this month that already holds the RM wins (BR-1 allows only that PO), else
+ * the newest draft. DISTINCT ON returns at most one row per supplier, so the compare list and the merge pick
+ * the same draft without loading every draft.
  */
 export const findMergeDrafts = async (
   client: Prisma.TransactionClient | typeof prisma,
   rmSlug: string,
-  supplierSlugs: readonly string[],
+  targets: readonly MergeDraftTarget[],
 ): Promise<Map<string, MergeDraft>> => {
-  if (supplierSlugs.length === 0) return new Map();
+  if (targets.length === 0) return new Map();
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const wanted = targets.map((target) => Prisma.sql`(${target.supplier_slug}, ${target.currency})`);
   const rows = await client.$queryRaw<Array<{ supplier_slug: string; slug: string; exchange_rate: Prisma.Decimal }>>(Prisma.sql`
     SELECT DISTINCT ON (s.slug) s.slug AS supplier_slug, po.slug, po.exchange_rate
     FROM purchase_orders po
     JOIN suppliers s ON s.id = po.supplier_id
-    WHERE po.status = 'DRAFT' AND po.currency = s.currency AND s.slug IN (${Prisma.join(supplierSlugs)})
+    JOIN (VALUES ${Prisma.join(wanted)}) AS wanted(supplier_slug, currency)
+      ON wanted.supplier_slug = s.slug AND po.currency = CAST(wanted.currency AS "SupplierCurrency")
+    WHERE po.status = 'DRAFT'
     ORDER BY s.slug,
       (po.po_date >= ${monthStart} AND po.po_date < ${monthEnd} AND EXISTS (
         SELECT 1 FROM purchase_order_items i JOIN raw_materials r ON r.id = i.rm_id
@@ -55,6 +59,7 @@ export const listSuppliersForRmWithClient = async (
         take: MAX_SUPPLIER_COMPARISONS,
         select: {
           unit_price: true,
+          currency: true,
           min_buy: true,
           lead_time: true,
           is_preferred: true,
@@ -63,7 +68,6 @@ export const listSuppliersForRmWithClient = async (
               slug: true,
               code: true,
               name: true,
-              currency: true,
             },
           },
         },
@@ -72,12 +76,12 @@ export const listSuppliersForRmWithClient = async (
   });
   if (!rm) throw new NotFoundError("Raw Material tidak ditemukan");
 
-  const mergeDrafts = await findMergeDrafts(client, rm.slug, rm.supplier_materials.map((row) => row.supplier.slug));
+  const mergeDrafts = await findMergeDrafts(client, rm.slug, rm.supplier_materials.map((row) => ({ supplier_slug: row.supplier.slug, currency: row.currency })));
   const suppliers = rm.supplier_materials.map((supplierMaterial) => ({
     supplier_slug: supplierMaterial.supplier.slug,
     supplier_code: supplierMaterial.supplier.code,
     supplier_name: supplierMaterial.supplier.name,
-    currency: supplierMaterial.supplier.currency,
+    currency: supplierMaterial.currency,
     unit_price: supplierMaterial.unit_price.toNumber(),
     min_buy: supplierMaterial.min_buy?.toNumber() ?? null,
     lead_time: supplierMaterial.lead_time,

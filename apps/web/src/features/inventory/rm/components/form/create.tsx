@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
@@ -7,8 +7,9 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
-import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
+import { RMFormSchema, toRMRequest, type RMFormValues } from "../../rm.schema";
 import { RMFormFields } from "./rm-form-fields";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -25,8 +26,8 @@ export function CreateRMBody({
     const { hasAll } = usePermissions();
     const canEditForecast = hasAll([PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmForecastWrite]);
     const setError = useSetAtom(errorAtom);
-    const form = useForm<RequestRMDTO>({
-        resolver: zodResolver(RequestRMSchema) as never,
+    const form = useForm<RMFormValues>({
+        resolver: zodResolver(RMFormSchema) as never,
         defaultValues: {
             name: "",
             barcode: null,
@@ -39,9 +40,14 @@ export function CreateRMBody({
         },
     });
 
-    const onSubmit = async (body: RequestRMDTO) => {
+    const onSubmit = async (values: RMFormValues) => {
+        const converted = toRMRequest(values);
+        if (!converted.ok) {
+            converted.issues.forEach((issue) => form.setError(issue.path as FieldPath<RMFormValues>, { type: "required", message: issue.message }));
+            return;
+        }
         try {
-            await create.mutateAsync(withRMForecastAccess(body, canEditForecast));
+            await create.mutateAsync(withRMForecastAccess(converted.body, canEditForecast));
             onSuccess?.();
         } catch (e) {
             // 400-with-field-details → form fields; everything else (422/500/

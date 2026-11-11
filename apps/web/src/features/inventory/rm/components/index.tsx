@@ -1,49 +1,37 @@
-import { RM_EXPORT_COLUMN_KEYS } from "../rm.schema";
-import { RM_REPORT_COLUMN_KEYS } from "@erp/shared/inventory/rm/rm.schema";
-import { useAtomValue } from "jotai";
-import { currentUserAtom } from "@/features/auth/auth.store";
-import { useTableReportSelection } from "@/hooks/use-table-report-selection";
-import { GenericReportActions } from "@/components/ui/table/report-actions";
-import { useActionRMReport } from "../use.rm";
-import { useMemo, useState } from "react";
-import {
-    Plus,
-    Search,
-    Trash2,
-    Eraser,
-    X,
-    ToggleLeft,
-} from "lucide-react";
-import { useSetAtom } from "jotai";
-import { usePageTitle } from "@/components/providers/page-title";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { Package, Plus, Search, Trash2, X } from "lucide-react";
+import { RM_REPORT_COLUMN_KEYS, type ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { DataTable } from "@/components/ui/table/data";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { BulkOthersDialog } from "@/components/ui/dialog/bulk-others-dialog";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { cn } from "@/lib/utils";
-import { Can } from "@/components/auth/can";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { DataTable } from "@/components/ui/table/data";
+import { GenericReportActions } from "@/components/ui/table/report-actions";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
+import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
-import {
-    useInventoryRMQuery,
-    useInventoryRMTableState,
-    useActionInventoryRM,
-} from "../use.rm";
-import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
-import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
-import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
+import { RMBulkOthersFormSchema, RM_EXPORT_COLUMN_KEYS } from "../rm.schema";
+import { useActionInventoryRM, useActionRMReport, useInventoryRMQuery, useInventoryRMTableState } from "../use.rm";
 import { useRMSheetSync } from "../sheet/use.sheet";
 import { RMColumns } from "./table/columns";
 import { RMSheetSyncDrawer } from "./rm-sheet-sync-drawer";
 import { RMToolbar } from "./rm-toolbar";
-import { RMFilterDialog } from "./rm-filter-dialog";
+import { RMFilters } from "./rm-filters";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
-import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+
+const RM_VIEWS = [
+    { trash: false, label: "Daftar Utama" },
+    { trash: true, label: "Sampah" },
+] as const;
 
 export function RMList() {
     usePageTitle("Raw Materials");
@@ -59,187 +47,170 @@ export function RMList() {
 
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.inventory.rmWrite);
+    const canDelete = has(PERMISSIONS.inventory.rmDelete);
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
+    const editTriggerId = useRef<string | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
     const { rowSelection, onRowSelectionChange: setRowSelection } = selection;
 
-    const { data, meta, isLoading, isFetching, refetch } = useInventoryRMQuery(
-        table.queryParams,
-    );
+    const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(table.queryParams);
     const { softDelete, restore, hardDelete, clean, exportCsv, printAll, bulkForecast } = useActionInventoryRM();
     const sheetSync = useRMSheetSync();
     const setError = useSetAtom(errorAtom);
 
-    const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
+    const columns = useMemo(() => RMColumns({
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+        onSort: table.onSort,
+        onEdit: canWrite ? (slug, triggerId) => {
+            editTriggerId.current = triggerId;
+            setEditSlug(slug);
+        } : undefined,
+        onDelete: canDelete ? softDelete.mutateAsync : undefined,
+        onRestore: canDelete ? restore.mutateAsync : undefined,
+        onHardDelete: canDelete ? hardDelete.mutateAsync : undefined,
+        onResync: canWrite && !sheetSync.disabled ? sheetSync.resyncOne.mutateAsync : undefined,
+        isTrashMode: table.isTrashMode,
+    }), [
+        table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete,
+        softDelete.mutateAsync, restore.mutateAsync, hardDelete.mutateAsync,
+        sheetSync.resyncOne.mutateAsync, sheetSync.disabled,
+    ]);
+
     const hasSelected = selection.selectedCount > 0;
-
-    const { options: unitOptions } = useUnitSelector();
-    const { options: categoryOptions } = useRMCategorySelector();
-    const { suppliers: readableSuppliers } = useReadableSupplierOptions();
-    const supplierOptions = useMemo(
-        () => readableSuppliers.map((s) => ({ value: s.slug, label: s.name })),
-        [readableSuppliers],
+    const selectedMaterials = data.filter((row) => rowSelection[row.slug] && row.can_edit !== false);
+    const firstOthersValue = selectedMaterials[0]?.is_others;
+    const othersValue = selectedMaterials.some(({ is_others }) => is_others !== firstOthersValue)
+        ? "mixed" : firstOthersValue;
+    const hasFilters = Boolean(
+        table.search || table.queryParams.search || table.queryParams.category_slug ||
+        table.queryParams.unit_slug || table.queryParams.supplier_slug,
     );
+    const emptyTitle = hasFilters ? "Bahan Baku Tidak Ditemukan"
+        : table.isTrashMode ? "Sampah Bahan Baku Kosong" : "Belum Ada Bahan Baku";
+    const emptyDescription = hasFilters ? "Ubah kata kunci atau atur ulang filter."
+        : table.isTrashMode ? "Bahan baku yang dihapus akan muncul di sini."
+        : "Bahan baku yang ditambahkan akan muncul di daftar ini.";
 
-    const columns = useMemo(
-        () =>
-            RMColumns({
-                sortBy: table.sortBy,
-                sortOrder: table.sortOrder,
-                onSort: table.onSort,
-                onEdit: setEditSlug,
-                onDelete: (slug) => softDelete.mutate(slug),
-                onRestore: (slug) => restore.mutate(slug),
-                onHardDelete: (slug) => hardDelete.mutate(slug),
-                onResync: (slug) => sheetSync.resyncOne.mutate(slug),
-                canSync: canWrite,
-                syncDisabled: sheetSync.disabled,
-                isTrashMode: table.isTrashMode,
-            }),
-        // Depend on the stable `.mutate` refs, not the mutation result objects
-        // (whose identity changes on every isPending/isSuccess transition and
-        // would needlessly recompute columns + re-render the table mid-action).
-        [
-            table.sortBy,
-            table.sortOrder,
-            table.isTrashMode,
-            table.onSort,
-            softDelete.mutate,
-            restore.mutate,
-            hardDelete.mutate,
-            sheetSync.resyncOne.mutate,
-            sheetSync.disabled,
-            canWrite,
-        ],
+    const renderToolbar = (columnSettings?: ReactNode) => (
+        <RMToolbar
+            title={table.isTrashMode ? "Bahan Baku di Sampah" : "Bahan Baku"}
+            total={meta?.total}
+            selectedCount={selection.selectedCount}
+            columnSettings={columnSettings}
+            onClearSelection={selection.clearSelection}
+            canManageData={canWrite}
+            othersAction={canWrite && hasSelected && !table.isTrashMode && (
+                <BulkOthersDialog
+                    schema={RMBulkOthersFormSchema}
+                    itemLabel="bahan baku"
+                    selection={rowSelection}
+                    slugs={selectedMaterials.map(({ slug }) => slug)}
+                    selectedCount={selection.selectedCount}
+                    currentValue={othersValue}
+                    isPending={bulkForecast.isPending}
+                    isFetching={isFetching}
+                    onApply={(slugs, is_others) => bulkForecast.mutateAsync({ slugs, is_others })}
+                />
+            )}
+            trashAction={table.isTrashMode && canDelete && (
+                <ConfirmDialog
+                    trigger={
+                        <Button variant="outline" size="sm" className="text-destructive" disabled={clean.isPending}>
+                            <Trash2 aria-hidden="true" /> Kosongkan Sampah
+                        </Button>
+                    }
+                    title="Kosongkan Sampah Bahan Baku?"
+                    description="Penghapusan permanen mencakup seluruh Sampah, termasuk bahan baku di luar hasil filter."
+                    confirmLabel="Kosongkan Sampah"
+                    variant="destructive"
+                    onConfirm={async () => { await clean.mutateAsync(); }}
+                />
+            )}
+            selectedReports={hasSelected && (
+                <GenericReportActions scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
+                    onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
+                    onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
+            )}
+            onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
+            onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
+            isReportPending={report.isPending}
+            isFetching={isFetching}
+            onRefresh={() => void refetch()}
+            onSync={() => setSheetOpen(true)}
+            printAll={printAll}
+            exportCsv={exportCsv}
+            queryParams={table.queryParams}
+            onPopupBlocked={() => setError({ message: "Popup cetak diblokir. Izinkan popup untuk situs ini." })}
+        />
     );
-
-    const isTableLoading = isLoading || isFetching;
-    const activeFilterCount = [
-        table.queryParams.category_slug,
-        table.queryParams.unit_slug,
-        table.queryParams.supplier_slug,
-    ].filter((v) => v !== undefined && v !== null && v !== "").length;
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Raw Materials</h1>
-                    <p className="text-sm text-muted-foreground">Kelola master bahan baku (RM) dan relasi multi-supplier.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Kelola master bahan baku (RM) dan relasi multi-supplier.</p>
                 </div>
-                <Can perm={PERMISSIONS.inventory.rmWrite}>
-                    <Button size="sm" className="h-9 w-full font-bold sm:w-auto" onClick={() => setCreateOpen(true)}>
-                        <Plus className="size-4" />Tambah RM
+                {canWrite && (
+                    <Button size="sm" className="h-9" onClick={() => setCreateOpen(true)}>
+                        <Plus aria-hidden="true" /> Tambah Bahan Baku
                     </Button>
-                </Can>
-            </div>
+                )}
+            </header>
 
             <Card className="min-w-0 gap-0 rounded-md border-border py-0 shadow-none">
-                <CardHeader className="space-y-3 border-b border-border p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-                            <InputGroup className="min-w-0 flex-1 bg-card shadow-none sm:w-72 sm:flex-none lg:w-80">
-                                <InputGroupAddon><Search className="size-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput placeholder="Cari nama atau barcode..." aria-label="Cari nama atau barcode RM" value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
-                            </InputGroup>
-                            {meta?.total !== undefined && <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground"><span className="font-bold text-foreground">{meta.total}</span> hasil</span>}
-                        </div>
-                        <RMToolbar
-                            onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
-                            onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
-                            isReportPending={report.isPending}
-                            filter={<RMFilterDialog
-                                category_slug={table.queryParams.category_slug}
-                                unit_slug={table.queryParams.unit_slug}
-                                supplier_slug={table.queryParams.supplier_slug}
-                                categoryOptions={categoryOptions}
-                                unitOptions={unitOptions}
-                                supplierOptions={supplierOptions}
-                                activeCount={activeFilterCount}
-                                isLoading={isLoading}
-                                onApply={(filters) => { table.setPage(1); table.patch(filters); }}
-                                onReset={() => table.resetFilters()}
-                            />}
-                            isFetching={isFetching}
-                            onRefresh={() => void refetch()}
-                            onSync={() => setSheetOpen(true)}
-                            printAll={printAll}
-                            exportCsv={exportCsv}
-                            queryParams={table.queryParams}
-                            onPopupBlocked={() => setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." })}
-                        >
-                            <Button variant={table.isTrashMode ? "default" : "outline"} size="sm" onClick={table.toggleTrashMode} className={cn("h-9 text-xs font-medium shadow-none", table.isTrashMode ? "border-destructive/25 bg-destructive text-destructive-foreground hover:bg-destructive/90" : "text-muted-foreground")}>
-                                <Trash2 className="size-3.5" />{table.isTrashMode ? "Lihat Aktif" : "Trash"}
+                <CardHeader className="gap-0 p-0">
+                    <div role="group" aria-label="Tampilan Daftar Bahan Baku" className="flex flex-wrap items-center gap-1 border-b border-border px-3 pt-2 sm:px-4">
+                        {RM_VIEWS.map(({ trash, label }) => (
+                            <Button key={label} type="button" variant="ghost" aria-pressed={table.isTrashMode === trash}
+                                className="h-10 rounded-none border-b-2 border-transparent px-3 text-muted-foreground aria-pressed:border-primary aria-pressed:text-primary"
+                                onClick={() => { if (table.isTrashMode !== trash) void table.toggleTrashMode(); }}>
+                                {label}
                             </Button>
-                        </RMToolbar>
-                        {table.isTrashMode && <Can perm={PERMISSIONS.inventory.rmDelete}>
-                            <ConfirmDialog
-                                trigger={<Button variant="outline" size="sm" disabled={clean.isPending} className="h-9 border-destructive/25 text-xs font-bold text-destructive hover:bg-destructive/10"><Eraser className="size-3.5" />{clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}</Button>}
-                                title="Bersihkan Trash"
-                                description="Hapus permanen SEMUA raw material di trash? Tindakan ini tidak bisa dibatalkan."
-                                confirmLabel="Ya, Bersihkan"
-                                variant="destructive"
-                                onConfirm={() => clean.mutate()}
-                            />
-                        </Can>}
+                        ))}
+                    </div>
+                    <div role="group" aria-label="Cari dan Filter Bahan Baku"
+                        className="grid grid-cols-2 items-start gap-2 border-b border-border p-3 sm:p-4 xl:grid-cols-[minmax(12rem,2fr)_repeat(3,minmax(7rem,1fr))_auto]">
+                        <InputGroup className="col-span-2 min-w-0 rounded-md bg-card shadow-none xl:col-span-1">
+                            <InputGroupAddon><Search aria-hidden="true" className="size-4 text-muted-foreground" /></InputGroupAddon>
+                            <InputGroupInput placeholder="Cari nama atau barcode bahan baku" aria-label="Cari nama atau barcode bahan baku"
+                                value={table.search} className="h-9 text-sm" onChange={(event) => table.setSearch(event.target.value)} />
+                            {table.search && (
+                                <InputGroupAddon align="inline-end">
+                                    <InputGroupButton size="icon-xs" aria-label="Hapus Kata Kunci" onClick={() => table.setSearch("")}>
+                                        <X aria-hidden="true" className="size-4" />
+                                    </InputGroupButton>
+                                </InputGroupAddon>
+                            )}
+                        </InputGroup>
+                        <RMFilters filters={table.queryParams} onChange={(filters) => void table.patch({ ...filters, page: 1 })} />
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="sm" className="h-9 justify-self-start" onClick={table.resetFilters}>
+                                Atur Ulang
+                            </Button>
+                        )}
                     </div>
                 </CardHeader>
-                <CardContent className="min-w-0 p-3">
-                    {hasSelected && (
-                        <div className="flex items-start justify-between gap-2 p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
-                            <div className="flex min-w-0 flex-wrap items-center gap-3">
-                                <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
-                                    {selection.selectedCount} terpilih
-                                </span>
-                                <div className="h-4 w-px bg-primary/20" />
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Can perm={PERMISSIONS.inventory.rmWrite}>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-success hover:bg-success/10"
-                                        disabled={bulkForecast.isPending || selectedSlugs.length === 0}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-8 text-xs font-bold text-foreground hover:bg-muted"
-                                        disabled={bulkForecast.isPending || selectedSlugs.length === 0}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
-                                    >
-                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
-                                    </Button>
-                                    <div className="h-4 w-px bg-primary/20" />
-                                    </Can>
-                                    <GenericReportActions scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
-                                        onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
-                                        onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />
-                                </div>
-                            </div>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="size-8 shrink-0 p-0"
-                                aria-label="Batal pilih"
-                                onClick={selection.clearSelection}
-                            >
-                                <X className="h-4 w-4 text-primary" />
-                            </Button>
-                        </div>
+                {/* Separate cell borders so the sticky header paints its own dividers. */}
+                <CardContent className="min-w-0 space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
+                    {(isLoading || data.length === 0) && renderToolbar()}
+                    {isError && (
+                        <Alert variant="destructive" className="rounded-md">
+                            <AlertTitle>{data.length > 0 ? "Daftar Bahan Baku Gagal Diperbarui" : "Daftar Bahan Baku Gagal Dimuat"}</AlertTitle>
+                            <AlertDescription>
+                                <p>Periksa koneksi, lalu muat ulang daftar.</p>
+                                <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>Muat Ulang Daftar</Button>
+                            </AlertDescription>
+                        </Alert>
                     )}
-                    {isTableLoading ? (
-                        <div className="p-6">
-                            <TableSkeleton />
-                        </div>
-                    ) : (
+                    {isLoading ? (
+                        <TableSkeleton />
+                    ) : data.length > 0 ? (
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
+                            renderToolbar={renderToolbar}
                             tableId="rm-table"
                             columns={columns}
                             data={data}
@@ -253,30 +224,29 @@ export function RMList() {
                             onRowSelectionChange={setRowSelection}
                             getRowId={(row: ResponseRMDTO) => row.slug}
                         />
+                    ) : !isError && (
+                        <div className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-md border border-border px-4 py-8 text-center">
+                            <Package aria-hidden="true" className="size-6 text-muted-foreground" />
+                            <h3 className="text-sm font-semibold text-foreground">{emptyTitle}</h3>
+                            <p className="text-sm text-muted-foreground">{emptyDescription}</p>
+                        </div>
                     )}
                 </CardContent>
             </Card>
 
             <CreateRMDialog open={createOpen} onOpenChange={setCreateOpen}>
-                <CreateRMBody
-                    onSuccess={() => setCreateOpen(false)}
-                    onCancel={() => setCreateOpen(false)}
-                />
+                <CreateRMBody onSuccess={() => setCreateOpen(false)} onCancel={() => setCreateOpen(false)} />
             </CreateRMDialog>
-
-            <EditRMDialog
-                open={!!editSlug}
-                onOpenChange={(open) => !open && setEditSlug(null)}
-            >
-                {editSlug && (
-                    <EditRMBody
-                        slug={editSlug}
-                        onSuccess={() => setEditSlug(null)}
-                        onCancel={() => setEditSlug(null)}
-                    />
-                )}
+            <EditRMDialog open={!!editSlug} onOpenChange={(open) => !open && setEditSlug(null)}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (editTriggerId.current) {
+                        document.getElementById(editTriggerId.current)?.focus({ preventScroll: true });
+                        editTriggerId.current = null;
+                    }
+                }}>
+                {editSlug && <EditRMBody slug={editSlug} onSuccess={() => setEditSlug(null)} onCancel={() => setEditSlug(null)} />}
             </EditRMDialog>
-
             <RMSheetSyncDrawer open={sheetOpen} onOpenChange={setSheetOpen} />
         </div>
     );

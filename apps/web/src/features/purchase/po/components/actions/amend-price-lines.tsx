@@ -3,16 +3,16 @@ import { useFormContext } from "react-hook-form";
 import { Card, CardContent } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
 import { FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import { amendQtyError, type AmendLine, type AmendFormValues } from "./amend-form";
 
-export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErrors, onChange }: {
+export function AmendPriceLines({ lines, currency, syncHint, fieldErrors, onChange }: {
     lines: AmendLine[];
     currency: SupplierCurrencyDTO;
-    syncDisabledReason: string | null;
+    // Tells that the master link takes the PO currency with the price (BR7).
+    syncHint: string;
     fieldErrors: Record<string, string>;
     onChange: (index: number, patch: Partial<AmendLine>) => void;
 }) {
@@ -52,11 +52,11 @@ export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErro
                     </div>
                     <FormField control={control} name={`lines.${index}.syncMasterPrice`} render={({ field }) => <FormItem className="sm:col-span-4">
                         <div className="flex items-center gap-2">
-                            <FormControl><Checkbox checked={!syncDisabledReason && changed && field.value} disabled={Boolean(syncDisabledReason) || !changed}
+                            <FormControl><Checkbox checked={changed && field.value} disabled={!changed}
                                 onCheckedChange={(checked) => { field.onChange(checked === true); onChange(index, { syncMasterPrice: checked === true }); }}
                                 aria-label={`Simpan ke harga master ${line.label}`} /></FormControl>
-                            <FormLabel className="text-[10px] font-extrabold uppercase text-muted-foreground">Simpan ke harga master{!changed && !syncDisabledReason ? " (ubah harga dulu)" : ""}</FormLabel>
-                            {syncDisabledReason && <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="text-xs text-muted-foreground" aria-label={syncDisabledReason}>ⓘ</span></TooltipTrigger><TooltipContent>{syncDisabledReason}</TooltipContent></Tooltip>}
+                            <FormLabel className="text-[10px] font-extrabold uppercase text-muted-foreground">Simpan ke harga master{!changed ? " (ubah harga dulu)" : ""}</FormLabel>
+                            {changed && <span className="text-[11px] text-muted-foreground">({syncHint})</span>}
                         </div>
                     </FormItem>} />
                     {["item_slug", "sync_master_price"].map((field) => fieldErrors[`items.${index}.${field}`]).filter(Boolean).map((message) =>

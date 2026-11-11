@@ -1,6 +1,7 @@
 import {
   FG_CODE_SCHEMA,
   RequestFGSchema,
+  RequestFGBulkForecastSchema,
   QueryFGSchema,
   ResponseFGSchema,
   type RequestFGDTO,
@@ -19,6 +20,10 @@ export const RequestFGSchemaForm = RequestFGSchema.extend({
     .min(1, "Nama produk minimal 1 karakter")
     .max(100, "Nama produk tidak boleh melebihi 100 karakter"),
   code: FG_CODE_SCHEMA.regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi"),
+});
+
+export const FGBulkOthersFormSchema = RequestFGBulkForecastSchema.extend({
+  is_others: z.enum(["KEEP", "ACTIVE", "INACTIVE"], { message: "Pilih nilai Others." }),
 });
 
 export const FG_EXPORT_COLUMN_KEYS = [

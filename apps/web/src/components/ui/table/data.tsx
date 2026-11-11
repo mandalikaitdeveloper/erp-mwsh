@@ -47,6 +47,8 @@ interface DataTableProps<TData, TValue> {
     onColumnOrderChange?: (order: ColumnOrderState) => void;
     /** Actual rendered column order after visibility, reordering and pinning. */
     onVisibleColumnIdsChange?: (ids: string[]) => void;
+    /** Render the table toolbar with its existing column settings control. */
+    renderToolbar?: (columnSettings: React.ReactNode) => React.ReactNode;
     enableReorder?: boolean;
     persistState?: boolean;
     selectedCount?: number;
@@ -101,6 +103,7 @@ function DataTableView<TData, TValue>({
     onRowSelectionChange,
     sorting,
     onSortingChange,
+    renderToolbar,
     enableReorder = true,
     persistState = true,
     renderSelectedActions,
@@ -322,25 +325,35 @@ function DataTableView<TData, TValue>({
         setColumnOrder((prevOrder) => (prevOrder.join("\u0000") === next.join("\u0000") ? prevOrder : next));
     }, [columns, enableMultiSelect, enableReorder, savedOrder]);
 
+    const columnSettings = (
+        <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
+            compactTrigger={Boolean(renderToolbar)}
+            onOrderChange={updateColumnOrder} onResetPinning={resetPinning} />
+    );
+    const scrollHint = isOverflowing && (
+        <div className="flex items-center gap-2 lg:hidden">
+            <div className="flex items-center justify-center bg-primary/10 text-primary rounded p-1 animate-pulse">
+                <SwipeIcon size={12} />
+            </div>
+            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                Geser horizontal
+            </span>
+        </div>
+    );
+
     return (
         <div className="flex flex-col gap-3 w-full">
-            <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                    {isOverflowing && (
-                        <div className="flex items-center gap-2 lg:hidden">
-                            <div className="flex items-center justify-center bg-primary/10 text-primary rounded p-1 animate-pulse">
-                                <SwipeIcon size={12} />
-                            </div>
-                            <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-                                Geser horizontal
-                            </span>
-                        </div>
-                    )}
+            {renderToolbar ? (
+                <>
+                    {renderToolbar(columnSettings)}
+                    {scrollHint}
+                </>
+            ) : (
+                <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">{scrollHint}</div>
+                    {columnSettings}
                 </div>
-
-                <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
-                    onOrderChange={updateColumnOrder} onResetPinning={resetPinning} />
-            </div>
+            )}
 
             {/* MAIN TABLE CONTAINER */}
             <div className="relative overflow-hidden rounded border border-border bg-card shadow-sm">

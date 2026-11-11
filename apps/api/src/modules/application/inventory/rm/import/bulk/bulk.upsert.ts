@@ -279,6 +279,9 @@ export async function bulkUpsertSupplierMaterials(
         WHERE raw_material_id IN (${Prisma.join(rmIds)})
     `;
 
+    // BR5: the file has no CURRENCY column. A new link takes the supplier
+    // currency; an existing link keeps its stored currency, so the conflict
+    // update does not set it.
     const now = new Date();
     const smValues = withSupplier.map((u) => {
         const row = rowMap.get(u.barcode)!;
@@ -287,6 +290,7 @@ export async function bulkUpsertSupplierMaterials(
             ${supplierId},
             ${u.id},
             ${row.price},
+            (SELECT s.currency FROM suppliers s WHERE s.id = ${supplierId}),
             ${row.min_buy},
             ${row.lead_time},
             TRUE,
@@ -297,7 +301,7 @@ export async function bulkUpsertSupplierMaterials(
 
     await db.$executeRaw`
         INSERT INTO supplier_materials
-            (supplier_id, raw_material_id, unit_price, min_buy, lead_time, is_preferred, created_at, updated_at)
+            (supplier_id, raw_material_id, unit_price, currency, min_buy, lead_time, is_preferred, created_at, updated_at)
         VALUES ${Prisma.join(smValues)}
         ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET
             unit_price   = EXCLUDED.unit_price,

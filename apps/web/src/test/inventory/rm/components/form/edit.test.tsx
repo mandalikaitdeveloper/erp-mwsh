@@ -99,6 +99,32 @@ describe("EditRMBody — z_value field", () => {
         ));
     });
 
+    test("sends the link currency on every supplier row, not the supplier default (BR3, BR11)", async () => {
+        const link = {
+            supplier_slug: "pt-aroma", supplier_name: "PT Aroma", supplier_country: "Indonesia", supplier_source: "LOCAL",
+            supplier_currency: "IDR", min_buy: 25, lead_time: 14, is_preferred: true,
+        };
+        detailMock.mockResolvedValue({
+            name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null,
+            suppliers: [
+                { ...link, currency: "USD", unit_price: 12.5 },
+                { ...link, supplier_slug: "cv-wangi", supplier_name: "CV Wangi", currency: "IDR", unit_price: 185000, is_preferred: false },
+            ],
+            is_others: true, z_value: 1.8,
+        });
+        updateMock.mockResolvedValue({ slug: "kain-katun" });
+        renderDialog();
+        await screen.findByDisplayValue("Kain Katun");
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(updateMock).toHaveBeenCalled());
+        const body = updateMock.mock.calls[0][1] as { suppliers: Array<{ supplier_slug: string; currency: string; unit_price: number }> };
+        expect(body.suppliers.map(({ supplier_slug, currency, unit_price }) => ({ supplier_slug, currency, unit_price }))).toEqual([
+            { supplier_slug: "pt-aroma", currency: "USD", unit_price: 12.5 },
+            { supplier_slug: "cv-wangi", currency: "IDR", unit_price: 185000 },
+        ]);
+    });
+
     test("saves through the RM update mutation, invalidates RM queries, then calls onSuccess", async () => {
         updateMock.mockResolvedValue({ slug: "kain-katun" });
         const onSuccess = vi.fn();

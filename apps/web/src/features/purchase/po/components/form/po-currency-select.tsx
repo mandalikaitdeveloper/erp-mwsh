@@ -17,7 +17,7 @@ export function PoCurrencySelect({ control, supplierCurrency, currency, onUserCh
         <SelectForm name="currency" control={control} label="Mata Uang PO" options={CURRENCY_OPTIONS}
             onValueChange={(value) => { if (value !== currency) onUserChange(); }} />
         {mismatch && <p className="text-[11px] text-warning">
-            Berbeda dari mata uang supplier ({supplierCurrency}). Harga master tidak dipakai, alasan override wajib, dan simpan ke harga master nonaktif.
+            Berbeda dari mata uang supplier ({supplierCurrency}). Harga master hanya dipakai untuk baris yang mata uang master-nya sama dengan PO. Simpan ke harga master mengubah mata uang master menjadi mata uang PO.
         </p>}
     </div>;
 }

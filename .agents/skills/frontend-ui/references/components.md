@@ -114,7 +114,8 @@ export function ChargeCategoryList() {
 
 Filter row: `flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4
 md:flex-row md:items-center md:justify-between`. Search and select surfaces use `bg-card`,
-`h-9 text-xs`. Search and filters on the left; bulk and create actions on the right. Show the
+`h-9 text-xs`. Search and filters on the left; bulk actions on the right. The create action sits
+beside the page title, as in the skeleton above (DS-F02). Show the
 reset button only when a filter is active.
 
 ## Dialog header
@@ -147,7 +148,7 @@ Action classes:
     trigger={<Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10"><Trash2 className="mr-1 size-3.5" /> Hapus</Button>}
     title="Hapus Jenis Biaya"
     description={`Hapus jenis biaya "${row.original.name}"?`}
-    confirmLabel="Ya, Hapus"
+    confirmLabel="Hapus"
     variant="destructive"
     onConfirm={() => onDelete(row.original.id)}
 />

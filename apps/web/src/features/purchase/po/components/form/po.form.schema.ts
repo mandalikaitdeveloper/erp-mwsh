@@ -58,17 +58,17 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
     charges: z.array(PurchaseOrderFormChargeSchema).max(20).optional(),
     payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).optional(),
-    // FE-only baseline: the supplier's currency. toPurchaseOrderRequest builds fields explicitly, so it is never sent.
+    // FE-only baseline: the supplier's currency (the default of a new PO, BR9). It drives only the currency notice;
+    // toPurchaseOrderRequest builds fields explicitly, so it is never sent.
     supplier_currency: RequestPurchaseOrderSchema.shape.currency,
 }).superRefine((value, ctx) => {
-    const currencyMismatch = value.supplier_currency !== undefined && value.currency !== undefined && value.currency !== value.supplier_currency;
     const seenRmSlugs = new Set<string>();
     value.items.forEach((item, index) => {
         if (seenRmSlugs.has(item.rm_slug)) ctx.addIssue({ code: "custom", path: ["items", index, "rm_slug"], message: "Raw Material tidak boleh duplikat dalam satu PO" });
         seenRmSlugs.add(item.rm_slug);
         // A WO quantity difference needs only `manual_reason` (BR6, server gate); `override_reason` is for a price.
         // Hotfix 2026-11-04 (user decision): `override_reason` is temporarily optional, for a price override and a currency mismatch.
-        if (currencyMismatch && item.sync_master_price === true) ctx.addIssue({ code: "custom", path: ["items", index, "sync_master_price"], message: "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier" });
+        // BR7: `sync_master_price` is allowed on a currency mismatch; the link takes the PO currency with the price.
     });
     if (value.currency && value.currency !== "IDR") {
         if (!value.exchange_rate || !completeNumericText.test(value.exchange_rate)) ctx.addIssue({ code: "custom", path: ["exchange_rate"], message: "Kurs wajib diisi untuk supplier non-IDR" });

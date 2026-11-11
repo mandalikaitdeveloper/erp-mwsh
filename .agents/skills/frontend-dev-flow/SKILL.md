@@ -29,6 +29,7 @@ route, new service or mutation, new form or action, new permission or auth chang
 cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
 root cause.
 → Read only the affected files, make the change, adjust its test, run `frontend-verify`.
+For changes to a list filter, table toolbar, row action, or layout, load `frontend-design` before `frontend-ui`.
 A Fast change to `apps/web/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
 checklist on the diff and the evidence file; it stops only for a high or medium finding.
 Fast path too: run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <tool> <layer>` before the edit.
@@ -64,6 +65,7 @@ Work in this order. Each layer type-checks against the one before it.
 
 | Step | Layer | Skill |
 |---|---|---|
+| 0 | Screen design for a new or changed screen: floorplan, dialog or page, action placement, message channel, states, Indonesian wording | `frontend-design` |
 | A | Contract use (`@erp/shared` DTOs), `<feature>.service.ts` (`apiFetch`), `<feature>.queries.ts`, `use.<feature>.ts` hooks, `ApiClientError` handling | `frontend-api-client` |
 | B | Route file: `beforeLoad` guard, `validateSearch`, `loaderDeps`, loader prefetch, TableState hook, invalidation | `frontend-route` |
 | C | Form schema (`.extend()` + converter), react-hook-form, `handleApiFormError`, form dialogs, destructive confirms | `frontend-forms` |
@@ -86,7 +88,7 @@ contract): load the one that fits together with the layer skills above.
 | File and document upload, storage, download | `file-upload` |
 
 Typical sequences:
-- New CRUD screen: A → B → C → D → E → F → security gate → review gate → verify.
+- New CRUD screen: 0 → A → B → C → D → E → F → security gate → review gate → verify.
 - New filter or column: B (and A if the query changed) → D → F → verify.
 - Bug fix: F (failing test first, or written repro steps for presentation bugs) → fix → verify.
 

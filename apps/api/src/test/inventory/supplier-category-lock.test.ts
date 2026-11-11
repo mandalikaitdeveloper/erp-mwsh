@@ -54,7 +54,7 @@ describe("SUPPLIER_CATEGORY in the preferred-link writers", () => {
         const rm = await seedRawMaterial();
 
         const { rowLocksWhileWaiting } = await runBehindSupplierCategoryLock(() => rmService.update(rm.slug, {
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, is_preferred: true }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, currency: "IDR", is_preferred: true }],
         }, actor));
 
         expect(rowLocksWhileWaiting).toBe(0);
@@ -66,7 +66,7 @@ describe("SUPPLIER_CATEGORY in the preferred-link writers", () => {
 
         const { rowLocksWhileWaiting, result } = await runBehindSupplierCategoryLock(() => rmService.create({
             name: `${prefix} created`, unit: `${prefix}-UNIT2`, barcode: `${prefix}-created`,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, is_preferred: true }],
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, currency: "IDR", is_preferred: true }],
         }, actor));
 
         expect(rowLocksWhileWaiting).toBe(0);
@@ -78,7 +78,7 @@ describe("SUPPLIER_CATEGORY in the preferred-link writers", () => {
         const { rowLocksWhileWaiting } = await runBehindSupplierCategoryLock(() => builderService.create({
             fg: { code: `CIFG${runId}`, name: `${prefix} fg`, size: 100, gender: "UNISEX", status: "ACTIVE", unit: "PCS" },
             create_paired_rm: true,
-            paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, is_preferred: true }],
+            paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 1000, currency: "IDR", is_preferred: true }],
         }, actor));
 
         expect(rowLocksWhileWaiting).toBe(0);

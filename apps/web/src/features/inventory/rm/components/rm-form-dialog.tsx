@@ -5,7 +5,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Package } from "lucide-react";
 
 interface Props {
@@ -34,16 +34,14 @@ export function CreateRMDialog({ open, onOpenChange, children }: Props) {
     );
 }
 
-interface EditProps {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    children: ReactNode;
+interface EditProps extends Props {
+    onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }
 
-export function EditRMDialog({ open, onOpenChange, children }: EditProps) {
+export function EditRMDialog({ open, onOpenChange, onCloseAutoFocus, children }: EditProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="min-w-0 sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="min-w-0 sm:max-w-5xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><Package className="size-5 text-primary" /></div>
                     <div className="min-w-0 text-left">

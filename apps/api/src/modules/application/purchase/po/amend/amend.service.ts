@@ -131,7 +131,6 @@ export const amendPurchaseOrder = async (
         const syncInputs = priceInputs.filter((input) => input.sync);
         const syncWrites: Array<{ supplierMaterialId: number; unitPrice: Prisma.Decimal }> = [];
         if (syncInputs.length > 0) {
-            const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { currency: true } });
             const materials = await tx.$queryRaw<Array<{ id: number; raw_material_id: string }>>(Prisma.sql`
                 SELECT id, raw_material_id FROM "supplier_materials"
                 WHERE supplier_id = ${po.supplier_id} AND raw_material_id IN (${Prisma.join(syncInputs.map((input) => input.item.rm_id))})
@@ -141,9 +140,6 @@ export const amendPurchaseOrder = async (
             const materialByRm = new Map(materials.map((row) => [row.raw_material_id, row.id]));
             for (const input of syncInputs) {
                 const path = ["items", input.index, "sync_master_price"];
-                if (supplier.currency !== nextCurrency) {
-                    throw new ValidationError("Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier", [{ path, message: "Mata uang PO berbeda dari mata uang supplier" }]);
-                }
                 const supplierMaterialId = materialByRm.get(input.item.rm_id);
                 if (supplierMaterialId === undefined) {
                     throw new ValidationError("Supplier belum terdaftar untuk RM ini", [{ path, message: "Supplier belum terdaftar untuk RM ini" }]);
@@ -259,7 +255,7 @@ export const amendPurchaseOrder = async (
         if (syncWrites.length > 0) {
             await tx.$executeRaw(Prisma.sql`
                 UPDATE supplier_materials AS sm
-                SET unit_price = v.unit_price, updated_at = NOW() AT TIME ZONE 'UTC'
+                SET unit_price = v.unit_price, currency = CAST(${nextCurrency} AS "SupplierCurrency"), updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
                 WHERE sm.id = v.id
             `);

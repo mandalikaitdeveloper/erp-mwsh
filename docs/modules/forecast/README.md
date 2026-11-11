@@ -62,6 +62,9 @@ write one subfolder here (`module-documentation` → split rule).
     Values are in IDR with the latest valid exchange-rate snapshot; a missing preferred price or rate gives null and
     counts in `missing_prices` (BR7).
   - Material view (BR8): Σ need per RM; recommendation = max(0, total need − stock − Open PO), 2 decimals. Paged (D5).
+  - Page size (user, 2026-11-11): the FG list and the Material view take `take` 1–500, default 20, the same cap
+    as the inventory FG list ([plan](../../plans/2026-11-11-discontinue-page-size.md)). The forecast-discontinue plan
+    said ≤ 100.
   - Discontinue Work Order save (BR9): one month at a time with an `idempotency_key`; DRAFT create, update, or delete
     at 0; an `APPROVED` or PO-allocated Work Order never changes; a finalized RM period refuses its row. A month-scoped
     advisory lock orders it with anchor writes (N3). Approval and PO Candidate follow the General rules; the PO

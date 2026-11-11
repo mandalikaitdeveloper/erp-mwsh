@@ -2,9 +2,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { FormProvider, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
-import { FGBuilderFormSchema, type FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
+import type { FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
+import { fgBuilderResolver } from "@/features/inventory/fg/builder/builder.utils";
 import { StepRecipe } from "@/features/inventory/fg/builder/components/step-recipe";
 import { StepReview } from "@/features/inventory/fg/builder/components/step-review";
 
@@ -16,7 +16,7 @@ vi.mock("@/features/inventory/fg/components/form/forecast-group-fields", () => (
 const fg = { code: "FG_REVIEW", name: "Produk Review", size: 100, unit: "LITER" };
 function setup(values: FGBuilderFormValues, children: ReactNode) {
   function Wrapper() {
-    const form = useForm<FGBuilderFormValues>({ resolver: zodResolver(FGBuilderFormSchema), defaultValues: values });
+    const form = useForm<FGBuilderFormValues>({ resolver: fgBuilderResolver, defaultValues: values });
     return <FormProvider {...form}>{children}<button type="button" onClick={() => void form.trigger(["recipe.items", "paired_rm_quantity"])}>Validasi resep</button></FormProvider>;
   }
   render(<Wrapper />);
