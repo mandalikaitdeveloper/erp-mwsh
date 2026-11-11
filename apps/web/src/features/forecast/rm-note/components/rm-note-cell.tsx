@@ -10,14 +10,16 @@ import { RmNoteHistoryDialog } from "./rm-note-history-dialog";
 
 // "Catatan" cell of Master RM, the Recommendation groups, and the Discontinue material view (ui.md).
 // The caller passes the read month: a row without a note has no period of its own (plan N8).
-export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = false }: {
+interface Props {
     rmSlug: string;
     rmName: string;
     rmCode: string | null;
     period: { month: number; year: number } | undefined;
     note: ResponseRmNoteDTO | null | undefined;
     readOnly?: boolean;
-}) {
+}
+
+export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = false }: Props) {
     const [editOpen, setEditOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     if (!period) return <span className="text-xs text-muted-foreground">—</span>;

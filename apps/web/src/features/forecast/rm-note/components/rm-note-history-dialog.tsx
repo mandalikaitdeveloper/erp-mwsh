@@ -10,13 +10,15 @@ import { formatNoteTime, revisionAction } from "./rm-note-format";
 const TAKE = 20;
 
 // Dialog "Riwayat Catatan": every month and every revision of one RM, newest first, paged (ui.md, D10).
-export function RmNoteHistoryDialog({ open, onOpenChange, rmSlug, rmName, period }: {
+interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     rmSlug: string;
     rmName: string;
     period: { month: number; year: number };
-}) {
+}
+
+export function RmNoteHistoryDialog({ open, onOpenChange, rmSlug, rmName, period }: Props) {
     const [page, setPage] = useState(1);
     const [scope, setScope] = useState<"ALL" | "PERIOD">("ALL");
     useEffect(() => { if (open) { setPage(1); setScope("ALL"); } }, [open]);

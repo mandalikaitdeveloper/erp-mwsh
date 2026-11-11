@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
+import { getDefaultStore } from "jotai";
+import { errorAtom } from "@/shared/store";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Dialog "Catatan RM". Plan T7.
 const mutateAsync = vi.fn();
@@ -16,6 +18,7 @@ const props = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { m
 
 beforeEach(() => {
     mutateAsync.mockReset();
+    getDefaultStore().set(errorAtom, { message: "", details: [] });
 });
 afterEach(cleanup);
 
@@ -66,21 +69,46 @@ describe("RmNoteDialog", () => {
 
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
         expect(textarea().value).toBe("Teks saya");
-        expect(screen.queryByRole("alert")).toBeNull();
+        expect(getDefaultStore().get(errorAtom).message).toBe("");
         mutateAsync.mockResolvedValueOnce({ ...note, text: "Teks saya", version: 4 });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(mutateAsync).toHaveBeenLastCalledWith({ month: 11, year: 2026, text: "Teks saya", version: 3 }));
     });
 
-    test("another error shows the message at the field and keeps the dialog open", async () => {
-        mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Catatan maksimal 2000 karakter"));
+    test("FF06: a 422 with the backend details maps the issue to the Catatan field and keeps the dialog open", async () => {
+        // The real backend body: validator.ts throws ValidationError("Validasi gagal", issues).
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+            status: "error", message: "Validasi gagal", details: [{ path: ["text"], message: "Catatan maksimal 2000 karakter" }],
+        }));
         const onOpenChange = vi.fn();
         render(<RmNoteDialog {...props} open onOpenChange={onOpenChange} note={note} />);
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        expect((await screen.findByRole("alert")).textContent).toBe("Catatan maksimal 2000 karakter");
+        expect(await screen.findByText("Catatan maksimal 2000 karakter")).toBeTruthy();
+        expect(screen.queryByText("Validasi gagal")).toBeNull();
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("FF06: an error without field details goes to the error toast and keeps the dialog open", async () => {
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(500, "Terjadi kesalahan pada server"));
+        const onOpenChange = vi.fn();
+        render(<RmNoteDialog {...props} open onOpenChange={onOpenChange} note={note} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe("Terjadi kesalahan pada server"));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("the client schema refuses a text over 2000 characters before any request", async () => {
+        render(<RmNoteDialog {...props} open onOpenChange={() => undefined} note={null} />);
+        // maxLength stops typing; a paste through the DOM value can still pass it.
+        fireEvent.change(textarea(), { target: { value: "x".repeat(2001) } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Catatan maksimal 2000 karakter")).toBeTruthy();
+        expect(mutateAsync).not.toHaveBeenCalled();
     });
 
     test("Batal closes without saving", () => {

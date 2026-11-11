@@ -1,16 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useSetAtom } from "jotai";
 import { NotebookPen } from "lucide-react";
-import { RM_NOTE_MAX_LENGTH, type ResponseRmNoteDTO } from "@erp/shared/forecast/rm/note.schema";
+import { RM_NOTE_MAX_LENGTH, RequestRmNoteSaveSchema, type ResponseRmNoteDTO } from "@erp/shared/forecast/rm/note.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Form } from "@/components/ui/form/main";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { errorAtom } from "@/shared/store";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { useFormRmNote } from "../use.rm-note";
 import { formatNoteTime } from "./rm-note-format";
 
-// Dialog "Catatan RM": docs/modules/forecast/rm-notes/ui.md. One field, so a dialog (DS-F04).
-export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, period, note }: {
+// The form edits only the text; month, year, and version come from the row (FF01: one shared schema).
+const noteFormSchema = RequestRmNoteSaveSchema.pick({ text: true });
+type NoteFormValues = { text: string };
+
+interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     rmSlug: string;
@@ -18,27 +27,30 @@ export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, perio
     rmCode: string | null;
     period: { month: number; year: number };
     note: ResponseRmNoteDTO | null;
-}) {
+}
+
+// Dialog "Catatan RM": docs/modules/forecast/rm-notes/ui.md. One field, so a dialog (DS-F04).
+export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, period, note }: Props) {
     const save = useFormRmNote(rmSlug);
-    const [text, setText] = useState("");
-    const [error, setError] = useState("");
+    const setError = useSetAtom(errorAtom);
+    const form = useForm<NoteFormValues>({ resolver: zodResolver(noteFormSchema), defaultValues: { text: note?.text ?? "" } });
     // Reset only when the dialog opens: a 409 reloads the row, and the user's text must stay (BR5).
     useEffect(() => {
-        if (open) { setText(note?.text ?? ""); setError(""); }
+        if (open) form.reset({ text: note?.text ?? "" });
     }, [open]);
 
-    const submit = async () => {
-        if (save.isPending) return;
-        setError("");
+    const submit = form.handleSubmit(async ({ text }) => {
         try {
             await save.mutateAsync({ month: period.month, year: period.year, text, version: note?.version ?? 0 });
             onOpenChange(false);
         } catch (cause) {
-            const status = (cause as { status?: number }).status;
             // 409: the hook shows the reload toast and reloads the row; the dialog stays open.
-            if (status !== 409) setError(cause instanceof Error ? cause.message : "Gagal menyimpan catatan. Coba lagi.");
+            if (cause instanceof ApiClientError && cause.status === 409) return;
+            // FF06: 400/422 details go to the field; any other error goes to the error toast.
+            if (handleApiFormError(cause, form.setError, { mapPath: () => "text" })) return;
+            setError({ message: cause instanceof Error ? cause.message : "Gagal menyimpan catatan. Coba lagi." });
         }
-    };
+    });
 
     return <Dialog open={open} onOpenChange={(next) => { if (!save.isPending) onOpenChange(next); }}>
         <DialogContent className="max-w-lg gap-5">
@@ -50,32 +62,28 @@ export function RmNoteDialog({ open, onOpenChange, rmSlug, rmName, rmCode, perio
                     <p className="text-[9px] text-muted-foreground">{rmCode ?? "Tanpa kode"}</p>
                 </div>
             </DialogHeader>
-            <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+            <Form methods={form} onSubmit={(event) => void submit(event)} className="space-y-5">
                 <div className="space-y-2">
-                    <Label htmlFor="rm-note-text" className="text-[10px] font-extrabold uppercase text-muted-foreground">Catatan</Label>
-                    <Textarea
-                        id="rm-note-text"
-                        value={text}
+                    <TextareaForm
+                        name="text"
+                        control={form.control}
+                        label="Catatan"
                         maxLength={RM_NOTE_MAX_LENGTH}
                         rows={5}
-                        aria-invalid={error ? true : undefined}
+                        error={form.formState.errors.text}
+                        aria-invalid={form.formState.errors.text ? true : undefined}
                         aria-describedby="rm-note-help"
                         disabled={save.isPending}
-                        onChange={(event) => setText(event.target.value)}
-                        className="max-h-64 text-sm"
+                        className="max-h-64"
                     />
-                    <div id="rm-note-help" className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
-                        <span>Kosongkan untuk menghapus catatan bulan ini.</span>
-                        <span className="shrink-0 tabular-nums">{text.length}/{RM_NOTE_MAX_LENGTH}</span>
-                    </div>
-                    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                    <p id="rm-note-help" className="text-xs text-muted-foreground">Kosongkan untuk menghapus catatan bulan ini.</p>
                     {note && <p className="text-[11px] text-muted-foreground">Terakhir diubah oleh {note.updated_by} · {formatNoteTime(note.updated_at)}</p>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
                     <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>Batal</Button>
                     <Button type="submit" disabled={save.isPending}>{save.isPending ? "Menyimpan…" : "Simpan"}</Button>
                 </div>
-            </form>
+            </Form>
         </DialogContent>
     </Dialog>;
 }
