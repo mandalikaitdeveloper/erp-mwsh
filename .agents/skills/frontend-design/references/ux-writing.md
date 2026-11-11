@@ -1,0 +1,129 @@
+# UX writing — Indonesian UI text
+
+UI text is Indonesian (FU08, DS-T03). Identifiers, code, and docs stay English. These rules adapt
+the Fiori writing principles to Indonesian. A row marked **ERP** is a project decision where the
+Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W05.
+
+## Principles
+
+- Use the terms of `docs/product-context.md` and the feature `labels.ts`. One term has one meaning.
+- Name the real business object: "pesanan pembelian", "bahan baku". Never "data" or "item" alone.
+- Write a message as one full string. Never join fragments. Variables hold only ids, values, names.
+- Write one message per case. Do not reuse one generic message for several causes.
+- State the fix, not only the problem. Never blame the user.
+- Write short, active sentences. No slang, humor, or exclamation marks.
+- Use the direct command form. Avoid "Mohon" and "Silakan" (existing uses are old debt).
+- Keep abbreviations to the domain terms users already know (PO, FG, RM, QC). Never "Qty" or "Jml".
+- Leave room for longer text. Never size a control to the exact width of its label.
+
+## Casing and punctuation
+
+| Text | Casing | Punctuation |
+|---|---|---|
+| Page title, dialog title, section title, card title, tab, menu item | Title case: "Pesanan Pembelian" | No period, no colon |
+| Button, menu action | Sentence case: "Simpan perubahan" | No period, hyphen, colon, or parentheses |
+| Field label, column header | Sentence case in the source; the component applies the style | No colon, no asterisk typed by hand |
+| Message, description, helper text, placeholder, empty state | Sentence case | Period on a full sentence only |
+| Confirmation question | Sentence case: "Hapus PO PO-0012?" | Question mark |
+
+- Title case keeps particles lowercase: di, ke, dari, dan, yang, untuk, dengan.
+- A count on a button goes in parentheses: "Hapus (3)". This is the only use of parentheses.
+- Use an ellipsis only for wait text: "Menyimpan...", "Memuat...". Never on a button that opens a
+  dialog and never in a placeholder.
+- Replace a semicolon with two sentences.
+- Put straight double quotes around a value the user typed or a quoted label. Do not quote ids.
+- Avoid "&", "#", "<", ">", and "=" in text. "%" is allowed.
+
+## Standard action labels
+
+Use the label for its meaning only. Do not use two labels for one meaning.
+
+| Label | Use when | Never confuse with |
+|---|---|---|
+| Buat | The user creates a new object, also from a copy: "Buat PO" | Tambah, Simpan |
+| Tambah | The user puts an item into a list or adds a line: "Tambah baris" | Buat |
+| Simpan | The user saves changes to an existing object | Buat, Ajukan |
+| Ajukan | The object enters an approval flow | Simpan, Kirim |
+| Kirim | The system sends something to a person or another system | Ajukan |
+| Setujui / Tolak | The user grants or refuses an approval | Terima |
+| Hapus | The action destroys a saved object | Keluarkan, Buang |
+| Keluarkan | The action removes only a link, an assignment, or an unsaved line | Hapus |
+| Buang | The action drops unsaved changes or a draft: "Buang perubahan" | Hapus |
+| Batal | The user stops a dialog or a function before it completes | Batalkan |
+| Batalkan \<objek\> | The business object is cancelled: "Batalkan PO". Pair it with "Kembali" | Batal |
+| Tutup | The user dismisses a message or a read-only dialog | Batal, OK |
+| Salin | The user creates an object from an existing one | Duplikat |
+| Lanjut / Kembali | Wizard steps. Add the target when it is unclear: "Lanjut ke Ringkasan" | — |
+| Tinjau | The last wizard step before submit opens the summary | Lanjut |
+| Selesai | The user completes a guided flow | OK |
+| Terapkan | **ERP:** the user applies filter or column settings and stays on the screen | Simpan |
+| Muat lagi | The user loads the next rows of an infinite list | — |
+
+- Start every action label with a verb.
+- Do not use "OK", "Ya", or "Tidak" on a decision button. Name the action.
+- Do not name a product on a button: "Ekspor CSV", not a spreadsheet brand.
+- Every icon-only button has a verb-first `aria-label` and a `Tooltip` (DS-A03).
+- Do not use a tooltip for an explanation or to expand an abbreviation.
+
+## Titles
+
+- A list page title is the plural business object: "Pesanan Pembelian". An analytic page uses a noun.
+- The page title matches its sidebar entry.
+- A new object without a name shows "\<Objek\> Baru" until it has one.
+- A confirmation dialog title is the question itself (see Messages).
+- A message dialog title is one of: "Kesalahan", "Peringatan", "Informasi".
+- Do not repeat a section title in its subsection.
+- A table title shows the object and the count: "Baris PO (12)".
+
+## Placeholders and helper text
+
+- Add a placeholder only when it gives a hint: a sample value or the expected format.
+- A placeholder never repeats or replaces the label. A search field is the exception.
+- Use sentence case and no period. Use one placeholder style per page.
+- Put a constraint the user must know before typing in helper text under the field, not in the
+  placeholder. **ERP:** the Fiori source does not cover helper text.
+
+## Messages
+
+| Message | Pattern | Example |
+|---|---|---|
+| Success toast | Object + passive verb, no period | "PO dibuat", "Perubahan disimpan" |
+| Required field | Label + "wajib diisi." | "Supplier wajib diisi." |
+| Field error | How to fix it | "Isi jumlah lebih dari 0." |
+| Page or dialog error | What happened. What to do. | "PO tidak dapat disimpan. Periksa baris yang ditandai." |
+| Confirmation | Verb + object + id + "?" | "Hapus PO PO-0012?" |
+| Bulk confirmation | Verb + count + object + "?" | "Hapus 3 PO yang dipilih?" |
+| Warning with a decision | Consequence, then the question | "Stok menjadi minus. Lanjutkan penyesuaian?" |
+| Wait text | Verb with "me-" + ellipsis | "Menyimpan..." |
+
+- Avoid "berhasil" in a success toast. The passive verb already says it. Existing uses are old debt.
+- Never write "Apakah Anda yakin". Ask the action as the question.
+- Confirmation buttons are the action verb and "Batal": `[Hapus] [Batal]`.
+- Never show an error code, a stack trace, or a field name from the API in the short text (FS06).
+- Never write "Input tidak valid". Say what a valid value is.
+- A notification title stays under 40 characters and its text under 80. Treat this as a guide.
+
+## Empty states
+
+Every empty state has a headline, one short description, and an action when the user may act.
+
+| Case | Headline | Description |
+|---|---|---|
+| No object yet | "Belum ada \<objek\>" | When objects appear, or the create action |
+| No search or filter result | "\<Objek\> tidak ditemukan" | "Ubah pencarian atau filter." |
+| Load error | "\<Objek\> tidak dapat dimuat" | The retry action |
+| No permission | "Akses Ditolak" | Who can grant access (`RouteError`) |
+
+- The headline is one line in sentence case with no period.
+- Never show a generic "Tidak ada data".
+- **ERP:** an empty table cell shows "—" (the existing convention). Never "N/A", "null", or "0" for
+  a missing value.
+
+## Numbers, dates, units
+
+- Format every value with the helpers in `@/lib/utils` and `@/lib/utils/currency` (FD08, L017).
+  **ERP:** the helpers own the currency display; the Fiori currency-code rule does not apply.
+- Format dates with `date-fns` and the `id` locale (DS-T03).
+- Indonesian has no plural form. Write the count before the noun: "3 PO".
+- Never wrap or truncate a number or a button label.
+- Wrap text the user must read. Truncate only secondary text, with the full text one step away.

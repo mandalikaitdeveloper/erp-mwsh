@@ -109,6 +109,7 @@ When a change removes or disables working behavior, ask the user first or keep i
 | FU07 | MUST map enum values to labels in `<feature>.labels.ts` typed `Record<XEnumDTO, ...>` with the shared enum type (`charge-category.labels.ts`), so a new enum value fails `typecheck` | compiler |
 | FU08 | MUST write user-facing text in Indonesian. Identifiers stay English | review |
 | FU09 | MUST set `meta.label` on a table column whose `header` is a renderer: a function, a helper call, or a spread that replaces `header`. An empty string `header` (action column) needs it too. Use the first line of the header text the table shows, dynamic parts included. The column settings panel shows it; without it the panel shows the raw column id (L100) | conventions (F008) |
+| FU10 | MUST follow the screen patterns in `docs/DESIGN.md` → Screen Patterns for a new screen and for the part a change touches: one floorplan, dialog or page by the dialog test, one primary action, the message channel by situation, the standard action labels (DS-F01–F06, DS-G01–G06, DS-O01–O06, DS-B01–B05, DS-M01–M06, DS-W01–W05; `frontend-design`) | review |
 
 ## FS — Security
 

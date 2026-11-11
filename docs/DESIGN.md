@@ -197,6 +197,9 @@ data — bukan landing page. Karakter visualnya:
 - **Mobile-first, full-width** — konten utama mengisi lebar tersedia.
 - **shadcn/ui sebagai satu-satunya layer komponen** — semua kontrol interaktif
   berasal dari `apps/web/src/components/ui/` (Radix UI + Tailwind v4 + cva).
+- **Screen patterns adapted from SAP Fiori** — page types, action placement,
+  messages, and wording follow [Screen Patterns](#screen-patterns). The ERP
+  keeps its own font, palette, and components. Skill: `frontend-design`.
 
 DILARANG menulis nama deployment/organisasi (Mandalika, Flamboyan,
 Performance) sebagai identitas produk di UI, token, atau nama komponen.
@@ -245,6 +248,10 @@ Kontras (WCAG 2.x, dihitung 2026-10-14): semua pasangan teks/surface di atas
   (lihat [Theming](#theming-light--dark-mode)).
 - **DS-C07** Varian transparan memakai modifier opacity token
   (`bg-primary/10`, `border-info/25`), bukan warna baru.
+- **DS-C08** A semantic color carries one meaning. Map the states: negative
+  → `destructive`, critical → `warning`, positive → `success`, information →
+  `info`, neutral → `border-border bg-muted text-muted-foreground`. One state
+  per element. Never use a status color as decoration.
 
 ## Typography
 
@@ -308,6 +315,11 @@ Aturan:
   user, bukan label abstrak seperti "Core" atau "System". Sumber: `apps/web/src/components/layout/sidebar.config.ts`;
   urutan grup dan batas kedalaman dicek di
   `apps/web/src/test/layout/sidebar.permissions.test.ts`.
+- **DS-L07** Responsive behavior follows four sizes: S up to 599px (base),
+  M 600–1023px (`md`), L 1024–1439px (`lg`), XL from 1440px (`xl`, `2xl`).
+  Form columns: 1 at base, up to 2 from `md`, up to 3 from `lg`. A form
+  dialog is full screen on a phone. Page padding belongs to the app shell
+  (`p-4 md:p-6`), not to a feature.
 
 ## Elevation & Depth
 
@@ -319,6 +331,10 @@ Aturan:
   `shadow-[inset_2px_0_0_var(--sidebar-accent)]` (memakai variabel token).
 - **DS-E03** Layer z-index mengikuti primitive shadcn (overlay Radix, toaster
   `z-[100]`). Jangan menaikkan z-index manual untuk "memenangkan" dialog.
+- **DS-E04** Elevation follows the container type. Page content, cards, and
+  tables are flat (DS-E01). Menus, popovers, toasts, dialogs, and sheets take
+  the shadow of their primitive. Feature code never adds a shadow to lift
+  an element.
 
 ## Shapes
 
@@ -517,6 +533,129 @@ Varian `teal` dan `rose` di `button.tsx` adalah alias legacy (= `success` /
 `TableSkeleton`), kosong (pesan + aksi bila relevan), error (`Alert` atau
 `toast` destructive), dan disabled saat mutation pending.
 
+## Screen Patterns
+
+Page types, action placement, messages, and wording, adapted from the SAP Fiori
+for Web design guidelines (v1.154) to this stack. The skill `frontend-design`
+explains how to apply these rules and holds the detail tables. **MUST** and
+**MUST NOT** block a code review, like WAJIB and DILARANG. **SHOULD** is
+advisory, like SEBAIKNYA. A paragraph marked **ERP** is a project decision that
+replaces the Fiori rule.
+
+The rules apply to new screens and to screens a change touches. An older
+screen that differs is a Known Deviation.
+
+### Floorplans
+
+- **DS-F01** Every screen MUST name one floorplan: list report, worklist,
+  object page, wizard, overview page, or initial page. Record it in the module
+  `ui.md` or in the plan.
+- **DS-F02** A list report MUST show, top to bottom: title with the one primary
+  action, optional tabs, the filter row, the table. A worklist MUST NOT have a
+  filter row; it uses tabs with counts.
+- **DS-F03** An object page MUST keep one layout for display, edit, and create.
+  Its header shows the object name or code and the status. A key-fact group
+  shows at most 5 label and value pairs.
+- **DS-F04** Create and edit MUST use a dialog only when the form has 8 fields
+  or fewer, one group, and no line items or sub-objects. Otherwise use an
+  object page.
+- **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
+  The user submits only from the summary.
+- **DS-F06** Every page MUST have one `h1`. The title, the status, and the page
+  actions stay visible while the page scrolls.
+
+### Lists and tables
+
+- **DS-G01** A filter change MUST apply at once. Search, filters, tab, sort,
+  and page live in the URL. The reset action shows only while a filter is
+  active.
+- **DS-G02** The identifier column MUST come first, in bold. The user cannot
+  hide it.
+- **DS-G03** Text, codes, and status MUST align left. Numbers and amounts align
+  right (DS-T02). A header aligns like its cells.
+- **DS-G04** A row MUST show at most two action buttons; the rest go into a
+  `DropdownMenu`. The action column is last. Hide a row action the user cannot
+  use for that row.
+- **DS-G05** A row checkbox MUST NOT be disabled. Disable a bulk action when no
+  selected row qualifies. A partial run MUST warn first with the counts.
+- **DS-G06** Each empty case MUST have its own text: no object yet, no search
+  or filter result, load failed, filter required. MUST NOT show a generic
+  "Tidak ada data".
+
+### Objects and forms
+
+- **DS-O01** Labels MUST sit above their fields. The form wrapper renders the
+  required mark; never type an asterisk. Use one column on a phone and in a
+  dialog.
+- **DS-O02** Choose the control by option count: radio group up to 8 visible
+  options, select for 2 to 12, combobox for 13 to about 200, combobox with
+  server search above that. A switch applies at once; a checkbox saves with
+  the form.
+- **DS-O03** Hide a control the user can never use. Show a value that is never
+  editable as plain text. Disable a control only when the way to enable it is
+  obvious.
+- **DS-O04** The whole form MUST validate on save. A field message sits at the
+  field and says how to fix the value. MUST NOT disable the save action because
+  the form is invalid; disable it only while the mutation is pending.
+- **DS-O05** An object page in edit or create mode MUST warn before "Batal" or
+  in-app navigation drops unsaved changes. Skip the warning when nothing
+  changed.
+- **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
+  the object type and its code, or the count for several. MUST NOT promise an
+  undo.
+
+### Actions
+
+- **DS-B01** A page MUST have at most one primary action, counted across header
+  and footer. A dialog has one. **ERP:** the save action uses the `success`
+  variant and counts as that primary action.
+- **DS-B02** Finishing actions (save, create, cancel) MUST sit in the footer of
+  the page or dialog. Other page actions sit in the header at the right. Table
+  actions sit in the table toolbar. Row actions sit in the row.
+- **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
+  MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
+  no other primary action beside it.
+- **DS-B04** When space runs out, actions SHOULD move into a `DropdownMenu`
+  from the right. Create, add, delete, and the main action never move there.
+- **DS-B05** An icon-only button SHOULD serve only an action every user knows.
+  It always has an `aria-label` and a `Tooltip` (DS-A03).
+
+### Messages and states
+
+- **DS-M01** Choose the channel by the situation: success with no reply
+  needed → toast; field problem → at the field; page or section status →
+  `Alert`; decision or acknowledgment → dialog. **ERP:** an error that belongs
+  to no field and needs no decision may use the `errorAtom` toast.
+- **DS-M02** MUST NOT confirm success with a dialog. MUST NOT use a toast for a
+  warning or a decision.
+- **DS-M03** Confirm only an action that destroys saved data, cannot be undone,
+  or loses unsaved work. MUST NOT confirm a routine, reversible action.
+- **DS-M04** A busy state MUST cover only the region that waits. Show one busy
+  state per region. Never block the app shell for a page load.
+- **DS-M05** An operation that can run longer than 10 seconds SHOULD show
+  progress and a way to leave. Run it in a worker and poll its status.
+- **DS-M06** An element has one severity at a time. A field returns to neutral
+  after a valid entry. MUST NOT show a severity on a read-only field or in
+  display mode.
+
+### Writing
+
+- **DS-W01** Action labels MUST keep one meaning each: Buat (new object),
+  Tambah (item into a list), Simpan (changes), Ajukan (approval flow), Hapus
+  (saved object), Keluarkan (link or unsaved line), Buang (unsaved changes),
+  Batal (stop a dialog), Tutup (dismiss a message).
+- **DS-W02** Titles, tabs, and menu items use title case. Buttons, labels,
+  messages, placeholders, and questions use sentence case. An ellipsis marks
+  wait text only.
+- **DS-W03** An error message MUST say what happened and what to do. It shows
+  no error code or API field name. A success toast SHOULD name the object and
+  the result ("PO dibuat") without "berhasil".
+- **DS-W04** A confirmation title MUST be the action as a question ("Hapus PO
+  PO-0012?"). Its buttons are the action verb and "Batal". MUST NOT use "Ya",
+  "Tidak", "OK", or "Apakah Anda yakin".
+- **DS-W05** An empty state MUST have a headline that names the business
+  object, one short description, and an action when the user may act.
+
 ## Do's and Don'ts
 
 | Do | Don't |
@@ -621,6 +760,26 @@ ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
   form, dialog, toast, dan sidebar.
 - [ ] Tidak ada flash tema saat SSR/hydration.
 
+## Fiori Visual Alignment (target)
+
+> **Status: TARGET — not implemented.** These items need changes to
+> `styles.css` and to shared primitives. They are not rules yet and have no
+> `DS-xxx` id. A separate, approved `feature/` task makes them binding; it
+> updates this file, `design.rules.json`, `frontend-ui`, and `frontend-design`
+> in the same PR. Until then, follow the Typography and Layout tables above.
+> Do not apply a target in a feature file.
+
+| Item | Target | Today |
+| --- | --- | --- |
+| Content density | One density per page. Compact controls (32px rows and toolbar controls) on desktop. Touch targets of 44px or more on touch devices. The font size does not change with density. | `Button` `sm` 32px and `default` 40px; `Input` 40px; filter controls 36px; no density rule |
+| Minimum text size | No UI text below 12px. 12px only for secondary text: metadata, units, timestamps. | `text-[9px]`, `text-[10px]`, `text-[11px]` in table headers, badges, metadata, and form labels |
+| Neutral token | A dedicated `neutral` semantic token pair. | The `muted` pair serves the neutral state (DS-C08) |
+| Overlay shadows | Overlay primitives use the shadow tokens (DS-E02). | `Dialog`, `Sheet`, `Popover`, `DropdownMenu` use Tailwind `shadow-md` / `shadow-lg` |
+
+Size of the text change, measured on `main` @ `94d93237`: about 1,200 lines in
+more than 250 files under `apps/web/src`. Most are feature files, not shared
+primitives.
+
 ## Accessibility
 
 - **DS-A01** Kontras teks ≥ 4.5:1 (teks besar ≥ 3:1); boundary kontrol input
@@ -653,6 +812,9 @@ Untuk setiap perubahan UI di `apps/web`:
 - [ ] Poppins; angka `tabular-nums`.
 - [ ] Tabel ber-border penuh; layout full-width dan mobile-first.
 - [ ] Loading, empty, error, dan disabled state ditangani.
+- [ ] Screen patterns followed: floorplan, one primary action, message
+  channel, wording (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
+  `frontend-design`).
 - [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
 - [ ] Print tetap grayscale.
 - [ ] Dari `apps/web`: `bun run test src/test/arch/palette.arch.test.ts` dan
@@ -677,6 +839,10 @@ jangan menambah yang baru.
 | DS-C06 `white/black` | `login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx` |
 | DS-A01 kontras input | `--input` light `#B8CCD9` di card = 1.66:1 (< 3:1) |
 | DS-N04 `RadioGroup` belum ada | `components/ui/` |
+| DS-F, DS-G, DS-O, DS-B, DS-M (screen patterns, added 2026-11-11) | Screens built before these rules were not audited. Check a screen against them when a change touches it |
+| DS-W03 "berhasil" in success toasts | About 70 strings under `features/**` |
+| DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
+| DS-O05 no unsaved-change guard | No shared navigation guard exists; object pages in edit mode drop changes silently |
 
 ## Change Process
 
@@ -688,4 +854,4 @@ jangan menambah yang baru.
    `"enforcement": "gated"` hanya jika sudah ada test/lint yang menegakkannya.
 3. Pengecualian per kasus dicatat di spec/plan fitur beserta alasannya, lalu
    ditambahkan ke tabel Known Deviations.
-4. Selaraskan skill `frontend-ui` bila aturan di sini berubah.
+4. Selaraskan skill `frontend-ui` dan `frontend-design` bila aturan di sini berubah.

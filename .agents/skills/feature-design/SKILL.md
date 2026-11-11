@@ -28,7 +28,8 @@ Read, in this order, and stop reading when the scope is clear:
    `docs/App/<module>/`, and the latest matching spec in `docs/superpowers/specs/`. These are
    history: read them, never edit them.
 3. The rules of each touched track, once per session: `backend-dev-flow/references/rules.md`
-   and `frontend-dev-flow/references/rules.md`. `docs/DESIGN.md` for UI scope.
+   and `frontend-dev-flow/references/rules.md`. `docs/DESIGN.md` for UI scope; for a new or
+   changed screen, also `frontend-design` (floorplan, dialog or page, actions, messages).
 4. The open decisions in `AGENTS.md`. If the change depends on one, it goes in the batch.
 
 Then run discovery. `docs/conventions/discovery.md` owns the steps. It covers the closest

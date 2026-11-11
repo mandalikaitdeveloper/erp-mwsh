@@ -266,6 +266,302 @@
       "scope": ["apps/web/src/components/ui/print-report.tsx", "apps/web/src/lib/utils/print-report.ts"],
       "enforcement": "review",
       "message": "Print/PDF output uses grayscale only (literal black/white/slate allowed here) and never the screen palette."
+    },
+    {
+      "id": "DS-C08",
+      "title": "Semantic colors carry one meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Map states: negative=destructive, critical=warning, positive=success, information=info, neutral=muted pair. One state per element; never use a status color as decoration."
+    },
+    {
+      "id": "DS-L07",
+      "title": "Responsive sizes and form columns",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Sizes: S base, M md, L lg, XL xl. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs are full screen on phones. Page padding belongs to the app shell."
+    },
+    {
+      "id": "DS-E04",
+      "title": "Elevation follows the container type",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Page content, cards, and tables are flat. Overlays take the shadow of their primitive. Feature code adds no shadow to lift an element."
+    },
+    {
+      "id": "DS-F01",
+      "title": "One floorplan per screen",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Name one floorplan (list report, worklist, object page, wizard, overview page, initial page) in ui.md or the plan."
+    },
+    {
+      "id": "DS-F02",
+      "title": "List report and worklist regions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "List report: title with one primary action, optional tabs, filter row, table. A worklist has no filter row; it uses tabs with counts."
+    },
+    {
+      "id": "DS-F03",
+      "title": "Object page keeps one layout",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Keep one layout for display, edit, and create. The header shows the object name or code and the status. At most 5 key facts per group."
+    },
+    {
+      "id": "DS-F04",
+      "title": "Dialog or page for create and edit",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Use a dialog only for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page."
+    },
+    {
+      "id": "DS-F05",
+      "title": "Wizard has 3 to 8 steps and a summary",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A wizard has 3 to 8 steps and ends with a read-only summary. The user submits only from the summary."
+    },
+    {
+      "id": "DS-F06",
+      "title": "One h1 and a visible page header",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Every page has one h1. The title, the status, and the page actions stay visible while the page scrolls."
+    },
+    {
+      "id": "DS-G01",
+      "title": "Filters apply at once and live in the URL",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Apply a filter change at once. Keep search, filters, tab, sort, and page in the URL. Show reset only while a filter is active."
+    },
+    {
+      "id": "DS-G02",
+      "title": "Identifier column first",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "The identifier column comes first, in bold, and the user cannot hide it."
+    },
+    {
+      "id": "DS-G03",
+      "title": "Column alignment by data type",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Left-align text, codes, and status. Right-align numbers and amounts (DS-T02). Align the header like its cells."
+    },
+    {
+      "id": "DS-G04",
+      "title": "Row actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Show at most two action buttons in a row; put the rest in a DropdownMenu. Keep the action column last. Hide a row action the user cannot use."
+    },
+    {
+      "id": "DS-G05",
+      "title": "Selection and bulk actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Never disable a row checkbox. Disable a bulk action when no selected row qualifies. Warn with the counts before a partial run."
+    },
+    {
+      "id": "DS-G06",
+      "title": "Distinct empty cases",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Give each empty case its own text: no object yet, no search or filter result, load failed, filter required. Never a generic 'Tidak ada data'."
+    },
+    {
+      "id": "DS-O01",
+      "title": "Form labels and required marks",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Put labels above fields. Let the form wrapper render the required mark. Use one column on a phone and in a dialog."
+    },
+    {
+      "id": "DS-O02",
+      "title": "Input control by option count",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. Switch applies at once; checkbox saves with the form."
+    },
+    {
+      "id": "DS-O03",
+      "title": "Hidden, plain text, read-only, disabled",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Hide what the user can never use. Show a never-editable value as plain text. Disable only when the way to enable is obvious."
+    },
+    {
+      "id": "DS-O04",
+      "title": "Validate on save",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Validate the whole form on save. Put the message at the field and say how to fix it. Do not disable save for an invalid form; disable it only while the mutation is pending."
+    },
+    {
+      "id": "DS-O05",
+      "title": "Warn before unsaved changes are lost",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An object page in edit or create mode warns before Batal or in-app navigation drops unsaved changes. Skip the warning when nothing changed."
+    },
+    {
+      "id": "DS-O06",
+      "title": "Confirm the delete of a saved object",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Delete a saved object through ConfirmDialog. Name the object type and code, or the count for several. Do not promise an undo."
+    },
+    {
+      "id": "DS-B01",
+      "title": "One primary action",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "At most one primary action per page, counted across header and footer, and one per dialog. The success-variant save action counts as that primary."
+    },
+    {
+      "id": "DS-B02",
+      "title": "Action placement",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Finishing actions in the footer of the page or dialog; other page actions in the header at the right; table actions in the table toolbar; row actions in the row."
+    },
+    {
+      "id": "DS-B03",
+      "title": "Semantic button variants carry meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Use success, destructive, and warning variants for their meaning only. A decision pair has no other primary action beside it."
+    },
+    {
+      "id": "DS-B04",
+      "title": "Overflow order",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Move actions into a DropdownMenu from the right when space runs out. Create, add, delete, and the main action never move there."
+    },
+    {
+      "id": "DS-B05",
+      "title": "Icon-only buttons",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Use an icon-only button only for an action every user knows. Give it an aria-label and a Tooltip."
+    },
+    {
+      "id": "DS-M01",
+      "title": "Message channel by situation",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Success: toast. Field problem: at the field. Page or section status: Alert. Decision or acknowledgment: dialog. A non-field error without a decision may use the errorAtom toast."
+    },
+    {
+      "id": "DS-M02",
+      "title": "No success dialog, no warning toast",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Do not confirm success with a dialog. Do not use a toast for a warning or a decision."
+    },
+    {
+      "id": "DS-M03",
+      "title": "Confirm only destructive or lossy actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Confirm only an action that destroys saved data, cannot be undone, or loses unsaved work. Do not confirm a routine, reversible action."
+    },
+    {
+      "id": "DS-M04",
+      "title": "Busy state scope",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Cover only the region that waits. Show one busy state per region. Never block the app shell for a page load."
+    },
+    {
+      "id": "DS-M05",
+      "title": "Long operations show progress",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An operation that can run longer than 10 seconds shows progress and a way to leave. Run it in a worker and poll its status."
+    },
+    {
+      "id": "DS-M06",
+      "title": "One severity per element",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An element has one severity. A field returns to neutral after a valid entry. No severity on a read-only field or in display mode."
+    },
+    {
+      "id": "DS-W01",
+      "title": "Standard action labels",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Keep one meaning per label: Buat, Tambah, Simpan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup."
+    },
+    {
+      "id": "DS-W02",
+      "title": "Casing and ellipsis",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Title case for titles, tabs, and menu items. Sentence case for buttons, labels, messages, placeholders, and questions. Ellipsis for wait text only."
+    },
+    {
+      "id": "DS-W03",
+      "title": "Error and success wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An error message says what happened and what to do, with no error code or API field name. A success toast names the object and the result, without 'berhasil'."
+    },
+    {
+      "id": "DS-W04",
+      "title": "Confirmation wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "The title is the action as a question. Buttons are the action verb and Batal. Never Ya, Tidak, OK, or 'Apakah Anda yakin'."
+    },
+    {
+      "id": "DS-W05",
+      "title": "Empty state wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A headline that names the business object, one short description, and an action when the user may act."
     }
   ]
 }

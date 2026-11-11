@@ -1,0 +1,127 @@
+# Actions, messages, and states
+
+Where an action goes, how strong it looks, and how the app talks back. A row marked **ERP** is a
+project decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` →
+DS-B01–B05, DS-M01–M06.
+
+## Action placement
+
+Put each action next to the content it changes.
+
+| Action | Place | Example |
+|---|---|---|
+| Changes the whole page or object, does not finish the task | Page header, right side | "Ubah", "Hapus", "Cetak" |
+| Finishes the task | Footer of the page or dialog | "Simpan", "Buat", "Batal" |
+| Works on the table or the selected rows | Table toolbar / bulk-action area | "Tambah baris", "Hapus (3)" |
+| Works on one row | Last column of the row | "Ubah", row menu |
+| Navigation back or up | Left side of the header | Back link |
+
+- Order header actions: business actions first, then edit and delete, then generic ones (print,
+  export).
+- Order footer actions: forward path, alternative path, then the negative path ("Batal").
+- Keep a shared action in the same position on every page.
+- Use a link to navigate and a button to act.
+- A link inside one table does one thing: it navigates, or it opens a popover. Not both.
+
+## Emphasis
+
+| Role | `Button` variant |
+|---|---|
+| The one primary action of the page or dialog | `default`; **ERP:** `success` for the save action |
+| Secondary action at page level | `outline` |
+| Secondary action in a table toolbar or a row | `ghost` or `outline` |
+| Negative path: "Batal", "Tutup" | `outline` or `ghost`, never primary |
+| Destroys data: "Hapus" | `destructive`, always behind `ConfirmDialog` |
+| Decision pair: "Setujui" / "Tolak" | `success` / `destructive`, with no other primary beside them |
+
+- Show one primary action per page, counted across header and footer.
+- A dialog has one primary action.
+- Use a semantic variant (`success`, `destructive`, `warning`) for its meaning only. Never use
+  one for decoration.
+- A table's main action is not primary when the page already has a primary action.
+- Do not use the legacy `teal` and `rose` variants (`docs/DESIGN.md` → Form).
+
+## Overflow and icon-only actions
+
+- When space runs out, move actions into a `DropdownMenu` from the right. The most used action
+  stays visible longest.
+- Every action in the menu has a text label, also when its button was icon-only.
+- Use an icon-only button only for an action every user knows: search, close, more, print.
+- Every icon-only button has an `aria-label` and a `Tooltip` (DS-A03).
+- Group related actions under one menu button.
+- Never put critical information in a tooltip. Tooltips go on interactive elements only.
+
+## Which message goes where
+
+First check whether a better design removes the need for the message.
+
+| Situation | Channel | ERP component |
+|---|---|---|
+| An action finished and needs no reply | Toast | `notificationAtom` |
+| A field value is wrong | At the field | `*Form` wrapper error, `handleApiFormError` |
+| Several fields are wrong in a long form | At the fields, plus a summary above the form | `Alert` |
+| Status of a page or a section | Inline strip near the content | `Alert` |
+| The user must decide or acknowledge | Dialog | `ConfirmDialog`, `DialogAlert` |
+| A bulk action finished with mixed results | Dialog with the failed rows and their reasons | `Dialog` |
+| A route cannot load | Route error | `RouteError` |
+
+- A toast is for short success feedback. Never use it for a warning or a decision.
+- **ERP:** an error that belongs to no field and needs no decision may use the `errorAtom` toast,
+  the existing mechanism. An error the user must fix on the form goes to the field or the `Alert`.
+- Never use a dialog to confirm success. The one exception: the user must copy a value shown once.
+- Do not put a strip inside a table cell. Do not use a strip for a field error.
+- Show one strip per page or section. Do not stack strips.
+- A strip that states a lasting status has no close action. A dismissible strip has one.
+- A message dialog has two buttons at most: the action and the negative path.
+- Close an error dialog with "Tutup".
+- Write every message with the patterns in `ux-writing.md` → Messages.
+
+## Severity
+
+| Severity | Meaning | Token |
+|---|---|---|
+| Error | Processing is blocked. The user must fix it | `destructive` |
+| Warning | The user may continue, but a problem may follow | `warning` |
+| Success | The action finished without a problem | `success` |
+| Information | Non-critical, non-blocking guidance | `info` |
+| Neutral | No semantic meaning. The default | `muted` pair |
+
+- An element has one severity at a time.
+- A field goes back to neutral after a valid entry. Do not mark it green.
+- Never show a severity on a read-only field or in display mode.
+
+## Confirmation
+
+- Confirm before an action that destroys saved data or cannot be undone.
+- Confirm before the user loses unsaved changes on an object page (`object-and-form.md`).
+- Do not confirm a routine, reversible action. A needless dialog trains users to click through.
+- Do not confirm the removal of an unsaved line that is easy to add again.
+- The title is the question. The action button repeats the verb (`ux-writing.md`).
+- After a confirmed delete, show a toast.
+
+## Busy and loading
+
+- Scope the busy state to the smallest region that waits. Keep the rest of the page usable.
+- Never block the whole app shell for a page load.
+- Use a skeleton for the first load of a page or a table: `Skeleton`, `TableSkeleton`.
+- Show one busy state per region. Several spinners in one region become one on their container.
+- While a mutation runs, disable its button and show the wait text: "Menyimpan..." (FU04).
+- An operation that can run longer than 10 seconds shows progress and a way to leave.
+  **ERP:** run it in a worker and poll its status (`import-pipeline`, `backend-jobs`).
+- Use `Progress` for a measured amount. Always give it a label.
+
+## Interaction states
+
+- Every interactive element has a visible focus state (DS-A02).
+- Never put essential information behind hover only. Touch has no hover.
+- A parent checkbox shows the mixed state when only some children are selected.
+- For hidden, read-only, and disabled, see `object-and-form.md`.
+
+## Semantic color
+
+- Use a semantic color only for its meaning (DS-C08).
+- Never show a status by color alone. Add text; add an icon only when it is clear (DS-A05).
+- Prefer a text status. A neutral status has no icon.
+- Avoid `info` for a lifecycle status. It is the brand blue and reads as a link or an action.
+- A status the domain defines (for example a QC grade) keeps one color in every screen. Define it
+  in the feature `labels.ts` (FU07).

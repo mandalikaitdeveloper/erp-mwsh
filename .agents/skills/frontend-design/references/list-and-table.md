@@ -1,0 +1,128 @@
+# Lists, filters, and tables
+
+Design rules for a list report or a worklist (`floorplans.md`). `frontend-ui` →
+`references/data-table.md` owns how `DataTable` is built. A row marked **ERP** is a project
+decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-G01–G06.
+
+## Filter row
+
+- Order the row: search, then filters, then the reset action. Bulk actions sit at the right.
+- Show by default only the filters that are required, used often, or reduce the list strongly.
+- Preset a value that makes sense, most of all for a required filter and a date range.
+- Use the simplest control that fits. Use a date range picker for a time filter.
+- Apply a filter change at once. Do not add an "apply" button to a normal list.
+- Clear the row selection when the search, a filter, or the sort changes.
+- Do not repeat a filter in the table toolbar when the filter row has it.
+- Remove a filter from the row when a tab or a view switch already applies it.
+- **ERP:** the reset action shows only while a filter is active (`docs/DESIGN.md` → Layout).
+- **ERP:** filter state lives in the URL and goes to the API (FD04, FU06).
+
+## Search
+
+- Search live with a debounce. **ERP:** use `useDebouncedUrlInput` (`@/shared/hooks`).
+- Match "contains" and ignore case. The API owns the match (FU06).
+- Search across the columns the user sees as the identity of the row, not one column only.
+- Keep the current sort when results arrive.
+- Give the field a clear action. Use a placeholder in place of a label: "Cari PO atau supplier".
+
+## Views and tabs
+
+- Use `Tabs` for predefined views of one dataset: lifecycle status or category.
+- Use a compact switch for 2 or 3 views. Use a select above 3 views.
+- Use text-only tabs. Show the count in parentheses after the label: "Menunggu (4)".
+- Never show a tab row with one tab.
+- Keep the active tab in the URL.
+
+## Table toolbar and title
+
+- Name the table when nearby text does not: "Baris PO (12)". Leave the count out at zero.
+- The count covers every row the user can reach, not only the loaded rows.
+- Order actions by group: business actions, then create or add, then delete or remove, then
+  sort and column settings, then export.
+- Never move create, add, delete, or the main action into an overflow menu.
+- Pair "Buat" with "Hapus" and "Tambah" with "Keluarkan" (`ux-writing.md`).
+- Give the page one primary action. A table action is not primary when the page already has one.
+
+## Row actions and navigation
+
+| Action scope | Place |
+|---|---|
+| The whole table or the selected rows | Table toolbar or the bulk-action area |
+| One row, or depends on the row state | Last column, in a `DropdownMenu` or as icon buttons |
+| One cell | Inside the cell |
+
+- The row title opens the object page. Inner controls handle their own clicks.
+- Show at most two buttons in a row. Put the rest in a `DropdownMenu`.
+- Keep the action column last. Give it an accessible name and `meta.label` (FU09).
+- Hide a row action the user cannot use for that row. Do not show it disabled.
+- Show a new record first in the list until the next refresh, when the sort allows it.
+
+## Selection and bulk actions
+
+- Put the checkbox column first.
+- Never disable a row checkbox. Report unsuitable rows after the action starts.
+- Disable a bulk action when no selected row qualifies. Enable it when one row or more qualifies.
+- Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
+- Full success shows a toast. A partial result shows the failed rows with their reason.
+- Keep the rows that still exist selected after the action.
+- Show the count on the action: "Hapus (3)".
+
+## Columns
+
+- Put the identifier first, in bold. Never hide it and never let the user hide it.
+- Show a secondary code below the name or in parentheses after it.
+- Left-align text, codes, and status. Right-align numbers and amounts (DS-T02).
+- Center icons and avatars. Align the header like its cells.
+- Keep the unit beside its number. Move it to the header only when every row has the same unit.
+- Emphasize only the key number of the row.
+- Show status as a `StatusPill` with text. Never use color alone (DS-A05).
+- Show one row state below the identifier at a time: for example "Draf" or "Terkunci".
+- Plan about 8 columns at full width, 3 to 5 in a narrow panel, and 1 or 2 on a phone.
+- On a small screen, keep the identifier and the key attribute. Drop low-priority columns first.
+- **ERP:** an empty cell shows "—" (`ux-writing.md`).
+
+## Sort and column settings
+
+- A table with about 20 rows or fewer needs no sort, filter, or group control.
+- Set a meaningful initial sort. Offer both directions.
+- Sort status by severity, not by its label text.
+- Offer column settings when most users need more than about 5 columns. Use the `DataTable`
+  column settings; do not build a second dialog.
+- Never combine manual row reordering with sorting.
+- Do not use grouping to show a hierarchy.
+
+## Loading more data
+
+- **ERP:** the list loading mode (`paged`, `infinite`, `infinite-virtual`) is an open decision.
+  Ask the user per screen and record it in `ui.md` (`AGENTS.md` → Open decisions).
+- With "Muat lagi", show the loaded and the total count near the button.
+- Keep virtualized rows on one line and truncate. Variable-height rows may wrap.
+
+## Empty and loading states
+
+A table has four distinct empty cases. Each needs its own text (`ux-writing.md` → Empty states).
+
+| Case | Show |
+|---|---|
+| No object exists yet | What appears here, and the create action when the user may create |
+| Search or filters return nothing | That nothing matched, and a hint to change the search or filters |
+| The load failed | What failed, and a retry action |
+| The user must set a filter first | Which filter to set |
+
+- Offer the next step as a secondary button or a link, not as a second primary action.
+- Show loading in the table region only. Keep the header and filters usable.
+- Use `TableSkeleton` for the first load. Show one loading state per region, not several spinners.
+
+## Wrapping and truncation
+
+- Wrap text the user must read. Truncate only secondary text.
+- Make truncated text reachable in one step, also by keyboard: `Tooltip` or the detail view (L010).
+- Never wrap or truncate a number with its unit.
+- Size a column so that a typical value and the header fit.
+
+## Export
+
+- Export the visible columns in the same order, with the same filter and sort (`export-csv`).
+- Export the display text, not the raw code or enum value.
+- Place export last in its action group.
+- Run a large export in a worker and show progress (`export-csv`, `backend-jobs`).

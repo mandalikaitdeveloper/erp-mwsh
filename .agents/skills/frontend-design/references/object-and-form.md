@@ -1,0 +1,147 @@
+# Objects and forms
+
+Design rules to create, edit, display, and delete one business object. `frontend-forms` owns how
+the form is built (react-hook-form, Zod, `handleApiFormError`). A row marked **ERP** is a project
+decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-F04,
+DS-O01–O06.
+
+## Dialog or page
+
+Use a dialog only when every line is true. Otherwise use an object page (`floorplans.md`).
+
+| Test | Dialog allowed when |
+|---|---|
+| Field count | 8 fields or fewer |
+| Structure | One group, no section navigation |
+| Line items | No table of line items or sub-objects |
+| Context | The user stays on the page that opened it |
+| Guidance | No ordered steps (that is a wizard) |
+
+- Never use a form dialog for a plain message or a success confirmation.
+- A dialog saves only on its save action. Closing it changes nothing.
+- A dialog has one or two actions, right-aligned, with one primary. Never make "Batal" primary.
+- Open a form dialog full screen on a phone. Let long content scroll inside the dialog.
+- Put the first focus on the first meaningful field.
+
+## Form structure
+
+- Order fields in the sequence the user thinks in. Group related fields under a title.
+- A form with one group uses the form title only.
+- Put labels above the fields.
+- Use one column on a phone and in a dialog. Use up to 2 columns from `md` and 3 from `lg`.
+- Balance groups across columns to reduce scrolling.
+- Do not hide groups behind collapsible panels. Reduce the number of fields.
+- Keep the unit on the row of its field.
+- Right-align numeric input. In display mode, show an empty value as "—".
+
+## Labels and required fields
+
+- Every control has a label. Two paired fields may share one label: "Jumlah / Satuan".
+- A label is short and names the value. It is never help text.
+- Mark a required field through the `required` prop of the `*Form` wrapper. Never type the asterisk.
+- Show the required mark in edit and create mode only.
+- A single checkbox carries its own text. A checkbox group has one label.
+
+## Choose the input control
+
+Start with the simplest control that fits.
+
+| Need | Control |
+|---|---|
+| On or off, applied at once | `Switch` |
+| On or off, saved with the form | `CheckboxForm` |
+| One of up to 8 options that must stay visible | `RadioGroup` (not installed: DS-N04) |
+| One of 2 to 12 options | `SelectForm` |
+| One of 13 to about 200 options | Combobox: `Command` + `Popover` |
+| One of more than about 200 options | Combobox with server search |
+| An option the user may also create | `EnhancedCreatableCombobox` |
+| Several of a set | `MultiSelectForm` |
+| One date / a range / a month | `DatePickerForm` / `DateRangePickerFilter` / `MonthPicker` |
+| Multi-line text | `TextareaForm` |
+
+- Preselect the least risky option in a radio group. Add an explicit "none" option when valid.
+- Show a first "(Belum dipilih)" entry in a select that may stay empty. Never a blank entry.
+- Hide an option the user cannot choose. Set a default when one exists.
+- Sort options in a logical order. Sort by name above 8 options.
+- Set the minimum and maximum date from the business rule.
+- Show a character counter on a text area with a limit.
+- When several attributes identify an entry, show them in the option: code, name, and one more.
+
+## Placeholder and helper text
+
+See `ux-writing.md` → Placeholders and helper text. A placeholder is never the label.
+
+## Read-only, disabled, hidden
+
+| State | Use when |
+|---|---|
+| Hidden | The user can never use it: permission (`<Can>`), mode, or object state |
+| Plain text | The value is never editable, also in edit mode |
+| Read-only | The value matters now and must stay readable and focusable, but cannot change now |
+| Disabled | It is obvious how to enable it, for example a checkbox beside it |
+
+- When the reason is not obvious, keep the control enabled and explain on use.
+- Never show a validation state on a read-only field or in display mode.
+- Do not disable the save action because the form is invalid. Validate on submit.
+  **ERP:** disable it only while the mutation is pending (FU04).
+
+## Validation
+
+- Always validate the whole form on save or create. The backend is the authority (FF06).
+- A short form may also validate a field on blur. A long form validates on submit only.
+- Mark the failing field and show the message at the field. The message says how to fix it.
+- Remove a message as soon as its problem is gone.
+- An error blocks the save. A warning does not.
+- Fields that belong together, such as amount and currency, show the same message.
+- A long form with several errors also shows an `Alert` summary above the form.
+- A message that belongs to no field goes to the page or dialog level
+  (`actions-and-messages.md`).
+- Keep the form busy during the save. Stay in edit mode when the save returns messages.
+
+## Display, edit, create
+
+- Open an object in display mode. The header "Ubah" action switches the page to edit mode.
+- Keep one layout for all modes. Do not add a history entry when the mode changes.
+- Hide edit-only actions in display mode.
+- A new object page is titled "\<Objek\> Baru".
+- After a save, show display mode and a success toast.
+- For serial entry, return to the list after the save.
+- When few sections are editable, edit a section in place. Replace its "Ubah" action with the
+  save action and "Batal" while it is open.
+- Use the same pattern to create and to edit one kind of item.
+
+## Save and cancel
+
+- Put the save action and "Batal" in the footer of the page or the dialog. Keep it visible.
+- Order the actions: primary, secondary, then "Batal".
+- Label the action "Buat" for create and copy, and "Simpan" for edit (`ux-writing.md`).
+- Use "Terapkan" for a line or sub-item when the parent form saves everything.
+- Confirm success with a toast, never with a dialog.
+- **ERP:** the save button uses the `success` variant (`docs/DESIGN.md` → Form). It counts as the
+  one primary action of its region.
+
+## Unsaved changes
+
+- Warn when "Batal" or in-app navigation would drop unsaved changes on an object page.
+- Skip the warning when nothing changed.
+- Ask the action as the question: "Buang perubahan?" with `[Buang] [Batal]`.
+- A small edit dialog may close without a warning. Warn when the user typed much data.
+- **ERP:** the app has no shared navigation guard yet. Add one as a shared hook on first use, not
+  inside a feature.
+
+## Delete
+
+- Always confirm the delete of a saved object. Use `ConfirmDialog` (FF08).
+- Name the object type and its code: "Hapus PO PO-0012?". For several objects, give the count only.
+- Buttons are "Hapus" and "Batal". "Hapus" uses the `destructive` variant.
+- Skip the confirmation only for an unsaved line in edit mode that is easy to add again.
+- After the delete, show the updated list and a toast.
+- Hide the delete action for a state that never allows it. Disable it when no selected row qualifies.
+- The app has no undo for a delete. Do not promise one in the text.
+
+## Copy and mass edit
+
+- Allow a copy for one selected object. Open a prefilled create form and finish with "Buat".
+- Offer mass edit only when the selected rows share editable fields. Open it in a dialog.
+- In mass edit, each field offers "Biarkan nilai yang ada" first. Preselect it for mixed values.
+- Do not offer "kosongkan" for a required field.
