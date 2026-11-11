@@ -134,3 +134,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | codex:gpt-6-luna | a18b259f | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r2.md` |
 | review-PLAN-r3 | – | codex:gpt-6-luna | ed3a3389 | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna | 9d402ad3 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r4.md` |
+| review-PLAN-r5 | – | codex:gpt-6-luna | 4be5238f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-11-rm-supplier-currency-plan-r5.md` |
