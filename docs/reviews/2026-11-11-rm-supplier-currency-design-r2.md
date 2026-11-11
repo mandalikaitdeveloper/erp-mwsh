@@ -40,3 +40,5 @@ Limitations: Tidak menjalankan tes atau gate, sesuai instruksi. Implementasi per
 ## Dispositions
 
 - F1: accepted. Confirmed: `findMergeDrafts` has two callers, add-to-draft (`candidates.service.ts:547`) and the supplier compare (`suppliers.service.ts:75`). `approveWorkOrdersBulk` (`candidates.service.ts:166-179`) does not touch PO drafts. Removed Work Order approve from README Scope and BR8, flow.md, and api.md. BR8 narrows to its true scope; its meaning for Add To PO is unchanged.
+
+- Author self-correction in the same fix commit: api.md listed `/report/csv` and `/report/print` as GET; they are POST (`apps/api/src/modules/application/inventory/rm/rm.route.ts:22`, `:29`). `/export/print` added (`rm.route.ts:49`).

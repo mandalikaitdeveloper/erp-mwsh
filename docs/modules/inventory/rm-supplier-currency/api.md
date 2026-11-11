@@ -8,7 +8,8 @@ in `@erp/shared`.
 | POST | `/api/app/inventory/rm` | Each supplier entry accepts an optional `currency` (README BR3) | `inventory:rm:write` | 201 | 401, 403, 422 | planned |
 | PUT | `/api/app/inventory/rm/:slug` | The same | `inventory:rm:write` | 200 | 401, 403, 404, 422 | planned |
 | GET | `/api/app/inventory/rm`, `/api/app/inventory/rm/:slug` | Each supplier entry returns `currency` (link). `supplier_currency` stays | `inventory:rm:read` | 200 | 401, 403 | planned |
-| GET | `/api/app/inventory/rm/export`, `/report/csv`, `/report/print` | CURRENCY and PRICE IDR use the link currency | `inventory:rm:read` | 200 | 401, 403 | planned |
+| GET | `/api/app/inventory/rm/export`, `/export/print` | CURRENCY and PRICE IDR use the link currency | `inventory:rm:read` | 200 | 401, 403 | planned |
+| POST | `/api/app/inventory/rm/report/csv`, `/report/print` | The same | `inventory:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/purchase/po/candidates/<category>` and `/:rm_slug/suppliers` | `currency` from the link | the candidate read key of the category | 200 | 401, 403 | planned |
 | POST | `/api/app/purchase/po/candidates/<category>/:rm_slug/add-to-draft` | Draft picked or created by link currency (BR8) | the candidate key of the category | as today | as today | planned |
 | POST, PUT | `/api/app/purchase/po`, `/api/app/purchase/po/:slug` | Master price default per line by link currency; `sync_master_price` writes price and currency (BR6, BR7) | `purchase:po:<category>:write` | as today | 401, 403, 400 | planned |
