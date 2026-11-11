@@ -121,8 +121,14 @@ Finish: stop before push. No push and no PR until the user says so.
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `67da6d2e` (plan approved; `origin/main` = `3f282785`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (.env / .env.test) | Scope |
+  |---|---|---|---|---|---|
+  | contract (claude:opus) | this worktree | none | none | none | `packages/shared` tests, gate, parity |
+  | be (claude:opus) | `../FG-Trash-Move-be` | `flamboyan_fgtrash_be` | `flamboyan_fgtrash_be_test` | 10 / 9 (both `dbsize` 0 at O3) | `apps/api` tests; the orchestrator reuses it in O7 after the track settles |
+  | fe (claude:sonnet) | `../FG-Trash-Move-fe` | none | none | none | Vitest only; no dev server |
 
 ## GitHub
 
@@ -140,3 +146,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r1 | – | codex:gpt-6-luna (high) | 9ed2dada | `codex exec -s read-only` | REVISE, 3 medium + 2 low open → all accepted | docs/reviews/2026-11-11-fg-trash-paired-rm-plan-r1.md |
 | review-PLAN-r2 | – | codex:gpt-6-luna (high) | 4ee12d30 | `codex exec resume … -c sandbox_mode="read-only"` | APPROVED, 0 high/medium; F6, F7 low fixed in the next commit | docs/reviews/2026-11-11-fg-trash-paired-rm-plan-r2.md |
 | plan-approved | – | user | c0d5a238 | approval, mode 1, N3 = 409 | ok | milestone #13, issues #251–#254 |
+| O3-probe | – | claude:opus (2.1.311) | throwaway `probe/opus-2026-11-11` | `claude -p --permission-mode acceptEdits CLAUDE_WORKER_TOOLS --model opus` (§4 worker probe) | pass: 2 commits, Postgres and Redis reachable, no prompt; worktree removed | `/tmp/fg-trash-paired-rm/probe-opus.out` |
+| O3-env | – | orchestrator | 67da6d2e | `createdb flamboyan_fgtrash_be`, `createdb flamboyan_fgtrash_be_test`; `redis-cli -n 9/10 dbsize` = 0 | 0 | Environment per track |
