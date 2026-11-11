@@ -3,7 +3,7 @@ import { Client, Pool, type PoolClient } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
-import { syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
+import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
 import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
 
@@ -406,7 +406,7 @@ describe("syncSuppliers — link currency (BR3)", () => {
         const countQueries = async (rmId: string, entries: typeof rows): Promise<number> => {
             const querySpy = spyOn(Client.prototype, "query");
             try {
-                await prisma.$transaction((tx) => syncSuppliers(tx, rmId, entries));
+                await prisma.$transaction(async (tx) => syncSuppliers(tx, rmId, await resolveSuppliers(tx, entries)));
                 return querySpy.mock.calls.length;
             } finally {
                 querySpy.mockRestore();

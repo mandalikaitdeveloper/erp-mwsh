@@ -5,7 +5,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
-import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
+import { generateRMSlug, resolveSuppliers, syncSuppliers } from "../shared/rm-write.shared.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
@@ -165,7 +165,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string, access: Sup
             });
 
             if (data.suppliers?.length) {
-                await syncSuppliers(tx, created.id, data.suppliers);
+                await syncSuppliers(tx, created.id, await resolveSuppliers(tx, data.suppliers));
             }
 
             await tx.rawMaterialForecastParam.create({
@@ -200,6 +200,8 @@ export const update = async (
             if (data.suppliers !== undefined) await takeDomainLock(tx, SUPPLIER_CATEGORY);
             const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
             if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
+            // D14: the supplier rows before the RM row, as PO submit locks them.
+            const suppliers = data.suppliers !== undefined ? await resolveSuppliers(tx, data.suppliers) : undefined;
             await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
 
@@ -226,8 +228,8 @@ export const update = async (
                 },
             });
 
-            if (data.suppliers !== undefined) {
-                await syncSuppliers(tx, existing.id, data.suppliers);
+            if (suppliers !== undefined) {
+                await syncSuppliers(tx, existing.id, suppliers);
             }
 
             if (data.z_value !== undefined) {

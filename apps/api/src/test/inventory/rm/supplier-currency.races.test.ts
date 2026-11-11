@@ -6,7 +6,7 @@ import { bulkUpsertSupplierMaterials } from "../../../modules/application/invent
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
-import { approveAndClearChoices, submitCompleteDraft } from "../../purchase/po/po-gate.fixture.js";
+import { approveAndClearChoices, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "../../purchase/po/po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // flow.md → Lock order: one held-lock test per row of the race table, in both lock orders (AB5, D14).
@@ -24,6 +24,7 @@ async function cleanup() {
     await prisma.purchaseOrderChange.deleteMany({ where: { po } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: po } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order: po } });
+    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po } });
     await prisma.purchaseOrder.deleteMany({ where: po });
@@ -204,5 +205,56 @@ describe("race 4: an amend sync while a creator deletes the link", () => {
         expect(deleted?.status).toBe("fulfilled");
         expect(amended).toMatchObject({ status: "rejected", reason: MISSING_LINK });
         expect(await links()).toEqual([]);
+    });
+});
+
+const draftCreate = () => createDraft({
+    supplier_slug: SUPPLIER.slug, po_date: poDate,
+    items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }],
+}, system, undefined, ACTOR);
+
+async function draftToSubmit() {
+    const draft = await draftCreate();
+    await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+    await completeDraftForGate(draft.slug);
+    return () => submitPurchaseOrderData(draft.slug, { expected_version: draft.version }, system, ACTOR);
+}
+
+// A rejected writer prints its reason in the diff, so a 40P01 shows in the failure.
+const BOTH_COMMIT = [{ status: "fulfilled" }, { status: "fulfilled" }];
+
+describe("race 5: a PO writer of (S, R) while the RM form adds the new link (S, R)", () => {
+    // The draft create and the form both take SUPPLIER_CATEGORY first (BR18), so they run one after the other.
+    test("draft create first, form second: both commit", async () => {
+        const results = await raceInOrder(lockSupplier(), [draftCreate, formWrite(12, "USD")]);
+
+        expect(results).toMatchObject(BOTH_COMMIT);
+        expect(await links()).toEqual([["USD", 12]]);
+    });
+
+    test("form first, draft create second: both commit", async () => {
+        const results = await raceInOrder(lockSupplier(), [formWrite(12, "USD"), draftCreate]);
+
+        expect(results).toMatchObject(BOTH_COMMIT);
+        expect(await links()).toEqual([["USD", 12]]);
+    });
+
+    // Submit locks the supplier, then the RM rows, without SUPPLIER_CATEGORY: the form must take the supplier first (D14).
+    test("submit first, form second: both commit, no deadlock", async () => {
+        const submit = await draftToSubmit();
+
+        const results = await raceInOrder(lockSupplier(), [submit, formWrite(12, "USD")]);
+
+        expect(results).toMatchObject(BOTH_COMMIT);
+        expect(await links()).toEqual([["USD", 12]]);
+    });
+
+    test("form first, submit second: both commit, no deadlock", async () => {
+        const submit = await draftToSubmit();
+
+        const results = await raceInOrder(lockSupplier(), [formWrite(12, "USD"), submit]);
+
+        expect(results).toMatchObject(BOTH_COMMIT);
+        expect(await links()).toEqual([["USD", 12]]);
     });
 });

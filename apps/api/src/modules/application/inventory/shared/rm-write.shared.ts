@@ -46,19 +46,21 @@ const resolveSupplierSlugs = async (
     return new Map(rows.map((row) => [row.slug, row.id]));
 };
 
-// Row locks serialize concurrent supplier edits on the same RM so two writers
-// can't both clear and re-set the preferred flag. Lock order (D14): RM, then
-// its links ORDER BY id. A query count independent of the row count (D09).
-// Each link gets its price and its currency together (BR3). Until T15 a row
-// without currency keeps the stored link currency; a new link takes the
-// supplier currency. Returns the slugs of any suppliers this call newly
-// created, so composite callers can report them.
-export const syncSuppliers = async (
+export type ResolvedSuppliers = {
+    rows: Map<number, RequestSupplierMaterialDTO>;
+    createdSupplierSlugs: string[];
+};
+
+// Resolves the supplier rows of a form and locks the existing ones FOR KEY
+// SHARE ORDER BY id. Call it before the RM row lock: the link INSERT takes
+// FOR KEY SHARE on the supplier through the FK, and PO submit locks the
+// supplier before the RM. Lock order (D14): supplier, RM, link.
+export const resolveSuppliers = async (
     tx: Prisma.TransactionClient,
-    rawMaterialId: string,
     suppliers: RequestSupplierMaterialDTO[],
-): Promise<string[]> => {
+): Promise<ResolvedSuppliers> => {
     const createdSupplierSlugs: string[] = [];
+    const createdIds = new Set<number>();
     const slugIds = await resolveSupplierSlugs(
         tx,
         suppliers.flatMap((entry) => (entry.supplier_slug ? [entry.supplier_slug] : [])),
@@ -72,12 +74,41 @@ export const syncSuppliers = async (
         } else {
             const resolved = await getOrCreateSupplier(tx, entry.supplier!);
             supplierId = resolved.id;
-            if (resolved.created) createdSupplierSlugs.push(resolved.slug);
+            if (resolved.created) {
+                createdSupplierSlugs.push(resolved.slug);
+                createdIds.add(resolved.id);
+            }
         }
         // A supplier sent twice keeps its last row, as the per-row upsert did.
         rows.set(supplierId, entry);
     }
 
+    // A supplier created in this transaction is a new row: no other writer can hold it.
+    const existingIds = [...rows.keys()].filter((id) => !createdIds.has(id)).sort((a, b) => a - b);
+    if (existingIds.length > 0) {
+        await tx.$queryRaw(Prisma.sql`
+            SELECT id FROM "suppliers"
+            WHERE id IN (${Prisma.join(existingIds)})
+            ORDER BY id
+            FOR KEY SHARE
+        `);
+    }
+    return { rows, createdSupplierSlugs };
+};
+
+// Row locks serialize concurrent supplier edits on the same RM so two writers
+// can't both clear and re-set the preferred flag. Lock order (D14): suppliers
+// (resolveSuppliers), RM, then its links ORDER BY id. A query count
+// independent of the row count (D09). Each link gets its price and its
+// currency together (BR3). Until T15 a row without currency keeps the stored
+// link currency; a new link takes the supplier currency. Returns the slugs of
+// any suppliers resolveSuppliers newly created, so composite callers can
+// report them.
+export const syncSuppliers = async (
+    tx: Prisma.TransactionClient,
+    rawMaterialId: string,
+    { rows, createdSupplierSlugs }: ResolvedSuppliers,
+): Promise<string[]> => {
     await tx.$queryRaw(Prisma.sql`
         SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
     `);
@@ -90,7 +121,7 @@ export const syncSuppliers = async (
     `);
     const storedCurrency = new Map(stored.map((row) => [row.supplier_id, row.currency]));
 
-    if (suppliers.some((entry) => entry.is_preferred)) {
+    if ([...rows.values()].some((entry) => entry.is_preferred)) {
         await tx.supplierMaterial.updateMany({
             where: { raw_material_id: rawMaterialId, is_preferred: true },
             data: { is_preferred: false },
