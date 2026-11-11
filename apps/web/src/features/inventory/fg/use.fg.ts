@@ -14,7 +14,8 @@ import type { FGStatusEnumDTO } from "@erp/shared";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
 import { invalidateFGForecast } from "./fg-forecast-cache";
-import { inventoryFgQueries } from "./fg.queries";
+import { updateFGListRows } from "./fg-list-cache";
+import { INVENTORY_FG_KEY, inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 import type {
     RequestFGDTO,
@@ -71,7 +72,7 @@ export function useFormInventoryFG() {
     const qc = useQueryClient();
     const invalidate = () => {
         void invalidateRecipeBom(qc);
-        qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
     };
@@ -120,7 +121,7 @@ export function useActionInventoryFG() {
     const qc = useQueryClient();
     const invalidate = () => {
         void invalidateRecipeBom(qc);
-        qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
+        qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
         // An FG delete or restore moves its paired RM too.
@@ -134,7 +135,8 @@ export function useActionInventoryFG() {
         { slug: string; status: FGStatusEnumDTO }
     >({
         mutationFn: ({ slug, status }) => fgService.changeStatus(slug, status),
-        onSuccess: (_data, { status }) => {
+        onSuccess: ({ status, updated_at, updated_by, deleted_at }, { slug }) => {
+            if (!deleted_at) updateFGListRows(qc, [slug], { status, updated_at, updated_by });
             setNotif({
                 title: "Status FG",
                 message: `Status produk diubah ke ${FG_STATUS_LABEL[status]}`,
@@ -149,7 +151,8 @@ export function useActionInventoryFG() {
     const changeBulkStatus = useMutation<ResponseFGBulkStatusDTO, ApiClientError, RequestFGBulkStatusDTO>({
         mutationKey: ["inventory.fg", "bulk-status"],
         mutationFn: (body) => fgService.changeBulkStatus(body),
-        onSuccess: ({ changed_count }, { status }) => {
+        onSuccess: ({ changed_count }, { slugs, status }) => {
+            updateFGListRows(qc, slugs, { status });
             const label = FG_STATUS_LABEL[status];
             setNotif({
                 title: "Ubah Status Produk",
@@ -239,7 +242,10 @@ export function useActionInventoryFG() {
     >({
         mutationKey: ["inventory.fg", "forecast-eligibility"],
         mutationFn: (body) => fgService.bulkForecast(body),
-        onSuccess: (data) => {
+        onSuccess: (data, { slugs, is_others }) => {
+            if (data.affected === new Set(slugs).size) {
+                updateFGListRows(qc, slugs, { is_others });
+            }
             setNotif({
                 title: "Ubah Status Others",
                 message: `${data.affected} produk diperbarui`,

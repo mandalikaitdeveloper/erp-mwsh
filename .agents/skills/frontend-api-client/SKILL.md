@@ -115,6 +115,8 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 - Every mutation: `useMutation<ResponseDTO, ApiClientError, RequestDTO>` (FT09, F004).
 - `onSuccess`: `setNotif(...)` (`notificationAtom`) and
   `invalidateQueries({ queryKey: [ROOT_KEY], type: "all" })` (FD05).
+- For immediate changes in a loaded list, follow
+  [Update a loaded list after a save](references/client.md#update-a-loaded-list-after-a-save).
 - Global error toasts: `errorAtom`. Form field errors map in the component with
   `handleApiFormError` (FF06, `frontend-forms`). Hooks never call `toast()` directly.
 - **`skipToken`, never `enabled`, in a combined list + detail hook.** `enabled: false` blocks

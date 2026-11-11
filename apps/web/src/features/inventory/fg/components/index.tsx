@@ -55,6 +55,7 @@ export function FGList() {
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const editTriggerId = useRef<string | null>(null);
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
+    const [isManuallyRefreshing, setIsManuallyRefreshing] = useState(false);
 
     const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryFGQuery(table.queryParams);
     const { changeStatus, changeBulkStatus, remove, restore, clean, exportCsv, printAll, bulkForecast } = useActionInventoryFG();
@@ -64,6 +65,15 @@ export function FGList() {
     const canWrite = has(PERMISSIONS.inventory.fgWrite);
     const canDelete = has(PERMISSIONS.inventory.fgDelete);
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
+
+    async function refreshList() {
+        setIsManuallyRefreshing(true);
+        try {
+            await refetch();
+        } finally {
+            setIsManuallyRefreshing(false);
+        }
+    }
 
     const columns = useMemo(() =>
         FGColumns({
@@ -86,6 +96,7 @@ export function FGList() {
     , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
 
     const selectedProducts = data.filter((row) => rowSelection[row.slug]);
+    const hasProducts = data.length > 0 || (meta?.total ?? 0) > 0;
     const firstOthersValue = selectedProducts[0]?.is_others;
     const othersValue = selectedProducts.some(({ is_others }) => is_others !== firstOthersValue)
         ? "mixed"
@@ -121,7 +132,7 @@ export function FGList() {
                     selectedCount={selection.selectedCount}
                     currentValue={othersValue}
                     isPending={bulkForecast.isPending}
-                    isFetching={isFetching}
+                    isFetching={isFetching && !meta}
                     onApply={(slugs, is_others) => bulkForecast.mutateAsync({ slugs, is_others })}
                 />
             )}
@@ -166,8 +177,8 @@ export function FGList() {
             onCsvReport={(query) => report.exportCsv(globalReportOptions(query))}
             onPrintReport={(query) => report.printPdf(globalReportOptions(query))}
             isReportPending={report.isPending}
-            isFetching={isFetching}
-            onRefresh={() => void refetch()}
+            isFetching={isLoading || isManuallyRefreshing}
+            onRefresh={() => void refreshList()}
             printAll={printAll}
             exportCsv={exportCsv}
             queryParams={table.queryParams}
@@ -244,19 +255,19 @@ export function FGList() {
 
                 {/* Separate cell borders so the sticky header paints its own dividers. */}
                 <CardContent className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
-                    {(isLoading || data.length === 0) && renderToolbar()}
+                    {(isLoading || !hasProducts) && renderToolbar()}
                     {isError && (
                         <Alert variant="destructive" className="rounded-md">
-                            <AlertTitle>{data.length > 0 ? "Daftar Produk Gagal Diperbarui" : "Daftar Produk Gagal Dimuat"}</AlertTitle>
+                            <AlertTitle>{hasProducts ? "Daftar Produk Gagal Diperbarui" : "Daftar Produk Gagal Dimuat"}</AlertTitle>
                             <AlertDescription>
                                 <p>Periksa koneksi, lalu muat ulang daftar.</p>
-                                <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>Muat Ulang Daftar</Button>
+                                <Button variant="outline" size="sm" disabled={isFetching || isManuallyRefreshing} onClick={() => void refreshList()}>Muat Ulang Daftar</Button>
                             </AlertDescription>
                         </Alert>
                     )}
                     {isLoading ? (
                         <TableSkeleton />
-                    ) : data.length > 0 ? (
+                    ) : hasProducts ? (
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
                             renderToolbar={renderToolbar}
