@@ -106,7 +106,7 @@ subtotal minus the sum of the discount amounts.
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
 | BR1 | A category with treatment `DISCOUNT` has `billed_by = SUPPLIER`. | shared schema + master service + DB `CHECK` on both tables | planned |
-| BR2 | A discount amount is positive on the wire and in the database. `FIXED` is the amount. `PERCENT` is the percent of the subtotal. | shared schema + service | planned |
+| BR2 | A discount value is positive on the wire, as for every charge: a `FIXED` amount is more than 0 and a `PERCENT` value is 0.01 to 100 (`po.schema.ts:26`, `:85`). `FIXED` is the amount. `PERCENT` is the percent of the subtotal. The stored `amount` and `amount_idr` of a discount row are never negative; a small percent can round to 0.00, and BR6 can cap an IDR amount to 0. | shared schema + service + DB `CHECK` ([data.md](data.md)) | planned |
 | BR3 | The sum of the discounts of one PO is not more than its subtotal, in the PO currency and in IDR. If it is more, the write fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL`. This covers every writer of the subtotal, the charges, or the rate: draft create and replace, financials edit, submit, approve (publish), amend, and remainder cancel. | service + deferred DB trigger ([data.md](data.md)) | planned |
 | BR3a | Remainder cancel never changes a `FIXED` discount amount. A `PERCENT` discount keeps its percent, so its amount follows the new subtotal, as every `PERCENT` charge does today. When the lower subtotal breaks BR3, the cancel fails with 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and nothing is written. The actor first lowers or removes the discount with an amend. | service | planned |
 | BR4 | A `PERCENT` charge that is not a discount is computed from net goods. | service | planned |
@@ -141,7 +141,7 @@ subtotal minus the sum of the discount amounts.
 | AC15 | Given a discount row in the editor or the amend drawer, then the row amount and the summary show it with a minus sign, and the previewed totals equal the server totals for AC1–AC4 and for the non-IDR case of AC22 (PO currency and IDR). | web logic test |
 | AC16 | Given the master form with treatment "Diskon", then "Ditagih oleh" is fixed to Supplier. | web logic test + visual |
 | AC17 | Given a PO with a discount, when it is printed, then the discount line shows a minus amount and TOTAL equals the supplier payable. | web logic test (`po-print`) |
-| AC18 | Given a database write outside the services that breaks BR1 or BR3, then the database refuses it. | migration test |
+| AC18 | Given a database write outside the services that breaks BR1 or BR3, or that stores a negative `amount` or `amount_idr` on a discount row (BR2), then the database refuses it. | migration test |
 | AC19 | Given a deployment that already has a category named "Diskon", when the seed runs, then it adds no row and does not fail. | seed test |
 | AC20 | Given an ordered PO with goods 1,000,000 and a `FIXED` discount 800,000, when remainder cancel lowers the subtotal to 500,000, then 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` and no row changes. After an amend lowers the discount to 500,000 or less, the same cancel succeeds. | service test |
 | AC21 | Given a `PERCENT` discount, when remainder cancel lowers the subtotal, then the discount amount follows the new subtotal and the cancel succeeds. | service test |
@@ -191,6 +191,8 @@ subtotal minus the sum of the discount amounts.
 - 2026-11-11: Accounting changes the deployment category "Diskon" in the master screen
   (Rollout step 3). No data migration matches a category name.
 - 2026-11-11: a discount equal to the subtotal is valid; net goods is then 0 (AC6).
+- 2026-11-11 (PLAN review r4): BR2 was made exact. A stored discount amount is never negative;
+  it can be 0.00 after rounding. The wire rule did not change.
 - 2026-11-11: remainder cancel is refused when a `FIXED` discount is more than the new
   subtotal (BR3a). The system never lowers a discount by itself.
 
