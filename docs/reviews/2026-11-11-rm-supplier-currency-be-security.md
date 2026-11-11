@@ -13,9 +13,18 @@ PUT `/api/app/purchase/po`, PATCH `/api/app/purchase/po/:slug/amend`. Each keeps
 `validate`; no route registration changed.
 
 Findings: 2 should-fix (both exist before this change), 0 must-fix
-Remediation: none applied in this launch (checkpoint; the orchestrator decides each disposition)
-Re-review: pending the dispositions
-Status: PENDING — no must-fix finding; F1 and F2 wait for a disposition
+Disposition (orchestrator, 2026-11-11): F1 accepted, fixed in this continuation. F2 rejected for this change:
+  pre-existing, and a new contract limit is outside the approved design (H06); recorded as a follow-up.
+Remediation: F1 fixed in 4832b740; F2 follow-up.
+Re-review: from apps/api at 4832b740: `bun test --serial --timeout 60000 src/test/inventory/rm/supplier-currency.races.test.ts`
+  RED before the fix exit 1 (11 pass, 1 fail: race 5 "submit first, form second", 40P01), GREEN exit 0 (12 pass);
+  `bun run typecheck` exit 0; `NODE_OPTIONS=--max-old-space-size=8192 bun run gate` exit 0; track suite
+  (`src/test/inventory src/test/suppliers src/test/purchase/po src/test/forecast/rm src/test/forecast/recipe`)
+  run 1 exit 1 (2982 pass, 1 fail: `reject.service.test.ts` counts advisory locks in all of `pg_locks`, not
+  this database; 28/28 pass alone), run 2 exit 0 (2983 pass, 0 fail); `bun run --cwd ../.. check:parity` exit 0
+  (0 error, 0 warn); `bun run --cwd ../.. check:security` exit 0, last line:
+  `security-quality: PASS (52 changed files, 1 security scope(s))`
+Status: PASS
 
 ## 🔴 Must fix
 
@@ -35,6 +44,15 @@ None.
    enough) before the RM row, so the order is supplier → RM → link (README D14). Add a held-lock test:
    hold the supplier row, start a PO draft of (S, R) and an RM form that adds the new link (S, R), in both
    orders; both commit. Update flow.md → Lock order (RM form row) in the docs task.
+
+   Remediation (4832b740): the held-lock test corrected the cycle. A draft create does not deadlock with
+   the form: both take `SUPPLIER_CATEGORY` first (BR18), so they run one after the other. PO submit and
+   approve (`lockPurchaseOrder`, then `lockPublishResources`) lock the supplier, then the RM, without that
+   lock. Race 5 "submit first, form second" failed before the fix with `40P01 deadlock detected`. The new
+   `resolveSuppliers` resolves the form suppliers and locks the existing rows `FOR KEY SHARE ORDER BY id`;
+   `rm.service.ts update` calls it before the RM row lock. The create paths (RM create, FG builder) write a
+   new RM and call it before `syncSuppliers`. Race 5: 4 tests (draft create and submit, both orders), 12/12
+   pass in the race file.
 
 2. **packages/shared/src/inventory/rm/rm.schema.ts:39 — the `suppliers` array has no `.max()` (S22,
    D10).** The inline supplier path runs `getOrCreateSupplier` (about 3 queries) per inline row in one
