@@ -15,15 +15,16 @@ export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrde
         : `Prodev · ${source.name} · ${source.fg_names.join(", ")}`;
 }
 
-export const isProdevBucket = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_source">): boolean =>
-    row.work_order_source?.kind === "PRODEV";
+/** A Prodev or Discontinue bucket. It has no General correction (BR11, BR21). */
+export const isNonGeneralBucket = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_source">): boolean =>
+    row.work_order_source !== undefined && row.work_order_source.kind !== "GENERAL";
 
-/** The RM that have a Prodev bucket in the list. Only these show a source label (BR11). */
-export const prodevRmSlugs = (rows: readonly SourcedBucket[]): ReadonlySet<string> =>
-    new Set(rows.filter(isProdevBucket).map((row) => row.rm_slug));
+/** The RM that have a Prodev or Discontinue bucket in the list. Only these show a source label (BR11). */
+export const sourcedRmSlugs = (rows: readonly SourcedBucket[]): ReadonlySet<string> =>
+    new Set(rows.filter(isNonGeneralBucket).map((row) => row.rm_slug));
 
-/** The label of one row; null when its RM has no Prodev bucket, so a General-only list shows nothing extra. */
-export function candidateRowSourceLabel(row: SourcedBucket, prodevRms: ReadonlySet<string>): string | null {
-    if (!prodevRms.has(row.rm_slug)) return null;
+/** The label of one row; null when its RM has no Prodev or Discontinue bucket, so a General-only list shows nothing extra. */
+export function candidateRowSourceLabel(row: SourcedBucket, sourcedRms: ReadonlySet<string>): string | null {
+    if (!sourcedRms.has(row.rm_slug)) return null;
     return candidateSourceLabel(row.work_order_source ?? { kind: "GENERAL" });
 }
