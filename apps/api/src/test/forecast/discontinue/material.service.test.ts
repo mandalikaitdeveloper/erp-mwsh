@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueMaterialSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { listMaterials } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import {
-  ACTOR, PERIOD, cleanupDiscontinue, createCountingDatabase, createFg, createOpenPo, createRm, createSupplier, setAnchor, setRecipe, setStock,
+  ACTOR, PERIOD, cleanupDiscontinue, createFg, createOpenPo, createPrismaCallCounter, createRm, createSupplier, setAnchor, setRecipe, setStock,
 } from "./discontinue.fixtures.js";
 
 beforeEach(cleanupDiscontinue);
@@ -125,13 +125,14 @@ describe("paging, sort, and search", () => {
   });
 });
 
+// The Prisma call count proves batching (T09); the D09 check (no query inside a loop) was done by reading the code.
 describe("N5, T09 batched reads", () => {
-  test("the query count is the same for 1 FG with 1 RM and for 5 FG with 12 RM", async () => {
+  test("the Prisma call count is the same for 1 FG with 1 RM and for 5 FG with 12 RM", async () => {
     const single = await createFg("B0");
     const singleRm = await createRm("b0");
     await setRecipe(single.id, [{ rm_id: singleRm.id, quantity: 1 }]);
     await setAnchor(single.id, singleRm.id, 1);
-    const one = createCountingDatabase(prisma);
+    const one = createPrismaCallCounter(prisma);
     await listMaterials(query(), one.db);
 
     const rms = await Promise.all(Array.from({ length: 11 }, (_, index) => createRm(`b${index + 1}`)));
@@ -141,11 +142,11 @@ describe("N5, T09 batched reads", () => {
       await setRecipe(fg.id, own.map((rm) => ({ rm_id: rm.id, quantity: 1 })));
       await setAnchor(fg.id, own[0]!.id, 2);
     }
-    const many = createCountingDatabase(prisma);
+    const many = createPrismaCallCounter(prisma);
     const result = await listMaterials(query(), many.db);
 
     expect(result.total).toBe(12);
-    expect(one.callCount()).toBeGreaterThan(0);
-    expect(many.callCount()).toBe(one.callCount());
+    expect(one.prismaCallCount()).toBeGreaterThan(0);
+    expect(many.prismaCallCount()).toBe(one.prismaCallCount());
   });
 });

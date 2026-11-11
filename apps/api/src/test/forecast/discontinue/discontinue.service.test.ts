@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { ResponseDiscontinueFgSchema, ResponseDiscontinueLossSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { getLoss, listFg, resetAnchor, saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import {
-  ACTOR, PERIOD, cleanupDiscontinue, createAnchorGroup, createCountingDatabase, createFg, createOpenPo, createRate, createRm,
+  ACTOR, PERIOD, cleanupDiscontinue, createAnchorGroup, createFg, createOpenPo, createPrismaCallCounter, createRate, createRm,
   createSupplier, lockWaiters, setAnchor, setPreferredPrice, setRecipe, setStock, waitUntil,
 } from "./discontinue.fixtures.js";
 
@@ -258,25 +258,26 @@ describe("N3 month lock", () => {
   });
 });
 
+// The Prisma call count proves batching (T09); the D09 check (no query inside a loop) was done by reading the code.
 describe("N5 batched reads", () => {
-  test("the FG list query count is the same for 1 FG and for 5 FG", async () => {
+  test("the FG list Prisma call count is the same for 1 FG and for 5 FG", async () => {
     await seedFg("Q0");
-    const one = createCountingDatabase(prisma);
+    const one = createPrismaCallCounter(prisma);
     await listFg(query(), one.db);
     for (const key of ["Q1", "Q2", "Q3", "Q4"]) {
       const { fg, anchor } = await seedFg(key);
       await setAnchor(fg.id, anchor.id, 1);
     }
 
-    const five = createCountingDatabase(prisma);
+    const five = createPrismaCallCounter(prisma);
     const result = await listFg(query(), five.db);
 
     expect(result.items).toHaveLength(5);
-    expect(one.callCount()).toBeGreaterThan(0);
-    expect(five.callCount()).toBe(one.callCount());
+    expect(one.prismaCallCount()).toBeGreaterThan(0);
+    expect(five.prismaCallCount()).toBe(one.prismaCallCount());
   });
 
-  test("the loss query count is the same for 1 RM and for 12 RM", async () => {
+  test("the loss Prisma call count is the same for 1 RM and for 12 RM", async () => {
     const small = await createFg("P1");
     const smallRm = await createRm("p1");
     await setRecipe(small.id, [{ rm_id: smallRm.id, quantity: 1 }]);
@@ -286,12 +287,12 @@ describe("N5 batched reads", () => {
     await setRecipe(large.id, rms.map((rm) => ({ rm_id: rm.id, quantity: 1 })));
     await setAnchor(large.id, rms[0]!.id, 1);
 
-    const one = createCountingDatabase(prisma);
+    const one = createPrismaCallCounter(prisma);
     await getLoss(small.slug, PERIOD, one.db);
-    const twelve = createCountingDatabase(prisma);
+    const twelve = createPrismaCallCounter(prisma);
     const loss = await getLoss(large.slug, PERIOD, twelve.db);
 
     expect(loss.rows).toHaveLength(12);
-    expect(twelve.callCount()).toBe(one.callCount());
+    expect(twelve.prismaCallCount()).toBe(one.prismaCallCount());
   });
 });

@@ -140,8 +140,12 @@ export async function setAnchor(fgId: string, anchorRmId: string, quantity: numb
   });
 }
 
-/** Wraps a database client and counts every method call, so a test can compare batched reads (D09, T09). */
-export const createCountingDatabase = <T extends object>(database: T): { db: T; callCount: () => number } => {
+/**
+ * Wraps a database client and counts every method call: the Prisma call count, not the SQL statement count.
+ * An equal Prisma call count for small and large inputs shows batched reads (T09). The D09 check of the list
+ * and detail reads (no query inside a loop) was done by reading the code of `listFg`, `getLoss`, and `loadMaterialRows`.
+ */
+export const createPrismaCallCounter = <T extends object>(database: T): { db: T; prismaCallCount: () => number } => {
   let calls = 0;
   const wrap = <U extends object>(target: U): U =>
     new Proxy(target, {
@@ -156,7 +160,7 @@ export const createCountingDatabase = <T extends object>(database: T): { db: T; 
         return typeof value === "object" && value !== null ? wrap(value) : value;
       },
     });
-  return { db: wrap(database), callCount: () => calls };
+  return { db: wrap(database), prismaCallCount: () => calls };
 };
 
 /** Number of sessions of this database that wait on a lock (held-lock race tests). */
