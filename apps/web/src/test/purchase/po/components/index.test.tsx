@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
 const feedMock = vi.fn();
@@ -11,7 +12,11 @@ const patchSearchMock = vi.fn();
 let routeSearch: Record<string, unknown> = {};
 const heldPermissions = new Set<string>();
 
-vi.mock("@/features/purchase/po/po.service", () => ({ list: vi.fn(), listLines: vi.fn() }));
+vi.mock("@/features/purchase/po/po.service", () => ({
+    list: vi.fn(),
+    listLines: vi.fn(),
+    prodevSources: vi.fn().mockResolvedValue({ items: [] }),
+}));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/api")>(), apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
     Link: (props: { children?: ReactNode; href?: string; to?: string }) => <a href={props.href ?? `/${props.to ?? ""}`}>{props.children}</a>,
@@ -26,16 +31,17 @@ vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <d
 
 let mockHasNextPage = false;
 let mockIsFetchingNextPage = false;
+let lineRows: ResponsePurchaseOrderLineDTO[] = [];
 const fetchNextPageMock = vi.fn();
 
 vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/purchase/po/use.po")>();
     return {
         ...actual,
-        usePurchaseOrderInfinite: (query: unknown) => {
+        usePurchaseOrderInfinite: (query: Parameters<typeof actual.usePurchaseOrderInfinite>[0]) => {
             feedMock(query);
             return {
-                data: { pages: [{ items: [row("a", "DRAFT")], total: 10, page: 1, take: 25 }] },
+                data: { pages: [{ items: [row("a", query?.status ?? "DRAFT")], total: 10, page: 1, take: 25 }] },
                 isLoading: false,
                 isError: false,
                 hasNextPage: mockHasNextPage,
@@ -47,7 +53,7 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
         usePurchaseOrderLinesInfinite: (query: unknown) => {
             linesFeedMock(query);
             return {
-                data: { pages: [{ items: [], total: 0, page: 1, take: 25 }] },
+                data: { pages: [{ items: lineRows, total: lineRows.length, page: 1, take: 25 }] },
                 isLoading: false,
                 isError: false,
                 hasNextPage: false,
@@ -77,6 +83,12 @@ function renderList(search: Record<string, unknown> = { category: "LOCAL", statu
     );
 }
 
+function getListResults() {
+    const results = screen.getByRole("table").closest<HTMLElement>('[data-slot="card-content"]');
+    if (!results) throw new Error("Expected the PO table inside the results card");
+    return within(results);
+}
+
 describe("PurchaseOrderListPage", () => {
     beforeEach(() => {
         feedMock.mockReset();
@@ -85,6 +97,7 @@ describe("PurchaseOrderListPage", () => {
         fetchNextPageMock.mockReset();
         mockHasNextPage = false;
         mockIsFetchingNextPage = false;
+        lineRows = [];
         routeSearch = {};
         heldPermissions.clear();
         for (const permission of [
@@ -151,6 +164,17 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.getByRole("button", { name: /per po/i })).toBeDefined();
     });
 
+    test("Per PO shows loaded orders and Muat lagi without page controls", () => {
+        mockHasNextPage = true;
+        renderList({ category: "LOCAL", status: "ORDERED" });
+        fireEvent.click(screen.getByRole("button", { name: "Per PO" }));
+
+        const results = getListResults();
+        expect(results.getByRole("cell", { name: "PO-a" })).toBeDefined();
+        expect(results.getByRole("button", { name: "Muat lagi" })).toBeDefined();
+        expect(results.queryByRole("combobox", { hidden: true })).toBeNull();
+    });
+
     test("AC4 & FU04: renders virtual rows and visible 'Muat lagi' button with loading and hide behavior", async () => {
         mockHasNextPage = true;
         renderList({ category: "LOCAL", status: "DRAFT" });
@@ -188,5 +212,41 @@ describe("PurchaseOrderListPage", () => {
         const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
         expect(query).not.toHaveProperty("page");
         expect(query).not.toHaveProperty("take");
+    });
+
+    test("Per Item shows loaded materials and the feed count without page controls", () => {
+        heldPermissions.add(PERMISSIONS.purchase.fragranceRead);
+        lineRows = [{
+            po: {
+                slug: "po-a",
+                po_number: "PO-A",
+                category: "FRAGRANCE",
+                status: "PARTIALLY_RECEIVED",
+                currency: "IDR",
+                po_date: new Date("2026-08-11T00:00:00.000Z"),
+                supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            },
+            line: {
+                slug: "line-a",
+                rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+                ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
+                unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
+                expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+            },
+            continues_from_previous: false,
+            continues_on_next: false,
+        }];
+
+        renderList({ category: "FRAGRANCE", status: "PARTIALLY_RECEIVED" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+
+        const results = getListResults();
+        expect(results.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
+        const feedCount = results.getByText(
+            (_, element) => element?.textContent === "Menampilkan 1 dari 1",
+            { selector: "p" },
+        );
+        expect(feedCount.getAttribute("aria-live")).toBe("polite");
+        expect(results.queryByRole("combobox", { hidden: true })).toBeNull();
     });
 });

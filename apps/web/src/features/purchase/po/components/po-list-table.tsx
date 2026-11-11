@@ -156,6 +156,7 @@ export function PurchaseOrderListTable({
     return (
         <DataTable
             tableId="purchase-po-list"
+            showPagination={false}
             columns={columns}
             data={rows}
             page={page}
