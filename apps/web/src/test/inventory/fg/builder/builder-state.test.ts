@@ -2,9 +2,10 @@ import { describe, test, expect } from "vitest";
 import { RequestFGBuilderSchema } from "@erp/shared/inventory/fg/builder/builder.schema";
 import {
   toggleRecipe, togglePairing, switchRecipeMode, stepForError,
-  newExistingSupplierRow, newInlineSupplierRow, currencyOfSupplier,
+  newExistingSupplierRow, newInlineSupplierRow, currencyOfSupplier, toFGBuilderRequest, fgBuilderResolver,
 } from "@/features/inventory/fg/builder/builder.utils";
 import type { FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
+import type { SupplierRowFormValues } from "@/features/inventory/rm/rm.schema";
 const fg = { code: "FG_X", name: "Produk X", size: 100, unit: "PCS" };
 const paired: FGBuilderFormValues = { fg, has_recipe: true, create_paired_rm: true, paired_rm_quantity: 2, paired_rm_suppliers: [], recipe: { items: [{ mode: "NEW", rm: { name: "Bottle", unit: "PCS" }, quantity: 2 }] } };
 
@@ -77,5 +78,60 @@ describe("builder supplier rows carry a currency (BR11)", () => {
     expect(parsed.paired_rm_suppliers?.map((row) => row.currency)).toEqual(["USD", "IDR"]);
     const item = parsed.recipe?.items[0];
     expect(item?.mode === "NEW" ? item.rm.suppliers?.map((row) => row.currency) : null).toEqual(["IDR"]);
+  });
+});
+
+describe("toFGBuilderRequest (BR3, H06)", () => {
+  const row = { supplier_slug: "pt-aroma", unit_price: 12.5, is_preferred: true };
+  const recipeWith = (suppliers: SupplierRowFormValues[]): FGBuilderFormValues["recipe"] => ({
+    items: [
+      { mode: "EXISTING", rm_slug: "kain", quantity: 1 },
+      { mode: "NEW", rm: { name: "Bottle", unit: "PCS", suppliers }, quantity: 2 },
+    ],
+  });
+
+  test("refuses a paired RM row without currency, with a field error on that row", () => {
+    const result = toFGBuilderRequest({
+      ...paired,
+      paired_rm_suppliers: [{ ...row, currency: "USD" }, { ...row, supplier_slug: "cv-wangi", is_preferred: false }],
+    });
+    expect(result).toEqual({ ok: false, issues: [{ path: "paired_rm_suppliers.1.currency", message: "Mata uang wajib diisi" }] });
+  });
+
+  test("refuses a recipe item supplier row with an empty currency", () => {
+    const result = toFGBuilderRequest({ ...paired, create_paired_rm: false, paired_rm_quantity: undefined, paired_rm_suppliers: undefined, recipe: recipeWith([{ ...row, currency: "" }]) });
+    expect(result).toEqual({ ok: false, issues: [{ path: "recipe.items.1.rm.suppliers.0.currency", message: "Mata uang wajib diisi" }] });
+  });
+
+  test("passes rows with currency and the request carries each currency", () => {
+    const result = toFGBuilderRequest({
+      ...paired,
+      paired_rm_suppliers: [{ ...row, currency: "USD" }],
+      recipe: recipeWith([{ ...row, supplier_slug: "cv-wangi", currency: "IDR" }]),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(RequestFGBuilderSchema.safeParse(result.body).success).toBe(true);
+    expect(result.body.paired_rm_suppliers?.map((r) => r.currency)).toEqual(["USD"]);
+    const item = result.body.recipe?.items[1];
+    expect(item?.mode === "NEW" ? item.rm.suppliers?.map((r) => r.currency) : null).toEqual(["IDR"]);
+  });
+
+  test("passes a form without supplier rows", () => {
+    expect(toFGBuilderRequest({ ...paired, paired_rm_suppliers: undefined, create_paired_rm: false, paired_rm_quantity: undefined }).ok).toBe(true);
+  });
+});
+
+describe("fgBuilderResolver (BR3, FF05)", () => {
+  const options = { fields: {}, shouldUseNativeValidation: false };
+
+  test("shows the Indonesian message on the currency field of a row without currency", async () => {
+    const result = await fgBuilderResolver({ ...paired, paired_rm_suppliers: [{ supplier_slug: "pt-aroma", unit_price: 1, is_preferred: true }] }, undefined, options);
+    expect(result.errors.paired_rm_suppliers?.[0]?.currency?.message).toBe("Mata uang wajib diisi");
+  });
+
+  test("keeps the shared messages for other fields", async () => {
+    const result = await fgBuilderResolver({ ...paired, paired_rm_suppliers: [{ supplier_slug: "pt-aroma", currency: "USD", unit_price: 1, is_preferred: true }, { supplier_slug: "cv", currency: "IDR", unit_price: 1, is_preferred: true }] }, undefined, options);
+    expect(result.errors.paired_rm_suppliers?.message).toBe("Hanya satu supplier yang boleh preferred");
   });
 });

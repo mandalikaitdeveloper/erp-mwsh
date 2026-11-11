@@ -4,7 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { DEFAULT_RM_Z_VALUE, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import type { RMFormValues } from "../../rm.schema";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
@@ -13,7 +14,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean }) {
-    const form = useFormContext<RequestRMDTO>();
+    const form = useFormContext<RMFormValues>();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });

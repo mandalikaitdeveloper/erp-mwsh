@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,9 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
-import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
-import { toRMSupplierFormRow } from "../../rm.schema";
+import { RMFormSchema, toRMRequest, toRMSupplierFormRow, type RMFormValues } from "../../rm.schema";
 import { RMFormFields } from "./rm-form-fields";
 import type { SupplierOption } from "../supplier-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -44,8 +44,8 @@ export function EditRMBody({
         [rm],
     );
 
-    const form = useForm<RequestRMDTO>({
-        resolver: zodResolver(RequestRMSchema) as never,
+    const form = useForm<RMFormValues>({
+        resolver: zodResolver(RMFormSchema) as never,
         defaultValues: {
             name: "",
             barcode: null,
@@ -73,10 +73,15 @@ export function EditRMBody({
         }
     }, [rm, form]);
 
-    const onSubmit = async (body: RequestRMDTO) => {
+    const onSubmit = async (values: RMFormValues) => {
         if (rm?.can_edit === false) return;
+        const converted = toRMRequest(values);
+        if (!converted.ok) {
+            converted.issues.forEach((issue) => form.setError(issue.path as FieldPath<RMFormValues>, { type: "required", message: issue.message }));
+            return;
+        }
         try {
-            await update.mutateAsync({ slug, body: withRMForecastAccess(body, canEditForecast) });
+            await update.mutateAsync({ slug, body: withRMForecastAccess(converted.body, canEditForecast) });
             onSuccess?.();
         } catch (e) {
             if (!handleApiFormError(e, form.setError)) {

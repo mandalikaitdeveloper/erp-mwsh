@@ -8,9 +8,10 @@ import { SupplierCurrencySelect } from "./supplier-currency-select";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
-import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { RMFormValues, SupplierRowFormValues } from "../rm.schema";
 
-const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
+// A new row has no currency until a supplier is picked (BR11); the converter refuses it empty.
+const EMPTY_SUPPLIER_ROW: SupplierRowFormValues = {
     supplier_slug: undefined,
     unit_price: 0,
     min_buy: null,
@@ -19,7 +20,7 @@ const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
 };
 
 export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: readonly SupplierOption[] }) {
-    const form = useFormContext<RequestRMDTO>();
+    const form = useFormContext<RMFormValues>();
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "suppliers",
@@ -101,7 +102,7 @@ interface SupplierRowProps {
 }
 
 function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: SupplierRowProps) {
-    const form = useFormContext<RequestRMDTO>();
+    const form = useFormContext<RMFormValues>();
     const unitPrice = useWatch({
         control: form.control,
         name: `suppliers.${index}.unit_price`,
@@ -111,7 +112,8 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
     const currency = useWatch({
         control: form.control,
         name: `suppliers.${index}.currency`,
-    }) ?? null;
+    }) || null;
+    const currencyError = form.formState.errors.suppliers?.[index]?.currency?.message;
     const numericPrice = Number(unitPrice);
     const { idr, rate, stale } = useConvertToIdr(
         Number.isFinite(numericPrice) ? numericPrice : 0,
@@ -154,11 +156,12 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     render={({ field: f }) => (
                         <SupplierCurrencySelect
                             aria-label={`Mata uang supplier ${index + 1}`}
-                            value={f.value ?? null}
+                            value={f.value || null}
                             onChange={f.onChange}
                         />
                     )}
                 />
+                {currencyError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{currencyError}</p>}
             </td>
             <td className="p-1">
                 <div className="relative">

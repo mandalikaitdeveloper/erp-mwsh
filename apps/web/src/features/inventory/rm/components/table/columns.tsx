@@ -7,7 +7,6 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ParseDate, cn } from "@/lib/utils";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
-import { supplierLinkCurrency } from "../../rm.schema";
 
 interface Props {
     sortBy?: string;
@@ -146,7 +145,7 @@ export const RMColumns = ({
                                             {s.supplier_name}
                                         </span>
                                         <span className="font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
-                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {supplierLinkCurrency(s)}
+                                            {s.unit_price.toLocaleString("id-ID", { maximumFractionDigits: UNIT_PRICE_DECIMALS })} {s.currency}
                                         </span>
                                     </li>
                                 ))}

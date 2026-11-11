@@ -3,14 +3,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
-import { stepForError } from "../builder.utils";
+import { fgBuilderResolver, stepForError, toFGBuilderRequest } from "../builder.utils";
 import { useForm, type FieldPath } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { handleApiFormError } from "@/lib/utils/error";
-import { FGBuilderFormSchema, type FGBuilderFormValues } from "../builder.schema";
+import type { FGBuilderFormValues } from "../builder.schema";
 import { useFormFGBuilder, visibleSteps, type BuilderStep } from "../use.fg-builder";
 import { StepProduct } from "./step-product";
 import { StepRecipe } from "./step-recipe";
@@ -45,7 +44,7 @@ export function FGBuilderShell() {
   const setError = useSetAtom(errorAtom);
 
   const form = useForm<FGBuilderFormValues>({
-    resolver: zodResolver(FGBuilderFormSchema),
+    resolver: fgBuilderResolver,
     defaultValues: {
       has_recipe: false,
       create_paired_rm: false,
@@ -120,7 +119,14 @@ export function FGBuilderShell() {
     setCurrentStepIndex(stepIndex >= 0 ? stepIndex : 0);
   };
 
-  const onSubmit = async (data: FGBuilderFormValues) => {
+  const onSubmit = async (values: FGBuilderFormValues) => {
+    const converted = toFGBuilderRequest(values);
+    if (!converted.ok) {
+      converted.issues.forEach((issue) => form.setError(issue.path as FieldPath<FGBuilderFormValues>, { type: "required", message: issue.message }));
+      jumpToError(converted.issues[0].path);
+      return;
+    }
+    const data = converted.body;
     try {
       await create.mutateAsync({
         ...data,

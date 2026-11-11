@@ -15,7 +15,6 @@ import { cn, formatQuantity } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
 import { lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
-import { supplierLinkCurrency } from "@/features/inventory/rm/rm.schema";
 
 export function PoLineEditor({
     index,
@@ -90,7 +89,7 @@ export function PoLineEditor({
         : undefined;
     const masterPrice = lineMasterPrice(selectedLink, currency);
     const linkMismatch = linkCurrencyMismatch(selectedLink, currency);
-    const linkCurrency = selectedLink ? supplierLinkCurrency(selectedLink) : undefined;
+    const linkCurrency = selectedLink?.currency;
     useEffect(() => {
         if (rm !== initialRmRef.current) rmWasChangedRef.current = true;
     }, [rm]);

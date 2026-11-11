@@ -107,10 +107,12 @@ describe("master price per line by link currency (BR6, AC7, AC7a)", () => {
         expect(linkCurrencyMismatch(idrLink, "IDR")).toBe(false);
     });
 
-    test("a response without link currency reads the supplier currency (plan N6)", () => {
-        const legacy = { unit_price: 1250, supplier_currency: "IDR" as const };
-        expect(lineMasterPrice(legacy, "IDR")).toBe("1250");
-        expect(lineMasterPrice(legacy, "USD")).toBeNull();
+    test("the link currency decides, the supplier currency never does (plan N6 removed)", () => {
+        // Supplier default IDR, link in EUR: only a EUR PO gets the master price.
+        const eurLink = { unit_price: 1250, currency: "EUR" as const, supplier_currency: "IDR" as const };
+        expect(lineMasterPrice(eurLink, "EUR")).toBe("1250");
+        expect(lineMasterPrice(eurLink, "IDR")).toBeNull();
+        expect(linkCurrencyMismatch(eurLink, "IDR")).toBe(true);
     });
 
     test("a line without a loaded link has no mismatch and no default", () => {

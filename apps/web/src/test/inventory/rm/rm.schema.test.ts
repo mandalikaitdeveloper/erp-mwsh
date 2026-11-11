@@ -4,8 +4,9 @@ import {
     QueryRMSchema,
     RequestRMSchema,
     RequestSupplierMaterialSchema,
+    ResponseSupplierMaterialSchema,
 } from "@erp/shared/inventory/rm/rm.schema";
-import { supplierLinkCurrency, toRMSupplierFormRow } from "@/features/inventory/rm/rm.schema";
+import { RMFormSchema, toRMRequest, toRMSupplierFormRow } from "@/features/inventory/rm/rm.schema";
 
 describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
     const base = {
@@ -80,9 +81,9 @@ describe("RequestRMSchema", () => {
 
 describe("RequestSupplierMaterialSchema", () => {
     it("requires either supplier_slug or an inline supplier object", () => {
-        expect(() => RequestSupplierMaterialSchema.parse({ unit_price: 10 })).toThrow();
+        expect(() => RequestSupplierMaterialSchema.parse({ unit_price: 10, currency: "IDR" })).toThrow();
         expect(
-            RequestSupplierMaterialSchema.parse({ supplier_slug: "pt-a", unit_price: 10 }),
+            RequestSupplierMaterialSchema.parse({ supplier_slug: "pt-a", unit_price: 10, currency: "IDR" }),
         ).toMatchObject({ supplier_slug: "pt-a" });
     });
 
@@ -96,14 +97,89 @@ describe("RequestSupplierMaterialSchema", () => {
     });
 });
 
-describe("supplierLinkCurrency (BR10)", () => {
-    it("returns the link currency when the link has its own", () => {
-        expect(supplierLinkCurrency({ currency: "USD", supplier_currency: "IDR" })).toBe("USD");
+describe("ResponseSupplierMaterialSchema link currency (BR10, plan N6 removed)", () => {
+    const link = {
+        supplier_slug: "pt-aroma",
+        supplier_name: "PT Aroma",
+        supplier_country: null,
+        supplier_source: "LOCAL" as const,
+        supplier_currency: "IDR" as const,
+        currency: "USD" as const,
+        unit_price: 12.5,
+        min_buy: null,
+        lead_time: null,
+        is_preferred: false,
+    };
+
+    it("keeps the link currency apart from the supplier default", () => {
+        const parsed = ResponseSupplierMaterialSchema.parse(link);
+        expect(parsed.currency).toBe("USD");
+        expect(parsed.supplier_currency).toBe("IDR");
     });
 
-    it("falls back to the supplier currency while the response has no link currency (plan N6)", () => {
-        expect(supplierLinkCurrency({ supplier_currency: "EUR" })).toBe("EUR");
-        expect(supplierLinkCurrency({ currency: undefined, supplier_currency: "IDR" })).toBe("IDR");
+    it("refuses a response link without currency, with no fallback to the supplier default", () => {
+        const { currency: _currency, ...withoutCurrency } = link;
+        expect(() => ResponseSupplierMaterialSchema.parse(withoutCurrency)).toThrow();
+    });
+});
+
+describe("toRMRequest (BR3, H06)", () => {
+    const base = { name: "Kain Katun", unit: "Meter", is_others: false };
+
+    it("refuses a row without currency with a field error on that row", () => {
+        const result = toRMRequest({
+            ...base,
+            suppliers: [
+                { supplier_slug: "pt-a", currency: "USD", unit_price: 10, is_preferred: true },
+                { supplier_slug: "pt-b", unit_price: 5, is_preferred: false },
+            ],
+        });
+        expect(result).toEqual({ ok: false, issues: [{ path: "suppliers.1.currency", message: "Mata uang wajib diisi" }] });
+    });
+
+    it("refuses a row with an empty currency", () => {
+        const result = toRMRequest({ ...base, suppliers: [{ supplier_slug: "pt-a", currency: "", unit_price: 10, is_preferred: false }] });
+        expect(result).toEqual({ ok: false, issues: [{ path: "suppliers.0.currency", message: "Mata uang wajib diisi" }] });
+    });
+
+    it("passes rows with currency and the request carries it", () => {
+        const result = toRMRequest({
+            ...base,
+            suppliers: [
+                { supplier_slug: "pt-a", currency: "USD", unit_price: 10, is_preferred: true },
+                { supplier_slug: "pt-b", currency: "IDR", unit_price: 185000, is_preferred: false },
+            ],
+        });
+        expect(result.ok).toBe(true);
+        if (result.ok) expect(result.body.suppliers?.map((row) => row.currency)).toEqual(["USD", "IDR"]);
+    });
+
+    it("passes an RM without supplier rows", () => {
+        expect(toRMRequest(base)).toEqual({ ok: true, body: base });
+    });
+});
+
+describe("RMFormSchema (FF02)", () => {
+    it("lets a new row stay without currency until a supplier is picked", () => {
+        const parsed = RMFormSchema.safeParse({
+            name: "Kain", unit: "Meter",
+            suppliers: [{ supplier_slug: undefined, supplier: { name: "Baru", country: "Indonesia", source: "LOCAL", currency: "IDR" }, currency: "", unit_price: 0, is_preferred: false }],
+        });
+        expect(parsed.success).toBe(true);
+    });
+
+    it("still refuses a currency outside the enum", () => {
+        expect(RMFormSchema.safeParse({
+            name: "Kain", unit: "Meter",
+            suppliers: [{ supplier_slug: "pt-a", currency: "GBP", unit_price: 1, is_preferred: false }],
+        }).success).toBe(false);
+    });
+
+    it("still needs a supplier on every row", () => {
+        expect(RMFormSchema.safeParse({
+            name: "Kain", unit: "Meter",
+            suppliers: [{ currency: "USD", unit_price: 1, is_preferred: false }],
+        }).success).toBe(false);
     });
 });
 
@@ -114,6 +190,7 @@ describe("toRMSupplierFormRow (BR11, AC12)", () => {
         supplier_country: "Indonesia",
         supplier_source: "LOCAL" as const,
         supplier_currency: "IDR" as const,
+        currency: "IDR" as const,
         unit_price: 12.5,
         min_buy: 25,
         lead_time: 14,
@@ -131,8 +208,9 @@ describe("toRMSupplierFormRow (BR11, AC12)", () => {
         });
     });
 
-    it("sends a currency on every row, also for a response without link currency", () => {
+    it("keeps the link currency when it equals the supplier default and when it differs", () => {
         expect(toRMSupplierFormRow(link).currency).toBe("IDR");
+        expect(toRMSupplierFormRow({ ...link, supplier_currency: "EUR" }).currency).toBe("IDR");
         expect(toRMSupplierFormRow({ ...link, min_buy: null, lead_time: null })).toMatchObject({
             currency: "IDR",
             min_buy: null,
