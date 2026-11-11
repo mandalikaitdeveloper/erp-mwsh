@@ -88,3 +88,5 @@ None.
 | POST/PUT /inventory/rm | ok: `currency` is master data under the write key (BR3); unknown value 422 (AB1); missing value 422 (AC3) | ok: same final row (unique pair); races serialized (T10) | ok (unchanged keys) | ok (FFO check unchanged, tests green) | ok (`UnitPriceSchema` unchanged) | n/a | n/a |
 | POST /inventory/fg/builder | ok: same schema as the RM form; missing value 422, nothing written (two AC3 tests) | ok (transaction rollback unchanged) | ok (unchanged keys) | ok (FFO tests send `currency`, still 403) | ok | n/a | n/a |
 | Migration (no endpoint) | n/a | n/a | n/a | n/a | n/a | ok: no price or PO change | n/a |
+
+Disposition (orchestrator, 2026-11-11): F1 accepted as a follow-up, not fixed on this branch: removing or changing the trigger changes design decision D01 and about 60 fixtures and the seed; it belongs in a migration after the rollout. Follow-up issue #266.

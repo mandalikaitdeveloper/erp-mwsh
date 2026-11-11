@@ -187,3 +187,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-branch-r2 (fix-only) | – | codex:gpt-6-luna (new session) | 3cdfb1f7 | `codex exec -s read-only` on the docs fix diff | APPROVED, 0 open; w4 F1 closed | `docs/reviews/2026-11-11-rm-supplier-currency-code-branch-r2.md` |
 | verify-final | O8 | orchestrator | 3cdfb1f7 | no code change since baseline 48587b5a (`git diff --stat 48587b5a..HEAD -- apps packages` empty); `check:security`; `check-parity --strict`; `ARCH_ONLY=1 bun run check:arch` (bun still autoloads apps/api/.env); `postman:validate`; `lessons.ts check`; `check-protected-branch`; `check-commit-msg --range origin/main..HEAD` | PASS; 0; 0 (23 pass); 0; ok; 0; 0 (2 long-subject warnings) | this session |
 | finish | O8 | orchestrator | 3cdfb1f7 | roster Finish: stop before push | not pushed | – |
+| security | T1, T15 | claude:opus | 441d26a8 → 9d16a058 | `backend-security-review` on contract diffs; `check:security`; shared rm tests | PASS (0 must-fix, 1 should-fix); 0; 35 pass | `docs/reviews/2026-11-11-rm-supplier-currency-contract-security.md` |
+| disposition | contract F1 | orchestrator | – | accepted as follow-up #266 (changes D01; after rollout) | – | evidence file |
+| github | – | orchestrator | – | milestone #15 follow-ups; issues #263, #264, #265, #266 | – | – |
