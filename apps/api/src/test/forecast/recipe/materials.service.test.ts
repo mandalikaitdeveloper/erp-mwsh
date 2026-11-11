@@ -278,6 +278,19 @@ describe("materialsService.detail", () => {
     expect(result.commercial.category).toBe("BOM MS Category");
   });
 
+  test("AC11: commercial currency is the link currency, not the supplier currency", async () => {
+    const rm = await createRM("LINKCUR");
+    const supplier = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}C`, name: "Supplier C", slug: `${SUP_PREFIX}c`.toLowerCase(), source: "LOCAL", currency: "IDR" } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(12.5), currency: "USD", is_preferred: true } });
+    const fg = await createFG("LINKCUR");
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
+    await setForecast(fg.id, 10, 2026, 10);
+
+    const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+
+    expect([result.commercial.currency, result.commercial.price]).toEqual(["USD", 12.5]);
+  });
+
   test("keeps a null barcode identity and null supplier/price when no preferred row exists", async () => {
     const rm = await createRM("NOPREF", { barcode: null });
     const result = await detail(rm.slug, PERIOD);
