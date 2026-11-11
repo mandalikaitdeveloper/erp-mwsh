@@ -40,7 +40,7 @@ Tagihan supplier Rp 999.000 @primary
 ## PO detail — planned
 
 - The charge list shows a discount row with a minus amount.
-- The charge breakdown card gets the line "Diskon". "Harga pokok persediaan" already
+- The charge breakdown card gets the line "Diskon", read from `charge_discount`. "Harga pokok persediaan" already
   includes the deduction.
 
 ## PO print — planned

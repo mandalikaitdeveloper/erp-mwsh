@@ -10,7 +10,8 @@ No new endpoint and no new permission key. The wire contract is `@erp/shared`
 |---|---|---|
 | `PurchaseChargeTreatmentEnumSchema` | New value `DISCOUNT` | planned |
 | `RequestChargeCategorySchema` | Refuses `DISCOUNT` with `THIRD_PARTY` (README BR1) | planned |
-| `PurchaseOrderChargeBreakdownSchema` | New optional key `discount` (amount pair). Present only when the PO has a discount row (README H06, AC25) | planned |
+| `ResponsePurchaseOrderSchema` | New optional PO-level field `charge_discount` (amount pair). Present only when the PO has a discount row (README H06, AC25, AC31) | planned |
+| `PurchaseOrderChargeBreakdownSchema` | No new key. `landed_cost` follows README BR7 | planned |
 | `PurchaseOrderChargeInputSchema` | No change. A discount is sent as a normal charge with a positive value | implemented |
 | PO error codes | New `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | planned |
 
@@ -27,7 +28,7 @@ Every endpoint keeps its path, permission key, and success code.
 | PO submit (`purchase:po:<category>:order`; with the approval flag off also `:publish`) and PO approve (`purchase:po:<category>:approve`) | Totals follow README BR4–BR6 from the stored snapshots (BR9); BR3 is checked | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` |
 | PO approval preview (`purchase:po:<category>:approve`) | Returns the totals of README BR4–BR6 | – |
 | PO remainder cancel (`purchase:po:<category>:order`) | Refused when the lower subtotal breaks README BR3 (BR3a) | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` |
-| PO detail (`purchase:po:<category>:read`) | `charge_breakdown.discount` is present when the PO has a discount row; `landed_cost` follows README BR7. A discount charge row has a positive `amount` and `treatment = DISCOUNT` | – |
+| PO detail (`purchase:po:<category>:read`) | `charge_discount` is present when the PO has a discount row; `charge_breakdown.landed_cost` follows README BR7. A discount charge row has a positive `amount` and `treatment = DISCOUNT` | – |
 
 The route files are the source of the exact paths. The Postman collection gets one example
 request with a discount charge per changed PO writer.
