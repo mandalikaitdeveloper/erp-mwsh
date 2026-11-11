@@ -95,9 +95,9 @@ export const softDeleteHandler = async (c: Context) => {
 export const restoreHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await fgService.restore(slug, actorEmail);
+    const { fg } = await fgService.restore(slug, actorEmail);
     await logActivity(c, "UPDATE", `Restored FG ${slug}`);
-    return sendSuccess(c, data, 200);
+    return sendSuccess(c, fg, 200);
 };
 
 export const cleanHandler = async (c: Context) => {

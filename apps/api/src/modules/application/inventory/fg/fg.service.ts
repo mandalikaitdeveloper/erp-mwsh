@@ -16,16 +16,19 @@ import {
     isPrismaUniqueError,
     isPrismaUniqueErrorOn,
     isPrismaNotFoundError,
+    isPrismaLockConflictError,
 } from "../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import { FG_BULK_STATUS_BLOCKED } from "./fg.schema.js";
+import { FG_BULK_STATUS_BLOCKED, FG_PAIRED_RM_IN_USE, FG_PAIRED_RM_IN_USE_MAX_CODES } from "./fg.schema.js";
+import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
     QueryFGDTO,
     ResponseFGExportRowsDTO,
     ResponseFGCleanDTO,
+    FGPairedRmInUseDetailsDTO,
     FGBulkStatusBlockedDetailsDTO,
     RequestFGBulkStatusDTO,
     ResponseFGBulkStatusDTO,
@@ -46,6 +49,7 @@ export const FG_INCLUDE = {
     category: true,
     unit: true,
     forecast_param: { include: { forecast_group: true } },
+    paired_rm: { select: { slug: true, barcode: true, name: true, deleted_at: true } },
 } satisfies Prisma.FinishGoodInclude;
 
 export type FGWithRelations = Prisma.FinishGoodGetPayload<{
@@ -81,6 +85,14 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
               distribution_percentage:
                   fg.forecast_param.distribution_percentage.toNumber(),
               safety_percentage: fg.forecast_param.safety_percentage.toNumber(),
+          }
+        : null,
+    paired_rm: fg.paired_rm
+        ? {
+              slug: fg.paired_rm.slug,
+              barcode: fg.paired_rm.barcode,
+              name: fg.paired_rm.name,
+              is_deleted: fg.paired_rm.deleted_at !== null,
           }
         : null,
 });
@@ -526,40 +538,114 @@ export const changeStatus = async (
     });
 };
 
+type PairedRmRow = { id: string; slug: string; barcode: string | null; name: string; deleted_at: Date | null };
+
+/** Locks the RM paired to an FG. Lock order FG → RM, the same as recipe save, recipe import, and Prodev (plan N3). */
+const lockPairedRm = async (tx: Prisma.TransactionClient, fgId: string, trashedOnly = false): Promise<PairedRmRow | undefined> => {
+    const [row] = await tx.$queryRaw<PairedRmRow[]>(Prisma.sql`
+        SELECT id, slug, barcode, name, deleted_at FROM "raw_materials"
+        WHERE paired_fg_id = ${fgId} ${trashedOnly ? Prisma.sql`AND deleted_at IS NOT NULL` : Prisma.empty}
+        FOR UPDATE
+    `);
+    return row;
+};
+
+/** D2: a paired RM that the recipe of another live FG uses stays live, so the FG delete is refused. */
+const assertPairedRmNotInUse = async (tx: Prisma.TransactionClient, fgId: string, rm: PairedRmRow): Promise<void> => {
+    const users = await tx.$queryRaw<Array<{ code: string; total: number }>>`
+        SELECT fg.code, COUNT(*) OVER ()::int AS total
+        FROM "fg_recipe_items" ri
+        JOIN "finish_goods" fg ON fg.id = ri.fg_id
+        WHERE ri.rm_id = ${rm.id} AND ri.fg_id <> ${fgId} AND fg.deleted_at IS NULL
+        GROUP BY fg.code
+        ORDER BY fg.code COLLATE "C"
+        LIMIT ${FG_PAIRED_RM_IN_USE_MAX_CODES}
+    `;
+    const total = users[0]?.total ?? 0;
+    if (total === 0) return;
+    const codes = users.map((user) => user.code);
+    const more = total > codes.length ? ` (dan ${total - codes.length} lainnya)` : "";
+    const details: FGPairedRmInUseDetailsDTO = { rm_slug: rm.slug, fg_codes: codes, total };
+    throw new ConflictError(
+        `RM pasangan "${rm.name}" dipakai di resep FG lain: ${codes.join(", ")}${more}. Hapus RM dari resep itu dulu.`,
+        FG_PAIRED_RM_IN_USE,
+        details,
+    );
+};
+
+/** A deadlock with PO submit or approve (RM → FG lock order) aborts the transaction; nothing was written (plan N3). */
+const mapLockConflict = (err: unknown): unknown =>
+    isPrismaLockConflictError(err) ? new ConflictError("Data sedang diproses. Coba lagi.") : err;
+
+export type FGSoftDeleteResult = {
+    fg_code: string;
+    slug: string;
+    paired_rm: { id: string; slug: string; barcode: string | null; name: string } | null;
+    removed_anchor_group_item: RemovedAnchorGroupItem | null;
+};
+
 export const softDelete = async (
     slug: string,
     actorEmail: string,
-): Promise<void> => {
-    const fgId = await prisma.$transaction(async (tx) => {
+): Promise<FGSoftDeleteResult> => {
+    const result = await prisma.$transaction(async (tx) => {
         const locked = await lockFGRow(tx, slug, true);
         if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
         await assertNotOpenProdevMember(tx, locked.id);
-        await tx.finishGood.update({
+        // The lock re-checks the RM row, so a parallel RM delete or restore is never read stale (L045).
+        const rm = await lockPairedRm(tx, locked.id);
+        const liveRm = rm && rm.deleted_at === null ? rm : undefined;
+        if (liveRm) await assertPairedRmNotInUse(tx, locked.id, liveRm);
+        const fg = await tx.finishGood.update({
             where: { id: locked.id },
             data: { deleted_at: new Date(), updated_by: actorEmail },
+            select: { id: true, code: true, slug: true },
         });
-        return locked.id;
-    });
-    void enqueueFGSheetSync({ action: "delete", fgId });
+        const removedItem = liveRm ? await trashRawMaterial(tx, liveRm.id, actorEmail) : null;
+        return { fg, liveRm, removedItem };
+    }).catch((err: unknown) => { throw mapLockConflict(err); });
+    void enqueueFGSheetSync({ action: "delete", fgId: result.fg.id });
+    if (result.liveRm) enqueueRawMaterialTrashSync("delete", result.liveRm);
+    return {
+        fg_code: result.fg.code,
+        slug: result.fg.slug,
+        paired_rm: result.liveRm
+            ? { id: result.liveRm.id, slug: result.liveRm.slug, barcode: result.liveRm.barcode, name: result.liveRm.name }
+            : null,
+        removed_anchor_group_item: result.removedItem,
+    };
+};
+
+export type FGRestoreResult = {
+    fg: ResponseFGDTO;
+    restored_rm: { id: string; barcode: string | null } | null;
 };
 
 export const restore = async (
     slug: string,
     actorEmail: string,
-): Promise<ResponseFGDTO> => {
-    try {
-        const fg = await prisma.finishGood.update({
-            where: { slug, deleted_at: { not: null } },
+): Promise<FGRestoreResult> => {
+    const result = await prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "finish_goods" WHERE slug = ${slug} AND deleted_at IS NOT NULL FOR UPDATE
+        `;
+        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau tidak ada di trash");
+        await tx.finishGood.update({
+            where: { id: locked.id },
             data: { deleted_at: null, updated_by: actorEmail },
-            include: FG_INCLUDE,
         });
-        void enqueueFGSheetSync({ action: "upsert", fgId: fg.id });
-        return mapFGResponse(fg as FGWithRelations);
-    } catch (err) {
-        if (isPrismaNotFoundError(err))
-            throw new NotFoundError("Finish Good tidak ditemukan atau tidak ada di trash");
-        throw err;
-    }
+        // D4: the paired RM comes back with its FG, whoever trashed it.
+        const rm = await lockPairedRm(tx, locked.id, true);
+        if (rm) await restoreRawMaterial(tx, rm.id, actorEmail);
+        const fg = await tx.finishGood.findUniqueOrThrow({ where: { id: locked.id }, include: FG_INCLUDE });
+        return { fg, rm };
+    }).catch((err: unknown) => { throw mapLockConflict(err); });
+    void enqueueFGSheetSync({ action: "upsert", fgId: result.fg.id });
+    if (result.rm) enqueueRawMaterialTrashSync("upsert", result.rm);
+    return {
+        fg: mapFGResponse(result.fg),
+        restored_rm: result.rm ? { id: result.rm.id, barcode: result.rm.barcode } : null,
+    };
 };
 
 /**
