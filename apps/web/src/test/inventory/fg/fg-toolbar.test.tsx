@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import type { ComponentProps, ReactNode } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
@@ -37,6 +37,14 @@ function toolbarProps(): ComponentProps<typeof FGToolbar> {
 }
 
 describe("FG toolbar", () => {
+    beforeEach(() => {
+        vi.stubGlobal("ResizeObserver", class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
+    });
+    afterEach(() => vi.unstubAllGlobals());
     test("nested column picker stays usable and export keeps selected columns and filters", async () => {
         const props = toolbarProps();
         const onSelectedCsv = vi.fn();

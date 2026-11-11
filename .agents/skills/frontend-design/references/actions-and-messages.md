@@ -52,6 +52,15 @@ Put each action next to the content it changes.
 - Group related actions under one menu button.
 - Never put critical information in a tooltip. Tooltips go on interactive elements only.
 
+## Split menu buttons
+
+- Use `SplitMenuButton` when users can run a default action directly and open related options.
+- Name the default action on the left. Put a labeled menu trigger on the right.
+- Use one border around both areas and one divider between them.
+- Let the default action fill the available width. Keep the trigger width fixed.
+- Align the dividers and right edges when the controls stack in a menu.
+- Keep column options available when an empty selection disables the default action.
+
 ## Which message goes where
 
 First check whether a better design removes the need for the message.

@@ -64,6 +64,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 |---|---|---|
 | Button types | `Button` variants | `actions-and-messages.md` → Emphasis |
 | Menu button, overflow | `DropdownMenu` | |
+| Split menu button | `SplitMenuButton` | Use for a default action and related options. |
 | Link | Router `Link`, or `Button variant="link"` for an action | |
 | Dialog | `Dialog` | |
 | Mass edit of Others | `BulkOthersDialog` | Supply the feature form schema and the editable rows on the active page. |

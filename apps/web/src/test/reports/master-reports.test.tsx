@@ -66,6 +66,7 @@ for (const [name, Component] of [["FG", FGExportButton], ["RM", RMExportButton],
         fireEvent.keyDown(screen.getByRole("button", { name: "Pilih kolom ekspor" }), { key: "ArrowDown" });
         const choices = await screen.findAllByRole("menuitemcheckbox");
         fireEvent.click(choices[0]); fireEvent.keyDown(choices[0], { key: "Escape" });
+        expect(onReport).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: /CSV/ }));
         expect(onReport).toHaveBeenCalledOnce(); expect(mutate).not.toHaveBeenCalled();
         expect(onReport.mock.calls[0]?.[0]).toMatchObject({ search: "Example", visibleColumns: expect.any(String) });

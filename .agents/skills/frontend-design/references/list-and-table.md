@@ -148,6 +148,7 @@ A table has four distinct empty cases. Each needs its own text (`ux-writing.md` 
 ## Export
 
 - Export the visible columns in the same order, with the same filter and sort (`export-csv`).
+- Use `SplitMenuButton` when a report can run directly and also offers a column picker.
 - **ERP:** a CSV export keeps tokens and raw numbers, so the file can be imported again
   (`export-csv`). Display text belongs in a print report (`print-report`).
 - Place export last in its action group.
