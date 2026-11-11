@@ -44,6 +44,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | — (legacy: `apps/api/docs/application/inventory/`) |
 | Inventory | Bulk lifecycle status for checked FG in Daftar Produk | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-10-fg-bulk-status.md) |
 | Inventory | FG soft delete and restore move the paired RM | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-11-fg-trash-paired-rm.md) |
+| Inventory | Pair an existing FG with an RM from Edit FG, and keep every pair on one unit | `inventory/fg` | designed | [Module docs](../modules/inventory/fg/README.md) |
 | Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | implemented | [`2026-11-11-rm-supplier-currency`](../plans/2026-11-11-rm-supplier-currency.md) ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
 | Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
 | Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |
