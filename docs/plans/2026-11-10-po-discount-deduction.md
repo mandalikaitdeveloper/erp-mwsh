@@ -126,3 +126,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | codex:gpt-6-luna (high) | `eeb340b6` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-po-discount-plan-r2.md` |
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | `8f2f9900` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-po-discount-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna (high) | `c4079dd5` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-po-discount-plan-r4.md` |
+| review-PLAN-r5 | – | codex:gpt-6-luna (high) | `ff817a32` | `codex exec -s read-only` | APPROVED, 0 open high/medium, 1 low accepted | `docs/reviews/2026-11-10-po-discount-plan-r5.md` |
