@@ -57,10 +57,10 @@ Non-goals: other list screens with a 100 cap (they pass a `pageLength` that ends
 - Finish: `push + draft PR + CI check`
 - GitHub tracking: `no`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
+- Contract SHA: `31738683`
 - Fork SHA (track worktrees start here): `n/a`
 - Base commit: `3ae62a50`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; `apps/api/.env` and `.env.test` (`flamboyan_test`); no server ports
 
 ## Ledger
 
@@ -68,3 +68,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | `3ae62a50` → `31738683` | `cd packages/shared && bun test src/forecast/discontinue`; `bun run --cwd packages/shared gate` | 1 (RED: 2 fail) → 0 | 36 pass; gate 1227 pass |
+| execute | T2 | claude:opus-5.5 | `31738683` → `a4ea935c` | `bun run --cwd apps/api test src/test/forecast/discontinue` | 1 (RED with cap 100: 2 fail) → 0 | 79 pass. First run failed on a stale Prisma client; `bunx prisma generate` + `test:setup` fixed it (environment, no lesson: a one-step slip already in `bug-fix` §4) |
+| execute | T3 | claude:opus-5.5 | `a4ea935c` → `5369b1d3` | `bun run --cwd apps/web test:logic src/test/forecast/discontinue` | 1 (RED with cap 100: 1 fail) → 0 | 78 pass |
+| execute | T4 | claude:opus-5.5 | `5369b1d3` → `905adc2b` | – | 0 | `docs/modules/forecast/README.md` Discontinue page size line |
+| verify | all | claude:opus-5.5 | `905adc2b` | `check:bun`; api `gate`; api `test`; `check:parity`; `check:security`; web `gate`; web `test:ui` | 0 all | api test 5162 pass; web gate 2557 + 10 pass; web ui 1658 pass; security PASS (0 security scope); web build skipped (no route, config, or dependency change) |
+| security | all | claude:opus-5.5 | `905adc2b` | diff review | – | No finding. Checked: `take` stays bounded (500, same as inventory FG); listFg batches per page (N5), no new query; listMaterial slices computed rows; no auth, SQL, or response shape change |
+| review | all | – | – | – | – | Code review: none (user decision) |
+| lesson | – | claude:opus-5.5 | – | `lessons.ts check` | 0 | L129 DataTable page sizes above the query take cap |
