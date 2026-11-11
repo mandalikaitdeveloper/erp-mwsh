@@ -63,3 +63,20 @@ sequenceDiagram
 
 There is no currency guard any more (README BR7). A line without a link still fails with
 "Supplier belum terdaftar untuk RM ini", as today.
+
+## Lock order
+
+One order for every writer of a link (README D14): supplier → PO → RM → link, each set
+`ORDER BY id`, inside one transaction. This is the order of the code today; the change keeps it.
+
+| Writer | Locks today | Status |
+|---|---|---|
+| RM form, FG builder (`syncSuppliers`) | RM (`rm-write.shared.ts:37`) → links (`:44`) | implemented (kept) |
+| RM import | supplier → RM → links (`rm/import/bulk/bulk.upsert.ts:26`, `:42`, `:57`) | implemented (kept) |
+| PO draft create and replace (`lockDraftResources`) | supplier → RM → links (`po.service.ts:1049-1108`) | implemented (kept) |
+| PO amend | supplier and PO (`lockPurchaseOrder`) → items → links (`amend.service.ts:34`, `:136-139`) | implemented (kept) |
+| Supplier form and import | supplier only; no link write (README BR4) | implemented (kept) |
+
+A new link has no row to lock. Two writers that insert the same `(supplier_id, raw_material_id)`
+both hold the RM row lock first, so they run one after the other. The race test pairs each two
+writers of the table on the same link.
