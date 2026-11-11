@@ -10,6 +10,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
+import { toRMSupplierFormRow } from "../../rm.schema";
 import { RMFormFields } from "./rm-form-fields";
 import type { SupplierOption } from "../supplier-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -65,13 +66,7 @@ export function EditRMBody({
                 min_stock: rm.min_stock ?? null,
                 unit: rm.unit ?? "",
                 raw_mat_category: rm.raw_mat_category?.name ?? "",
-                suppliers: rm.suppliers.map((s) => ({
-                    supplier_slug: s.supplier_slug,
-                    unit_price: s.unit_price,
-                    min_buy: s.min_buy ?? null,
-                    lead_time: s.lead_time ?? null,
-                    is_preferred: s.is_preferred,
-                })),
+                suppliers: rm.suppliers.map(toRMSupplierFormRow),
                 is_others: rm.is_others ?? false,
                 z_value: rm.z_value ?? DEFAULT_RM_Z_VALUE,
             });

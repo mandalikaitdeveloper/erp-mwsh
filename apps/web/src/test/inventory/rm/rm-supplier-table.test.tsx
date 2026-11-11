@@ -1,21 +1,43 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { FormProvider, useForm } from "react-hook-form";
 import type { ReactNode } from "react";
+import type { RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+
+global.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+window.HTMLElement.prototype.hasPointerCapture = vi.fn();
+window.HTMLElement.prototype.releasePointerCapture = vi.fn();
+
+const supplierState = vi.hoisted(() => ({
+    suppliers: [] as Array<{ slug: string; name: string; currency: "IDR" | "USD" | "EUR" | "CNY" | "JPY"; country: string | null }>,
+}));
 
 // The supplier table sources its options from the permission-aware supplier hook.
 vi.mock("@/features/suppliers/use.supplier-options", () => ({
-    useReadableSupplierOptions: vi.fn().mockReturnValue({ suppliers: [], isLoading: false, isError: false }),
+    useReadableSupplierOptions: () => ({ suppliers: supplierState.suppliers, isLoading: false, isError: false }),
+}));
+vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
+    useConvertToIdr: () => ({ idr: null, rate: null, fetched_at: null, stale: false }),
 }));
 
 import { RMSupplierTable } from "@/features/inventory/rm/components/rm-supplier-table";
 
-function Harness({ defaultValues }: { defaultValues?: any }) {
-    const form = useForm({ defaultValues: { suppliers: [], ...defaultValues } });
+let latestForm: ReturnType<typeof useForm<RequestRMDTO>> | null = null;
+
+function Harness({ defaultValues }: { defaultValues?: Partial<RequestRMDTO> }) {
+    const form = useForm<RequestRMDTO>({
+        defaultValues: { name: "", unit: "", suppliers: [], ...defaultValues },
+    });
+    latestForm = form;
     return (
         <FormProvider {...form}>
             <RMSupplierTable />
@@ -35,6 +57,8 @@ function wrap(children: ReactNode) {
 
 afterEach(() => {
     cleanup();
+    latestForm = null;
+    supplierState.suppliers = [];
 });
 
 describe("RMSupplierTable", () => {
@@ -55,8 +79,8 @@ describe("RMSupplierTable", () => {
                 <Harness
                     defaultValues={{
                         suppliers: [
-                            { supplier_slug: "pt-a", unit_price: 100, is_preferred: true },
-                            { supplier_slug: "pt-b", unit_price: 90, is_preferred: false },
+                            { supplier_slug: "pt-a", currency: "IDR", unit_price: 100, is_preferred: true },
+                            { supplier_slug: "pt-b", currency: "IDR", unit_price: 90, is_preferred: false },
                         ],
                     }}
                 />,
@@ -76,7 +100,7 @@ describe("RMSupplierTable", () => {
                 <Harness
                     defaultValues={{
                         suppliers: [
-                            { supplier_slug: "pt-a", unit_price: 100, is_preferred: false },
+                            { supplier_slug: "pt-a", currency: "IDR", unit_price: 100, is_preferred: false },
                         ],
                     }}
                 />,
@@ -85,5 +109,58 @@ describe("RMSupplierTable", () => {
         const deleteBtn = screen.getByRole("button", { name: /hapus row supplier/i });
         fireEvent.click(deleteBtn);
         expect(screen.queryByRole("radio")).toBeNull();
+    });
+});
+
+describe("RMSupplierTable currency per row (BR11, AC12)", () => {
+    it("opens an existing link with its own currency, not the supplier default", () => {
+        supplierState.suppliers = [{ slug: "pt-aroma", name: "PT Aroma", currency: "IDR", country: "Indonesia" }];
+        render(
+            wrap(
+                <Harness
+                    defaultValues={{
+                        suppliers: [{ supplier_slug: "pt-aroma", currency: "USD", unit_price: 12.5, is_preferred: true }],
+                    }}
+                />,
+            ),
+        );
+        const select = screen.getByRole("combobox", { name: "Mata uang supplier 1" });
+        expect(select.textContent).toContain("USD");
+        expect(screen.getByText("$")).toBeTruthy();
+    });
+
+    it("defaults the row currency to the picked supplier and lets the user change it", async () => {
+        supplierState.suppliers = [
+            { slug: "pt-aroma", name: "PT Aroma", currency: "USD", country: "Indonesia" },
+            { slug: "cv-wangi", name: "CV Wangi", currency: "IDR", country: "Indonesia" },
+        ];
+        render(wrap(<Harness />));
+        fireEvent.click(screen.getByRole("button", { name: /tambah supplier/i }));
+        expect(latestForm?.getValues("suppliers.0.currency")).toBeUndefined();
+
+        fireEvent.click(screen.getByText("Pilih supplier..."));
+        fireEvent.click(await screen.findByText("PT Aroma"));
+        await waitFor(() => expect(latestForm?.getValues("suppliers.0.currency")).toBe("USD"));
+        expect(screen.getByRole("combobox", { name: "Mata uang supplier 1" }).textContent).toContain("USD");
+
+        fireEvent.pointerDown(screen.getByRole("combobox", { name: "Mata uang supplier 1" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+        fireEvent.click(await screen.findByRole("option", { name: "IDR" }));
+        await waitFor(() => expect(latestForm?.getValues("suppliers.0.currency")).toBe("IDR"));
+        expect(latestForm?.getValues("suppliers.0.supplier_slug")).toBe("pt-aroma");
+    });
+
+    it("shows the price prefix of the row currency", () => {
+        supplierState.suppliers = [{ slug: "pt-aroma", name: "PT Aroma", currency: "USD", country: null }];
+        render(
+            wrap(
+                <Harness
+                    defaultValues={{
+                        suppliers: [{ supplier_slug: "pt-aroma", currency: "IDR", unit_price: 185000, is_preferred: false }],
+                    }}
+                />,
+            ),
+        );
+        expect(screen.getByText("Rp")).toBeTruthy();
+        expect(screen.queryByText("$")).toBeNull();
     });
 });
