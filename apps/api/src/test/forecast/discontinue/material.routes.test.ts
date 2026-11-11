@@ -74,6 +74,16 @@ describe("list and save", () => {
     expect(ResponseDiscontinueMaterialSchema.parse(body.data.items[0])).toMatchObject({ rm_slug: a.slug, recommendation: 7 });
   });
 
+  test("the list takes 500 rows per page; 501 is 400", async () => {
+    await seed();
+
+    const page500 = await call("GET", `?${PERIOD_QUERY}&take=500`, readToken);
+    const page501 = await call("GET", `?${PERIOD_QUERY}&take=501`, readToken);
+
+    expect([page500.status, page501.status]).toEqual([200, 400]);
+    expect(((await page500.json()) as { data: { take: number } }).data.take).toBe(500);
+  });
+
   test("save writes one activity log; a replay returns replayed: true and writes none", async () => {
     await seed();
     const body = saveBody();
