@@ -94,22 +94,20 @@ describe("FG toolbar", () => {
         ]);
     });
 
-    test.each([0, 3])("places trash cleanup after table tools with %i results", (total) => {
+    test.each([0, 3])("shows only cleanup in the Trash toolbar with %i results", (total) => {
+        const props = toolbarProps();
         render(
-            <FGToolbar {...toolbarProps()} title="Produk di Sampah" total={total} selectedCount={0}
+            <FGToolbar {...props} title="Produk di Sampah" total={total} canManageData
+                queryParams={{ ...props.queryParams, trash: true }}
                 columnSettings={total > 0 ? <button>Kolom</button> : undefined}
                 trashAction={<button>Kosongkan Sampah</button>} />,
         );
 
         const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
         const cleanup = within(toolbar.getByRole("group", { name: "Aksi Sampah" }));
-        const columns = toolbar.queryByRole("button", { name: "Kolom" });
         expect(toolbar.getAllByRole("button")).toEqual([
-            toolbar.getByRole("button", { name: "Muat Ulang Produk" }),
-            ...(columns ? [columns] : []),
-            toolbar.getByRole("button", { name: /^Ekspor$/ }),
-            toolbar.getByRole("button", { name: "Lainnya" }),
             cleanup.getByRole("button", { name: "Kosongkan Sampah" }),
         ]);
+        expect(toolbar.queryByRole("group", { name: "Aksi Baris Terpilih" })).toBeNull();
     });
 });

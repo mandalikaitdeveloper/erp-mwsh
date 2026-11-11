@@ -174,10 +174,14 @@ describe("FG list bulk-write permission gate", () => {
         tableState.trash = true;
         const { refresh } = renderAsWriter();
 
-        expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
+        const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
+        expect(multiSelectState.enabled).toBe(false);
+        expect(toolbar.queryAllByRole("button")).toEqual([]);
         permissionState.permissions.add("inventory:fg:delete");
         refresh();
-        expect(screen.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
+        expect(toolbar.getAllByRole("button")).toEqual([
+            toolbar.getByRole("button", { name: "Kosongkan Sampah" }),
+        ]);
     });
 
     test("confirms permanent cleanup beyond the current filter", async () => {
@@ -277,7 +281,7 @@ describe("FG list bulk-write permission gate", () => {
 
         tableState.trash = true;
         refresh();
-        selectRow();
+        expect(multiSelectState.enabled).toBe(false);
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();
     });
 

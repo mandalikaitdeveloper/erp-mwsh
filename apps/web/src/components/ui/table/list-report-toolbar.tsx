@@ -16,6 +16,7 @@ interface Props {
     allReports: ReactNode;
     manageData?: ReactNode;
     trashAction?: ReactNode;
+    showTableTools?: boolean;
     isFetching: boolean;
     onClearSelection: () => void;
     onRefresh: () => void;
@@ -23,7 +24,7 @@ interface Props {
 
 export function ListReportToolbar({
     entityLabel, title, total, selectedCount, columnSettings, selectedActions, selectedReports,
-    allReports, manageData, trashAction, isFetching, onClearSelection, onRefresh,
+    allReports, manageData, trashAction, showTableTools = true, isFetching, onClearSelection, onRefresh,
 }: Props) {
     return (
         <div role="group" aria-label={`Toolbar Daftar ${entityLabel}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
@@ -55,64 +56,73 @@ export function ListReportToolbar({
                 </div>
             </div>
 
-            <div role="group" aria-label="Alat Tabel" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
-                            disabled={isFetching} onClick={onRefresh} aria-label={`${isFetching ? "Memuat" : "Muat Ulang"} ${entityLabel}`}>
-                            <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Muat ulang {entityLabel.toLowerCase()}</TooltipContent>
-                </Tooltip>
-                {columnSettings}
-                <Popover>
-                    <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3">
-                            <Download aria-hidden="true" className="hidden sm:block" /> Ekspor <ChevronDown aria-hidden="true" className="size-3" />
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" aria-label={`Ekspor dan Cetak ${entityLabel}`} className="grid w-64 gap-3 p-3">
-                        {selectedCount > 0 && (
-                            <div role="group" aria-label="Baris Terpilih" className="grid gap-2 border-b border-border pb-3 [&>div>button]:w-full [&>div>button]:justify-start">
-                                <p className="text-xs font-semibold text-muted-foreground">Baris Terpilih ({formatNumber(selectedCount)})</p>
-                                {selectedReports}
-                            </div>
-                        )}
-                        <div role="group" aria-label="Semua Hasil Filter" className="grid gap-2">
-                            <p className="text-xs font-semibold text-muted-foreground">Semua Hasil Filter</p>
-                            {allReports}
-                        </div>
-                    </PopoverContent>
-                </Popover>
-                <Popover>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
+            <div
+                role={showTableTools ? "group" : undefined}
+                aria-label={showTableTools ? "Alat Tabel" : undefined}
+                className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+            >
+                {showTableTools && (
+                    <>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button variant="ghost" size="icon" className="hidden text-muted-foreground xl:inline-flex"
+                                    disabled={isFetching} onClick={onRefresh} aria-label={`${isFetching ? "Memuat" : "Muat Ulang"} ${entityLabel}`}>
+                                    <RefreshCw aria-hidden="true" className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Muat ulang {entityLabel.toLowerCase()}</TooltipContent>
+                        </Tooltip>
+                        {columnSettings}
+                        <Popover>
                             <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" aria-label="Lainnya"
-                                    className={cn("px-2 sm:px-3", !manageData && "xl:hidden")}>
-                                    <Ellipsis aria-hidden="true" /> <span className="hidden sm:inline">Lainnya</span>
+                                <Button variant="outline" size="sm" className="gap-1 px-2 sm:gap-2 sm:px-3">
+                                    <Download aria-hidden="true" className="hidden sm:block" /> Ekspor <ChevronDown aria-hidden="true" className="size-3" />
                                 </Button>
                             </PopoverTrigger>
-                        </TooltipTrigger>
-                        <TooltipContent>Aksi lainnya</TooltipContent>
-                    </Tooltip>
-                    <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-2 p-2">
-                        <div className="grid gap-1 xl:hidden">
-                            <Button variant="ghost" size="sm" className="justify-start" disabled={isFetching} onClick={onRefresh}>
-                                <RefreshCw aria-hidden="true" /> Muat Ulang {entityLabel}
-                            </Button>
-                        </div>
-                        {manageData && (
-                            <div className="grid gap-1 [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
-                                <p className="px-3 text-xs font-semibold text-muted-foreground">Kelola Data</p>
-                                {manageData}
-                            </div>
-                        )}
-                    </PopoverContent>
-                </Popover>
+                            <PopoverContent align="end" aria-label={`Ekspor dan Cetak ${entityLabel}`} className="grid w-64 gap-3 p-3">
+                                {selectedCount > 0 && (
+                                    <div role="group" aria-label="Baris Terpilih" className="grid gap-2 border-b border-border pb-3 [&>div>button]:w-full [&>div>button]:justify-start">
+                                        <p className="text-xs font-semibold text-muted-foreground">Baris Terpilih ({formatNumber(selectedCount)})</p>
+                                        {selectedReports}
+                                    </div>
+                                )}
+                                <div role="group" aria-label="Semua Hasil Filter" className="grid gap-2">
+                                    <p className="text-xs font-semibold text-muted-foreground">Semua Hasil Filter</p>
+                                    {allReports}
+                                </div>
+                            </PopoverContent>
+                        </Popover>
+                        <Popover>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <PopoverTrigger asChild>
+                                        <Button variant="outline" size="sm" aria-label="Lainnya"
+                                            className={cn("px-2 sm:px-3", !manageData && "xl:hidden")}>
+                                            <Ellipsis aria-hidden="true" /> <span className="hidden sm:inline">Lainnya</span>
+                                        </Button>
+                                    </PopoverTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent>Aksi lainnya</TooltipContent>
+                            </Tooltip>
+                            <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-2 p-2">
+                                <div className="grid gap-1 xl:hidden">
+                                    <Button variant="ghost" size="sm" className="justify-start" disabled={isFetching} onClick={onRefresh}>
+                                        <RefreshCw aria-hidden="true" /> Muat Ulang {entityLabel}
+                                    </Button>
+                                </div>
+                                {manageData && (
+                                    <div className="grid gap-1 [&>a]:justify-start [&>span>button]:w-full [&>span>button]:justify-start">
+                                        <p className="px-3 text-xs font-semibold text-muted-foreground">Kelola Data</p>
+                                        {manageData}
+                                    </div>
+                                )}
+                            </PopoverContent>
+                        </Popover>
+                    </>
+                )}
                 {trashAction && (
-                    <div role="group" aria-label="Aksi Sampah" className="sm:border-l sm:border-border sm:pl-2">
+                    <div role="group" aria-label="Aksi Sampah"
+                        className={showTableTools ? "sm:border-l sm:border-border sm:pl-2" : undefined}>
                         {trashAction}
                     </div>
                 )}
