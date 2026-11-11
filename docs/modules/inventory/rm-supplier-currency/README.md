@@ -3,7 +3,7 @@
 Status: designed
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/` and `inventory/shared/`, readers in `purchase/po/`, `forecast/rm/`, `forecast/recipe/materials/`; contract `packages/shared/src/inventory/rm/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/purchase/po/`
 Base path: `/api/app/inventory/rm`, `/api/app/purchase/po`
-Plans: TBD (written by `feature-plan`)
+Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md)
 
 Other files: [data.md](data.md), [flow.md](flow.md), [api.md](api.md), [ui.md](ui.md).
 

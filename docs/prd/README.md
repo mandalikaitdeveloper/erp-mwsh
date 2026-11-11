@@ -43,7 +43,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Master data | Units, sizes, FG and RM categories, charge categories, exchange rates | `master` | implemented | — (legacy: `docs/App/master/`, `apps/api/docs/application/master/`) |
 | Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | — (legacy: `apps/api/docs/application/inventory/`) |
 | Inventory | Bulk lifecycle status for checked FG in Daftar Produk | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-10-fg-bulk-status.md) |
-| Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | designed | — ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
+| Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | planned | [`2026-11-11-rm-supplier-currency`](../plans/2026-11-11-rm-supplier-currency.md) ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
 | Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
 | Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |
 | Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | — (legacy: `apps/api/docs/application/forecast/`) |

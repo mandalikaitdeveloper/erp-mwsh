@@ -1,5 +1,6 @@
 # Plan: RM supplier price currency
 
+Status: approved 2026-11-11
 Date: 2026-11-11 · Branch: `feature/supplier-material-currency` (flow §2.0) · Tier: Full
 Modules: [inventory/rm-supplier-currency](../modules/inventory/rm-supplier-currency/README.md)
 
@@ -92,7 +93,7 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. T15 run
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-11-11, after trying the mockup https://claude.ai/artifact/3kxJs5nHpAj3AgNhccBzu7)
 - Transport: `cli`
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5
@@ -114,9 +115,9 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. T15 run
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #14
+- Issues: contract #258, be #259, fe #260, docs #261
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 

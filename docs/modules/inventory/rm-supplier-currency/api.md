@@ -30,5 +30,5 @@ in `@erp/shared`.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-11 | `ResponseSupplierMaterialSchema.currency` added | no | TBD |
-| 2026-11-11 | `RequestSupplierMaterialSchema.currency` required | yes: an old tab gets 422 on save until reload (README H06, user accepted) | TBD |
+| 2026-11-11 | `ResponseSupplierMaterialSchema.currency` added | no | [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md) |
+| 2026-11-11 | `RequestSupplierMaterialSchema.currency` required | yes: an old tab gets 422 on save until reload (README H06, user accepted) | [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md) |
