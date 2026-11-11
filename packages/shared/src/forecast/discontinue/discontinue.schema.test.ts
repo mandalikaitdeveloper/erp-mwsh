@@ -37,9 +37,9 @@ describe("FG list query (BR1, D5 paged)", () => {
     expect(QueryDiscontinueFgSchema.parse(base)).toEqual({ month: 11, year: 2026, page: 1, take: 20, order: "asc" });
   });
 
-  test("take is 1 to 100; page is positive", () => {
-    expect(QueryDiscontinueFgSchema.parse({ ...base, take: "100" }).take).toBe(100);
-    for (const patch of [{ take: "0" }, { take: "101" }, { page: "0" }, { page: "-1" }]) {
+  test("take is 1 to 500; page is positive", () => {
+    expect(QueryDiscontinueFgSchema.parse({ ...base, take: "500" }).take).toBe(500);
+    for (const patch of [{ take: "0" }, { take: "501" }, { page: "0" }, { page: "-1" }]) {
       expect(ok(QueryDiscontinueFgSchema, { ...base, ...patch })).toBe(false);
     }
   });
@@ -164,8 +164,9 @@ describe("material list query (BR8, D5 paged)", () => {
     expect(ok(QueryDiscontinueMaterialSchema, { ...base, sortBy: "stock" })).toBe(false);
   });
 
-  test("take <= 100 and month is required", () => {
-    expect(ok(QueryDiscontinueMaterialSchema, { ...base, take: "101" })).toBe(false);
+  test("take <= 500 and month is required", () => {
+    expect(QueryDiscontinueMaterialSchema.parse({ ...base, take: "500" }).take).toBe(500);
+    expect(ok(QueryDiscontinueMaterialSchema, { ...base, take: "501" })).toBe(false);
     expect(ok(QueryDiscontinueMaterialSchema, { year: "2026" })).toBe(false);
   });
 });
