@@ -96,7 +96,6 @@ export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: {
         setTermsTouched(false);
     };
 
-    const supplierCurrency = source.supplier.currency;
     return {
         source, initial, state, patch, changeCurrency, updateTerms, reset,
         currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after, chargeRows,
@@ -110,7 +109,7 @@ export function useAmendDrawerState({ open, po, rates, masters = NO_MASTERS }: {
         qtyErrors: state.lines.map((line) => amendQtyError(line.qty, line.minQty)),
         hasPaid: initial.terms.some((term) => term.locked),
         newTermDueDate: () => state.expectedDeliveryDate || today(),
-        syncDisabledReason: supplierCurrency === undefined ? "Mata uang supplier tidak diketahui"
-            : supplierCurrency !== state.currency ? `Mata uang PO berbeda dari mata uang supplier (${supplierCurrency})` : null,
+        // BR7: a sync writes the price and the PO currency to the link, so no currency guard applies.
+        syncHint: `Mata uang harga master menjadi ${state.currency}`,
     };
 }

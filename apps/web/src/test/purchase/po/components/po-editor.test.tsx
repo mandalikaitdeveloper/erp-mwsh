@@ -9,6 +9,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/feature
 import { ApiClientError } from "@/lib/api";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
+import { PoCurrencySelect } from "@/features/purchase/po/components/form/po-currency-select";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
@@ -130,6 +131,23 @@ function CurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
             <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency={currency} />
         </FormProvider>
     );
+}
+
+function LinkCurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: { supplier_slug: "sup-a", items: [{ ...defaultLine(), rm_slug: "rm-a" }] },
+    });
+    return (
+        <FormProvider {...form}>
+            <output aria-label="sync value">{String(form.watch("items.0.sync_master_price"))}</output>
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency={currency} supplierSlug="sup-a" />
+        </FormProvider>
+    );
+}
+
+function CurrencyNoticeHarness() {
+    const form = useForm<PurchaseOrderFormValues>({ defaultValues: { currency: "USD", items: [defaultLine()] } });
+    return <PoCurrencySelect control={form.control} supplierCurrency="IDR" currency="USD" onUserChange={() => {}} />;
 }
 
 function EditingLineHarness() {
@@ -381,11 +399,11 @@ describe("PurchaseOrderEditor", () => {
             items: [
                 {
                     slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG",
-                    suppliers: [{ supplier_slug: "sup-a", unit_price: 1250 }],
+                    suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 1250 }],
                 },
                 {
                     slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG",
-                    suppliers: [{ supplier_slug: "sup-a", unit_price: 2400 }],
+                    suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 2400 }],
                 },
             ],
             total: 2,
@@ -497,6 +515,47 @@ describe("PurchaseOrderEditor", () => {
 
         expect(screen.getByText("$")).toBeDefined();
         expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+    });
+
+    test("AC7: an IDR link in a USD PO gives no master default, allows the sync, and tells the link becomes USD (BR7)", async () => {
+        render(<LinkCurrencyHarness currency="USD" />, { wrapper });
+
+        const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        expect(await screen.findByText(/Harga master memakai IDR, berbeda dari PO\. Simpan ke harga master \(mata uang menjadi USD\)\./)).toBeDefined();
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+        fireEvent.click(checkbox);
+        await waitFor(() => expect(screen.getByLabelText("sync value").textContent).toBe("true"));
+    });
+
+    test("AC7a: a USD link of an IDR supplier fills its master price in a USD PO without a mismatch hint", async () => {
+        listRmMock.mockResolvedValue({
+            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        render(<LinkCurrencyHarness currency="USD" />, { wrapper });
+
+        await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("12.5"));
+        expect(screen.queryByText(/berbeda dari PO/)).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeDefined();
+    });
+
+    test("the same USD link has no master default in an IDR PO", async () => {
+        listRmMock.mockResolvedValue({
+            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        render(<LinkCurrencyHarness currency="IDR" />, { wrapper });
+
+        expect(await screen.findByText(/Harga master memakai USD, berbeda dari PO\. Simpan ke harga master \(mata uang menjadi IDR\)\./)).toBeDefined();
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+    });
+
+    test("the currency notice no longer says the master sync is disabled", () => {
+        render(<CurrencyNoticeHarness />, { wrapper });
+
+        const notice = screen.getByText(/Berbeda dari mata uang supplier \(IDR\)/);
+        expect(notice.textContent).not.toMatch(/nonaktif/i);
+        expect(notice.textContent).toMatch(/Simpan ke harga master mengubah mata uang master menjadi mata uang PO/);
     });
 
     test("does not request RMs before a supplier is selected", async () => {
@@ -1106,7 +1165,7 @@ describe("PurchaseOrderEditor", () => {
                 supplierBAttempts += 1;
                 if (supplierBShouldFail) return Promise.reject(new Error("RM request failed"));
                 return Promise.resolve({
-                    items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG", suppliers: [{ supplier_slug: "sup-b", unit_price: 900 }] }],
+                    items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG", suppliers: [{ supplier_slug: "sup-b", supplier_currency: "IDR", currency: "IDR", unit_price: 900 }] }],
                     total: 1,
                     page: 1,
                     take: 50,
