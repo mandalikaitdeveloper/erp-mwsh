@@ -197,7 +197,7 @@ The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belo
 - GitHub tracking: no
 - Team mode: solo (`docs/team.md`)
 - Migrations: local development and test databases only (user)
-- Contract SHA: `PENDING`
+- Contract SHA: `c689459f` (T1, one commit, L111)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `3f282785` (main at the sync); plan approved at `152533a5`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
@@ -229,3 +229,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | T1 phase A | T1 | claude:opus (cli, `--max-budget-usd 25`) | `c53abdc7` → uncommitted | edit `schema.prisma` only; `bunx prisma generate` | 0, checkpoint | enum `RMWorkOrderSource`, `RMWorkOrder.source`, 3 source-scoped partial uniques, `DiscontinueAnchor`, `DiscontinueWorkOrderBatch`; report `/tmp/forecast-discontinue/contract-a.out` |
 | T1 migrate diff | T1 | claude:opus-5-5 (orchestrator) | uncommitted | `env DATABASE_URL=<contract dev db> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` → `20261111080000_forecast_discontinue/migration.sql` | 0 | no unintended `DROP`; backfill and CHECKs left to phase B (L085) |
 | T1 phase B | T1 | claude:opus (cli, `--max-budget-usd 25`) | `e644d1d5` → uncommitted | migrate deploy dev + test, migrate status, drift diff, generate, `test:migration`, shared gate, parity, api gate, api build, web typecheck | 2 (web typecheck), failed | migration 221 pass / 0 fail, contract 64 / 0, drift diff empty; web TS2339 x4 at `candidates.source.ts:12-14`; report `/tmp/forecast-discontinue/contract-b.out`; plan gap closed by N8 |
+| T1 continuation (N8) | T1 | claude:opus (cli, `--max-budget-usd 25`) | `4ab914cc` → `c689459f` | one `DISCONTINUE` branch in `candidates.source.ts`; web `typecheck:heap`; web `test:logic src/test/purchase/po/candidates`; commit | 0, succeeded | web typecheck green; candidates logic 93 pass / 0 fail; report `/tmp/forecast-discontinue/contract-c.out` |
+| T1 accept | T1 | claude:opus-5-5 (orchestrator) | `c689459f` | `shasum -a 256` of the migration vs `_prisma_migrations.checksum` on both contract databases; rerun `bun test src/forecast/discontinue src/purchase/po/candidates` in `packages/shared`; read the SQL order and the migration test names | 0 | checksum `7e39e59e…` equal on file, dev, and test; 64 pass / 0 fail; SQL order matches N2 |
+| lesson | – | claude:opus-5-5 (orchestrator) | `570e5b93` | `lessons.ts new` + `check` | 0 | L112 (union member broke a web narrowing); guard line in `.agents/skills/feature-plan/SKILL.md` |
