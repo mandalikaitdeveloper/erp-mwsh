@@ -146,6 +146,15 @@ describe("PO discount breakdown (BR7)", () => {
         });
     });
 
+    test("landed_cost subtracts the discount as a Decimal, exact at amounts where a JS number loses cents (S12)", () => {
+        // Above 2^46 the gap between doubles is 0.015625, so Number("80000000000000.01") is not exact.
+        const largeRows = [{ treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const, amount: d("80000000000000.01"), amount_idr: d("80000000000000.01") }];
+
+        const breakdown = chargeBreakdownFromRows(largeRows, d("80000000000000.03"), d("80000000000000.03"));
+
+        expect(breakdown.landed_cost).toEqual({ amount: 0.02, amount_idr: 0.02 });
+    });
+
     test("charge_discount is the discount sum, and absent without a discount row", () => {
         expect(chargeDiscountFromRows(rows)).toEqual({ amount: 100_000, amount_idr: 100_000 });
         expect(chargeDiscountFromRows(rows.filter((row) => row.treatment !== "DISCOUNT"))).toBeUndefined();

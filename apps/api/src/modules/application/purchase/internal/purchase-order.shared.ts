@@ -246,13 +246,13 @@ export const chargeBreakdownFromRows = (
             amount_idr: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr))),
         };
     };
-    const discount = chargeDiscountFromRows(rows);
+    const discount = sumDiscountRows(rows);
     return {
         third_party: pair((row) => row.billed_by === "THIRD_PARTY"),
         // BR7: landed cost = net goods + LANDED_COST charges.
         landed_cost: pair(
             (row) => row.treatment === "LANDED_COST",
-            subtotal.sub(discount?.amount ?? 0), subtotalIdr.sub(discount?.amount_idr ?? 0),
+            subtotal.sub(discount.amount), subtotalIdr.sub(discount.amountIdr),
         ),
         input_vat: pair((row) => row.treatment === "INPUT_VAT"),
         prepaid_tax: pair((row) => row.treatment === "PREPAID_TAX"),
@@ -264,11 +264,20 @@ export const chargeBreakdownFromRows = (
 export const chargeDiscountFromRows = (
     rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
 ): { amount: number; amount_idr: number } | undefined => {
+    const discount = sumDiscountRows(rows);
+    if (discount.count === 0) return undefined;
+    return { amount: toMoneyNumber(discount.amount), amount_idr: toMoneyNumber(discount.amountIdr) };
+};
+
+// S12: the discount sum stays a Decimal; callers convert to a number only in their returned pair.
+const sumDiscountRows = (
+    rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
+): { count: number; amount: Prisma.Decimal; amountIdr: Prisma.Decimal } => {
     const discounts = rows.filter((row) => row.treatment === "DISCOUNT");
-    if (discounts.length === 0) return undefined;
     return {
-        amount: toMoneyNumber(round2(discounts.reduce((sum, row) => sum.add(row.amount), new Prisma.Decimal(0)))),
-        amount_idr: toMoneyNumber(round2(discounts.reduce((sum, row) => sum.add(row.amount_idr), new Prisma.Decimal(0)))),
+        count: discounts.length,
+        amount: round2(discounts.reduce((sum, row) => sum.add(row.amount), new Prisma.Decimal(0))),
+        amountIdr: round2(discounts.reduce((sum, row) => sum.add(row.amount_idr), new Prisma.Decimal(0))),
     };
 };
 
