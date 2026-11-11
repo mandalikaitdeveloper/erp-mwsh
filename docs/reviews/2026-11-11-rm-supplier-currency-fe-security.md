@@ -4,8 +4,11 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/inventory/rm, apps/web/src/features/inventory/fg/builder, apps/web/src/features/purchase/po/components/form, apps/web/src/features/purchase/po/components/actions (diff 25c9e3d9..HEAD, tasks T11, T12, T13)
 Findings: 1 (low, should fix). F1: `apps/web/src/features/inventory/rm/components/rm-supplier-table.tsx:139` and `apps/web/src/features/inventory/fg/builder/components/supplier-form-section.tsx:122` reset the row currency to the supplier default each time the user picks a supplier, also when the user picks the same supplier again (FS09, BR3, BR11). Risk: an existing USD link with price 12.5 changes to IDR 12.5 after one extra click on the same supplier. The pair (price, currency) is then wrong but valid, and the server stores it. Route-side items are marked "verify after merge" below.
 Remediation: F1 proposed fix, not applied (the launch says do not fix now). In `rm-supplier-table.tsx`, call `form.setValue(<currency path>, picked.currency)` only when `slug !== f.value` (the supplier really changed). In `supplier-form-section.tsx`, give `ExistingSupplier` the same check: read `form.getValues("<path>.supplier_slug")` before the pick and skip the currency write when the slug is equal. Add one UI test per screen: re-picking the same supplier keeps the row currency. Optional, same fix: when the supplier changes on a row that already has a price above zero, keep the currency the user typed.
-Re-review: not run yet. After the fix, run `bun run test:ui src/test/inventory/rm src/test/inventory/fg/builder`, `NODE_OPTIONS=--max-old-space-size=8192 bun run gate`, and `bun run check:security`. Put the last line of `check:security` here and set Status to PASS.
-Status: OPEN
+Disposition (orchestrator, 2026-11-11): F1 accepted. The fix in Remediation is dispatched as the fe continuation.
+Optional part (keep the currency when the supplier changes on a row with a price) is not accepted: picking another
+supplier is a new link, and BR11 sets its default to the supplier currency.
+Re-review: fix commit 1f1a00e9. `NODE_OPTIONS=--max-old-space-size=8192 bun run gate` exit 0 (conventions 0 error, arch 10 passed, tsc clean, logic 2450 passed). `bun run test:ui src/test/inventory/rm src/test/inventory/fg/builder src/test/purchase/po` exit 0 (467 passed). `verify-greps.ts --include-ui` no hit. `check:parity` 0 error. `check:security` last line: `security-quality: PASS (51 changed files, 1 security scope(s))`.
+Status: PASS
 
 ## Entry points reviewed: 4
 
