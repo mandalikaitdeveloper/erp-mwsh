@@ -5,10 +5,10 @@ Keywords: cleanup, fixture, restrict, revision, deleteMany, rawMaterial
 
 ## Symptom
 
-The backend CODE review r1 of the RM notes branch (AGY, slice test, F1 low) found that
-`rm-planning.report.test.ts` deleted `rmPlanningNote` but not `rmPlanningNoteRevision` before
-it deleted its raw materials. A later test that saves a note through the service would leave a
-revision, and the cleanup would then fail with SQLSTATE `23001` (`onDelete: Restrict`).
+The backend CODE review r1 of the RM notes branch found it (AGY, slice test, F1 low).
+`rm-planning.report.test.ts` deleted `rmPlanningNote` but not `rmPlanningNoteRevision`. Then
+it deleted its raw materials. A later test that saves a note through the service leaves a revision.
+The cleanup then fails with SQLSTATE `23001` (`onDelete: Restrict`).
 
 ## Cause
 
