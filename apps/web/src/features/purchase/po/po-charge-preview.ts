@@ -5,6 +5,11 @@ type Pair = { treatment: PurchaseChargeTreatmentDTO; billed_by: PurchaseChargeBi
 export type ChargeMasterLookup = ReadonlyMap<string, Pair>;
 type PreviewRow = { category_slug?: string; treatment?: PurchaseChargeTreatmentDTO | null; billed_by?: PurchaseChargeBilledByDTO | null };
 
+// True when a row names a category outside the active masters. The browser cannot read the master pair of such a
+// category, so its preview keeps the stored snapshot (po-discount BR8). Waits for the masters to load.
+export const hasInactiveChargeCategory = (rows: readonly { category_slug?: string }[], masters: ChargeMasterLookup, loaded: boolean): boolean =>
+    loaded && rows.some((row) => !!row.category_slug && !masters.has(row.category_slug));
+
 // Preview only (po-discount BR8, FD09): a charge write gives the row the master pair when the master or the old
 // snapshot treatment is DISCOUNT. Any other snapshot pair stays. The server decides; this keeps the preview in step.
 export function resolveChargePair(row: PreviewRow, masters: ChargeMasterLookup): { treatment: PurchaseChargeTreatmentDTO | undefined; billed_by: PurchaseChargeBilledByDTO | undefined } {

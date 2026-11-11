@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewChargesFromForm, resolveChargePair } from "@/features/purchase/po/po-charge-preview";
+import { hasInactiveChargeCategory, previewChargesFromForm, resolveChargePair } from "@/features/purchase/po/po-charge-preview";
 
 const masters = new Map([
     ["diskon", { treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const }],
@@ -34,5 +34,20 @@ describe("resolveChargePair (po-discount BR8)", () => {
         expect(resolveChargePair({ category_slug: "freight" }, masters)).toEqual({ treatment: "LANDED_COST", billed_by: "THIRD_PARTY" });
         expect(resolveChargePair({ category_slug: "retired", treatment: "INPUT_VAT", billed_by: "SUPPLIER" }, masters)).toEqual({ treatment: "INPUT_VAT", billed_by: "SUPPLIER" });
         expect(resolveChargePair({ category_slug: "", treatment: null }, masters)).toEqual({ treatment: undefined, billed_by: undefined });
+    });
+});
+
+describe("hasInactiveChargeCategory", () => {
+    it("is false when every row category is an active master", () => {
+        expect(hasInactiveChargeCategory([{ category_slug: "diskon" }, { category_slug: "freight" }], masters, true)).toBe(false);
+    });
+    it("is true when a row category is not in the active masters", () => {
+        expect(hasInactiveChargeCategory([{ category_slug: "diskon" }, { category_slug: "retired" }], masters, true)).toBe(true);
+    });
+    it("is false while the masters are not loaded", () => {
+        expect(hasInactiveChargeCategory([{ category_slug: "retired" }], new Map(), false)).toBe(false);
+    });
+    it("ignores a new row without a category", () => {
+        expect(hasInactiveChargeCategory([{ category_slug: "" }], masters, true)).toBe(false);
     });
 });

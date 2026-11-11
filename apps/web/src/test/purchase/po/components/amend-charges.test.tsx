@@ -15,11 +15,11 @@ const vat: AmendState["charges"][number] = { label: "PPN", charge_type: "PERCENT
 const discountRow: AmendChargeRow = { amount: 100_000, amountIdr: 100_000, discount: true };
 const vatRow: AmendChargeRow = { amount: 99_000, amountIdr: 99_000, discount: false };
 
-function Harness({ charges, rowAmounts, sectionError }: { charges: AmendState["charges"]; rowAmounts: AmendChargeRow[]; sectionError?: string | null }) {
+function Harness({ charges, rowAmounts, sectionError, inactiveCategoryNotice }: { charges: AmendState["charges"]; rowAmounts: AmendChargeRow[]; sectionError?: string | null; inactiveCategoryNotice?: boolean }) {
     const form = useForm<AmendFormValues>({ defaultValues: { charges } as Partial<AmendFormValues> });
     return <FormProvider {...form}>
         <AmendCharges charges={charges} currencyChanged={false} picker={picker} fieldErrors={{}} onChange={() => undefined}
-            currency="IDR" rowAmounts={rowAmounts} sectionError={sectionError ?? null} />
+            currency="IDR" rowAmounts={rowAmounts} sectionError={sectionError ?? null} inactiveCategoryNotice={inactiveCategoryNotice ?? false} />
     </FormProvider>;
 }
 
@@ -44,5 +44,14 @@ describe("AmendCharges discount rows (po-discount AC15, ui.md)", () => {
     test("shows no alert without an error", () => {
         render(<Harness charges={[discount]} rowAmounts={[discountRow]} />);
         expect(screen.queryByText("Diskon melebihi nilai barang")).toBeNull();
+    });
+
+    test("shows the inactive category line only when the drawer asks for it (BR8, FD09)", () => {
+        const line = "Jenis biaya nonaktif memakai perlakuan tersimpan pada pratinjau. Nilai akhir dihitung oleh server.";
+        const { unmount } = render(<Harness charges={[discount]} rowAmounts={[discountRow]} inactiveCategoryNotice />);
+        expect(screen.getByText(line)).toBeDefined();
+        unmount();
+        render(<Harness charges={[discount]} rowAmounts={[discountRow]} />);
+        expect(screen.queryByText(line)).toBeNull();
     });
 });
