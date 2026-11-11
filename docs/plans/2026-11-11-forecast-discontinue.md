@@ -195,8 +195,16 @@ The migration test of Prodev (`apps/api/src/test/migration/prodev.test.ts`) belo
 - Migrations: local development and test databases only (user)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `3f282785` (main at the sync); plan approved at `152533a5`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract (claude:opus) | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Prompt-1-Forecast-Discontinue` | `flamboyan_fdisc_contract` | `flamboyan_fdisc_contract_test` | 10 | migrate deploy/status, `test:migration`, shared gate, api gate, web typecheck |
+  | be (claude:opus) | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-forecast-discontinue-be` | `flamboyan_fdisc_be` | `flamboyan_fdisc_be_test` | 11 | api gate, `apps/api` tests; the orchestrator reuses this slot in O7 after be settles |
+  | fe (claude:sonnet) | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-forecast-discontinue-fe` | – | – | – | Vitest only (`test:logic`, `test:ui`), web gate |
+
+  Redis indexes 10 and 11 had `dbsize` 0 before assignment (L105). Development `.env` keeps `REDIS_DB=1`. API port 3000, Vite port 3001 only for the orchestrator's visual checks.
 
 ## Ledger
 
@@ -212,3 +220,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r5 | – | codex:gpt-6-luna (high) | `8d0cd763` | `codex exec -s read-only` | REVISE, 1 medium open (cap reached) | `docs/reviews/2026-11-11-forecast-discontinue-plan-r5.md` (F9 rejection confirmed; F12 accepted) |
 | review-PLAN-r6 | – | codex:gpt-6-luna (high) | `6f01bd51` | `codex exec -s read-only` (fix-only) | APPROVED, 0 open | `docs/reviews/2026-11-11-forecast-discontinue-plan-r6.md` |
 | approval | – | user | `5525f905` | plan approval + execution mode | approved, mode 1 | this plan (Status line) |
+| smoke | – | claude:opus (Claude 2.1.311, cli) | `152533a5` | §4 worker probe in a throwaway worktree, `--max-budget-usd 2` | pass | two commits `67962fdf`, `db02726e` on `probe/opus-fdisc` (removed); `bun` 1.3.14, Postgres and Redis reachable, no prompt, no file left. sonnet and the codex reviewer have passing rows in `transports.md` (2026-11-06) |
+| O3 | – | claude:opus-5-5 | `152533a5` | `createdb` x4; contract `.env`/`.env.test`; `migrate deploy` dev + test; `prisma generate`; `apps/api build` | 0 | environment table above |
