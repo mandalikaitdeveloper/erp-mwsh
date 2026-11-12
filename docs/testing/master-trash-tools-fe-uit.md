@@ -1,7 +1,7 @@
 # Master list Trash FE UIT
 
-Status: Manual cases pending on the PR branch. The targeted automated run passed 66 tests in eight files.
-FE source: `bugfix/master-trash-actions` at `8e365b88`.
+Status: Manual cases pending. The label run passed 66 targeted tests. The follow-up passed 48 component tests and four hook tests.
+FE source: `bugfix/master-trash-actions` at `60d37cb2`.
 
 ## Scope and environment
 
@@ -21,7 +21,7 @@ FE source: `bugfix/master-trash-actions` at `8e365b88`.
 | --- | --- | --- | --- | --- |
 | U-01 | A1 | Open each active list. Switch to Trash. | Active tools are available in the active list. Trash hides create, import, sync, export, print, column settings, and routine reload. | Automated pass |
 | U-02 | A1 | In RM Trash, open **Pilih Aksi** on a deleted row. | **Pulihkan** and **Hapus Permanen** are available with permission. Permanent delete requests confirmation. | Automated pass |
-| U-03 | A1 | Open **Kosongkan Sampah** in RM or FG. Cancel the dialog. | The dialog states that cleanup covers all Trash, including records outside the filter. Cancel preserves the rows. | Automated pass for FG |
+| U-03 | A1 | Open **Kosongkan Sampah**. Cancel the dialog. | The dialog includes records outside the filter. Where applicable, it describes which records stay or stop cleanup. Cancel preserves the rows. | Automated pass for FG, Supplier, Fragrance, Outlet, and Warehouse |
 | U-04 | A2 | Open Trash on each route. | Cleanup is hidden. View navigation remains available. | Automated pass |
 | U-05 | A1 | Hide **Aksi** in the active list. Switch to Trash and back. | Trash keeps its row actions accessible. The active list restores its saved visibility. | Automated pass |
 | U-06 | A1 | Simulate a list load failure in Trash. Retry the request. | A reload control appears for recovery. | Automated pass for Supplier, Fragrance, Outlet, and Warehouse |
