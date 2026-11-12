@@ -57,4 +57,14 @@ describe("resetDatabase", () => {
         expect(await prisma.purchaseOrderPaymentTermDocument.count()).toBe(0);
         expect(await prisma.purchaseOrder.count()).toBe(0);
     });
+
+    test("removes forecast groups of any owner, so the seed can create its own", async () => {
+        await prisma.forecastGroup.create({
+            data: { name: "Reset group", name_key: "reset group", created_by: "SYSTEM_IMPORT", updated_by: "SYSTEM_IMPORT" },
+        });
+
+        await resetDatabase();
+
+        expect(await prisma.forecastGroup.count()).toBe(0);
+    });
 });
