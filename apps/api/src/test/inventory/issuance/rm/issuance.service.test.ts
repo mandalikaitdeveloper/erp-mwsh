@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
@@ -40,10 +41,11 @@ async function createChannel(suffix: string) {
     });
 }
 
+// Offset 0 is the latest closed period (the month before the current Jakarta month).
 const period = (offsetMonths: number) => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + offsetMonths);
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
+    const latest = latestClosedPeriod();
+    const index = latest.year * 12 + latest.month - 1 + offsetMonths;
+    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
 };
 
 async function cleanup() {
@@ -137,13 +139,15 @@ describe("rmIssuanceService.list", () => {
         expect(result.items[0]?.total_qty).toBe(5);
     });
 
-    test("default window covers last 6 months", async () => {
+    test("default window covers seven months up to the latest closed period", async () => {
         const rm = await createEligibleRM("Window");
         const ch = await createChannel("Window");
         const old = period(-7);
         const recent = period(-1);
+        const notClosed = period(1);
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...old, qty: 5, created_by: ACTOR } });
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...recent, qty: 10, created_by: ACTOR } });
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...notClosed, qty: 7, created_by: ACTOR } });
         const result = await rmIssuanceService.list({});
         expect(result.items[0]?.total_qty).toBe(10);
     });
@@ -241,13 +245,15 @@ describe("rmIssuanceService.bulkUpsert", () => {
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_NOT_FOUND" });
     });
 
-    test("rejects period too far in the future", async () => {
+    test("rejects the current month and later as not closed", async () => {
         const rm = await createEligibleRM("Future");
         const ch = await createChannel("Future");
-        const far = period(3);
-        await expect(rmIssuanceService.bulkUpsert({
-            rm_slug: rm.slug, ...far, channels: [{ channel_code: ch.code, qty: 5 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_TOO_FAR_FUTURE" });
+        for (const offset of [1, 3]) {
+            await expect(rmIssuanceService.bulkUpsert({
+                rm_slug: rm.slug, ...period(offset), channels: [{ channel_code: ch.code, qty: 5 }],
+            }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+        }
+        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
     });
 
     test("rejects locked issuance with 409", async () => {
@@ -314,6 +320,16 @@ describe("rmIssuanceService.lock", () => {
         }, ACTOR);
         const locked = await rmIssuanceService.lock({ rm_slug: rm.slug, ...cur, channel_code: chA.code, action: "lock" }, ACTOR);
         expect(locked.affected).toBe(1);
+    });
+
+    test("rejects lock and unlock for the current month and later", async () => {
+        const rm = await createEligibleRM("LockOpen");
+        for (const offset of [1, 2]) {
+            for (const action of ["lock", "unlock"] as const) {
+                await expect(rmIssuanceService.lock({ rm_slug: rm.slug, ...period(offset), action }, ACTOR))
+                    .rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+            }
+        }
     });
 });
 
