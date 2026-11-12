@@ -84,7 +84,7 @@ No migration and no new key. Old clients keep their behavior: the delete query d
 - Finish: stop before push
 - GitHub tracking: `yes`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
+- Contract SHA: `82f9cdbb`
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
 - Base commit: `7b597bcd` (plan approved; `origin/main` = `9628952e`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): all tracks in this worktree: dev `flamboyan_fgpair` (`REDIS_DB` 13), test `flamboyan_fgpair_test` (`REDIS_DB` 14), recreated empty and migrated to `9628952e`, `dbsize` 0; API 3000, Vite 3001 (browser only after approval)
@@ -105,3 +105,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | design-approved | – | user | 8076524a | approval in chat | ok | docs/modules/inventory/fg/ PC1–PC3, TD1–TD4 |
 | plan-approved | – | user | 53a8d2b3 | approval in chat, mode 1 | ok | milestone #17, issues #281–#284 |
 | preflight | – | claude:claude-opus-5-5 | 7b597bcd | `createdb flamboyan_fgpair`, `createdb flamboyan_fgpair_test`; `prisma migrate deploy` on both; `prisma generate`; `redis-cli -n 13/14 dbsize` = 0 | 0 | Environment per track |
+| task | T1 | claude:claude-opus-5-5 | df8bbaeb → 82f9cdbb | `bun test src/inventory/fg/` (RED 2 fail → 190 pass); shared `gate` 0; `check:parity` 0 error; `turbo typecheck @erp/api @erp/web` 3/3 | 0 | `QueryFGDeleteSchema` uses `zQueryBool` (the local lenient `queryBool` read `maybe` as false, which would release a pair); builder `fg.paired_rm` is `z.never().optional()` (the `fg` object is not strict, so an omit would strip, not refuse); one-line `fg.service.update` destructure of `paired_rm` in this commit to keep the API typecheck green (outside the contract track paths, flow §6.2 step 4); baseline before T1: 47 pass (paired-rm 26 + trash 17 + …; N2 said 38); no lesson |
+| task | T2 | claude:claude-opus-5-5 | 82f9cdbb → T2 commit | refactor: `bun test src/test/inventory/fg/paired-rm/` 26 pass before and after, no test edit; `tsc --noEmit` | 0 | `pairRmInTx` and `throwPairRmError` in `inventory/shared/pair-rm.shared.ts`; no lesson |
