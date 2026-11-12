@@ -15,7 +15,7 @@ The import does not. After the import revives the FG, the paired RM stays in tra
 RM list or the purchase recommendation.
 
 User decision (2026-11-12): an FG import that revives a trashed FG also restores its trashed paired RM,
-whoever trashed it, the same as T4. New business rule T6 in the FG README.
+whoever trashed it, the same as T4. New business rule T7 in the FG README (T6 is taken).
 
 Non-goals: no change to `skip` mode (it never revives an FG). No change to an FG that was live before the
 import: its trashed paired RM stays in trash (FG README D3). No change to the RM import. No new response
@@ -25,7 +25,8 @@ Design note:
 - Approach: in `update` mode, read `deleted_at` of the matched FG rows under the existing FG row lock.
   After the FG upsert, restore the trashed paired RM of each FG that was in trash before (`see N1`).
   Restore them with one batch write per chunk, not `restoreRawMaterial` per RM (D09, `see N1`). Return the
-  restored RM to the worker. The worker enqueues the RM sheet upsert after the commit (J02) and adds one warning per RM.
+  restored RM and the revived FG to the worker. The worker counts `restored` and writes the FG warning from
+  the revived FG, not from its read before the lock (PLAN r2 F1, `see N2`). The worker enqueues the RM sheet upsert after the commit (J02) and adds one warning per RM.
 - Permissions: no change. The import keeps its route permission.
 - Data: no Prisma change. Inspected models: `FinishGood.deleted_at`, `RawMaterial.deleted_at`,
   `RawMaterial.paired_fg_id` (relation `FGPairedRM`).
@@ -49,8 +50,8 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | jobs (import execute) | `apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts`, `apps/api/src/modules/application/inventory/fg/import/queue/import.worker.ts`, `apps/api/src/test/inventory/fg/import/import.worker.test.ts` | `import-pipeline`, `backend-jobs`, `backend-database`, `backend-testing` | A02, D03, D14, J02, T01 | `bun run --cwd apps/api test src/test/inventory/fg/import/import.worker.test.ts` fails first: (a) `update` mode revives a trashed FG with a trashed paired RM → the RM is live, a warning names the RM, `enqueueRMSheetSync` gets one `upsert` after commit; (b) a live FG whose paired RM is in trash → the RM stays in trash (`see N2`); (c) `skip` mode → FG and RM stay in trash; (d) a row skipped by the pair unit guard → its RM stays in trash; (e) two revived FG in one chunk → both RM live, one sheet job each. Then `src/test/inventory/fg/` and `src/test/inventory/pair-invariant.imports.test.ts` pass | – |
-| T2 | docs | docs | `docs/modules/inventory/fg/README.md`, `docs/modules/inventory/fg/flow.md`, this plan's ledger | `module-documentation` | – | README scope no longer lists #255 as out of scope; new rule T6 and acceptance row with status `implemented`; `flow.md` trash section names the import revive path; links resolve; runs before the CODE review | T1 |
+| T1 | be | jobs (import execute) | `apps/api/src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts`, `apps/api/src/modules/application/inventory/fg/import/queue/import.worker.ts`, `apps/api/src/test/inventory/fg/import/import.worker.test.ts` | `import-pipeline`, `backend-jobs`, `backend-database`, `backend-testing` | A02, D03, D14, J02, T01 | `bun run --cwd apps/api test src/test/inventory/fg/import/import.worker.test.ts` fails first: (a) `update` mode revives a trashed FG with a trashed paired RM → the RM is live, a warning names the RM, `enqueueRMSheetSync` gets one `upsert` after commit; (b) a live FG whose paired RM is in trash → the RM stays in trash (`see N2`); (c) `skip` mode → FG and RM stay in trash; (d) a row skipped by the pair unit guard → its RM stays in trash; (e) two revived FG in one chunk → both RM live, one sheet job each; (f) a trashed FG row skipped by a guard does not count in `restored` and has no `dipulihkan dari trash` warning. Then `src/test/inventory/fg/` and `src/test/inventory/pair-invariant.imports.test.ts` pass | – |
+| T2 | docs | docs | `docs/modules/inventory/fg/README.md`, `docs/modules/inventory/fg/flow.md`, this plan's ledger | `module-documentation` | – | README scope no longer lists #255 as out of scope; new rule T7 and acceptance row AC23 with status `implemented`; `flow.md` trash section names the import revive path; links resolve; runs before the CODE review | T1 |
 
 No contract lock: no Prisma change and no `@erp/shared` change (inspected models above).
 
@@ -64,7 +65,10 @@ Notes (only decisions a skill template cannot show):
   approve lock RM → FG (README D14). The new write touches only RM rows that this transaction already holds, so
   it adds no new deadlock path. A deadlock there fails the chunk as before; no new race test (PLAN r1 F2).
 - N2: The revive set comes from the locked read, not from the worker's `preExisting` read. That read runs
-  before the lock, so a parallel FG delete could change `deleted_at` after it.
+  before the lock, so a parallel FG delete or restore could change `deleted_at` after it. The worker keeps
+  `preExisting` only for the created and updated counters. No held-lock race test: the revive set is the
+  `deleted_at` value of the rows that this transaction holds `FOR UPDATE`, so no other writer can change it
+  before the upsert; case (f) shows the counter no longer reads `preExisting`.
 
 ## Ownership
 
