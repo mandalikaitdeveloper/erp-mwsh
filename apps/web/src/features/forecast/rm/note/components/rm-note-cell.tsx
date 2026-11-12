@@ -63,6 +63,7 @@ function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
                 align="start"
                 aria-label={`Catatan ${rmName}`}
                 onOpenAutoFocus={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => event.preventDefault()}
                 onPointerEnter={() => clearTimeout(hoverTimer.current)}
                 onPointerLeave={(event) => scheduleHover(event, false)}
                 className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
