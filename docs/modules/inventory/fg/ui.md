@@ -101,3 +101,19 @@ A block **RM Pasangan** at the end of the create form, with a shadcn `Select` of
 - The note **RM akan ditambahkan ke resep dengan jumlah 1.** shows under the two pair choices.
 - **Tambah Produk** stays the one primary action and sends the FG and the pair in one request. A pair error shows its server message at the block (no FG is created).
 - Without the pair keys, the block does not show. Without `inventory:rm:read`, only **Tanpa RM pasangan** and **Buat RM dari FG** show.
+
+## Paired FG stock setting
+
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)).
+
+```wireframe
+Rekomendasi RM
+[x] Hitung stok FG di Rekomendasi RM
+Stok FG produk ini dihitung sebagai stok RM pasangan di Rekomendasi RM. @muted
+Berlaku setelah FG punya RM pasangan. @muted
+```
+
+1. The switch is the only field of its own section **Rekomendasi RM**, placed after "Parameter Perencanaan" in Create FG and Edit FG and in the FG Builder product step. It is not inside "Parameter Perencanaan": that section needs `inventory:fg:write` and `inventory:fg:forecast:write` (`apps/web/src/features/inventory/fg/components/form/fg-form-fields.tsx:125`, `apps/web/src/features/inventory/fg/builder/components/step-product.tsx:113`). The form submit sends it: **Simpan Produk** (Create FG), **Update Produk** (Edit FG), or the FG Builder submit.
+2. Use the shadcn `Switch` through the form field wrapper; no native checkbox (DS-N01). Default off in Create FG and FG Builder.
+3. Show the hint **Berlaku setelah FG punya RM pasangan** when the FG has no paired RM: in Create FG while the **RM Pasangan** choice is **Tanpa RM pasangan** (it hides for **Hubungkan RM yang ada** and **Buat RM dari FG**, amendment A2 of the plan), in FG Builder when **Buat RM pasangan** is not checked, in Edit FG when `paired_rm` is null (README F2).
+4. Show the section to a holder of `inventory:fg:write` (README F1); `inventory:fg:forecast:write` is not needed. The backend does not strip or refuse the field for a caller without `inventory:fg:forecast:write`.

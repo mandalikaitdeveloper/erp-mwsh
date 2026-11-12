@@ -15,7 +15,11 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ hasAll: (keys: string[]) => keys.every((key) => state.permissions.has(key)) }),
+    usePermissions: () => ({
+        has: (key: string) => state.permissions.has(key),
+        hasAny: (keys: string[]) => keys.some((key) => state.permissions.has(key)),
+        hasAll: (keys: string[]) => keys.every((key) => state.permissions.has(key)),
+    }),
 }));
 vi.mock("@/shared/hooks", () => ({ useDebounce: (value: string) => value }));
 const createMutateAsync = vi.hoisted(() => vi.fn());
@@ -181,6 +185,6 @@ describe("CreateFGBody with a pair (AC17, AC18)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Produk" }));
 
         expect(await screen.findByText("RM ini sudah berpasangan dengan produk lain")).toBeTruthy();
-        expect(createMutateAsync.mock.calls[0]?.[0]).toMatchObject({ code: "FG-NEW", paired_rm: { mode: "NEW" } });
+        expect(createMutateAsync.mock.calls[0]?.[0]).toMatchObject({ code: "FG-NEW", paired_rm: { mode: "NEW" }, count_fg_stock_in_rm_planning: false });
     });
 });

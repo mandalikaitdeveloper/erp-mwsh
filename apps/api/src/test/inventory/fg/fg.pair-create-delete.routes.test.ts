@@ -81,7 +81,7 @@ describe("POST /api/app/inventory/fg with paired_rm (PC1)", () => {
         const fg = ResponseFGSchema.parse((await res.json()).data);
         expect(fg.paired_rm).toMatchObject({ barcode: "FPCD-C1", is_deleted: false });
         const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { barcode: "FPCD-C1" } });
-        expect(await lastLog()).toBe(`Created FG FPCD-C1; paired RM ${rm.id} (FPCD-C1); created RM; added to recipe`);
+        expect(await lastLog()).toBe(`Created FG FPCD-C1, count_fg_stock_in_rm_planning=false; paired RM ${rm.id} (FPCD-C1); created RM; added to recipe`);
     });
 
     for (const missing of PAIR.slice(1)) {

@@ -11,13 +11,14 @@ import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 
-import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
+import { RequestFGSchemaForm as RequestFGSchema, toFGFormValues, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
 import { EditForecastGroupFields, type EditGroupingHandle } from "./edit-forecast-group-fields";
 import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ApiClientError } from "@/lib/api";
 import { withFGForecastAccess } from "../../../forecast-parameter-payload";
 import { PairedRmSection } from "./paired-rm-section";
+import { RmRecommendationFields } from "./rm-recommendation-fields";
 
 interface Props {
     slug: string;
@@ -57,23 +58,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     useEffect(() => {
         if (fg?.slug === slug && initializedSlug.current !== slug) {
             initializedSlug.current = slug;
-            // Planning fields are nested under forecast_param (null when the BE
-            // omitted them from a legacy response) — fall back to defaults.
-            form.reset({
-                code: fg.code,
-                name: fg.name,
-                gender: fg.gender,
-                status: fg.status,
-                size: fg.size ?? undefined,
-                category: fg.category,
-                unit: fg.unit,
-                description: fg.description ?? "",
-                is_others: fg.is_others ?? false,
-                z_value: fg.forecast_param?.z_value ?? 1.65,
-                lead_time: fg.forecast_param?.lead_time ?? 30,
-                distribution_percentage: fg.forecast_param?.distribution_percentage ?? 0,
-                safety_percentage: fg.forecast_param?.safety_percentage ?? 0,
-            });
+            form.reset(toFGFormValues(fg));
         }
     }, [fg, form, slug]);
 
@@ -136,7 +121,10 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 <p className="text-xs text-muted-foreground">Kolom bertanda <span className="font-semibold text-destructive">*</span> wajib diisi.</p>
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                     <FGProductFields codeReadOnly />
-                    <FGPlanningFields canEdit={canEditForecast} />
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <FGPlanningFields canEdit={canEditForecast} />
+                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint={fg.paired_rm === null} />
+                    </div>
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>

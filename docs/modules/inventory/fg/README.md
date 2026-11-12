@@ -6,6 +6,8 @@ Update the lifecycle status of selected finished goods (FG) from Daftar Produk. 
 
 Move an FG to Trash and back together with its paired RM (`raw_materials.paired_fg_id`), so a trashed FG leaves no live RM in the RM list, the RM forecast, or the purchase recommendation.
 
+Set, per FG, the setting that counts its FG stock as stock of the paired RM in the RM Recommendation, in Create FG, FG Builder, and Edit FG (F1–F3; the planning rules are in [forecast paired FG stock](../../forecast/paired-fg-stock/README.md)).
+
 Pair an existing FG that has no paired RM from the Edit FG dialog. Link an existing unpaired RM, or create the RM from the FG data when no RM exists. Before this change only the FG builder created a pair, at FG create; now the FG builder (at create) and the Edit FG dialog (for an existing FG) both create one.
 
 Pair at create in **Tambah Produk** too, in the same transaction as the FG (PC1–PC3). Let the FG delete keep the paired RM: **Hapus RM pasangan juga** (default on) trashes it; off releases the pair and keeps the RM live (TD1–TD4).
@@ -58,6 +60,7 @@ Pair at create in **Tambah Produk** too, in the same transaction as the FG (PC1�
 | FG editor | Restore an FG and its trashed paired RM (T4) | `inventory:fg:write` | FG master data and its paired RM | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | FG creator with pair | Create an FG with its paired RM in **Tambah Produk** (PC1–PC3) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` | FG master data, its paired RM, and its recipe | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | FG pair editor | Link or create the paired RM of an FG (P1–P15) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; link mode and the picker also `inventory:rm:read` | FG master data, its paired RM, and its recipe | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| FG editor | Set the paired FG stock setting in Create FG, FG Builder, and Edit FG (F1–F3) | `inventory:fg:write` | FG master data | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 
 ## Scope
 
@@ -96,6 +99,9 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | P12 | FG edit and RM edit refuse a change that breaks P11 with 422 `PAIR_UNIT_LOCKED`. FG import and RM import mark that row with a row error in the preview, and check it again at execute under the row lock; the other rows continue. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P13 | Lock protocol for every writer of P11 (pair, FG edit, RM edit, FG import, RM import, RM Others bulk action, the paired RM backfill script): lock the FG row, then its paired RM row, then check. RM edit and RM import read `paired_fg_id` first, lock that FG, lock the RM, and check that the pair did not change. Imports lock the FG rows in id order, then the RM rows in id order. The RM Others bulk action keeps its RM lock and refuses the whole batch with 422 `PAIR_UNIT_LOCKED` when it would set Others on a paired RM; it never takes an FG lock. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P14 | A database constraint trigger also enforces P11 on `raw_materials` and `finish_goods`. For a unit change it reads the other row of the pair with a share lock, so a parallel edit waits and then fails. The Others check and an unpaired row take no other lock. The service maps its `check_violation` to 422 `PAIR_UNIT_LOCKED`. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| F1 | The paired FG stock setting is a boolean on the FG, default off. Create FG, FG Builder, and Edit FG set it. FG import does not read or change it: a new FG from import starts off, an imported update keeps the value. | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| F2 | The setting can be on for an FG without a paired RM. It takes effect only while the FG has a live paired RM ([forecast PS1](../../forecast/paired-fg-stock/README.md#business-rules)). The form shows the hint when the FG has no paired RM. | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| F3 | The activity log names the setting value: on create (Create FG and FG Builder) the value, on edit the old and new value when it changes. An edit with the same value adds nothing for the setting. | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 | P15 | P11 is in force from the migration on. The migration refuses to apply while any pair breaks P11 and reports the count. Fix each pair first in the edit dialogs: a save that makes the pair consistent passes P12 and P14. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | PC1 | **Tambah Produk** may send a pair: none (default), mode `EXISTING` with an RM slug, or mode `NEW`. The FG and the pair save in one transaction; a refused pair creates no FG. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | PC2 | The pair at create follows P2 and P4–P8, P10, with the unit and code of the new FG (an FG without a unit gets PCS). P1 always holds for a new FG. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
@@ -129,6 +135,8 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | AC18 | In **Tambah Produk**, link an RM of another unit, or an RM that another FG holds. | The save fails with the server message; no FG is created. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | AC19 | Delete an FG with a live paired RM and keep **Hapus RM pasangan juga** on. | Same as AC6. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | AC20 | Delete an FG with a live paired RM and turn the option off. | The FG goes to Trash; the RM stays live, unpaired, and out of its anchor group; the toast names the released RM. A restore brings back only the FG. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AC21 | Open Edit FG for a paired FG, turn on **Hitung stok FG di Rekomendasi RM**, and click **Update Produk**. | The FG saves with the setting on. Reopen: the switch is on. The RM Recommendation counts the FG stock ([forecast AC1](../../forecast/paired-fg-stock/README.md#acceptance-criteria)). | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| AC22 | As a user with `inventory:fg:write` and without `inventory:fg:forecast:write`, create an `ACTIVE` FG in Create FG with the switch on and **Tanpa RM pasangan**; then one with the switch on and **Buat RM dari FG**. Then create an `ACTIVE` FG in FG Builder with the switch on and **Buat RM pasangan** checked; its paired RM is in no anchor group. | Both FG save with the setting on. The first shows the hint **Berlaku setelah FG punya RM pasangan** and has no effect in the RM Recommendation; the second hides the hint and counts its FG stock at once. The second counts its FG stock at once. After the first FG is paired in Edit FG, its FG stock counts too. | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 
 ## Abuse cases
 
@@ -160,6 +168,7 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | AB24 | Send the pair field in the FG update or in the builder `fg` body. | Return 422. Nothing is written. | PC3, H02 | Route test | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | AB25 | Send `trash_paired_rm=false` for an FG whose paired RM another live FG uses in its recipe. | Only the FG goes to Trash; the RM stays live and is released. No 409. | TD2 | Service test | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | AB26 | Send `trash_paired_rm` with a value that is not a boolean. | Return 422. Nothing is written. | TD1, H02 | Route test | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AB27 | Set the paired FG stock setting through create, builder, or edit without a token or without `inventory:fg:write`; or send a non-boolean value. | Return 401, 403, or 422. Nothing is written. A caller with `inventory:fg:write` and without `inventory:fg:forecast:write` can set it. | S01, H02 | Route test (create, builder, edit) | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 
 ## SOP decisions
 
@@ -190,9 +199,14 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | D14 | Delete with release: lock the FG row, then the paired RM row, as T1 does. | The pair lock order (P13). |
 | A02 | Pair: reuse `createRMWithParams` and `assertNotOpenProdevMember` from `inventory/shared/`. | The FG service never imports the RM or recipe service. |
 
+| H06, D11 | Paired FG stock setting: one boolean column with default false; an optional field on `RequestFGSchema` (Create FG, the `fg` part of the FG Builder request, Edit FG) and on `ResponseFGSchema`. | Additive; no delete strategy change. |
+| S02 | Paired FG stock setting: the create, builder, and edit activity logs name the setting value (F3). | The setting changes the purchase recommendation, so a change must be traceable (forecast AB1). |
+
 ## Decision on 2026-11-12
 
 The user chose: pair at create in one transaction; a delete option **Hapus RM pasangan juga** (default on); off releases the pair and keeps the RM live; a released anchor group member leaves its group; the 409 of T2 stays when the option is on. Roster: inline, no doc review, code review by codex:gpt-6-luna.
+
+The user chose a per-FG setting in Create FG, FG Builder, and Edit FG, default off, set with `inventory:fg:write`. It can be on before the FG has a paired RM and takes effect once it has one. It counts the paired FG stock in the RM Recommendation ([forecast paired FG stock](../../forecast/paired-fg-stock/README.md)).
 
 ## Decision on 2026-11-11
 

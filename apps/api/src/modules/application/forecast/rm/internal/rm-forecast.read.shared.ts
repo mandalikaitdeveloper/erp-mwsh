@@ -28,6 +28,7 @@ export { fetchDirectIssuanceMap };
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import { pairedPlanningStock } from "./rm-planning.paired-stock.shared.js";
 import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import {
@@ -630,7 +631,12 @@ export const getForecastRm = async (
     );
     orderedRms.forEach((rm, index) => {
         const response = batchItems[index];
-        if (response) response.note = notesByRm.get(rm.id) ?? null;
+        if (!response) return;
+        response.note = notesByRm.get(rm.id) ?? null;
+        // Paired-fg-stock N3: under PS1 the row stock is RM stock + FG contribution; applyRmPlanning below uses it.
+        const stock = pairedPlanningStock(response.current_stock, planning?.[2].get(rm.id)?.pairedFgStock);
+        response.current_stock = stock.stock;
+        if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
     });
 
     if (planning) {
@@ -808,6 +814,10 @@ export const getForecastRmDetail = async (
         fetchProdevSupplyMap(db, [rm_id]),
     ]);
     const sourceEntry = planningSource.get(rm_id);
+    // Paired-fg-stock N3: the same stock as the list row; applyRmPlanning below uses it.
+    const stock = pairedPlanningStock(response.current_stock, sourceEntry?.pairedFgStock);
+    response.current_stock = stock.stock;
+    if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
     const sourceMonthly =
         mode === "FG_BOM"
             ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
