@@ -57,7 +57,8 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
     payment_terms: true,
     no_additional_charges: true,
     vat_exempt: true,
-}).required({ supplier_slug: true, po_date: true, items: true });
+    idempotency_key: true,
+}).required({ supplier_slug: true, po_date: true, items: true, idempotency_key: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
     currency: true,

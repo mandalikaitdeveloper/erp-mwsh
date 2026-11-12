@@ -1609,7 +1609,8 @@ export const createManualDraft = async (
     // The key lock lives in its own pool and wraps the draft transaction, so a parallel request waits and then replays (BR7).
     return advisoryLockPrisma.$transaction(async (lockTx) => {
         await lockDraftRequestKey(lockTx, key);
-        const replay = await findDraftRequest(prisma, key);
+        // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
+        const replay = await findDraftRequest(lockTx, key);
         // BR8: a replay reads the PO through the read-permission check.
         if (replay) return { data: await detail(replay.slug, actor), replayed: true };
         const data = await createDraft(payload, actor, {
