@@ -14,6 +14,8 @@ export type BulkRMStockRow = {
 const rowKey = (row: Pick<BulkRMStockRow, "rm_id" | "location_id" | "stock_condition">) => `${row.rm_id}:${row.location_id}:${row.stock_condition}`;
 
 type LockedRow = { qty: number; qty_before: number };
+// `exists` is false when the period month has no row of its own and the qty is carried forward.
+type ResolvedRow = LockedRow & { exists: boolean };
 
 const MONTH_NAMES = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -30,13 +32,13 @@ async function resolveExactOrAsOf(
   locationId: string,
   condition: StockCondition,
   targetMonth: Date,
-): Promise<LockedRow> {
+): Promise<ResolvedRow> {
   const exact = await tx.$queryRaw<LockedRow[]>`
     SELECT qty, qty_before FROM rm_stocks
     WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month = ${targetMonth}
     FOR UPDATE
   `;
-  if (exact[0]) return { qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before) };
+  if (exact[0]) return { qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before), exists: true };
 
   const asOf = await tx.$queryRaw<{ qty: number }[]>`
     SELECT qty FROM rm_stocks
@@ -46,7 +48,7 @@ async function resolveExactOrAsOf(
   `;
   // Carry-forward: a month without its own row opens at the latest earlier month's qty.
   const carried = Number(asOf[0]?.qty ?? 0);
-  return { qty: carried, qty_before: carried };
+  return { qty: carried, qty_before: carried, exists: false };
 }
 
 const ZERO_LOOKUP_CHUNK = 1000;
@@ -106,10 +108,24 @@ export async function applyRMStockImport(
           return;
         }
         await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${row.rm_id} FOR UPDATE`;
-        const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.rm_id, row.location_id, row.stock_condition, periodMonth);
+        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.rm_id, row.location_id, row.stock_condition, periodMonth);
         const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
+          // The stock list reads the exact period month: a confirmed count still writes the month's row (no movement).
+          if (!exists) {
+            await tx.rMStock.create({
+              data: {
+                rm_id: row.rm_id,
+                location_id: row.location_id,
+                stock_condition: row.stock_condition,
+                period_month: periodMonth,
+                qty: qtyAfter,
+                qty_before: qtyBefore,
+                updated_by: actorEmail,
+              },
+            });
+          }
           unchanged++;
           return;
         }
