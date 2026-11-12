@@ -86,8 +86,8 @@ No migration and no new key. Old clients keep their behavior: the delete query d
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (the worktree databases of the earlier plan were dropped; T1 preflight creates new ones)
+- Base commit: `7b597bcd` (plan approved; `origin/main` = `9628952e`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): all tracks in this worktree: dev `flamboyan_fgpair` (`REDIS_DB` 13), test `flamboyan_fgpair_test` (`REDIS_DB` 14), recreated empty and migrated to `9628952e`, `dbsize` 0; API 3000, Vite 3001 (browser only after approval)
 
 ## GitHub
 
@@ -104,3 +104,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | roster | – | claude:claude-opus-5-5 | 9628952e | run shape inline; doc reviewer none; code reviewer codex:gpt-6-luna | 0 | Execution Context |
 | design-approved | – | user | 8076524a | approval in chat | ok | docs/modules/inventory/fg/ PC1–PC3, TD1–TD4 |
 | plan-approved | – | user | 53a8d2b3 | approval in chat, mode 1 | ok | milestone #17, issues #281–#284 |
+| preflight | – | claude:claude-opus-5-5 | 7b597bcd | `createdb flamboyan_fgpair`, `createdb flamboyan_fgpair_test`; `prisma migrate deploy` on both; `prisma generate`; `redis-cli -n 13/14 dbsize` = 0 | 0 | Environment per track |
