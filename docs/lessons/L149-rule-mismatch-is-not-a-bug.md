@@ -1,4 +1,4 @@
-# L148 — Ask before a fix changes a rule
+# L149 — Ask before a fix changes a rule
 
 Date: 2026-11-12 · Area: process · Source: user · Status: active
 Keywords: bug-fix, business rule, period_month, carry-forward, ST-09, stock, revert

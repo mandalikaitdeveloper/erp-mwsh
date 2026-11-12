@@ -1,4 +1,4 @@
-# L149 — Close skipped gates the same day
+# L150 — Close skipped gates the same day
 
 Date: 2026-11-12 · Area: process · Source: user · Status: active
 Keywords: YOLO, urgent, skip, gate, merge, debt, review, evidence, direct push
