@@ -14,6 +14,8 @@ export type BulkFGStockRow = {
 const rowKey = (row: Pick<BulkFGStockRow, "fg_id" | "location_id" | "stock_condition">) => `${row.fg_id}:${row.location_id}:${row.stock_condition}`;
 
 type LockedRow = { qty: number; qty_before: number };
+// `exists` is false when the period month has no row of its own and the qty is carried forward.
+type ResolvedRow = LockedRow & { exists: boolean };
 
 const MONTH_NAMES = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -30,13 +32,13 @@ async function resolveExactOrAsOf(
   locationId: string,
   condition: StockCondition,
   targetMonth: Date,
-): Promise<LockedRow> {
+): Promise<ResolvedRow> {
   const exact = await tx.$queryRaw<LockedRow[]>`
     SELECT qty, qty_before FROM fg_stocks
     WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month = ${targetMonth}
     FOR UPDATE
   `;
-  if (exact[0]) return exact[0];
+  if (exact[0]) return { ...exact[0], exists: true };
 
   const asOf = await tx.$queryRaw<{ qty: number }[]>`
     SELECT qty FROM fg_stocks
@@ -46,7 +48,7 @@ async function resolveExactOrAsOf(
   `;
   // Carry-forward: a month without its own row opens at the latest earlier month's qty.
   const carried = asOf[0]?.qty ?? 0;
-  return { qty: carried, qty_before: carried };
+  return { qty: carried, qty_before: carried, exists: false };
 }
 
 const ZERO_LOOKUP_CHUNK = 1000;
@@ -114,10 +116,24 @@ export async function applyFGStockImport(
           return;
         }
         await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${row.fg_id} FOR UPDATE`;
-        const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.fg_id, row.location_id, row.stock_condition, periodMonth);
+        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.fg_id, row.location_id, row.stock_condition, periodMonth);
         const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
+          // The stock list reads the exact period month: a confirmed count still writes the month's row (no movement).
+          if (!exists) {
+            await tx.fGStock.create({
+              data: {
+                fg_id: row.fg_id,
+                location_id: row.location_id,
+                stock_condition: row.stock_condition,
+                period_month: periodMonth,
+                qty: qtyAfter,
+                qty_before: qtyBefore,
+                updated_by: actorEmail,
+              },
+            });
+          }
           unchanged++;
           return;
         }

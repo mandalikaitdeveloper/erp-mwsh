@@ -336,6 +336,7 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
                 anchor_overridden: false,
                 minimum_order_packs: null,
                 minimum_order_stock_quantity: null,
+                yield_per_anchor_unit: 144,
             },
         },
     };
@@ -401,6 +402,10 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
     // Audit #12/#15: a member shows its FG stock in pieces and labels its stock as FG stock.
     expect(screen.getByTestId("anchor_paired_fg_stock").textContent).toContain("pcs");
     expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
+    // A member shows its group yield (pcs per anchor unit); FFO has no such column.
+    expect(ffoIds).not.toContain("anchor_yield");
+    expect(screen.getByRole("columnheader", { name: "Yield (pcs/unit)" })).toBeTruthy();
+    expect(screen.getByTestId("anchor_yield").textContent).toBe("144");
 });
 
 type AnchorInfo = NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>;

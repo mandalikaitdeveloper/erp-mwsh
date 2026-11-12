@@ -142,6 +142,8 @@ export type RmPlanningSourceAnchor = {
     minimumOrderStockQuantity: number | null;
     /** Anchor row only: stock units per pack (units per pack × stock per anchor unit), 9 decimals. Null on a member row. */
     stockPerPack?: number | null;
+    /** Member row only: member RM pieces per anchor unit (`yield_per_anchor_unit`). Unset on the anchor row. */
+    yieldPerUnit?: number | null;
 };
 
 export type AnchorPreviewSourceEntry = {

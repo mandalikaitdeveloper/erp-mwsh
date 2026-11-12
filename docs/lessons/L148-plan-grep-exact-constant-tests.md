@@ -1,4 +1,4 @@
-# L145 — Grep exact-match tests before a plan adds a constant member
+# L148 — Grep exact-match tests before a plan adds a constant member
 
 Date: 2026-11-12 · Area: process · Source: verify · Status: active
 Keywords: constant, error code, toEqual, plan, ownership, contract

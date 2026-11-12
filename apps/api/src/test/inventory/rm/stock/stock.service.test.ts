@@ -201,7 +201,7 @@ describe("stockService.summary — period range (#140)", () => {
 
     afterEach(() => { setSystemTime(); });
 
-    test("returns exactly the requested months, ascending, with the as-of balance", async () => {
+    test("returns exactly the requested months, ascending, each with the balance of its own month", async () => {
         await prisma.rMStock.create({
             data: { rm_id: rmId, location_id: locId, period_month: monthDate(monthAt(-2)), qty: 8, qty_before: 0, updated_by: ACTOR },
         });
@@ -210,7 +210,8 @@ describe("stockService.summary — period range (#140)", () => {
 
         const months = result.items[0]!.months;
         expect(months.map((m) => m.period_month)).toEqual([monthAt(-3), monthAt(-2), monthAt(-1)]);
-        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 8]);
+        // A month without its own row reads 0: no balance is carried from an earlier month.
+        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 0]);
     });
 
     test("defaults to 7 months ending in the Asia/Jakarta month", async () => {
@@ -444,13 +445,14 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         ids.std = (await prisma.warehouse.create({ data: { slug: "stk-cond-std", name: "Cond STD", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
         ids.other = (await prisma.warehouse.create({ data: { slug: "stk-cond-std-2", name: "Cond STD 2", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
         ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-cond-qc", name: "Cond QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: COND_ACTOR } })).id;
-        // Rows only in the previous month: the current month carries every condition forward (ST-09).
+        // The readers use the exact period month. The previous-month row must not reach the current month.
         await prisma.rMStock.createMany({ data: [
-            { rm_id: ids.rm, location_id: ids.std, stock_condition: "GOOD", period_month: previousMonth, qty: 50 },
-            { rm_id: ids.rm, location_id: ids.std, stock_condition: "HOLD", period_month: previousMonth, qty: 10 },
-            { rm_id: ids.rm, location_id: ids.std, stock_condition: "REJECT", period_month: previousMonth, qty: 5 },
-            { rm_id: ids.rm, location_id: ids.other, stock_condition: "REJECT", period_month: previousMonth, qty: 2.5 },
-            { rm_id: ids.rm, location_id: ids.qc, stock_condition: "GOOD", period_month: previousMonth, qty: 20 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "GOOD", period_month: periodMonth, qty: 50 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "HOLD", period_month: periodMonth, qty: 10 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "REJECT", period_month: periodMonth, qty: 5 },
+            { rm_id: ids.rm, location_id: ids.other, stock_condition: "REJECT", period_month: periodMonth, qty: 2.5 },
+            { rm_id: ids.rm, location_id: ids.qc, stock_condition: "GOOD", period_month: periodMonth, qty: 20 },
+            { rm_id: ids.rm, location_id: ids.other, stock_condition: "GOOD", period_month: previousMonth, qty: 999 },
         ] });
     });
     afterEach(cleanupConditions);
@@ -479,12 +481,12 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         expect(rejectAtOther.items).toEqual([]);
     });
 
-    test("summary carries every condition into a month without rows", async () => {
+    test("summary reads every condition from the rows of each exact month", async () => {
         const result = await stockService.summary(QueryRMStockSummarySchema.parse({ search: "STK-TEST-COND" }));
         const months = result.items.find((row) => row.slug === "stk-test-cond-rm")!.months;
         const current = months.at(-1)!;
         expect(current).toMatchObject({ total_qty: 87.5, good_qty: 70, hold_qty: 10, reject_qty: 7.5, physical_qty: 87.5, available_qty: 50 });
-        expect(months.at(-2)).toMatchObject({ total_qty: 87.5, available_qty: 50 });
+        expect(months.at(-2)).toMatchObject({ total_qty: 999, available_qty: 999 });
         expect(months.at(0)).toMatchObject({ total_qty: 0, good_qty: 0, hold_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
     });
 });

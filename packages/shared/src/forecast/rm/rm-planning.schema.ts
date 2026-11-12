@@ -108,6 +108,8 @@ export const ResponseRmPlanningSchema = z.object({
     minimum_order_stock_quantity: z.number().finite().nullable(),
     // Additive (audit #5): stock units per pack on the anchor row (for example KG), so a Work Order can round to whole packs.
     stock_per_pack: z.number().finite().positive().nullable().optional(),
+    // Additive: member RM pieces per anchor unit (the group "pcs/unit" yield). Null on the anchor row.
+    yield_per_anchor_unit: z.number().finite().positive().nullable().optional(),
   }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

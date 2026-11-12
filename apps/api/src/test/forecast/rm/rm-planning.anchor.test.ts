@@ -519,6 +519,14 @@ describe("anchor override on the row", () => {
         expect(rows.get(member.slug)!.planning!.anchor!.stock_per_pack).toBeNull();
     });
 
+    test("a member row carries its yield per anchor unit; the anchor row carries none", async () => {
+        const { anchor, member } = await createTesterGroup({ yieldPerUnit: 144 });
+        const list = await rmForecastService.get(testerQuery());
+        const rows = new Map(list.items.map((row) => [row.rm_slug, row]));
+        expect(rows.get(member.slug)!.planning!.anchor!.yield_per_anchor_unit).toBe(144);
+        expect(rows.get(anchor.slug)!.planning!.anchor!.yield_per_anchor_unit).toBeNull();
+    });
+
     test("the row carries the RM stock unit name (uom) for the unit labels", async () => {
         const { anchor } = await createTesterGroup();
         const unit = await prisma.unit.create({ data: { name: "KG", slug: "rman-kg" } });

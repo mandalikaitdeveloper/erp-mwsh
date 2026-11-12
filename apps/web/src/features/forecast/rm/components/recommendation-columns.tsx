@@ -140,6 +140,8 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         } },
     ] : [];
     const anchorMetricColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
+        // Member rows only: the group yield (pcs per anchor unit). The anchor row has none.
+        { id: "anchor_yield", header: "Yield (pcs/unit)", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.yield_per_anchor_unit ?? null} /> },
         { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
         { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
         { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => {
