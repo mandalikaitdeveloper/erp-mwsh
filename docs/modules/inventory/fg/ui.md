@@ -93,7 +93,7 @@ The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED`: th
 
 ## Paired FG stock setting
 
-Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)).
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)).
 
 ```wireframe
 Rekomendasi RM

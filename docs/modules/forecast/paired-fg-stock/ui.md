@@ -1,6 +1,6 @@
 # Paired FG stock — UI
 
-Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
 
 The FG setting control is in [FG ui.md → RM pasangan section](../../inventory/fg/ui.md#paired-fg-stock-setting).
 

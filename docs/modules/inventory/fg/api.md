@@ -74,7 +74,7 @@ Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`;
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `POST /api/app/inventory/fg` (Create FG), `POST /api/app/inventory/fg/builder` (the `fg` part), `PATCH /api/app/inventory/fg/:slug` (Edit FG) | `inventory:fg:write`. `RequestFGSchema` adds the optional boolean setting (README F1); omitted on create means false, omitted on edit keeps the value. No pair check (F2) | planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
-| `GET /api/app/inventory/fg/:slug` and the FG list | `ResponseFGSchema` adds the setting (additive, H06) | planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| `POST /api/app/inventory/fg` (Create FG), `POST /api/app/inventory/fg/builder` (the `fg` part), `PATCH /api/app/inventory/fg/:slug` (Edit FG) | `inventory:fg:write`. `RequestFGSchema` adds the optional boolean setting (README F1); omitted on create means false, omitted on edit keeps the value. No pair check (F2) | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| `GET /api/app/inventory/fg/:slug` and the FG list | `ResponseFGSchema` adds the setting (additive, H06) | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 
 `RequestFGSchema` and `ResponseFGSchema` stay in `packages/shared/src/inventory/fg/fg.schema.ts`; `RequestFGBuilderSchema` reuses `RequestFGSchema` (`packages/shared/src/inventory/fg/builder/builder.schema.ts:42`). FG import does not map the field (F1).

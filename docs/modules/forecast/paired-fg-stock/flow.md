@@ -1,6 +1,6 @@
 # Paired FG stock — flow
 
-Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
 
 ## Where the stock is booked
 

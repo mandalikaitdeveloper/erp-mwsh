@@ -1,6 +1,6 @@
 # Forecast — Paired FG stock in RM planning
 
-Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/internal/` (planning source and read), `apps/api/src/modules/application/inventory/fg/` (the setting); contract `packages/shared/src/forecast/rm/`, `packages/shared/src/inventory/fg/fg.schema.ts`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/inventory/fg/components/form/`
 Files: [flow](flow.md) · [api](api.md) · [ui](ui.md) · the setting: [FG README](../../inventory/fg/README.md#business-rules) (F1–F3)
 
@@ -29,8 +29,8 @@ An FG editor turns on one setting on the FG, in Create FG, FG Builder, or Edit F
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| FG editor | Set the setting in Create FG, FG Builder, or Edit FG | `inventory:fg:write` (exists) | FG master data | planned |
-| Forecast user | See the counted stock in the RM Recommendation, Planning, and Work Order dialog | `forecast:rm:read` (exists) | all | planned |
+| FG editor | Set the setting in Create FG, FG Builder, or Edit FG | `inventory:fg:write` (exists) | FG master data | implemented |
+| Forecast user | See the counted stock in the RM Recommendation, Planning, and Work Order dialog | `forecast:rm:read` (exists) | all | implemented |
 
 No new permission key.
 
@@ -51,15 +51,15 @@ Out of scope:
 
 | ID | Rule | Status |
 |---|---|---|
-| PS1 | The setting applies to a paired RM when its paired FG is live, has the setting on, and is `ACTIVE` or `FAVOURITE`. The RM is not an anchor group item. | planned |
-| PS2 | An anchor group item ignores the setting. BR7 and BR8 already count the member FG stock; an anchor RM keeps its RM stock (BR9). | planned |
-| PS3 | Planning stock = operational RM stock + opening FG stock of the paired FG × the paired line multiplier. The multiplier is the sum of the paired FG recipe lines for that RM (quantity, times the size when `use_size_calc`). No line gives 0. | planned |
-| PS4 | In `FG_BOM` mode, the paired line uses the gross forecast of the paired FG (no FG stock allocation). Every other recipe line of that FG keeps the net forecast. So each FG stock unit counts once. | planned |
-| PS4a | PS4 does not reuse `grossFgIds`: that set makes every line of the FG gross and drops Safety Stock Toko and Gudang (`recipe-bom.shared.ts:127-141`). The projection of a PS1 FG carries a second forecast: the clamped gross forecast, built with the same safety addition as the net forecast. Both forecasts share the one safety line. Only the paired line reads the gross forecast. | planned |
-| PS5 | In `RM_ENGINE` mode, PS3 applies to the stock. The RM need stays the stored RM forecast. | planned |
-| PS6 | "Di QC" stays `loadQcRmStock`. A lot counts in QC before the handover and in FG stock after it, never both. | planned |
-| PS7 | Net Stock, Stok + Open PO, total need, and the recommendation quantity use the PS3 stock. The response keeps the RM part and the FG part apart for display (api.md). | planned |
-| PS8 | The setting changes reads only. It writes no forecast, override, Work Order, or PO. A finalized period shows the new stock on its next read, the same as a stock change. | planned |
+| PS1 | The setting applies to a paired RM when its paired FG is live, has the setting on, and is `ACTIVE` or `FAVOURITE`. The RM is not an anchor group item. | implemented |
+| PS2 | An anchor group item ignores the setting. BR7 and BR8 already count the member FG stock; an anchor RM keeps its RM stock (BR9). | implemented |
+| PS3 | Planning stock = operational RM stock + opening FG stock of the paired FG × the paired line multiplier. The multiplier is the sum of the paired FG recipe lines for that RM (quantity, times the size when `use_size_calc`). No line gives 0. | implemented |
+| PS4 | In `FG_BOM` mode, the paired line uses the gross forecast of the paired FG (no FG stock allocation). Every other recipe line of that FG keeps the net forecast. So each FG stock unit counts once. | implemented |
+| PS4a | PS4 does not reuse `grossFgIds`: that set makes every line of the FG gross and drops Safety Stock Toko and Gudang (`recipe-bom.shared.ts:127-141`). The projection of a PS1 FG carries a second forecast: the clamped gross forecast, built with the same safety addition as the net forecast. Both forecasts share the one safety line. Only the paired line reads the gross forecast. | implemented |
+| PS5 | In `RM_ENGINE` mode, PS3 applies to the stock. The RM need stays the stored RM forecast. | implemented |
+| PS6 | "Di QC" stays `loadQcRmStock`. A lot counts in QC before the handover and in FG stock after it, never both. | implemented |
+| PS7 | Net Stock, Stok + Open PO, total need, and the recommendation quantity use the PS3 stock. The response keeps the RM part and the FG part apart for display (api.md). | implemented |
+| PS8 | The setting changes reads only. It writes no forecast, override, Work Order, or PO. A finalized period shows the new stock on its next read, the same as a stock change. | implemented |
 
 ## Acceptance criteria
 

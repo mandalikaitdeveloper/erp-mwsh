@@ -36,4 +36,4 @@ The migration first counts the pairs that break P11 and raises an exception when
 
 ## Paired FG stock setting
 
-Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)). One boolean column on `FinishGood`, not null, default false (README F1). The migration adds the column only; every existing FG reads false. No index: the forecast reader reads it by FG id in a batch. The forecast planning rules that read it are in [forecast paired FG stock](../../forecast/paired-fg-stock/README.md).
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)). One boolean column on `FinishGood`, not null, default false (README F1). The migration adds the column only; every existing FG reads false. No index: the forecast reader reads it by FG id in a batch. The forecast planning rules that read it are in [forecast paired FG stock](../../forecast/paired-fg-stock/README.md).
