@@ -84,7 +84,7 @@ Notes (only decisions a skill template cannot show):
   The list filter pickers do not pass it.
 - N4: Rows saved for November or December 2026 under the old rule stay. Bulk save of such a
   row is refused, so the user cannot clear it from the UI. If they must go, that is a separate,
-  user-approved data change. Ask the user before execution.
+  user-approved data change. User decision 2026-11-12: clean them later, outside this plan.
 - N5: Form default = the earlier of the list end filter and `latestClosedPeriod()`.
 
 ## Ownership
@@ -98,22 +98,27 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `inline`
-- Orchestrator: `none`
+- Execution mode: `1` (Full execution; user, 2026-11-12, plan approved at `65a64fbb`)
+- Transport: `cli` (no `ORCA_TERMINAL_HANDLE`; Claude 2.1.311 sonnet worker row pass 2026-11-06)
+- Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna` (effort medium)
 - Main executor (contract + be): `claude:opus-5-5` (this session)
-- Parallel executors (fe, be-<module>, or `none`): `none` (fe runs in this session)
+- Parallel executors (fe, be-<module>, or `none`): fe = `claude:sonnet-5-5`, `--max-budget-usd 15` per launch
 - Code reviewer: `codex:gpt-6-luna` (effort medium)
 - Review cap: `5`
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `n/a` (inline, one branch)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Fork SHA (track worktrees start here): `PENDING` (= Contract SHA)
+- Base commit: `64883152`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  | Owner | Checkout / branch | Test database | `REDIS_DB` | Scope |
+  |---|---|---|---|---|
+  | contract + be (`claude:opus-5-5`) | main checkout, `bugfix/issuance-period-closed-month-be` | `flamboyan_test` | 4 (`env REDIS_DB=4` on each command; index 2 holds foreign `member_auth.mail:*` keys, L105) | `bun test` api + shared |
+  | fe (`claude:sonnet-5-5`) | `../ERP-FLAMBOYAN-issuance-period-closed-month-fe`, `bugfix/issuance-period-closed-month-fe` | none | none | Vitest only |
+  No development database, API port, or Vite port: no migration, no browser run.
 
 ## Ledger
 
