@@ -131,6 +131,19 @@ describe("DELETE /api/app/inventory/fg/:slug?trash_paired_rm (TD1, TD4)", () => 
         expect(await lastLog()).toBe(`Soft deleted FG FPCD-D1; released paired RM ${rm.id} (FPCD-D1)`);
     });
 
+    test("the delete log keeps no control character from the FG code or the RM barcode (S26)", async () => {
+        const unit_id = await pairTestUnitId();
+        const fg = await prisma.finishGood.create({ data: { code: "FPCD-D4\r\nFAKE", slug: "fpcd-d4", name: "FG D4", unit_id } });
+        const rm = await prisma.rawMaterial.create({ data: { slug: "fpcd-rm-d4", barcode: "FPCD-D4\nX", name: "RM D4", unit_id, paired_fg_id: fg.id } });
+
+        const res = await request("DELETE", `/${fg.slug}?trash_paired_rm=false`, token("delete"));
+
+        expect(res.status).toBe(200);
+        const log = await lastLog();
+        expect(log).not.toMatch(/[\u0000-\u001f\u007f]/);
+        expect(log).toBe(`Soft deleted FG FPCD-D4FAKE; released paired RM ${rm.id} (FPCD-D4X)`);
+    });
+
     test("no query keeps T1: the RM goes to trash with the FG", async () => {
         const { fg, rm } = await pairedFg("FPCD-D2");
 

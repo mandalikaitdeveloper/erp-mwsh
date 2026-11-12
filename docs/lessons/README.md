@@ -165,3 +165,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L136 | 2026-11-11 | frontend | Format a money amount with formatCurrencyAmount; Intl currency style adds ,00 to IDR on Node 22 and Bun. | currency, IDR, Intl, formatCurrencyAmount, Total | active |
 | L137 | 2026-11-12 | process | Before a design adds a database invariant, grep its columns in scripts/, seeds, and test fixtures. | invariant, trigger, constraint, fixture, scripts, backfill, writer, discovery | active |
 | L138 | 2026-11-12 | database | After merging main, rename an unreleased migration that sorts before main's newest migration. | migration, timestamp, order, merge, main, rename, prisma | active |
+| L139 | 2026-11-12 | security | When a change adds a user value to one activity log, strip control characters in every log of that controller. | S26, activity, log, control, character, injection, controller | active |

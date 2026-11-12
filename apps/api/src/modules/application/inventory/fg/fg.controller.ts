@@ -89,7 +89,8 @@ export const setForecastEligibilityHandler = async (c: Context) => {
 
 // The log cuts after 252 characters, and an RM slug can have 255. So the RM is named by id and barcode,
 // and the identity part comes first (max 225 characters); a cut removes only anchor group detail (plan N5).
-const pairedRmLabel = (rm: { id: string; barcode: string | null }): string => `${rm.id} (${rm.barcode ?? "-"})`;
+const pairedRmLabel = (rm: { id: string; barcode: string | null }): string =>
+    `${rm.id} (${rm.barcode === null ? "-" : withoutControlChars(rm.barcode)})`;
 
 export const softDeleteHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
@@ -103,7 +104,8 @@ export const softDeleteHandler = async (c: Context) => {
     const removed = item
         ? `; removed from anchor group "${item.group_name}" (${item.role}${item.yield_per_anchor_unit === null ? "" : `, yield ${item.yield_per_anchor_unit}`})`
         : "";
-    await logActivity(c, "DELETE", `Soft deleted FG ${result.fg_code}${trashed}${released}${removed}`);
+    // S26: an FG code and an RM barcode may hold control characters inside the value.
+    await logActivity(c, "DELETE", `Soft deleted FG ${withoutControlChars(result.fg_code)}${trashed}${released}${removed}`);
     const data: ResponseFGDeleteDTO = {
         slug: result.slug,
         paired_rm: result.paired_rm
@@ -121,7 +123,7 @@ export const restoreHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const { fg, restored_rm } = await fgService.restore(slug, actorEmail);
     const restoredRm = restored_rm ? `; restored paired RM ${pairedRmLabel(restored_rm)}` : "";
-    await logActivity(c, "UPDATE", `Restored FG ${fg.code}${restoredRm}`);
+    await logActivity(c, "UPDATE", `Restored FG ${withoutControlChars(fg.code)}${restoredRm}`);
     return sendSuccess(c, fg, 200);
 };
 
