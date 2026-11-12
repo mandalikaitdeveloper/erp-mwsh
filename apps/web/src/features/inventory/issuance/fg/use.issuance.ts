@@ -4,6 +4,7 @@ import { useEffect, useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
@@ -210,8 +211,7 @@ export function useIssuanceQuery(params: QueryFGIssuanceDTO) {
 }
 
 function defaultRekapPeriod(): { year: number; month: number } {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+    return latestClosedPeriod();
 }
 
 export function useIssuanceRekapTableState() {
