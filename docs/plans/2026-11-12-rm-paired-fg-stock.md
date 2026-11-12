@@ -1,0 +1,87 @@
+# Plan: rm-paired-fg-stock
+
+Date: 2026-11-12 · Branch: `feature/rm-paired-fg-stock` (flow §2.0) · Tier: Full
+Modules: [forecast paired FG stock](../modules/forecast/paired-fg-stock/README.md) · [inventory FG](../modules/inventory/fg/README.md) (F1–F3)
+
+## Change brief
+
+A paired RM that is bought arrives as FG stock (QC handover RM −qty, FG +qty), so the RM Recommendation sees RM stock 0 and asks to buy again. Example `KEM-GIF`: RM 0, FG 890.
+- FG gets one boolean setting, default off, set in Create FG, FG Builder, and Edit FG with `inventory:fg:write` (FG README F1–F3).
+- When it applies (forecast README PS1, PS2), RM planning stock = RM stock + paired FG stock × the paired line multiplier (PS3). In `FG_BOM` the paired line uses a second, gross forecast with the same safety (PS4, PS4a); other lines stay net. `RM_ENGINE` keeps the stored need (PS5).
+- One stock number with "(RM x + FG y)" on Recommendation, Planning, Work Order dialog; the sum in Master RM "Need Purchase", CSV, and print ([ui.md](../modules/forecast/paired-fg-stock/ui.md)).
+- Contract: one column on `finish_goods`, an optional field on `RequestFGSchema`/`ResponseFGSchema`, an optional `paired_fg_stock` object on the RM row response ([api.md](../modules/forecast/paired-fg-stock/api.md)). Additive (H06). No new endpoint, no permission key.
+- Non-goals: FG import/export, the Master RM engine adjust, Prodev Recommendation, PO candidates, an automatic setting for every pair.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration, shared contract | `apps/api/prisma/schema.prisma` (`FinishGood`), `apps/api/prisma/migrations/<ts>_fg_count_stock_in_rm_planning/migration.sql`, `packages/shared/src/inventory/fg/fg.schema.ts`, `fg.schema.test.ts`, `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, `rm-forecast.schema.test.ts` | `backend-database`, `backend-dev-flow` | D01, D11, H01, H06, H07 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit → main session `migrate dev --create-only` (or `migrate diff`, L085) → SQL reviewed (ADD COLUMN only, no `DROP`). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `cd packages/shared && bun test src/inventory/fg src/forecast/rm` (new cases fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/web typecheck` | – |
+| T2 | be | service, endpoint | `apps/api/src/modules/application/inventory/fg/fg.service.ts`, `fg.controller.ts`, `builder/builder.service.ts`, `builder/builder.controller.ts`, the FG response mapper they use, `apps/api/src/test/inventory/fg/paired-fg-stock-setting.service.test.ts`, `paired-fg-stock-setting.routes.test.ts`, `apps/api/src/test/inventory/fg/import/` (one regression case) | `backend-endpoint`, `backend-auth`, `backend-testing` | A04, S01, S02, S10, H02, T05 | `bun run --cwd apps/api test src/test/inventory/fg/paired-fg-stock-setting` (fails first): create, builder, edit write the value; omitted on edit keeps it; no pair check (F2); 401, 403, 422 non-boolean; a caller with `inventory:fg:write` and without `inventory:fg:forecast:write` sets it (AB23); activity log names the value on create and old → new on change, nothing on same value (F3); FG import update keeps the value (F1). Then `bun run --cwd apps/api test src/test/inventory/fg` | T1 |
+| T3 | be | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts` (only if a type needs it), `apps/api/src/test/forecast/recipe/recipe-bom.paired-gross.test.ts` | `backend-database`, `backend-testing` | A04, D09, T05 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.paired-gross` (fails first): an FG in the new set gets the net forecast and a second, clamped gross forecast, both with the same safety addition and one safety line (PS4a, see N1); `grossFgIds` behavior unchanged. Then `bun run --cwd apps/api test src/test/forecast/recipe src/test/forecast/rm/rm-planning.anchor.test.ts` | T1 |
+| T4 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts`, `rm-planning.read.shared.ts`, `rm-forecast.read.shared.ts`, new `rm-planning.paired-stock.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.paired-stock.test.ts` | `backend-database`, `backend-testing` | A04, A05, D09, T05, T09 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.paired-stock` (fails first): AC1 (KEM-GIF RM 0 + FG 890), AC2 (GS15 lines stay net), AC3 (gross paired line, no double count), AC3a (safety unchanged on both lines), AC4 (anchor member ignores it), AC5 (`RM_ENGINE`), AC6 (DISCONTINUE, NEW_LAUNCHING, Trash), AC6b (no pair → no effect; after pair → effect), AC8 (one batch query per page, see N2); list and detail return `paired_fg_stock` and `current_stock` = sum (N3). Then `bun run --cwd apps/api test src/test/forecast/rm` | T3 |
+| T5 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.report.shared.ts`, `rm-planning.scope.shared.ts` (only if it reads stock), the export path of `rm-forecast.service.ts` (only if it reads stock outside the row), `apps/api/src/test/forecast/rm/rm-planning.paired-stock.report.test.ts` | `backend-testing`, `export-csv`, `print-report` | A04, T05 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.paired-stock.report` (fails first): AC7 backend part: `/export`, `/planning/report`, `/report/csv`, `/report/print` show the sum in the stock column, no new column; AC7a: Master RM row `current_stock` is the sum and a Master RM adjust stores `need_produce` on RM stock only. Then `bun run --cwd apps/api test src/test/forecast/rm` | T4 |
+| T6 | fe | form, ui | `apps/web/src/features/inventory/fg/components/form/rm-recommendation-fields.tsx` (new), `create.tsx`, `edit.tsx`, `apps/web/src/features/inventory/fg/fg.schema.ts` (form defaults only), `apps/web/src/features/inventory/fg/builder/components/step-product.tsx`, `apps/web/src/features/inventory/fg/builder/builder.schema.ts` (defaults only), `apps/web/src/test/inventory/fg/rm-recommendation-fields.test.tsx`, `apps/web/src/test/inventory/fg/fg-form-payload.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF01, FF03, FU01, FS01, DS-N01, DS-B01 | `bun run --cwd apps/web test:ui src/test/inventory/fg/rm-recommendation-fields` (fails first): section **Rekomendasi RM** in Create FG, Edit FG, FG Builder; default off; shown with `inventory:fg:write` only (no `inventory:fg:forecast:write` needed); hint **Berlaku setelah FG punya RM pasangan** per FG ui.md item 3. `bun run --cwd apps/web test:logic src/test/inventory/fg/fg-form-payload` (fails first): create, builder, edit send the boolean; edit sends the loaded value. `visual: Create FG, FG Builder step Produk, Edit FG` | T1 |
+| T7 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `planning-columns.tsx`, `work-order-dialog.tsx`, `apps/web/src/features/forecast/rm/paired-fg-stock.labels.ts` (new), `apps/web/src/test/forecast/rm/paired-fg-stock.labels.test.ts`, `apps/web/src/test/forecast/rm/paired-fg-stock-cells.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FT02, DS-W01 | `bun run --cwd apps/web test:logic src/test/forecast/rm/paired-fg-stock.labels` (fails first): text "(RM x + FG y)" from `paired_fg_stock`; none without it. `bun run --cwd apps/web test:ui src/test/forecast/rm/paired-fg-stock-cells` (fails first): Recommendation Net Stock sub-line, Planning "Stok" sub-text, Work Order dialog line; anchor rows unchanged (ui.md items 1–8). `visual: Rekomendasi RM, Planning RM, Work Order dialog` | T1 |
+| T8 | docs | docs | `docs/modules/forecast/paired-fg-stock/`, `docs/modules/inventory/fg/`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (FG create, builder, edit example bodies), `docs/testing/rm-paired-fg-stock-fe-uit.md` (new) | `module-documentation` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; runs on `feature/rm-paired-fg-stock` after the merge and before the whole-branch CODE review | T2, T5, T6, T7 |
+
+T1 is the contract lock: one commit for the migration and the shared schemas (L111).
+
+Notes (only decisions a skill template cannot show):
+- N1: `loadBomProjection` takes a second optional set, the PS1 FG ids. For each, the entry carries the normal net forecast and a gross forecast (clamped at 0) built from the same `buildForecastResponse` call, so the safety addition and the safety line are shared. `grossFgIds` stays as it is for anchor members. `loadRmPlanningSource` uses the gross forecast only for the recipe group whose key is (paired FG, its paired RM).
+- N2: one batch read per page: the paired FG of the requested RM ids (id, code, status, `deleted_at`, setting) in one query, then `loadOpeningFgStock` for those FG ids in one call. No query per row. Anchor group items are skipped (PS2).
+- N3: `current_stock` = RM stock + FG contribution, `paired_fg_stock` = { FG code, RM stock, FG contribution } only under PS1, so Net Stock, Stok + Open PO, total need, and the recommendation use the sum through the existing `applyRmPlanning` math. Anchor rows keep `ctx.anchor.stock`.
+- N4: the setting write rides in the existing FG create, builder, and edit transactions. No new lock: the setting has no cross-row invariant (F2 has no pair check).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus | `feature/rm-paired-fg-stock` (feature worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/inventory/fg/`, `packages/shared/src/forecast/rm/` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | claude:opus | `feature/rm-paired-fg-stock-be` | `apps/api/src/modules/application/inventory/fg/`, `apps/api/src/modules/application/forecast/recipe/`, `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/test/inventory/fg/`, `apps/api/src/test/forecast/recipe/`, `apps/api/src/test/forecast/rm/`; after the contract SHA also `apps/api/prisma/`, `packages/shared/src/inventory/fg/`, `packages/shared/src/forecast/rm/` (a change pauses `fe`) | `apps/web/` |
+| fe | claude:opus | `feature/rm-paired-fg-stock-fe` | `apps/web/src/features/inventory/fg/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/test/inventory/fg/`, `apps/web/src/test/forecast/rm/` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/rm-paired-fg-stock`, after the tracks merge | `docs/modules/forecast/paired-fg-stock/`, `docs/modules/inventory/fg/`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/rm-paired-fg-stock-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+No permission key, so `fe` does not touch `permission-scopes.ts`. No new route, so `routeTree.gen.ts` stays.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli` (`ORCA_TERMINAL_HANDLE` unset; each launch gets an Orca tail tab)
+- Orchestrator: claude:claude-opus-5-5 (this session)
+- Doc author: claude:claude-opus-5-5 (this session)
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract + be): claude:opus, `--max-budget-usd 25`
+- Parallel executors (fe, be-<module>, or `none`): fe = claude:opus, `--max-budget-usd 25`
+- Code reviewer: codex:gpt-6-luna, effort medium
+- Review cap: 3 per stage
+- Code review shape (user decision 2026-11-12): no per-track CODE review in O6; one whole-branch CODE review in O7 after `be` and `fe` both settle and merge
+- Finish: stop before push
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | codex:gpt-6-luna high (Codex 0.167.0, cli) | 816de89a | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r1.md` |
+| review-DESIGN-r2 | – | codex:gpt-6-luna high | b6ad77a1 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r2.md` |
+| review-DESIGN-r3 | – | codex:gpt-6-luna high | 75bf0630 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r3.md` |
+| review-DESIGN-r4 | – | codex:gpt-6-luna high | 0f3543d3 (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r4.md` |
+| review-DESIGN-r5 | – | codex:gpt-6-luna high | 3fc8fc8d (user change) | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r5.md` |
+| review-DESIGN-r6 | – | codex:gpt-6-luna high | 284d93ca (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r6.md` |
+| design-approved | – | user | 0a6cf432 | – | approved | this conversation, 2026-11-12 |
