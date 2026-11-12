@@ -104,3 +104,4 @@ Out of scope:
 - Decided 2026-11-12 (user): one stock number with the sub-text "RM x + FG y", not two columns.
 - ASSUMPTION A1: the FG stock is the opening FG stock of every location, warehouses and outlets, the same reader as BR8. — owner: user
 - ASSUMPTION A2: anchor group items ignore the setting (PS2), and the setting applies in both modes (PS5). — owner: user
+- Approved 2026-11-12 (user): the whole design, with A1 and A2, after DESIGN review r1–r6 (`docs/reviews/2026-11-12-rm-paired-fg-stock-design-r*.md`) and the mockup.
