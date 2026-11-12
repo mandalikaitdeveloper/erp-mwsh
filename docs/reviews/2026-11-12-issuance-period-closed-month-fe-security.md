@@ -8,7 +8,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/components/ui/form/month-picker.tsx, apps/web/src/features/inventory/issuance/{fg,rm} (list, Catat and Kunci dialogs, import preview, rekap default period), apps/web/src/features/inventory/issuance/issuance-period.ts
 Findings: none. One info note for the CODE review (not a security finding): the `max` cap and the default period are UX only. The API refuses a later period (`PERIOD_NOT_CLOSED`, tasks T2–T4 of the `be` track). Verify that route side after the merge.
 Remediation: not needed.
-Re-review: PENDING (filled after the commit of this file with the `bun run check:security` output).
+Re-review: `bun run check:security` after the commit of this file: `security-quality: PASS (31 changed files, 1 security scope(s))`. No fix was needed.
 Status: PASS
 
 ## Entry points reviewed: 5
