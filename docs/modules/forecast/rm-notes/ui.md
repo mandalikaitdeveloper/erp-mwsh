@@ -25,9 +25,10 @@ RM-001 | Alkohol | ... | Supplier libur, order maju… [✎] [🕘]
 RM-002 | Botol 50ml | ... | — [+] [🕘]
 ```
 
-- The cell shows the first two lines, truncated; the full text shows in a tooltip (shadcn `Tooltip`, no `title`).
+- The cell shows a single-line preview. Select the preview to open the full note in a popover, including its line breaks.
 - `✎` / `+` opens the edit dialog. It shows only with `forecast:rm:adjust` (`<Can>`).
-- `🕘` opens "Riwayat Catatan". The Recommendation and Discontinue material tables have no row action menu today, so both icons live in the cell, with `aria-label` "Ubah catatan" and "Riwayat catatan".
+- `🕘` opens "Riwayat Catatan". The icons stay in the cell.
+- Each icon has a tooltip and an accessible name. Use "Tambah catatan", "Ubah catatan", or "Riwayat catatan".
 
 ### Dialog "Catatan RM"
 
