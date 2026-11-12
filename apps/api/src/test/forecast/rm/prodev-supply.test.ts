@@ -7,6 +7,7 @@ import { fetchProdevSupplyMap, prodevSupplySql } from "../../../modules/applicat
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { ACTOR, cleanupProdev, createFg, createRm, fgCode, pinSalesHistoryMonths } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 // Anchor period = the Prodev launch month, so the Prodev Work Order seeds line up with the General read.
 const ANCHOR = { month: LAUNCH.month, year: LAUNCH.year };
@@ -331,7 +332,7 @@ describe("AC12 for an anchor-group member", () => {
     const fg = await createFg({ code: fgCode(`AN${n}`), name: `PRDV Anchor FG ${n}`, status: "ACTIVE" });
     const anchor = await createRm(`an${n}`, { barcode: `PRDV-AN${n}` });
     const member = await createRm(`mb${n}`, { barcode: `PRDV-MB${n}` });
-    await prisma.rawMaterial.update({ where: { id: member.id }, data: { paired_fg_id: fg.id } });
+    await prisma.rawMaterial.update({ where: { id: member.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
     await prisma.rmAnchorGroup.create({

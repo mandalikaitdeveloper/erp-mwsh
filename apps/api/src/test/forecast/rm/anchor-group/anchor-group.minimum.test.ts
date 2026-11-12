@@ -5,6 +5,7 @@ import * as anchorGroupService from "../../../../modules/application/forecast/rm
 import type { RequestRmAnchorGroupDTO } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.schema.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "anchor-group-minimum@test.local";
 const RM_PREFIX = "AGM-";
@@ -57,7 +58,7 @@ async function createFixture() {
         data: { barcode: `${RM_PREFIX}A${n}`, slug: `${RM_PREFIX}A${n}`.toLowerCase(), name: `AGM anchor ${n}`, is_others: false },
     });
     const member = await prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}M${n}`, slug: `${RM_PREFIX}M${n}`.toLowerCase(), name: `AGM member ${n}`, is_others: false, paired_fg_id: fg.id },
+        data: { barcode: `${RM_PREFIX}M${n}`, slug: `${RM_PREFIX}M${n}`.toLowerCase(), name: `AGM member ${n}`, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });

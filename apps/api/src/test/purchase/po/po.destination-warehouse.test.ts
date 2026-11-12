@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 // S05 Langkah 4: a PO destination must be a STANDARD RAW_MATERIAL warehouse; QC_INCOMING is not a destination.
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
@@ -39,7 +40,7 @@ beforeEach(async () => {
     const fg = await prisma.warehouse.create({ data: { slug: `${PREFIX}fg`.toLowerCase(), name: `${PREFIX}fg`, type: ["FINISH_GOODS"] } });
     const both = await prisma.warehouse.create({ data: { slug: `${PREFIX}both`.toLowerCase(), name: `${PREFIX}both`, type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
     const ktFg = await prisma.finishGood.create({ data: { code: `${PREFIX}KTFG`, slug: `${PREFIX}ktfg`.toLowerCase(), name: `${PREFIX}KT FG`, status: "ACTIVE", updated_by: ACTOR_EMAIL } });
-    const kt = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}kt`.toLowerCase(), barcode: `${PREFIX}KT`, name: `${PREFIX}KT`, paired_fg_id: ktFg.id, updated_by: ACTOR_EMAIL } });
+    const kt = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}kt`.toLowerCase(), barcode: `${PREFIX}KT`, name: `${PREFIX}KT`, unit_id: await givePairUnit(ktFg.id), paired_fg_id: ktFg.id, updated_by: ACTOR_EMAIL } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: kt.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
     Object.assign(fixture, { supplier: supplier.slug, rm: rm.slug, standard: standard.slug, qc: qc.slug, fg: fg.slug, both: both.slug, kt: kt.slug, ktFg: ktFg.code });
 });

@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import { cleanupQcIncoming, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
 import { receiveAndCount } from "../../../qc/qc-flow.fixture.js";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 // README handover-to-fg BR11, AC7: Kertas Tester member RM still in QC counts like the FG it becomes.
 const GROUP_PREFIX = "AGQC group";
@@ -103,7 +104,7 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         const { incoming } = await receiveAndCount(ctx, 100);
         const memberRmId = ctx.po.rm_ids[0]!;
         const fg = await prisma.finishGood.create({ data: { code: `QCKT-FG-RM${crypto.randomUUID().slice(0, 6)}`, slug: `qckt-fg-rm${crypto.randomUUID().slice(0, 6)}`, name: "KT FG RM", status: "ACTIVE", updated_by: "agqc" } });
-        await prisma.rawMaterial.update({ where: { id: memberRmId }, data: { paired_fg_id: fg.id } });
+        await prisma.rawMaterial.update({ where: { id: memberRmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
         const period = periodOf(incoming.received_on);
         const anchor = await groupOf(memberRmId, fg.id, 1, 400, period);
 

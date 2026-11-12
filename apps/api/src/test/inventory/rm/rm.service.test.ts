@@ -6,6 +6,7 @@ import * as rmService from "../../../modules/application/inventory/rm/rm.service
 import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
 import { RequestSupplierMaterialSchema, ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ACTOR = "rm.test@test.local";
 
@@ -69,7 +70,7 @@ describe("rmService.list", () => {
         const rm = await createTestRM({ name: "RM-TEST-Paired" });
         const fg = await prisma.finishGood.create({ data: { code: "RM-TEST-PAIRFG", slug: "rm-test-pairfg", name: "RM-TEST Pair FG", updated_by: "rm-test" } });
         try {
-            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: fg.id } });
+            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
             const first = await rmService.list({ search: "RM-TEST-Paired" });
             expect(first.items.find((item) => item.slug === rm.slug)?.paired_fg).toEqual({ code: "RM-TEST-PAIRFG", name: "RM-TEST Pair FG" });
             await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });

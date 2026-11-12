@@ -8,6 +8,7 @@ import * as rmTrash from "../../../modules/application/inventory/shared/rm-trash
 import * as prodevMember from "../../../modules/application/inventory/shared/prodev-member.shared.js";
 import * as fgSheetQueue from "../../../queues/fg-sheet.queue.js";
 import * as rmSheetQueue from "../../../modules/application/inventory/rm/sheet/sheet.queue.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ACTOR = "tpr.actor@test.local";
 const fgSheetSpy = spyOn(fgSheetQueue, "enqueueFGSheetSync");
@@ -44,7 +45,7 @@ async function createFG(code: string, deleted = false): Promise<{ id: string; sl
 
 async function createRM(slug: string, pairedFgId: string | null, deleted = false): Promise<{ id: string; slug: string }> {
     return prisma.rawMaterial.create({
-        data: { slug, name: `RM ${slug}`, barcode: `BC-${slug}`, paired_fg_id: pairedFgId, deleted_at: deleted ? new Date() : null },
+        data: { slug, name: `RM ${slug}`, barcode: `BC-${slug}`, unit_id: pairedFgId ? await givePairUnit(pairedFgId) : null, paired_fg_id: pairedFgId, deleted_at: deleted ? new Date() : null },
         select: { id: true, slug: true },
     });
 }

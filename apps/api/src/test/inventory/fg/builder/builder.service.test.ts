@@ -4,6 +4,7 @@ import { resetDatabase } from "../../../setup.js";
 import * as builderService from "../../../../modules/application/inventory/fg/builder/builder.service.js";
 
 import * as supplierQueue from "../../../../modules/application/suppliers/sheet/sheet.queue.js";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "tester@example.com";
 
@@ -254,7 +255,7 @@ describe("FG-RM pair database invariant", () => {
             data: { code: "PAIR-CONFLICT-FG", slug: "pair-conflict-fg", name: "Pair Conflict", updated_by: ACTOR },
         });
         const first = await prisma.rawMaterial.create({
-            data: { slug: "pair-conflict-rm-1", name: "Pair Conflict RM 1", paired_fg_id: fg.id },
+            data: { slug: "pair-conflict-rm-1", name: "Pair Conflict RM 1", unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
         });
         const second = await prisma.rawMaterial.create({
             data: { slug: "pair-conflict-rm-2", name: "Pair Conflict RM 2" },
@@ -262,7 +263,7 @@ describe("FG-RM pair database invariant", () => {
 
         let rejected = false;
         try {
-            await prisma.rawMaterial.update({ where: { id: second.id }, data: { paired_fg_id: fg.id } });
+            await prisma.rawMaterial.update({ where: { id: second.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
         } catch {
             rejected = true;
         }

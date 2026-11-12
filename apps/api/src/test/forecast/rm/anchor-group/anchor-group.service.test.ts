@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import * as anchorGroupService from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.service.js";
 import type { RequestRmAnchorGroupDTO } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.schema.js";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "anchor-group-service@test.local";
 const RM_PREFIX = "AGS-";
@@ -46,7 +47,7 @@ async function createRm(options: { pairedFgId?: string; others?: boolean; delete
             slug: `${RM_PREFIX}${n}`.toLowerCase(),
             name: `AGS RM ${n}`,
             is_others: options.others ?? false,
-            paired_fg_id: options.pairedFgId ?? null,
+            unit_id: options.pairedFgId ? await givePairUnit(options.pairedFgId) : null, paired_fg_id: options.pairedFgId ?? null,
             deleted_at: options.deleted ? new Date() : null,
         },
     });

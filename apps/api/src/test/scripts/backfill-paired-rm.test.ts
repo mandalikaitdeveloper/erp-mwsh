@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { applyBackfill, planBackfill } from "../../../scripts/backfill-paired-rm.js";
+import { givePairUnit, pairTestUnitId } from "../fixtures/pair-unit.js";
 
 const RM_PREFIX = "BFPR-";
 const FG_PREFIX = "BFPR-";
@@ -17,7 +18,7 @@ let counter = 0;
 async function createFg(code: string, options: { deleted?: boolean } = {}) {
     counter += 1;
     return prisma.finishGood.create({
-        data: { code, slug: `bfpr-fg-${counter}`, name: `BFPR FG ${counter}`, is_others: false, status: "ACTIVE", deleted_at: options.deleted ? new Date() : null },
+        data: { code, slug: `bfpr-fg-${counter}`, name: `BFPR FG ${counter}`, is_others: false, status: "ACTIVE", unit_id: await pairTestUnitId(), deleted_at: options.deleted ? new Date() : null },
     });
 }
 async function createRm(barcode: string, options: { others?: boolean; deleted?: boolean; pairedFgId?: string } = {}) {
@@ -25,7 +26,7 @@ async function createRm(barcode: string, options: { others?: boolean; deleted?: 
     return prisma.rawMaterial.create({
         data: {
             barcode, slug: `bfpr-rm-${counter}`, name: `BFPR RM ${counter}`,
-            is_others: options.others ?? false, deleted_at: options.deleted ? new Date() : null, paired_fg_id: options.pairedFgId ?? null,
+            is_others: options.others ?? false, deleted_at: options.deleted ? new Date() : null, unit_id: await pairTestUnitId(), paired_fg_id: options.pairedFgId ?? null,
         },
     });
 }
@@ -164,7 +165,7 @@ describe("applyBackfill", () => {
         const rm = await createRm("BFPR-RACE");
         const other = await createFg("BFPR-OTHERFG");
         const plan = await planBackfill(prisma);
-        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: other.id } });
+        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { unit_id: await givePairUnit(other.id), paired_fg_id: other.id } });
 
         const result = await applyBackfill(prisma, plan, { apply: true });
 

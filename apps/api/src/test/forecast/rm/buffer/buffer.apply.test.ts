@@ -5,6 +5,7 @@ import {
     getForecastRm,
     getForecastRmDetail,
 } from "../../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const PREFIX = "RMBA-";
 const ANCHOR = { month: 10, year: 2026 };
@@ -179,7 +180,7 @@ describe("RM forecast buffer on reads", () => {
         });
         const anchor = await seedRm("A6A");
         const member = await prisma.rawMaterial.create({
-            data: { barcode: `${PREFIX}A6M`, slug: `${PREFIX}a6m`.toLowerCase(), name: "RM A6M", is_others: false, paired_fg_id: fg.id },
+            data: { barcode: `${PREFIX}A6M`, slug: `${PREFIX}a6m`.toLowerCase(), name: "RM A6M", is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
         });
         await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "t" } });
         await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });

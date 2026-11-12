@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ACTOR = "rm-planning-anchor@test.local";
 const RM_PREFIX = "RMAN-";
@@ -61,7 +62,7 @@ const next = () => (counter += 1);
 
 async function createRm(suffix: string, pairedFgId?: string) {
     return prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RMAN ${suffix}`, is_others: false, paired_fg_id: pairedFgId ?? null },
+        data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RMAN ${suffix}`, is_others: false, unit_id: pairedFgId ? await givePairUnit(pairedFgId) : null, paired_fg_id: pairedFgId ?? null },
     });
 }
 
