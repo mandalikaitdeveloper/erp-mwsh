@@ -42,6 +42,13 @@ export const addPeriodMonths = (period: string, months: number): string => {
   return format(Math.floor(index / 12), (index % 12) + 1);
 };
 
+/**
+ * The latest closed business month: the month before the current Asia/Jakarta month. Issuance
+ * accepts entries only up to this period (user decision 2026-11-12).
+ */
+export const latestClosedPeriod = (now: Date = new Date()): { year: number; month: number } =>
+  split(addPeriodMonths(currentPeriodMonth(now), -1));
+
 /** Number of months from `from` to `to`; negative when `to` is before `from`. */
 export const periodMonthDiff = (from: string, to: string): number => {
   const a = split(from);
