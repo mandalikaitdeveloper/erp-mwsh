@@ -104,3 +104,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r2 | – | codex:gpt-6-luna (high) | 1d520604 | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-12-po-draft-idempotency-design-r2.md) |
 | review-DESIGN-r3 | – | codex:gpt-6-luna (high) | b9ebbd90 | `codex exec -s read-only` | APPROVED, 0 open | [r3](../reviews/2026-11-12-po-draft-idempotency-design-r3.md) |
 | design-approved | – | user | 64dc533f | – | approved 2026-11-12 (BR11 included) | this session |
+| review-PLAN-r1 | – | codex:gpt-6-luna (high) | 76fae0d8 | `codex exec -s read-only` | REVISE, 1 medium | [r1](../reviews/2026-11-12-po-draft-idempotency-plan-r1.md) |
+| review-PLAN-r2 | – | codex:gpt-6-luna (high) | d5821a6c | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-12-po-draft-idempotency-plan-r2.md) |
+| review-PLAN-r3 | – | codex:gpt-6-luna (high) | 239ddaa3 | `codex exec -s read-only` | REVISE, 1 medium | [r3](../reviews/2026-11-12-po-draft-idempotency-plan-r3.md) |
+| review-PLAN-r4 (fix-only) | – | codex:gpt-6-luna (high) | ed5dc923 | `codex exec -s read-only` | APPROVED, 0 open | [r4](../reviews/2026-11-12-po-draft-idempotency-plan-r4.md) |
