@@ -23,8 +23,16 @@ const base = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { mo
 
 beforeEach(() => {
     permission.adjust = true;
+    vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
 });
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 
 describe("RmNoteCell", () => {
     test("shows the note text, an edit button, and a history button", () => {
@@ -49,6 +57,22 @@ describe("RmNoteCell", () => {
 
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(preview));
+    });
+
+    test("shows a hover preview and replaces it with the popover on click", async () => {
+        render(<RmNoteCell {...base} note={note} />);
+
+        const preview = screen.getByRole("button", { name: note.text });
+        fireEvent.pointerMove(preview, { pointerType: "mouse" });
+
+        expect((await screen.findByRole("tooltip")).textContent).toBe(note.text);
+        expect(screen.queryByRole("dialog")).toBeNull();
+
+        fireEvent.click(preview);
+
+        const popover = await screen.findByRole("dialog", { name: "Catatan Alkohol" });
+        expect(within(popover).getByText(note.text)).toBeTruthy();
+        expect(screen.queryByRole("tooltip")).toBeNull();
     });
 
     test("shows a dash and an add button without a note", () => {

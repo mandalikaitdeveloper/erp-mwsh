@@ -20,6 +20,43 @@ interface Props {
     readOnly?: boolean;
 }
 
+function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
+    const [preview, setPreview] = useState<"tooltip" | "popover" | null>(null);
+
+    return (
+        <Popover open={preview === "popover"} onOpenChange={(open) => setPreview(open ? "popover" : null)}>
+            <Tooltip
+                delayDuration={300}
+                open={preview === "tooltip"}
+                onOpenChange={(open) => setPreview((current) => {
+                    if (current === "popover") return current;
+                    return open ? "tooltip" : null;
+                })}
+            >
+                <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
+                    <PopoverTrigger asChild>
+                        <Button type="button" variant="link" size="xs" className="min-w-0 flex-1 justify-start px-0 text-left font-normal underline">
+                            <span className="truncate">{text}</span>
+                        </Button>
+                    </PopoverTrigger>
+                </TooltipTrigger>
+                {preview !== "popover" && (
+                    <TooltipContent variant="light" className="max-h-(--radix-tooltip-content-available-height) w-96 overflow-y-auto whitespace-pre-wrap text-wrap">
+                        {text}
+                    </TooltipContent>
+                )}
+            </Tooltip>
+            <PopoverContent
+                align="start"
+                aria-label={`Catatan ${rmName}`}
+                className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
+            >
+                {text}
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = false }: Props) {
     const [editOpen, setEditOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -29,20 +66,7 @@ export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = fa
 
     return <div className="flex min-w-44 max-w-64 items-center gap-1">
         {current ? (
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button type="button" variant="link" size="xs" className="min-w-0 flex-1 justify-start px-0 text-left font-normal underline">
-                        <span className="truncate">{current.text}</span>
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                    align="start"
-                    aria-label={`Catatan ${rmName}`}
-                    className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
-                >
-                    {current.text}
-                </PopoverContent>
-            </Popover>
+            <RmNotePreview rmName={rmName} text={current.text} />
         ) : (
             <span className="flex-1 text-xs text-muted-foreground">—</span>
         )}

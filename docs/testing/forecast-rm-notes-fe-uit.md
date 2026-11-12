@@ -45,6 +45,7 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-10 | A1 | A note with `<b>x</b>` | The cell, popover, and history show the literal text (AB6) | Not run |
 | U-11 | A1 | Column picker with "Catatan" on, export CSV and print | CSV column "NOTE" (RM) or "Catatan" (Discontinue) holds the text; a note that starts with `=` starts with `'`; print shows the escaped text (AC9) | Not run |
 | U-12 | A1 | Finalize the RM period of Nov 2026, then edit the note | Save succeeds (AC6) | Not run |
+| U-13 | A1 | Hover over a note preview, then click it | Hover shows the note. Click replaces the hover preview with the popover | Not run |
 
 ## Evidence
 
