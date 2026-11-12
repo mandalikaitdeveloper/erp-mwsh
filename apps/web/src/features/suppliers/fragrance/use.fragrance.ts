@@ -136,7 +136,7 @@ export function useFragranceActions() {
         mutationFn: () => fragranceService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} supplier fragrance dihapus permanen`,
             });
             invalidate();

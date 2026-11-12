@@ -129,7 +129,7 @@ vi.mock("@/features/suppliers/use.supplier-options", () => ({ useReadableSupplie
 vi.mock("@/features/inventory/rm/use.rm", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/inventory/rm/use.rm")>(),
     useActionRMReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryRMTableState: () => ({ queryParams: { trash: rmView.trash }, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: rmView.trash, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
+    useInventoryRMTableState: () => ({ queryParams: rmView.trash ? { trash: true } : {}, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: rmView.trash, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
     useInventoryRMQuery: () => ({ data: [{ slug: "material", name: "Material", is_others: false }], meta: { total: 1 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
     useActionInventoryRM: () => ({ softDelete: { mutate: vi.fn() }, restore: { mutate: vi.fn() }, hardDelete: { mutate: vi.fn() }, clean: { mutate: vi.fn(), isPending: false }, exportCsv: {}, printAll: {}, bulkForecast: { mutateAsync: rmBulkOthers, isPending: false } }),
 }));

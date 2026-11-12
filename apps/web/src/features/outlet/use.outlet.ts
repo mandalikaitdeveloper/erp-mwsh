@@ -133,7 +133,7 @@ export function useOutletActions() {
         mutationFn: () => outletService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} outlet dihapus permanen`,
             });
             invalidate();

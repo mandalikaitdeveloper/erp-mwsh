@@ -105,7 +105,7 @@ export function useWarehouseActions() {
         mutationFn: () => warehouseService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} gudang dihapus permanen`,
             });
             invalidate();

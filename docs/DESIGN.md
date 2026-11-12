@@ -643,7 +643,7 @@ screen that differs is a Known Deviation.
 - **DS-B06** A Trash view MUST limit data actions to deleted records.
   Hide create, import, sync, export, print, column settings, and routine reload.
   Keep search, filters, view navigation, and a retry action on load failure.
-  Show "Kosongkan Sampah" on the right of the toolbar when cleanup is supported and permitted.
+  Show "Kosongkan Sampah" on the right with the list controls when cleanup is supported and permitted.
   Confirm the full scope of permanent cleanup, including records outside the filter when applicable.
   Show permitted "Pulihkan" and "Hapus Permanen" actions per row where supported.
   Enable row selection only when the user can run a supported bulk Trash action.

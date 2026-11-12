@@ -195,12 +195,12 @@ export function WarehouseList() {
                                                 className="h-9 font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
                                             >
                                                 <Trash2 className="h-4 w-4 mr-2" />
-                                                {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
+                                                {clean.isPending ? "Mengosongkan..." : "Kosongkan Sampah"}
                                             </Button>
                                         }
-                                        title="Bersihkan Trash"
-                                        description="Hapus permanen SEMUA gudang yang ada di trash? Tindakan ini tidak bisa dibatalkan."
-                                        confirmLabel="Ya, Hapus Permanen"
+                                        title="Kosongkan Sampah Gudang?"
+                                        description="Penghapusan permanen mencakup seluruh Sampah, termasuk gudang di luar hasil filter."
+                                        confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}
                                     />

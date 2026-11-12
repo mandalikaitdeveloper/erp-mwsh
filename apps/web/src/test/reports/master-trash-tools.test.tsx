@@ -102,7 +102,7 @@ test.each([
     view.trash = true;
     rerender(<List />);
     expect(screen.getByRole("button", { name: "Lihat Aktif" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Bersihkan Trash" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /Tambah|Refresh|Kolom|CSV|PDF|Sync Sheet/i })).toEqual([]);
     expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
     expect(screen.queryByText("Import")).toBeNull();
@@ -119,7 +119,7 @@ test.each([
     view.isError = false;
     view.canDelete = false;
     rerender(<List />);
-    expect(screen.queryByRole("button", { name: "Bersihkan Trash" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kosongkan Sampah" })).toBeNull();
     expect(screen.getByRole("button", { name: "Lihat Aktif" })).toBeTruthy();
 
     view.trash = false;

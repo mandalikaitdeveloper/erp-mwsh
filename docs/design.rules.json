@@ -481,7 +481,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Limit Trash data actions to deleted records. Hide create, import, sync, export, print, column settings, and routine reload. Keep search, filters, view navigation, and retry on load failure. Show Kosongkan Sampah on the right of the toolbar when cleanup is supported and permitted. Confirm the full cleanup scope, including records outside the filter when applicable. Show permitted Pulihkan and Hapus Permanen actions per row where supported. Enable selection only for supported and permitted bulk Trash actions. Clear selection when the user switches views. Keep Trash row actions visible regardless of saved column preferences for the active list."
+      "message": "Limit Trash data actions to deleted records. Hide create, import, sync, export, print, column settings, and routine reload. Keep search, filters, view navigation, and retry on load failure. Show Kosongkan Sampah on the right with the list controls when cleanup is supported and permitted. Confirm the full cleanup scope, including records outside the filter when applicable. Show permitted Pulihkan and Hapus Permanen actions per row where supported. Enable selection only for supported and permitted bulk Trash actions. Clear selection when the user switches views. Keep Trash row actions visible regardless of saved column preferences for the active list."
     },
     {
       "id": "DS-M01",

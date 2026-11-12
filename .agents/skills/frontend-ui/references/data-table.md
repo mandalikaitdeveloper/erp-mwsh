@@ -83,7 +83,7 @@ Omit `renderToolbar` when the default settings row meets the screen's needs.
 Follow DS-B06 and the [Trash view design](../../frontend-design/references/list-and-table.md#trash-views).
 
 - Pass `showTableTools={!isTrashMode}` when the feature uses `ListReportToolbar`.
-- Pass "Kosongkan Sampah" through `trashAction` when cleanup is supported and permitted.
+- Pass supported and permitted cleanup to `ListReportToolbar` through `trashAction`.
 - In Trash, omit `columnSettings` from custom toolbars. Use `renderToolbar={() => null}` to suppress the default settings row.
 - Use distinct `tableId` values for the active list and Trash. This keeps active-list preferences from hiding Trash row actions.
 - Enable multi-select only for supported and permitted bulk Trash actions. Otherwise, omit selection props and selected reports.

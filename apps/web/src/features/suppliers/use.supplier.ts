@@ -124,7 +124,7 @@ export function useSupplierActions() {
         mutationFn: () => supplierService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} supplier dihapus permanen`,
             });
             invalidate();
