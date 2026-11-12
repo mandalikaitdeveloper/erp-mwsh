@@ -87,19 +87,33 @@ for (const [name, Component] of [["FG", FGPrintButton], ["RM", RMPrintButton], [
 }
 
 import { RMList } from "@/features/inventory/rm/components";
-const rmPermissions = vi.hoisted(() => ({ write: false }));
+const rmPermissions = vi.hoisted(() => ({ write: false, delete: true }));
+const rmView = vi.hoisted(() => ({ trash: false }));
 const patchRMFilters = vi.hoisted(() => vi.fn());
 const rmBulkOthers = vi.hoisted(() => vi.fn(async () => ({ affected: 1 })));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (permission: string) => permission === "inventory:rm:write" ? rmPermissions.write : true, hasAny: () => true, hasAll: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (permission: string) => {
+            if (permission === "inventory:rm:write") return rmPermissions.write;
+            if (permission === "inventory:rm:delete") return rmPermissions.delete;
+            return true;
+        },
+        hasAny: () => true,
+        hasAll: () => true,
+    }),
+}));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: ({ onRowSelectionChange, renderToolbar }: {
-        onRowSelectionChange: (selection: Record<string, boolean>) => void;
+    DataTable: ({ enableMultiSelect, onRowSelectionChange, renderToolbar }: {
+        enableMultiSelect: boolean;
+        onRowSelectionChange?: (selection: Record<string, boolean>) => void;
         renderToolbar: (columnSettings: ReactNode) => ReactNode;
     }) => (
         <>
             {renderToolbar(<button>Kolom</button>)}
-            <button onClick={() => onRowSelectionChange({ material: true })}>Select material report</button>
+            {enableMultiSelect && (
+                <button onClick={() => onRowSelectionChange?.({ material: true })}>Select material report</button>
+            )}
         </>
     ),
 }));
@@ -114,10 +128,33 @@ vi.mock("@/features/suppliers/use.supplier-options", () => ({ useReadableSupplie
 vi.mock("@/features/inventory/rm/use.rm", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/inventory/rm/use.rm")>(),
     useActionRMReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryRMTableState: () => ({ queryParams: {}, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: false, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
+    useInventoryRMTableState: () => ({ queryParams: { trash: rmView.trash }, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: rmView.trash, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
     useInventoryRMQuery: () => ({ data: [{ slug: "material", name: "Material", is_others: false }], meta: { total: 1 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
     useActionInventoryRM: () => ({ softDelete: { mutate: vi.fn() }, restore: { mutate: vi.fn() }, hardDelete: { mutate: vi.fn() }, clean: { mutate: vi.fn(), isPending: false }, exportCsv: {}, printAll: {}, bulkForecast: { mutateAsync: rmBulkOthers, isPending: false } }),
 }));
+
+it.each([true, false])("RM Trash only offers cleanup when delete is permitted (delete=%s)", (canDelete) => {
+    rmPermissions.write = true;
+    rmPermissions.delete = canDelete;
+    const { rerender } = render(<RMList />);
+    fireEvent.click(screen.getByRole("button", { name: "Select material report" }));
+    expect(screen.getByRole("button", { name: /^Ekspor$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tambah Bahan Baku" })).toBeTruthy();
+
+    rmView.trash = true;
+    try {
+        rerender(<RMList />);
+        const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Bahan Baku" }));
+        expect(toolbar.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(
+            canDelete ? ["Kosongkan Sampah"] : [],
+        );
+        expect(screen.queryByRole("button", { name: "Select material report" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tambah Bahan Baku" })).toBeNull();
+    } finally {
+        rmView.trash = false;
+        rmPermissions.delete = true;
+    }
+});
 it.each([false, true])("RM selected reports remain available while write actions require permission (write=%s)", (write) => {
     rmPermissions.write = write;
     render(<RMList />);

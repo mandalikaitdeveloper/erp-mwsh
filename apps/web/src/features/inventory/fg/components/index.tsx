@@ -194,9 +194,11 @@ export function FGList() {
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Daftar Produk</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Kelola produk jadi dan pantau statusnya.</p>
                 </div>
-                <Can perm={PERMISSIONS.inventory.fgWrite}>
-                    <FGCreateButton onCreate={() => setCreateOpen(true)} />
-                </Can>
+                {!table.isTrashMode && (
+                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <FGCreateButton onCreate={() => setCreateOpen(true)} />
+                    </Can>
+                )}
             </header>
 
             <Card className="gap-0 rounded-md border-border py-0 shadow-none">
@@ -271,7 +273,7 @@ export function FGList() {
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
                             renderToolbar={renderToolbar}
-                            tableId="fg-table"
+                            tableId={table.isTrashMode ? "fg-trash-table" : "fg-table"}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}

@@ -1,0 +1,115 @@
+/** @vitest-environment jsdom */
+import type { ReactNode } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { OutletList } from "@/features/outlet/components";
+import { SupplierList } from "@/features/suppliers/components";
+import { FragranceList } from "@/features/suppliers/fragrance/components";
+import { WarehouseList } from "@/features/warehouse/components";
+
+const view = vi.hoisted(() => ({ trash: false, isError: false }));
+const refetch = vi.hoisted(() => vi.fn());
+const listQuery = () => ({ data: [], meta: { total: 0 }, isError: view.isError, refetch });
+const tableState = () => ({
+    queryParams: { trash: view.trash },
+    isTrashMode: view.trash,
+    search: "",
+    onSort: vi.fn(),
+});
+const listActions = () => ({
+    remove: { mutate: vi.fn() },
+    restore: { mutate: vi.fn() },
+    clean: { mutate: vi.fn(), isPending: false },
+    exportCsv: { isPending: false },
+    printAll: { isPending: false },
+});
+const report = () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false });
+const sheetSync = () => ({ resyncOne: { mutate: vi.fn() }, disabled: false });
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@tanstack/react-router")>(),
+    Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/outlet/use.outlet", () => ({
+    useOutletQuery: () => listQuery(),
+    useOutletTableState: () => tableState(),
+    useOutletActions: () => listActions(),
+}));
+vi.mock("@/features/warehouse/use.warehouse", () => ({
+    useWarehouseQuery: () => listQuery(),
+    useWarehouseTableState: () => tableState(),
+    useWarehouseActions: () => listActions(),
+}));
+vi.mock("@/features/suppliers/use.supplier", () => ({
+    useSupplierQuery: () => listQuery(),
+    useSupplierTableState: () => tableState(),
+    useSupplierActions: () => listActions(),
+    useActionSupplierReport: () => report(),
+}));
+vi.mock("@/features/suppliers/fragrance/use.fragrance", () => ({
+    useFragranceQuery: () => listQuery(),
+    useFragranceTableState: () => tableState(),
+    useFragranceActions: () => listActions(),
+    useActionFragranceReport: () => report(),
+}));
+vi.mock("@/features/suppliers/sheet/use.sheet", () => ({ useSupplierSheetSync: () => sheetSync() }));
+vi.mock("@/features/suppliers/fragrance/sheet/use.sheet", () => ({ useFragranceSheetSync: () => sheetSync() }));
+vi.mock("@/features/suppliers/components/supplier-form-dialog", () => ({ SupplierFormDialog: () => null }));
+vi.mock("@/features/suppliers/fragrance/components/fragrance-form-dialog", () => ({ FragranceFormDialog: () => null }));
+vi.mock("@/features/suppliers/components/supplier-sheet-sync-drawer", () => ({ SupplierSheetSyncDrawer: () => null }));
+vi.mock("@/features/suppliers/fragrance/components/fragrance-sheet-sync-drawer", () => ({ FragranceSheetSyncDrawer: () => null }));
+vi.mock("@/features/outlet/components/outlet-form-dialog", () => ({ OutletFormDialog: () => null }));
+vi.mock("@/features/warehouse/components/warehouse-form-dialog", () => ({ WarehouseFormDialog: () => null }));
+
+beforeEach(() => {
+    view.trash = false;
+    view.isError = false;
+    refetch.mockClear();
+    localStorage.clear();
+    vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test.each([
+    { name: "Supplier", List: SupplierList, tableId: "supplier-table", reports: true },
+    { name: "Fragrance", List: FragranceList, tableId: "fragrance-table", reports: true },
+    { name: "Outlet", List: OutletList, tableId: "outlet-table", reports: false },
+    { name: "Gudang", List: WarehouseList, tableId: undefined, reports: false },
+])("$name keeps cleanup and error recovery in Trash", ({ name, List, tableId, reports }) => {
+    if (tableId) localStorage.setItem(`${tableId}-visibility`, '{"actions":false}');
+    const { rerender } = render(<List />);
+    expect(screen.getByRole("button", { name: `Tambah ${name}` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    if (tableId) {
+        expect(screen.getByRole("button", { name: "Kolom" })).toBeTruthy();
+        expect(screen.queryByRole("columnheader", { name: "AKSI" })).toBeNull();
+    }
+    if (reports) {
+        expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: /Print PDF|Cetak PDF/ })).toBeTruthy();
+        expect(screen.getByRole("checkbox", { name: "Select all" })).toBeTruthy();
+    }
+
+    view.trash = true;
+    rerender(<List />);
+    expect(screen.getByRole("button", { name: "Lihat Aktif" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bersihkan Trash" })).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /Tambah|Refresh|Kolom|CSV|PDF|Sync Sheet/i })).toEqual([]);
+    expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
+    expect(screen.queryByText("Import")).toBeNull();
+    if (tableId) {
+        expect(screen.getByRole("columnheader", { name: "AKSI" })).toBeTruthy();
+        expect(localStorage.getItem(`${tableId}-visibility`)).toBe('{"actions":false}');
+    }
+
+    view.isError = true;
+    rerender(<List />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+});

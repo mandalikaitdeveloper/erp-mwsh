@@ -78,7 +78,7 @@ export function RMList() {
         sheetSync.resyncOne.mutateAsync, sheetSync.disabled,
     ]);
 
-    const hasSelected = selection.selectedCount > 0;
+    const hasSelected = !table.isTrashMode && selection.selectedCount > 0;
     const selectedMaterials = data.filter((row) => rowSelection[row.slug] && row.can_edit !== false);
     const firstOthersValue = selectedMaterials[0]?.is_others;
     const othersValue = selectedMaterials.some(({ is_others }) => is_others !== firstOthersValue)
@@ -101,7 +101,7 @@ export function RMList() {
             columnSettings={columnSettings}
             onClearSelection={selection.clearSelection}
             canManageData={canWrite}
-            othersAction={canWrite && hasSelected && !table.isTrashMode && (
+            othersAction={canWrite && hasSelected && (
                 <BulkOthersDialog
                     schema={RMBulkOthersFormSchema}
                     itemLabel="bahan baku"
@@ -153,7 +153,7 @@ export function RMList() {
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Raw Materials</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Kelola master bahan baku (RM) dan relasi multi-supplier.</p>
                 </div>
-                {canWrite && (
+                {canWrite && !table.isTrashMode && (
                     <Button size="sm" className="h-9" onClick={() => setCreateOpen(true)}>
                         <Plus aria-hidden="true" /> Tambah Bahan Baku
                     </Button>
@@ -211,7 +211,7 @@ export function RMList() {
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
                             renderToolbar={renderToolbar}
-                            tableId="rm-table"
+                            tableId={table.isTrashMode ? "rm-trash-table" : "rm-table"}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}
@@ -219,9 +219,9 @@ export function RMList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect
-                            rowSelection={rowSelection}
-                            onRowSelectionChange={setRowSelection}
+                            enableMultiSelect={!table.isTrashMode}
+                            rowSelection={table.isTrashMode ? undefined : rowSelection}
+                            onRowSelectionChange={table.isTrashMode ? undefined : setRowSelection}
                             getRowId={(row: ResponseRMDTO) => row.slug}
                         />
                     ) : !isError && (

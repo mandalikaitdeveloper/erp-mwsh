@@ -58,7 +58,7 @@ vi.mock("@/features/inventory/fg/components/form/edit", () => ({ EditFGBody: () 
 vi.mock("@/features/inventory/fg/components/fg-sheet-sync-drawer", () => ({ FGSheetSyncDrawer: () => null }));
 vi.mock("@/features/inventory/fg/components/fg-toolbar", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/inventory/fg/components/fg-toolbar")>(),
-    FGCreateButton: () => null,
+    FGCreateButton: () => <button>Tambah Produk</button>,
 }));
 vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
     CreateFGDialog: () => null,
@@ -177,6 +177,7 @@ describe("FG list bulk-write permission gate", () => {
 
         const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
         expect(multiSelectState.enabled).toBe(false);
+        expect(screen.queryByRole("button", { name: "Tambah Produk" })).toBeNull();
         expect(toolbar.queryAllByRole("button")).toEqual([]);
         permissionState.permissions.add("inventory:fg:delete");
         refresh();

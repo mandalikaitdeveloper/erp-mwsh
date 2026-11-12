@@ -30,7 +30,7 @@ export function OutletList() {
     const [createOpen, setCreateOpen] = useState(false);
     const [editing, setEditing] = useState<ResponseOutletDTO | null>(null);
 
-    const { data, meta, isLoading, isFetching, refetch } = useOutletQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useOutletQuery(table.queryParams);
     const { remove, restore, clean } = useOutletActions();
 
     const columns = useMemo(
@@ -73,27 +73,31 @@ export function OutletList() {
                         Kelola master data outlet dan rute pemasok gudang FG.
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={isFetching}
-                        onClick={() => refetch()}
-                    >
-                        <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
-                        {isFetching ? "Memuat..." : "Refresh"}
-                    </Button>
-                    <Can perm={PERMISSIONS.outlet.create}>
+                {(!table.isTrashMode || isError) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
                         <Button
+                            variant="outline"
                             size="sm"
-                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={() => setCreateOpen(true)}
+                            className="font-bold border-border"
+                            disabled={isFetching}
+                            onClick={() => refetch()}
                         >
-                            <Plus className="h-4 w-4 mr-2" /> Tambah Outlet
+                            <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+                            {isFetching ? "Memuat..." : "Refresh"}
                         </Button>
-                    </Can>
-                </div>
+                        {!table.isTrashMode && (
+                            <Can perm={PERMISSIONS.outlet.create}>
+                                <Button
+                                    size="sm"
+                                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                                    onClick={() => setCreateOpen(true)}
+                                >
+                                    <Plus className="h-4 w-4 mr-2" /> Tambah Outlet
+                                </Button>
+                            </Can>
+                        )}
+                    </div>
+                )}
             </div>
 
             <Card className="rounded-md border-border shadow-none">
@@ -209,7 +213,8 @@ export function OutletList() {
                         </div>
                     ) : (
                         <DataTable
-                            tableId="outlet-table"
+                            renderToolbar={table.isTrashMode ? () => null : undefined}
+                            tableId={table.isTrashMode ? "outlet-trash-table" : "outlet-table"}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}
