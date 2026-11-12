@@ -54,7 +54,7 @@ Out of scope:
 | BR3 | The `stock_condition` filter of the RM stock list selects an RM with a positive balance in the selected month only. | `stock.service.ts` `list` | implemented |
 | BR4 | The RM Forecast and Recommendation stock is GOOD of the exact read month, outside QC_INCOMING warehouses. | `loadOperationalRmStock`, `bufferedNeedProduceSql` | implemented |
 | BR5 | A stock write keeps the ledger rule: the first movement of a month opens it from the latest earlier balance. An RM that shows 0 shows the carried balance plus the movement after its first movement of the month. | `stock-ledger.ts` | implemented |
-| BR6 | A stock import row whose quantity equals the carried balance writes the period row of the target month, with no stock movement. It counts as `unchanged`. A second import of the same row writes nothing. This applies to the RM and the FG import. | `bulk.upsert.ts` (RM, FG) | implemented |
+| BR6 | A stock import row whose quantity equals the carried balance writes the period row of the target month, with no stock movement. It counts as `unchanged`. A second import of the same row writes nothing. Exception: QTY 0 on a carried balance of 0 (or no history) writes no row, because a month without a row already reads 0 (the batched no-op shortcut `findNoOpZeroKeys`, since 2026-10-12). This applies to the RM and the FG import. | `bulk.upsert.ts` (RM, FG) | implemented |
 | BR7 | The RM stock import preview rejects a QTY with a thousands dot ("1.580"), because the parser reads it as 1.58. | `inventory/rm/stock/import/import.service.ts` `preview` | implemented |
 
 ## Acceptance criteria
@@ -67,6 +67,7 @@ Out of scope:
 | AC4 | Given a HOLD balance in the selected month, when the list filters HOLD, then the RM is listed; with HOLD 0 it is not | `stock.service.test.ts` "condition filter selects items with that balance and keeps the physical total" |
 | AC5 | Given GOOD rows in several months, when the forecast reads a month, then it uses that month only | `forecast.stock.shared.test.ts` "RM operational stock uses GOOD on non-QC warehouses for the exact month" |
 | AC6 | Given a carried balance of 12 and no row in the target month, when the import sets 12, then the month gets a row of 12 and no movement | `bulk.test.ts` (RM, FG) "writes the period row at the carried qty, with no movement; a second import writes nothing" |
+| AC6a | Given a carried balance of 0 and no row in the target month, when the import sets 0, then no row and no movement are written and the row counts as `unchanged` | `bulk.test.ts` (RM, FG) "QTY 0 on a carried balance of 0 writes no period row" |
 | AC7 | Given a QTY cell "1.580", when the preview runs, then the row has an error and is not valid | `service.test.ts` "rejects a QTY with a thousands dot and accepts a plain or decimal QTY" |
 
 ## Abuse cases

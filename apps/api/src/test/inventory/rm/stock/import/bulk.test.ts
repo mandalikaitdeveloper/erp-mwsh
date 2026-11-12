@@ -445,4 +445,19 @@ describe("applyRMStockImport — unchanged qty in a month without its own row", 
     expect(second).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
     expect(await prisma.rMStock.count({ where: { rm_id: item.id } })).toBe(2);
   });
+
+  test("QTY 0 on a carried balance of 0 writes no period row", async () => {
+    // A month without a row already reads 0, so the batched no-op shortcut stays (README BR6).
+    const item = await seedRm("11");
+    const wh = await seedWh("zrm");
+    await prisma.rMStock.create({
+      data: { rm_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
+    });
+
+    const result = await applyRMStockImport([{ rm_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
+
+    expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    expect(await prisma.rMStock.count({ where: { rm_id: item.id, period_month: periodMonth } })).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+  });
 });
