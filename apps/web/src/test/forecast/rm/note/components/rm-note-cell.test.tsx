@@ -52,9 +52,11 @@ describe("RmNoteCell", () => {
     });
 
     test("opens one popover on hover and leaves it open on a mouse click", async () => {
-        render(<RmNoteCell {...base} note={note} />);
+        render(<><button type="button">Kontrol lain</button><RmNoteCell {...base} note={note} /></>);
 
         const preview = screen.getByRole("button", { name: note.text });
+        const otherControl = screen.getByRole("button", { name: "Kontrol lain" });
+        act(() => otherControl.focus());
         fireEvent.pointerDown(preview, { pointerType: "mouse" });
         fireEvent.click(preview, { detail: 1 });
         expect(screen.queryByRole("dialog")).toBeNull();
@@ -70,6 +72,8 @@ describe("RmNoteCell", () => {
         expect(screen.queryByRole("tooltip")).toBeNull();
         fireEvent.pointerOut(preview, { pointerType: "mouse" });
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await act(async () => {});
+        expect(document.activeElement).toBe(otherControl);
     });
 
     test("shows a dash and an add button without a note", () => {
