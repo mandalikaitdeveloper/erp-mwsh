@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn, formatQuantity } from "@/lib/utils";
-import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel } from "../anchor-role.labels";
+import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit } from "../anchor-role.labels";
+import { pairedFgStockBreakdown, stockLineLabel } from "../paired-fg-stock.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -175,11 +176,18 @@ export function getPlanningColumns({
       id: "current_stock",
       meta: { label: "Stok" },
       header: () => <span className="text-[9px] uppercase">Stok</span>,
-      cell: ({ row }) => (
-        <span className="font-mono text-sm tabular-nums">
-          {formatQty(row.original.current_stock)}
-        </span>
-      ),
+      cell: ({ row }) => {
+        // paired-fg-stock ui.md items 2 and 7: the sub-text shows in Planning only, not in Master RM.
+        const breakdown = planningMode ? pairedFgStockBreakdown(row.original, formatQty) : null;
+        return (
+          <div className="flex flex-col">
+            <span className="font-mono text-sm tabular-nums">
+              {formatQty(row.original.current_stock)}
+            </span>
+            {breakdown && <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{breakdown}</span>}
+          </div>
+        );
+      },
     },
     {
       id: "net_stock",
@@ -208,7 +216,7 @@ export function getPlanningColumns({
               {formatQty(netStock)}
             </span>
             <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
-              {anchorStockLabel(row.original.planning?.anchor?.role)}:{" "}
+              {stockLineLabel(row.original)}:{" "}
               <span className="font-mono text-[10px] normal-case tabular-nums">
                 {formatQty(physicalStock)}
               </span>

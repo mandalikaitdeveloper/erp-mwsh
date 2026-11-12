@@ -60,6 +60,7 @@ Put each action next to the content it changes.
 - Let the default action fill the available width. Keep the trigger width fixed.
 - Align the dividers and right edges when the controls stack in a menu.
 - Keep column options available when an empty selection disables the default action.
+- Give a stretched split menu button a flexible action area and a fixed-width trigger; use `SplitMenuButton` (L128).
 
 ## Which message goes where
 

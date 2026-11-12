@@ -104,6 +104,7 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
   disposable `_test` database, CI job `backend-migration`).
 - Run that test on the real migrated tables (one transaction, rolled back), never on a table the
   test creates itself: a fake table hides a wrong column (L021).
+- When a soft delete cascades to a child, grep every writer that clears the parent `deleted_at`, not only restore (L112).
 
 ## Transactions and locks (D03, D12–D14)
 

@@ -50,6 +50,8 @@ The shared table is `DataTable` in `src/components/ui/table/data.tsx`. It runs o
 The table registers no client sort, filter, or pagination row model. The API sorts, filters,
 and pages (FU06).
 
+- Give a DataTable a `pageLength` whose largest choice is at most the query `take` cap (L129).
+
 ## One core, three modes
 
 | Mode | URL state | Query | Table |

@@ -9882,6 +9882,137 @@
                 "description": "Read-only POST report; permission `inventory:fg:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}"
               },
               "response": []
+            },
+            {
+              "name": "Create FG \u2014 Paired FG stock setting",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"count_fg_stock_in_rm_planning\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Complete FG \u2014 Paired FG stock setting",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/builder",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "builder"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"SINGLE\",\n      \"mirror_source_fg_slug\": null\n    },\n    \"count_fg_stock_in_rm_planning\": true\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
+              },
+              "response": []
+            },
+            {
+              "name": "Edit FG \u2014 Paired FG stock setting",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"count_fg_stock_in_rm_planning\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
+                    ]
+                  }
+                }
+              ],
+              "response": []
             }
           ],
           "description": "Inventory Finish Goods \u2014 CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."

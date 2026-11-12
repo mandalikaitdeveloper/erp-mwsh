@@ -1,5 +1,6 @@
 import { formatProductSize } from "@/lib/utils/product-size";
 import { FGFormSection } from "../../components/form/fg-form-section";
+import { RmRecommendationFields } from "../../components/form/rm-recommendation-fields";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -107,6 +108,7 @@ export function StepProduct() {
         />
       </FGFormSection>
 
+      <div className="flex min-w-0 flex-col gap-4">
       <Can perm={PERMISSIONS.inventory.fgWrite}>
         <FGFormSection title="Parameter Perencanaan" description="Pengaturan kebutuhan dan cadangan stok produk.">
           <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgForecastWrite]}>
@@ -183,6 +185,8 @@ export function StepProduct() {
           </div>
         </FGFormSection>
       </Can>
+      <RmRecommendationFields name="fg.count_fg_stock_in_rm_planning" showPairHint={!createPairedRM} />
+      </div>
     </div>
   );
 }

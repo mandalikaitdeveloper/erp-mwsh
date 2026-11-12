@@ -47,6 +47,8 @@ so their contracts agree) or `module` (one module). `docs/prd/README.md` → Des
 scope. A `product` scope writes one module folder per module in one pass. It asks one batch for
 all modules, grouped by module, with at most 5 questions per module.
 
+Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
+
 ### 2. Ask one batch
 
 Send all open questions in **one message**. At most 5 (per module for a `product` scope). Each
