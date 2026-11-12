@@ -85,6 +85,8 @@ export const ResponseRMSchema = z.object({
   z_value: z.number().nullable(),
   // Additive: the paired FG (Kertas Tester); a PO of paired RM only may go to an FG warehouse.
   paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
+  // Additive: true when the RM has a paired FG, also when that FG is in Trash (paired_fg is then null).
+  is_paired: z.boolean().optional(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
@@ -102,6 +104,10 @@ export const QueryRMSchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().trim().optional(),
   is_others: queryBool.optional(),
+  // false: only RM without a paired FG; true: only paired RM.
+  paired: queryBool.optional(),
+  // Exact barcode match (not a part), also for an RM in Trash.
+  barcode: z.string().trim().min(1).max(50, "Barcode tidak boleh lebih dari 50 karakter").optional(),
 });
 export type QueryRMDTO = z.infer<typeof QueryRMSchema>;
 

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   FG_PAIRED_RM_IN_USE,
+  FG_ALREADY_PAIRED,
+  PAIR_UNIT_LOCKED,
+  PAIR_UNIT_MISMATCH,
+  RequestFGPairedRmSchema,
+  RM_ALREADY_PAIRED,
+  RM_BARCODE_TAKEN,
+  RMBarcodeTakenDetailsSchema,
+  type RMBarcodeTakenDetailsDTO,
   FGBulkStatusBlockedDetailsSchema,
   type FGBulkStatusBlockedDetailsDTO,
   FGPairedRmInUseDetailsSchema,
@@ -361,5 +369,38 @@ describe("ResponseFGCleanSchema", () => {
     { count: 1, skipped_count: -1 },
   ])("rejects %o", (value) => {
     expect(ResponseFGCleanSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("FG paired RM link contract (README P1–P5, AB11)", () => {
+  test("RequestFGPairedRmSchema accepts both modes", () => {
+    expect(RequestFGPairedRmSchema.parse({ mode: "EXISTING", rm_slug: " kertas-tester " })).toEqual({ mode: "EXISTING", rm_slug: "kertas-tester" });
+    expect(RequestFGPairedRmSchema.parse({ mode: "NEW" })).toEqual({ mode: "NEW" });
+  });
+
+  test("RequestFGPairedRmSchema refuses an unknown mode, an extra field, and an RM slug in NEW mode", () => {
+    for (const body of [
+      { mode: "REPLACE", rm_slug: "x" },
+      { mode: "EXISTING" },
+      { mode: "EXISTING", rm_slug: "" },
+      { mode: "EXISTING", rm_slug: "x", quantity: 2 },
+      { mode: "NEW", rm_slug: "x" },
+      { mode: "NEW", updated_by: "a@b.c" },
+      {},
+    ]) {
+      expect(RequestFGPairedRmSchema.safeParse(body).success).toBe(false);
+    }
+  });
+
+  test("the pair error codes are stable", () => {
+    expect([FG_ALREADY_PAIRED, RM_ALREADY_PAIRED, RM_BARCODE_TAKEN, PAIR_UNIT_MISMATCH, PAIR_UNIT_LOCKED]).toEqual([
+      "FG_ALREADY_PAIRED", "RM_ALREADY_PAIRED", "RM_BARCODE_TAKEN", "PAIR_UNIT_MISMATCH", "PAIR_UNIT_LOCKED",
+    ]);
+  });
+
+  test("RMBarcodeTakenDetailsSchema names the RM and refuses extra keys", () => {
+    const details: RMBarcodeTakenDetailsDTO = { rm_slug: "kertas-tester", rm_name: "Kertas Tester", is_deleted: true };
+    expect(RMBarcodeTakenDetailsSchema.parse(details)).toEqual(details);
+    expect(RMBarcodeTakenDetailsSchema.safeParse({ ...details, barcode: "FG-001" }).success).toBe(false);
   });
 });

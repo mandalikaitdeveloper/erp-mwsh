@@ -522,3 +522,7 @@ the existing importer always writes planning percentages. Preview and status
 permissions are unchanged. Builder NEW RM items supplying `z_value` additionally
 require RM Master write (existing rule) and `inventory:rm-forecast:write`.
 Read masking remains independent under `inventory:fg-forecast:read`.
+
+## FG paired RM link
+
+`POST /api/app/inventory/fg/:slug/paired-rm` links an existing unpaired RM to an FG, or creates the RM from the FG, and adds it to the FG recipe with quantity 1. A paired FG keeps the unit of its paired RM in FG edit and FG import (422 `PAIR_UNIT_LOCKED`, or a row error). The design, the rules P1–P15, and the API live in [docs/modules/inventory/fg](../../../../../../docs/modules/inventory/fg/README.md); this legacy file only points there.

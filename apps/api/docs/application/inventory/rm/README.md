@@ -504,3 +504,7 @@ when valid cached rows supply a Z-value; files omitting it remain available to
 Master writers. Permission denial releases the import lock and does not enqueue
 a worker job. Preview and status permissions are unchanged. Read masking remains
 independent under `inventory:rm-forecast:read`.
+
+## FG paired RM link
+
+`GET /api/app/inventory/rm` takes the optional `paired` filter and an exact `barcode` (which also finds an RM in Trash), and each row carries the optional `is_paired`. A paired RM keeps the unit of its paired FG and cannot become Others in RM edit, the RM Others bulk action, and RM import (422 `PAIR_UNIT_LOCKED`, or a row error). The rules live in [docs/modules/inventory/fg](../../../../../../docs/modules/inventory/fg/README.md) (P11–P15).

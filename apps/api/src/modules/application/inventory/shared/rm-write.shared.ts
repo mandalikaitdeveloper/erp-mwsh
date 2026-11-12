@@ -168,6 +168,8 @@ export type CreateRMInput = {
     is_others?: boolean;
     z_value?: number | null;
     paired_fg_id?: string | null;
+    // The exact unit row of a paired FG (FG README P4), so a unit name with another slug cannot pick another row.
+    unit_id?: number;
 };
 
 // Creates an RM plus its forecast param in one place so every caller
@@ -178,7 +180,7 @@ export const createRMWithParams = async (
     actorEmail: string,
 ): Promise<{ id: string; slug: string }> => {
     const slug = await generateRMSlug(tx, input.name);
-    const unitId = (await getOrCreateUnit(tx, input.unit)).id;
+    const unitId = input.unit_id ?? (await getOrCreateUnit(tx, input.unit)).id;
     const catId = input.raw_mat_category
         ? (await getOrCreateRMCategory(tx, input.raw_mat_category)).id
         : null;

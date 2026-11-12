@@ -26,6 +26,8 @@ const toParams = (q: QueryRMDTO = {}): QueryParams => ({
     sortOrder: q.sortOrder,
     trash: q.trash ? true : undefined,
     is_others: q.is_others,
+    paired: q.paired,
+    barcode: q.barcode,
     visibleColumns: q.visibleColumns || undefined,
     page: q.page,
     take: q.take,

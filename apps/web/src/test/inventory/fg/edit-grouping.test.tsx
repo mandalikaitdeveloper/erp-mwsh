@@ -15,6 +15,8 @@ const state = vi.hoisted(() => {
     fg, groups: {} as Record<string, ResponseForecastGroupDTO & Pick<ResponseForecastGroupSummaryDTO, "member_count">>, read: vi.fn(), update: vi.fn(), refreshFG: vi.fn(), refreshGroup: vi.fn(), error: false,
 }; });
 vi.mock("@tanstack/react-query", async importOriginal => ({ ...await importOriginal<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ fetchQuery: ({ queryKey }: { queryKey: string[] }) => state.refreshGroup(queryKey[3]).then((result: { data: ResponseForecastGroupDTO }) => result.data) }) }));
+// The RM pasangan section has its own tests (paired-rm-section.test.tsx).
+vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useInventoryFG: () => ({ fg: state.fg, isLoading: false, refetch: state.refreshFG }),
     useFormInventoryFG: () => ({ update: { mutateAsync: state.update, isPending: false } }),

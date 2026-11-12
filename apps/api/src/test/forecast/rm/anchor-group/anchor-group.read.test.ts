@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const ACTOR = "anchor-group-read@test.local";
 const RM_PREFIX = "AGRD-";
@@ -40,7 +41,7 @@ async function createFg() {
 async function createRm(pairedFgId?: string) {
     const n = next();
     return prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}${n}`, slug: `${RM_PREFIX}${n}`.toLowerCase(), name: `AGRD RM ${n}`, is_others: false, paired_fg_id: pairedFgId ?? null },
+        data: { barcode: `${RM_PREFIX}${n}`, slug: `${RM_PREFIX}${n}`.toLowerCase(), name: `AGRD RM ${n}`, is_others: false, unit_id: pairedFgId ? await givePairUnit(pairedFgId) : null, paired_fg_id: pairedFgId ?? null },
     });
 }
 

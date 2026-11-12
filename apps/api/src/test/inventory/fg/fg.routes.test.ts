@@ -15,6 +15,7 @@ import { BadRequestError } from "../../../lib/errors.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:fg-forecast:read");
@@ -410,7 +411,7 @@ describe("FG delete and restore with a paired RM", () => {
             data: { code: LONG_CODE, slug: "rt-prm-fg", name: "RT PRM FG", deleted_at: fgDeleted ? new Date() : null },
         });
         const rm = await prisma.rawMaterial.create({
-            data: { slug: "rt-prm-rm", name: "RT PRM RM", barcode: LONG_BARCODE, paired_fg_id: fg.id, deleted_at: rmDeleted ? new Date() : null },
+            data: { slug: "rt-prm-rm", name: "RT PRM RM", barcode: LONG_BARCODE, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id, deleted_at: rmDeleted ? new Date() : null },
         });
         return { fg, rm };
     }

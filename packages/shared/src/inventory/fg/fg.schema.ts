@@ -89,6 +89,31 @@ export const FGPairedRmInUseDetailsSchema = z.object({
 });
 export type FGPairedRmInUseDetailsDTO = z.infer<typeof FGPairedRmInUseDetailsSchema>;
 
+// FG paired RM link (docs/modules/inventory/fg/README.md P1–P15): link an existing RM, or create the RM from the FG.
+export const RequestFGPairedRmSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("EXISTING"),
+    rm_slug: z.string().trim().min(1, "Pilih RM").max(255, "Slug RM tidak valid"),
+  }).strict(),
+  z.object({ mode: z.literal("NEW") }).strict(),
+]);
+export type RequestFGPairedRmDTO = z.input<typeof RequestFGPairedRmSchema>;
+
+export const FG_ALREADY_PAIRED = "FG_ALREADY_PAIRED";
+export const RM_ALREADY_PAIRED = "RM_ALREADY_PAIRED";
+export const RM_BARCODE_TAKEN = "RM_BARCODE_TAKEN";
+export const PAIR_UNIT_MISMATCH = "PAIR_UNIT_MISMATCH";
+// FG edit, RM edit, both imports, and the RM Others bulk action refuse a change that breaks a pair (P11, P12).
+export const PAIR_UNIT_LOCKED = "PAIR_UNIT_LOCKED";
+
+// Sent with RM_BARCODE_TAKEN only to a caller with inventory:rm:read (H04).
+export const RMBarcodeTakenDetailsSchema = z.object({
+  rm_slug: z.string(),
+  rm_name: z.string(),
+  is_deleted: z.boolean(),
+}).strict();
+export type RMBarcodeTakenDetailsDTO = z.infer<typeof RMBarcodeTakenDetailsSchema>;
+
 export const QueryFGSchema = z.object({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim()
     .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),

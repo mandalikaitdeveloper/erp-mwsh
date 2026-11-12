@@ -200,3 +200,15 @@ describe("handleApiFormError", () => {
     }]);
   });
 });
+
+describe("isPairUnitLocked (FG paired RM link P12)", () => {
+    it("is true only for a 422 with code PAIR_UNIT_LOCKED", async () => {
+        const { isPairUnitLocked } = await import("@/lib/utils/error");
+        const { ApiClientError } = await import("@/lib/api");
+
+        expect(isPairUnitLocked(new ApiClientError(422, "Unit tidak bisa diubah", { code: "PAIR_UNIT_LOCKED" }))).toBe(true);
+        expect(isPairUnitLocked(new ApiClientError(409, "x", { code: "PAIR_UNIT_LOCKED" }))).toBe(false);
+        expect(isPairUnitLocked(new ApiClientError(422, "x", { code: "VALIDATION_ERROR" }))).toBe(false);
+        expect(isPairUnitLocked(new Error("PAIR_UNIT_LOCKED"))).toBe(false);
+    });
+});

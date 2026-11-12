@@ -168,6 +168,26 @@ describe("GET /api/app/inventory/rm", () => {
     });
 });
 
+describe("GET /api/app/inventory/rm pair filters (FG paired RM link P3)", () => {
+    test("paired=false&barcode=<code> returns the one unpaired RM, parsed by the shared schema", async () => {
+        const rm = await createRM({});
+        await prisma.rawMaterial.update({ where: { slug: rm.slug }, data: { barcode: "RT-RM-BC-EXACT" } });
+
+        const res = await app.request("/api/app/inventory/rm?paired=false&barcode=RT-RM-BC-EXACT", { headers: auth(superToken) });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { items: unknown[] } };
+        expect(body.data.items).toHaveLength(1);
+        const item = ResponseRMSchema.parse(body.data.items[0]);
+        expect(item).toMatchObject({ slug: rm.slug, is_paired: false });
+    });
+
+    test("422 for a barcode over 50 characters", async () => {
+        const res = await app.request(`/api/app/inventory/rm?barcode=${"X".repeat(51)}`, { headers: auth(superToken) });
+        expect(res.status).toBe(422);
+    });
+});
+
 // POST /
 describe("POST /api/app/inventory/rm", () => {
     test("201 creates RM and response passes contract", async () => {

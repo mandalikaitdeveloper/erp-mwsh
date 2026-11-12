@@ -21,6 +21,7 @@ import type {
 import { DEFAULT_RM_Z_VALUE } from "./rm.schema.js";
 import ExcelJS from "exceljs";
 import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
+import { assertPairConsistent, lockPairForRm, pairOthersLockedError, throwPairWriteError } from "../shared/pair-invariant.shared.js";
 import {
     RM_EXPORT_ALL_HEADERS,
     RM_EXPORT_COLUMN_KEYS,
@@ -74,6 +75,7 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
     is_others: row.is_others,
     z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : DEFAULT_RM_Z_VALUE,
     paired_fg: row.paired_fg && row.paired_fg.deleted_at === null ? { code: row.paired_fg.code, name: row.paired_fg.name } : null,
+    is_paired: row.paired_fg_id !== null,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -81,7 +83,9 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
 });
 
 export const buildRMWhere = (query: QueryRMDTO, access: SupplierReadAccess = unrestrictedSupplierAccess): Prisma.RawMaterialWhereInput => ({
-    deleted_at: query.trash ? { not: null } : null,
+    // An exact barcode also finds an RM in Trash: the Edit FG pair section names it (FG README P3, P5).
+    ...(query.barcode === undefined ? { deleted_at: query.trash ? { not: null } : null } : { barcode: query.barcode }),
+    ...(typeof query.paired === "boolean" ? { paired_fg_id: query.paired ? { not: null } : null } : {}),
     ...(typeof query.is_others === "boolean" ? { is_others: query.is_others } : {}),
     ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
     ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),
@@ -205,13 +209,21 @@ export const update = async (
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
             // D14: the supplier rows before the RM row, as PO submit locks them.
             const suppliers = data.suppliers !== undefined ? await resolveSuppliers(tx, data.suppliers) : undefined;
-            await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;
+            // FG README P13: the paired FG row, then the RM row (an unpaired RM locks only its row).
+            const pair = await lockPairForRm(tx, existing.id);
             // Again under the RM lock: a fragrance link can commit between the first check and the lock.
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
 
             const unitId = data.unit !== undefined
                 ? (await getOrCreateUnit(tx, data.unit)).id
                 : undefined;
+            if (pair) {
+                assertPairConsistent({
+                    fg_unit_id: pair.fg_unit_id,
+                    rm_unit_id: unitId ?? pair.rm_unit_id,
+                    rm_is_others: data.is_others ?? pair.rm_is_others,
+                });
+            }
 
             const catId = data.raw_mat_category !== undefined
                 ? data.raw_mat_category
@@ -249,7 +261,8 @@ export const update = async (
                 where:   { id: existing.id },
                 include: RM_INCLUDE,
             });
-        });
+        // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
+        }, { maxWait: 5_000, timeout: 15_000 });
 
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
         return mapResponse(rm, access);
@@ -257,7 +270,7 @@ export const update = async (
         if (isPrismaUniqueError(err)) {
             throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
         }
-        throw err;
+        return throwPairWriteError(err);
     }
 };
 
@@ -271,6 +284,10 @@ export const setForecastEligibility = async (
     await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE slug = ANY(${slugs}::text[]) ORDER BY id FOR UPDATE`;
     if (!access.fragrance && await tx.rawMaterial.count({ where: { slug: { in: slugs }, supplier_materials: { some: { supplier: { is_fragrance: true } } } } })) {
         throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+    }
+    // FG README P13: under the RM locks no pair can start on these RM (a pair locks its RM too).
+    if (isOthers && await tx.rawMaterial.count({ where: { slug: { in: slugs }, deleted_at: null, paired_fg_id: { not: null } } })) {
+        throw pairOthersLockedError();
     }
     const active = await tx.rawMaterial.findMany({
         where: { slug: { in: slugs }, deleted_at: null },

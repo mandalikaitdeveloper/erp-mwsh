@@ -5,6 +5,7 @@ import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFixture } from "../../purchase/receipt/receipt.fixtures.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { givePairUnit } from "../../fixtures/pair-unit.js";
 
 // QC Incoming test support: a receivable PO (receipt fixtures) plus QC_INCOMING warehouses.
 export const QC_WAREHOUSE_PREFIX = "qcin-tst-wh-";
@@ -81,7 +82,7 @@ export const seedKtContext = async (input: { ordered?: number[] } = {}): Promise
             data: { code: `${KT_FG_PREFIX}${tag}-${index}`, slug: `${KT_FG_PREFIX}${tag}-${index}`.toLowerCase(), name: `KT FG ${index}`, status: "ACTIVE", updated_by: "qc-fixture@test.local" },
             select: { id: true },
         });
-        await prisma.rawMaterial.update({ where: { id: rmId }, data: { paired_fg_id: fg.id } });
+        await prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
         fgIds.push(fg.id);
     }
     await prisma.purchaseOrder.update({ where: { id: ctx.po.po_id }, data: { destination_warehouse_id: fgWarehouse.id } });

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { generateUniqueFGSlug } from "../../../../../../lib/fg-slug.js";
 import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
+import { PAIR_UNIT_LOCKED_UNIT_MESSAGE, lockPairsForImport } from "../../../shared/pair-invariant.shared.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];
@@ -59,13 +60,48 @@ const splitOpenProdevMembers = async (
     };
 };
 
+/**
+ * Update mode only (FG README P12, P13): lock the paired RM of the chunk FG after the FG rows, then split off
+ * the rows that would give a paired FG another unit than its RM. The other rows still save.
+ */
+const splitPairUnitChanges = async (
+    tx: Prisma.TransactionClient,
+    rows: BulkFGRow[],
+): Promise<{ allowed: BulkFGRow[]; skipped: SkippedFGRow[] }> => {
+    const slugs = rows.flatMap((row) => (row.slug != null ? [row.slug] : []));
+    const codes = rows.filter((row) => row.slug == null).map((row) => row.code);
+    if (slugs.length === 0 && codes.length === 0) return { allowed: rows, skipped: [] };
+    const existing = await tx.finishGood.findMany({
+        where: { OR: [...(slugs.length > 0 ? [{ slug: { in: slugs } }] : []), ...(codes.length > 0 ? [{ code: { in: codes } }] : [])] },
+        select: { id: true, slug: true, code: true },
+    });
+    const pairs = await lockPairsForImport(tx, { fgIds: existing.map((fg) => fg.id), rmIds: [] });
+    if (pairs.length === 0) return { allowed: rows, skipped: [] };
+    const rmUnitByFgId = new Map(pairs.map((pair) => [pair.fg_id, pair.rm_unit_id]));
+    const idBySlug = new Map(existing.map((fg) => [fg.slug, fg.id]));
+    const idByCode = new Map(existing.map((fg) => [fg.code, fg.id]));
+    const breaksPair = (row: BulkFGRow): boolean => {
+        const id = row.slug != null ? idBySlug.get(row.slug) : idByCode.get(row.code);
+        if (id === undefined || !rmUnitByFgId.has(id)) return false;
+        const rmUnitId = rmUnitByFgId.get(id);
+        return row.unit_id === null || rmUnitId === null || row.unit_id !== rmUnitId;
+    };
+    return {
+        allowed: rows.filter((row) => !breaksPair(row)),
+        skipped: rows.filter(breaksPair).map((row) => ({ code: row.code, reason: PAIR_UNIT_LOCKED_UNIT_MESSAGE })),
+    };
+};
+
 export async function bulkUpsertFG(
     tx: Prisma.TransactionClient,
     input: BulkFGRow[],
     mode: "skip" | "update",
 ): Promise<BulkUpsertFGResult> {
     if (input.length === 0) return { saved: [], skipped: [] };
-    const { allowed: rows, skipped } = mode === "update" ? await splitOpenProdevMembers(tx, input) : { allowed: input, skipped: [] };
+    const prodev = mode === "update" ? await splitOpenProdevMembers(tx, input) : { allowed: input, skipped: [] };
+    const pairCheck = mode === "update" ? await splitPairUnitChanges(tx, prodev.allowed) : { allowed: prodev.allowed, skipped: [] };
+    const rows = pairCheck.allowed;
+    const skipped = [...prodev.skipped, ...pairCheck.skipped];
     if (rows.length === 0) return { saved: [], skipped };
 
     const now = new Date();

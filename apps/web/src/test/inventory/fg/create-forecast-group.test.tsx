@@ -37,6 +37,8 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
         return { data: id ? qc.getQueryData<ResponseForecastGroupDTO>(settingsKeys.group(id)) : undefined, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() };
     },
 }));
+// The RM pasangan section has its own tests (paired-rm-section.test.tsx).
+vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({ create: { isPending: false, mutateAsync: state.createFG }, update: { isPending: false, mutateAsync: state.updateFG } }),
     useInventoryFG: () => ({ fg, isLoading: false, refetch: async () => fg }),

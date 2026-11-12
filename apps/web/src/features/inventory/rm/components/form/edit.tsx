@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { DialogFooter } from "@/components/ui/dialog";
 import { errorAtom } from "@/shared/store";
-import { handleApiFormError } from "@/lib/utils/error";
+import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
@@ -84,6 +84,11 @@ export function EditRMBody({
             await update.mutateAsync({ slug, body: withRMForecastAccess(converted.body, canEditForecast) });
             onSuccess?.();
         } catch (e) {
+            // FG paired RM link P12: the message names the refused change; Others when the user just turned it on.
+            if (isPairUnitLocked(e)) {
+                form.setError(values.is_others && !rm?.is_others ? "is_others" : "unit", { type: "server", message: e.message });
+                return;
+            }
             if (!handleApiFormError(e, form.setError)) {
                 setError({ message: (e as ApiClientError).message || "Gagal memperbarui RM" });
             }

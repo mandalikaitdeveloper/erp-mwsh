@@ -9,6 +9,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { ResponseFGRecipeMaterialListSchema } from "@erp/shared/forecast/recipe/recipe.schema";
 import { ResponseRmAnchorGroupPreviewSchema, ResponseRmAnchorGroupSchema } from "@erp/shared/forecast/rm/anchor-group.schema";
+import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const BASE = "/api/app/forecast/rm/anchor-groups";
 const ACTOR_EMAIL = "anchor-group-routes@test.local";
@@ -75,7 +76,7 @@ async function fixture() {
         data: { code: `${FG_PREFIX}${counter}`, slug: `${FG_PREFIX}${counter}`.toLowerCase(), name: `AGR FG ${counter}`, is_others: false, status: "ACTIVE" },
     });
     const member = await prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}M${counter}`, slug: `${RM_PREFIX}m${counter}`.toLowerCase(), name: `AGR member ${counter}`, is_others: false, paired_fg_id: fg.id },
+        data: { barcode: `${RM_PREFIX}M${counter}`, slug: `${RM_PREFIX}m${counter}`.toLowerCase(), name: `AGR member ${counter}`, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });

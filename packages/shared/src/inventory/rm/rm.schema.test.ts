@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { RequestRMSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
+import { QueryRMSchema, RequestRMSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
 import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema, RMImportRowSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
@@ -128,5 +128,28 @@ describe("RM supplier link currency (BR1, BR3, AB1)", () => {
 
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues[0]?.path).toEqual(["currency"]);
+  });
+});
+
+describe("RM pair filters and is_paired (FG paired RM link P3, N2)", () => {
+  test("QueryRMSchema parses paired and an exact barcode", () => {
+    expect(QueryRMSchema.parse({ paired: "false", barcode: " FG-001 " })).toMatchObject({ paired: false, barcode: "FG-001" });
+    expect(QueryRMSchema.parse({ paired: "true" }).paired).toBe(true);
+    expect(QueryRMSchema.parse({}).paired).toBeUndefined();
+  });
+
+  test("QueryRMSchema refuses a barcode over 50 characters", () => {
+    expect(QueryRMSchema.safeParse({ barcode: "X".repeat(51) }).success).toBe(false);
+    expect(QueryRMSchema.safeParse({ barcode: "X".repeat(50) }).success).toBe(true);
+  });
+
+  test("ResponseRMSchema parses a row with and without is_paired", () => {
+    const row = {
+      slug: "kertas-tester", barcode: "FG-001", name: "Kertas Tester", min_stock: null, unit: "PCS",
+      raw_mat_category: null, suppliers: [], updated_by: null, created_at: "2026-11-11T00:00:00.000Z",
+      updated_at: null, deleted_at: null, is_others: false, z_value: 1.65, paired_fg: null,
+    };
+    expect(ResponseRMSchema.parse(row).is_paired).toBeUndefined();
+    expect(ResponseRMSchema.parse({ ...row, is_paired: true }).is_paired).toBe(true);
   });
 });
