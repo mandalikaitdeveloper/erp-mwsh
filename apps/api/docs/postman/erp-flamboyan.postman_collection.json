@@ -8681,6 +8681,86 @@
               }
             },
             {
+              "name": "Pair RM \u2014 Link Existing RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mode\": \"EXISTING\",\n  \"rm_slug\": \"kertas-tester-besar-gorgeous-tuberose-150\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/paired-rm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "ktb-gor",
+                    "paired-rm"
+                  ]
+                },
+                "description": "POST /:slug/paired-rm mode EXISTING \u2014 hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+              }
+            },
+            {
+              "name": "Pair RM \u2014 Create RM from FG",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mode\": \"NEW\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/paired-rm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "ktb-gor",
+                    "paired-rm"
+                  ]
+                },
+                "description": "POST /:slug/paired-rm mode NEW \u2014 buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+              }
+            },
+            {
               "name": "Clean Trash FG",
               "request": {
                 "method": "DELETE",

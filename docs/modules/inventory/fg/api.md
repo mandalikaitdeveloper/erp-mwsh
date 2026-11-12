@@ -40,8 +40,8 @@ The activity log: `Soft deleted FG <code>; trashed paired RM <rm id> (<barcode o
 
 | Method and path | Permission | Request and response schemas | Success | Status |
 |---|---|---|---|---|
-| `POST /api/app/inventory/fg/:slug/paired-rm` (JSON body at most 4 KiB, 413 above) | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` (README P1–P15) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| `GET /api/app/inventory/rm` (changed) | `inventory:rm:read` | `QueryRMSchema` adds an optional `paired` boolean and an optional exact `barcode`. `paired=false` returns only RM without a paired FG. `barcode` matches the whole barcode, not a part, and also returns an RM in Trash (a barcode is unique, so at most one row). `ResponseRMSchema` adds optional `is_paired`, true also when the paired FG is in Trash; `paired_fg` stays null for a trashed FG | 200 | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| `POST /api/app/inventory/fg/:slug/paired-rm` (JSON body at most 4 KiB, 413 above) | `inventory:fg:write`, then `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` (README P1–P15) | `RequestFGPairedRmSchema`: mode `EXISTING` with an RM slug, or mode `NEW`. Response `ResponseFGSchema` | 200 with the FG and its `paired_rm` | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| `GET /api/app/inventory/rm` (changed) | `inventory:rm:read` | `QueryRMSchema` adds an optional `paired` boolean and an optional exact `barcode`. `paired=false` returns only RM without a paired FG. `barcode` matches the whole barcode, not a part, and also returns an RM in Trash (a barcode is unique, so at most one row). `ResponseRMSchema` adds optional `is_paired`, true also when the paired FG is in Trash; `paired_fg` stays null for a trashed FG | 200 | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 Keep `RequestFGPairedRmSchema` in `packages/shared/src/inventory/fg/fg.schema.ts`. It is strict.
 
@@ -63,9 +63,9 @@ The activity log, with control characters removed from the code and the barcode 
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `PATCH /api/app/inventory/fg/:slug` (FG edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired RM (README P11, P12) | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| `PUT /api/app/inventory/rm/:slug` (RM edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired FG, or `is_others` becomes true on a paired RM | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| `PATCH /api/app/inventory/fg/:slug` (FG edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired RM (README P11, P12) | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| `PUT /api/app/inventory/rm/:slug` (RM edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired FG, or `is_others` becomes true on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | FG import and RM import, preview and execute | A row error on the row; the other rows continue |
-| `PATCH /api/app/inventory/rm/forecast-eligibility` (RM Others bulk action) | 422 `PAIR_UNIT_LOCKED` for the whole batch when it sets Others on a paired RM | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| `PATCH /api/app/inventory/rm/forecast-eligibility` (RM Others bulk action) | 422 `PAIR_UNIT_LOCKED` for the whole batch when it sets Others on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`; Others change `RM pasangan FG tidak bisa dijadikan Others`. A `check_violation` from the pair trigger (README P14) maps to the same 422.

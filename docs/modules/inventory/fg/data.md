@@ -30,6 +30,6 @@ The pair action sets `raw_materials.paired_fg_id`, may create a `RawMaterial` wi
 
 ## Pair invariant constraint
 
-A migration adds a constraint trigger function on `raw_materials` (insert, and update of `unit_id`, `is_others`, `paired_fg_id`) and on `finish_goods` (update of `unit_id`). It raises `check_violation` when a paired FG and RM have different or empty units, or the paired RM is `is_others` (README P11, P14). The pattern is the PO charge trigger in `20261111050000_po_discount_constraints`. No column or index changes, so `schema.prisma` stays the same.
+Migration `20261112090000_fg_rm_pair_invariant` adds a constraint trigger function on `raw_materials` (insert, and update of `unit_id`, `is_others`, `paired_fg_id`) and on `finish_goods` (update of `unit_id`). It raises `check_violation` when a paired FG and RM have different or empty units, or the paired RM is `is_others` (README P11, P14). The pattern is the PO charge trigger in `20261111050000_po_discount_constraints`. No column or index changes, so `schema.prisma` stays the same.
 
 The migration first counts the pairs that break P11 and raises an exception when the count is not zero, so it applies nothing (README P15). The development database `flamboyan` had 0 pairs on 2026-11-11. The plan's Rollout note gives the count query and the fix in the edit dialogs.

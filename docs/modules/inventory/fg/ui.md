@@ -5,7 +5,7 @@
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
-| RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 ## List loading
 
@@ -64,14 +64,14 @@ The delete toast names the RM that moved. A 409 shows the server message, which 
 
 ## RM pasangan section
 
-The section sits in the Edit FG dialog, below the FG fields. It has its own action and its own request. The FG **Simpan** button does not send the pair.
+The section sits in the Edit FG dialog, below the FG fields. It has its own action and its own request. The FG **Update Produk** button does not send the pair.
 
 ```wireframe
 RM Pasangan
 Belum ada RM pasangan @muted
-RM dengan barcode FG-001 ditemukan: Kertas Tester FG-001 | Hubungkan @primary
-Atau pilih RM lain | Pilih material RM
-Hubungkan @primary | Buat RM dari FG
+RM dengan barcode FG-001 ditemukan: Kertas Tester FG-001 | Hubungkan
+Atau pilih RM lain | Hubungkan
+Buat RM dari FG
 ```
 
 1. Paired FG: show **<name> (<barcode>)** read only. Add the badge **Di Trash** when `paired_rm.is_deleted`. No action.
@@ -81,10 +81,11 @@ Hubungkan @primary | Buat RM dari FG
    - The RM is paired, in Trash, Others, or has another unit: name it with the reason (**sudah berpasangan dengan <FG code>**, or **sudah berpasangan dengan FG di Trash** when `is_paired` is true and `paired_fg` is null, **di Trash**, **Others**, **unitnya berbeda**). No link action for it, and no **Buat RM dari FG**. (README P2, P3, P5.)
 3. Unpaired FG: show `RmPicker` with `paired=false` and `is_others=false`, and the **Hubungkan** button.
 4. Show **Buat RM dari FG** only when no RM has the FG code as barcode, or when the user has no `inventory:rm:read` (then a 409 shows the server message). Disable it with the hint **Isi unit FG dulu** when the FG has no unit, or **Kode FG lebih dari 50 karakter; hubungkan RM yang ada** when the code is too long.
-5. Confirm each action with `ConfirmDialog`. The text names the RM and says **RM akan ditambahkan ke resep dengan jumlah 1 jika belum ada di resep.**
-6. On success, show a toast and keep the dialog open with the read-only state. On 409 or 422, show the server message. For `RM_BARCODE_TAKEN`, name the RM from the details when they exist.
-7. Hide the actions without `inventory:rm:write` or `forecast:recipe:write`. Without `inventory:rm:read`, hide the proposal, the picker, and **Hubungkan**; keep **Buat RM dari FG**.
-8. The picker and the server both refuse an RM with another unit (P2). The picker shows the RM unit beside its name.
+5. **Hubungkan** and **Buat RM dari FG** use the `outline` variant: **Update Produk** is the one primary action of the dialog (DS-B01). The section is the last block of the dialog body (DS-F04: the dialog test still holds).
+6. Confirm each action with `ConfirmDialog`, because the UI has no unpair. The title asks the action and names the RM: **Hubungkan RM <name>?** or **Buat RM dari <FG code>?** (DS-W04). The text names the RM and says **RM akan ditambahkan ke resep dengan jumlah 1 jika belum ada di resep.**
+7. On success, show a toast and keep the dialog open with the read-only state. On 409 or 422, show the server message. For `RM_BARCODE_TAKEN`, name the RM from the details when they exist.
+8. Hide the actions without `inventory:rm:write` or `forecast:recipe:write`. Without `inventory:rm:read`, hide the proposal, the picker, and **Hubungkan**; keep **Buat RM dari FG**.
+9. The server refuses an RM with another unit (P2, 422 `PAIR_UNIT_MISMATCH`). The picker shows the RM unit under each option so the user can see it first.
 
 ## Pair invariant in the edit dialogs and imports
 
