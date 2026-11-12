@@ -29,27 +29,30 @@ export type BulkFGRow = {
 
 type UpsertedRow = { id: string; code: string; slug: string };
 export type SkippedFGRow = { code: string; reason: string };
-export type BulkUpsertFGResult = { saved: UpsertedRow[]; skipped: SkippedFGRow[] };
+export type RestoredPairedRM = { id: string; slug: string; barcode: string | null; fg_code: string };
+export type BulkUpsertFGResult = { saved: UpsertedRow[]; skipped: SkippedFGRow[]; revived: UpsertedRow[]; restoredRms: RestoredPairedRM[] };
 
 /**
  * Update mode only: lock the FG rows the chunk updates (id order, BR19), then split off the rows of an
  * OPEN Prodev member (BR12). The guard filters and never throws, so the other rows still save (plan N11).
+ * Also returns the ids of the locked FG rows in trash: the upsert revives them (FG README T7).
  */
 const splitOpenProdevMembers = async (
     tx: Prisma.TransactionClient,
     rows: BulkFGRow[],
-): Promise<{ allowed: BulkFGRow[]; skipped: SkippedFGRow[] }> => {
+): Promise<{ allowed: BulkFGRow[]; skipped: SkippedFGRow[]; trashedFgIds: Set<string> }> => {
     const slugs = rows.flatMap((row) => (row.slug != null ? [row.slug] : []));
     const codes = rows.filter((row) => row.slug == null).map((row) => row.code);
     const conditions: Prisma.Sql[] = [];
     if (slugs.length > 0) conditions.push(Prisma.sql`slug IN (${Prisma.join(slugs)})`);
     if (codes.length > 0) conditions.push(Prisma.sql`code IN (${Prisma.join(codes)})`);
-    if (conditions.length === 0) return { allowed: rows, skipped: [] };
-    const locked = await tx.$queryRaw<Array<{ id: string; slug: string; code: string }>>(Prisma.sql`
-        SELECT id, slug, code FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE
+    if (conditions.length === 0) return { allowed: rows, skipped: [], trashedFgIds: new Set() };
+    const locked = await tx.$queryRaw<Array<{ id: string; slug: string; code: string; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, slug, code, deleted_at FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE
     `);
+    const trashedFgIds = new Set(locked.filter((fg) => fg.deleted_at !== null).map((fg) => fg.id));
     const openIds = await findOpenProdevMemberFgIds(tx, locked.map((fg) => fg.id));
-    if (openIds.size === 0) return { allowed: rows, skipped: [] };
+    if (openIds.size === 0) return { allowed: rows, skipped: [], trashedFgIds };
     const blocked = locked.filter((fg) => openIds.has(fg.id));
     const blockedSlugs = new Set(blocked.map((fg) => fg.slug));
     const blockedCodes = new Set(blocked.map((fg) => fg.code));
@@ -57,7 +60,32 @@ const splitOpenProdevMembers = async (
     return {
         allowed: rows.filter((row) => !isBlocked(row)),
         skipped: rows.filter(isBlocked).map((row) => ({ code: row.code, reason: PRODEV_OPEN_FG_MESSAGE })),
+        trashedFgIds,
     };
+};
+
+/**
+ * Update mode only (FG README T7): restore the trashed paired RM of each FG that the upsert revived, as the FG
+ * restore does (T4). `splitPairUnitChanges` already locked these RM rows after the FG rows (P13).
+ */
+const restorePairedRmsOfRevivedFGs = async (
+    tx: Prisma.TransactionClient,
+    revived: UpsertedRow[],
+    actor: string,
+): Promise<RestoredPairedRM[]> => {
+    if (revived.length === 0) return [];
+    const rms = await tx.rawMaterial.findMany({
+        where: { paired_fg_id: { in: revived.map((fg) => fg.id) }, deleted_at: { not: null } },
+        select: { id: true, slug: true, barcode: true, paired_fg_id: true },
+        orderBy: { id: "asc" },
+    });
+    if (rms.length === 0) return [];
+    await tx.rawMaterial.updateMany({
+        where: { id: { in: rms.map((rm) => rm.id) } },
+        data: { deleted_at: null, updated_by: actor },
+    });
+    const codeByFgId = new Map(revived.map((fg) => [fg.id, fg.code]));
+    return rms.map((rm) => ({ id: rm.id, slug: rm.slug, barcode: rm.barcode, fg_code: codeByFgId.get(rm.paired_fg_id!)! }));
 };
 
 /**
@@ -97,12 +125,12 @@ export async function bulkUpsertFG(
     input: BulkFGRow[],
     mode: "skip" | "update",
 ): Promise<BulkUpsertFGResult> {
-    if (input.length === 0) return { saved: [], skipped: [] };
-    const prodev = mode === "update" ? await splitOpenProdevMembers(tx, input) : { allowed: input, skipped: [] };
+    if (input.length === 0) return { saved: [], skipped: [], revived: [], restoredRms: [] };
+    const prodev = mode === "update" ? await splitOpenProdevMembers(tx, input) : { allowed: input, skipped: [], trashedFgIds: new Set<string>() };
     const pairCheck = mode === "update" ? await splitPairUnitChanges(tx, prodev.allowed) : { allowed: prodev.allowed, skipped: [] };
     const rows = pairCheck.allowed;
     const skipped = [...prodev.skipped, ...pairCheck.skipped];
-    if (rows.length === 0) return { saved: [], skipped };
+    if (rows.length === 0) return { saved: [], skipped, revived: [], restoredRms: [] };
 
     const now = new Date();
     const slugRows = rows.filter((r) => r.slug != null);
@@ -216,7 +244,7 @@ export async function bulkUpsertFG(
         }
     }
 
-    if (upserted.length === 0) return { saved: [], skipped };
+    if (upserted.length === 0) return { saved: [], skipped, revived: [], restoredRms: [] };
 
     // Pass 2: finish_good_forecast_params — rowsByCode memuat SEMUA rows (slug + code path)
     const rowsByCode = new Map(rows.map((r) => [r.code, r]));
@@ -247,5 +275,9 @@ export async function bulkUpsertFG(
             updated_at = NOW() AT TIME ZONE 'UTC'
     `;
 
-    return { saved: upserted, skipped };
+    // Every row of one call comes from one import job, so they share one actor.
+    const revived = upserted.filter((fg) => prodev.trashedFgIds.has(fg.id));
+    const restoredRms = await restorePairedRmsOfRevivedFGs(tx, revived, rows[0]!.updated_by);
+
+    return { saved: upserted, skipped, revived, restoredRms };
 }

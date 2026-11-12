@@ -66,7 +66,7 @@ Pair at create in **Tambah Produk** too, in the same transaction as the FG (PC1â
 
 Add the bulk status action to the current FG list in Data Master.
 
-Move the paired RM with an FG soft delete and an FG restore. Out of scope: RM delete (it does not trash the FG), FG and RM purge, RM `forceDelete`, bulk delete, and the FG import revive path (follow-up [#255](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/255)).
+Move the paired RM with an FG soft delete and an FG restore. Out of scope: RM delete (it does not trash the FG), FG and RM purge, RM `forceDelete`, and bulk delete. An FG import that revives a trashed FG also restores its trashed paired RM (T7, [#255](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/255)).
 
 Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**. The FG delete asks whether the paired RM goes to Trash too. Keep every pair, also a builder pair, consistent in FG edit, RM edit, FG import, and RM import (P11, P12). Out of scope: unpair or replace outside the FG delete (TD2), a bulk or automatic pair run, pairing from the RM dialog, suppliers for the new RM, and a quantity other than 1.
 
@@ -85,6 +85,7 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | T4 | An FG restore also restores its trashed paired RM in the same transaction, whoever trashed it. | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | T5 | The trashed paired RM leaves its anchor group, the same as a direct RM delete ([anchor group BR18](../../forecast/anchor-group/README.md)). A restore does not put it back. | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | T6 | A paired RM with stock or an open PO goes to Trash with its FG. A direct RM delete has no stock or PO guard either. Accepted risk. | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
+| T7 | An FG import in `update` mode that revives a trashed FG also restores its trashed paired RM in the same chunk transaction, whoever trashed it (as T4). An FG that was live before the import keeps its trashed RM in Trash (T3). `skip` mode revives nothing. The job result warns `RM <barcode> dipulihkan bersama FG <code>`. | implemented ([plan](../../../plans/2026-11-12-fg-import-revive-paired-rm.md)) |
 | P1 | Pair only a live FG that has no paired RM, live or in Trash. Else refuse with 409 `FG_ALREADY_PAIRED`. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P2 | Link mode: the RM is live, not `is_others`, has no paired FG, and has the same unit as the FG. Else refuse: 404 for a missing or trashed RM, 422 for an `is_others` RM, 409 `RM_ALREADY_PAIRED` for a paired RM, 422 `PAIR_UNIT_MISMATCH` when a unit differs or is empty. The QC handover moves RM to FG one to one. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P3 | The matching key is FG code = RM barcode. The dialog proposes that RM first. The user can pick another unpaired RM; the server does not compare the barcode. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
@@ -137,6 +138,7 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | AC20 | Delete an FG with a live paired RM and turn the option off. | The FG goes to Trash; the RM stays live, unpaired, and out of its anchor group; the toast names the released RM. A restore brings back only the FG. | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | AC21 | Open Edit FG for a paired FG, turn on **Hitung stok FG di Rekomendasi RM**, and click **Update Produk**. | The FG saves with the setting on. Reopen: the switch is on. The RM Recommendation counts the FG stock ([forecast AC1](../../forecast/paired-fg-stock/README.md#acceptance-criteria)). | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
 | AC22 | As a user with `inventory:fg:write` and without `inventory:fg:forecast:write`, create an `ACTIVE` FG in Create FG with the switch on and **Tanpa RM pasangan**; then one with the switch on and **Buat RM dari FG**. Then create an `ACTIVE` FG in FG Builder with the switch on and **Buat RM pasangan** checked; its paired RM is in no anchor group. | Both FG save with the setting on. The first shows the hint **Berlaku setelah FG punya RM pasangan** and has no effect in the RM Recommendation; the second hides the hint and counts its FG stock at once. The second counts its FG stock at once. After the first FG is paired in Edit FG, its FG stock counts too. | implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| AC23 | Import an FG file in `update` mode with the code of an FG in Trash whose paired RM is in Trash. | After the import, the FG and the RM are live. The result names the RM. The RM list shows it. | implemented ([plan](../../../plans/2026-11-12-fg-import-revive-paired-rm.md)) |
 
 ## Abuse cases
 

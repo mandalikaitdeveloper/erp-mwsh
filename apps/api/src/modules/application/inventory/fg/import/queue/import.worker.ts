@@ -8,6 +8,7 @@ import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js"
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
 import { bulkUpsertFG, chunkArray, type BulkFGRow } from "../bulk/bulk.upsert.js";
 import { enqueueFGSheetResyncAll } from "../../sheet/sheet.queue.js";
+import { enqueueRawMaterialTrashSync } from "../../../shared/rm-trash.shared.js";
 import { FGImportJobPayloadSchema, type FGImportJobPayload, type FGImportJobResult, type FGImportPreviewRow } from "../import.schema.js";
 
 const PREFIX = "fg:import";
@@ -132,14 +133,22 @@ export async function processFGImportJob(
                 const chunkCodes = chunk.map((r) => r.code);
                 const preExisting = await tx.finishGood.findMany({
                     where: { OR: [...(chunkSlugs.length > 0 ? [{ slug: { in: chunkSlugs } }] : []), ...(chunkCodes.length > 0 ? [{ code: { in: chunkCodes } }] : [])] },
-                    select: { slug: true, code: true, deleted_at: true },
+                    select: { slug: true, code: true },
                 });
-                const { saved: upserted, skipped: guarded } = await bulkUpsertFG(tx, chunk, mode);
-                return { preExisting, upserted, guarded };
+                const { saved: upserted, skipped: guarded, revived, restoredRms } = await bulkUpsertFG(tx, chunk, mode);
+                return { preExisting, upserted, guarded, revived, restoredRms };
             }, { maxWait: 10000, timeout: 60000 });
 
             // BR12: a row of an OPEN Prodev member is skipped, not failed (plan N11). It counts in `skipped`.
             for (const row of res.guarded) warnings.push(`FG ${row.code}: ${row.reason}`);
+            // `revived` comes from the read under the FG row lock, so a skipped row never counts (FG README T7).
+            restored += res.revived.length;
+            for (const fg of res.revived) warnings.push(`FG ${fg.code} dipulihkan dari trash`);
+            // FG README T7: the RM sheet syncs after the chunk commits (J02).
+            for (const rm of res.restoredRms) {
+                warnings.push(`RM ${rm.barcode ?? rm.slug} dipulihkan bersama FG ${rm.fg_code}`);
+                enqueueRawMaterialTrashSync("upsert", rm);
+            }
 
             const preCodes = new Set(res.preExisting.map((p) => p.code));
             const preSlugs = new Set(res.preExisting.map((p) => p.slug));
@@ -151,17 +160,6 @@ export async function processFGImportJob(
                     const row = chunk.find((r) => r.code === u.code || r.slug === u.slug);
                     if (row?.slug && preSlugs.has(row.slug)) updated++;
                     else created++;
-                }
-            }
-            if (mode === "update") {
-                const processedSlugs = new Set(chunk.map((r) => r.slug).filter(Boolean));
-                const processedCodes = new Set(chunk.map((r) => r.code));
-                for (const p of res.preExisting) {
-                    if (!p.deleted_at) continue;
-                    if (processedSlugs.has(p.slug) || processedCodes.has(p.code)) {
-                        restored++;
-                        warnings.push(`FG ${p.code} dipulihkan dari trash`);
-                    }
                 }
             }
         } catch (err) {
