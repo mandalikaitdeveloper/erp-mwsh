@@ -39,7 +39,7 @@ No new permission key.
 In scope:
 - The setting on the FG, in the Edit FG dialog, for a paired FG.
 - The RM Recommendation of the four groups, the RM detail, and the Work Order dialog: stock, Net Stock, Stok + Open PO, total need, and recommendation quantity.
-- The CSV and print of the Recommendation: the stock column is the sum.
+- The CSV and print of the Recommendation and of Planning (`planning/report`): the stock column is the sum.
 
 Out of scope:
 - FG create (builder), FG import, FG export, and the FG list column. A new FG starts with the setting off.
@@ -70,7 +70,7 @@ Out of scope:
 | AC3a | Given a PS1 FG whose recipe holds its paired RM and another RM X, Safety Stock Toko and Gudang above 0, and a safety line above 0. Then the paired line need uses the gross forecast, the RM X need uses the net forecast, and both RM get the same safety line and Safety Stock Toko and Gudang as with the setting off. | service test |
 | AC4 | Given a KT member RM with its FG setting on. Then its row is the same as with the setting off. | service test |
 | AC5 | Given `fg_forecast_active = false` and the setting on. Then the need is the stored RM forecast and the stock is RM + FG. | service test |
-| AC6 | Given the setting on and the paired FG `DISCONTINUE` or in Trash. Then the RM row uses the RM stock only. | service test |
+| AC6 | Given the setting on and the paired FG `DISCONTINUE`, `NEW_LAUNCHING`, or in Trash. Then the RM row uses the RM stock only. | service test |
 | AC7 | Given a row with the setting on. Then the Recommendation Net Stock sub-line, the Planning "Stok" column, and the Work Order dialog show the sum with "(RM x + FG y)"; the CSV and print show the sum only. | service test + UI test |
 | AC8 | Given a page of 100 RM rows. Then the paired FG stock is read in one batch query for the page, not per row. | service test (query count) |
 
