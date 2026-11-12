@@ -110,13 +110,13 @@ Notes (only decisions a skill template cannot show):
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING` (= Contract SHA)
+- Contract SHA: `53e0e89b`
+- Fork SHA (track worktrees start here): `53e0e89b`
 - Base commit: `64883152`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   | Owner | Checkout / branch | Test database | `REDIS_DB` | Scope |
   |---|---|---|---|---|
-  | contract + be (`claude:opus-5-5`) | main checkout, `bugfix/issuance-period-closed-month-be` | `flamboyan_test` | 4 (`env REDIS_DB=4` on each command; index 2 holds foreign `member_auth.mail:*` keys, L105) | `bun test` api + shared |
+  | contract + be (`claude:opus-5-5`) | main checkout, `bugfix/issuance-period-closed-month` (the orchestrator is the be executor, so be commits land on the plan branch; no be worktree) | `flamboyan_test` | 4 (`env REDIS_DB=4` on each command; index 2 holds foreign `member_auth.mail:*` keys, L105) | `bun test` api + shared |
   | fe (`claude:sonnet-5-5`) | `../ERP-FLAMBOYAN-issuance-period-closed-month-fe`, `bugfix/issuance-period-closed-month-fe` | none | none | Vitest only |
   No development database, API port, or Vite port: no migration, no browser run.
 
@@ -126,3 +126,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| contract | T1 | claude:opus-5-5 | `1be31c58` → `53e0e89b` | `cd packages/shared && bun test src/lib/period-month.test.ts` (RED: missing export, then 12 pass); `bun run --cwd packages/shared gate`; `bun run check:parity` | 1 → 0; 0; 0 | 1289 pass; parity 0 error |
