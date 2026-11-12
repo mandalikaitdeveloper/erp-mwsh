@@ -71,7 +71,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-11-12)
 - Transport: `cli` (no `ORCA_TERMINAL_HANDLE` in this Orca native chat session; each launch gets an Orca tail tab)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (this session)
@@ -90,9 +90,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (#249 is the source issue)
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #19
+- Issues: contract #302, be #303, fe #304, docs #305 (source issue #249)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -108,3 +108,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | codex:gpt-6-luna (high) | d5821a6c | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-12-po-draft-idempotency-plan-r2.md) |
 | review-PLAN-r3 | – | codex:gpt-6-luna (high) | 239ddaa3 | `codex exec -s read-only` | REVISE, 1 medium | [r3](../reviews/2026-11-12-po-draft-idempotency-plan-r3.md) |
 | review-PLAN-r4 (fix-only) | – | codex:gpt-6-luna (high) | ed5dc923 | `codex exec -s read-only` | APPROVED, 0 open | [r4](../reviews/2026-11-12-po-draft-idempotency-plan-r4.md) |
+| plan-approved | – | user | f3f04bda | – | approved 2026-11-12, mode 1 | this session; milestone #19, issues #302–#305 |

@@ -1,6 +1,6 @@
 # Purchase — manual PO draft idempotency
 
-Status: planned
+Status: planned (docs/plans/2026-11-12-po-draft-idempotency.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Plans: [2026-11-12-po-draft-idempotency](../../../plans/2026-11-12-po-draft-idempotency.md)
@@ -78,17 +78,17 @@ Out of scope:
 
 | ID | Rule | Enforced by | Status |
 |---|---|---|---|
-| BR1 | The manual draft create request needs an `idempotency_key` (UUID). A request without it is 400. | `@erp/shared` schema + route `validate` | planned |
-| BR2 | The key scope is the operation and the actor: `po-draft:<actor id>`. Two actors with the same key get two drafts. | service | planned |
-| BR3 | The key, the request hash, and the new PO id are stored in the same transaction as the PO. If the PO write fails, no key is stored. | service + unique constraint | planned |
-| BR4 | The request hash is the canonical request body without `idempotency_key`. | service (`hashRequest`) | planned |
-| BR5 | The same key with the same hash returns the current state of the first draft, with `201`, and writes no second PO. The service returns `{ data, replayed }`, as Add To PO does (`candidates.controller.ts:43-45`); the controller writes the activity log only when `replayed` is false. | service + controller | planned |
-| BR6 | The same key with another hash returns 409 `IDEMPOTENCY_CONFLICT` with the shared message, and writes nothing. | service (`assertSameRequest`) | planned |
-| BR7 | Parallel requests with the same key and scope give one PO. The second request waits for the first and then replays it. | advisory lock on scope + key, then unique constraint | planned |
-| BR8 | A replay checks `purchase:po:<category>:read` for the stored PO. Without it, the replay is 403. | service | planned |
-| BR9 | When the first draft was deleted, its key row is deleted with it (cascade). The same key then creates a new draft. | FK `ON DELETE CASCADE` | planned |
-| BR10 | The web form makes one key per form open. It reuses the key for a retry of the same payload, makes a new key when the payload changes, makes a new key after a success, and makes a new key after a 409 `IDEMPOTENCY_CONFLICT`. | web hook | planned |
-| BR11 | On create, the web form shows a 409 as an error toast with the text of [ui.md](ui.md) → Messages (DS-W03). The version-conflict notice (`PoConflictNotice`) shows only on replace. | web form | planned |
+| BR1 | The manual draft create request needs an `idempotency_key` (UUID). A request without it is 400. | `@erp/shared` schema + route `validate` | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR2 | The key scope is the operation and the actor: `po-draft:<actor id>`. Two actors with the same key get two drafts. | service | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR3 | The key, the request hash, and the new PO id are stored in the same transaction as the PO. If the PO write fails, no key is stored. | service + unique constraint | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR4 | The request hash is the canonical request body without `idempotency_key`. | service (`hashRequest`) | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR5 | The same key with the same hash returns the current state of the first draft, with `201`, and writes no second PO. The service returns `{ data, replayed }`, as Add To PO does (`candidates.controller.ts:43-45`); the controller writes the activity log only when `replayed` is false. | service + controller | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR6 | The same key with another hash returns 409 `IDEMPOTENCY_CONFLICT` with the shared message, and writes nothing. | service (`assertSameRequest`) | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR7 | Parallel requests with the same key and scope give one PO. The second request waits for the first and then replays it. | advisory lock on scope + key, then unique constraint | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR8 | A replay checks `purchase:po:<category>:read` for the stored PO. Without it, the replay is 403. | service | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR9 | When the first draft was deleted, its key row is deleted with it (cascade). The same key then creates a new draft. | FK `ON DELETE CASCADE` | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR10 | The web form makes one key per form open. It reuses the key for a retry of the same payload, makes a new key when the payload changes, makes a new key after a success, and makes a new key after a 409 `IDEMPOTENCY_CONFLICT`. | web hook | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
+| BR11 | On create, the web form shows a 409 as an error toast with the text of [ui.md](ui.md) → Messages (DS-W03). The version-conflict notice (`PoConflictNotice`) shows only on replace. | web form | planned (docs/plans/2026-11-12-po-draft-idempotency.md) |
 
 ## Acceptance criteria
 
