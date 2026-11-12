@@ -79,7 +79,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; plan approved by the user 2026-11-12 after PLAN r2, cap 2 reached)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -93,8 +93,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `4e59151b`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): be: `flamboyan_fgimprm`, `flamboyan_fgimprm_test`, `REDIS_DB` 11 (dev) / 12 (test), no server started
 
 ## Ledger
 
