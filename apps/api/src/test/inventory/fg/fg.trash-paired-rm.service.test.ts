@@ -89,6 +89,7 @@ describe("fgService.softDelete with a paired RM", () => {
             fg_code: "TPR-A",
             slug: fg.slug,
             paired_rm: { id: rm.id, slug: rm.slug, barcode: "BC-tpr-rm-a", name: "RM tpr-rm-a" },
+            released_rm: null,
             removed_anchor_group_item: null,
         });
         const rmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });
@@ -270,6 +271,94 @@ describe("fgService.softDelete with a paired RM", () => {
             guardSpy.mockRestore();
         }
         expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+    });
+});
+
+describe("fgService.softDelete with trashPairedRm false (README TD1–TD4)", () => {
+    test("trashes only the FG, keeps the RM live, and releases the pair (AC20)", async () => {
+        const fg = await createFG("TPR-R1");
+        const rm = await createRM("tpr-rm-r1", fg.id);
+
+        const result = await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        expect(result.paired_rm).toBeNull();
+        expect(result.released_rm).toEqual({ id: rm.id, slug: rm.slug, barcode: "BC-tpr-rm-r1", name: "RM tpr-rm-r1" });
+        const rmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(rmRow).toMatchObject({ deleted_at: null, paired_fg_id: null, updated_by: ACTOR });
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).not.toBeNull();
+        expect(rmSheetSpy).toHaveBeenCalledWith({ action: "upsert", rawMaterialId: rm.id });
+    });
+
+    test("releases a trashed paired RM and keeps it in trash", async () => {
+        const fg = await createFG("TPR-R2");
+        const rm = await createRM("tpr-rm-r2", fg.id, true);
+
+        const result = await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        expect(result.released_rm?.id).toBe(rm.id);
+        const rmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } });
+        expect(rmRow.paired_fg_id).toBeNull();
+        expect(rmRow.deleted_at).not.toBeNull();
+    });
+
+    test("does not refuse when another live FG uses the RM in its recipe (AB25)", async () => {
+        const fg = await createFG("TPR-R3");
+        const rm = await createRM("tpr-rm-r3", fg.id);
+        const user = await createFG("TPR-R3-USER");
+        await addRecipe(user.id, rm.id);
+
+        const result = await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        expect(result.released_rm?.id).toBe(rm.id);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).toBeNull();
+    });
+
+    test("takes the released RM out of its anchor group", async () => {
+        const fg = await createFG("TPR-R4");
+        const rm = await createRM("tpr-rm-r4", fg.id);
+        const other = await createRM("tpr-rm-r4-other", null);
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: "TPR-GROUP-RELEASE", anchor_unit_label: "pack", units_per_pack: 10, stock_per_anchor_unit: 1,
+                items: { create: [{ rm_id: other.id, role: "ANCHOR" }, { rm_id: rm.id, role: "MEMBER", yield_per_anchor_unit: 2 }] },
+            },
+        });
+
+        const result = await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        expect(result.removed_anchor_group_item).toEqual({ group_name: "TPR-GROUP-RELEASE", role: "MEMBER", yield_per_anchor_unit: 2 });
+        expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: rm.id } })).toBe(0);
+    });
+
+    test("an FG without a paired RM goes to trash with released_rm null", async () => {
+        const fg = await createFG("TPR-R5");
+
+        const result = await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        expect(result.released_rm).toBeNull();
+        expect(result.paired_rm).toBeNull();
+    });
+
+    test("the default keeps T1: the paired RM goes to trash with the FG", async () => {
+        const fg = await createFG("TPR-R6");
+        const rm = await createRM("tpr-rm-r6", fg.id);
+
+        const result = await fgService.softDelete(fg.slug, ACTOR);
+
+        expect(result.paired_rm?.id).toBe(rm.id);
+        expect(result.released_rm).toBeNull();
+    });
+
+    test("a restore after a release restores only the FG (TD3)", async () => {
+        const fg = await createFG("TPR-R7");
+        const rm = await createRM("tpr-rm-r7", fg.id);
+        await fgService.softDelete(fg.slug, ACTOR, { trashPairedRm: false });
+
+        const result = await fgService.restore(fg.slug, ACTOR);
+
+        expect(result.restored_rm).toBeNull();
+        expect(result.fg.paired_rm).toBeNull();
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).paired_fg_id).toBeNull();
     });
 });
 

@@ -21,7 +21,7 @@ import {
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { FG_BULK_STATUS_BLOCKED, FG_PAIRED_RM_IN_USE, FG_PAIRED_RM_IN_USE_MAX_CODES } from "./fg.schema.js";
-import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
+import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
@@ -613,37 +613,47 @@ export type FGSoftDeleteResult = {
     fg_code: string;
     slug: string;
     paired_rm: { id: string; slug: string; barcode: string | null; name: string } | null;
+    /** README TD2, TD4: the RM whose pair this delete released; it keeps its `deleted_at`. */
+    released_rm: { id: string; slug: string; barcode: string | null; name: string } | null;
     removed_anchor_group_item: RemovedAnchorGroupItem | null;
 };
 
+/** README TD1: `trashPairedRm` false keeps the paired RM and releases the pair. The default keeps T1–T3. */
 export const softDelete = async (
     slug: string,
     actorEmail: string,
+    options: { trashPairedRm?: boolean } = {},
 ): Promise<FGSoftDeleteResult> => {
+    const trashPairedRm = options.trashPairedRm ?? true;
     const result = await prisma.$transaction(async (tx) => {
         const locked = await lockFGRow(tx, slug, true);
         if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
         await assertNotOpenProdevMember(tx, locked.id);
         // The lock re-checks the RM row, so a parallel RM delete or restore is never read stale (L045).
         const rm = await lockPairedRm(tx, locked.id);
-        const liveRm = rm && rm.deleted_at === null ? rm : undefined;
+        const liveRm = trashPairedRm && rm && rm.deleted_at === null ? rm : undefined;
+        const releasedRm = !trashPairedRm && rm ? rm : undefined;
         if (liveRm) await assertPairedRmNotInUse(tx, locked.id, liveRm);
         const fg = await tx.finishGood.update({
             where: { id: locked.id },
             data: { deleted_at: new Date(), updated_by: actorEmail },
             select: { id: true, code: true, slug: true },
         });
-        const removedItem = liveRm ? await trashRawMaterial(tx, liveRm.id, actorEmail) : null;
-        return { fg, liveRm, removedItem };
+        const removedItem = liveRm
+            ? await trashRawMaterial(tx, liveRm.id, actorEmail)
+            : releasedRm ? await releaseRawMaterialPair(tx, releasedRm.id, actorEmail) : null;
+        return { fg, liveRm, releasedRm, removedItem };
     }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
     void enqueueFGSheetSync({ action: "delete", fgId: result.fg.id });
     if (result.liveRm) enqueueRawMaterialTrashSync("delete", result.liveRm);
+    // A released live RM stays in the sheet; refresh its row. A released RM in trash has no sheet row.
+    if (result.releasedRm && result.releasedRm.deleted_at === null) enqueueRawMaterialTrashSync("upsert", result.releasedRm);
+    const label = (rm: PairedRmRow) => ({ id: rm.id, slug: rm.slug, barcode: rm.barcode, name: rm.name });
     return {
         fg_code: result.fg.code,
         slug: result.fg.slug,
-        paired_rm: result.liveRm
-            ? { id: result.liveRm.id, slug: result.liveRm.slug, barcode: result.liveRm.barcode, name: result.liveRm.name }
-            : null,
+        paired_rm: result.liveRm ? label(result.liveRm) : null,
+        released_rm: result.releasedRm ? label(result.releasedRm) : null,
         removed_anchor_group_item: result.removedItem,
     };
 };
