@@ -74,6 +74,6 @@ Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`;
 
 | Method and path | Permission | Request | Success | Status |
 |---|---|---|---|---|
-| `POST /api/app/inventory/fg` (changed) | `inventory:fg:write`; with `paired_rm` also `inventory:rm:write` and `forecast:recipe:write`, and `inventory:rm:read` in mode `EXISTING` | `RequestFGSchema` adds optional `paired_rm` = `RequestFGPairedRmSchema` (README PC1–PC3) | 201 with the FG and `paired_rm` | planned (plan TBD) |
+| `POST /api/app/inventory/fg` (changed) | `inventory:fg:write`; with `paired_rm` also `inventory:rm:write` and `forecast:recipe:write`, and `inventory:rm:read` in mode `EXISTING` | `RequestFGSchema` adds optional `paired_rm` = `RequestFGPairedRmSchema` (README PC1–PC3) | 201 with the FG and `paired_rm` | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 
 The errors of `POST /:slug/paired-rm` apply, except 404 for the FG and 409 `FG_ALREADY_PAIRED`. The FG update route and the builder `fg` body refuse `paired_rm` with 422. The activity log: `Created FG <code>`, plus the pair text of the pair route when a pair was made.

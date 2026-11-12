@@ -56,7 +56,7 @@ Pair at create in **Tambah Produk** too, in the same transaction as the FG (PC1�
 | FG reader | Open Daftar Produk and read FG status | `inventory:fg:read` | FG master data | implemented |
 | FG deleter | Move an FG and its live paired RM to Trash (T1) | `inventory:fg:delete` | FG master data and its paired RM | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | FG editor | Restore an FG and its trashed paired RM (T4) | `inventory:fg:write` | FG master data and its paired RM | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
-| FG creator with pair | Create an FG with its paired RM in **Tambah Produk** (PC1–PC3) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` | FG master data, its paired RM, and its recipe | planned (plan TBD) |
+| FG creator with pair | Create an FG with its paired RM in **Tambah Produk** (PC1–PC3) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; mode `EXISTING` also `inventory:rm:read` | FG master data, its paired RM, and its recipe | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | FG pair editor | Link or create the paired RM of an FG (P1–P15) | `inventory:fg:write` and `inventory:rm:write` and `forecast:recipe:write`; link mode and the picker also `inventory:rm:read` | FG master data, its paired RM, and its recipe | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 ## Scope
@@ -97,13 +97,13 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | P13 | Lock protocol for every writer of P11 (pair, FG edit, RM edit, FG import, RM import, RM Others bulk action, the paired RM backfill script): lock the FG row, then its paired RM row, then check. RM edit and RM import read `paired_fg_id` first, lock that FG, lock the RM, and check that the pair did not change. Imports lock the FG rows in id order, then the RM rows in id order. The RM Others bulk action keeps its RM lock and refuses the whole batch with 422 `PAIR_UNIT_LOCKED` when it would set Others on a paired RM; it never takes an FG lock. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P14 | A database constraint trigger also enforces P11 on `raw_materials` and `finish_goods`. For a unit change it reads the other row of the pair with a share lock, so a parallel edit waits and then fails. The Others check and an unpaired row take no other lock. The service maps its `check_violation` to 422 `PAIR_UNIT_LOCKED`. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | P15 | P11 is in force from the migration on. The migration refuses to apply while any pair breaks P11 and reports the count. Fix each pair first in the edit dialogs: a save that makes the pair consistent passes P12 and P14. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| PC1 | **Tambah Produk** may send a pair: none (default), mode `EXISTING` with an RM slug, or mode `NEW`. The FG and the pair save in one transaction; a refused pair creates no FG. | planned (plan TBD) |
-| PC2 | The pair at create follows P2 and P4–P8, P10, with the unit and code of the new FG (an FG without a unit gets PCS). P1 always holds for a new FG. | planned (plan TBD) |
-| PC3 | The FG update and the builder `fg` body do not accept the pair field (422 for an extra field). | planned (plan TBD) |
-| TD1 | `DELETE /inventory/fg/:slug` takes `trash_paired_rm` (default true). True keeps T1–T3 and T5 as they are. | planned (plan TBD) |
-| TD2 | False: only the FG goes to Trash. The live or trashed paired RM keeps its `deleted_at`, loses `paired_fg_id` (pair released), and leaves its anchor group, as T5 does. T2 does not apply. | planned (plan TBD) |
-| TD3 | A restore of an FG whose pair was released restores only the FG. The user can pair it again (P1–P10). | planned (plan TBD) |
-| TD4 | The response names the trashed RM (`paired_rm`) or the released RM (`released_rm`); the activity log names it by id and barcode. | planned (plan TBD) |
+| PC1 | **Tambah Produk** may send a pair: none (default), mode `EXISTING` with an RM slug, or mode `NEW`. The FG and the pair save in one transaction; a refused pair creates no FG. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| PC2 | The pair at create follows P2 and P4–P8, P10, with the unit and code of the new FG (an FG without a unit gets PCS). P1 always holds for a new FG. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| PC3 | The FG update and the builder `fg` body do not accept the pair field (422 for an extra field). | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| TD1 | `DELETE /inventory/fg/:slug` takes `trash_paired_rm` (default true). True keeps T1–T3 and T5 as they are. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| TD2 | False: only the FG goes to Trash. The live or trashed paired RM keeps its `deleted_at`, loses `paired_fg_id` (pair released), and leaves its anchor group, as T5 does. T2 does not apply. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| TD3 | A restore of an FG whose pair was released restores only the FG. The user can pair it again (P1–P10). | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| TD4 | The response names the trashed RM (`paired_rm`) or the released RM (`released_rm`); the activity log names it by id and barcode. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 
 ## Acceptance criteria
 
@@ -125,10 +125,10 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | AC14 | Change the unit of a paired FG or RM in its edit dialog. Then set a paired RM to Others. | First: the save fails with **Unit tidak bisa diubah: produk ini punya pasangan FG/RM**. Second: the save fails with **RM pasangan FG tidak bisa dijadikan Others**. Nothing changes. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC15 | Import an FG or RM file that changes the unit of a paired row. | The preview shows a row error on that row. The other rows import. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC16 | Open Edit FG for an unpaired FG when the RM with the FG code as barcode is paired, in Trash, Others, or has another unit. | The section names that RM and the reason. **Buat RM dari FG** does not show. The picker stays. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| AC17 | In **Tambah Produk**, choose **Buat RM dari FG** and save. | One request creates the FG and its RM (FG name, unit, code as barcode), paired and in the recipe with quantity 1. | planned (plan TBD) |
-| AC18 | In **Tambah Produk**, link an RM of another unit, or an RM that another FG holds. | The save fails with the server message; no FG is created. | planned (plan TBD) |
-| AC19 | Delete an FG with a live paired RM and keep **Hapus RM pasangan juga** on. | Same as AC6. | planned (plan TBD) |
-| AC20 | Delete an FG with a live paired RM and turn the option off. | The FG goes to Trash; the RM stays live, unpaired, and out of its anchor group; the toast names the released RM. A restore brings back only the FG. | planned (plan TBD) |
+| AC17 | In **Tambah Produk**, choose **Buat RM dari FG** and save. | One request creates the FG and its RM (FG name, unit, code as barcode), paired and in the recipe with quantity 1. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AC18 | In **Tambah Produk**, link an RM of another unit, or an RM that another FG holds. | The save fails with the server message; no FG is created. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AC19 | Delete an FG with a live paired RM and keep **Hapus RM pasangan juga** on. | Same as AC6. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AC20 | Delete an FG with a live paired RM and turn the option off. | The FG goes to Trash; the RM stays live, unpaired, and out of its anchor group; the toast names the released RM. A restore brings back only the FG. | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 
 ## Abuse cases
 
@@ -156,10 +156,10 @@ Pair one FG at a time from the Edit FG dialog or at create in **Tambah Produk**.
 | AB20 | Change the FG unit and the paired RM unit in two parallel edits, or in a parallel edit and import. | One write succeeds. The other returns 422 `PAIR_UNIT_LOCKED`, or 409 on a deadlock. The pair keeps one unit. | P13, P14, D13, D14 | Held-lock race test and a direct SQL update test against the trigger | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AB21 | Set Others on a paired RM through the RM Others bulk action. | Return 422 `PAIR_UNIT_LOCKED`. No RM in the batch changes. | P11, P13 | Service test | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AB22 | Run the migration on a database with a pair that breaks P11. | The migration stops with the count. Nothing is applied. | P15 | Migration test (`test:migration`) | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| AB23 | Create an FG with a pair without `inventory:rm:write` or `forecast:recipe:write` (or `inventory:rm:read` in mode `EXISTING`). | Return 403; no FG is created. | S01, PC1 | Route test | planned (plan TBD) |
-| AB24 | Send the pair field in the FG update or in the builder `fg` body. | Return 422. Nothing is written. | PC3, H02 | Route test | planned (plan TBD) |
-| AB25 | Send `trash_paired_rm=false` for an FG whose paired RM another live FG uses in its recipe. | Only the FG goes to Trash; the RM stays live and is released. No 409. | TD2 | Service test | planned (plan TBD) |
-| AB26 | Send `trash_paired_rm` with a value that is not a boolean. | Return 422. Nothing is written. | TD1, H02 | Route test | planned (plan TBD) |
+| AB23 | Create an FG with a pair without `inventory:rm:write` or `forecast:recipe:write` (or `inventory:rm:read` in mode `EXISTING`). | Return 403; no FG is created. | S01, PC1 | Route test | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AB24 | Send the pair field in the FG update or in the builder `fg` body. | Return 422. Nothing is written. | PC3, H02 | Route test | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AB25 | Send `trash_paired_rm=false` for an FG whose paired RM another live FG uses in its recipe. | Only the FG goes to Trash; the RM stays live and is released. No 409. | TD2 | Service test | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| AB26 | Send `trash_paired_rm` with a value that is not a boolean. | Return 422. Nothing is written. | TD1, H02 | Route test | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 
 ## SOP decisions
 

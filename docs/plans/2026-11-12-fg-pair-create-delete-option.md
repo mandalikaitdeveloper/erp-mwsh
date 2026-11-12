@@ -72,7 +72,7 @@ No migration and no new key. Old clients keep their behavior: the delete query d
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution), chosen by the user on 2026-11-12
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -91,8 +91,8 @@ No migration and no new key. Old clients keep their behavior: the delete query d
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #17
+- Issues: contract #281, be #282, fe #283, docs #284
 - Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`)
 
 ## Ledger
@@ -103,3 +103,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | roster | – | claude:claude-opus-5-5 | 9628952e | run shape inline; doc reviewer none; code reviewer codex:gpt-6-luna | 0 | Execution Context |
 | design-approved | – | user | 8076524a | approval in chat | ok | docs/modules/inventory/fg/ PC1–PC3, TD1–TD4 |
+| plan-approved | – | user | 53a8d2b3 | approval in chat, mode 1 | ok | milestone #17, issues #281–#284 |
