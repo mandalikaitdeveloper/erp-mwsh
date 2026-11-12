@@ -31,6 +31,12 @@ import {
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { fetchOpenPoQuantityMap, fetchProdevSupplyMap, prodevSupplyAdjustment } from "./rm-open-po.shared.js";
 import { fetchPlanningOverrideMap, planningKey } from "./rm-planning.read.shared.js";
+import {
+    loadPairedFgStock,
+    loadPairedFgStockPairs,
+    recipeLineMultiplier,
+    type RmPlanningSourcePairedStock,
+} from "./rm-planning.paired-stock.shared.js";
 
 export type PlanningSourceOptions = { ignoreOverrides?: boolean };
 
@@ -43,6 +49,8 @@ export type RmPlanningSourceEntry = {
     safety: Prisma.Decimal;
     /** Present only for an RM of a valid anchor group. */
     anchor?: RmPlanningSourceAnchor;
+    /** Present only where paired-fg-stock PS1 applies; never with `anchor` (PS2). */
+    pairedFgStock?: RmPlanningSourcePairedStock;
 };
 
 type GroupedRecipeLine = { fg_id: string; rm_id: string; lines: BomLine[] };
@@ -69,7 +77,10 @@ export const loadRmPlanningSource = async (
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
 
-    const anchorGroups = await loadValidAnchorGroups(db, rmIds);
+    const [anchorGroups, pairs] = await Promise.all([
+        loadValidAnchorGroups(db, rmIds),
+        loadPairedFgStockPairs(db, rmIds),
+    ]);
     const memberAnchorLines = new Set(
         anchorGroups.flatMap((group) => group.members.map((member) => `${member.fg_id}|${group.anchorRmId}`)),
     );
@@ -91,7 +102,7 @@ export const loadRmPlanningSource = async (
         select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true },
     });
     const recipeItems = storedItems.filter((item) => !memberAnchorLines.has(`${item.fg_id}|${item.rm_id}`));
-    if (recipeItems.length === 0 && anchorGroups.length === 0) return result;
+    if (recipeItems.length === 0 && anchorGroups.length === 0 && pairs.size === 0) return result;
 
     const groups = new Map<string, GroupedRecipeLine>();
     for (const item of recipeItems) {
@@ -113,7 +124,7 @@ export const loadRmPlanningSource = async (
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    }, outletSafetyStock, new Set(memberByFg.keys()));
+    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)));
     // BR14: member safety comes from the group percentage.
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);
@@ -134,7 +145,10 @@ export const loadRmPlanningSource = async (
     for (const group of groups.values()) {
         const entry: BomFgProjectionEntry | undefined = projection.get(group.fg_id);
         if (!entry) continue;
-        const allocation = convertFgAllocation(group.lines, entry.projection, entry.size);
+        // PS4: only the paired line of a PS1 FG reads the gross forecast; the safety line stays shared (PS4a).
+        const grossForecast = pairs.get(group.rm_id)?.fgId === group.fg_id ? entry.grossForecast : undefined;
+        const lineProjection = grossForecast ? { ...entry.projection, forecast: grossForecast } : entry.projection;
+        const allocation = convertFgAllocation(group.lines, lineProjection, entry.size);
         const totals = totalsByRm.get(group.rm_id) ?? createBomTotals([], monthlyPeriods);
         accumulateBomAllocation(totals, group.fg_id, allocation);
         totalsByRm.set(group.rm_id, totals);
@@ -149,6 +163,16 @@ export const loadRmPlanningSource = async (
 
     if (anchorGroups.length > 0) {
         await applyAnchorGroups(db, result, anchorGroups, groups, projection, period, monthlyPeriods, options.ignoreOverrides === true);
+    }
+
+    if (pairs.size > 0) {
+        const pairedStock = await loadPairedFgStock(db, pairs, period, (rmId, fgId) =>
+            recipeLineMultiplier(groups.get(`${fgId}|${rmId}`)?.lines ?? [], projection.get(fgId)?.size ?? null));
+        for (const [rmId, stock] of pairedStock) {
+            const entry = result.get(rmId) ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO };
+            entry.pairedFgStock = stock;
+            result.set(rmId, entry);
+        }
     }
 
     for (const rmId of [...result.keys()]) {
@@ -241,10 +265,7 @@ const applyAnchorGroups = async (
             const fgStock = fgStockByFg.get(member.fg_id) ?? 0;
             const size = projection.get(member.fg_id)?.size ?? null;
             const lines = recipeGroups.get(`${member.fg_id}|${member.rm_id}`)?.lines ?? [];
-            const lineMultiplier = lines.reduce(
-                (total, line) => total.add(new Prisma.Decimal(line.quantity).mul(line.use_size_calc ? size ?? 0 : 1)),
-                ZERO,
-            );
+            const lineMultiplier = recipeLineMultiplier(lines, size);
             // BR8: member stock = paired FG stock × recipe multiplier only. Cut pieces arrive as FG stock,
             // so the member RM stock is not counted. It counts once everywhere.
             const memberStock = new Prisma.Decimal(fgStock).mul(lineMultiplier);
