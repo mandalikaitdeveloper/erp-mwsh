@@ -14,10 +14,11 @@ Net Stock
   Stok: 890 (RM 0 + FG 890) @muted
 ```
 
-1. The stock sub-line under Net Stock shows the sum, then **(RM <x> + FG <y>)**.
-2. Print and CSV show the sum only.
-3. A row without `paired_fg_stock` stays as today.
-4. The Work Order dialog stock line uses the same text.
-5. Anchor rows keep their own label and the "Stok FG pasangan" column.
+1. Recommendation: the stock sub-line under Net Stock shows the sum, then **(RM <x> + FG <y>)**.
+2. Planning: the "Stok" column shows the sum with the sub-text **RM <x> + FG <y>** under it. The stock sub-line in the Planning Net Stock cell shows the sum only.
+3. Print and CSV of both screens show the sum only.
+4. A row without `paired_fg_stock` stays as today.
+5. The Work Order dialog stock line uses the text of item 1.
+6. Anchor rows keep their own label and the "Stok FG pasangan" column.
 
 The Recommendation list stays paged (no list mode change, FD04).

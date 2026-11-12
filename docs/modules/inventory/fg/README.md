@@ -176,6 +176,7 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | A02 | Pair: reuse `createRMWithParams` and `assertNotOpenProdevMember` from `inventory/shared/`. | The FG service never imports the RM or recipe service. |
 
 | H06, D11 | Paired FG stock setting: one boolean column with default false; an optional field on the FG edit request and the FG response. | Additive; no delete strategy change. |
+| S02 | Paired FG stock setting: the FG edit activity log adds the FG code and the old and new value when the setting changes (F3). | The setting changes the purchase recommendation, so a change must be traceable (forecast AB1). |
 
 ## Decision on 2026-11-12
 

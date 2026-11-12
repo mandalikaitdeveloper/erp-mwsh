@@ -53,7 +53,8 @@ Out of scope:
 | PS1 | The setting applies to a paired RM when its paired FG is live, has the setting on, and is `ACTIVE` or `FAVOURITE`. The RM is not an anchor group item. | planned |
 | PS2 | An anchor group item ignores the setting. BR7 and BR8 already count the member FG stock; an anchor RM keeps its RM stock (BR9). | planned |
 | PS3 | Planning stock = operational RM stock + opening FG stock of the paired FG × the paired line multiplier. The multiplier is the sum of the paired FG recipe lines for that RM (quantity, times the size when `use_size_calc`). No line gives 0. | planned |
-| PS4 | In `FG_BOM` mode, the paired line uses the gross forecast of the paired FG (no FG stock allocation). Every other recipe line of that FG keeps the net forecast. The FG safety of the paired line stays as today. So each FG stock unit counts once. | planned |
+| PS4 | In `FG_BOM` mode, the paired line uses the gross forecast of the paired FG (no FG stock allocation). Every other recipe line of that FG keeps the net forecast. So each FG stock unit counts once. | planned |
+| PS4a | PS4 does not reuse `grossFgIds`: that set makes every line of the FG gross and drops Safety Stock Toko and Gudang (`recipe-bom.shared.ts:127-141`). The projection of a PS1 FG carries a second forecast: the clamped gross forecast, built with the same safety addition as the net forecast. Both forecasts share the one safety line. Only the paired line reads the gross forecast. | planned |
 | PS5 | In `RM_ENGINE` mode, PS3 applies to the stock. The RM need stays the stored RM forecast. | planned |
 | PS6 | "Di QC" stays `loadQcRmStock`. A lot counts in QC before the handover and in FG stock after it, never both. | planned |
 | PS7 | Net Stock, Stok + Open PO, total need, and the recommendation quantity use the PS3 stock. The response keeps the RM part and the FG part apart for display (api.md). | planned |
@@ -66,10 +67,11 @@ Out of scope:
 | AC1 | Given `KEM-GIF` with RM stock 0, FG stock 890, and the setting off. Then its Recommendation stock is 0. When the setting is on. Then the stock shows 890 with "RM 0 + FG 890", and the recommendation quantity falls by up to 890. | service test + UI test |
 | AC2 | Given the setting on for `KEM-GIF`. Then the `KEM-GIF` need from `GS15-B` still uses the net `GS15-B` forecast (its FG stock lowers it). | service test |
 | AC3 | Given a paired FG with its own forecast 100, FG stock 30, RM stock 10, and the setting on. Then the paired line need is 100 (gross) and the stock is 40, not need 70 with stock 40. | service test |
+| AC3a | Given a PS1 FG whose recipe holds its paired RM and another RM X, Safety Stock Toko and Gudang above 0, and a safety line above 0. Then the paired line need uses the gross forecast, the RM X need uses the net forecast, and both RM get the same safety line and Safety Stock Toko and Gudang as with the setting off. | service test |
 | AC4 | Given a KT member RM with its FG setting on. Then its row is the same as with the setting off. | service test |
 | AC5 | Given `fg_forecast_active = false` and the setting on. Then the need is the stored RM forecast and the stock is RM + FG. | service test |
 | AC6 | Given the setting on and the paired FG `DISCONTINUE` or in Trash. Then the RM row uses the RM stock only. | service test |
-| AC7 | Given the Work Order dialog and the CSV of a row with the setting on. Then both show the same stock as the Recommendation row. | service test + UI test |
+| AC7 | Given a row with the setting on. Then the Recommendation Net Stock sub-line, the Planning "Stok" column, and the Work Order dialog show the sum with "(RM x + FG y)"; the CSV and print show the sum only. | service test + UI test |
 | AC8 | Given a page of 100 RM rows. Then the paired FG stock is read in one batch query for the page, not per row. | service test (query count) |
 
 ## Abuse cases
