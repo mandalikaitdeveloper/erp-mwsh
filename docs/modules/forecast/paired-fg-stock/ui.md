@@ -20,6 +20,7 @@ Net Stock
 4. `<y>` is the FG contribution in RM units: FG stock × the paired line multiplier (README PS3), not the physical FG count. With multiplier 1 (every pair in the 2026-11-12 data) both are equal.
 5. A row without `paired_fg_stock` stays as today.
 6. The Work Order dialog stock line uses the text of item 1.
-7. Anchor rows keep their own label and the "Stok FG pasangan" column.
+7. Master RM: no stock column and no sub-text. The "Need Purchase" cell uses the sum. No new column.
+8. Anchor rows keep their own label and the "Stok FG pasangan" column.
 
 The Recommendation list stays paged (no list mode change, FD04).

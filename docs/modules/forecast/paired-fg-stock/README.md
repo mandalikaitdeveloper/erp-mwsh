@@ -21,7 +21,7 @@ An FG editor turns on one setting on the paired FG. Then the RM Recommendation c
 - Exists: Recommendation and Planning show "Stok FG pasangan" for anchor rows only (`apps/web/src/features/forecast/rm/components/recommendation-columns.tsx:144`, `planning-columns.tsx:70`). The Net Stock cell has a stock sub-line (`recommendation-columns.tsx:176`). The Work Order dialog shows the stock (`work-order-dialog.tsx:118`).
 - Exists: the Recommendation list order reads `loadRmPlanningSource` month 1 need (`rm-planning.scope.shared.ts:300`).
 - Exists: `RequestFGSchema` and `ResponseFGSchema` (`packages/shared/src/inventory/fg/fg.schema.ts:17,45`); `PATCH /api/app/inventory/fg/:slug` with `inventory:fg:write` (`apps/api/src/modules/application/inventory/fg/fg.route.ts:141`).
-- Data (2026-11-12 restore): 77 paired RM; each is in the recipe of its own FG with quantity 1. Only `KEM-GIF` is also in the recipe of other FG (5 gift sets).
+- Data (development database `flamboyan`, restored from the dump of 2026-11-12, read-only queries by the author): 77 live paired RM (`SELECT count(*) FROM raw_materials WHERE paired_fg_id IS NOT NULL AND deleted_at IS NULL`). 77 recipe items join a paired RM to its own FG (`... fg_recipe_items i JOIN raw_materials r ON r.id = i.rm_id WHERE r.paired_fg_id = i.fg_id`), each with quantity 1. 5 items use a paired RM in another FG (`... WHERE r.paired_fg_id <> i.fg_id`), all `KEM-GIF` in `GS15-B`, `GS15-B5`, `GS15-P`, `GS15-W`, `GS15-W5`. Context, not evidence: the dump is not committed.
 - Not affected: the Master RM engine adjust (`rm-forecast.mutation.shared.ts:208,348`), the Prodev Recommendation (`prodev/recommendation/`), and the PO candidates.
 - Recommendation: a boolean setting on `finish_goods`, edited in the Edit FG dialog. When it is on, the planning source treats the paired line like an anchor member line (gross forecast, FG stock added to the RM stock), and every other line of that FG stays net. Reason: it reuses the BR7/BR8 rule that already counts FG stock once, and the per-line split keeps the other RM of that FG (for example `KEM-GIF` in `GS15-B`) unchanged.
 
@@ -39,11 +39,12 @@ No new permission key.
 In scope:
 - The setting on the FG, in the Edit FG dialog, for a paired FG.
 - The RM Recommendation of the four groups, the RM detail, and the Work Order dialog: stock, Net Stock, Stok + Open PO, total need, and recommendation quantity.
+- Master RM (`GET /forecast/rm` without `group`, not Others): it reads the same row. It has no stock column; its "Need Purchase" cell ("Final Forecast Bulan 1 − Stok Saat Ini", `apps/web/src/features/forecast/rm/components/columns.tsx:283-290`) uses the sum. Anchor member rows already behave this way today.
 - The CSV and print of the Recommendation and of Planning (`planning/report`): the stock column is the sum.
 
 Out of scope:
 - FG create (builder), FG import, FG export, and the FG list column. A new FG starts with the setting off.
-- The Master RM engine adjust, the Prodev Recommendation, the PO candidates.
+- The Master RM engine adjust (`manual-update`): the stored `need_produce` stays on the RM stock only (`rm-forecast.mutation.shared.ts:208,348`), the same as for anchor members. The Prodev Recommendation, the PO candidates.
 - An automatic setting for every pair.
 
 ## Business rules
@@ -72,6 +73,7 @@ Out of scope:
 | AC5 | Given `fg_forecast_active = false` and the setting on. Then the need is the stored RM forecast and the stock is RM + FG. | service test |
 | AC6 | Given the setting on and the paired FG `DISCONTINUE`, `NEW_LAUNCHING`, or in Trash. Then the RM row uses the RM stock only. | service test |
 | AC7 | Given a row with the setting on. Then the Recommendation Net Stock sub-line, the Planning "Stok" column, and the Work Order dialog show the sum with "(RM x + FG y)"; the CSV and print show the sum only. | service test + UI test |
+| AC7a | Given the setting on for `KEM-GIF`. When Master RM opens. Then its "Need Purchase" cell uses the sum (890 lower than with the setting off). The stored `need_produce` after a Master RM adjust stays on the RM stock only. | service test + UI test |
 | AC8 | Given a page of 100 RM rows. Then the paired FG stock is read in one batch query for the page, not per row. | service test (query count) |
 
 ## Abuse cases
