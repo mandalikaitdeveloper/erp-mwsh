@@ -1,4 +1,4 @@
-import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { hashRequest } from "../../../../../lib/idempotency.js";
 import { Prisma, type RMWorkOrderSource } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
@@ -24,6 +24,7 @@ import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBul
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
 import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
+import { findDraftRequest, lockDraftRequestKey, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
@@ -37,7 +38,6 @@ type SnapshotRow = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sel
 const isValidSnapshot = (s: SnapshotRow): s is SnapshotRow & { jpy_sell: Prisma.Decimal } =>
   s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0);
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
-const DRAFT_KEY_LOCK_NAMESPACE = "purchase:po:candidate-draft-key";
 const forbiddenMessage = "Anda tidak memiliki akses ke Kebutuhan dari WO ini";
 
 type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
@@ -95,8 +95,8 @@ export const addToDraft = async (
   const key = { scope: draftRequestScope(category, actor), key: body.idempotency_key, hash: hashDraftRequest(rmSlug, body) };
   // The key lock comes first and serializes every request with this key, whatever its supplier (Codex r2 A-F2);
   // the supplier lock then serializes draft writes of one supplier. The order is fixed, so no cycle.
-  return withSupplierDraftLock(body.supplier_slug, `${key.scope}:${key.key}`, async () => {
-    const replay = await findDraftRequest(key);
+  return withSupplierDraftLock(body.supplier_slug, key, async () => {
+    const replay = await findDraftRequest(prisma, key);
     if (replay) {
       // detailForWrite skips the PO read check: prove the draft is still in this route's category (Codex r2 A-F1).
       if (!matchesSupplierWhere(replay.supplier, supplierWhere)) throw new ForbiddenError(forbiddenMessage);
@@ -115,19 +115,6 @@ const matchesSupplierWhere = (
   supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" },
   where: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): boolean => supplier.is_fragrance === where.is_fragrance && (where.source === undefined || supplier.source === where.source);
-
-type DraftRequestKey = { scope: string; key: string; hash: string };
-
-// Returns the PO of an earlier request with this key; another payload under the same key is 409.
-const findDraftRequest = async (key: DraftRequestKey): Promise<{ slug: string; supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" } } | null> => {
-  const row = await prisma.purchaseCandidateDraftRequest.findUnique({
-    where: { idempotency_scope_idempotency_key: { idempotency_scope: key.scope, idempotency_key: key.key } },
-    select: { request_hash: true, po: { select: { slug: true, supplier: { select: { is_fragrance: true, source: true } } } } },
-  });
-  if (!row) return null;
-  assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
-  return row.po;
-};
 
 export const approveWorkOrder = async (
   category: CandidateCategory,
@@ -455,16 +442,11 @@ const mapCandidateAdvisoryLockError = (error: unknown): never => {
   throw error;
 };
 
-const withSupplierDraftLock = async <T>(supplierSlug: string, requestKey: string, action: () => Promise<T>): Promise<T> => {
+const withSupplierDraftLock = async <T>(supplierSlug: string, requestKey: DraftRequestKey, action: () => Promise<T>): Promise<T> => {
   try {
     return await advisoryLockPrisma.$transaction(async (lockTx) => {
       // Lock order: request key, then supplier (see addToDraft).
-      await lockTx.$queryRaw<Array<{ lock_acquired: string }>>(Prisma.sql`
-        SELECT pg_advisory_xact_lock(
-          hashtext(${DRAFT_KEY_LOCK_NAMESPACE}),
-          hashtext(${requestKey})
-        )::text AS lock_acquired
-      `);
+      await lockDraftRequestKey(lockTx, requestKey);
       await lockTx.$queryRaw<Array<{ lock_acquired: string }>>(Prisma.sql`
         SELECT pg_advisory_xact_lock(
           hashtext(${DRAFT_LOCK_NAMESPACE}),
@@ -543,9 +525,7 @@ const addCandidateToDraft = async (
     // The key row commits with the qty change in the draft write transaction, or not at all.
     const hooks: poService.CandidateDraftHooks = {
       assert: (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year),
-      afterWrite: async (tx, poId) => {
-        await tx.purchaseCandidateDraftRequest.create({ data: { idempotency_scope: key.scope, idempotency_key: key.key, request_hash: key.hash, po_id: poId } });
-      },
+      afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
     };
     // BR8: the draft currency is the link currency of (supplier, RM); one PO has one currency.
     const link = await prisma.supplierMaterial.findFirst({

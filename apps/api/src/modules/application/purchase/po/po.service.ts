@@ -1,4 +1,6 @@
-import { prisma } from "../../../../config/prisma.js";
+import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
+import { hashRequest } from "../../../../lib/idempotency.js";
+import { findDraftRequest, lockDraftRequestKey, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
 import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
@@ -1462,8 +1464,8 @@ export const assertFgDestinationItems = async (
         );
     }
 };
-// Candidate Add To PO hooks, run inside the draft write transaction: `assert` before any write, `afterWrite`
-// after the PO rows are written (it records the idempotency key with the same commit).
+// Draft write hooks of Add To PO and the manual create, run inside the draft write transaction: `assert` before
+// any write, `afterWrite` after the PO rows are written (it records the idempotency key with the same commit).
 export type CandidateDraftHooks = {
     assert: (tx: Prisma.TransactionClient) => Promise<void>;
     afterWrite: (tx: Prisma.TransactionClient, poId: string) => Promise<void>;
@@ -1591,6 +1593,31 @@ export const createDraft = async (
     });
 
     return resolveDetail(poSlug, actor, false);
+};
+/**
+ * Manual draft create with an idempotency key (po-draft-idempotency BR1–BR9). Same order as Add To PO:
+ * lock the key, look it up, then replay the current draft or create it and store the key in its transaction.
+ */
+export const createManualDraft = async (
+    body: Parameters<typeof createDraft>[0] & { idempotency_key: string },
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
+    const { idempotency_key: idempotencyKey, ...payload } = body;
+    // BR2: the scope is the operation and the actor; BR4: the hash leaves the key out.
+    const key: DraftRequestKey = { scope: `po-draft:${actor.id}`, key: idempotencyKey, hash: hashRequest(payload) };
+    // The key lock lives in its own pool and wraps the draft transaction, so a parallel request waits and then replays (BR7).
+    return advisoryLockPrisma.$transaction(async (lockTx) => {
+        await lockDraftRequestKey(lockTx, key);
+        const replay = await findDraftRequest(prisma, key);
+        // BR8: a replay reads the PO through the read-permission check.
+        if (replay) return { data: await detail(replay.slug, actor), replayed: true };
+        const data = await createDraft(payload, actor, {
+            assert: async () => undefined,
+            afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
+        }, actorEmail);
+        return { data, replayed: false };
+    }, { timeout: 30_000 });
 };
 export const cancelPurchaseOrder = async (
     slug: string,
