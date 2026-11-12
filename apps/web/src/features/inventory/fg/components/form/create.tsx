@@ -83,7 +83,8 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                     <FGProductFields />
                     <div className="flex min-w-0 flex-col gap-4">
                         <FGPlanningFields />
-                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint />
+                        {/* The hint shows only for "Tanpa RM pasangan": CreatePairedRmFields clears paired_rm for it (FG ui.md item 3). */}
+                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint={!form.watch("paired_rm")} />
                     </div>
                 </div>
 

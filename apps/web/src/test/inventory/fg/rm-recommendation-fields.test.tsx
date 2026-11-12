@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
@@ -38,14 +38,15 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 // The RM pasangan section has its own tests (paired-rm-section.test.tsx).
 vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
-// The create RM Pasangan block has its own tests (create-paired-rm.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () => ({ CreatePairedRmFields: () => null }));
+// The create RM Pasangan block is real here: the hint reads the choice it writes (A2). Its own tests: create-paired-rm.test.tsx.
+vi.mock("@/features/inventory/rm/components/rm-picker", () => ({ RmPicker: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({
         create: { mutateAsync: vi.fn(), isPending: false },
         update: { mutateAsync: vi.fn(), isPending: false },
     }),
     useInventoryFG: () => inventoryDetailState,
+    useFGPairedRmProposal: () => ({ data: undefined }),
 }));
 vi.mock("@/features/master/size/use.size-picker", () => ({ useSizeSelector: () => ({ options: [] }) }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [] }) }));
@@ -72,8 +73,17 @@ function renderBuilderStep(createPairedRM: boolean) {
 
 const switchState = () => screen.getByRole("switch", { name: SWITCH }).getAttribute("aria-checked");
 
+// The keys that show the RM Pasangan block with all three choices (FG README PC1).
+const PAIR = ["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "inventory:rm:read"];
+
+function choosePair(label: string) {
+    fireEvent.click(screen.getByRole("combobox", { name: "RM Pasangan" }));
+    fireEvent.click(screen.getByRole("option", { name: label }));
+}
+
 describe("Rekomendasi RM section (paired FG stock setting)", () => {
     beforeEach(() => {
+        Element.prototype.scrollIntoView = vi.fn();
         permissionState.permissions = new Set(["inventory:fg:write"]);
         inventoryDetailState.fg.paired_rm = null;
         inventoryDetailState.fg.count_fg_stock_in_rm_planning = undefined;
@@ -93,6 +103,23 @@ describe("Rekomendasi RM section (paired FG stock setting)", () => {
         render(<CreateFGBody />);
         expect(screen.queryByRole("heading", { name: SECTION })).toBeNull();
         expect(screen.queryByRole("switch", { name: SWITCH })).toBeNull();
+    });
+
+    test("Create FG shows the hint for Tanpa RM pasangan (ui.md item 3, AC22)", () => {
+        permissionState.permissions = new Set(PAIR);
+        render(<CreateFGBody />);
+        expect(screen.getByRole("combobox", { name: "RM Pasangan" }).textContent).toContain("Tanpa RM pasangan");
+        expect(screen.getByText(HINT)).toBeTruthy();
+    });
+
+    test.each(["Hubungkan RM yang ada", "Buat RM dari FG"])("Create FG hides the hint for %s and shows it again for Tanpa RM pasangan", (label) => {
+        permissionState.permissions = new Set(PAIR);
+        render(<CreateFGBody />);
+        choosePair(label);
+        expect(screen.getByRole("switch", { name: SWITCH })).toBeTruthy();
+        expect(screen.queryByText(HINT)).toBeNull();
+        choosePair("Tanpa RM pasangan");
+        expect(screen.getByText(HINT)).toBeTruthy();
     });
 
     test("Create FG places the section after Parameter Perencanaan", () => {
