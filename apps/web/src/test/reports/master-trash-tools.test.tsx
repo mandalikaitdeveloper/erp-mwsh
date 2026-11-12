@@ -7,7 +7,7 @@ import { SupplierList } from "@/features/suppliers/components";
 import { FragranceList } from "@/features/suppliers/fragrance/components";
 import { WarehouseList } from "@/features/warehouse/components";
 
-const view = vi.hoisted(() => ({ trash: false, isError: false }));
+const view = vi.hoisted(() => ({ trash: false, isError: false, canDelete: true }));
 const refetch = vi.hoisted(() => vi.fn());
 const listQuery = () => ({ data: [], meta: { total: 0 }, isError: view.isError, refetch });
 const tableState = () => ({
@@ -30,7 +30,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...await importOriginal<typeof import("@tanstack/react-router")>(),
     Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: (permission: string) => !permission.endsWith(":delete") || view.canDelete }),
+}));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/outlet/use.outlet", () => ({
     useOutletQuery: () => listQuery(),
@@ -66,6 +68,7 @@ vi.mock("@/features/warehouse/components/warehouse-form-dialog", () => ({ Wareho
 beforeEach(() => {
     view.trash = false;
     view.isError = false;
+    view.canDelete = true;
     refetch.mockClear();
     localStorage.clear();
     vi.stubGlobal("ResizeObserver", class {
@@ -112,4 +115,15 @@ test.each([
     rerender(<List />);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+
+    view.isError = false;
+    view.canDelete = false;
+    rerender(<List />);
+    expect(screen.queryByRole("button", { name: "Bersihkan Trash" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Lihat Aktif" })).toBeTruthy();
+
+    view.trash = false;
+    rerender(<List />);
+    expect(screen.getByRole("button", { name: `Tambah ${name}` })).toBeTruthy();
+    if (tableId) expect(screen.queryByRole("columnheader", { name: "AKSI" })).toBeNull();
 });

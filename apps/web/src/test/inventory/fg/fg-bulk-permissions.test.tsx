@@ -32,12 +32,12 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: (props: { enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState>; renderToolbar?: (columns: ReactNode) => ReactNode }) => {
+    DataTable: (props: { tableId: string; enableMultiSelect?: boolean; page: number; onRowSelectionChange?: OnChangeFn<RowSelectionState>; renderToolbar?: (columns: ReactNode) => ReactNode }) => {
         multiSelectState.enabled = props.enableMultiSelect ?? null;
         return (
             <>
                 {props.renderToolbar?.(null)}
-                <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.((previous) => ({
+                <button data-testid="datatable" data-table-id={props.tableId} onClick={() => props.onRowSelectionChange?.((previous) => ({
                     ...previous, [`fg-${props.page}`]: true, unchecked: false,
                 }))}>Select report row</button>
                 <button onClick={() => props.onRowSelectionChange?.({ "fg-1": true, "fg-2": true })}>Select mixed rows</button>
@@ -163,6 +163,7 @@ describe("FG list bulk-write permission gate", () => {
         render(<FGList />);
 
         expect(multiSelectState.enabled).toBe(true);
+        expect(screen.getByTestId("datatable").dataset.tableId).toBe("fg-table");
         fireEvent.click(screen.getByRole("button", { name: "Select report row" }));
         fireEvent.click(screen.getByRole("button", { name: /^Ekspor$/ }));
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
@@ -177,6 +178,7 @@ describe("FG list bulk-write permission gate", () => {
 
         const toolbar = within(screen.getByRole("group", { name: "Toolbar Daftar Produk" }));
         expect(multiSelectState.enabled).toBe(false);
+        expect(screen.getByTestId("datatable").dataset.tableId).toBe("fg-trash-table");
         expect(screen.queryByRole("button", { name: "Tambah Produk" })).toBeNull();
         expect(toolbar.queryAllByRole("button")).toEqual([]);
         permissionState.permissions.add("inventory:fg:delete");

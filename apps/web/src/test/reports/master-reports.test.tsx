@@ -104,17 +104,18 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/components/ui/table/data", () => ({
-    DataTable: ({ enableMultiSelect, onRowSelectionChange, renderToolbar }: {
+    DataTable: ({ tableId, enableMultiSelect, onRowSelectionChange, renderToolbar }: {
+        tableId: string;
         enableMultiSelect: boolean;
         onRowSelectionChange?: (selection: Record<string, boolean>) => void;
         renderToolbar: (columnSettings: ReactNode) => ReactNode;
     }) => (
-        <>
+        <div data-testid="rm-data-table" data-table-id={tableId}>
             {renderToolbar(<button>Kolom</button>)}
             {enableMultiSelect && (
                 <button onClick={() => onRowSelectionChange?.({ material: true })}>Select material report</button>
             )}
-        </>
+        </div>
     ),
 }));
 vi.mock("@/features/inventory/rm/components/rm-sheet-sync-drawer", () => ({ RMSheetSyncDrawer: () => null }));
@@ -140,6 +141,7 @@ it.each([true, false])("RM Trash only offers cleanup when delete is permitted (d
     fireEvent.click(screen.getByRole("button", { name: "Select material report" }));
     expect(screen.getByRole("button", { name: /^Ekspor$/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tambah Bahan Baku" })).toBeTruthy();
+    expect(screen.getByTestId("rm-data-table").dataset.tableId).toBe("rm-table");
 
     rmView.trash = true;
     try {
@@ -150,6 +152,7 @@ it.each([true, false])("RM Trash only offers cleanup when delete is permitted (d
         );
         expect(screen.queryByRole("button", { name: "Select material report" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Tambah Bahan Baku" })).toBeNull();
+        expect(screen.getByTestId("rm-data-table").dataset.tableId).toBe("rm-trash-table");
     } finally {
         rmView.trash = false;
         rmPermissions.delete = true;
