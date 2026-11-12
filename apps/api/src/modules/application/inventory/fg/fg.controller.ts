@@ -6,7 +6,8 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
-import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
+import type { RequestFGDTO, QueryFGDTO, QueryFGDeleteDTO, ParamFGDTO, ResponseFGDTO, ResponseFGDeleteDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
+import { assertPairPerms, pairLogDetail, withoutControlChars } from "./paired-rm/paired-rm.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
 import { ForbiddenError } from "../../../../lib/errors.js";
@@ -37,10 +38,12 @@ export const createHandler = async (c: Context) => {
     if (body.forecast_group && (!hasPerm(c, PERMISSIONS.forecast.read) || !hasPerm(c, PERMISSIONS.forecast.settingsManage))) {
         throw new ForbiddenError("Akses ditolak: grouping membutuhkan permission forecast:read dan forecast:settings");
     }
+    // README PC1: a pair at create needs the keys of the pair route, checked after validation.
+    if (body.paired_rm) assertPairPerms(c, body.paired_rm);
     const actorEmail = (c.get("user") as RequestUser).email;
     const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const data = await fgService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Created FG ${data.code}`);
+    const { fg: data, pair } = await fgService.createWithOutcome(body, actorEmail, { canReadRm: hasPerm(c, PERMISSIONS.inventory.rmRead) });
+    await logActivity(c, "CREATE", `Created FG ${withoutControlChars(data.code)}${pair ? `; paired ${pairLogDetail(pair)}` : ""}`);
     return sendSuccess(c, stripForecast(data, can), 201);
 };
 
@@ -90,19 +93,24 @@ const pairedRmLabel = (rm: { id: string; barcode: string | null }): string => `$
 
 export const softDeleteHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const { trash_paired_rm } = getValidated<QueryFGDeleteDTO>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await fgService.softDelete(slug, actorEmail);
+    const result = await fgService.softDelete(slug, actorEmail, { trashPairedRm: trash_paired_rm });
     const item = result.removed_anchor_group_item;
     const trashed = result.paired_rm ? `; trashed paired RM ${pairedRmLabel(result.paired_rm)}` : "";
+    const released = result.released_rm ? `; released paired RM ${pairedRmLabel(result.released_rm)}` : "";
     // Anchor group BR18: the removed item is not stored anywhere else, so the log keeps it (RM handler format).
     const removed = item
         ? `; removed from anchor group "${item.group_name}" (${item.role}${item.yield_per_anchor_unit === null ? "" : `, yield ${item.yield_per_anchor_unit}`})`
         : "";
-    await logActivity(c, "DELETE", `Soft deleted FG ${result.fg_code}${trashed}${removed}`);
+    await logActivity(c, "DELETE", `Soft deleted FG ${result.fg_code}${trashed}${released}${removed}`);
     const data: ResponseFGDeleteDTO = {
         slug: result.slug,
         paired_rm: result.paired_rm
             ? { slug: result.paired_rm.slug, barcode: result.paired_rm.barcode, name: result.paired_rm.name }
+            : null,
+        released_rm: result.released_rm
+            ? { slug: result.released_rm.slug, barcode: result.released_rm.barcode, name: result.released_rm.name }
             : null,
     };
     return sendSuccess(c, data, 200);
