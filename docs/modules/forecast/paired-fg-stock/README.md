@@ -74,7 +74,7 @@ Out of scope:
 | AC6 | Given the setting on and the paired FG `DISCONTINUE`, `NEW_LAUNCHING`, or in Trash. Then the RM row uses the RM stock only. | service test |
 | AC6b | Given an FG with the setting on and no paired RM. Then no RM row changes. When the FG is paired in Edit FG. Then the paired RM row counts the FG stock. | service test |
 | AC7 | Given a row with the setting on. Then the Recommendation Net Stock sub-line, the Planning "Stok" column, and the Work Order dialog show the sum with "(RM x + FG y)"; the CSV and print show the sum only. | service test + UI test |
-| AC7a | Given the setting on for `KEM-GIF`. When Master RM opens. Then its "Need Purchase" cell uses the sum (890 lower than with the setting off). The stored `need_produce` after a Master RM adjust stays on the RM stock only. | service test + UI test |
+| AC7a | Given the setting on for `KEM-GIF`. When Master RM opens. Then its "Need Purchase" cell uses the sum (890 lower than with the setting off) while the period is not read only; a read-only period shows the stored `need_produce`, as today. The stored `need_produce` after a Master RM adjust stays on the RM stock only. | service test + UI test |
 | AC8 | Given a page of 100 RM rows. Then the paired FG stock is read in one batch query for the page, not per row. | service test (query count) |
 
 ## Abuse cases
