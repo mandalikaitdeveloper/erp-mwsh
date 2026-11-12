@@ -83,10 +83,17 @@ Notes:
 - Finish: push + draft PR + CI check
 - GitHub tracking: yes
 - Team mode: solo
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3; the `fe` track runs Vitest only and needs no database)
+- Contract SHA: 859a0f35
+- Fork SHA (track worktrees start here): 859a0f35
+- Base commit: 6e443fa1 (contract launch); tracks start at 859a0f35
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (.env / .env.test) | Scope |
+  |---|---|---|---|---|---|
+  | contract (done) | this worktree | `flamboyan_pdi_be` | `flamboyan_pdi_be_test` | 7 / 6 | `migrate diff`, shared tests |
+  | be | `../ERP-FLAMBOYAN-pdi-be` | `flamboyan_pdi_be` | `flamboyan_pdi_be_test` | 7 / 6 | API tests |
+  | fe | `../ERP-FLAMBOYAN-pdi-fe` | none | none | none | Vitest only |
+  | orchestrator O7 | this worktree | `flamboyan_pdi_be` | `flamboyan_pdi_be_test` | 7 / 6 | only after the be track settles |
 
 ## GitHub
 
@@ -111,3 +118,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | plan-approved | – | user | f3f04bda | – | approved 2026-11-12, mode 1 | this session; milestone #19, issues #302–#305 |
 | readiness-O3 | – | claude:opus (CLI 2.1.311), cli | c00a13be | worker probe in throwaway worktree `probe/pdi-opus` | pass: 2 commits, bun 1.3.14, Postgres and Redis reachable, no file left | `/tmp/po-draft-idempotency/probe.out`; slots: be dev `flamboyan_pdi_be` REDIS_DB 7, be test `flamboyan_pdi_be_test` REDIS_DB 6 (contract reuses them before be) |
 | build-contract | T1 | claude:opus, `--max-budget-usd 25` | c00a13be → – | `launch-claude.sh` contract.spec | failed: scope gap (`po.discount.schema.test.ts:145` `toEqual` not in the write set) | `/tmp/po-draft-idempotency/contract.out`; L145; user chose to widen T1 |
+| build-contract | T1 | claude:opus, `--max-budget-usd 25` | 6e443fa1 → 859a0f35 | shared schema test; `packages/shared gate`; `prisma validate`; `migrate diff` (flamboyan_pdi_be); `check:parity`; api build; web `typecheck:heap` | succeeded (RED 3 fail → GREEN 90 pass; gate 1293 pass; empty migration). Orchestrator reran the shared schema test: 90 pass | `/tmp/po-draft-idempotency/contract2.out`; #302 T1 ticked |
+| fan-out-O5 | T2–T5 | claude:opus ×2, `--max-budget-usd 25` each | 859a0f35 | worktrees `-be`, `-fe`; `launch-claude.sh` be.spec, fe.spec (bg shells bwmt6qqtp, bm828l6x4) | launched | `/tmp/po-draft-idempotency/{be,fe}.out` |
