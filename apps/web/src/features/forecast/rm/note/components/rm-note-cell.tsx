@@ -3,6 +3,7 @@ import { History, PencilLine, Plus } from "lucide-react";
 import type { ResponseRmNoteDTO } from "@erp/shared/forecast/rm/note.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RmNoteDialog } from "./rm-note-dialog";
@@ -24,28 +25,47 @@ export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = fa
     const [historyOpen, setHistoryOpen] = useState(false);
     if (!period) return <span className="text-xs text-muted-foreground">—</span>;
     const current = note ?? null;
+    const editLabel = current ? "Ubah catatan" : "Tambah catatan";
 
-    return <div className="flex max-w-64 items-start gap-1">
+    return <div className="flex min-w-44 max-w-64 items-center gap-1">
         {current ? (
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <span tabIndex={0} className="line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap text-xs text-foreground [overflow-wrap:anywhere]">{current.text}</span>
-                </TooltipTrigger>
-                <TooltipContent variant="light" sideOffset={6} className="max-w-sm whitespace-pre-wrap px-3 py-2 text-xs [overflow-wrap:anywhere]">{current.text}</TooltipContent>
-            </Tooltip>
+            <Popover>
+                <PopoverTrigger asChild>
+                    <Button type="button" variant="link" size="xs" className="min-w-0 flex-1 justify-start px-0 text-left font-normal underline">
+                        <span className="truncate">{current.text}</span>
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                    align="start"
+                    aria-label={`Catatan ${rmName}`}
+                    className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
+                >
+                    {current.text}
+                </PopoverContent>
+            </Popover>
         ) : (
             <span className="flex-1 text-xs text-muted-foreground">—</span>
         )}
         {!readOnly && (
             <Can perm={PERMISSIONS.forecastRm.adjust}>
-                <Button type="button" size="icon" variant="ghost" aria-label={current ? "Ubah catatan" : "Tambah catatan"} onClick={() => setEditOpen(true)} className="size-7 shrink-0">
-                    {current ? <PencilLine className="size-3.5" /> : <Plus className="size-3.5" />}
-                </Button>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button type="button" size="icon" variant="ghost" aria-label={editLabel} onClick={() => setEditOpen(true)} className="size-7 shrink-0">
+                            {current ? <PencilLine aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{editLabel}</TooltipContent>
+                </Tooltip>
             </Can>
         )}
-        <Button type="button" size="icon" variant="ghost" aria-label="Riwayat catatan" onClick={() => setHistoryOpen(true)} className="size-7 shrink-0">
-            <History className="size-3.5" />
-        </Button>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button type="button" size="icon" variant="ghost" aria-label="Riwayat catatan" onClick={() => setHistoryOpen(true)} className="size-7 shrink-0">
+                    <History aria-hidden="true" className="size-3.5" />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>Riwayat catatan</TooltipContent>
+        </Tooltip>
         {editOpen && <RmNoteDialog open={editOpen} onOpenChange={setEditOpen} rmSlug={rmSlug} rmName={rmName} rmCode={rmCode} period={period} note={current} />}
         {historyOpen && <RmNoteHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} rmSlug={rmSlug} rmName={rmName} period={period} />}
     </div>;

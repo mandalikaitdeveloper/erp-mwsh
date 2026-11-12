@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Ellipsis, ListChecks, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ListChecks, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +15,6 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { deleteDescription } from "../../fg-trash-text";
@@ -42,16 +41,11 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
     return (
         <>
             <DropdownMenu>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <DropdownMenuTrigger asChild>
-                            <Button id={triggerId} ref={actionTrigger} type="button" variant="ghost" size="icon" aria-label={`Pilih Aksi untuk ${code}`}>
-                                <Ellipsis aria-hidden="true" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent>Pilih aksi</TooltipContent>
-                </Tooltip>
+                <DropdownMenuTrigger asChild>
+                    <Button id={triggerId} ref={actionTrigger} type="button" variant="outline" size="xs" className="gap-1" aria-label={`Pilih Aksi untuk ${code}`}>
+                        Aksi <ChevronDown aria-hidden="true" className="size-3.5" />
+                    </Button>
+                </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
                     const openDialog = openAfterMenuClose.current;
                     if (!openDialog) return;
