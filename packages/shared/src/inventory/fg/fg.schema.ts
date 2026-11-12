@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
 import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
@@ -13,6 +13,16 @@ const queryBool = z.preprocess(
   (v) => (typeof v === "string" ? v === "true" : v),
   z.boolean(),
 );
+
+// FG paired RM link (docs/modules/inventory/fg/README.md P1–P15): link an existing RM, or create the RM from the FG.
+export const RequestFGPairedRmSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("EXISTING"),
+    rm_slug: z.string().trim().min(1, "Pilih RM").max(255, "Slug RM tidak valid"),
+  }).strict(),
+  z.object({ mode: z.literal("NEW") }).strict(),
+]);
+export type RequestFGPairedRmDTO = z.input<typeof RequestFGPairedRmSchema>;
 
 export const RequestFGSchema = z.object({
   forecast_group: RequestForecastGroupAssignmentSchema.nullable().optional(),
@@ -28,6 +38,8 @@ export const RequestFGSchema = z.object({
   unit: z.string({ message: "Satuan wajib berupa teks" }).trim().nullable().optional(),
   description: z.string({ message: "Deskripsi wajib berupa teks" }).optional(),
   is_others: z.boolean({ message: "Penanda others wajib berupa boolean" }).optional().transform((value) => value ?? false),
+  // Create only (README PC1–PC3): the FG update route omits it, the builder refuses it.
+  paired_rm: RequestFGPairedRmSchema.optional(),
   z_value: z.number({ message: "Z value wajib berupa angka" }).positive("Z value harus lebih dari 0").nullable().optional(),
   lead_time: z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif").nullable().optional(),
   distribution_percentage: z.number({ message: "Persentase distribusi wajib berupa angka" }).min(0, "Persentase distribusi tidak boleh negatif").max(200, "Persentase distribusi maksimal 200").nullable().optional(),
@@ -76,6 +88,8 @@ export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 export const ResponseFGDeleteSchema = z.object({
   slug: z.string(),
   paired_rm: pairedRmSchema.nullable(),
+  // Additive (README TD4): the RM whose pair this delete released, kept live; absent from older servers.
+  released_rm: pairedRmSchema.nullable().optional(),
 });
 export type ResponseFGDeleteDTO = z.infer<typeof ResponseFGDeleteSchema>;
 
@@ -93,15 +107,6 @@ export const FGPairedRmInUseDetailsSchema = z.object({
 });
 export type FGPairedRmInUseDetailsDTO = z.infer<typeof FGPairedRmInUseDetailsSchema>;
 
-// FG paired RM link (docs/modules/inventory/fg/README.md P1–P15): link an existing RM, or create the RM from the FG.
-export const RequestFGPairedRmSchema = z.discriminatedUnion("mode", [
-  z.object({
-    mode: z.literal("EXISTING"),
-    rm_slug: z.string().trim().min(1, "Pilih RM").max(255, "Slug RM tidak valid"),
-  }).strict(),
-  z.object({ mode: z.literal("NEW") }).strict(),
-]);
-export type RequestFGPairedRmDTO = z.input<typeof RequestFGPairedRmSchema>;
 
 export const FG_ALREADY_PAIRED = "FG_ALREADY_PAIRED";
 export const RM_ALREADY_PAIRED = "RM_ALREADY_PAIRED";
@@ -117,6 +122,13 @@ export const RMBarcodeTakenDetailsSchema = z.object({
   is_deleted: z.boolean(),
 }).strict();
 export type RMBarcodeTakenDetailsDTO = z.infer<typeof RMBarcodeTakenDetailsSchema>;
+
+// FG delete option (README TD1): false keeps the paired RM live and releases the pair. Default true keeps T1.
+export const QueryFGDeleteSchema = z.object({
+  // zQueryBool, not the lenient local queryBool: a typo must not release the pair.
+  trash_paired_rm: zQueryBool.default(true),
+});
+export type QueryFGDeleteDTO = z.infer<typeof QueryFGDeleteSchema>;
 
 export const QueryFGSchema = z.object({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim()

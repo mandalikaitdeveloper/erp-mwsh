@@ -51,7 +51,7 @@ describe("FG trash delete", () => {
             paired_rm: { slug: "rm-a", barcode: "RM-001", name: "Bibit Mawar" },
         });
         const { result, store, invalidate } = setup();
-        await act(async () => { await result.current.remove.mutateAsync("fg-a"); });
+        await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a" }); });
         expect(store.get(notificationAtom)).toMatchObject({
             title: "Hapus FG",
             message: 'Produk dipindah ke trash. RM pasangan "Bibit Mawar" ikut dipindah ke trash.',
@@ -62,9 +62,24 @@ describe("FG trash delete", () => {
     it("keeps the plain toast when no paired RM moved", async () => {
         vi.mocked(fgService.softDelete).mockResolvedValueOnce({ slug: "fg-a", paired_rm: null });
         const { result, store, invalidate } = setup();
-        await act(async () => { await result.current.remove.mutateAsync("fg-a"); });
+        await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a" }); });
         expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus FG", message: "Produk dipindah ke trash" });
         expectKeysInvalidated(invalidate);
+    });
+
+    it("passes the option to the service and names the released RM in the toast (README TD4)", async () => {
+        vi.mocked(fgService.softDelete).mockResolvedValueOnce({
+            slug: "fg-a", paired_rm: null, released_rm: { slug: "rm-a", barcode: "FG-A", name: "Bibit Mawar" },
+        });
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a", trashPairedRm: false }); });
+
+        expect(vi.mocked(fgService.softDelete).mock.calls).toEqual([["fg-a", { trashPairedRm: false }]]);
+        expect(store.get(notificationAtom)).toMatchObject({
+            title: "Hapus FG",
+            message: 'Produk dipindah ke trash. RM pasangan "Bibit Mawar" tetap aktif dan dilepas dari produk ini.',
+        });
     });
 
     it("shows the server message on a 409 and invalidates nothing", async () => {
@@ -73,7 +88,7 @@ describe("FG trash delete", () => {
         vi.mocked(fgService.softDelete).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup();
         const initialNotification = store.get(notificationAtom);
-        await act(async () => { await expect(result.current.remove.mutateAsync("fg-a")).rejects.toBe(error); });
+        await act(async () => { await expect(result.current.remove.mutateAsync({ slug: "fg-a" })).rejects.toBe(error); });
         expect(store.get(errorAtom)).toMatchObject({ message });
         expect(store.get(notificationAtom)).toEqual(initialNotification);
         expect(invalidate).not.toHaveBeenCalled();

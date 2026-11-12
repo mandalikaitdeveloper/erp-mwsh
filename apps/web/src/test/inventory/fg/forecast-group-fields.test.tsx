@@ -19,6 +19,8 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     },
     useGroup: (id?: string) => ({ data: id ? { ...(id === fixture.first.id ? fixture.first : fixture.second), members: [{ fg_slug: "source", fg_code: "FG_SRC", fg_name: "Source FG" }], totals: { edar: 20, acuan: 20 } } : undefined, refetch: fixture.refetch }),
 }));
+// The RM Pasangan block of Tambah Produk has its own tests (create-paired-rm.test.tsx).
+vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () => ({ CreatePairedRmFields: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({ useFormInventoryFG: () => ({ create: { isPending: false, mutateAsync: vi.fn() } }) }));
 vi.mock("@/features/master/size/use.size-picker", () => ({ useSizeSelector: () => ({ options: [] }) }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [] }) }));

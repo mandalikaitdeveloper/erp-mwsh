@@ -39,6 +39,8 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 // The RM pasangan section has its own tests (paired-rm-section.test.tsx).
 vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
+// The RM Pasangan block of Tambah Produk has its own tests (create-paired-rm.test.tsx).
+vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () => ({ CreatePairedRmFields: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({
         create: { mutateAsync: vi.fn(), isPending: false },

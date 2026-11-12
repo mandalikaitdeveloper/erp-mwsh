@@ -85,7 +85,7 @@ export function FGList() {
                 setEditSlug(slug);
             } : undefined,
             onStatus: canWrite ? (slug, status) => changeStatus.mutate({ slug, status }) : undefined,
-            onDelete: canDelete ? async (slug) => { await remove.mutateAsync(slug); } : undefined,
+            onDelete: canDelete ? async (slug: string, trashPairedRm?: boolean) => { await remove.mutateAsync({ slug, trashPairedRm }); } : undefined,
             onRestore: canWrite ? restore.mutateAsync : undefined,
             onResync: canWrite && !sheetSync.disabled ? (slug) => sheetSync.resyncOne.mutate(slug) : undefined,
             isTrashMode: table.isTrashMode,

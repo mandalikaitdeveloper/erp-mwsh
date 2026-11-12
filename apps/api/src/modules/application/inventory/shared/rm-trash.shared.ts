@@ -19,6 +19,27 @@ export const trashRawMaterial = async (
         data:  { deleted_at: new Date(), updated_by: actorEmail },
     });
     // Anchor group BR18: a deleted RM leaves its group, so the group stays valid for its other RM.
+    return removeAnchorGroupItem(tx, rmId);
+};
+
+/**
+ * FG README TD2: clears the pair of one RM (live or in trash) and keeps its `deleted_at`. A member without
+ * a pair breaks its anchor group (BR5), so the RM leaves the group, as a trashed RM does. Lock first, read after.
+ */
+export const releaseRawMaterialPair = async (
+    tx: Prisma.TransactionClient,
+    rmId: string,
+    actorEmail: string,
+): Promise<RemovedAnchorGroupItem | null> => {
+    await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+    await tx.rawMaterial.update({
+        where: { id: rmId },
+        data:  { paired_fg_id: null, updated_by: actorEmail },
+    });
+    return removeAnchorGroupItem(tx, rmId);
+};
+
+const removeAnchorGroupItem = async (tx: Prisma.TransactionClient, rmId: string): Promise<RemovedAnchorGroupItem | null> => {
     const item = await tx.rmAnchorGroupItem.findUnique({
         where:  { rm_id: rmId },
         select: { role: true, yield_per_anchor_unit: true, group: { select: { name: true } } },

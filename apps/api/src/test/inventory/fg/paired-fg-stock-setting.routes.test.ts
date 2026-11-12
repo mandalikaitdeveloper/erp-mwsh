@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
 
-// FG README F1, F3, AB23, AC17 (plan T2).
+// FG README F1, F3, AB27, AC21 (plan T2).
 const FG_ENDPOINT = "/api/app/inventory/fg";
 const BUILDER_ENDPOINT = "/api/app/inventory/fg/builder";
 const BASE = { name: "PFS Route FG", size: 77702, unit: "PCS" };
@@ -41,7 +41,7 @@ const createFG = async (code: string, setting?: boolean): Promise<string> => {
 };
 
 beforeAll(async () => {
-    // inventory:fg:write without inventory:fg:forecast:write (AB23).
+    // inventory:fg:write without inventory:fg:forecast:write (AB27).
     fgWriter = await mint(["inventory:fg:write", "inventory:fg:read"]);
     fgReader = await mint(["inventory:fg:read"]);
 });
@@ -159,7 +159,7 @@ describe("PATCH /inventory/fg/:slug — paired FG stock setting", () => {
         expect(logs[0]!.description).toContain(`${SETTING_LOG} false -> true`);
     });
 
-    test("detail and list return the saved value and parse with ResponseFGSchema (AC17)", async () => {
+    test("detail and list return the saved value and parse with ResponseFGSchema (AC21)", async () => {
         const slug = await createFG("PFS-RE-READ");
         await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true }, fgWriter);
 

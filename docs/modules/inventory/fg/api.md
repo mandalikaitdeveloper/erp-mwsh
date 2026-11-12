@@ -23,7 +23,7 @@ Log the target status and changed count after success. Include the first changed
 
 | Method and path | Permission | Response schema | Success | Status |
 |---|---|---|---|---|
-| `DELETE /api/app/inventory/fg/:slug` | `inventory:fg:delete` | `ResponseFGDeleteSchema`: `{ slug, paired_rm: { slug, barcode, name } \| null }` | 200; `paired_rm` is the RM that this delete moved to Trash | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
+| `DELETE /api/app/inventory/fg/:slug?trash_paired_rm=true\|false` | `inventory:fg:delete` | `QueryFGDeleteSchema` (default true, TD1); `ResponseFGDeleteSchema`: `{ slug, paired_rm: { slug, barcode, name } \| null, released_rm?: { slug, barcode, name } \| null }` (TD4) | 200; `paired_rm` is the RM that this delete moved to Trash; `released_rm` is the RM that `trash_paired_rm=false` released | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md); `trash_paired_rm`: [plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | `PATCH /api/app/inventory/fg/restore/:slug` | `inventory:fg:write` | `ResponseFGSchema` | 200 with the restored FG | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 
 `ResponseFGSchema` carries `paired_rm: { slug, barcode, name, is_deleted } | null` on every FG response (list, detail, create, update, restore, builder).
@@ -69,6 +69,14 @@ The activity log, with control characters removed from the code and the barcode 
 | `PATCH /api/app/inventory/rm/forecast-eligibility` (RM Others bulk action) | 422 `PAIR_UNIT_LOCKED` for the whole batch when it sets Others on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`; Others change `RM pasangan FG tidak bisa dijadikan Others`. A `check_violation` from the pair trigger (README P14) maps to the same 422.
+
+## Pair at create
+
+| Method and path | Permission | Request | Success | Status |
+|---|---|---|---|---|
+| `POST /api/app/inventory/fg` (changed) | `inventory:fg:write`; with `paired_rm` also `inventory:rm:write` and `forecast:recipe:write`, and `inventory:rm:read` in mode `EXISTING` | `RequestFGSchema` adds optional `paired_rm` = `RequestFGPairedRmSchema` (README PC1–PC3) | 201 with the FG and `paired_rm` | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+
+The errors of `POST /:slug/paired-rm` apply, except 404 for the FG and 409 `FG_ALREADY_PAIRED`. The FG update route and the builder `fg` body refuse `paired_rm` with 422. The activity log: `Created FG <code>`, plus the pair text of the pair route when a pair was made.
 
 ## Paired FG stock setting
 

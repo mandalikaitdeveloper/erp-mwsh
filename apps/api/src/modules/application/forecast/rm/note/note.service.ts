@@ -91,7 +91,7 @@ export const history = async (rmSlug: string, query: QueryRmNoteHistoryDTO): Pro
         prisma.rmPlanningNoteRevision.count({ where }),
         prisma.rmPlanningNoteRevision.findMany({
             where,
-            orderBy: [{ changed_at: "desc" }, { id: "desc" }],
+            orderBy: [{ changed_at: "desc" }, { seq: "desc" }],
             skip,
             take,
         }),

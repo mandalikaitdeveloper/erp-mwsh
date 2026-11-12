@@ -981,10 +981,12 @@ model RmPlanningNoteRevision {
   version_after Int
   changed_by    String   @db.VarChar(100)
   changed_at    DateTime @default(now())
+  // Insert order: the tie-breaker when two revisions share one changed_at millisecond (L140).
+  seq           Int      @default(autoincrement())
 
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
 
-  @@index([rm_id, changed_at(sort: Desc)])
+  @@index([rm_id, changed_at(sort: Desc), seq(sort: Desc)])
   @@index([rm_id, year, month])
   @@map("rm_planning_note_revisions")
 }

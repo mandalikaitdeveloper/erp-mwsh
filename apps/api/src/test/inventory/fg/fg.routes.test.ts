@@ -458,6 +458,7 @@ describe("FG delete and restore with a paired RM", () => {
         expect(ResponseFGDeleteSchema.strict().parse(body.data)).toEqual({
             slug: fg.slug,
             paired_rm: { slug: rm.slug, barcode: LONG_BARCODE, name: rm.name },
+            released_rm: null,
         });
         expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
         const log = await latestLog(`Soft deleted FG ${LONG_CODE}`);
@@ -476,7 +477,7 @@ describe("FG delete and restore with a paired RM", () => {
 
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: unknown };
-        expect(ResponseFGDeleteSchema.parse(body.data)).toEqual({ slug: fg.slug, paired_rm: null });
+        expect(ResponseFGDeleteSchema.parse(body.data)).toEqual({ slug: fg.slug, paired_rm: null, released_rm: null });
         expect((await latestLog(`Soft deleted FG ${LONG_CODE}`))?.description).toBe(`Soft deleted FG ${LONG_CODE}`);
     });
 

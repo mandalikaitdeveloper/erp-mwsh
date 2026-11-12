@@ -37,7 +37,7 @@ const saveOutcome = (slug: string, text: string, version: number, period = { mon
 const save = async (...args: Parameters<typeof saveOutcome>) => (await saveOutcome(...args)).note;
 
 const revisions = (rmId: string) =>
-    prisma.rmPlanningNoteRevision.findMany({ where: { rm_id: rmId }, orderBy: [{ changed_at: "asc" }, { id: "asc" }] });
+    prisma.rmPlanningNoteRevision.findMany({ where: { rm_id: rmId }, orderBy: [{ changed_at: "asc" }, { seq: "asc" }] });
 
 describe("RM note service: save", () => {
     test("creates the first note with version 1 and one revision (null → text)", async () => {
@@ -218,6 +218,20 @@ describe("RM note service: history", () => {
         expect(ResponseRmNoteListHistorySchema.safeParse(history).success).toBe(true);
         expect(history.total).toBe(3);
         expect(history.items.map((item) => [item.text_before, item.text_after])).toEqual([["B", null], ["A", "B"], [null, "A"]]);
+    });
+
+    test("keeps the insert order for revisions with the same changed_at (L140)", async () => {
+        const rm = await seedRm();
+        const changedAt = new Date("2026-11-12T05:00:00.000Z");
+        const base = { rm_id: rm.id, month: 11, year: 2026, changed_by: ACTOR, changed_at: changedAt };
+        // The ids sort against the insert order, so an id tie-breaker gives the wrong order.
+        await prisma.rmPlanningNoteRevision.create({ data: { ...base, id: "ffffffff-0000-4000-8000-000000000001", note_before: null, note_after: "A", version_after: 1 } });
+        await prisma.rmPlanningNoteRevision.create({ data: { ...base, id: "00000000-0000-4000-8000-000000000002", note_before: "A", note_after: null, version_after: 0 } });
+
+        const history = await noteService.history(rm.slug, {});
+
+        expect(history.items.map((item) => item.text_after)).toEqual([null, "A"]);
+        expect((await revisions(rm.id)).map((row) => row.note_after)).toEqual(["A", null]);
     });
 
     test("filters by one period and pages with take", async () => {
