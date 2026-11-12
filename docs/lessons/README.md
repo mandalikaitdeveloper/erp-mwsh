@@ -175,3 +175,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L146 | 2026-11-12 | process | Before a plan names a new rule or AC ID, grep the module README for the last used ID. | rule-id, AC, plan, module-docs, collision, README | active |
 | L147 | 2026-11-12 | tooling | When main moved past the fork, run check:security with --base set to the merge-base. | check:security, merge-base, two-dot, main, evidence, frontend-security-review | active |
 | L148 | 2026-11-12 | process | Before a plan adds a member to a shared constant object, grep its tests and list each toEqual file. | constant, error code, toEqual, plan, ownership, contract | active |
+| L149 | 2026-11-12 | process | When two screens disagree on a value, ask the user which rule is correct before you change either. | bug-fix, business rule, period_month, carry-forward, ST-09, stock, revert | active |
+| L150 | 2026-11-12 | process | When the user ships before the gates, list each skipped gate in the PR and close it on a branch. | YOLO, urgent, skip, gate, merge, debt, review, evidence, direct push | active |
