@@ -1,0 +1,105 @@
+# Plan: FG pair at create and delete option
+
+Date: 2026-11-12 · Branch: `feature/fg-pair-create-delete-option` (flow §2.0) · Tier: Full
+Modules: [inventory/fg](../modules/inventory/fg/README.md)
+
+## Change brief
+
+**Tambah Produk** gets the pair choices of the Edit FG section and saves the FG and its pair in one transaction (README PC1–PC3).
+The FG delete gets **Hapus RM pasangan juga** (default on). Off sends the FG to Trash only, releases the pair, and takes the RM out of its anchor group (README TD1–TD4). A restore after a release brings back only the FG.
+
+Design: [README business rules](../modules/inventory/fg/README.md#business-rules) PC1–PC3, TD1–TD4, AC17–AC20, AB23–AB26; [api.md](../modules/inventory/fg/api.md#pair-at-create); [flow.md](../modules/inventory/fg/flow.md#delete-with-or-without-the-paired-rm); [ui.md](../modules/inventory/fg/ui.md#rm-pasangan-in-tambah-produk). Previous change: [FG paired RM link](2026-11-11-fg-paired-rm-link.md) (P1–P15).
+
+Non-goals: unpair outside the FG delete, a bulk delete option, a default pair in **Tambah Produk** other than none, and suppliers for the new RM.
+
+Data change: none. Inspected models: `RawMaterial.paired_fg_id` (nullable, unique), `RmAnchorGroupItem.rm_id` (unique). The pair trigger `fg_rm_pair_invariant` returns early for a null `paired_fg_id`, so a release passes it (migration `20261112090000_fg_rm_pair_invariant`).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/inventory/fg/fg.schema.ts`, `packages/shared/src/inventory/fg/fg.schema.test.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H02, H06, H07 | One contract commit (L111). RED → GREEN: `cd packages/shared && bun test src/inventory/fg/`. Then `bun run --cwd packages/shared gate`, `bun run check:parity`, web `typecheck` (L115). See N1 | – |
+| T2 | be | service (shared helper) | `apps/api/src/modules/application/inventory/shared/pair-rm.shared.ts` (new), `apps/api/src/modules/application/inventory/fg/paired-rm/paired-rm.service.ts`, `apps/api/src/test/inventory/fg/paired-rm/` | `backend-database`, `backend-testing` | A02, D03, D14 | Refactor: `bun run --cwd apps/api test src/test/inventory/fg/paired-rm/` green before and after (38 tests). See N2 | T1 |
+| T3 | be | service | `apps/api/src/modules/application/inventory/fg/fg.service.ts` (`create`), `apps/api/src/test/inventory/fg/fg.create-pair.service.test.ts` (new) | `backend-database`, `sheet-sync`, `backend-testing` | A02, D03, D13, D14, T07, T11 | RED → GREEN: `bun run --cwd apps/api test src/test/inventory/fg/fg.create-pair.service.test.ts`. Cases in N3 | T2 |
+| T4 | be | service | `apps/api/src/modules/application/inventory/fg/fg.service.ts` (`softDelete`, `restore`), `apps/api/src/modules/application/inventory/shared/rm-trash.shared.ts` (only if the anchor removal helper is shared), `apps/api/src/test/inventory/fg/fg.trash-paired-rm.service.test.ts` | `backend-database`, `backend-testing` | D03, D14, T07, T11 | RED → GREEN: `bun run --cwd apps/api test src/test/inventory/fg/fg.trash-paired-rm.service.test.ts`. Cases in N4 | T1 |
+| T5 | be | endpoint | `apps/api/src/modules/application/inventory/fg/fg.route.ts`, `apps/api/src/modules/application/inventory/fg/fg.controller.ts`, `apps/api/src/test/inventory/fg/fg.routes.test.ts`, `apps/api/src/test/inventory/fg/builder/builder.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H02, H04, H05, S01, S02, S26, T02, T11 | RED → GREEN: `bun run --cwd apps/api test src/test/inventory/fg/fg.routes.test.ts src/test/inventory/fg/builder/builder.routes.test.ts`. Then `bun run --cwd apps/api build`, web `typecheck`. See N5 | T3, T4 |
+| T6 | fe | api-client | `apps/web/src/features/inventory/fg/fg.service.ts`, `apps/web/src/features/inventory/fg/use.fg.ts`, `apps/web/src/test/inventory/fg/fg.service.test.ts`, `apps/web/src/test/inventory/fg/use.fg-trash.test.tsx` | `frontend-api-client`, `frontend-testing` | FA01, FA02, FQ01, FQ07, FT02 | RED → GREEN: `bun run --cwd apps/web test:logic src/test/inventory/fg/fg.service.test.ts src/test/inventory/fg/use.fg-trash.test.tsx`. See N6 | T1 |
+| T7 | fe | ui | `apps/web/src/features/inventory/fg/components/table/row-actions.tsx`, `apps/web/src/features/inventory/fg/fg-trash-text.ts`, `apps/web/src/test/inventory/fg/fg-trash-dialog.test.tsx`, `apps/web/src/test/inventory/fg/fg-row-actions.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FU01, FF08, DS-M03, DS-W04 | `bun run --cwd apps/web test:ui src/test/inventory/fg/fg-trash-dialog.test.tsx src/test/inventory/fg/fg-row-actions.test.tsx`. See N7 | T6 |
+| T8 | fe | form, ui | `apps/web/src/features/inventory/fg/components/form/create.tsx`, `apps/web/src/features/inventory/fg/components/form/create-paired-rm-fields.tsx` (new), `apps/web/src/features/inventory/fg/fg.schema.ts`, `apps/web/src/test/inventory/fg/create-paired-rm.test.tsx` (new), `apps/web/src/test/inventory/fg/fg.schema.test.ts` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF01, FF02, FF03, FF05, FS01, DS-O02, DS-B01 | RED → GREEN: `bun run --cwd apps/web test:logic src/test/inventory/fg/fg.schema.test.ts` and `test:ui src/test/inventory/fg/create-paired-rm.test.tsx`. Then `visual: Tambah Produk with the three pair choices, delete dialog with the option` after browser approval. See N8 | T6 |
+| T9 | docs | docs | `docs/modules/inventory/fg/`, `docs/prd/README.md`, `apps/api/docs/application/inventory/fg/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/fg-paired-rm-fe-uit.md`, `docs/lessons/` (when an incident happened) | `module-documentation`, `lessons-learned` | H06, T11 | Links resolve; rows `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`. Before the whole-branch CODE review | T5, T7, T8 |
+
+T1 is the contract lock: one task, one commit, no Prisma change.
+
+### Notes
+
+- **N1 — T1 contract.** `RequestFGSchema` adds optional `paired_rm: RequestFGPairedRmSchema`. The FG update route builds its schema from `RequestFGSchema` with `.omit({ forecast_group: true })`: T5 adds `paired_rm` to that omit. `RequestFGBuilderSchema.fg` uses `RequestFGSchema.omit({ paired_rm: true })` (PC3). New `QueryFGDeleteSchema` = `{ trash_paired_rm: queryBool.default(true) }`. `ResponseFGDeleteSchema` adds optional `released_rm` (same shape as `paired_rm`, nullable). Tests: create with each mode, no pair, an RM slug in mode `NEW` fails; the builder `fg` refuses `paired_rm`; the delete query parses `"false"`, defaults true, refuses `"maybe"`; the delete response parses with and without `released_rm`. Grep `apps/web` for narrowings of `ResponseFGDeleteDTO` and `RequestFGDTO` first (L115).
+- **N2 — T2 shared pair helper.** Move the body of `pair` after the FG lock into `pairRmInTx(tx, fg, body, actorEmail, access)` in `inventory/shared/pair-rm.shared.ts`: the RM checks (P2, P4, P5), the link or `createRMWithParams`, and the recipe item (P6, P7). It returns `{ rm_id, rm_barcode, created, recipe_item_added }`. `paired-rm.service.ts` keeps the FG lock, P1, the transaction options, the P2002 mapping, and the sheet job. No behavior change: the 38 paired-rm tests stay green without edits.
+- **N3 — T3 create with a pair.** Inside the create transaction, after the FG row exists and before the grouping: when `paired_rm` is set, lock the new FG row (`lockPairForFg`), then `pairRmInTx` with the new FG (unit from `getOrCreateUnit`, PCS when absent). Map P2002 and lock conflicts as the pair route does (`throwPairWriteError`); `RM_BARCODE_TAKEN` details only with `inventory:rm:read`, so `create` takes the access flag. After commit, enqueue the RM sheet upsert when a pair was made. Cases: no pair (unchanged); `NEW` creates the RM and the recipe item; `EXISTING` links; an RM of another unit, a paired RM, an Others RM, and a taken barcode refuse with zero FG rows (AC18, PC1); a code over 50 characters with `NEW` refuses; two parallel creates that link the same RM: one FG is created, the other request fails and leaves no FG (T07).
+- **N4 — T4 delete option.** `softDelete(slug, actorEmail, { trashPairedRm })`, default true: today's path. False: lock FG then the paired RM (live or trashed, `lockPairForFg`), clear `paired_fg_id`, remove its `RmAnchorGroupItem` (same helper as T5 of the earlier plan, `rm-trash.shared.ts`), skip T2, trash the FG. Result adds `released_rm` (`{ id, slug, barcode, name }` or null) and the removed anchor item. Cases: release keeps RM `deleted_at` null and `paired_fg_id` null (AC20); release of a trashed RM; an RM used by another FG recipe is released, no 409 (AB25); anchor item removed for MEMBER and ANCHOR; restore after a release restores only the FG and the RM keeps no pair (TD3); default true keeps the existing 17 trash tests green.
+- **N5 — T5 endpoint.** Create: after validation, when `paired_rm` is set, check `inventory:rm:write`, `forecast:recipe:write`, and `inventory:rm:read` for mode `EXISTING` (one helper with the pair controller, A02); pass `canReadRm`. Log `Created FG <code>` plus the pair text of the pair controller (control characters removed). Update route: omit `paired_rm` (422 when sent). Delete: `validate("query", QueryFGDeleteSchema)`; log `; released paired RM <id> (<barcode or ->)` and the removed anchor item. Route tests: create with a pair 201 parsed; one 403 per missing key (AB23); update with `paired_rm` 422 (AB24); builder `fg.paired_rm` 422 (AB24); delete `trash_paired_rm=false` 200 with `released_rm`; `trash_paired_rm=maybe` 422 (AB26).
+- **N6 — T6 web data.** `fgService.create` sends `paired_rm` when set. `softDelete(slug, { trashPairedRm })` sends `searchParams: { trash_paired_rm }`. The delete hook takes `{ slug, trashPairedRm }`; its toast names the trashed or the released RM; it keeps the FG and RM invalidation (and adds the recipe BOM refresh only if a release changes it: it does not). Tests: exact `apiFetch` calls (FQ07) and the toast text.
+- **N7 — T7 delete dialog.** `row-actions.tsx` shows a shadcn `Checkbox` **Hapus RM pasangan juga** (default on) only when `paired_rm` is live, and resets it on each open. The description follows the checkbox (`fg-trash-text.ts`). UI tests: checkbox hidden without a live pair; default on sends true; off sends false and changes the text.
+- **N8 — T8 create form.** Load `frontend-design` first. One component `create-paired-rm-fields.tsx` (under 400 lines) with a `RadioGroup`-style choice built from shadcn primitives (DS-O02; no native radio if the kit has none: check `src/components/ui/` first), `RmPicker` (`paired=false`, `showUnit`), and the proposal hook `useFGPairedRmProposal` with the typed code (debounced). The form schema extends the create schema with the choice field and converts it to `paired_rm` (FF02 converter). Gate the block with the pair keys (FS01). Map a pair error to the block (form root message). Tests: schema converter for the three choices; the block hidden without keys; `EXISTING` sends the picked slug; `NEW` sends `{ mode: "NEW" }`.
+
+### Business rule → test map (L007)
+
+| Rule, AC, or AB | Test |
+|---|---|
+| PC1, PC2, AC17, AC18 | T3 service; T8 UI |
+| PC3, AB24 | T1 schema; T5 routes |
+| AB23 | T5 routes |
+| TD1, TD2, AC19, AC20, AB25 | T4 service; T5 routes; T7 UI |
+| TD3 | T4 service |
+| TD4 | T4 service; T5 routes; T6 hook |
+| AB26 | T1 schema; T5 routes |
+
+### Review and verification
+
+Full tier: the `be` and `fe` tracks each run their security gate after their last task (T5, T8). Then the CODE review per track by `codex:gpt-6-luna` (effort medium), review cap 5, then the whole-branch CODE review. Then T9, then `branch-finish` §2. No DESIGN or PLAN review (roster). Finish: stop before push.
+
+### Rollout note
+
+No migration and no new key. Old clients keep their behavior: the delete query defaults to true, and `paired_rm` is optional.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | this session | `feature/fg-pair-create-delete-option` | `packages/shared/src/inventory/fg/fg.schema.ts`, its test, `packages/shared/src/inventory/fg/builder/builder.schema.ts`, its test | `apps/` |
+| be | this session | same | `apps/api/src/modules/application/inventory/` (fg, shared), `apps/api/src/test/inventory/`, `docs/reviews/*fg-pair-create-delete*-be-security.md` | `apps/web/`, `packages/` (after T1) |
+| fe | this session | same | `apps/web/src/features/inventory/fg/`, `apps/web/src/test/inventory/fg/`, `docs/reviews/*fg-pair-create-delete*-fe-security.md` | `apps/api/`, `packages/` |
+| docs | this session, after T5, T7, T8 | same | `docs/modules/inventory/fg/`, `apps/api/docs/application/inventory/fg/`, Postman collection, `docs/testing/fg-paired-rm-fe-uit.md`, `docs/lessons/`, `docs/prd/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `none` (user decision 2026-11-12)
+- Main executor (contract + be): `claude:claude-opus-5-5` (this session)
+- Parallel executors (fe, be-<module>, or `none`): `none` (fe by this session)
+- Code reviewer: `codex:gpt-6-luna` effort medium
+- Review cap: 5 per stage
+- Finish: stop before push
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (the worktree databases of the earlier plan were dropped; T1 preflight creates new ones)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`)
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| roster | – | claude:claude-opus-5-5 | 9628952e | run shape inline; doc reviewer none; code reviewer codex:gpt-6-luna | 0 | Execution Context |
+| design-approved | – | user | 8076524a | approval in chat | ok | docs/modules/inventory/fg/ PC1–PC3, TD1–TD4 |
