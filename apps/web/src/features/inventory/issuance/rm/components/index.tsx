@@ -25,17 +25,9 @@ import {
 import { RMIssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
+import { defaultFormPeriod, defaultListRange } from "../../issuance-period";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import type { ResponseRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
-
-function defaultListRange(): { start: { year: number; month: number }; end: { year: number; month: number } } {
-    const now = new Date();
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    const start = new Date(end.getFullYear(), end.getMonth() - 6, 1);
-    return {
-        start: { year: start.getFullYear(), month: start.getMonth() + 1 },
-        end: { year: end.getFullYear(), month: end.getMonth() + 1 },
-    };
-}
 
 export function RMIssuanceList() {
     usePageTitle("Pengeluaran RM");
@@ -64,13 +56,10 @@ export function RMIssuanceList() {
         [table.queryParams.end_year, table.queryParams.end_month, fallbackRange],
     );
 
-    const activePeriod = useMemo(() => {
-        const now = new Date();
-        return {
-            year: table.queryParams.end_year ?? now.getFullYear(),
-            month: table.queryParams.end_month ?? now.getMonth() + 1,
-        };
-    }, [table.queryParams.end_year, table.queryParams.end_month]);
+    const activePeriod = useMemo(
+        () => defaultFormPeriod({ year: table.queryParams.end_year, month: table.queryParams.end_month }),
+        [table.queryParams.end_year, table.queryParams.end_month],
+    );
 
     const [bulkOpen, setBulkOpen] = useState(false);
     const [lockOpen, setLockOpen] = useState(false);
@@ -132,8 +121,7 @@ export function RMIssuanceList() {
                         <Link
                             to="/inventory/issuance/rm/rekap"
                             search={{
-                                year: new Date().getFullYear(),
-                                month: new Date().getMonth() + 1,
+                                ...latestClosedPeriod(),
                                 page: 1,
                                 take: 25,
                                 sortBy: "total_qty",

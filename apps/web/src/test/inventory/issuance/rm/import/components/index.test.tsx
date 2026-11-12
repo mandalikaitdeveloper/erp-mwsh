@@ -25,6 +25,7 @@ vi.mock("@/features/inventory/issuance/rm/use.issuance", () => ({
 import { RMIssuanceImport } from "@/features/inventory/issuance/rm/import/components";
 import * as hooks from "@/features/inventory/issuance/rm/import/use.import";
 import { ApiClientError } from "@/lib/api";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
 const previewResult = {
     import_id: "11111111-1111-4111-8111-111111111111",
@@ -204,6 +205,47 @@ describe("RMIssuanceImport", () => {
         expect(screen.getByText("1.5")).toBeTruthy();
         expect(screen.getByLabelText("Periode")).toBeTruthy();
         expect(screen.getByText("Channel")).toBeTruthy();
+    });
+
+    test("preview defaults to the latest closed period and caps the picker there", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-12T05:00:00Z"));
+        try {
+            vi.mocked(hooks.useFormRMIssuanceImportUpload).mockReturnValue({
+                mutate: vi.fn((_file, options) => options.onSuccess(previewResult)),
+                isPending: false,
+            } as never);
+            render(<RMIssuanceImport />);
+            fireEvent.change(screen.getByLabelText("File CSV Pengeluaran RM"), {
+                target: { files: [new File(["BARCODE,QTY\nRM-001,1.5"], "issuance.csv", { type: "text/csv" })] },
+            });
+            await screen.findByRole("button", { name: "Jalankan Import" });
+
+            fireEvent.click(screen.getByRole("button", { name: "Oktober 2026" }));
+            expect((screen.getByRole("button", { name: "Okt" }) as HTMLButtonElement).disabled).toBe(false);
+            expect((screen.getByRole("button", { name: "Nov" }) as HTMLButtonElement).disabled).toBe(true);
+            expect((screen.getByRole("button", { name: "Tahun berikutnya" }) as HTMLButtonElement).disabled).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test("execute sends the latest closed period by default", async () => {
+        const execute = vi.fn().mockResolvedValue({ import_id: previewResult.import_id, jobId: "job", state: "queued" });
+        vi.mocked(hooks.useFormRMIssuanceImportUpload).mockReturnValue({
+            mutate: vi.fn((_file, options) => options.onSuccess(previewResult)),
+            isPending: false,
+        } as never);
+        vi.mocked(hooks.useFormRMIssuanceImportExecute).mockReturnValue({ mutateAsync: execute, isPending: false } as never);
+        render(<RMIssuanceImport />);
+        fireEvent.change(screen.getByLabelText("File CSV Pengeluaran RM"), {
+            target: { files: [new File(["BARCODE,QTY\nRM-001,1.5"], "issuance.csv", { type: "text/csv" })] },
+        });
+        await screen.findByRole("button", { name: "Jalankan Import" });
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
+
+        const latest = latestClosedPeriod();
+        await waitFor(() => expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: latest.year, month: latest.month, channel_code: "ALL" }));
     });
 
     test("renders invalid preview rows and each validation message", async () => {

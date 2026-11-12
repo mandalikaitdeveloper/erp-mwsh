@@ -6,6 +6,13 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 
+const routerState = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return { ...actual, useSearch: () => routerState.search, useNavigate: () => vi.fn() };
+});
+
 vi.mock("@/features/inventory/issuance/rm/issuance.service", () => ({
     list: vi.fn(),
     rekap: vi.fn(),
@@ -22,6 +29,7 @@ import {
     useRMIssuanceRekap,
     useFormRMIssuance,
     useActionRMIssuance,
+    useRMIssuanceRekapTableState,
 } from "@/features/inventory/issuance/rm/use.issuance";
 
 const listMock = vi.mocked(issuanceService.list);
@@ -168,5 +176,43 @@ describe("useActionRMIssuance.exportRekapCsv", () => {
 
         const err = store.get(errorAtom);
         expect(err.message).toBe("Gagal export rekap RM");
+    });
+});
+
+describe("useRMIssuanceRekapTableState default period", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        routerState.search = {};
+    });
+
+    it("defaults to the latest closed period (the previous Jakarta month)", () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-12T05:00:00Z"));
+        const { wrapper } = makeWrapper();
+
+        const { result } = renderHook(() => useRMIssuanceRekapTableState(), { wrapper });
+
+        expect(result.current.queryParams).toMatchObject({ year: 2026, month: 10 });
+    });
+
+    it("rolls January back to December of the year before", () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2027-01-15T05:00:00Z"));
+        const { wrapper } = makeWrapper();
+
+        const { result } = renderHook(() => useRMIssuanceRekapTableState(), { wrapper });
+
+        expect(result.current.queryParams).toMatchObject({ year: 2026, month: 12 });
+    });
+
+    it("keeps the period from the URL search", () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-12T05:00:00Z"));
+        routerState.search = { year: 2026, month: 3 };
+        const { wrapper } = makeWrapper();
+
+        const { result } = renderHook(() => useRMIssuanceRekapTableState(), { wrapper });
+
+        expect(result.current.queryParams).toMatchObject({ year: 2026, month: 3 });
     });
 });

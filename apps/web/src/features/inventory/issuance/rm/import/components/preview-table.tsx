@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Form } from "@/components/ui/form/main";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { SelectForm } from "@/components/ui/form/select";
 import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -29,13 +30,13 @@ export function RMPreviewTable({ preview, onExecuted, onChangeFile }: Props) {
     const { options: channels } = useActiveChannels();
     const execute = useFormRMIssuanceImportExecute();
     const [executeError, setExecuteError] = useState<string | null>(null);
-    const now = new Date();
+    const latest = latestClosedPeriod();
     const form = useForm<RequestExecuteRMIssuanceImportDTO>({
         resolver: zodResolver(RequestExecuteRMIssuanceImportSchema),
         defaultValues: {
             import_id: preview.import_id,
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
+            year: latest.year,
+            month: latest.month,
             channel_code: "ALL",
         },
     });
@@ -108,6 +109,7 @@ export function RMPreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                                 <div aria-label="Periode" className="w-full">
                                     <label className="mb-1.5 block text-[10px] font-extrabold uppercase text-muted-foreground">Periode</label>
                                     <MonthPicker
+                                        max={latest}
                                         value={{ month: field.value, year: form.watch("year") }}
                                         onChange={(value) => {
                                             field.onChange(value.month);

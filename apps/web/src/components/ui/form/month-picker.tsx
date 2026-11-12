@@ -14,6 +14,8 @@ interface MonthPickerProps {
     placeholder?: string;
     className?: string;
     disabled?: boolean;
+    /** Latest selectable month. Later months and years are disabled. */
+    max?: { month: number; year: number };
 }
 
 export function MonthPicker({
@@ -22,6 +24,7 @@ export function MonthPicker({
     placeholder = "Pilih Bulan",
     className,
     disabled,
+    max,
 }: MonthPickerProps) {
     const [viewYear, setViewYear] = React.useState(value?.year || new Date().getFullYear());
 
@@ -65,6 +68,7 @@ export function MonthPicker({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7"
+                            aria-label="Tahun sebelumnya"
                             onClick={() => setViewYear(prev => prev - 1)}
                         >
                             <ChevronLeft className="h-4 w-4" />
@@ -74,6 +78,8 @@ export function MonthPicker({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7"
+                            aria-label="Tahun berikutnya"
+                            disabled={max !== undefined && viewYear >= max.year}
                             onClick={() => setViewYear(prev => prev + 1)}
                         >
                             <ChevronRight className="h-4 w-4" />
@@ -81,6 +87,9 @@ export function MonthPicker({
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                         {months.map((month, index) => {
+                            const isAfterMax =
+                                max !== undefined &&
+                                (viewYear > max.year || (viewYear === max.year && index + 1 > max.month));
                             const isSelected = value?.month === index + 1 && value?.year === viewYear;
                             return (
                                 <Button
@@ -90,6 +99,7 @@ export function MonthPicker({
                                         "h-9 text-[11px] font-medium p-0",
                                         isSelected && "bg-primary text-primary-foreground font-bold"
                                     )}
+                                    disabled={isAfterMax}
                                     onClick={() => handleMonthClick(index)}
                                 >
                                     {month.substring(0, 3)}
