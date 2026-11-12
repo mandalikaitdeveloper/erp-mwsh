@@ -4,6 +4,7 @@ import prisma from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
+import { assertIssuancePeriodClosed } from "../../../internal/issuance-period.shared.js";
 import { applyFGIssuanceImport, type BulkFGIssuanceRow } from "../bulk/bulk.upsert.js";
 import {
     FGIssuanceImportJobPayloadSchema,
@@ -24,6 +25,8 @@ export const processFGIssuanceImportJob = async (
     job: ImportJob,
 ): Promise<ResponseFGIssuanceImportResultDTO> => {
     const payload = FGIssuanceImportJobPayloadSchema.parse(job.data);
+    // A job queued under an older rule must not write a period that is not closed now.
+    assertIssuancePeriodClosed(payload.year, payload.month);
     await job.updateProgress(10);
     await ImportCacheService.extendTTL(PREFIX, payload.import_id, 1800);
     const rawCache = await ImportCacheService.get<unknown>(PREFIX, payload.import_id, payload.actorEmail);

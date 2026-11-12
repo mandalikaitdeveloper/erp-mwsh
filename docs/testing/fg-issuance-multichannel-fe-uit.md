@@ -32,6 +32,9 @@ any write. Never assume seed examples equal current master data.
 | FGI-12 | Loading/error/failed/no-result/unknown state | Observe/retry/back | Clear actionable status, safe IMPORT_FAILED, no fabricated ALL summary | Controlled isolated jobs; cleanup |
 | FGI-13 | Desktop 1440px / mobile 390px, keyboard | Upload/preview/submit navigation and horizontal table scroll | All columns/actions reachable, labels/focus readable, no clipped errors, no page overflow | Read-only preview |
 | FGI-14 | Retry after first chunk committed (>500 entries) | Retry same import | Replacement idempotency across chunks, distinct channel pairs preserved, no qty accumulation | Dedicated large fixture; restore |
+| FGI-15 | Authorized writer; today in month M (Asia/Jakarta) | Open Pengeluaran FG → Catat, Kunci, and Import preview; open each period picker | Default period is M−1; months after M−1 and the next-year button are disabled; the list filter pickers stay unlimited; the default list range is the 7 months that end at M−1 (plan `docs/plans/2026-11-12-issuance-period-closed-month.md`) | Read-only |
+| FGI-16 | Same as FGI-15, Pengeluaran RM | Repeat FGI-15 on the RM screens | Same as FGI-15 | Read-only |
+| FGI-17 | API client sends month M or later | `PUT /issuance/{fg,rm}`, `POST .../lock` (lock and unlock), `POST .../import/execute` | 400 `PERIOD_NOT_CLOSED`, message `Periode hanya boleh sampai bulan lalu`; no row written; no import lock taken | No writes |
 
 For every executed case capture URL, viewport, relevant request URL/body/status,
 rendered result, console/page errors, exact fixture before/after and cleanup.

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
 vi.mock("@/features/inventory/issuance/fg/components/form/fg-picker", () => ({
     FgPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
@@ -12,8 +13,8 @@ vi.mock("@/features/inventory/issuance/fg/components/form/fg-picker", () => ({
 }));
 
 vi.mock("@/components/ui/form/month-picker", () => ({
-    MonthPicker: ({ value }: { value: { month: number; year: number } }) => (
-        <span>{value.month}/{value.year}</span>
+    MonthPicker: ({ value, max }: { value: { month: number; year: number }; max?: { month: number; year: number } }) => (
+        <span data-testid="month-picker" data-max={max ? `${max.month}/${max.year}` : ""}>{value.month}/{value.year}</span>
     ),
 }));
 
@@ -62,6 +63,20 @@ describe("LockDialog", () => {
             isLoading: false,
             isError: false,
         });
+    });
+
+    test("caps the period picker at the latest closed period", () => {
+        const latest = latestClosedPeriod();
+        render(
+            <LockDialog
+                open={true}
+                onOpenChange={onOpenChange}
+                presetFgSlug="fg-perfume-01"
+                defaultPeriod={{ year: 2026, month: 7 }}
+            />,
+        );
+
+        expect(screen.getByTestId("month-picker").getAttribute("data-max")).toBe(`${latest.month}/${latest.year}`);
     });
 
     test("submits period-wide lock without channel_code", async () => {

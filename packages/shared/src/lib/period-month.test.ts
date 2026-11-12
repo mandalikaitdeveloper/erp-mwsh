@@ -3,6 +3,7 @@ import {
   PeriodMonthSchema,
   addPeriodMonths,
   currentPeriodMonth,
+  latestClosedPeriod,
   periodMonthDiff,
   periodMonthRange,
 } from "./period-month.js";
@@ -16,6 +17,21 @@ describe("currentPeriodMonth", () => {
   });
   test("crosses the year in Asia/Jakarta", () => {
     expect(currentPeriodMonth(new Date("2025-12-31T17:00:00Z"))).toBe("2026-01");
+  });
+});
+
+describe("latestClosedPeriod", () => {
+  test("returns the month before the current Asia/Jakarta month", () => {
+    expect(latestClosedPeriod(new Date("2026-11-12T05:00:00Z"))).toEqual({ year: 2026, month: 10 });
+  });
+  test("returns December of the year before in January", () => {
+    expect(latestClosedPeriod(new Date("2027-01-15T05:00:00Z"))).toEqual({ year: 2026, month: 12 });
+  });
+  test("uses the Jakarta month at the UTC month boundary", () => {
+    // 2026-10-31 17:30 UTC = 2026-11-01 00:30 WIB, so October is closed
+    expect(latestClosedPeriod(new Date("2026-10-31T17:30:00Z"))).toEqual({ year: 2026, month: 10 });
+    // 2026-10-31 16:59 UTC = 2026-10-31 23:59 WIB, so September is the latest closed month
+    expect(latestClosedPeriod(new Date("2026-10-31T16:59:00Z"))).toEqual({ year: 2026, month: 9 });
   });
 });
 

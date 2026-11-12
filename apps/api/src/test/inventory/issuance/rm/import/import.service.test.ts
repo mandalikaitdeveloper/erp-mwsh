@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import { redisClient } from "../../../../../config/redis.js";
 import prisma from "../../../../../config/prisma.js";
 import * as importService from "../../../../../modules/application/inventory/issuance/rm/import/import.service.js";
 import { enqueueRMIssuanceImport } from "../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js";
@@ -122,6 +124,17 @@ describe("rmIssuanceImport.execute", () => {
         });
         await importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code);
         await expect(importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code)).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test("rejects execute for the current month and later before acquiring lock", async () => {
+        const latest = latestClosedPeriod();
+        for (const offset of [1, 2]) {
+            const index = latest.year * 12 + latest.month - 1 + offset;
+            const importId = crypto.randomUUID();
+            await expect(importService.execute(importId, ACTOR, Math.floor(index / 12), (index % 12) + 1, "X"))
+                .rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+            expect(await redisClient.exists(`rm:issuance:import:lock:${importId}`)).toBe(0);
+        }
     });
 
     test("rejects execute without preview cache", async () => {

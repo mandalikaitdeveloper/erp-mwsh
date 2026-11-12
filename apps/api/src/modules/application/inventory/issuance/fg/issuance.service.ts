@@ -6,6 +6,7 @@ import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
 import type {
     RequestFGIssuanceDTO, ResponseFGIssuanceDTO,
     QueryFGIssuanceDTO, QueryFGIssuanceRekapDTO,
@@ -112,20 +113,8 @@ export const EXPORT_MAX_ROWS = 50_000;
 
 const periodValue = (year: number, month: number) => year * 12 + month;
 
-const resolveDefaultRange = () => {
-    const now = new Date();
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    const start = new Date(end.getFullYear(), end.getMonth() - 6, 1);
-    return {
-        startYear: start.getFullYear(),
-        startMonth: start.getMonth() + 1,
-        endYear: end.getFullYear(),
-        endMonth: end.getMonth() + 1,
-    };
-};
-
 const resolveListPeriodRange = (query: QueryFGIssuanceDTO) => {
-    const fallback = resolveDefaultRange();
+    const fallback = resolveDefaultIssuanceRange();
     return {
         startYear: query.start_year ?? fallback.startYear,
         startMonth: query.start_month ?? (query.start_year ? 1 : fallback.startMonth),
@@ -292,14 +281,7 @@ export const bulkUpsert = async (
         );
     }
 
-    const now = new Date();
-    const maximumPeriod = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    if (periodValue(data.year, data.month) > periodValue(maximumPeriod.getFullYear(), maximumPeriod.getMonth() + 1)) {
-        throw new BadRequestError(
-            "Tidak dapat mencatat pengeluaran untuk periode yang terlalu jauh ke depan",
-            "PERIOD_TOO_FAR_FUTURE",
-        );
-    }
+    assertIssuancePeriodClosed(data.year, data.month);
 
     const fg = await resolveFg(data.fg_slug);
     const channelCodes = data.channels.map((item) => item.channel_code);
@@ -389,6 +371,7 @@ export const lock = async (
     data: RequestFGIssuanceLockDTO,
     actorEmail: string,
 ): Promise<ResponseFGIssuanceLockDTO> => {
+    assertIssuancePeriodClosed(data.year, data.month);
     const fg = await resolveFg(data.fg_slug);
     const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;
     const lockData = data.action === "lock"

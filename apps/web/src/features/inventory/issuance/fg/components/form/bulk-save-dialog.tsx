@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ApiClientError } from "@/lib/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -154,6 +155,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                                 name="month"
                                 render={({ field }) => (
                                     <MonthPicker
+                                        max={latestClosedPeriod()}
                                         value={{ month: field.value ?? defaultPeriod.month, year: form.getValues("year") ?? defaultPeriod.year }}
                                         onChange={({ month, year }) => {
                                             field.onChange(month);

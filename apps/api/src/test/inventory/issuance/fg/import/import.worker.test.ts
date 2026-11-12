@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { processFGIssuanceImportJob } from "../../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js";
 import prisma from "../../../../../config/prisma.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
@@ -53,6 +54,32 @@ describe("FG issuance import worker", () => {
 
         expect(result).toMatchObject({ applied: 1, skipped: 0, total: 1 });
         expect(progress).toEqual([10, 50, 100]);
+    });
+});
+
+describe("FG issuance import worker period rule", () => {
+    test("fails a job for the current month before any write", async () => {
+        const importId = crypto.randomUUID();
+        importIds.add(importId);
+        await prisma.finishGood.create({
+            data: { code: "ISS-WORKER-OPEN", slug: "iss-worker-open", name: "Worker Open FG", updated_by: ACTOR },
+        });
+        await prisma.issuanceChannel.create({
+            data: { code: "ISS_WORKER_OPEN", name: "Worker Open Channel", created_by: ACTOR },
+        });
+        await ImportCacheService.save(PREFIX, importId, {
+            import_id: importId, total: 1, valid: 1, invalid: 0, created_at: Date.now(),
+            rows: [{ code: "ISS-WORKER-OPEN", qty: 5, errors: [] }],
+        }, ACTOR);
+        const latest = latestClosedPeriod();
+        const current = latest.month === 12 ? { year: latest.year + 1, month: 1 } : { year: latest.year, month: latest.month + 1 };
+
+        await expect(processFGIssuanceImportJob({
+            data: { import_id: importId, actorEmail: ACTOR, ...current, channel_code: "ISS_WORKER_OPEN" },
+            updateProgress: async () => undefined,
+        })).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+
+        expect(await prisma.fGIssuance.count({ where: { created_by: ACTOR } })).toBe(0);
     });
 });
 

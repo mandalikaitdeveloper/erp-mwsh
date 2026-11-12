@@ -2,6 +2,7 @@ import prisma from "../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../config/redis.js";
 import { ParseCSV } from "../../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../../lib/errors.js";
+import { assertIssuancePeriodClosed } from "../../internal/issuance-period.shared.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import {
@@ -107,11 +108,7 @@ export const execute = async (
     month: number,
     channelCode: string,
 ): Promise<ResponseEnqueueRMIssuanceImportDTO> => {
-    const now = new Date();
-    const maximumPeriod = now.getFullYear() * 12 + now.getMonth() + 2;
-    if (year * 12 + month > maximumPeriod) {
-        throw new BadRequestError("Tidak dapat mengimpor pengeluaran untuk periode yang terlalu jauh ke depan", "PERIOD_TOO_FAR_FUTURE");
-    }
+    assertIssuancePeriodClosed(year, month);
     const lockKey = `${PREFIX}:lock:${importId}`;
     const locked = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
     if (!locked) throw new ConflictError("Proses import sedang berjalan");
