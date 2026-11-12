@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+// UI of docs/modules/forecast/rm-notes/ui.md → Column "Catatan". Plan T7.
+const permission = vi.hoisted(() => ({ adjust: true }));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => key !== "forecast:rm:adjust" || permission.adjust;
+    return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
+});
+vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({
+    RmNoteDialog: ({ period, note }: { period: { month: number; year: number }; note: { version: number } | null }) =>
+        <div data-testid="note-dialog">{`${period.month}/${period.year} v${note?.version ?? 0}`}</div>,
+}));
+vi.mock("@/features/forecast/rm/note/components/rm-note-history-dialog", () => ({
+    RmNoteHistoryDialog: ({ period }: { period: { month: number; year: number } }) => <div data-testid="history-dialog">{`${period.month}/${period.year}`}</div>,
+}));
+
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
+
+const note = { text: "Supplier libur, order maju", version: 3, updated_by: "a@b.c", updated_at: new Date("2026-11-11T07:00:00Z") };
+const base = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { month: 11, year: 2026 } };
+
+beforeEach(() => {
+    permission.adjust = true;
+});
+afterEach(cleanup);
+
+describe("RmNoteCell", () => {
+    test("shows the note text, an edit button, and a history button", () => {
+        render(<RmNoteCell {...base} note={note} />);
+
+        expect(screen.getByText("Supplier libur, order maju")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Ubah catatan" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
+    });
+
+    test("shows a dash and an add button without a note", () => {
+        render(<RmNoteCell {...base} note={null} />);
+
+        expect(screen.getByText("—")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Tambah catatan" })).toBeTruthy();
+    });
+
+    test("opens the edit dialog with the read period and the note version", () => {
+        render(<RmNoteCell {...base} note={note} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Ubah catatan" }));
+
+        expect(screen.getByTestId("note-dialog").textContent).toBe("11/2026 v3");
+    });
+
+    test("opens the history dialog for the read period", () => {
+        render(<RmNoteCell {...base} note={undefined} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Riwayat catatan" }));
+
+        expect(screen.getByTestId("history-dialog").textContent).toBe("11/2026");
+    });
+
+    test("AC5: without forecast:rm:adjust there is no edit button; history stays", () => {
+        permission.adjust = false;
+
+        render(<RmNoteCell {...base} note={note} />);
+
+        expect(screen.queryByRole("button", { name: "Ubah catatan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
+    });
+
+    test("a read-only table hides the edit button", () => {
+        render(<RmNoteCell {...base} note={null} readOnly />);
+
+        expect(screen.queryByRole("button", { name: "Tambah catatan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
+    });
+
+    test("renders note text as text, never as HTML", () => {
+        const { container } = render(<RmNoteCell {...base} note={{ ...note, text: "<b>x</b>" }} />);
+
+        expect(container.querySelector("b")).toBeNull();
+        expect(screen.getByText("<b>x</b>")).toBeTruthy();
+    });
+
+    test("without a period shows a dash and no actions", () => {
+        render(<RmNoteCell {...base} period={undefined} note={note} />);
+
+        expect(screen.getByText("—")).toBeTruthy();
+        expect(screen.queryAllByRole("button")).toHaveLength(0);
+    });
+});

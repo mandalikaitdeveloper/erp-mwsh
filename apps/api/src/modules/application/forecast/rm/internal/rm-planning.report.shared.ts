@@ -74,6 +74,7 @@ const HEADERS: Record<string, string> = {
     supplier_group: "SUPPLIER_GROUP",
     source: "SOURCE",
     total_need_two_months: "TOTAL_NEED_TWO_MONTHS",
+    note: "NOTE",
 };
 
 export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
@@ -102,6 +103,8 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "supplier_group": return row.planning?.group ?? "";
         case "source": return row.planning?.source ?? "";
         case "total_need_two_months": return row.planning?.total_need_two_months ?? "";
+        // rm-notes A1: free text of the planner; csvCell adds the formula guard (S18).
+        case "note": return row.note?.text ?? "";
         default: throw new BadRequestError("Kolom export tidak valid");
     }
 };

@@ -14,6 +14,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { Card, CardContent } from "@/components/ui/card";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
+import { formatCurrencyAmount } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
@@ -214,14 +215,10 @@ export function PurchaseOrderEditor({
     // Preview only (FD09): a discount row lowers the total; the server computes the saved totals (po-discount BR12).
     const chargePreview = summarizeChargeScopes(subtotal, previewChargesFromForm(watchedCharges, chargeCategories.bySlug), negotiatedRate ?? 1);
     const grandTotal = chargePreview.total;
-    const grandTotalDisplay = new Intl.NumberFormat("id-ID", {
-        style: "currency",
-        currency: displayCurrency,
-        maximumFractionDigits: 2,
-    }).format(grandTotal);
-    const grandTotalIdrDisplay = negotiatedRate !== undefined
-        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(chargePreview.totalIdr)
-        : null;
+    // One money format with the payment terms and the candidates: IDR whole, other currencies 2 decimals.
+    // `Intl` currency style added ",00" to IDR (Node 22 and Bun), unlike the rest of the PO screens.
+    const grandTotalDisplay = formatCurrencyAmount(grandTotal, displayCurrency);
+    const grandTotalIdrDisplay = negotiatedRate !== undefined ? formatCurrencyAmount(chargePreview.totalIdr, "IDR") : null;
 
     const addLine = () => {
         append(defaultLine());

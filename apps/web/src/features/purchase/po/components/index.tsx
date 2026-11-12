@@ -80,8 +80,6 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
     return rest;
 }
 
-// The shared DataTable always renders its page footer; infinite mode hides it and loads more instead.
-const HIDE_TABLE_PAGINATION = "[&>div>div:last-child]:hidden";
 const noop = () => undefined;
 
 export type PurchaseOrderListPageProps = {
@@ -272,7 +270,7 @@ function PurchaseOrderInfiniteDocumentList({
 
     return (
         <div className="space-y-4">
-            <div className={`hidden lg:block ${HIDE_TABLE_PAGINATION}`}>
+            <div className="hidden lg:block">
                 <PurchaseOrderListTable
                     rows={rows}
                     total={rows.length}
@@ -343,16 +341,14 @@ function PurchaseOrderInfiniteLineList({
 
     return (
         <div className="space-y-4">
-            <div className={HIDE_TABLE_PAGINATION}>
-                <PurchaseOrderItemViewTable
-                    rows={rows}
-                    total={rows.length}
-                    page={1}
-                    pageSize={rows.length || 25}
-                    onPageChange={noop}
-                    onPageSizeChange={noop}
-                />
-            </div>
+            <PurchaseOrderItemViewTable
+                rows={rows}
+                total={rows.length}
+                page={1}
+                pageSize={rows.length || 25}
+                onPageChange={noop}
+                onPageSizeChange={noop}
+            />
             <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
                 <p aria-live="polite" className="text-xs text-muted-foreground">
                     Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>

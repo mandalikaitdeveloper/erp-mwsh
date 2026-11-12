@@ -33,6 +33,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", in_qc: "Di QC", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
+    note: "Catatan",
 };
 
 type RmReportColumn = {
@@ -58,6 +59,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "total_po": return row.open_po_quantity;
         // README handover-to-fg BR12: HOLD + GOOD in QC warehouses, apart from the stock column.
         case "in_qc": return row.in_qc_quantity ?? 0;
+        // rm-notes A1: the note of the read month; the print helper escapes the text.
+        case "note": return row.note?.text ?? "—";
         case "sales-history": case "forecast-values": case "open_po_monthly": return undefined;
         default: return row[id];
     }

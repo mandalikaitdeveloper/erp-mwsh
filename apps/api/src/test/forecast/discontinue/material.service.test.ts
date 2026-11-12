@@ -101,6 +101,25 @@ describe("BR8 material view", () => {
   });
 });
 
+describe("rm-notes AC10: the note of the RM and month", () => {
+  test("a material row carries the note of the view's month; another month or no note gives null", async () => {
+    const { s, a, b } = await seedShared();
+    await prisma.rmPlanningNote.createMany({
+      data: [
+        { rm_id: s.id, month: PERIOD.month, year: PERIOD.year, note: "Cek MOQ", created_by: ACTOR, updated_by: ACTOR },
+        { rm_id: a.id, month: PERIOD.month === 12 ? 1 : PERIOD.month + 1, year: PERIOD.year, note: "Bulan lain", created_by: ACTOR, updated_by: ACTOR },
+      ],
+    });
+
+    const bySlug = new Map((await listMaterials(query())).items.map((row) => [row.rm_slug, row]));
+
+    expect(bySlug.get(s.slug)?.note).toMatchObject({ text: "Cek MOQ", version: 1, updated_by: ACTOR });
+    expect(bySlug.get(a.slug)?.note).toBeNull();
+    expect(bySlug.get(b.slug)?.note).toBeNull();
+    expect([...bySlug.values()].every((row) => ResponseDiscontinueMaterialSchema.safeParse(row).success)).toBe(true);
+  });
+});
+
 describe("paging, sort, and search", () => {
   test("pages with a stable sort by code, and sorts by total need descending", async () => {
     const { a, b, s } = await seedShared();

@@ -7,6 +7,14 @@
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
 | RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | planned ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
+## List loading
+
+Use paged loading. Show confirmed Status and Others values in the table as soon as the save succeeds.
+
+Keep the table visible during automatic revalidation. Show the refresh indicator when the user requests a refresh.
+
+Keep pagination available if the current page is empty and other matching products exist.
+
 ## Selection bar
 
 ```wireframe

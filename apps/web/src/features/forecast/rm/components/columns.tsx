@@ -1,4 +1,5 @@
 // apps/web/src/features/forecast/rm/components/columns.tsx
+import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
@@ -322,6 +323,8 @@ export function getForecastRmColumns({
           },
         ] satisfies ColumnDef<ResponseForecastRmDTO>[])
       : []),
+    // rm-notes: the note of the read month (periods[0], plan N8).
+    { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.rm_slug} rmName={row.original.rm_name} rmCode={row.original.rm_code} period={periods[0]} note={row.original.note} readOnly={readOnly} /> },
     {
       id: "actions",
       header: "AKSI",
