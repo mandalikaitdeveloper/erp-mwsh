@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { History, PencilLine, Plus } from "lucide-react";
 import type { ResponseRmNoteDTO } from "@erp/shared/forecast/rm/note.schema";
 import { Can } from "@/components/auth/can";
@@ -20,6 +20,59 @@ interface Props {
     readOnly?: boolean;
 }
 
+function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
+    const [open, setOpen] = useState(false);
+    const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const pointerType = useRef("");
+
+    useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+    function changeOpen(next: boolean) {
+        clearTimeout(hoverTimer.current);
+        setOpen(next);
+    }
+
+    function scheduleHover(event: PointerEvent, next: boolean) {
+        if (event.pointerType === "touch") return;
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = setTimeout(() => setOpen(next), next ? 300 : 150);
+    }
+
+    return (
+        <Popover open={open} onOpenChange={changeOpen}>
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="min-w-0 flex-1 justify-start px-0 text-left font-normal underline"
+                    onPointerEnter={(event) => scheduleHover(event, true)}
+                    onPointerLeave={(event) => scheduleHover(event, false)}
+                    onPointerDown={(event) => { pointerType.current = event.pointerType; }}
+                    onFocus={(event) => {
+                        if (event.currentTarget.matches(":focus-visible")) changeOpen(true);
+                    }}
+                    onClick={(event) => {
+                        if (event.detail > 0 && pointerType.current !== "touch") event.preventDefault();
+                    }}
+                >
+                    <span className="truncate">{text}</span>
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent
+                align="start"
+                aria-label={`Catatan ${rmName}`}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onPointerEnter={() => clearTimeout(hoverTimer.current)}
+                onPointerLeave={(event) => scheduleHover(event, false)}
+                className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
+            >
+                {text}
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = false }: Props) {
     const [editOpen, setEditOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -29,20 +82,7 @@ export function RmNoteCell({ rmSlug, rmName, rmCode, period, note, readOnly = fa
 
     return <div className="flex min-w-44 max-w-64 items-center gap-1">
         {current ? (
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button type="button" variant="link" size="xs" className="min-w-0 flex-1 justify-start px-0 text-left font-normal underline">
-                        <span className="truncate">{current.text}</span>
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                    align="start"
-                    aria-label={`Catatan ${rmName}`}
-                    className="max-h-(--radix-popover-content-available-height) w-96 max-w-(--radix-popover-content-available-width) overflow-y-auto whitespace-pre-wrap text-sm wrap-anywhere"
-                >
-                    {current.text}
-                </PopoverContent>
-            </Popover>
+            <RmNotePreview rmName={rmName} text={current.text} />
         ) : (
             <span className="flex-1 text-xs text-muted-foreground">—</span>
         )}
