@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { ConflictError } from "../../../../lib/errors.js";
 import { assertSameRequest } from "../../../../lib/idempotency.js";
 
 // Idempotency keys of every PO draft create (Add To PO and the manual create) share
@@ -15,6 +16,23 @@ export const lockDraftRequestKey = async (lockTx: Prisma.TransactionClient, key:
             hashtext(${`${key.scope}:${key.key}`})
         )::text AS lock_acquired
     `);
+};
+
+/**
+ * A lock transaction that expired while it waited for a draft advisory lock (P2028 with timeTaken > timeout)
+ * becomes 409 with the caller's message and code; every other error passes through unchanged.
+ */
+export const mapDraftLockTimeout = (error: unknown, message: string, code: string): never => {
+    if (
+        error instanceof Prisma.PrismaClientKnownRequestError
+        && error.code === "P2028"
+        && typeof error.meta?.timeout === "number"
+        && typeof error.meta?.timeTaken === "number"
+        && error.meta.timeTaken > error.meta.timeout
+    ) {
+        throw new ConflictError(message, code);
+    }
+    throw error;
 };
 
 /** The PO of an earlier request with this key, or null; another payload under the same key is 409. */

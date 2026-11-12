@@ -12,6 +12,8 @@ const fx = makeDiscountFixture("pdis");
 const scope = `po-draft:${fx.system.id}`;
 // One fixed po_date: draftBody() takes new Date() per call, and a replay needs the same body.
 const PO_DATE = new Date(new Date().toISOString().slice(0, 10));
+// The timeout of the createManualDraft lock transaction (po.service.ts).
+const LOCK_TX_TIMEOUT_MS = 30_000;
 
 beforeEach(fx.setup);
 afterAll(async () => {
@@ -45,7 +47,7 @@ async function waitUntil(done: () => Promise<boolean>): Promise<void> {
 }
 
 // Holds the request-key advisory lock in a test transaction until release() (held-lock race, T07).
-async function holdRequestKeyLock(key: string): Promise<{ release: () => Promise<void> }> {
+async function holdRequestKeyLock(key: string, timeout = 20_000): Promise<{ release: () => Promise<void> }> {
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;
@@ -54,7 +56,7 @@ async function holdRequestKeyLock(key: string): Promise<{ release: () => Promise
         await lockDraftRequestKey(tx, { scope, key });
         taken();
         await released;
-    }, { timeout: 20_000 });
+    }, { timeout });
     await lockTaken;
     return { release: async () => { release(); await holder; } };
 }
@@ -89,6 +91,28 @@ describe("AC4: parallel creates with one key", () => {
         expect(created.map((result) => result.replayed).sort()).toEqual([false, true]);
         expect(created[0]?.data.slug).toBe(created[1]?.data.slug);
         expect(await poCount()).toBe(1);
+    });
+});
+
+describe("S22: a key lock held past the lock transaction timeout", () => {
+    test("is 409 PURCHASE_PO_DRAFT_LOCK_TIMEOUT and creates no PO", async () => {
+        // The Prisma client is a Proxy, so spyOn cannot shorten the 30 s lock timeout; the test waits it out.
+        const key = randomUUID();
+        const holder = await holdRequestKeyLock(key, LOCK_TX_TIMEOUT_MS + 10_000);
+
+        try {
+            const call = create(key).then(() => null, (error: unknown) => error);
+            await waitUntil(async () => (await lockWaiters()) >= 1);
+            await Bun.sleep(LOCK_TX_TIMEOUT_MS + 1_000);
+            await holder.release();
+
+            expect(await call).toMatchObject({ statusCode: 409, code: "PURCHASE_PO_DRAFT_LOCK_TIMEOUT" });
+        } finally {
+            await holder.release();
+        }
+
+        expect(await poCount()).toBe(0);
+        expect(await keyRows(key)).toEqual([]);
     });
 });
 

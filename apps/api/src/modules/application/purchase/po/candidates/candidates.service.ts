@@ -24,7 +24,7 @@ import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBul
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
 import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
-import { findDraftRequest, lockDraftRequestKey, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
+import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
@@ -426,22 +426,6 @@ const visibleActivePo = (
     : { slug: null, po_number: null, status: activePo.status, supplier_slug: null };
 };
 
-const mapCandidateAdvisoryLockError = (error: unknown): never => {
-  if (
-    error instanceof Prisma.PrismaClientKnownRequestError
-    && error.code === "P2028"
-    && typeof error.meta?.timeout === "number"
-    && typeof error.meta?.timeTaken === "number"
-    && error.meta.timeTaken > error.meta.timeout
-  ) {
-    throw new ConflictError(
-      "Candidate draft sedang diproses; coba lagi",
-      "PURCHASE_PO_CANDIDATE_LOCK_TIMEOUT",
-    );
-  }
-  throw error;
-};
-
 const withSupplierDraftLock = async <T>(supplierSlug: string, requestKey: DraftRequestKey, action: () => Promise<T>): Promise<T> => {
   try {
     return await advisoryLockPrisma.$transaction(async (lockTx) => {
@@ -459,7 +443,7 @@ const withSupplierDraftLock = async <T>(supplierSlug: string, requestKey: DraftR
       return action();
     }, { timeout: 30_000 });
   } catch (error) {
-    return mapCandidateAdvisoryLockError(error);
+    return mapDraftLockTimeout(error, "Candidate draft sedang diproses; coba lagi", "PURCHASE_PO_CANDIDATE_LOCK_TIMEOUT");
   }
 };
 

@@ -1,6 +1,6 @@
 import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { hashRequest } from "../../../../lib/idempotency.js";
-import { findDraftRequest, lockDraftRequestKey, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
+import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
 import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
@@ -1607,18 +1607,23 @@ export const createManualDraft = async (
     // BR2: the scope is the operation and the actor; BR4: the hash leaves the key out.
     const key: DraftRequestKey = { scope: `po-draft:${actor.id}`, key: idempotencyKey, hash: hashRequest(payload) };
     // The key lock lives in its own pool and wraps the draft transaction, so a parallel request waits and then replays (BR7).
-    return advisoryLockPrisma.$transaction(async (lockTx) => {
-        await lockDraftRequestKey(lockTx, key);
-        // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
-        const replay = await findDraftRequest(lockTx, key);
-        // BR8: a replay reads the PO through the read-permission check.
-        if (replay) return { data: await detail(replay.slug, actor), replayed: true };
-        const data = await createDraft(payload, actor, {
-            assert: async () => undefined,
-            afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
-        }, actorEmail);
-        return { data, replayed: false };
-    }, { timeout: 30_000 });
+    try {
+        return await advisoryLockPrisma.$transaction(async (lockTx) => {
+            await lockDraftRequestKey(lockTx, key);
+            // Read committed: after the lock, this statement sees the key row of a request that held the lock before.
+            const replay = await findDraftRequest(lockTx, key);
+            // BR8: a replay reads the PO through the read-permission check.
+            if (replay) return { data: await detail(replay.slug, actor), replayed: true };
+            const data = await createDraft(payload, actor, {
+                assert: async () => undefined,
+                afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
+            }, actorEmail);
+            return { data, replayed: false };
+        }, { timeout: 30_000 });
+    } catch (error) {
+        // S22: a lock wait past the timeout is a retryable 409, not a generic 500.
+        return mapDraftLockTimeout(error, "Draf PO sedang diproses. Tunggu sebentar, lalu simpan lagi.", "PURCHASE_PO_DRAFT_LOCK_TIMEOUT");
+    }
 };
 export const cancelPurchaseOrder = async (
     slug: string,
