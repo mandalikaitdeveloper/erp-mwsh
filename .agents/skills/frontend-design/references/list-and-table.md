@@ -43,16 +43,24 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Count every row the user can reach across pages. Show the selected count separately, such as "12 terpilih".
 - Put the clear-selection control beside the selected count. Give an icon-only control a tooltip and an accessible name.
 - Put actions for selected rows next to the selected count.
-- Put tools for the whole table on the right. Order reload, column settings, export, and overflow.
+- Put active-list tools on the right. Order reload, column settings, export, and overflow.
 - Place a business action that operates on the table results before these tools.
-- Place permanent trash cleanup after the tools. Separate it with a divider.
-- In the cleanup confirmation, name the scope. State when it includes records outside the current filter.
+- Separate permanent cleanup with a divider when it shares the toolbar with other actions.
 - Keep column settings in the same toolbar. Reuse the settings control that belongs to `DataTable`.
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
 - Keep the main action and any create, add, or delete action visible. Use a neutral variant if the page already has a primary action.
 - **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
 - Use one export menu when both scopes are available. Label its groups "Baris Terpilih" and "Semua Hasil Filter".
 - Show "Baris Terpilih" only with an active selection. Keep CSV and print or PDF under the scope they use.
+
+## Trash views
+
+- Hide create, import, sync, export, print, column settings, and routine reload (DS-B06).
+- Keep search, filters, navigation back to the active list, and retry on load failure.
+- Show "Kosongkan Sampah" when cleanup is supported and permitted. Confirm its full scope.
+- Keep permitted "Pulihkan" and "Hapus Permanen" actions in the row.
+- Use "Pilih aksi" when a row offers multiple actions. Use a direct button for one action.
+- Enable selection only for supported and permitted bulk Trash actions.
 
 ## Row actions and navigation
 
