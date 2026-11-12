@@ -26,6 +26,7 @@ import { ProgressPanel } from "@/features/inventory/issuance/fg/import/component
 import { IssuanceImport } from "@/features/inventory/issuance/fg/import/components";
 import * as hooks from "@/features/inventory/issuance/fg/import/use.import";
 import { ApiClientError } from "@/lib/api";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
 const previewResult = {
     import_id: "11111111-1111-4111-8111-111111111111",
@@ -538,7 +539,28 @@ describe("IssuanceImport", () => {
         // buttons do not overlap the Periode control.
         expect(screen.getByTestId("fg-import-execute-grid").className).toContain("lg:grid-cols-[11rem_1fr]");
         fireEvent.click(screen.getByRole("button", { name: "Jalankan Import" }));
-        await waitFor(() => expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: new Date().getFullYear(), month: new Date().getMonth() + 1 }));
+        const latest = latestClosedPeriod();
+        await waitFor(() => expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: latest.year, month: latest.month }));
+    });
+
+    test("preview defaults to the latest closed period and caps the picker there", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-12T05:00:00Z"));
+        try {
+            vi.mocked(hooks.useFormFGIssuanceImportUpload).mockReturnValue({ mutate: vi.fn((_file, options) => options.onSuccess(previewResult)), isPending: false } as never);
+            render(<IssuanceImport />);
+            fireEvent.change(screen.getByLabelText("File CSV Pengeluaran FG"), {
+                target: { files: [new File(["CODE,QTY\nFG-001,10"], "issuance.csv", { type: "text/csv" })] },
+            });
+            await screen.findByRole("button", { name: "Jalankan Import" });
+
+            fireEvent.click(screen.getByRole("button", { name: "Oktober 2026" }));
+            expect((screen.getByRole("button", { name: "Okt" }) as HTMLButtonElement).disabled).toBe(false);
+            expect((screen.getByRole("button", { name: "Nov" }) as HTMLButtonElement).disabled).toBe(true);
+            expect((screen.getByRole("button", { name: "Tahun berikutnya" }) as HTMLButtonElement).disabled).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     test("legacy preview still submits its selected channel", async () => {
@@ -547,7 +569,7 @@ describe("IssuanceImport", () => {
         vi.mocked(hooks.useFormFGIssuanceImportExecute).mockReturnValue({ mutateAsync: execute, isPending: false } as never);
         render(<IssuanceImport />);
         await enterExecuteStep();
-        expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: new Date().getFullYear(), month: new Date().getMonth() + 1, channel_code: "ALL" });
+        expect(execute).toHaveBeenCalledWith({ import_id: previewResult.import_id, year: latestClosedPeriod().year, month: latestClosedPeriod().month, channel_code: "ALL" });
     });
 
     test("multi result displays actual channels, period and empty cells", () => {

@@ -129,6 +129,7 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
   forward navigation (`frontend-route/references/search-state.md`).
 - Prefer `mutate` with callbacks. Use `mutateAsync` in a try/catch when the caller must await
   (form submit, chained mutations).
+- Before a plan names query keys to invalidate, grep the tests that assert those keys stay valid (L113).
 
 ## 6. Error mapping
 

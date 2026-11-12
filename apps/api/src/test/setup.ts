@@ -46,6 +46,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
+  // Payment term documents restrict their PO.
+  await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
   await prisma.purchaseOrder.deleteMany();
@@ -70,6 +72,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.prodevSalesCopy.deleteMany();
   await prisma.prodevProjectionMember.deleteMany();
   await prisma.prodevProjection.deleteMany();
+  // Projections restrict their Forecast Group; members' params go to NULL (SET NULL).
+  // A group left by another owner blocks the seed, which fills only its own groups.
+  await prisma.forecastGroup.deleteMany();
   await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();

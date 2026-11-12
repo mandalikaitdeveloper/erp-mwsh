@@ -161,6 +161,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       hash. A password, key, or role change revokes the account's refresh tokens (S25).
 - [ ] User values reach logs as winston metadata, not in the message string. Header values carry
       no raw user text. A redirect goes to a fixed or allowlisted target (S26).
+- [ ] When a change adds a user value to one activity log, strip control characters in every log of that controller (L139).
 
 ## Coverage report (always)
 

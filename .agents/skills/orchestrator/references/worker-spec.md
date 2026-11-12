@@ -5,6 +5,7 @@ with `transports.md`. Copy task IDs, skills, rules, files, and commands from the
 write them from memory.
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
 for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
+Write a spec with a quoted heredoc; fill variables in a separate Python step (L119).
 
 ## Template
 

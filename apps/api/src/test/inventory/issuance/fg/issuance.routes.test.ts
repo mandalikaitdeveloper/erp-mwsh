@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -16,9 +17,8 @@ let writeToken: string;
 let channelId: number;
 let fgSlug: string;
 let fgId: string;
-const current = new Date();
-const testYear = current.getFullYear();
-const testMonth = current.getMonth() + 1;
+// The latest closed period: issuance accepts no later month.
+const { year: testYear, month: testMonth } = latestClosedPeriod();
 
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "rt-iss-" } } } });

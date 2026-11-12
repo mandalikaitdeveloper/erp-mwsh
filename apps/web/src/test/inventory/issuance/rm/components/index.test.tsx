@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import React from "react";
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/inventory/issuance/rm/use.issuance", () => ({
@@ -16,13 +16,23 @@ vi.mock("@/features/inventory/issuance/rm/use.issuance", () => ({
 }));
 
 vi.mock("@/features/inventory/issuance/rm/components/form/bulk-save-dialog", () => ({
-    BulkSaveDialog: ({ open }: { open: boolean }) =>
-        open ? <div>Catat Pengeluaran RM</div> : null,
+    BulkSaveDialog: ({ open, defaultPeriod }: { open: boolean; defaultPeriod: { year: number; month: number } }) =>
+        open ? (
+            <>
+                <div>Catat Pengeluaran RM</div>
+                <span data-testid="bulk-default-period">{defaultPeriod.year}-{defaultPeriod.month}</span>
+            </>
+        ) : null,
 }));
 
 vi.mock("@/features/inventory/issuance/rm/components/form/lock-dialog", () => ({
-    LockDialog: ({ open }: { open: boolean }) =>
-        open ? <div>Kunci / Buka Kunci Pengeluaran</div> : null,
+    LockDialog: ({ open, defaultPeriod }: { open: boolean; defaultPeriod: { year: number; month: number } }) =>
+        open ? (
+            <>
+                <div>Kunci / Buka Kunci Pengeluaran</div>
+                <span data-testid="lock-default-period">{defaultPeriod.year}-{defaultPeriod.month}</span>
+            </>
+        ) : null,
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -30,8 +40,8 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-        <a href={to}>{children}</a>
+    Link: ({ children, to, search }: { children: React.ReactNode; to: string; search?: unknown }) => (
+        <a href={to} data-search={JSON.stringify(search ?? null)}>{children}</a>
     ),
 }));
 
@@ -85,6 +95,57 @@ describe("RMIssuanceList", () => {
             options: [{ value: "WEB", label: "Web" }],
             isLoading: false,
             isError: false,
+        });
+    });
+
+    describe("latest closed period (frozen at 2026-11-12, Jakarta)", () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ["Date"] });
+            vi.setSystemTime(new Date("2026-11-12T05:00:00Z"));
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        function withEndFilter(end_year: number, end_month: number) {
+            const state = vi.mocked(hooks.useRMIssuanceTableState)();
+            vi.mocked(hooks.useRMIssuanceTableState).mockReturnValue({
+                ...state,
+                queryParams: { ...state.queryParams, end_year, end_month },
+            } as never);
+        }
+
+        test("default list range is the 7 months ending at the latest closed period", () => {
+            render(<RMIssuanceList />);
+            expect(screen.getByText("April 2026")).toBeTruthy();
+            expect(screen.getByText("Oktober 2026")).toBeTruthy();
+            expect(screen.queryByText("Desember 2026")).toBeNull();
+        });
+
+        test("rekap link starts at the latest closed period", () => {
+            render(<RMIssuanceList />);
+            const link = screen.getByRole("link", { name: "Rekap Pivot" });
+            expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toMatchObject({ year: 2026, month: 10 });
+        });
+
+        test("dialogs default to the latest closed period without an end filter", () => {
+            render(<RMIssuanceList />);
+            fireEvent.click(screen.getByRole("button", { name: /catat/i }));
+            expect(screen.getByTestId("bulk-default-period").textContent).toBe("2026-10");
+        });
+
+        test("dialogs default to the latest closed period when the end filter is later", () => {
+            withEndFilter(2026, 12);
+            render(<RMIssuanceList />);
+            fireEvent.click(screen.getByRole("button", { name: /catat/i }));
+            expect(screen.getByTestId("bulk-default-period").textContent).toBe("2026-10");
+        });
+
+        test("dialogs default to the end filter when it is earlier", () => {
+            withEndFilter(2026, 5);
+            render(<RMIssuanceList />);
+            fireEvent.click(screen.getAllByRole("button", { name: /kunci/i })[0]!);
+            expect(screen.getByTestId("lock-default-period").textContent).toBe("2026-5");
         });
     });
 

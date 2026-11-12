@@ -153,7 +153,7 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
    `DATABASE_URL` values must differ: the guard refuses a test target with the same host,
    port, and database as `.env` (`apps/api/src/test/test-environment.ts:18-24`). The API reads
    Redis from `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`); it has
-   no `REDIS_URL`.
+   no `REDIS_URL`. Give `.env` and `.env.test` different `REDIS_DB` indexes; the test guard refuses equal ones (L123).
 4. An exported variable wins over the `.env` files. So also set the values on each command:
    `env DATABASE_URL=<track test db> REDIS_DB=<n> <command>` for the worker launch
    (`references/transports.md` §1).

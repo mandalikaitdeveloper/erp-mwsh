@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { Worker, type Job } from "bullmq";
 import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
@@ -130,11 +131,16 @@ describe("FG issuance import service", () => {
             .rejects.toMatchObject({ statusCode: 400 });
     });
 
-    test("execute rejects periods later than next month before acquiring lock", async () => {
-        const future = new Date(new Date().getFullYear(), new Date().getMonth() + 2, 1);
-        await expect(importService.execute(
-            crypto.randomUUID(), ACTOR, future.getFullYear(), future.getMonth() + 1,
-        )).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_TOO_FAR_FUTURE" });
+    test("execute rejects the current month and later before acquiring lock", async () => {
+        const latest = latestClosedPeriod();
+        for (const offset of [1, 2]) {
+            const index = latest.year * 12 + latest.month - 1 + offset;
+            const importId = crypto.randomUUID();
+            await expect(importService.execute(
+                importId, ACTOR, Math.floor(index / 12), (index % 12) + 1,
+            )).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+            expect(await redisClient.exists(`fg:issuance:import:lock:${importId}`)).toBe(0);
+        }
     });
 
     test("execute acquires idempotent lock and returns queued job", async () => {

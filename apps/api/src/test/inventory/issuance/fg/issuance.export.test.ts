@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -11,9 +12,8 @@ import * as importService from "../../../../modules/application/inventory/issuan
 
 const BASE = "/api/app/inventory/issuance/fg";
 const ACTOR = "issuance.export@test.local";
-const now = new Date();
-const year = now.getFullYear();
-const month = now.getMonth() + 1;
+// The latest closed period: issuance accepts no later month.
+const { year, month } = latestClosedPeriod();
 let exportToken: string;
 let readToken: string;
 let fgSlug: string;

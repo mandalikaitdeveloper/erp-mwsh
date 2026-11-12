@@ -91,8 +91,10 @@ Legacy execution may select a channel:
 {"import_id":"019d3300-0000-7000-8000-000000000001","year":2026,"month":10,"channel_code":"OFFLINE"}
 ```
 
-Year range: 2020–2099; month: 1–12. Existing future-period rule permits at most
-next month. Preview/execute mutation controllers retain activity logging.
+Year range: 2020–2099; month: 1–12. The period must be closed: at most the
+month before the current Asia/Jakarta month (2026-11-12 decision). Execute
+refuses a later period before it takes the lock, and the worker checks it again
+before any write. Preview/execute mutation controllers retain activity logging.
 Result distinguishes channels, source rows, empty cells, applied entries,
 skipped entries and warnings. Multi result has `channel_codes`, never a
 synthetic `channel_code: "ALL"`. Legacy cached preview/job/result without mode
@@ -100,7 +102,7 @@ remain single-channel compatible.
 
 | Status | Trigger |
 | --- | --- |
-| 400 | Invalid CSV/header/body/qty metadata; expired or unusable execute preview; mode selector conflict; absent/inactive channel; invalid future period |
+| 400 | Invalid CSV/header/body/qty metadata; expired or unusable execute preview; mode selector conflict; absent/inactive channel; period not closed (`PERIOD_NOT_CLOSED`) |
 | 401 | Missing/invalid authentication or inactive account |
 | 403 | Missing FG issuance import permission |
 | 404 | Missing or foreign preview/job |
@@ -108,7 +110,7 @@ remain single-channel compatible.
 | 413 | File, source-row or expanded-entry limit exceeded |
 
 Existing stable error codes include `INVALID_CSV_FORMAT`,
-`PERIOD_TOO_FAR_FUTURE`, `CHANNEL_NOT_FOUND`, `CHANNEL_INACTIVE`.
+`PERIOD_NOT_CLOSED`, `CHANNEL_NOT_FOUND`, `CHANNEL_INACTIVE`.
 `INVALID_IMPORT_CACHE` (400) rejects corrupt cached previews;
 `INVALID_IMPORT_RESULT` (400) rejects present but invalid persisted job results.
 An absent result remains an explicit unavailable-result UI state. A missing,

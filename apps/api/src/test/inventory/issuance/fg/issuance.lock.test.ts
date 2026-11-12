@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -14,9 +15,8 @@ let firstId: number;
 let secondId: number;
 let lockToken: string;
 let noPermToken: string;
-const now = new Date();
-const year = now.getFullYear();
-const month = now.getMonth() + 1;
+// The latest closed period: issuance accepts no later month.
+const { year, month } = latestClosedPeriod();
 
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: "iss-lock-fg" } } });
@@ -80,6 +80,18 @@ describe("issuance lock service", () => {
 
     test("returns zero when period has no rows", async () => {
         expect((await issuanceService.lock({ fg_slug: fgSlug, year: 2020, month: 1, action: "lock" }, ACTOR)).affected).toBe(0);
+    });
+
+    test("rejects lock and unlock for the current month and later", async () => {
+        const index = year * 12 + month;
+        const notClosed = [index + 1, index + 2].map((value) => ({ year: Math.floor((value - 1) / 12), month: ((value - 1) % 12) + 1 }));
+
+        for (const period of notClosed) {
+            for (const action of ["lock", "unlock"] as const) {
+                await expect(issuanceService.lock({ fg_slug: fgSlug, ...period, action }, ACTOR))
+                    .rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+            }
+        }
     });
 
 });

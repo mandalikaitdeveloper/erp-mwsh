@@ -58,6 +58,8 @@ D07 owns the type table. These rules add to it:
 - Every FK has an `@@index`. A unique index that starts with the FK column already covers it (D02).
 - Name every constraint and index (D13). A Prisma-declared index or unique uses `map:`. A `CHECK`
   gets its name in the migration SQL (`ADD CONSTRAINT <name>`).
+- With `@default(dbgenerated())`, fix fixtures typed as the model and test tables copied with `LIKE` (L122).
+- Refuse blank text with `col ~ '[^[:space:]]'`; `btrim()` trims only spaces (L131).
 
 ## 3. Writes and time
 

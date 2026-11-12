@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 
 vi.mock("@/features/inventory/issuance/fg/components/form/fg-picker", () => ({
     FgPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
@@ -19,9 +20,10 @@ vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
 }));
 
 vi.mock("@/components/ui/form/month-picker", () => ({
-    MonthPicker: ({ value, onChange }: { value: { month: number; year: number }; onChange: (v: { month: number; year: number }) => void }) => (
+    MonthPicker: ({ value, onChange, max }: { value: { month: number; year: number }; onChange: (v: { month: number; year: number }) => void; max?: { month: number; year: number } }) => (
         <input
             data-testid="month-picker"
+            data-max={max ? `${max.month}-${max.year}` : ""}
             defaultValue={`${value.month}-${value.year}`}
             onChange={(e) => {
                 const [m, y] = e.target.value.split("-").map(Number);
@@ -52,6 +54,18 @@ describe("BulkSaveDialog", () => {
             data: undefined,
             isLoading: false,
         } as never);
+    });
+
+    test("caps the period picker at the latest closed period", () => {
+        const latest = latestClosedPeriod();
+        vi.mocked(issuanceHooks.useFormIssuance).mockReturnValue({
+            saveBulk: { mutateAsync: vi.fn(), isPending: false },
+        } as never);
+
+        render(
+            <BulkSaveDialog open={true} onOpenChange={onOpenChange} presetFgSlug="fg-perfume-01" defaultPeriod={defaultPeriod} />,
+        );
+        expect(screen.getByTestId("month-picker").getAttribute("data-max")).toBe(`${latest.month}-${latest.year}`);
     });
 
     test("renders dialog title when open", () => {

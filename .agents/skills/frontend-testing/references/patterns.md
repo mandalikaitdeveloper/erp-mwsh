@@ -258,6 +258,8 @@ Worth a component test:
 Query by role, label, and placeholder first; by text with a regex
 (`getByText(/memuat/i)`) next. Never assert classes or snapshots for styling.
 
+- Mock a 422 with the backend `details` body; build a one-field dialog with `useForm` and `handleApiFormError` (L134).
+
 ## Router in tests
 
 Mock only the hooks that the component calls:

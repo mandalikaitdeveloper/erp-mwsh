@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test, spyOn } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { GENDER } from "@prisma/client";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
@@ -23,9 +24,8 @@ import * as importService from "../../../../modules/application/inventory/issuan
 const BASE = "/api/app/inventory/issuance/fg";
 const CHANNEL_BASE = "/api/app/inventory/issuance/channels";
 const ACTOR = "fg-issuance-rbac@test.local";
-const now = new Date();
-const year = now.getFullYear();
-const month = now.getMonth() + 1;
+// The latest closed period: issuance accepts no later month.
+const { year, month } = latestClosedPeriod();
 const unrelatedPermission = "inventory:fg:read";
 
 type TokenClaims = { perms: string[]; is_system: boolean; role: string };
