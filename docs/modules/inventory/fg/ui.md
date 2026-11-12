@@ -94,7 +94,7 @@ The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED`: th
 
 ## RM pasangan in Tambah Produk
 
-A block **RM Pasangan** at the end of the create form, with a `SelectForm` of three choices (DS-O02 allows a select for 2–12 options; the kit has no radio component, and a new one would add a dependency): **Tanpa RM pasangan** (default), **Hubungkan RM yang ada**, **Buat RM dari FG**.
+A block **RM Pasangan** at the end of the create form, with a shadcn `Select` of three choices (DS-O02 allows a select for 2–12 options; the kit has no radio component, and a new one would add a dependency): **Tanpa RM pasangan** (default), **Hubungkan RM yang ada**, **Buat RM dari FG**. The choice is not a request field: the block reads it from `paired_rm` and writes `paired_rm`.
 
 - **Hubungkan RM yang ada** shows `RmPicker` (`paired=false`, unit under each option) and proposes the RM whose barcode equals the typed code exactly (the same proposal query as the edit section, debounced).
 - **Buat RM dari FG** shows **RM baru memakai nama, unit, dan kode produk ini sebagai barcode.** Disable it with the edit section hints (no unit is PCS on the server, so only the code over 50 characters blocks).
