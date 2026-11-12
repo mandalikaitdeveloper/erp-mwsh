@@ -3,7 +3,7 @@
 Status: planned
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
-Plans: none yet
+Plans: [2026-11-12-po-draft-idempotency](../../../plans/2026-11-12-po-draft-idempotency.md)
 Issue: [#249](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/249)
 
 Other files: [data.md](data.md), [api.md](api.md), [ui.md](ui.md).
