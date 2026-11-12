@@ -1,8 +1,13 @@
 # Plan: issuance-period-closed-month
 
-Date: 2026-11-12 · Branch: `bugfix/issuance-period-closed-month` (flow §2.0) · Tier: Standard
+Date: 2026-11-12 · Branch: `bugfix/issuance-period-closed-month` (flow §2.0) · Tier: Full
 Modules: inventory issuance FG and RM (no `docs/modules/` folder; legacy:
 [`apps/api/docs/fg-issuance-import.md`](../../apps/api/docs/fg-issuance-import.md))
+
+Tier: Full, because the change has a backend and a frontend track (`docs/ai-development-flow.md`
+§2, PLAN review r1 F1). The user skipped the module docs on 2026-11-12 (AGENTS.md: an explicit
+user instruction takes precedence). Gates: contract lock (T1), then the security review and the
+CODE review per track (`be`, `fe`), then verify.
 
 ## Change brief
 
