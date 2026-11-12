@@ -85,3 +85,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r5 | – | codex:gpt-6-luna high | 3fc8fc8d (user change) | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r5.md` |
 | review-DESIGN-r6 | – | codex:gpt-6-luna high | 284d93ca (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-design-r6.md` |
 | design-approved | – | user | 0a6cf432 | – | approved | this conversation, 2026-11-12 |
+| review-PLAN-r1 | – | codex:gpt-6-luna high | 2a62e418 | `codex exec -s read-only` | REVISE, 3 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r1.md` |
+| review-PLAN-r2 | – | codex:gpt-6-luna high | c94b9cc9 (retry after an Orca restart) | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r2.md` |
+| review-PLAN-r3 | – | codex:gpt-6-luna high | 81dc4814 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r3.md` |
+| review-PLAN-r4 | – | codex:gpt-6-luna high | f83901ef (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r4.md` |
