@@ -51,6 +51,46 @@ describe("Forecast RM note (rm-notes BR1, H06)", () => {
   });
 });
 
+describe("Forecast RM paired FG stock (paired-fg-stock PS1, PS3, H06)", () => {
+  const row = {
+    rm_slug: "kemasan-gift", rm_code: "KEM-GIF", rm_name: "Kemasan Gift", z_value: 1.65, lead_time: null, moq: 0,
+    current_stock: 890, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+    safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+    monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
+    total_need: 0, total_need_horizon_effective: 1, net_stock: 890, recommendation_quantity: 0,
+    open_po_quantity: 0, open_po_monthly: [], available_stock: 890, total_need_horizon: null,
+    work_order_status: null, work_order_quantity: null,
+  };
+  const paired = { fg_code: "GIFT-CARD", rm_stock: 0, fg_stock: 890 };
+
+  test("the row keeps paired_fg_stock when PS1 applies", () => {
+    expect(ResponseForecastRmSchema.parse({ ...row, paired_fg_stock: paired }).paired_fg_stock).toEqual(paired);
+    expect(ResponseForecastRmSchema.parse({ ...row, paired_fg_stock: { ...paired, rm_stock: 12.5, fg_stock: 0 } }).paired_fg_stock)
+      .toEqual({ ...paired, rm_stock: 12.5, fg_stock: 0 });
+  });
+
+  test("the row omits paired_fg_stock outside PS1, so old responses still parse", () => {
+    const parsed = ResponseForecastRmSchema.parse(row);
+    expect(parsed.paired_fg_stock).toBeUndefined();
+    expect(parsed).not.toHaveProperty("paired_fg_stock");
+  });
+
+  test.each([
+    null,
+    890,
+    "GIFT-CARD",
+    { rm_stock: 0, fg_stock: 890 },
+    { fg_code: "GIFT-CARD", fg_stock: 890 },
+    { fg_code: "GIFT-CARD", rm_stock: 0 },
+    { ...paired, fg_code: null },
+    { ...paired, rm_stock: "0" },
+    { ...paired, fg_stock: "890" },
+    { ...paired, fg_stock: Number.NaN },
+  ])("the row rejects the paired_fg_stock shape %p", (value) => {
+    expect(ResponseForecastRmSchema.safeParse({ ...row, paired_fg_stock: value }).success).toBe(false);
+  });
+});
+
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
     const parsed = RequestForecastRmSchema.safeParse({

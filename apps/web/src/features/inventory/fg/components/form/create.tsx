@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FGFormActions } from "./fg-form-actions";
 import { FGProductFields, FGPlanningFields } from "./fg-form-fields";
 import { ForecastGroupFields } from "./forecast-group-fields";
+import { RmRecommendationFields } from "./rm-recommendation-fields";
 import { CreatePairedRmFields } from "./create-paired-rm-fields";
 import { ApiClientError } from "@/lib/api";
 import { useSetAtom } from "jotai";
@@ -80,7 +81,11 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                 <p className="text-xs text-muted-foreground">Kolom bertanda <span className="font-semibold text-destructive">*</span> wajib diisi.</p>
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                     <FGProductFields />
-                    <FGPlanningFields />
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <FGPlanningFields />
+                        {/* The hint shows only for "Tanpa RM pasangan": CreatePairedRmFields clears paired_rm for it (FG ui.md item 3). */}
+                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint={!form.watch("paired_rm")} />
+                    </div>
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>

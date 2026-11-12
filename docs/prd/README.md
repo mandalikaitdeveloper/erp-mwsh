@@ -46,6 +46,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Inventory | FG soft delete and restore move the paired RM | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-11-fg-trash-paired-rm.md) |
 | Inventory | Pair an existing FG with an RM from Edit FG, and keep every pair on one unit | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-11-fg-paired-rm-link.md) |
 | Inventory | Pair at create in Tambah Produk; FG delete option to keep the paired RM | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-12-fg-pair-create-delete-option.md) |
+| Planning | Paired FG stock in RM planning: a per-FG setting counts the paired FG stock in the RM Recommendation | `forecast`, `inventory/fg` | implemented | [`2026-11-12-rm-paired-fg-stock`](../plans/2026-11-12-rm-paired-fg-stock.md) ([`docs/modules/forecast/paired-fg-stock/`](../modules/forecast/paired-fg-stock/README.md)) |
 | Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | implemented | [`2026-11-11-rm-supplier-currency`](../plans/2026-11-11-rm-supplier-currency.md) ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
 | Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
 | Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |

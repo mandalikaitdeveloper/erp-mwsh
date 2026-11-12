@@ -35,3 +35,7 @@ Migration `20261112090000_fg_rm_pair_invariant` adds a constraint trigger functi
 The migration first counts the pairs that break P11 and raises an exception when the count is not zero, so it applies nothing (README P15). The development database `flamboyan` had 0 pairs on 2026-11-11. The plan's Rollout note gives the count query and the fix in the edit dialogs.
 
 The FG delete with `trash_paired_rm=false` clears `raw_materials.paired_fg_id` and removes the `RmAnchorGroupItem` of the released RM (README TD2). The pair trigger allows it (`paired_fg_id` null). No schema change.
+
+## Paired FG stock setting
+
+Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)). One boolean column on `FinishGood`, not null, default false (README F1). The migration adds the column only; every existing FG reads false. No index: the forecast reader reads it by FG id in a batch. The forecast planning rules that read it are in [forecast paired FG stock](../../forecast/paired-fg-stock/README.md).
