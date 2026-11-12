@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { isPrismaLockConflictError, isPrismaSerializationError, isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
+import { isPrismaCheckViolationOn, isPrismaLockConflictError, isPrismaSerializationError, isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
 
 const START_TIMEOUT_MESSAGE = "Transaction API error: Unable to start a transaction in the given time.";
 const EXPIRY_MESSAGE = "Transaction API error: A commit cannot be executed on an expired transaction. The timeout for this transaction was 50 ms, however 60 ms passed since the start of the transaction.";
@@ -62,3 +62,23 @@ describe("isPrismaLockConflictError", () => {
     });
 });
 
+
+describe("isPrismaCheckViolationOn", () => {
+    // Shape read from a real trigger refusal (probe 2026-11-11): ORM writes answer P2039, raw queries P2010.
+    const checkViolation = (code: string, originalMessage: string) =>
+        knownError(code, "Invalid invocation", { driverAdapterError: { cause: { originalCode: "23514", originalMessage } } });
+
+    test("is true for a check_violation of the named constraint from an ORM write or a raw query", () => {
+        for (const code of ["P2039", "P2010"]) {
+            expect(isPrismaCheckViolationOn(checkViolation(code, "fg_rm_pair_invariant: paired RM x is is_others"), "fg_rm_pair_invariant")).toBe(true);
+        }
+    });
+
+    test("is false for another constraint, another SQLSTATE, and plain errors", () => {
+        expect(isPrismaCheckViolationOn(checkViolation("P2039", "purchase_order_charge_choice_check: PO x"), "fg_rm_pair_invariant")).toBe(false);
+        const unique = knownError("P2010", "Raw query failed", { driverAdapterError: { cause: { originalCode: "23505", originalMessage: "fg_rm_pair_invariant: x" } } });
+        expect(isPrismaCheckViolationOn(unique, "fg_rm_pair_invariant")).toBe(false);
+        expect(isPrismaCheckViolationOn(new Error("fg_rm_pair_invariant: x"), "fg_rm_pair_invariant")).toBe(false);
+        expect(isPrismaCheckViolationOn(null, "fg_rm_pair_invariant")).toBe(false);
+    });
+});

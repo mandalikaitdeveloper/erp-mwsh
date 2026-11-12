@@ -49,10 +49,15 @@ export function isPrismaTransactionStartTimeout(err: unknown): boolean {
 }
 
 // adapter-pg wraps a raw-query conflict as P2010 and keeps the PostgreSQL SQLSTATE in driverAdapterError.cause.
-const rawQuerySqlState = (err: Prisma.PrismaClientKnownRequestError): unknown => {
+const driverAdapterCause = (err: Prisma.PrismaClientKnownRequestError): object | null => {
     const adapterError: unknown = err.meta?.["driverAdapterError"];
-    const cause = typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null;
-    return typeof cause === "object" && cause !== null && "originalCode" in cause ? cause.originalCode : null;
+    const cause: unknown = typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null;
+    return typeof cause === "object" && cause !== null ? cause : null;
+};
+
+const rawQuerySqlState = (err: Prisma.PrismaClientKnownRequestError): unknown => {
+    const cause = driverAdapterCause(err);
+    return cause !== null && "originalCode" in cause ? cause.originalCode : null;
 };
 
 export function isPrismaSerializationError(err: unknown): boolean {
@@ -71,4 +76,13 @@ export function isPrismaLockConflictError(err: unknown): boolean {
     if (err.code !== "P2010") return false;
     const sqlState = rawQuerySqlState(err);
     return sqlState === "40001" || sqlState === "40P01";
+}
+
+// A trigger that raises check_violation (23514) reaches Prisma as P2039 (ORM write) or P2010 (raw query).
+// adapter-pg drops the CONSTRAINT field, so the trigger message starts with "<constraint>:" instead.
+export function isPrismaCheckViolationOn(err: unknown, constraint: string): boolean {
+    if (!isPrismaError(err) || rawQuerySqlState(err) !== "23514") return false;
+    const cause = driverAdapterCause(err);
+    const message: unknown = cause !== null && "originalMessage" in cause ? cause.originalMessage : null;
+    return typeof message === "string" && message.startsWith(`${constraint}:`);
 }
