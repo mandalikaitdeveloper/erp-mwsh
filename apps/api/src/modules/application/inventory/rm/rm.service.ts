@@ -74,6 +74,7 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
     is_others: row.is_others,
     z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : DEFAULT_RM_Z_VALUE,
     paired_fg: row.paired_fg && row.paired_fg.deleted_at === null ? { code: row.paired_fg.code, name: row.paired_fg.name } : null,
+    is_paired: row.paired_fg_id !== null,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -81,7 +82,9 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
 });
 
 export const buildRMWhere = (query: QueryRMDTO, access: SupplierReadAccess = unrestrictedSupplierAccess): Prisma.RawMaterialWhereInput => ({
-    deleted_at: query.trash ? { not: null } : null,
+    // An exact barcode also finds an RM in Trash: the Edit FG pair section names it (FG README P3, P5).
+    ...(query.barcode === undefined ? { deleted_at: query.trash ? { not: null } : null } : { barcode: query.barcode }),
+    ...(typeof query.paired === "boolean" ? { paired_fg_id: query.paired ? { not: null } : null } : {}),
     ...(typeof query.is_others === "boolean" ? { is_others: query.is_others } : {}),
     ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
     ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),

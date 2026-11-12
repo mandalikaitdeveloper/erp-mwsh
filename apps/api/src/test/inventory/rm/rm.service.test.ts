@@ -65,6 +65,39 @@ async function createTestRM(overrides: Partial<{ name: string; min_stock: number
 beforeEach(cleanupRM);
 afterEach(cleanupRM);
 
+describe("rmService.list pair filters (FG paired RM link P3, N6)", () => {
+    test("paired=false and paired=true split RM by pair; is_paired stays true for an FG in Trash", async () => {
+        const lone = await createTestRM({ name: "RM-TEST-PF-Lone" });
+        const pairedRm = await createTestRM({ name: "RM-TEST-PF-Paired" });
+        const fg = await prisma.finishGood.create({ data: { code: "RM-TEST-PFFG", slug: "rm-test-pffg", name: "RM-TEST PF FG", deleted_at: new Date() } });
+        try {
+            await prisma.rawMaterial.update({ where: { id: pairedRm.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
+
+            const unpaired = await rmService.list({ search: "RM-TEST-PF", paired: false });
+            const paired = await rmService.list({ search: "RM-TEST-PF", paired: true });
+
+            expect(unpaired.items.map((item) => item.slug)).toEqual([lone.slug]);
+            expect(unpaired.items[0]?.is_paired).toBe(false);
+            expect(paired.items.map((item) => item.slug)).toEqual([pairedRm.slug]);
+            expect(paired.items[0]).toMatchObject({ is_paired: true, paired_fg: null });
+        } finally {
+            await prisma.rawMaterial.update({ where: { id: pairedRm.id }, data: { paired_fg_id: null } });
+            await prisma.finishGood.delete({ where: { id: fg.id } });
+        }
+    });
+
+    test("barcode matches the whole barcode only, and also an RM in Trash", async () => {
+        const live = await createTestRM({ name: "RM-TEST-BC-Live" });
+        const trashed = await createTestRM({ name: "RM-TEST-BC-Trash", deleted_at: new Date() });
+        await prisma.rawMaterial.update({ where: { id: live.id }, data: { barcode: "RMTEST-BC-1" } });
+        await prisma.rawMaterial.update({ where: { id: trashed.id }, data: { barcode: "RMTEST-BC-2" } });
+
+        expect((await rmService.list({ barcode: "RMTEST-BC-1" })).items.map((item) => item.slug)).toEqual([live.slug]);
+        expect((await rmService.list({ barcode: "RMTEST-BC-2" })).items.map((item) => item.slug)).toEqual([trashed.slug]);
+        expect((await rmService.list({ barcode: "RMTEST-BC" })).items).toEqual([]);
+    });
+});
+
 describe("rmService.list", () => {
     test("maps the paired FG of a Kertas Tester RM, and null when the FG is deleted", async () => {
         const rm = await createTestRM({ name: "RM-TEST-Paired" });
