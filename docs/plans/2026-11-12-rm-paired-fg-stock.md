@@ -60,8 +60,8 @@ No permission key, so `fe` does not touch `permission-scopes.ts`. No new route, 
 - Finish: stop before push
 - GitHub tracking: `yes`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `f5796cf2`
+- Fork SHA (track worktrees start here): `f5796cf2`
 - Base commit: `d0aeb1bc`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -101,3 +101,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | plan-approved | – | user | – | – | approved, mode 1 | this conversation, 2026-11-12; GitHub milestone #18, issues #285–#288 |
 | readiness | – | claude:opus (Claude 2.1.311, cli) | d0aeb1bc | worker probe (`transports.md` §4) in throwaway worktree `../ERP-FLAMBOYAN-probe-opus` | pass: 2 commits, bun 1.3.14, Postgres and Redis reachable, no file left, no prompt | `/tmp/rm-paired-fg-stock/probe.out`; worktree and branch removed |
 | T1-contract-r1 | T1 | claude:opus (Claude 2.1.311, cli) | d110725b → – (no commit) | `bun run --cwd apps/api typecheck:heap` | 2, failed | `apps/api/src/test/inventory/fg/sheet/sheet.utils.test.ts:14` fixture outside T1 ownership; shared RED 24 fail → GREEN 337 pass; migrate deploy dev+test, test:migration, shared gate, api build, web typecheck, parity green; orchestrator check: SQL = ADD COLUMN only (DROP of `supplier_materials_bak_20261014` removed), 0/374 FG on; amendment A1 → `/tmp/rm-paired-fg-stock/contract-phaseB.out` |
+| execute | T1 | claude:opus (Claude 2.1.311, cli) | d110725b → f5796cf2 | `typecheck:heap` (api), shared `gate`, `typecheck:heap` (web), `check:parity` | 0 / 0 / 0 / 0, succeeded | `/tmp/rm-paired-fg-stock/contract-cont.out`; orchestrator rerun: shared fg + rm tests 337 pass; migration checksum e927b39c… equal in file, contract dev and test db |
