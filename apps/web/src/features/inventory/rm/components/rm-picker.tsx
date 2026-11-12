@@ -35,7 +35,8 @@ export type RmPickerQueryOptions = (
 
 interface Props {
     value: string;
-    onChange: (slug: string) => void;
+    /** The second argument is the picked RM, for a caller that shows its name. */
+    onChange: (slug: string, rm?: PickerMaterial) => void;
     placeholder?: string;
     disabled?: boolean;
     /** `false` (default) = exclude is_others rows. `true` = only is_others rows. */
@@ -146,7 +147,7 @@ export function RmPicker({
                                         value={f.slug}
                                         onSelect={() => {
                                             setPicked({ slug: f.slug, label: formatRmLabel(f) });
-                                            onChange(f.slug);
+                                            onChange(f.slug, f);
                                             handleOpenChange(false);
                                         }}
                                     >

@@ -27,7 +27,12 @@ vi.mock("@/features/inventory/fg/use.fg", () => ({
     useActionFGPairRm: () => ({ mutateAsync: state.mutateAsync, isPending: false }),
 }));
 vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: (props: { paired?: boolean; placeholder?: string }) => <div data-testid="rm-picker">{`paired=${String(props.paired)}`}</div>,
+    RmPicker: (props: { paired?: boolean; onChange: (slug: string, rm?: { slug: string; name: string; barcode: string | null }) => void }) => (
+        <div data-testid="rm-picker">
+            {`paired=${String(props.paired)}`}
+            <button type="button" onClick={() => props.onChange("kertas-pilihan", { slug: "kertas-pilihan", name: "Kertas Pilihan", barcode: "KP-1" })}>pick</button>
+        </div>
+    ),
 }));
 
 import { PairedRmSection } from "@/features/inventory/fg/components/form/paired-rm-section";
@@ -90,7 +95,7 @@ describe("PairedRmSection", () => {
         expect(screen.getByText(/RM dengan barcode FG-001 ditemukan/)).toBeTruthy();
         expect(screen.getAllByRole("button", { name: /Hubungkan/ })).toHaveLength(2);
         expect(screen.queryByRole("button", { name: /Buat RM dari FG/ })).toBeNull();
-        expect(screen.getByTestId("rm-picker").textContent).toBe("paired=false");
+        expect(screen.getByTestId("rm-picker").textContent).toContain("paired=false");
         expect(state.proposalArgs.at(-1)).toEqual(["FG-001", true]);
     });
 
@@ -108,6 +113,18 @@ describe("PairedRmSection", () => {
         expect(screen.getByText(new RegExp(`ditemukan, tetapi ${reason}`))).toBeTruthy();
         expect(screen.queryByRole("button", { name: /Buat RM dari FG/ })).toBeNull();
         expect(screen.getAllByRole("button", { name: /Hubungkan/ })).toHaveLength(1);
+    });
+
+    test("a picked RM is confirmed by its name and sent by its slug (AC10, DS-W04)", async () => {
+        state.mutateAsync.mockResolvedValueOnce(fg());
+
+        render(<PairedRmSection fg={fg()} />);
+        fireEvent.click(screen.getByRole("button", { name: "pick" }));
+        fireEvent.click(screen.getByRole("button", { name: /Hubungkan/ }));
+
+        expect(screen.getByText("Hubungkan RM Kertas Pilihan?")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Hubungkan" }));
+        await waitFor(() => expect(state.mutateAsync).toHaveBeenCalledWith({ slug: "fg-a", body: { mode: "EXISTING", rm_slug: "kertas-pilihan" } }));
     });
 
     test("no RM with the barcode: create shows and confirms with the recipe note, then sends mode NEW (AC9, P6)", async () => {

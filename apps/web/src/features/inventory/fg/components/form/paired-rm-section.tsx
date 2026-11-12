@@ -51,7 +51,7 @@ export function PairedRmSection({ fg }: { fg: ResponseFGDTO }) {
     const canLink = canPair && canReadRm;
     const proposal = useFGPairedRmProposal(fg.code, canLink && !fg.paired_rm);
     const pairRm = useActionFGPairRm();
-    const [pickedSlug, setPickedSlug] = useState("");
+    const [picked, setPicked] = useState<{ slug: string; name: string } | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +63,7 @@ export function PairedRmSection({ fg }: { fg: ResponseFGDTO }) {
                 slug: fg.slug,
                 body: pending.mode === "EXISTING" ? { mode: "EXISTING", rm_slug: pending.rm.slug } : { mode: "NEW" },
             });
-            setPickedSlug("");
+            setPicked(null);
         } catch (err) {
             setError(pairErrorMessage(err));
         }
@@ -117,11 +117,15 @@ export function PairedRmSection({ fg }: { fg: ResponseFGDTO }) {
             {canLink && (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
-                        <RmPicker value={pickedSlug} onChange={setPickedSlug} paired={false} showUnit placeholder="Atau pilih RM lain" />
+                        <RmPicker
+                            value={picked?.slug ?? ""}
+                            onChange={(slug, rm) => setPicked(slug ? { slug, name: rm?.name ?? slug } : null)}
+                            paired={false} showUnit placeholder="Atau pilih RM lain"
+                        />
                     </div>
                     <Button
-                        type="button" size="sm" variant="outline" disabled={!pickedSlug}
-                        onClick={() => setPending({ mode: "EXISTING", rm: { slug: pickedSlug, name: pickedSlug } })}
+                        type="button" size="sm" variant="outline" disabled={!picked}
+                        onClick={() => { if (picked) setPending({ mode: "EXISTING", rm: picked }); }}
                     >
                         <Link2 className="h-3.5 w-3.5" /> Hubungkan
                     </Button>

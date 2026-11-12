@@ -99,7 +99,12 @@ describe("RmPicker", () => {
         fireEvent.click(screen.getByRole("button"));
         await waitFor(() => screen.getByText(/BC-A — RM A/));
         fireEvent.click(screen.getByText(/BC-A — RM A/));
-        expect(onChange).toHaveBeenCalledWith("rm-a");
+        expect(onChange).toHaveBeenCalledWith("rm-a", expect.objectContaining({ slug: "rm-a", name: "RM A" }));
+    });
+
+    it("paired={false} asks only for RM without a paired FG (FG paired RM link)", () => {
+        renderWithClient(<RmPicker value="" onChange={vi.fn()} paired={false} />);
+        expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ paired: false }));
     });
 
     it("defaults to is_others: false (exclude the Others bucket)", () => {
