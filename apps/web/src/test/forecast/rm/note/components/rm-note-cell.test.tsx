@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Column "Catatan". Plan T7.
 const permission = vi.hoisted(() => ({ adjust: true }));
@@ -23,16 +23,8 @@ const base = { rmSlug: "rm-a", rmName: "Alkohol", rmCode: "RM-001", period: { mo
 
 beforeEach(() => {
     permission.adjust = true;
-    vi.stubGlobal("ResizeObserver", class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-    });
 });
-afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 describe("RmNoteCell", () => {
     test("shows the note text, an edit button, and a history button", () => {
@@ -43,13 +35,13 @@ describe("RmNoteCell", () => {
         expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
     });
 
-    test("opens the full note from the preview in a read-only table and restores focus on Escape", async () => {
+    test("opens the read-only note on keyboard focus and keeps focus on Escape", async () => {
         const text = "Supplier libur.\nMajukan pemesanan bahan.";
         render(<RmNoteCell {...base} note={{ ...note, text }} readOnly />);
 
         const preview = screen.getByRole("button", { name: text });
         expect(screen.queryByRole("dialog")).toBeNull();
-        fireEvent.click(preview);
+        act(() => preview.focus());
 
         const popover = await screen.findByRole("dialog", { name: "Catatan Alkohol" });
         expect(within(popover).getByText(/Supplier libur/).textContent).toBe(text);
@@ -59,20 +51,25 @@ describe("RmNoteCell", () => {
         await waitFor(() => expect(document.activeElement).toBe(preview));
     });
 
-    test("shows a hover preview and replaces it with the popover on click", async () => {
+    test("opens one popover on hover and leaves it open on a mouse click", async () => {
         render(<RmNoteCell {...base} note={note} />);
 
         const preview = screen.getByRole("button", { name: note.text });
-        fireEvent.pointerMove(preview, { pointerType: "mouse" });
-
-        expect((await screen.findByRole("tooltip")).textContent).toBe(note.text);
+        fireEvent.pointerDown(preview, { pointerType: "mouse" });
+        fireEvent.click(preview, { detail: 1 });
         expect(screen.queryByRole("dialog")).toBeNull();
 
-        fireEvent.click(preview);
+        fireEvent.pointerOver(preview, { pointerType: "mouse" });
 
         const popover = await screen.findByRole("dialog", { name: "Catatan Alkohol" });
         expect(within(popover).getByText(note.text)).toBeTruthy();
+        fireEvent.pointerDown(preview, { pointerType: "mouse" });
+        fireEvent.click(preview, { detail: 1 });
+
+        expect(screen.getByRole("dialog")).toBe(popover);
         expect(screen.queryByRole("tooltip")).toBeNull();
+        fireEvent.pointerOut(preview, { pointerType: "mouse" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
     test("shows a dash and an add button without a note", () => {
