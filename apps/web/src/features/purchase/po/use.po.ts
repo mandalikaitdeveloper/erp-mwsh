@@ -9,14 +9,15 @@ import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend
 import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { useAtomValue } from "jotai";
-import { ApiClientError } from "@/lib/api";
-import type {
-    QueryPurchaseOrderDTO,
-    QueryPurchaseOrderLineDTO,
-    RequestPurchaseOrderDTO,
-    RequestPurchaseOrderPaymentTermPayDTO,
-    RequestPurchaseOrderPaymentTermUnpayDTO,
-    ResponsePurchaseOrderDTO,
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import {
+    PURCHASE_ORDER_ERROR_CODE,
+    type QueryPurchaseOrderDTO,
+    type QueryPurchaseOrderLineDTO,
+    type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderPaymentTermPayDTO,
+    type RequestPurchaseOrderPaymentTermUnpayDTO,
+    type ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
@@ -407,14 +408,36 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
 
 /* ─── WRITE ─────────────────────────────────────────────────────────────── */
 
-/** Draft create/replace/delete mutations. */
+/**
+ * Draft create/replace/delete mutations. Create keeps one idempotency key per form open (FS10, po-draft-idempotency
+ * BR10): the editor mounts the hook per open, a retry of the same payload reuses the key, and a changed payload, a
+ * success, or a 409 `IDEMPOTENCY_CONFLICT` gets a new key. Replace sends no key; it keeps `expected_version`.
+ */
 export function useFormPurchaseOrder() {
     const queryClient = useQueryClient();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
+    const keyRef = useRef<string>(crypto.randomUUID());
+    const lastPayloadRef = useRef<string | null>(null);
+    const resetKey = useCallback(() => {
+        keyRef.current = crypto.randomUUID();
+        lastPayloadRef.current = null;
+    }, []);
 
-    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, RequestPurchaseOrderDTO>({
-        mutationFn: (body) => poService.createDraft(body),
-        onSuccess: () => void invalidate(),
+    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, Omit<RequestPurchaseOrderDTO, "idempotency_key">>({
+        mutationFn: (body) => {
+            const payload = JSON.stringify(body);
+            if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
+            lastPayloadRef.current = payload;
+            return poService.createDraft({ ...body, idempotency_key: keyRef.current });
+        },
+        onSuccess: () => {
+            resetKey();
+            void invalidate();
+        },
+        onError: (error) => {
+            // The server stored this key for another body; the next save must be a new request.
+            if (error.status === 409 && apiErrorCode(error) === PURCHASE_ORDER_ERROR_CODE.IDEMPOTENCY_CONFLICT) resetKey();
+        },
     });
     const replace = useMutation<
         ResponsePurchaseOrderDTO,

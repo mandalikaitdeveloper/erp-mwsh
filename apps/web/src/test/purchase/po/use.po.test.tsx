@@ -177,6 +177,109 @@ describe("useFormPurchaseOrder", () => {
     });
 });
 
+describe("useFormPurchaseOrder idempotency key (FS10, BR10, AC9)", () => {
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const body = { supplier_slug: "sup", po_date: "2026-11-12", items: [] };
+    const sentKeys = (): unknown[] => createDraftMock.mock.calls.map(([sent]) => (sent as { idempotency_key?: unknown }).idempotency_key);
+
+    beforeEach(() => {
+        createDraftMock.mockReset();
+        replaceDraftMock.mockReset();
+    });
+
+    async function createOnce(result: { current: ReturnType<typeof useFormPurchaseOrder> }, sent: typeof body): Promise<void> {
+        await act(async () => {
+            await result.current.create.mutateAsync(sent).catch(() => undefined);
+        });
+    }
+
+    test("create sends the body with a UUID key", async () => {
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+
+        expect(createDraftMock.mock.calls).toEqual([[{ ...body, idempotency_key: expect.stringMatching(UUID_REGEX) }]]);
+    });
+
+    test("a retry of the same payload after a network error sends the same key", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(0, "Request gagal (0)"));
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await createOnce(result, { ...body });
+
+        const [first, second] = sentKeys();
+        expect(first).toMatch(UUID_REGEX);
+        expect(second).toBe(first);
+    });
+
+    test("a changed payload gets a new key", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(0, "Request gagal (0)"));
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await createOnce(result, { ...body, supplier_slug: "sup-other" });
+
+        const [first, second] = sentKeys();
+        expect(second).toMatch(UUID_REGEX);
+        expect(second).not.toBe(first);
+    });
+
+    test("a success gets a new key for the next create of the same payload", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await createOnce(result, body);
+
+        const [first, second] = sentKeys();
+        expect(second).toMatch(UUID_REGEX);
+        expect(second).not.toBe(first);
+    });
+
+    test("a 409 IDEMPOTENCY_CONFLICT gets a new key for the same payload", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Idempotency key sudah dipakai", { code: "IDEMPOTENCY_CONFLICT" }));
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await createOnce(result, body);
+
+        const [first, second] = sentKeys();
+        expect(second).toMatch(UUID_REGEX);
+        expect(second).not.toBe(first);
+    });
+
+    test("another 409 code keeps the key for a retry of the same payload", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Alokasi melebihi sisa", { code: "WORK_ORDER_ALLOCATION_OVERFLOW" }));
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await createOnce(result, body);
+
+        const [first, second] = sentKeys();
+        expect(first).toMatch(UUID_REGEX);
+        expect(second).toBe(first);
+    });
+
+    test("replace sends no key, also after a create", async () => {
+        createDraftMock.mockResolvedValueOnce({ slug: "po-new" });
+        replaceDraftMock.mockResolvedValueOnce({ slug: "po-new", version: 2 });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+
+        await createOnce(result, body);
+        await act(async () => {
+            await result.current.replace.mutateAsync({ slug: "po-new", body: { ...body, expected_version: 1 } });
+        });
+
+        expect(replaceDraftMock.mock.calls).toEqual([["po-new", { ...body, expected_version: 1 }]]);
+    });
+});
+
 describe("useActionPurchaseOrder", () => {
     beforeEach(() => submitPurchaseOrderMock.mockReset());
 
