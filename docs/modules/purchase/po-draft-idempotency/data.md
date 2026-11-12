@@ -6,7 +6,7 @@ No new model and no migration. Source of columns: `apps/api/prisma/schema.prisma
 
 | Model | Change | Reason | Status |
 |---|---|---|---|
-| `PurchaseCandidateDraftRequest` (`purchase_candidate_draft_requests`) | New scope value `po-draft:<actor id>` next to `candidate-draft:<category>:<actor id>`. A model comment says the table holds the keys of every draft create | README BR2, BR3, SOP D-names | planned |
+| `PurchaseCandidateDraftRequest` (`purchase_candidate_draft_requests`) | New scope value `po-draft:<actor id>` next to `candidate-draft:<category>:<actor id>`. A model comment says the table holds the keys of every draft create | README BR2, BR3, SOP D-names | implemented |
 
 ```mermaid
 erDiagram
