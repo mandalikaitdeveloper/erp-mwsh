@@ -4,6 +4,8 @@ import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { ParseCSV } from "../../../../../lib/csv.js";
 import { BadRequestError, NotFoundError, ConflictError } from "../../../../../lib/errors.js";
 import { enqueueFGImport, fgImportQueue } from "./queue/import.queue.js";
+import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
+import { PAIR_UNIT_LOCKED_UNIT_MESSAGE } from "../../shared/pair-invariant.shared.js";
 import {
     FGImportRowSchema,
     type FGImportPreviewRow,
@@ -165,6 +167,25 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 // Case 2: code baru
                 pr.warnings.push("Kode baru — akan di-create");
             }
+        }
+    }
+
+    // FG README P12: a row of a paired FG keeps the unit of its paired RM (one query for the file, D09).
+    const matchedIds = validRows.flatMap((pr) => {
+        const target = pr.slug ? bySlug.get(pr.slug) : byCode.get(pr.code);
+        return target && pr.errors.length === 0 ? [target.id] : [];
+    });
+    if (matchedIds.length > 0) {
+        const pairs = await prisma.rawMaterial.findMany({
+            where: { paired_fg_id: { in: matchedIds } },
+            select: { paired_fg_id: true, unit: { select: { slug: true } } },
+        });
+        const rmUnitByFgId = new Map(pairs.map((rm) => [rm.paired_fg_id, rm.unit?.slug ?? null]));
+        for (const pr of validRows) {
+            const target = pr.slug ? bySlug.get(pr.slug) : byCode.get(pr.code);
+            if (!target || pr.errors.length > 0 || !rmUnitByFgId.has(target.id)) continue;
+            const rmUnitSlug = rmUnitByFgId.get(target.id);
+            if (!pr.uom?.trim() || rmUnitSlug === null || normalizeSlug(pr.uom) !== rmUnitSlug) pr.errors.push(PAIR_UNIT_LOCKED_UNIT_MESSAGE);
         }
     }
 

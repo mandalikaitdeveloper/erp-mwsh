@@ -3,6 +3,7 @@ import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
 import { ForbiddenError } from "../../../../../../lib/errors.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../../lib/locks.js";
 import type { ImportMode, RMImportPreviewRow } from "../import.schema.js";
+import { assertPairConsistent, lockPairsForImport } from "../../../shared/pair-invariant.shared.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];
@@ -78,8 +79,8 @@ export async function bulkUpsertRawMaterials(
     if (chunk.length === 0) return { upserted: [], skipped: 0, restored: 0, chunkWarnings: [] };
 
     const now          = new Date();
-    const slugRows     = chunk.filter((r) => r.slug != null);
-    const barcodeRows  = chunk.filter((r) => r.slug == null);
+    let slugRows       = chunk.filter((r) => r.slug != null);
+    let barcodeRows    = chunk.filter((r) => r.slug == null);
     const upserted:      UpsertedRM[] = [];
     const chunkWarnings: string[]     = [];
     let restored = 0;
@@ -104,6 +105,36 @@ export async function bulkUpsertRawMaterials(
             WHERE barcode IN (${Prisma.join(barcodeRows.map((r) => r.barcode))})
         `
         : [];
+
+    // FG README P12, P13 (update mode): after the supplier locks, lock the paired FG rows, then the RM rows,
+    // and skip a row that would give a paired RM another unit or set it to Others. The other rows continue.
+    let pairSkipped = 0;
+    if (mode === "update") {
+        const idBySlug    = new Map(phaseUExisting.map((row) => [row.slug, row.id]));
+        const idByBarcode = new Map(phaseIExisting.map((row) => [row.barcode, row.id]));
+        const pairs = await lockPairsForImport(db, { fgIds: [], rmIds: [...idBySlug.values(), ...idByBarcode.values()] });
+        const pairByRmId = new Map(pairs.map((pair) => [pair.rm_id, pair]));
+        const pairError = (row: RMImportPreviewRow): string | null => {
+            const id = row.slug != null ? idBySlug.get(row.slug) : idByBarcode.get(row.barcode);
+            const pair = id === undefined ? undefined : pairByRmId.get(id);
+            if (!pair) return null;
+            try {
+                assertPairConsistent({ fg_unit_id: pair.fg_unit_id, rm_unit_id: unitMap[row.unit] ?? null, rm_is_others: row.is_others ?? pair.rm_is_others });
+                return null;
+            } catch (err) {
+                return err instanceof Error ? err.message : String(err);
+            }
+        };
+        const keep = (row: RMImportPreviewRow): boolean => {
+            const error = pairError(row);
+            if (error === null) return true;
+            pairSkipped += 1;
+            chunkWarnings.push(`Baris ${row.slug != null ? `SLUG ${row.slug}` : `BARCODE ${row.barcode}`} dilewati: ${error}`);
+            return false;
+        };
+        slugRows = slugRows.filter(keep);
+        barcodeRows = barcodeRows.filter(keep);
+    }
 
     // Lock all existing affected RMs once, globally sorted, before either
     // multi-row UPDATE or ON CONFLICT update can mutate them. New RMs have no
@@ -245,7 +276,7 @@ export async function bulkUpsertRawMaterials(
     const phaseUSkipped    = mode === "skip" ? slugRows.length : 0;
     const phaseIInserted   = upserted.filter((u) => barcodeRows.some((r) => r.barcode === u.barcode)).length;
     const phaseISkipped    = mode === "skip" ? barcodeRows.length - phaseIInserted : 0;
-    const skipped          = phaseUSkipped + phaseISkipped;
+    const skipped          = phaseUSkipped + phaseISkipped + pairSkipped;
 
     return { upserted, skipped, restored, chunkWarnings };
 }

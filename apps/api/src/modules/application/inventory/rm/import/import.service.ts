@@ -10,6 +10,8 @@ import {
     ForbiddenError,
 } from "../../../../../lib/errors.js";
 import { enqueueRMImport, rmImportQueue } from "./queue/rm-import.queue.js";
+import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
+import { PAIR_UNIT_LOCKED_OTHERS_MESSAGE, PAIR_UNIT_LOCKED_UNIT_MESSAGE } from "../../shared/pair-invariant.shared.js";
 import {
     RM_IMPORT_HEADERS,
     RMImportRowSchema,
@@ -161,7 +163,10 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     const barcodeSet = new Set(validForMatrix.map((r) => r.barcode));
 
     if (slugSet.size > 0 || barcodeSet.size > 0) {
-        type ExistingRM = { id: string; slug: string; barcode: string | null; deleted_at: Date | null };
+        type ExistingRM = {
+            id: string; slug: string; barcode: string | null; deleted_at: Date | null;
+            paired_fg: { unit: { slug: string } | null } | null;
+        };
         const existing = await prisma.rawMaterial.findMany({
             where: {
                 OR: [
@@ -169,7 +174,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                     ...(barcodeSet.size > 0 ? [{ barcode: { in: Array.from(barcodeSet) } }] : []),
                 ],
             },
-            select: { id: true, slug: true, barcode: true, deleted_at: true },
+            select: { id: true, slug: true, barcode: true, deleted_at: true, paired_fg: { select: { unit: { select: { slug: true } } } } },
         });
         const bySlug    = new Map<string, ExistingRM>(existing.map((rm) => [rm.slug, rm]));
         const byBarcode = new Map<string, ExistingRM>(
@@ -211,6 +216,16 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                     pr.warnings.push("Barcode baru — akan di-create");
                 }
             }
+        }
+
+        // FG README P12: a row of a paired RM keeps the unit of its paired FG and is not Others.
+        for (const pr of validForMatrix) {
+            if (pr.errors.length > 0) continue;
+            const pairedFg = (pr.slug ? bySlug.get(pr.slug) : byBarcode.get(pr.barcode))?.paired_fg;
+            if (!pairedFg) continue;
+            const fgUnitSlug = pairedFg.unit?.slug ?? null;
+            if (fgUnitSlug === null || normalizeSlug(pr.unit) !== fgUnitSlug) pr.errors.push(PAIR_UNIT_LOCKED_UNIT_MESSAGE);
+            if (pr.is_others === true) pr.errors.push(PAIR_UNIT_LOCKED_OTHERS_MESSAGE);
         }
     }
 
