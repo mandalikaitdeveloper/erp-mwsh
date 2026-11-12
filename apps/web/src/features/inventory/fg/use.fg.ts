@@ -92,7 +92,7 @@ export function useFormInventoryFG() {
     const update = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
+        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
     >({
         mutationKey: ["inventory.fg", "update"],
         mutationFn: ({ slug, body }) => fgService.update(slug, body),

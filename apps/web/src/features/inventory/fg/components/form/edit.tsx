@@ -85,6 +85,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             const {
                 code: _immutableCode,
                 forecast_group: _createOnlyGroup,
+                paired_rm: _createOnlyPair,
                 ...rest
             } = data;
             const body = withFGForecastAccess(rest, canEditForecast);
