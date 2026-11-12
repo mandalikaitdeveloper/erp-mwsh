@@ -6,7 +6,7 @@ Update the lifecycle status of selected finished goods (FG) from Daftar Produk. 
 
 Move an FG to Trash and back together with its paired RM (`raw_materials.paired_fg_id`), so a trashed FG leaves no live RM in the RM list, the RM forecast, or the purchase recommendation.
 
-Pair an existing FG that has no paired RM from the Edit FG dialog. Link an existing unpaired RM, or create the RM from the FG data when no RM exists. Today only the FG builder creates a pair, at FG create.
+Pair an existing FG that has no paired RM from the Edit FG dialog. Link an existing unpaired RM, or create the RM from the FG data when no RM exists. Before this change only the FG builder created a pair, at FG create; now the FG builder (at create) and the Edit FG dialog (for an existing FG) both create one.
 
 ## Codebase findings
 
@@ -108,7 +108,7 @@ Pair one FG at a time from the Edit FG dialog. Keep every pair, also a builder p
 | AC10 | Pick another unpaired RM in the picker and confirm. | That RM is paired. Paired, trashed, and `is_others` RM are not in the picker. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC11 | Open Edit FG for a paired FG. | The section shows the RM name and barcode read only, with **Di Trash** when the RM is in Trash. No pair action shows. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC12 | Open Edit FG without one of the three write permissions. Then open it with them but without `inventory:rm:read`. | First: the pair actions do not show. Second: only **Buat RM dari FG** shows. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| AC13 | Open Edit FG for an FG whose code has more than 50 characters, or whose unit differs from the proposed RM. | **Buat RM dari FG** is disabled with a hint. An RM with another unit is not proposed and the server refuses it with 422. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
+| AC13 | Open Edit FG for an FG whose code has more than 50 characters, or for an FG without a unit. | **Buat RM dari FG** is disabled with its hint, and a long code asks for no proposal. An RM with another unit is never proposed (AC16) and the server refuses it with 422 `PAIR_UNIT_MISMATCH`. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC14 | Change the unit of a paired FG or RM in its edit dialog. Then set a paired RM to Others. | First: the save fails with **Unit tidak bisa diubah: produk ini punya pasangan FG/RM**. Second: the save fails with **RM pasangan FG tidak bisa dijadikan Others**. Nothing changes. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC15 | Import an FG or RM file that changes the unit of a paired row. | The preview shows a row error on that row. The other rows import. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | AC16 | Open Edit FG for an unpaired FG when the RM with the FG code as barcode is paired, in Trash, Others, or has another unit. | The section names that RM and the reason. **Buat RM dari FG** does not show. The picker stays. | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |

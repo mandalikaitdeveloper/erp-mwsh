@@ -65,7 +65,7 @@ The activity log, with control characters removed from the code and the barcode 
 |---|---|---|
 | `PATCH /api/app/inventory/fg/:slug` (FG edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired RM (README P11, P12) | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | `PUT /api/app/inventory/rm/:slug` (RM edit) | 422 `PAIR_UNIT_LOCKED` when the new unit differs from the unit of the paired FG, or `is_others` becomes true on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
-| FG import and RM import, preview and execute | A row error on the row; the other rows continue |
+| FG import and RM import, preview and execute | A row error on the row; the other rows continue | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 | `PATCH /api/app/inventory/rm/forecast-eligibility` (RM Others bulk action) | 422 `PAIR_UNIT_LOCKED` for the whole batch when it sets Others on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`; Others change `RM pasangan FG tidak bisa dijadikan Others`. A `check_violation` from the pair trigger (README P14) maps to the same 422.

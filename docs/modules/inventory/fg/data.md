@@ -11,7 +11,7 @@ erDiagram
   FGRecipeItem }o--|| RawMaterial : uses
 ```
 
-| Model or enum | Use in the bulk action |
+| Model or enum | Use in this module (bulk status, trash, and pair) |
 |---|---|
 | `FinishGood` | Identify FG by the unique slug. Write its lifecycle status with the authenticated actor. |
 | `FGStatus` | Use the shared status enum for the target status. |
