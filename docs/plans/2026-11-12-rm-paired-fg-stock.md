@@ -46,7 +46,7 @@ No permission key, so `fe` does not touch `permission-scopes.ts`. No new route, 
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-11-12)
 - Transport: `cli` (`ORCA_TERMINAL_HANDLE` unset; each launch gets an Orca tail tab)
 - Orchestrator: claude:claude-opus-5-5 (this session)
 - Doc author: claude:claude-opus-5-5 (this session)
@@ -68,9 +68,9 @@ No permission key, so `fe` does not touch `permission-scopes.ts`. No new route, 
 
 Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #18
+- Issues: contract #285, be #286, fe #287, docs #288
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
@@ -89,3 +89,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | codex:gpt-6-luna high | c94b9cc9 (retry after an Orca restart) | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r2.md` |
 | review-PLAN-r3 | – | codex:gpt-6-luna high | 81dc4814 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna high | f83901ef (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r4.md` |
+| plan-approved | – | user | – | – | approved, mode 1 | this conversation, 2026-11-12; GitHub milestone #18, issues #285–#288 |
