@@ -40,4 +40,4 @@ Coverage: Saya memeriksa aturan PC1–PC3, TD1–TD4, P1–P15, AC17–AC20, AB2
 
 Limitations: Saya tidak menjalankan tes atau gate sesuai instruksi. Saya tidak memverifikasi tampilan lewat browser; ledger menyatakan pemeriksaan visual masih tertunda.## Dispositions
 
-- F1 (low, PC3): confirmed. `fg.service.ts:52` types the PATCH body from `RequestFGDTO`, which now has `paired_rm`. Disposition: waiting for the user at the gate.
+- F1 (low, PC3): confirmed. `fg.service.ts:52` types the PATCH body from `RequestFGDTO`, which now has `paired_rm`. Disposition: the user chose "fix". Fixed in 04e19878 (service type) and 7fb6193f (mutation type, edit body); closed in r3.
