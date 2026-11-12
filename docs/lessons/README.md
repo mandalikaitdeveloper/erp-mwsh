@@ -166,3 +166,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L137 | 2026-11-12 | process | Before a design adds a database invariant, grep its columns in scripts/, seeds, and test fixtures. | invariant, trigger, constraint, fixture, scripts, backfill, writer, discovery | active |
 | L138 | 2026-11-12 | database | After merging main, rename an unreleased migration that sorts before main's newest migration. | migration, timestamp, order, merge, main, rename, prisma | active |
 | L139 | 2026-11-12 | security | When a change adds a user value to one activity log, strip control characters in every log of that controller. | S26, activity, log, control, character, injection, controller | active |
+| L140 | 2026-11-12 | database | Order history rows by a key that cannot tie, never by a random UUID tie-breaker. | order, history, revision, changed_at, uuid, tie, millisecond, flaky, test | active |
