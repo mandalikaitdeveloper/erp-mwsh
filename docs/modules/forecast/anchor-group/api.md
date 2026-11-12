@@ -50,4 +50,5 @@ use `requireAnyPerm("forecast:read", "forecast:rm:read")`.
 - New schemas: request, response, query, and param for anchor groups; the preview response.
 - Addendum A1 (additive): group request and response gain `safety_percentage` (0–200, default 25).
 - Addendum A2: the group request replaces `stock_per_anchor_unit` with `reference_packs` and `reference_stock_quantity`, and adds optional `minimum_order_packs`. The response keeps `stock_per_anchor_unit` (derived) and adds the three fields. The planning row `anchor` object adds `minimum_order_packs` and `minimum_order_stock_quantity` for anchor rows. The web app is updated in the same change (H06).
+- Addendum A3 (additive, PR #299): the planning row `anchor` object adds optional `yield_per_anchor_unit`. A member row carries the member yield of the group (`rm_anchor_group_items.yield_per_anchor_unit`); an anchor row carries null.
 - Planning row response: new optional `anchor` object.
