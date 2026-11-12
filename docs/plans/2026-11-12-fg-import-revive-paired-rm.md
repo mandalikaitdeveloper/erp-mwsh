@@ -102,3 +102,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan-review | – | codex:gpt-6-luna | 68380522 | `codex exec -s read-only` PLAN r1 | 0 | REVISE; `docs/reviews/2026-11-12-fg-import-revive-paired-rm-plan-r1.md` (F1 accepted, F2 rejected) |
+| plan-review | – | codex:gpt-6-luna | 415774e7 | `codex exec -s read-only` PLAN r2 | 0 | REVISE; `docs/reviews/2026-11-12-fg-import-revive-paired-rm-plan-r2.md` (F1, F2 accepted); cap 2 reached; user approved, mode 1 |
+| T1 | T1 | claude:opus-5.5 | 91064ed2 → 55453d7f | `bun run --cwd apps/api test src/test/inventory/fg/import/import.worker.test.ts` RED, then `test src/test/inventory/fg/ src/test/inventory/pair-invariant.imports.test.ts` | 1 → 0 | RED: 2 fail (RM `deleted_at` not null), then case (f) 1 fail (`restored` 1); GREEN: 592 pass, 0 fail; `tsc` 0. Lessons L145, L146 |
+| security | – | claude:opus-5.5 | 55453d7f | `backend-security-review`; `bun run check:security` | 0 | `docs/reviews/2026-11-12-fg-import-revive-paired-rm-be-security.md`: 1 low accepted, Status PASS |
+| T2 | T2 | claude:opus-5.5 | → this commit | link check `rg` on the new plan path | 0 | README scope, T7, AC23; flow.md trash section. no lesson |

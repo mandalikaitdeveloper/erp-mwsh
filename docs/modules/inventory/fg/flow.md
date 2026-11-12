@@ -21,7 +21,7 @@ Use the same cache invalidation as the existing FG status action.
 
 ## Trash and restore with the paired RM
 
-Status is implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)). See the [business rules](README.md#business-rules) T1–T6.
+Status is implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)). See the [business rules](README.md#business-rules) T1–T7.
 
 ```mermaid
 flowchart TD
@@ -38,6 +38,7 @@ flowchart TD
 ```
 
 The restore locks the trashed FG row, writes it, then locks and restores its trashed paired RM in the same transaction.
+An FG import in `update` mode does the same for each FG that it revives from Trash (T7, [plan](../../../plans/2026-11-12-fg-import-revive-paired-rm.md)). It reads `deleted_at` under the FG row lock, and the pair check already locks the paired RM rows (P13). After the chunk commits, it enqueues one RM sheet upsert per restored RM.
 A deadlock or serialization failure answers 409 (README AB9).
 The web app refreshes the FG caches and the RM list caches after a delete or restore. It keeps the RM forecast run status, as `invalidateRecipeBom` already refreshes the other RM forecast queries.
 
