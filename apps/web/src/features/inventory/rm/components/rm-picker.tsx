@@ -17,7 +17,7 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
-type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name" | "barcode">;
+type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name" | "barcode"> & Partial<Pick<ResponseRMDTO, "unit">>;
 type PickerResult = Pick<PaginatedResponse<PickerMaterial>, "items" | "total">;
 type PickerQueryKey = readonly [string, object];
 export type RmPickerQueryParams = {
@@ -27,6 +27,7 @@ export type RmPickerQueryParams = {
     sortBy: "name";
     sortOrder: "asc";
     is_others?: boolean;
+    paired?: boolean;
 };
 export type RmPickerQueryOptions = (
     params: RmPickerQueryParams,
@@ -40,6 +41,10 @@ interface Props {
     /** `false` (default) = exclude is_others rows. `true` = only is_others rows. */
     isOthers?: boolean;
     excludeSlugs?: string[];
+    /** `false` = only RM without a paired FG (FG paired RM link). Omitted = no pair filter. */
+    paired?: boolean;
+    /** Show the RM unit under each option. */
+    showUnit?: boolean;
     /** Label for `value` when it is not in the currently loaded page (e.g. an existing record). */
     selectedLabel?: string;
     queryOptions?: RmPickerQueryOptions;
@@ -56,7 +61,7 @@ function formatRmLabel(rm: { barcode: string | null; name: string }): string {
 
 export function RmPicker({
     value, onChange, placeholder = "Pilih material RM", disabled,
-    isOthers = false, excludeSlugs = [], selectedLabel, queryOptions,
+    isOthers = false, excludeSlugs = [], paired, showUnit = false, selectedLabel, queryOptions,
 }: Props) {
     const [open, setOpen] = useState(false);
     const [searchInput, setSearchInput] = useState("");
@@ -66,6 +71,7 @@ export function RmPicker({
     const params = {
             search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1,
             is_others: isOthers,
+            ...(paired === undefined ? {} : { paired }),
         } as const;
     const inventoryOptions = inventoryRmQueries.list(params);
     const inventoryQuery = useQuery({
@@ -147,6 +153,7 @@ export function RmPicker({
                                         <div className="flex flex-col">
                                             <span className="text-xs font-bold text-foreground">{formatRmLabel(f)}</span>
                                             <span className="text-[9px] text-muted-foreground font-mono">{f.slug}</span>
+                                            {showUnit && <span className="text-[10px] text-muted-foreground">Unit: {f.unit ?? "-"}</span>}
                                         </div>
                                     </CommandItem>
                                 ))}

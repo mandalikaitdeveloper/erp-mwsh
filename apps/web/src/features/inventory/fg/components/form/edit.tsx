@@ -17,6 +17,7 @@ import { EditForecastGroupFields, type EditGroupingHandle } from "./edit-forecas
 import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ApiClientError } from "@/lib/api";
 import { withFGForecastAccess } from "../../../forecast-parameter-payload";
+import { PairedRmSection } from "./paired-rm-section";
 
 interface Props {
     slug: string;
@@ -140,6 +141,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                     }} />}
                 </Can>
 
+                <PairedRmSection fg={fg} />
             </div>
             <FGFormActions onCancel={onCancel} pending={update.isPending} disabled={update.isPending || groupingReloading || groupCreating} label="Update Produk" />
         </Form>
