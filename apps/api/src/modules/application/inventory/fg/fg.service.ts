@@ -35,6 +35,8 @@ import type {
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
 import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../shared/pair-invariant.shared.js";
+import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "../shared/pair-rm.shared.js";
+import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
 const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
@@ -244,10 +246,17 @@ export const detail = async (slug: string): Promise<ResponseFGDTO> => {
     return mapFGResponse(fg as FGWithRelations);
 };
 
-export const create = async (
+export type FGCreateOutcome = { fg: ResponseFGDTO; pair: PairRmOutcome | null };
+
+export const create = async (data: RequestFGDTO, actorEmail: string): Promise<ResponseFGDTO> =>
+    (await createWithOutcome(data, actorEmail, { canReadRm: false })).fg;
+
+/** Creates an FG, and with `paired_rm` also its pair in the same transaction (README PC1, PC2). */
+export const createWithOutcome = async (
     data: RequestFGDTO,
     actorEmail: string,
-): Promise<ResponseFGDTO> => {
+    access: PairRmAccess,
+): Promise<FGCreateOutcome> => {
     try {
     const result = await prisma.$transaction(async (tx) => {
             const sizeRec = await getOrCreateSize(tx, Number(data.size));
@@ -257,7 +266,8 @@ export const create = async (
             const categoryRec = data.category?.trim()
                 ? await getOrCreateCategory(tx, data.category)
                 : null;
-            const unitRec = await getOrCreateUnit(tx, data.unit?.trim() || "PCS");
+            const unitName = data.unit?.trim() || "PCS";
+            const unitRec = await getOrCreateUnit(tx, unitName);
             const slug = await generateUniqueFGSlug(tx, data.name);
 
             const fg = await tx.finishGood.create({
@@ -292,6 +302,15 @@ export const create = async (
 
             if (data.forecast_group) await assignForecastGroup(tx, fg.id, data.forecast_group, actorEmail);
 
+            // README PC1, PC2: the new FG row first, then the RM row (P13); P1 holds for a new FG.
+            let pair: PairRmOutcome | null = null;
+            if (data.paired_rm) {
+                await lockPairForFg(tx, fg.id);
+                pair = await pairRmInTx(tx, {
+                    id: fg.id, code: fg.code, name: fg.name, unit_id: unitRec.id, unit_name: unitName,
+                }, data.paired_rm, actorEmail, access);
+            }
+
             const full = await tx.finishGood.findUniqueOrThrow({
                 where: { id: fg.id },
                 include: FG_INCLUDE,
@@ -300,18 +319,22 @@ export const create = async (
             return {
                 response: mapFGResponse(full as FGWithRelations),
                 id: full.id,
+                pair,
             };
-        });
+        // The RM row lock of a pair can wait for a recipe save or a PO approve (FG paired RM security F1).
+        }, { maxWait: 5_000, timeout: 15_000 });
         void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
-        return result.response;
+        if (result.pair) void enqueueRMSheetSync({ action: "upsert", rawMaterialId: result.pair.rm_id });
+        return { fg: result.response, pair: result.pair };
     } catch (err) {
         if (isPrismaUniqueErrorOn(err, "code"))
             throw new BadRequestError("Kode FG sudah digunakan");
         if (isPrismaUniqueErrorOn(err, "slug"))
             throw new BadRequestError("Slug FG sudah digunakan");
+        if (isPrismaUniqueErrorOn(err, "paired_fg_id") || isPrismaUniqueErrorOn(err, "barcode")) return throwPairRmError(err);
         if (isPrismaUniqueError(err))
             throw new BadRequestError("Data FG sudah digunakan");
-        throw err;
+        return throwPairWriteError(err);
     }
 };
 
