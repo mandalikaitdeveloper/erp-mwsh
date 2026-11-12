@@ -29,7 +29,8 @@ test.each(["size", "status", "remove", "restore"] as const)("FG %s invalidates R
     await act(async () => {
         if (action === "size") await result.current.form.update.mutateAsync({ slug: "fg", body: { size: 50 } });
         else if (action === "status") await result.current.action.changeStatus.mutateAsync({ slug: "fg", status: "ACTIVE" });
-        else await result.current.action[action].mutateAsync("fg");
+        else if (action === "remove") await result.current.action.remove.mutateAsync({ slug: "fg" });
+        else await result.current.action.restore.mutateAsync("fg");
     });
     expect(context.client.getQueryState(context.list)?.isInvalidated).toBe(true);
     expect(context.client.getQueryState(context.report)?.isInvalidated).toBe(true);

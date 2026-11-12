@@ -77,8 +77,12 @@ export const pairRm = (slug: string, body: RequestFGPairedRmDTO): Promise<Respon
 
 // Soft-delete → trash (BE returns the slug and the paired RM that moved with it).
 // Restore brings the FG, and its trashed paired RM, back to active.
-export const softDelete = (slug: string): Promise<ResponseFGDeleteDTO> =>
-    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
+// README TD1: `trashPairedRm` false keeps the paired RM live and releases the pair; omitted keeps the server default.
+export const softDelete = (slug: string, options: { trashPairedRm?: boolean } = {}): Promise<ResponseFGDeleteDTO> =>
+    apiFetch(`${BASE}/${slug}`, {
+        method: "DELETE",
+        ...(options.trashPairedRm === undefined ? {} : { searchParams: { trash_paired_rm: options.trashPairedRm } }),
+    });
 
 export const restore = (slug: string): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });

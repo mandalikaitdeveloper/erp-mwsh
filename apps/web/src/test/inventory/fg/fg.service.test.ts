@@ -89,6 +89,26 @@ describe("fgService.softDelete + restore", () => {
         expect(res).toEqual(response);
     });
 
+    it("sends trash_paired_rm only when the caller chooses it (README TD1)", async () => {
+        apiFetchMock.mockResolvedValue({ slug: "fg-01", paired_rm: null, released_rm: null });
+
+        await fgService.softDelete("fg-01", { trashPairedRm: false });
+        await fgService.softDelete("fg-01", { trashPairedRm: true });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg/fg-01", { method: "DELETE", searchParams: { trash_paired_rm: false } }],
+            ["/inventory/fg/fg-01", { method: "DELETE", searchParams: { trash_paired_rm: true } }],
+        ]);
+    });
+
+    it("POSTs a create with its pair in one request (README PC1)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01" } as never);
+
+        await fgService.create({ code: "FG-01", name: "FG", size: 30, paired_rm: { mode: "NEW" } });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg", { method: "POST", json: { code: "FG-01", name: "FG", size: 30, paired_rm: { mode: "NEW" } } }]]);
+    });
+
     it("returns paired_rm null when the FG had no live paired RM", async () => {
         apiFetchMock.mockResolvedValueOnce({ slug: "fg-01", paired_rm: null });
 
