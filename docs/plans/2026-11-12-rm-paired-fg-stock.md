@@ -61,8 +61,16 @@ No permission key, so `fe` does not touch `permission-scopes.ts`. No new route, 
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `d0aeb1bc`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Dev database (`.env`) | Test database (`.env.test`) | `REDIS_DB` dev / test | Command scope |
+  |---|---|---|---|---|
+  | contract (feature worktree) | `flamboyan_rmpfs_contract` (restored dump + all migrations) | `flamboyan_rmpfs_contract_test` | 9 / 4 | Prisma, `test:migration`, shared tests; the orchestrator reuses it in O7 |
+  | be (`../ERP-FLAMBOYAN-rmpfs-be`) | `flamboyan_rmpfs_be` (restored dump + all migrations) | `flamboyan_rmpfs_be_test` | 10 / 6 | API tests |
+  | fe (`../ERP-FLAMBOYAN-rmpfs-fe`) | none | none | none | Vitest only |
+
+  Redis indexes 4, 6, 9, 10 had `dbsize` 0 on 2026-11-12 (L105). API port and Vite port: not used (no dev server in the tracks).
 
 ## GitHub
 
@@ -90,3 +98,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6-luna high | 81dc4814 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6-luna high | f83901ef (fix-only) | `codex exec -s read-only` | APPROVED, 0 | `docs/reviews/2026-11-12-rm-paired-fg-stock-plan-r4.md` |
 | plan-approved | – | user | – | – | approved, mode 1 | this conversation, 2026-11-12; GitHub milestone #18, issues #285–#288 |
+| readiness | – | claude:opus (Claude 2.1.311, cli) | d0aeb1bc | worker probe (`transports.md` §4) in throwaway worktree `../ERP-FLAMBOYAN-probe-opus` | pass: 2 commits, bun 1.3.14, Postgres and Redis reachable, no file left, no prompt | `/tmp/rm-paired-fg-stock/probe.out`; worktree and branch removed |
