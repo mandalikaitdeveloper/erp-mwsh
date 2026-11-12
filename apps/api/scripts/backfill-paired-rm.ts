@@ -19,6 +19,7 @@ type CandidateRow = {
     rm_deleted: boolean;
     fg_deleted: boolean;
     rm_others: boolean;
+    unit_mismatch: boolean;
     rm_paired: boolean;
     fg_taken: boolean;
     rm_grouped: boolean;
@@ -37,6 +38,8 @@ export const planBackfill = async (db: BackfillDb): Promise<BackfillPlan> => {
             BOOL_OR(rm.deleted_at IS NOT NULL) AS rm_deleted,
             BOOL_OR(fg.deleted_at IS NOT NULL) AS fg_deleted,
             BOOL_OR(rm.is_others) AS rm_others,
+            -- FG README P11: a pair keeps one non-empty unit (the fg_rm_pair_invariant trigger refuses others).
+            BOOL_OR(rm.unit_id IS NULL OR fg.unit_id IS NULL OR rm.unit_id <> fg.unit_id) AS unit_mismatch,
             BOOL_OR(rm.paired_fg_id IS NOT NULL) AS rm_paired,
             BOOL_OR(EXISTS (SELECT 1 FROM raw_materials taken WHERE taken.paired_fg_id = fg.id)) AS fg_taken,
             BOOL_OR(EXISTS (SELECT 1 FROM rm_anchor_group_items item WHERE item.rm_id = rm.id)) AS rm_grouped
@@ -54,6 +57,7 @@ export const planBackfill = async (db: BackfillDb): Promise<BackfillPlan> => {
         else if (row.rm_deleted) skip("RM sudah dihapus");
         else if (row.fg_deleted) skip("FG sudah dihapus");
         else if (row.rm_others) skip("RM bertipe Others");
+        else if (row.unit_mismatch) skip("Unit FG dan RM berbeda atau kosong");
         else if (row.rm_paired) skip("RM sudah punya paired_fg_id");
         else if (row.fg_taken) skip("FG sudah dipasangkan ke RM lain");
         else if (row.rm_grouped) skip("RM sudah menjadi item grup anchor");
@@ -91,8 +95,9 @@ export const applyBackfill = async (
         const rmIds = plan.pairs.map((pair) => pair.rm_id);
         const fgIds = plan.pairs.map((pair) => pair.fg_id);
         // Lock both sides in id order first, so the guards below read committed, stable rows (D14).
-        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ANY(${[...rmIds].sort()}::text[]) ORDER BY id FOR UPDATE`;
+        // FG before RM: the pair lock order of every pair writer (FG README P13).
         await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ANY(${[...fgIds].sort()}::text[]) ORDER BY id FOR SHARE`;
+        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ANY(${[...rmIds].sort()}::text[]) ORDER BY id FOR UPDATE`;
         // One statement for all pairs; the guards recheck every candidate rule of the plan at write time.
         const updated = await tx.$executeRaw`
             UPDATE raw_materials rm
@@ -103,6 +108,8 @@ export const applyBackfill = async (
               AND rm.paired_fg_id IS NULL
               AND rm.deleted_at IS NULL
               AND rm.is_others = false
+              AND rm.unit_id IS NOT NULL
+              AND rm.unit_id = fg.unit_id
               AND fg.deleted_at IS NULL
               AND UPPER(TRIM(rm.barcode)) = UPPER(TRIM(fg.code))
               AND (SELECT COUNT(*) FROM raw_materials same WHERE UPPER(TRIM(same.barcode)) = UPPER(TRIM(fg.code))) = 1

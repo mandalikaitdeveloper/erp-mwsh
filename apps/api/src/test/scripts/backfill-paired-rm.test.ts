@@ -86,6 +86,54 @@ describe("planBackfill", () => {
     });
 });
 
+describe("planBackfill: pair units (FG README P11, plan N13)", () => {
+    test("skips a candidate whose FG and RM units differ or are empty, and says why", async () => {
+        const other = (await prisma.unit.create({ data: { slug: "bfpr-other-unit", name: "BFPR Other" } })).id;
+        try {
+            await createFg("BFPR-UNITDIFF");
+            const diffRm = await createRm("BFPR-UNITDIFF");
+            await prisma.rawMaterial.update({ where: { id: diffRm.id }, data: { unit_id: other } });
+            await createFg("BFPR-UNITNONE");
+            const noneRm = await createRm("BFPR-UNITNONE");
+            await prisma.rawMaterial.update({ where: { id: noneRm.id }, data: { unit_id: null } });
+            await createFg("BFPR-UNITSAME");
+            await createRm("BFPR-UNITSAME");
+
+            const plan = mine(await planBackfill(prisma));
+
+            expect(plan.pairs.map((pair) => pair.code)).toEqual(["BFPR-UNITSAME"]);
+            expect(plan.skipped.filter((entry) => entry.code.startsWith("BFPR-UNIT"))).toEqual([
+                { code: "BFPR-UNITDIFF", reason: "Unit FG dan RM berbeda atau kosong" },
+                { code: "BFPR-UNITNONE", reason: "Unit FG dan RM berbeda atau kosong" },
+            ]);
+        } finally {
+            await cleanup();
+            await prisma.unit.deleteMany({ where: { slug: "bfpr-other-unit" } });
+        }
+    });
+
+    test("apply skips a pair whose unit changed after the plan and still writes the other pairs", async () => {
+        const other = (await prisma.unit.create({ data: { slug: "bfpr-other-unit", name: "BFPR Other" } })).id;
+        try {
+            await createFg("BFPR-LATEUNIT");
+            const lateRm = await createRm("BFPR-LATEUNIT");
+            const okFg = await createFg("BFPR-LATEOK");
+            const okRm = await createRm("BFPR-LATEOK");
+            const plan = await planBackfill(prisma);
+            await prisma.rawMaterial.update({ where: { id: lateRm.id }, data: { unit_id: other } });
+
+            const result = await applyBackfill(prisma, plan, { apply: true });
+
+            expect(result.guarded).toBeGreaterThanOrEqual(1);
+            expect(await pairedOf(lateRm.id)).toBeNull();
+            expect(await pairedOf(okRm.id)).toBe(okFg.id);
+        } finally {
+            await cleanup();
+            await prisma.unit.deleteMany({ where: { slug: "bfpr-other-unit" } });
+        }
+    });
+});
+
 describe("planBackfill: unmatched", () => {
     test("C10: an RM without an FG of the same code is reported as unmatched", async () => {
         await createRm("BFPR-LONELY");
