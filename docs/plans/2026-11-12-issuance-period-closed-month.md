@@ -44,16 +44,16 @@ Codebase findings (`docs/conventions/discovery.md` §5):
   `fg/issuance.service.ts:295-302`, `rm/issuance.service.ts:310-317`,
   `fg/import/import.service.ts:143-147`, `rm/import/import.service.ts:110-114`
   (all under `apps/api/src/modules/application/inventory/issuance/`).
-- `lock` in both services has no period check (`fg/issuance.service.ts:388`).
-- Default list range ends at current month + 1: `resolveDefaultRange` in both services and
+- `lock` in both services has no period check (`fg/issuance.service.ts:388`, `rm/issuance.service.ts:395`).
+- Default list range ends at current month + 1: `resolveDefaultRange` (`fg/issuance.service.ts:115`, `rm/issuance.service.ts:111`) and
   `defaultListRange` in `apps/web/src/features/inventory/issuance/{fg,rm}/components/index.tsx:30`.
 - Form default = list end filter or the current month: `activePeriod` in both `index.tsx:67`.
   Rekap default = the current month: `defaultRekapPeriod` in both `use.issuance.ts:212`, and the
   rekap link in `index.tsx:136`. Import preview default = the current month:
   `{fg,rm}/import/components/preview-table.tsx:38`.
-- `MonthPicker` (`apps/web/src/components/ui/form/month-picker.tsx`, 27 callers) has no
+- `MonthPicker` (`apps/web/src/components/ui/form/month-picker.tsx:11-19`, 27 callers) has no
   upper limit.
-- Reuse: `currentPeriodMonth` and `addPeriodMonths` in `packages/shared/src/lib/period-month.ts`
+- Reuse: `currentPeriodMonth` and `addPeriodMonths` in `packages/shared/src/lib/period-month.ts:31,39`
   already compute the Asia/Jakarta month (issue #140).
 - Non-goals: the list filter pickers stay unlimited (they read data); no data change on old rows;
   the forecast reads of issuance do not change.
