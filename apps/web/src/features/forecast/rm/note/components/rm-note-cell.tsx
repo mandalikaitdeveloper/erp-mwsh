@@ -33,7 +33,7 @@ function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
     }
 
     function scheduleHover(event: PointerEvent, next: boolean) {
-        if (event.pointerType === "touch") return;
+        if (event.pointerType !== "mouse") return;
         clearTimeout(hoverTimer.current);
         hoverTimer.current = setTimeout(() => setOpen(next), next ? 300 : 150);
     }
@@ -53,7 +53,8 @@ function RmNotePreview({ rmName, text }: { rmName: string; text: string }) {
                         if (event.currentTarget.matches(":focus-visible")) changeOpen(true);
                     }}
                     onClick={(event) => {
-                        if (event.detail > 0 && pointerType.current !== "touch") event.preventDefault();
+                        if (event.detail > 0 && pointerType.current === "mouse") event.preventDefault();
+                        pointerType.current = "";
                     }}
                 >
                     <span className="truncate">{text}</span>
