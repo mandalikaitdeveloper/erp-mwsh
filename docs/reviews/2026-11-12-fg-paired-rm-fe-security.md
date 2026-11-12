@@ -8,7 +8,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/inventory/fg (Edit FG dialog, RM Pasangan section, service, hooks), apps/web/src/features/inventory/rm (RM edit form, RmPicker, service, queries), apps/web/src/lib/utils/error.ts
 Findings: none. One info note for the CODE review (not a security finding): after a pick in the RmPicker, the confirm title names the RM slug, not its name (`paired-rm-section.tsx`, the picker **Hubungkan** button).
 Remediation: not needed.
-Re-review: `bun run check:security` after this file: see the last line below.
+Re-review: `bun run check:security` after the commit of this file: `security-quality: PASS (87 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 3
