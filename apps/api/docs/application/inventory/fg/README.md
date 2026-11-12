@@ -111,6 +111,8 @@ stateDiagram-v2
 
 Sejak 2026-11-11, soft delete dan restore FG juga memindahkan RM pasangannya (`raw_materials.paired_fg_id`) ke trash dan kembali. Aturan terbaru ada di [docs modul FG](../../../../../../docs/modules/inventory/fg/README.md#business-rules) (T1–T6).
 
+Sejak 2026-11-12, `DELETE /:slug` menerima query `trash_paired_rm` (default `true`). Nilai `false` hanya memindahkan FG ke trash dan melepas RM pasangannya; response membawa `released_rm`. `POST /` juga menerima `paired_rm` untuk memasangkan RM saat FG dibuat. Aturan terbaru: [docs modul FG](../../../../../../docs/modules/inventory/fg/README.md#business-rules) (PC1–PC3, TD1–TD4).
+
 ---
 
 ## 3. DTO / Schema (SSOT)

@@ -1,13 +1,15 @@
 # FG paired RM link FE UIT
 
-Status: 6 Pass, 0 Fail, 5 Not run on 2026-11-12.
+Status: 6 Pass, 0 Fail, 5 Not run on 2026-11-12 (U-01 to U-11). U-12 to U-18 (pair at create, delete option): 7 Not run, browser check not approved yet.
 FE source of the controls in this document: branch `feature/rm-fg-paired-link`, commit `c36a1d73`.
+Source of U-12 to U-18: branch `feature/fg-pair-create-delete-option`, commit `7fb6193f`.
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 
 ## Scope and environment
 
 - FE route: `/inventory/fg` → row action **Edit Produk** → section **RM Pasangan**. Also the Edit RM dialog on `/inventory/rm`.
+- U-12 to U-18: `/inventory/fg` → **Tambah Produk** → section **RM Pasangan**, and row action **Hapus Produk**.
 - FE: Vite dev server on port 3001 (`bun run dev` in `apps/web`). API: `bun src/server.ts` in `apps/api` on port 3000.
 - Database: the worktree development database `flamboyan_fgpair`, seeded with `SEED_TARGET_DB=flamboyan_fgpair bun run seed`. It is a disposable database of this worktree, not the shared development database.
 - Storage, queue, or sheet targets: none (the RM sheet sync is off in development).
@@ -30,6 +32,8 @@ The 2026-11-12 run used the seeded development account (system position). A syst
 | F1 | FG `KTB-GOR` (unit PCS) and unpaired RM with barcode `KTB-GOR` (unit PCS) | Seed |
 | F2 | FG `PW110P-GOR` (unit PCS) and no RM with that barcode | Seed |
 | F3 | FG `KTL-GOR` and `V2P-GOR` for the mobile viewport (same shapes as F1 and F2) | Seed |
+| F5 | A new FG code, for example `UIT-PAIR-01`, and an unpaired RM with barcode `UIT-PAIR-01` (unit PCS) | Create the RM in Tambah RM before the case |
+| F6 | An FG with a live paired RM that no other FG uses | U-05 result, or a seeded pair |
 | F4 | An RM with the FG code as barcode but another unit | Change the RM unit of a seeded pair candidate in Edit RM before the pair |
 
 ## Case matrix
@@ -47,6 +51,13 @@ The 2026-11-12 run used the seeded development account (system position). A syst
 | U-09 | A2 | Open Edit FG for F2 | Only **Buat RM dari FG** shows (AC12) | Not run |
 | U-10 | A1 | In Edit RM of a paired RM, change the unit and save; then turn on **Others** and save | The unit field shows **Unit tidak bisa diubah: produk ini punya pasangan FG/RM**; then **Others** shows **RM pasangan FG tidak bisa dijadikan Others** (AC14) | Not run |
 | U-11 | A1 | Open Edit FG for F1 and F2 on a 390 px viewport | Buttons wrap to full width; long RM names wrap; no horizontal scroll | Pass |
+| U-12 | A1 | Open **Tambah Produk** | Section **RM Pasangan** shows **Tanpa RM pasangan**; the create sends no `paired_rm` | Not run |
+| U-13 | A1 | Fill a new code, choose **Buat RM dari FG**, save | One `POST /inventory/fg` with `paired_rm: {"mode":"NEW"}` → 201; the new RM has the FG name, unit, and code as barcode, and is in the recipe with quantity 1 (AC17) | Not run |
+| U-14 | A1 | Fill the F5 code, choose **Hubungkan RM yang ada**, click **Pakai RM ini**, save | **RM dengan barcode UIT-PAIR-01 ditemukan: <name>**; the save pairs that RM (PC1) | Not run |
+| U-15 | A1 | Link an RM that another FG holds, or one with another unit, and save | The message shows under **RM Pasangan**; no FG is created (AC18) | Not run |
+| U-16 | A3 | Open **Tambah Produk** | No **RM Pasangan** section (PC1) | Not run |
+| U-17 | A1 | **Hapus Produk** on F6, keep **Hapus RM pasangan juga** on, confirm | The FG and its RM go to Trash (AC19) | Not run |
+| U-18 | A1 | **Hapus Produk** on F6, turn the option off, confirm | The text changes to **RM pasangan "<name>" tetap aktif dan dilepas dari produk ini.**; the request has `trash_paired_rm=false`; the toast names the released RM; the RM stays live and unpaired (AC20) | Not run |
 
 ## Network proof
 
@@ -67,3 +78,4 @@ The run changed only the worktree development database `flamboyan_fgpair`. Drop 
 | Date | Tester | Commit | Result |
 | --- | --- | --- | --- |
 | 2026-11-12 | claude:claude-opus-5-5 (Playwright, Chromium for Testing) | c36a1d73 | 6 Pass, 5 Not run (permission and edit cases need non-system accounts; component tests cover them) |
+| 2026-11-12 | – | 7fb6193f | U-12 to U-18 Not run: the browser check waits for the user's approval. Component tests cover them (`create-paired-rm.test.tsx`, `fg-trash-dialog.test.tsx`) |

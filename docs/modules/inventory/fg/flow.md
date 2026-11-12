@@ -74,7 +74,7 @@ The web app refreshes the FG caches, the RM list caches, and the recipe BOM cach
 
 ## Delete with or without the paired RM
 
-Status is planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)). See the [business rules](README.md#business-rules) TD1–TD4.
+Status is implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)). See the [business rules](README.md#business-rules) TD1–TD4.
 
 ```mermaid
 flowchart TD

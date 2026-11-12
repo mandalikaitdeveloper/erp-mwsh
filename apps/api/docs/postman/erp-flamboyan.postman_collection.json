@@ -8521,6 +8521,44 @@
               }
             },
             {
+              "name": "Create FG \u2014 With Paired RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PARFUM_PAIR_60\",\n  \"name\": \"Parfum Pair\",\n  \"size\": 60,\n  \"gender\": \"UNISEX\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"paired_rm\": {\n    \"mode\": \"NEW\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "POST / with paired_rm \u2014 201. The FG and its paired RM save in one transaction (README PC1\u2013PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
+              }
+            },
+            {
               "name": "Update FG",
               "request": {
                 "method": "PATCH",
@@ -8650,7 +8688,39 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Permission: inventory:fg:delete."
+                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
+              }
+            },
+            {
+              "name": "Soft Delete FG \u2014 Keep Paired RM",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60?trash_paired_rm=false",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "parfum-rose-60"
+                  ],
+                  "query": [
+                    {
+                      "key": "trash_paired_rm",
+                      "value": "false"
+                    }
+                  ]
+                },
+                "description": "DELETE /:slug?trash_paired_rm=false \u2014 only the FG goes to trash (README TD1\u2013TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value \u2192 422. Permission: inventory:fg:delete."
               }
             },
             {

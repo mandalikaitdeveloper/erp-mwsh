@@ -5,7 +5,7 @@
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
-| RM pasangan in Tambah Produk | Create FG dialog | `inventory:fg:write`; pair choices also need `inventory:rm:write` and `forecast:recipe:write` (picker and proposal also `inventory:rm:read`) | planned ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
+| RM pasangan in Tambah Produk | Create FG dialog | `inventory:fg:write`; pair choices also need `inventory:rm:write` and `forecast:recipe:write` (picker and proposal also `inventory:rm:read`) | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 ## List loading
