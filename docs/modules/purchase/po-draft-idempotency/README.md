@@ -45,9 +45,12 @@ repeated create return the first draft.
   changed payload or a success (`apps/web/src/features/purchase/po/candidates/use.candidates.ts:54-81`).
 - Affected: `po-editor.tsx:257-260` sets the version-conflict state for every 409, also on create.
   A create has no version, so a create 409 shows a wrong message.
-- Affected: backend tests post to `POST /api/app/purchase/po` without a key
-  (`apps/api/src/test/purchase/po/po.routes.test.ts`, `po.discount.routes.test.ts`). Service
-  fixtures call `createDraft` directly and do not pass through the route schema.
+- Affected: backend route tests post to `POST /api/app/purchase/po` without a key
+  (`apps/api/src/test/purchase/po/po.routes.test.ts:64`, `:249`, `:276`, `:281`, `:322`, `:418`,
+  `:422`; `po.discount.routes.test.ts:28` builds the same path). Service fixtures call
+  `createDraft` directly and do not pass through the route schema
+  (`apps/api/src/test/purchase/po/po-discount.fixture.ts:69`,
+  `term-document/term-document.fixture.ts:53`).
 
 Recommendation: copy the Add To PO pattern and reuse its key table with a new scope. Reason: the
 pattern is already reviewed (Codex r1, r2 on Add To PO), the table has the columns and the
@@ -84,8 +87,8 @@ Out of scope:
 | BR7 | Parallel requests with the same key and scope give one PO. The second request waits for the first and then replays it. | advisory lock on scope + key, then unique constraint | planned |
 | BR8 | A replay checks `purchase:po:<category>:read` for the stored PO. Without it, the replay is 403. | service | planned |
 | BR9 | When the first draft was deleted, its key row is deleted with it (cascade). The same key then creates a new draft. | FK `ON DELETE CASCADE` | planned |
-| BR10 | The web form makes one key per form open. It reuses the key for a retry of the same payload, makes a new key when the payload changes, and makes a new key after a success. | web hook | planned |
-| BR11 | On create, the web form shows a 409 with its server message. The version-conflict notice (`PoConflictNotice`) shows only on replace. | web form | planned |
+| BR10 | The web form makes one key per form open. It reuses the key for a retry of the same payload, makes a new key when the payload changes, makes a new key after a success, and makes a new key after a 409 `IDEMPOTENCY_CONFLICT`. | web hook | planned |
+| BR11 | On create, the web form shows a 409 as an error toast with the text of [ui.md](ui.md) → Messages (DS-W03). The version-conflict notice (`PoConflictNotice`) shows only on replace. | web form | planned |
 
 ## Acceptance criteria
 
@@ -99,8 +102,8 @@ Out of scope:
 | AC6 | A replay after the first draft changed (replace) returns the current draft, not the first response. | service test |
 | AC7 | A replay by an actor without read permission on the PO category returns 403. | route test |
 | AC8 | A create that fails validation inside the transaction (for example a deleted supplier) stores no key; the same key with a fixed body then creates the draft. | service test |
-| AC9 | The web form sends the same key on a retry of the same payload, a new key after a payload change, and a new key after a success. | logic test (hook) |
-| AC10 | On create, a 409 `IDEMPOTENCY_CONFLICT` or `WORK_ORDER_ALLOCATION_OVERFLOW` shows its server message and not the version-conflict notice; on replace, a 409 still shows the notice. | UI test |
+| AC9 | The web form sends the same key on a retry of the same payload, a new key after a payload change, a new key after a success, and a new key after a 409 `IDEMPOTENCY_CONFLICT`. | logic test (hook) |
+| AC10 | On create, a 409 `IDEMPOTENCY_CONFLICT` or `WORK_ORDER_ALLOCATION_OVERFLOW` shows the toast text of ui.md → Messages and not the version-conflict notice; on replace, a 409 still shows the notice. | UI test |
 
 ## Abuse cases
 
