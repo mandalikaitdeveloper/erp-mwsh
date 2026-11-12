@@ -85,7 +85,7 @@ describe("operational stock readers — condition aware (ST-08)", () => {
         expect(stock.get(fg.id)).toBe(70);
     });
 
-    test("RM operational stock uses GOOD on non-QC warehouses from the latest month at or before the read month", async () => {
+    test("RM operational stock uses GOOD on non-QC warehouses for the exact month", async () => {
         const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}A`, slug: "fstk-rm-a", name: "FSTK RM A" } });
         const std = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}std`, name: "FSTK STD", type: ["RAW_MATERIAL"] } });
         const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc`, name: "FSTK QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
@@ -102,25 +102,6 @@ describe("operational stock readers — condition aware (ST-08)", () => {
         const stock = await loadOperationalRmStock(prisma, [rm.id], 10, 2026);
         expect(stock.get(rm.id)).toBe(50);
         expect((await loadOperationalRmStock(prisma, [], 10, 2026)).size).toBe(0);
-    });
-
-    test("RM operational stock carries each location's latest GOOD balance into a month without its own row", async () => {
-        // The stock ledger opens a month only on a movement (stock-ledger.ts), so November can lack a row.
-        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}C`, slug: "fstk-rm-c", name: "FSTK RM C" } });
-        const kandangan = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}kdg`, name: "FSTK KDG", type: ["RAW_MATERIAL"] } });
-        const produksi = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}prd`, name: "FSTK PRD", type: ["RAW_MATERIAL"] } });
-        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc-c`, name: "FSTK QC C", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
-        await prisma.rMStock.createMany({
-            data: [
-                { rm_id: rm.id, location_id: kandangan.id, stock_condition: "GOOD", period_month: period("2026-09-01"), qty: 3100 },
-                { rm_id: rm.id, location_id: kandangan.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 2899 },
-                { rm_id: rm.id, location_id: produksi.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 220 },
-                { rm_id: rm.id, location_id: kandangan.id, stock_condition: "HOLD", period_month: period("2026-10-01"), qty: 40 },
-                { rm_id: rm.id, location_id: qc.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 15 },
-                { rm_id: rm.id, location_id: produksi.id, stock_condition: "GOOD", period_month: period("2026-12-01"), qty: 999 },
-            ],
-        });
-        expect((await loadOperationalRmStock(prisma, [rm.id], 11, 2026)).get(rm.id)).toBe(3119);
     });
 
     test("README handover-to-fg BR9: RM in QC is HOLD + GOOD on QC warehouses for the exact month; REJECT is out", async () => {

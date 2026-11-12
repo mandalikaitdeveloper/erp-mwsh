@@ -137,26 +137,6 @@ describe("need_produce sort follows the buffered value (BA10)", () => {
             WHERE rm.id = ${rm.id}`;
         expect(rows[0]!.need.toNumber()).toBe(row.need_produce);
     });
-
-    test("SQL and mapper carry an earlier month's stock when the anchor month has no stock row", async () => {
-        await seedBuffer(10);
-        // 1000 + 1000 × 10 ÷ 100 = 1100; the September stock 300 carries into October → need 800.
-        const rm = await seedRm("C", { base: 1000, final: 1000, stock: 300 });
-        await prisma.rMStock.updateMany({ where: { rm_id: rm.id }, data: { period_month: monthDate(ANCHOR.month - 1, ANCHOR.year) } });
-        const row = (await getForecastRm(prisma, query())).items[0]!;
-        expect(row.need_produce).toBe(800);
-        const sql = bufferedNeedProduceSql({
-            forecast: Prisma.sql`f`, rmId: Prisma.sql`rm.id`, anchor: ANCHOR,
-            buffer: { enabled: true, active: { name: "Normal", percentage: 10 } },
-            stored: Prisma.sql`f.need_produce`,
-        });
-        const rows = await prisma.$queryRaw<Array<{ need: Prisma.Decimal }>>`
-            SELECT ${sql.expr} AS need FROM raw_materials rm
-            JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${ANCHOR.month} AND f.year = ${ANCHOR.year}
-            ${sql.join}
-            WHERE rm.id = ${rm.id}`;
-        expect(rows[0]!.need.toNumber()).toBe(800);
-    });
 });
 
 describe("AA10: report and CSV cells equal the list values", () => {

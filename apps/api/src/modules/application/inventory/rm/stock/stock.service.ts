@@ -214,18 +214,14 @@ export const list = async (
         : Prisma.empty;
 
     if (query.stock_condition) {
-        // Items with a positive latest balance in the filtered condition; totals still show every condition.
+        // Items with a positive balance of the exact month in the filtered condition; totals still show every condition.
         const withCondition = await prisma.$queryRaw<{ rm_id: string }[]>`
-            SELECT DISTINCT latest.rm_id
-            FROM (
-                SELECT DISTINCT ON (rm_id, location_id) rm_id, qty
-                FROM rm_stocks
-                WHERE period_month <= ${periodMonth}
-                  AND stock_condition = ${query.stock_condition}::"StockCondition"
-                  ${locationFilter}
-                ORDER BY rm_id, location_id, period_month DESC
-            ) AS latest
-            WHERE latest.qty > 0
+            SELECT DISTINCT rm_id
+            FROM rm_stocks
+            WHERE period_month = ${periodMonth}
+              AND stock_condition = ${query.stock_condition}::"StockCondition"
+              ${locationFilter}
+              AND qty > 0
         `;
         rmWhere.id = { in: withCondition.map((s) => s.rm_id) };
     } else if (resolvedLocationId) {
@@ -262,13 +258,13 @@ export const list = async (
     let stocks: StockRow[] = [];
 
     if (rmIds.length > 0) {
+        // The exact period month only, the same month rule as the forecast stock (`loadOperationalRmStock`).
         const raw = await prisma.$queryRaw<{ rm_id: string; location_id: string; stock_condition: RMStockCondition; qty: Prisma.Decimal; updated_at: Date }[]>`
-            SELECT DISTINCT ON (rm_id, location_id, stock_condition) rm_id, location_id, stock_condition, qty, updated_at
+            SELECT rm_id, location_id, stock_condition, qty, updated_at
             FROM rm_stocks
-            WHERE period_month <= ${periodMonth}
+            WHERE period_month = ${periodMonth}
               AND rm_id IN (${Prisma.join(rmIds)})
               ${locationFilter}
-            ORDER BY rm_id, location_id, stock_condition, period_month DESC
         `;
         stocks = raw.map((r) => ({ ...r, qty: Number(r.qty) }));
     }
@@ -354,10 +350,9 @@ export const summary = async (
             : Promise.all(
                   months.map((m) =>
                       prisma.$queryRaw<SummaryStockRow[]>`
-                          SELECT DISTINCT ON (rm_id, location_id, stock_condition) rm_id, location_id, stock_condition, qty
+                          SELECT rm_id, location_id, stock_condition, qty
                           FROM rm_stocks
-                          WHERE period_month <= ${m} AND rm_id IN (${Prisma.join(rmIds)})
-                          ORDER BY rm_id, location_id, stock_condition, period_month DESC
+                          WHERE period_month = ${m} AND rm_id IN (${Prisma.join(rmIds)})
                       `,
                   ),
               ),

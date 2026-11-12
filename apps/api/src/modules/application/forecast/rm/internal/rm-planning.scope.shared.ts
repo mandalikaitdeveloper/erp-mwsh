@@ -27,7 +27,7 @@ type ForecastStatusFilter = "DRAFT" | "FINALIZED" | "ADJUSTED";
  * GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock) for an actionable row with a
  * non-zero base. pct is the snapshot of a FINALIZED row, else the active buffer (a parameter).
  * No pct, or a row that does not qualify, keeps `stored`. Operational stock mirrors
- * `loadOperationalRmStock` (latest GOOD at or before the anchor month, outside QC_INCOMING). With the buffer disabled
+ * `loadOperationalRmStock` (GOOD, anchor month, outside QC_INCOMING). With the buffer disabled
  * (FG Forecast active) the result is `stored` and no join is added.
  */
 export const bufferedNeedProduceSql = (input: {
@@ -44,16 +44,12 @@ export const bufferedNeedProduceSql = (input: {
     const pct = Prisma.sql`(CASE WHEN ${f}.status = 'FINALIZED' THEN ${f}.buffer_percentage_snapshot ELSE ${input.buffer.active?.percentage ?? null}::numeric END)`;
     const join = Prisma.sql`
         LEFT JOIN LATERAL (
-            SELECT SUM(latest.qty) AS qty
-            FROM (
-                SELECT DISTINCT ON (s.location_id) s.qty
-                FROM rm_stocks s
-                WHERE s.rm_id = ${input.rmId}
-                  AND s.period_month <= ${monthDate(input.anchor.year, input.anchor.month)}
-                  AND s.stock_condition = 'GOOD'
-                  AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
-                ORDER BY s.location_id, s.period_month DESC
-            ) latest
+            SELECT SUM(s.qty) AS qty
+            FROM rm_stocks s
+            WHERE s.rm_id = ${input.rmId}
+              AND s.period_month = ${monthDate(input.anchor.year, input.anchor.month)}
+              AND s.stock_condition = 'GOOD'
+              AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
         ) bstk ON TRUE
     `;
     const expr = Prisma.sql`(CASE WHEN ${f}.is_actionable AND ${f}.base_forecast <> 0 AND ${pct} IS NOT NULL
