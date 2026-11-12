@@ -69,3 +69,12 @@ The activity log, with control characters removed from the code and the barcode 
 | `PATCH /api/app/inventory/rm/forecast-eligibility` (RM Others bulk action) | 422 `PAIR_UNIT_LOCKED` for the whole batch when it sets Others on a paired RM | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 Messages: unit change `Unit tidak bisa diubah: produk ini punya pasangan FG/RM`; Others change `RM pasangan FG tidak bisa dijadikan Others`. A `check_violation` from the pair trigger (README P14) maps to the same 422.
+
+## Paired FG stock setting
+
+| Endpoint | Change | Status |
+|---|---|---|
+| `PATCH /api/app/inventory/fg/:slug` (FG edit) | `inventory:fg:write`. The request adds the optional boolean setting (README F1). 422 `FG_NOT_PAIRED` when it turns on for an FG without a paired RM (F2) | planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+| `GET /api/app/inventory/fg/:slug` and the FG list | `ResponseFGSchema` adds the setting (additive, H06) | planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)) |
+
+`RequestFGSchema` and `ResponseFGSchema` stay in `packages/shared/src/inventory/fg/fg.schema.ts`. The FG create request ignores the field: create always writes false (F1). Message of `FG_NOT_PAIRED`: `Pengaturan ini hanya untuk FG yang punya RM pasangan`.
