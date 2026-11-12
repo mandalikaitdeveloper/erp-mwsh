@@ -1,0 +1,21 @@
+# Manual PO draft idempotency — API
+
+No new endpoint and no new permission key. The wire contract is `@erp/shared`
+(`packages/shared/src/purchase/po/po.schema.ts`).
+
+## Contract changes
+
+| Item | Change | Status |
+|---|---|---|
+| `RequestPurchaseOrderSchema` | New optional field `idempotency_key` (UUID). Replace and cancel do not pick it | planned |
+| Manual draft create request | `idempotency_key` is required (README BR1, H06 breaking) | planned |
+| Response | No change. A replay returns `ResponsePurchaseOrderSchema` with the current draft | planned |
+| Error codes | No new code. Reuses 409 `IDEMPOTENCY_CONFLICT` | planned |
+
+## Endpoints with changed behavior
+
+| Endpoint | Permission | Changed behavior | Errors |
+|---|---|---|---|
+| `POST /api/app/purchase/po` | `purchase:po:<category>:write`; a replay also needs `:read` | Needs `idempotency_key`. Same key and body → `201` with the current first draft, no second activity log (README BR5). Parallel calls with one key → one draft (BR7) | 400 missing or invalid key; 409 `IDEMPOTENCY_CONFLICT` (BR6); 403 on a replay without read permission (BR8) |
+
+The Postman collection request for draft create gets an `idempotency_key` with `{{$guid}}`.
