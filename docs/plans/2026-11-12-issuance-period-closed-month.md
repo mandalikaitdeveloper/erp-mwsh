@@ -1,0 +1,118 @@
+# Plan: issuance-period-closed-month
+
+Date: 2026-11-12 · Branch: `bugfix/issuance-period-closed-month` (flow §2.0) · Tier: Standard
+Modules: inventory issuance FG and RM (no `docs/modules/` folder; legacy:
+[`apps/api/docs/fg-issuance-import.md`](../../apps/api/docs/fg-issuance-import.md))
+
+## Change brief
+
+Users enter FG and RM issuance for a period that has ended. Today the API accepts periods up to
+the current month + 1, and the forms default to the current month. The user decided on
+2026-11-12 that the latest allowed period is the previous business month. Example: in November
+2026, October 2026 is the latest period; November and December are refused.
+
+This replaces rule I9 of `docs/superpowers/specs/2026-07-21-fg-issuance-design.md:351`
+(current month + 1). That spec is history; it is not edited.
+
+User decisions (2026-11-12):
+1. The rule applies to FG and RM: bulk save, CSV import execute, and lock/unlock.
+2. The latest allowed period is the previous month. The current month and later are refused.
+3. The business month is the Asia/Jakarta calendar month (`BUSINESS_TIME_ZONE`).
+4. The forms default to the previous month. The default list range ends at the previous month.
+5. Lock and unlock use the same rule.
+6. The error code changes from `PERIOD_TOO_FAR_FUTURE` to `PERIOD_NOT_CLOSED`, with the message
+   `Periode hanya boleh sampai bulan lalu`.
+
+Design note:
+- Approach: one shared helper returns the latest closed period (`see N1`). Each service checks
+  the period against it before any read or write. The UI caps every period picker that writes
+  data at the same value and starts from it.
+- Permissions: no change. Data: no Prisma change; inspected models `FGIssuance` and
+  `RMIssuance` (`year`, `month` ints). Existing rows for the current month or later stay in the
+  database and stay visible in the list; they cannot be saved, imported, locked, or unlocked
+  any more (`see N4`).
+- Contract: no wire schema change. `@erp/shared/lib/period-month` gets one new helper.
+  The request schemas do not get a time-dependent refine: the service is the authority.
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+- Period guard, server-local time, current month + 1:
+  `fg/issuance.service.ts:295-302`, `rm/issuance.service.ts:310-317`,
+  `fg/import/import.service.ts:143-147`, `rm/import/import.service.ts:110-114`
+  (all under `apps/api/src/modules/application/inventory/issuance/`).
+- `lock` in both services has no period check (`fg/issuance.service.ts:388`).
+- Default list range ends at current month + 1: `resolveDefaultRange` in both services and
+  `defaultListRange` in `apps/web/src/features/inventory/issuance/{fg,rm}/components/index.tsx:30`.
+- Form default = list end filter or the current month: `activePeriod` in both `index.tsx:67`.
+  Rekap default = the current month: `defaultRekapPeriod` in both `use.issuance.ts:212`, and the
+  rekap link in `index.tsx:136`. Import preview default = the current month:
+  `{fg,rm}/import/components/preview-table.tsx:38`.
+- `MonthPicker` (`apps/web/src/components/ui/form/month-picker.tsx`, 27 callers) has no
+  upper limit.
+- Reuse: `currentPeriodMonth` and `addPeriodMonths` in `packages/shared/src/lib/period-month.ts`
+  already compute the Asia/Jakarta month (issue #140).
+- Non-goals: the list filter pickers stay unlimited (they read data); no data change on old rows;
+  the forecast reads of issuance do not change.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/lib/period-month.ts`, `packages/shared/src/lib/period-month.test.ts` | `backend-dev-flow`, `backend-testing` | A02, T01 | `cd packages/shared && bun test src/lib/period-month.test.ts` (new `latestClosedPeriod` cases fail first: mid-month, January → December of the year before, 2026-10-31T17:30Z = November in Jakarta); `bun run --cwd packages/shared gate` | – |
+| T2 | be | service | `apps/api/src/modules/application/inventory/issuance/fg/issuance.service.ts`, `apps/api/src/test/inventory/issuance/fg/issuance.service.test.ts`, `issuance.lock.test.ts`, `issuance.routes.test.ts`, `issuance.rbac.test.ts`, `issuance.export.test.ts` | `backend-endpoint`, `backend-testing` | A02, A05, E01, T01, T03 | `bun run --cwd apps/api test src/test/inventory/issuance/fg/issuance.service.test.ts src/test/inventory/issuance/fg/issuance.lock.test.ts` fails first: save and lock for the current month → 400 `PERIOD_NOT_CLOSED`; previous month → success; default list range ends at the previous month. Then the whole folder `src/test/inventory/issuance/fg/` passes (`see N2`) | T1 |
+| T3 | be | service | `apps/api/src/modules/application/inventory/issuance/rm/issuance.service.ts`, `apps/api/src/test/inventory/issuance/rm/issuance.service.test.ts`, `issuance.routes.test.ts`, `issuance.rbac.test.ts` | `backend-endpoint`, `backend-testing` | A02, A05, E01, T01, T03 | `bun run --cwd apps/api test src/test/inventory/issuance/rm/issuance.service.test.ts` fails first (same cases as T2, RM); then `src/test/inventory/issuance/rm/` passes | T1 |
+| T4 | be | jobs (import execute) | `apps/api/src/modules/application/inventory/issuance/fg/import/import.service.ts`, `apps/api/src/modules/application/inventory/issuance/rm/import/import.service.ts`, `apps/api/src/test/inventory/issuance/fg/import/`, `apps/api/src/test/inventory/issuance/rm/import/` | `import-pipeline`, `backend-jobs`, `backend-testing` | A02, A05, E01, T01, T03 | `bun run --cwd apps/api test src/test/inventory/issuance/fg/import/import.service.test.ts src/test/inventory/issuance/rm/import/import.service.test.ts` fails first: execute for the current month → 400 `PERIOD_NOT_CLOSED`, no Redis lock taken; then both `import/` folders pass | T1 |
+| T5 | fe | ui | `apps/web/src/components/ui/form/month-picker.tsx`, `apps/web/src/test/components/form/month-picker.test.tsx` | `frontend-ui`, `frontend-testing` | FU01 | `bun run --cwd apps/web test:ui src/test/components/form/month-picker.test.tsx` fails first: with `max`, later months are disabled and the next-year button is disabled at the max year; without `max`, no change (`see N3`) | – |
+| T6 | fe | form, ui | `apps/web/src/features/inventory/issuance/fg/components/index.tsx`, `fg/components/form/bulk-save-dialog.tsx`, `fg/components/form/lock-dialog.tsx`, `fg/import/components/preview-table.tsx`, `fg/use.issuance.ts`, `apps/web/src/test/inventory/issuance/fg/components/`, `apps/web/src/test/inventory/issuance/fg/use.issuance.test.tsx` | `frontend-forms`, `frontend-ui`, `import-pipeline`, `frontend-testing` | FF01, FQ01, FU01 | `bun run --cwd apps/web test:logic src/test/inventory/issuance/fg/use.issuance.test.tsx` fails first (rekap default = previous month); `bun run --cwd apps/web test:ui src/test/inventory/issuance/fg/components` fails first (dialog default = previous month even when the list end filter is later; picker max = previous month); `visual: Pengeluaran FG → Catat, Kunci, Import preview` | T1, T5 |
+| T7 | fe | form, ui | the same files under `apps/web/src/features/inventory/issuance/rm/` and `apps/web/src/test/inventory/issuance/rm/` | `frontend-forms`, `frontend-ui`, `import-pipeline`, `frontend-testing` | FF01, FQ01, FU01 | Same as T6 for `rm`; `visual: Pengeluaran RM → Catat, Kunci, Import preview` | T1, T5 |
+| T8 | docs | docs | `apps/api/docs/fg-issuance-import.md`, `docs/testing/fg-issuance-multichannel-fe-uit.md`, this plan's ledger | `module-documentation` | – | `rg -n "PERIOD_TOO_FAR_FUTURE" apps packages docs/testing` → no hit outside history; UIT has cases for the previous-month cap (FG and RM); runs before the CODE review | T2–T7 |
+
+T1 is the contract lock. No Prisma change, so it has no migration (inspected models above).
+
+Notes (only decisions a skill template cannot show):
+- N1: `latestClosedPeriod(now = new Date())` returns `{ year, month }` of
+  `addPeriodMonths(currentPeriodMonth(now), -1)`. Backend compares `year * 12 + month`. The
+  frontend uses the same helper, so the UI and the API agree on the Jakarta month.
+- N2: Existing tests use the current month as a writable period (list in T2–T4 `Files`). Move
+  them to `latestClosedPeriod()`. A test that asserts `PERIOD_TOO_FAR_FUTURE` changes to
+  `PERIOD_NOT_CLOSED` with the current month as input.
+- N3: `MonthPicker` gets an optional `max?: { year: number; month: number }`. No `min`.
+  The list filter pickers do not pass it.
+- N4: Rows saved for November or December 2026 under the old rule stay. Bulk save of such a
+  row is refused, so the user cannot clear it from the UI. If they must go, that is a separate,
+  user-approved data change. Ask the user before execution.
+- N5: Form default = the earlier of the list end filter and `latestClosedPeriod()`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus-5-5 (this session) | `bugfix/issuance-period-closed-month` | `packages/shared/src/lib/period-month.ts`, `packages/shared/src/lib/period-month.test.ts` | `apps/web/`, `apps/api/src/` |
+| be | claude:opus-5-5 (this session) | `bugfix/issuance-period-closed-month` | `apps/api/src/modules/application/inventory/issuance/`, `apps/api/src/test/inventory/issuance/` | `apps/web/`, `packages/` |
+| fe | claude:opus-5-5 (this session) | `bugfix/issuance-period-closed-month` | `apps/web/src/components/ui/form/month-picker.tsx`, `apps/web/src/test/components/form/month-picker.test.tsx`, `apps/web/src/features/inventory/issuance/`, `apps/web/src/test/inventory/issuance/` | `apps/api/`, `packages/` |
+| docs | claude:opus-5-5 (plan owner) | `bugfix/issuance-period-closed-month`, after T2–T7 | `apps/api/docs/fg-issuance-import.md`, `docs/testing/fg-issuance-multichannel-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` (effort medium)
+- Main executor (contract + be): `claude:opus-5-5` (this session)
+- Parallel executors (fe, be-<module>, or `none`): `none` (fe runs in this session)
+- Code reviewer: `codex:gpt-6-luna` (effort medium)
+- Review cap: `5`
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `n/a` (inline, one branch)
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
