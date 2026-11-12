@@ -76,6 +76,8 @@ the control, and the error text. Props, value types, and conversion rules:
 | `EnhancedCreatableCombobox` | `string` (or `valueParser`) | searchable, `allowCreate`; reads the form from `<Form>` context (no `control` prop) |
 | File | `File` | Hidden `<input type="file">` behind a `Button` (DS-N03); upload with `apiFetch(..., { formData })` |
 
+- In a number `setValueAs`, map null and empty string to null; `Number(null)` is 0 (L125).
+
 ## 4. The form component
 
 The form owns validation, field errors, the form-level message, and the pending state. The

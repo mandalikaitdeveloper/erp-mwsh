@@ -77,6 +77,8 @@ const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir
 The schema already limits `sortBy` to `z.enum(SUPPLIER_SORT_KEYS)`; the code-side set is a second
 guard. The final `{ slug: "asc" }` keeps the order stable for pagination (D10).
 
+- Order history rows by a key that cannot tie, never by a random UUID tie-breaker (L140).
+
 ## Pagination (D10)
 
 ```ts
@@ -121,6 +123,8 @@ for (const item of items) byPo.set(item.po_id, [...(byPo.get(item.po_id) ?? []),
 ```
 
 Chunk very large `in` lists (1,000 ids per query, as in the supplier report).
+
+- Pass a report-sized id list as one array parameter: `col = ANY(ids::text[])` (L132).
 
 ## Bulk upsert
 

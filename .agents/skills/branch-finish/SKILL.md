@@ -27,6 +27,7 @@ description: 'Closes a branch when every plan task and gate is done, or after bu
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
       with `Merge`, `Revert`, `fixup!`, or `squash!` (`scripts/check-commit-msg.ts:27`), so a
       track merge keeps git's default message (`orchestrator` O7).
+- [ ] After merging main, rename an unreleased migration that sorts before main's newest migration (L138).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
@@ -78,6 +79,7 @@ Check these. The status edits were made before the last CODE review round (`feat
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
 - When a merge of `main` conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
   After the approval this is a change: send the new head to the reviewer, as the end of this section says.
+- Before merging main, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The

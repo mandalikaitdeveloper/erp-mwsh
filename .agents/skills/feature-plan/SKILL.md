@@ -94,6 +94,7 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
    gate runs per track on Full, and once for the whole branch on Standard (flow §7). Do not list them as tasks. The `orchestrator` calls this point the track's "security
    checkpoint".
+7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 
 ## Ownership rules
 
@@ -120,6 +121,8 @@ One row per track. A worker writes only its `May write` paths.
   removed symbol. Give each hit an owner row (L055).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings. Put each web fix in the contract-lock task (L115).
+- Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
+- Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
 
 ## Checklist
 
