@@ -17,7 +17,7 @@ Order history rows by a key that cannot tie, never by a random UUID tie-breaker.
 
 ## Guard
 
-None yet. Follow-up: a bugfix for the RM note history order and its test helper (the user decides the branch). Next fold: a `backend-database` query rule.
+Test `keeps the insert order for revisions with the same changed_at (L140)` in `note.service.test.ts`. The fix adds `seq` (migration `20261112130000_rm_note_revision_seq`). Next fold: a `backend-database` query rule.
 
 ## Evidence
 

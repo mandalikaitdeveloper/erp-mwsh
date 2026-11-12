@@ -29,7 +29,7 @@ Changed responses (additive, H06):
 | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
 | `month`, `year` | one period: both or none | all months |
 
-Sort is fixed: `changed_at` desc, then `id` desc.
+Sort is fixed: `changed_at` desc, then `seq` desc (insert order; two revisions can share one millisecond, L140).
 
 ## Error cases
 
