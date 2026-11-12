@@ -173,3 +173,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L144 | 2026-11-12 | backend | When a migration adds a table with a RESTRICT FK, add its deleteMany to src/test/setup.ts before the parent. | resetDatabase, setup, restrict, 23001, deleteMany, test | active |
 | L145 | 2026-11-12 | backend | In a chunk or bulk writer, never loop a per-row shared helper; write one batched statement instead. | N+1, bulk, import, chunk, helper, updateMany, D09 | active |
 | L146 | 2026-11-12 | process | Before a plan names a new rule or AC ID, grep the module README for the last used ID. | rule-id, AC, plan, module-docs, collision, README | active |
+| L147 | 2026-11-12 | tooling | When main moved past the fork, run check:security with --base set to the merge-base. | check:security, merge-base, two-dot, main, evidence, frontend-security-review | active |
