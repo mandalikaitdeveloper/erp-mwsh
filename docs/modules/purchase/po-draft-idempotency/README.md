@@ -79,7 +79,7 @@ Out of scope:
 | BR2 | The key scope is the operation and the actor: `po-draft:<actor id>`. Two actors with the same key get two drafts. | service | planned |
 | BR3 | The key, the request hash, and the new PO id are stored in the same transaction as the PO. If the PO write fails, no key is stored. | service + unique constraint | planned |
 | BR4 | The request hash is the canonical request body without `idempotency_key`. | service (`hashRequest`) | planned |
-| BR5 | The same key with the same hash returns the current state of the first draft, with `201`, and writes no second PO and no second activity log. | service + controller | planned |
+| BR5 | The same key with the same hash returns the current state of the first draft, with `201`, and writes no second PO. The service returns `{ data, replayed }`, as Add To PO does (`candidates.controller.ts:43-45`); the controller writes the activity log only when `replayed` is false. | service + controller | planned |
 | BR6 | The same key with another hash returns 409 `IDEMPOTENCY_CONFLICT` with the shared message, and writes nothing. | service (`assertSameRequest`) | planned |
 | BR7 | Parallel requests with the same key and scope give one PO. The second request waits for the first and then replays it. | advisory lock on scope + key, then unique constraint | planned |
 | BR8 | A replay checks `purchase:po:<category>:read` for the stored PO. Without it, the replay is 403. | service | planned |
@@ -92,7 +92,7 @@ Out of scope:
 | ID | Criterion | Check |
 |---|---|---|
 | AC1 | A create without `idempotency_key`, or with a value that is not a UUID, returns 400 and writes no PO. | route test |
-| AC2 | Two sequential creates with the same key and body return the same PO slug; the database has one PO and one key row; the activity log has one `CREATE` row. | route test |
+| AC2 | Two sequential creates with the same key and body return the same PO slug; the database has one PO and one key row; the activity log has one `CREATE` row. The service returns `replayed: false` for the first call and `replayed: true` for the second. | route test + service test |
 | AC3 | The same key with a changed body returns 409 `IDEMPOTENCY_CONFLICT`; the PO count does not change. | route test |
 | AC4 | Two parallel creates with the same key and body give one PO; both responses have the same slug. | race test |
 | AC5 | The same key from two actors gives two POs. | route test |
