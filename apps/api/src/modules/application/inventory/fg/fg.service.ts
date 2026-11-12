@@ -96,6 +96,7 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
               is_deleted: fg.paired_rm.deleted_at !== null,
           }
         : null,
+    count_fg_stock_in_rm_planning: fg.count_fg_stock_in_rm_planning,
 });
 
 const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
@@ -272,6 +273,7 @@ export const create = async (
                     unit_id: unitRec.id,
                     description: data.description ?? null,
                     is_others: data.is_others ?? false,
+                    count_fg_stock_in_rm_planning: data.count_fg_stock_in_rm_planning ?? false,
                     updated_by: actorEmail,
                 },
             });
@@ -315,23 +317,31 @@ export const create = async (
     }
 };
 
-type LockedFG = { id: string; status: FGStatus; is_others: boolean };
+type LockedFG = { id: string; status: FGStatus; is_others: boolean; count_fg_stock_in_rm_planning: boolean };
 
 /** Locks one FG row by slug (BR19). The caller then reads the Prodev membership (plan N2: group lock first, FG row second). */
 const lockFGRow = async (tx: Prisma.TransactionClient, slug: string, liveOnly = false): Promise<LockedFG | undefined> => {
     const [row] = await tx.$queryRaw<LockedFG[]>(Prisma.sql`
-        SELECT id, status, is_others FROM "finish_goods"
+        SELECT id, status, is_others, count_fg_stock_in_rm_planning FROM "finish_goods"
         WHERE slug = ${slug} ${liveOnly ? Prisma.sql`AND deleted_at IS NULL` : Prisma.empty}
         FOR UPDATE
     `);
     return row;
 };
 
-export const update = async (
+type FGUpdateInput = Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO };
+
+/** Old and new paired FG stock setting for the activity log (FG README F3); null when the edit keeps the value. */
+export type FGSettingChange = { from: boolean; to: boolean } | null;
+
+export const update = async (slug: string, data: FGUpdateInput, actorEmail: string): Promise<ResponseFGDTO> =>
+    (await updateWithSettingChange(slug, data, actorEmail)).fg;
+
+export const updateWithSettingChange = async (
     slug: string,
-    data: Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO },
+    data: FGUpdateInput,
     actorEmail: string,
-): Promise<ResponseFGDTO> => {
+): Promise<{ fg: ResponseFGDTO; countFgStockInRmPlanningChange: FGSettingChange }> => {
     // Code and slug are stable identifiers used by URLs, imports, and sheet sync.
     const {
         size,
@@ -450,14 +460,20 @@ export const update = async (
             include: FG_INCLUDE,
         });
 
+        const settingChange: FGSettingChange =
+            full.count_fg_stock_in_rm_planning !== locked.count_fg_stock_in_rm_planning
+                ? { from: locked.count_fg_stock_in_rm_planning, to: full.count_fg_stock_in_rm_planning }
+                : null;
+
         return {
             response: mapFGResponse(full as FGWithRelations),
             id: full.id,
+            settingChange,
         };
     // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
     }, { maxWait: 5_000, timeout: 15_000 }).catch(throwPairWriteError);
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
-    return result.response;
+    return { fg: result.response, countFgStockInRmPlanningChange: result.settingChange };
 };
 
 // Both bulk writers take the same row locks as Prodev before checking membership (BR19).

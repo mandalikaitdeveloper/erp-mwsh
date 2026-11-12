@@ -25,6 +25,11 @@ export type BomFgProjectionEntry = {
   projection: BomFgProjection;
   /** Source and window of `projection.safety_stock` on this read; the screens build their help text from it. */
   safety: Pick<BomSafetyMode, "source" | "windowMonths">;
+  /**
+   * Only for an FG in `pairedGrossFgIds` (paired-fg-stock PS4a): the gross forecast clamped at 0, from the same
+   * projection as `projection.forecast`, so both carry the same safety addition and share `projection.safety_stock`.
+   */
+  grossForecast?: BomProjectionMonth[];
 };
 
 /** Source of the BOM safety line, chosen by `forecast_settings.fg_forecast_active`. */
@@ -60,6 +65,8 @@ export const loadBomProjection = async (
   outletSafetyStock?: ReadonlyMap<string, number>,
   /** FG that return the gross forecast (no opening FG stock allocation); every other FG returns the net forecast. */
   grossFgIds?: ReadonlySet<string>,
+  /** PS1 FG (paired-fg-stock PS4a): they keep the net forecast and also return `grossForecast`. */
+  pairedGrossFgIds?: ReadonlySet<string>,
 ): Promise<Map<string, BomFgProjectionEntry>> => {
   if (fgIds.length === 0) return new Map();
 
@@ -139,11 +146,13 @@ export const loadBomProjection = async (
     const grossForecast = projected.monthly_data.map(month => month.gross_forecast ?? 0);
     // A stored forecast can be negative (legacy rows); clamp it like allocateStock does on the net path.
     const net = grossFgIds?.has(fg.id) ? grossForecast.map((value) => Math.max(0, value)) : allocateBomForecast(grossForecast, openingStockByFg.get(fg.id) ?? 0);
-    const forecast: BomProjectionMonth[] = projected.monthly_data.map((month, index) => ({
+    const toMonths = (amounts: number[]): BomProjectionMonth[] => projected.monthly_data.map((month, index) => ({
       month: month.month,
       year: month.year,
-      amount: { available: true, value: net[index] ?? 0 },
+      amount: { available: true, value: amounts[index] ?? 0 },
     }));
+    const forecast = toMonths(net);
+    const grossForecastMonths = pairedGrossFgIds?.has(fg.id) ? toMonths(grossForecast.map((value) => Math.max(0, value))) : undefined;
     const historyAmounts: BomProjectionMonth[] = history.map((entry) => ({
       month: entry.month,
       year: entry.year,
@@ -163,6 +172,7 @@ export const loadBomProjection = async (
       size: fg.size?.size ?? null,
       projection: { history: historyAmounts, forecast, safety_stock: safetyStock },
       safety: { source: mode.source, windowMonths: mode.windowMonths },
+      ...(grossForecastMonths && { grossForecast: grossForecastMonths }),
     });
   }
   return result;

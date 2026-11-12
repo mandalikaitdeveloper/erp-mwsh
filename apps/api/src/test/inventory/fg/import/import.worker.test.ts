@@ -237,6 +237,26 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(after!.slug).toBe(fg.slug); // write-once
     });
 
+    test("keeps the paired FG stock setting on update and writes off on create (FG README F1)", async () => {
+        const fg = await createTestFG({ code: "IWK-PFS-ON" });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { count_fg_stock_in_rm_planning: true } });
+        seedCache([row({ code: "IWK-PFS-ON", name: "Renamed PFS" }), row({ code: "IWK-PFS-NEW" })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(result.updated).toBe(1);
+        expect(result.created).toBe(1);
+        const after = await prisma.finishGood.findMany({
+            where: { code: { in: ["IWK-PFS-ON", "IWK-PFS-NEW"] } },
+            select: { code: true, name: true, count_fg_stock_in_rm_planning: true },
+            orderBy: { code: "asc" },
+        });
+        expect(after).toEqual([
+            { code: "IWK-PFS-NEW", name: "Test Finished Good", count_fg_stock_in_rm_planning: false },
+            { code: "IWK-PFS-ON", name: "Renamed PFS", count_fg_stock_in_rm_planning: true },
+        ]);
+    });
+
     test("new code row generates slug from name", async () => {
         const code = `IWK-SLUG-${crypto.randomUUID()}`;
         seedCache([row({ code, name: "Rose/01", slug: null })]);

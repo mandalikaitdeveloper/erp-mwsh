@@ -40,7 +40,8 @@ export const createHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
     const data = await fgService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Created FG ${data.code}`);
+    // FG README F3: the create log names the paired FG stock setting.
+    await logActivity(c, "CREATE", `Created FG ${data.code}, count_fg_stock_in_rm_planning=${data.count_fg_stock_in_rm_planning}`);
     return sendSuccess(c, stripForecast(data, can), 201);
 };
 
@@ -53,8 +54,10 @@ export const updateHandler = async (c: Context) => {
     }
     const actorEmail = (c.get("user") as RequestUser).email;
     const can = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-    const data = await fgService.update(slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Updated FG ${slug}`);
+    const { fg: data, countFgStockInRmPlanningChange: change } = await fgService.updateWithSettingChange(slug, body, actorEmail);
+    // FG README F3: old → new only when the setting changes.
+    const setting = change ? `, count_fg_stock_in_rm_planning ${change.from} -> ${change.to}` : "";
+    await logActivity(c, "UPDATE", `Updated FG ${slug}${setting}`);
     return sendSuccess(c, stripForecast(data, can), 200);
 };
 
