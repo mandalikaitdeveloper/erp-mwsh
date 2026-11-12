@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // UI of docs/modules/forecast/rm-notes/ui.md → Column "Catatan". Plan T7.
 const permission = vi.hoisted(() => ({ adjust: true }));
@@ -33,6 +33,22 @@ describe("RmNoteCell", () => {
         expect(screen.getByText("Supplier libur, order maju")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Ubah catatan" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
+    });
+
+    test("opens the full note from the preview in a read-only table and restores focus on Escape", async () => {
+        const text = "Supplier libur.\nMajukan pemesanan bahan.";
+        render(<RmNoteCell {...base} note={{ ...note, text }} readOnly />);
+
+        const preview = screen.getByRole("button", { name: text });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        fireEvent.click(preview);
+
+        const popover = await screen.findByRole("dialog", { name: "Catatan Alkohol" });
+        expect(within(popover).getByText(/Supplier libur/).textContent).toBe(text);
+        fireEvent.keyDown(popover, { key: "Escape" });
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(preview));
     });
 
     test("shows a dash and an add button without a note", () => {
@@ -74,11 +90,15 @@ describe("RmNoteCell", () => {
         expect(screen.getByRole("button", { name: "Riwayat catatan" })).toBeTruthy();
     });
 
-    test("renders note text as text, never as HTML", () => {
+    test("renders the preview and full note as plain text", async () => {
         const { container } = render(<RmNoteCell {...base} note={{ ...note, text: "<b>x</b>" }} />);
 
         expect(container.querySelector("b")).toBeNull();
-        expect(screen.getByText("<b>x</b>")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "<b>x</b>" }));
+
+        const popover = await screen.findByRole("dialog", { name: "Catatan Alkohol" });
+        expect(popover.querySelector("b")).toBeNull();
+        expect(within(popover).getByText("<b>x</b>")).toBeTruthy();
     });
 
     test("without a period shows a dash and no actions", () => {
