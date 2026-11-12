@@ -76,7 +76,10 @@ export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = tr
                 </div>
                 <div className="flex items-start gap-2 rounded-md bg-muted/50 p-3">
                     <Checkbox id={`${idPrefix}-others`} checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
-                    <label htmlFor={`${idPrefix}-others`} className="text-xs font-bold text-muted-foreground cursor-pointer">Others — dapat digunakan untuk RM Issuance</label>
+                    <div className="space-y-1">
+                        <label htmlFor={`${idPrefix}-others`} className="text-xs font-bold text-muted-foreground cursor-pointer">Others — dapat digunakan untuk RM Issuance</label>
+                        {form.formState.errors.is_others?.message && <p className="text-xs text-destructive">{form.formState.errors.is_others.message}</p>}
+                    </div>
                 </div>
             </section>
         </>

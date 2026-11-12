@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Form } from "@/components/ui/form/main";
-import { handleApiFormError } from "@/lib/utils/error";
+import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -97,6 +97,11 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             const res = await update.mutateAsync({ slug, body: { ...body, ...(parsed?.success ? { forecast_group_change: parsed.data } : {}) } });
             onSuccess?.(res);
         } catch (error) {
+            // FG paired RM link P12: a paired FG keeps the unit of its paired RM.
+            if (isPairUnitLocked(error)) {
+                form.setError("unit", { type: "server", message: error.message });
+                return;
+            }
             if (error instanceof ApiClientError && error.status === 409) {
                 form.setError("forecast_group.version", { message: error.message });
                 return;

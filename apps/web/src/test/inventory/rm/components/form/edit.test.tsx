@@ -142,3 +142,38 @@ describe("EditRMBody — z_value field", () => {
         expect(invalidateQueries.mock.invocationCallOrder[0]).toBeLessThan(onSuccess.mock.invocationCallOrder[0]!);
     });
 });
+
+describe("EditRMBody — pair unit lock (FG paired RM link P12, AC14)", () => {
+    beforeEach(() => {
+        permissionState.permissions = new Set(["inventory:rm:write"]);
+        updateMock.mockReset();
+        detailMock.mockReset();
+        setAtomMock.mockReset();
+    });
+
+    test("shows 422 PAIR_UNIT_LOCKED on the unit field for a unit change", async () => {
+        detailMock.mockResolvedValue({ name: "Kertas Tester", slug: "kain-katun", barcode: "FG-001", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: false, z_value: null });
+        const { ApiClientError } = await import("@/lib/api");
+        updateMock.mockRejectedValue(new ApiClientError(422, "Unit tidak bisa diubah: produk ini punya pasangan FG/RM", { code: "PAIR_UNIT_LOCKED" }));
+        renderDialog();
+        await screen.findByDisplayValue("Kertas Tester");
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Unit tidak bisa diubah: produk ini punya pasangan FG/RM")).toBeTruthy();
+        expect(setAtomMock).not.toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Unit tidak bisa") }));
+    });
+
+    test("shows 422 PAIR_UNIT_LOCKED under Others when the user turned Others on", async () => {
+        detailMock.mockResolvedValue({ name: "Kertas Tester", slug: "kain-katun", barcode: "FG-001", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: false, z_value: null });
+        const { ApiClientError } = await import("@/lib/api");
+        updateMock.mockRejectedValue(new ApiClientError(422, "RM pasangan FG tidak bisa dijadikan Others", { code: "PAIR_UNIT_LOCKED" }));
+        renderDialog();
+        await screen.findByDisplayValue("Kertas Tester");
+
+        fireEvent.click(screen.getByRole("checkbox"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("RM pasangan FG tidak bisa dijadikan Others")).toBeTruthy();
+    });
+});
