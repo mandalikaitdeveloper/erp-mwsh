@@ -10,7 +10,7 @@ No new endpoint and no new permission key. The wire contract is `@erp/shared`
 | `RequestPurchaseOrderSchema` | New optional field `idempotency_key` (UUID). Replace and cancel do not pick it | planned |
 | Manual draft create request | `idempotency_key` is required (README BR1, H06 breaking) | planned |
 | Response | No change. A replay returns `ResponsePurchaseOrderSchema` with the current draft | planned |
-| Error codes | No new code. Reuses 409 `IDEMPOTENCY_CONFLICT` | planned |
+| Error codes | No new server code. Reuses 409 `IDEMPOTENCY_CONFLICT`. `PURCHASE_ORDER_ERROR_CODE` gets `WORK_ORDER_ALLOCATION_OVERFLOW`, which the server already throws (`po.service.ts:1257`, `:1542`, `:1921`), so the web maps it by code (README BR11) | planned |
 
 ## Endpoints with changed behavior
 
