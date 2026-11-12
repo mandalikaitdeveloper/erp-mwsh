@@ -106,7 +106,8 @@ export const pair = async (
             return {
                 fg: mapFGResponse(saved), fg_code: fg.code, rm_id: rmId, rm_barcode: rmBarcode, created, recipe_item_added: inRecipe === 0,
             };
-        });
+        // The FG and RM row locks can wait for a recipe save, Prodev, or a PO approve (security F1).
+        }, { maxWait: 5_000, timeout: 15_000 });
     } catch (err) {
         if (isPrismaUniqueErrorOn(err, "paired_fg_id")) throw rmAlreadyPaired();
         if (isPrismaUniqueErrorOn(err, "barcode")) throw barcodeTaken();

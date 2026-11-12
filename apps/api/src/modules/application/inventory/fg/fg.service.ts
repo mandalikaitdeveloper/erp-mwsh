@@ -454,7 +454,8 @@ export const update = async (
             response: mapFGResponse(full as FGWithRelations),
             id: full.id,
         };
-    }).catch((err: unknown) => { throw mapPairWriteError(err); });
+    // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapPairWriteError(err); });
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
     return result.response;
 };

@@ -7,8 +7,8 @@ Reviewer: claude:claude-opus-5-5 (building session, flow §7). The CODE review b
 Scope: apps/api (inventory/fg paired-rm route, controller, service; inventory/fg service update and import; inventory/rm service update, list filters, Others bulk action, and import; inventory/shared pair-invariant and rm-write; lib/prisma-errors; scripts/backfill-paired-rm.ts; migration 20261112090000_fg_rm_pair_invariant; tests)
 Skill: backend-security-review
 Findings: F1 low (A10, D03), F2 low (D14, J05), F3 low (D13), F4 info (S11). No high or medium finding. `bun run check:security`: 0 BSEC findings.
-Remediation: pending the user's decision at the gate (see the dispositions below).
-Re-review: pending.
+Remediation: F1 fixed in the next commit (`{ maxWait: 5_000, timeout: 15_000 }` on the pair service, FG update, and RM update transactions). F2, F3 accepted as risks and F4 kept by design (user decision at the gate, 2026-11-12).
+Re-review: the F1 diff changes only the transaction options of three `$transaction` calls; no new query, lock, route, or response field. `tsc --noEmit` and `bun test src/test/inventory/` (1285 pass) after the fix. No new test for F1: a held-lock test that waits for the timeout makes the suite slow (same as fg-trash-paired-rm F2).
 Status: PASS
 
 Routes reviewed: `fg.route.ts` 14 registrations, `paired-rm.route.ts` 1, `rm.route.ts` 13, `fg/import/import.route.ts` 4, `rm/import/import.route.ts` 4. Each registration has `requirePerm` as its first middleware.
@@ -24,17 +24,17 @@ None.
 1. **`inventory/fg/paired-rm/paired-rm.service.ts:47`, `fg/fg.service.ts` `update`, `rm/rm.service.ts` `update` — the transactions use the Prisma defaults (`maxWait` 2 s, `timeout` 5 s) (A10, D03).**
    Risk: these paths now wait for the pair row locks (FG → RM). A recipe import, a Prodev write, or a PO approve that holds one of those rows for more than 5 s ends the request with P2028, which answers 500, not 409. Nothing partial is written.
    Proposed fix: `{ maxWait: 5_000, timeout: 15_000 }` on the three transactions, as `fg.service.ts` `softDelete` and `restore` do (fg-trash-paired-rm security F2).
-   Disposition: pending.
+   Disposition: accepted, fixed (user decision 2026-11-12).
 
 2. **`inventory/rm/import/bulk/bulk.upsert.ts`, `fg/import/bulk/bulk.upsert.ts` — a chunk can deadlock with a PO submit or approve (RM → FG) (D14, J05).**
    Risk: Postgres aborts one transaction. The import chunk rolls back as a whole; BullMQ retries the job (`attempts: 3`). No partial write. The same order conflict exists for FG trash (L061, README D14 row).
    Proposed fix: none. Accept and keep the README D14 row.
-   Disposition: pending.
+   Disposition: accepted as a risk (user decision 2026-11-12).
 
 3. **`apps/api/prisma/seed.ts:201` — the seed upserts RM `unit_id` and `is_others` without the pair rule (D13).**
    Risk: a seed run on a database where a seeded RM is paired to an FG of another unit stops with `check_violation`. Development and test databases only; the seed guard needs `SEED_TARGET_DB`.
    Proposed fix: none in this branch. Accept; the trigger message names the pair.
-   Disposition: pending.
+   Disposition: accepted as a risk (user decision 2026-11-12).
 
 4. **Info — the pair POST has no `idempotency_key` (S11).**
    The action writes master data, not stock, money, or a document. A replay answers 409 `FG_ALREADY_PAIRED`, and two parallel creates leave one RM (AB13, `paired-rm.service.test.ts`). By design.

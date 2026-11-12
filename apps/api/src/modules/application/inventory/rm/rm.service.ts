@@ -261,7 +261,8 @@ export const update = async (
                 where:   { id: existing.id },
                 include: RM_INCLUDE,
             });
-        });
+        // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
+        }, { maxWait: 5_000, timeout: 15_000 });
 
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
         return mapResponse(rm, access);
