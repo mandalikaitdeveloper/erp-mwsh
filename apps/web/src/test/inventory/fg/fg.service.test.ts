@@ -176,3 +176,17 @@ describe("fgService.changeBulkStatus", () => {
         ]);
     });
 });
+
+describe("fgService.pairRm (FG paired RM link)", () => {
+    it("POSTs the mode body to /inventory/fg/:slug/paired-rm", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "fg-a" } as never);
+
+        await fgService.pairRm("fg-a", { mode: "EXISTING", rm_slug: "rm-a" });
+        await fgService.pairRm("fg-a", { mode: "NEW" });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg/fg-a/paired-rm", { method: "POST", json: { mode: "EXISTING", rm_slug: "rm-a" } }],
+            ["/inventory/fg/fg-a/paired-rm", { method: "POST", json: { mode: "NEW" } }],
+        ]);
+    });
+});

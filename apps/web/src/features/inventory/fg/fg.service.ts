@@ -6,6 +6,7 @@ import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO, RequestFGBulkSt
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { ResponseFGDeleteDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { RequestFGPairedRmDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
 
@@ -69,6 +70,10 @@ export const changeBulkStatus = (body: RequestFGBulkStatusDTO): Promise<Response
 
 export const bulkForecast = (body: RequestFGBulkForecastDTO): Promise<{ affected: number }> =>
     apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
+
+// FG paired RM link: link an unpaired RM, or create the RM from the FG. Returns the FG with `paired_rm`.
+export const pairRm = (slug: string, body: RequestFGPairedRmDTO): Promise<ResponseFGDTO> =>
+    apiFetch(`${BASE}/${slug}/paired-rm`, { method: "POST", json: body });
 
 // Soft-delete → trash (BE returns the slug and the paired RM that moved with it).
 // Restore brings the FG, and its trashed paired RM, back to active.

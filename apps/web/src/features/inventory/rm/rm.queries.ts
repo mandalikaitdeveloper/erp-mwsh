@@ -8,6 +8,12 @@ export const inventoryRmQueries = {
             queryKey: ["inventory.rm", params],
             queryFn: () => rmService.list(params),
         }),
+    // FG paired RM link P3: the RM whose barcode is exactly the FG code, live or in Trash (at most one).
+    pairProposal: (barcode: string) =>
+        queryOptions({
+            queryKey: ["inventory.rm", "pair-proposal", barcode],
+            queryFn: () => rmService.list({ barcode, take: 1, page: 1 }),
+        }),
     detail: (slug: string) =>
         queryOptions({
             queryKey: ["inventory.rm", "detail", slug],

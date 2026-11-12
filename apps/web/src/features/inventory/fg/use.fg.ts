@@ -16,6 +16,7 @@ import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
 import { invalidateFGForecast } from "./fg-forecast-cache";
 import { updateFGListRows } from "./fg-list-cache";
 import { INVENTORY_FG_KEY, inventoryFgQueries } from "./fg.queries";
+import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import * as fgService from "./fg.service";
 import type {
     RequestFGDTO,
@@ -32,6 +33,7 @@ import {
     type ResponseFGCleanDTO,
     type ResponseFGDeleteDTO,
     type ResponseFGExportRowsDTO,
+    type RequestFGPairedRmDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
@@ -102,6 +104,35 @@ export function useFormInventoryFG() {
     });
 
     return { create, update };
+}
+
+// The RM barcode limit of QueryRMSchema; a longer FG code cannot have a proposal (FG README P4).
+const RM_BARCODE_MAX_LENGTH = 50;
+
+/** FG paired RM link P3: the RM whose barcode is exactly the FG code. No request without RM read access. */
+export function useFGPairedRmProposal(fgCode: string, canReadRm: boolean) {
+    const enabled = canReadRm && fgCode.length > 0 && fgCode.length <= RM_BARCODE_MAX_LENGTH;
+    const options = inventoryRmQueries.pairProposal(fgCode);
+    return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
+}
+
+export function useActionFGPairRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    return useMutation<ResponseFGDTO, ApiClientError, { slug: string; body: RequestFGPairedRmDTO }>({
+        mutationKey: ["inventory.fg", "pair-rm"],
+        mutationFn: ({ slug, body }) => fgService.pairRm(slug, body),
+        onSuccess: ({ paired_rm }) => {
+            void invalidateRecipeBom(qc);
+            qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
+            qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
+            invalidateRawMaterialListQueries(qc);
+            setNotif({
+                title: "RM Pasangan",
+                message: paired_rm ? `RM pasangan "${paired_rm.name}" berhasil dihubungkan.` : "RM pasangan berhasil dihubungkan.",
+            });
+        },
+    });
 }
 
 export function readFGBulkStatusBlockedDetails(error: unknown): FGBulkStatusBlockedDetailsDTO | undefined {

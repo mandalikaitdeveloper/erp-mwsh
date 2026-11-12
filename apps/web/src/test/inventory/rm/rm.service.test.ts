@@ -35,6 +35,15 @@ describe("rmService.list", () => {
         });
     });
 
+    it("forwards the pair filters paired and an exact barcode (FG paired RM link P3)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1 } as never);
+        await rmService.list({ paired: false, barcode: "FG-001", take: 1 });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/inventory/rm",
+            expect.objectContaining({ searchParams: expect.objectContaining({ paired: false, barcode: "FG-001", take: 1 }) }),
+        );
+    });
+
     it("forwards trash:true and slug filters", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
         await rmService.list({ trash: true, category_slug: "fragrance", supplier_slug: "pt-x" });
