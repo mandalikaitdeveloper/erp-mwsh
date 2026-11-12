@@ -6,7 +6,7 @@ Reviewer: claude:claude-opus-5-5 (building session, flow §7). The CODE review b
 
 Scope: apps/api (purchase/po service, controller, route; purchase/po/candidates service; new purchase/internal/draft-request.shared; tests under src/test/purchase/po)
 Skill: backend-security-review
-Findings: F1 low (S22, A10), F2 info (S11), F3 info (T08). No high or medium finding. `bun run check:security`: BSEC 0 findings.
+Findings: F1 low (S22, A10), F2 info (S11), F3 info (T08). No high or medium finding. `bun run check:security -- --base 4e59151b` (merge base with `main`): PASS (31 changed files, 1 security scope). The default two-dot `main..HEAD` diff also lists 2 `apps/web` files that newer `main` commits changed (`483a452a`), not this branch, and then asks for `frontend-security-review`; BSEC findings are 0 in both runs.
 Remediation: none needed for a high or medium finding. F1 has a proposed fix below; F2 and F3 have a disposition. The user or the orchestrator decides at the checkpoint. No fix in this launch.
 Re-review: no fix was made, so no re-check of a fix. Track checks on 34c1dfa3: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: 0 error (1 older warn R007 in `forecast/settings/settings.service.ts:171`), arch 23 pass, `tsc` clean; `bun run --cwd apps/api test src/test/purchase/po/`: 791 pass, 0 fail; `bun run --cwd apps/api build` and `bun run --cwd apps/web typecheck:heap`: clean.
 Status: PASS
