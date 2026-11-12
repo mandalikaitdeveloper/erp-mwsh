@@ -159,7 +159,7 @@ export function FGList() {
                         </Button>
                     }
                     title="Kosongkan Sampah Produk?"
-                    description="Penghapusan permanen mencakup seluruh Sampah, termasuk produk di luar hasil filter."
+                    description="Penghapusan permanen mencakup produk di Sampah, termasuk produk di luar hasil filter. Produk dengan forecast Finalized atau riwayat pergerakan stok tetap disimpan."
                     confirmLabel="Kosongkan Sampah"
                     variant="destructive"
                     onConfirm={async () => { await clean.mutateAsync(); }}

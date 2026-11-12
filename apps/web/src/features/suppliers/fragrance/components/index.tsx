@@ -225,7 +225,7 @@ export function FragranceList() {
                                             </Button>
                                         }
                                         title="Kosongkan Sampah Supplier Fragrance?"
-                                        description="Penghapusan permanen mencakup seluruh Sampah, termasuk supplier fragrance di luar hasil filter."
+                                        description="Penghapusan permanen mencakup supplier fragrance di Sampah, termasuk di luar hasil filter. Data yang dihapus tidak bisa dipulihkan."
                                         confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}

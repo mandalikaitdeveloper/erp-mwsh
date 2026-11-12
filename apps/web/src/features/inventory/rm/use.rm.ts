@@ -136,13 +136,13 @@ export function useActionInventoryRM() {
     mutationFn: () => rmService.clean(),
     onSuccess: (data) => {
       setNotif({
-        title: "Bersihkan Trash",
-        message: `${data.deleted} item trash dihapus permanen`,
+        title: "Kosongkan Sampah",
+        message: `${data.deleted} bahan baku dihapus permanen`,
       });
       invalidate();
     },
     onError: (err) =>
-      setError({ message: err.message || "Gagal bersihkan trash" }),
+      setError({ message: err.message || "Gagal mengosongkan Sampah" }),
   });
 
   // Export CSV of the current filter view. onSuccess turns the raw Blob into a

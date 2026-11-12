@@ -181,7 +181,7 @@ export function OutletList() {
                                             </Button>
                                         }
                                         title="Kosongkan Sampah Outlet?"
-                                        description="Penghapusan permanen mencakup seluruh Sampah, termasuk outlet di luar hasil filter."
+                                        description="Penghapusan permanen mencakup outlet di Sampah, termasuk di luar hasil filter. Outlet yang memiliki riwayat penugasan lokasi stok tetap disimpan. Data yang dihapus tidak bisa dipulihkan."
                                         confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}

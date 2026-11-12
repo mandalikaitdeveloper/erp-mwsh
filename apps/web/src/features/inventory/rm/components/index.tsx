@@ -122,7 +122,7 @@ export function RMList() {
                         </Button>
                     }
                     title="Kosongkan Sampah Bahan Baku?"
-                    description="Penghapusan permanen mencakup seluruh Sampah, termasuk bahan baku di luar hasil filter."
+                    description="Penghapusan permanen mencakup bahan baku di Sampah, termasuk bahan baku di luar hasil filter. Proses berhenti jika ada bahan baku yang masih dirujuk."
                     confirmLabel="Kosongkan Sampah"
                     variant="destructive"
                     onConfirm={async () => { await clean.mutateAsync(); }}

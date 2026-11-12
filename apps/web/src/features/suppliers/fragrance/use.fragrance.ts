@@ -142,7 +142,7 @@ export function useFragranceActions() {
             invalidate();
         },
         onError: (err) => {
-            setError({ message: err.message || "Gagal membersihkan trash" });
+            setError({ message: err.message || "Gagal mengosongkan Sampah" });
         },
     });
 

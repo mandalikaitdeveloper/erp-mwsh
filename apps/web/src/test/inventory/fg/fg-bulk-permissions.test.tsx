@@ -199,6 +199,7 @@ describe("FG list bulk-write permission gate", () => {
         fireEvent.click(cleanup);
         const dialog = screen.getByRole("dialog", { name: "Kosongkan Sampah Produk?" });
         expect(within(dialog).getByText(/termasuk produk di luar hasil filter/)).toBeTruthy();
+        expect(within(dialog).getByText(/forecast Finalized atau riwayat pergerakan stok/)).toBeTruthy();
         fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
         expect(clean.mutateAsync).not.toHaveBeenCalled();
 

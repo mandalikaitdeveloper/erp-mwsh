@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { OutletList } from "@/features/outlet/components";
 import { SupplierList } from "@/features/suppliers/components";
@@ -102,7 +102,13 @@ test.each([
     view.trash = true;
     rerender(<List />);
     expect(screen.getByRole("button", { name: "Lihat Aktif" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan Sampah" }));
+    const dialog = within(screen.getByRole("dialog", { name: /^Kosongkan Sampah/ }));
+    expect(dialog.getByText(/di luar hasil filter/)).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Kosongkan Sampah" })).toBeTruthy();
+    if (name === "Outlet") expect(dialog.getByText(/riwayat penugasan lokasi stok/)).toBeTruthy();
+    if (name === "Gudang") expect(dialog.getByText(/outlet atau dokumen QC/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Batal" }));
     expect(screen.queryAllByRole("button", { name: /Tambah|Refresh|Kolom|CSV|PDF|Sync Sheet/i })).toEqual([]);
     expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
     expect(screen.queryByText("Import")).toBeNull();

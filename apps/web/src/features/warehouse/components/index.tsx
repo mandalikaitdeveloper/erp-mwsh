@@ -199,7 +199,7 @@ export function WarehouseList() {
                                             </Button>
                                         }
                                         title="Kosongkan Sampah Gudang?"
-                                        description="Penghapusan permanen mencakup seluruh Sampah, termasuk gudang di luar hasil filter."
+                                        description="Penghapusan permanen mencakup gudang di Sampah, termasuk di luar hasil filter. Proses berhenti jika outlet atau dokumen QC masih merujuk gudang di Sampah. Data yang dihapus tidak bisa dipulihkan."
                                         confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}

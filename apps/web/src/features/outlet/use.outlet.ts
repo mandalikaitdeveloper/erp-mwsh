@@ -139,7 +139,7 @@ export function useOutletActions() {
             invalidate();
         },
         onError: (err) => {
-            setError({ message: err.message || "Gagal membersihkan trash" });
+            setError({ message: err.message || "Gagal mengosongkan Sampah" });
         },
     });
 

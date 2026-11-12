@@ -60,6 +60,6 @@ The RM port is clean. It changes only Trash behavior and keeps the current-main 
 
 ## Disposition
 
-- Finding 1 is closed. The four lists use “Kosongkan Sampah” in their button, dialog, and notification. The rule places cleanup on the right with the list controls.
+- Finding 1 is accepted. The follow-up aligns the four lists and the rule. Round 2 audits the remaining labels and confirmation scope.
 - Finding 2 is closed. The RM test leaves the Trash filter absent in the active view.
 - Finding 3 is advisory. Both checks derive from the same validated search field. The UI tests cover switching views.
