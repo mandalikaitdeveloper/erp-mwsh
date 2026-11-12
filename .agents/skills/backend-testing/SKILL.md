@@ -75,6 +75,7 @@ Rules:
   inline URL.
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
+- When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first (L133).
 
 ## Run
 

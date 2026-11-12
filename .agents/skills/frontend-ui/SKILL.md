@@ -38,6 +38,7 @@ React patterns (component skeleton, effects, keys, context, hydration):
 - Display only. Business rules stay in the backend. Data shaping stays in services, query
   factories, feature hooks, or pure helpers (FA01, FA04).
 - Components take typed props and render. They call feature hooks, never a service (FA02).
+- Format money with `formatCurrencyAmount`; Intl currency style adds `,00` to IDR (L136).
 
 ## Native control ban (FU01)
 
