@@ -92,7 +92,7 @@ export function useFormInventoryFG() {
     const update = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
+        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
     >({
         mutationKey: ["inventory.fg", "update"],
         mutationFn: ({ slug, body }) => fgService.update(slug, body),
@@ -196,14 +196,17 @@ export function useActionInventoryFG() {
     });
 
     // Soft-delete moves the FG to trash (recoverable via restore).
-    const remove = useMutation<ResponseFGDeleteDTO, ApiClientError, string>({
-        mutationFn: (slug) => fgService.softDelete(slug),
-        onSuccess: ({ paired_rm }) => {
+    const remove = useMutation<ResponseFGDeleteDTO, ApiClientError, { slug: string; trashPairedRm?: boolean }>({
+        mutationFn: ({ slug, trashPairedRm }) =>
+            trashPairedRm === undefined ? fgService.softDelete(slug) : fgService.softDelete(slug, { trashPairedRm }),
+        onSuccess: ({ paired_rm, released_rm }) => {
             setNotif({
                 title: "Hapus FG",
                 message: paired_rm
                     ? `Produk dipindah ke trash. RM pasangan "${paired_rm.name}" ikut dipindah ke trash.`
-                    : "Produk dipindah ke trash",
+                    : released_rm
+                        ? `Produk dipindah ke trash. RM pasangan "${released_rm.name}" tetap aktif dan dilepas dari produk ini.`
+                        : "Produk dipindah ke trash",
             });
             invalidate();
         },

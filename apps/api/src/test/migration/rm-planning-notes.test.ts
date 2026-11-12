@@ -108,7 +108,26 @@ describe("20261111160000_rm_planning_notes: rm_planning_note_revisions", () => {
       `SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'rm_planning_note_revisions' ORDER BY indexname`,
     );
     const byName = Object.fromEntries(rows.map((row) => [row.indexname, row.indexdef]));
-    expect(byName.rm_planning_note_revisions_rm_id_changed_at_idx).toContain("(rm_id, changed_at DESC)");
+    // 20261112130000_rm_note_revision_seq replaced (rm_id, changed_at DESC) with the seq tie-breaker (L140).
+    expect(byName.rm_planning_note_revisions_rm_id_changed_at_idx).toBeUndefined();
+    expect(byName.rm_planning_note_revisions_rm_id_changed_at_seq_idx).toContain("(rm_id, changed_at DESC, seq DESC)");
     expect(byName.rm_planning_note_revisions_rm_id_year_month_idx).toContain("(rm_id, year, month)");
+  });
+});
+
+describe("20261112130000_rm_note_revision_seq: revision insert order (L140)", () => {
+  test("gives each new revision a higher seq, also inside one changed_at millisecond", async () => {
+    await inRolledBackTransaction(async () => {
+      await seedRawMaterial("rm-note-seq");
+      // One transaction: now() is the same for both rows, so changed_at ties.
+      await client.query(INSERT_REVISION, ["rm-note-seq", 11, 2026, null, "A"]);
+      await client.query(INSERT_REVISION, ["rm-note-seq", 11, 2026, "A", "B"]);
+
+      const rows = await client.query<{ note_after: string; seq: number }>(
+        `SELECT note_after, seq FROM "rm_planning_note_revisions" WHERE rm_id = 'rm-note-seq' ORDER BY changed_at DESC, seq DESC`,
+      );
+      expect(rows.rows.map((row) => row.note_after)).toEqual(["B", "A"]);
+      expect(rows.rows[0]!.seq).toBeGreaterThan(rows.rows[1]!.seq);
+    });
   });
 });

@@ -10,7 +10,8 @@ import type { RequestUser } from "../../../../../types/index.js";
 
 // requirePerm covers inventory:fg:write; the action also writes the RM and the recipe, and link mode
 // reads an RM, so those keys are checked here after validation, as the builder does (FG README S01 row).
-const assertPairPerms = (c: Context, body: RequestFGPairedRmDTO): void => {
+// Shared with the FG create (README PC1): the same keys for the pair at create.
+export const assertPairPerms = (c: Context, body: RequestFGPairedRmDTO): void => {
     const need: string[] = [PERMISSIONS.inventory.rmWrite, PERMISSIONS.forecastRecipe.write];
     if (body.mode === "EXISTING") need.push(PERMISSIONS.inventory.rmRead);
     for (const perm of need) {
@@ -19,7 +20,12 @@ const assertPairPerms = (c: Context, body: RequestFGPairedRmDTO): void => {
 };
 
 // S26: an FG code and an RM barcode may hold control characters inside the value; the log keeps none.
-const withoutControlChars = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/gu, "");
+export const withoutControlChars = (value: string): string => value.replace(/[\u0000-\u001f\u007f]/gu, "");
+
+/** The RM part of a pair log line: RM id and barcode first (the log cuts after 252 characters), control characters removed. */
+export const pairLogDetail = (pair: { rm_id: string; rm_barcode: string | null; created: boolean; recipe_item_added: boolean }): string =>
+    `RM ${pair.rm_id} (${pair.rm_barcode === null ? "-" : withoutControlChars(pair.rm_barcode)})` +
+    `${pair.created ? "; created RM" : ""}${pair.recipe_item_added ? "; added to recipe" : ""}`;
 
 export const pairHandler = async (c: Context) => {
     const { slug } = getValidated<ParamFGDTO>(c, "param");
@@ -30,11 +36,6 @@ export const pairHandler = async (c: Context) => {
     const result = await pairedRmService.pair(slug, body, actorEmail, { canReadRm: hasPerm(c, PERMISSIONS.inventory.rmRead) });
 
     // The FG code (max 100) and the RM id and barcode come first, so a cut after 252 characters keeps them.
-    const barcode = result.rm_barcode === null ? "-" : withoutControlChars(result.rm_barcode);
-    await logActivity(
-        c, "UPDATE",
-        `Paired FG ${withoutControlChars(result.fg_code)} with RM ${result.rm_id} (${barcode})` +
-        `${result.created ? "; created RM" : ""}${result.recipe_item_added ? "; added to recipe" : ""}`,
-    );
+    await logActivity(c, "UPDATE", `Paired FG ${withoutControlChars(result.fg_code)} with ${pairLogDetail(result)}`);
     return sendSuccess(c, result.fg, 200);
 };

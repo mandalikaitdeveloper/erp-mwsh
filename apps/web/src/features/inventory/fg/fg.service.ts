@@ -50,7 +50,7 @@ export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
 // Update is a PATCH on the slug; the BE applies `RequestFGSchema.partial()`.
-export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
+export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
 
 // Lifecycle uses the shared FG status enum. The BE takes the target
@@ -77,8 +77,12 @@ export const pairRm = (slug: string, body: RequestFGPairedRmDTO): Promise<Respon
 
 // Soft-delete → trash (BE returns the slug and the paired RM that moved with it).
 // Restore brings the FG, and its trashed paired RM, back to active.
-export const softDelete = (slug: string): Promise<ResponseFGDeleteDTO> =>
-    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
+// README TD1: `trashPairedRm` false keeps the paired RM live and releases the pair; omitted keeps the server default.
+export const softDelete = (slug: string, options: { trashPairedRm?: boolean } = {}): Promise<ResponseFGDeleteDTO> =>
+    apiFetch(`${BASE}/${slug}`, {
+        method: "DELETE",
+        ...(options.trashPairedRm === undefined ? {} : { searchParams: { trash_paired_rm: options.trashPairedRm } }),
+    });
 
 export const restore = (slug: string): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });

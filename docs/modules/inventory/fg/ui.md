@@ -5,6 +5,7 @@
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
 | Bulk status dialog | FG list selection bar | `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | Delete and restore confirm dialogs | FG list row actions | `inventory:fg:delete`, `inventory:fg:write` | implemented ([plan](../../../plans/2026-11-11-fg-trash-paired-rm.md)) |
+| RM pasangan in Tambah Produk | Create FG dialog | `inventory:fg:write`; pair choices also need `inventory:rm:write` and `forecast:recipe:write` (picker and proposal also `inventory:rm:read`) | implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)) |
 | RM pasangan section | Edit FG dialog | Read: `inventory:fg:write`. Actions: also `inventory:rm:write` and `forecast:recipe:write`; proposal, picker, and **Hubungkan** also `inventory:rm:read` | implemented ([plan](../../../plans/2026-11-11-fg-paired-rm-link.md)) |
 
 ## List loading
@@ -56,7 +57,7 @@ Offer **Keluarkan dari pilihan** to remove the blocking FG from the checked sele
 
 ## Delete and restore confirm dialogs
 
-The delete dialog adds **RM pasangan "<name>" (<barcode>) juga dipindah ke trash.** when the paired RM is live. It shows the barcode part only when the barcode is not null.
+The delete dialog shows the checkbox **Hapus RM pasangan juga** (on by default) when the paired RM is live. On: the text adds **RM pasangan "<name>" (<barcode>) juga dipindah ke trash.** Off: the text adds **RM pasangan "<name>" tetap aktif dan dilepas dari produk ini.** The request sends `trash_paired_rm` from the checkbox (TD1). It shows the barcode part only when the barcode is not null.
 
 The restore dialog adds **RM pasangan "<name>" juga dipulihkan.** when the paired RM is in Trash.
 
@@ -90,3 +91,13 @@ Buat RM dari FG
 ## Pair invariant in the edit dialogs and imports
 
 The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED`: the unit message on the unit field, the Others message on **Others** for an RM. The import previews show the row error in the existing error column. No new control.
+
+## RM pasangan in Tambah Produk
+
+A block **RM Pasangan** at the end of the create form, with a shadcn `Select` of three choices (DS-O02 allows a select for 2–12 options; the kit has no radio component, and a new one would add a dependency): **Tanpa RM pasangan** (default), **Hubungkan RM yang ada**, **Buat RM dari FG**. The choice is not a request field: the block reads it from `paired_rm` and writes `paired_rm`.
+
+- **Hubungkan RM yang ada** shows `RmPicker` (`paired=false`, unit under each option) and proposes the RM whose barcode equals the typed code exactly (the same proposal query as the edit section, debounced).
+- **Buat RM dari FG** shows **RM baru memakai nama, unit, dan kode produk ini sebagai barcode.** Disable it with the edit section hints (no unit is PCS on the server, so only the code over 50 characters blocks).
+- The note **RM akan ditambahkan ke resep dengan jumlah 1.** shows under the two pair choices.
+- **Tambah Produk** stays the one primary action and sends the FG and the pair in one request. A pair error shows its server message at the block (no FG is created).
+- Without the pair keys, the block does not show. Without `inventory:rm:read`, only **Tanpa RM pasangan** and **Buat RM dari FG** show.

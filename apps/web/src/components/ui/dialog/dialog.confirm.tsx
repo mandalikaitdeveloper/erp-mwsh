@@ -21,6 +21,8 @@ interface ConfirmDialogProps {
     variant?: "destructive" | "default";
     isPending?: boolean;
     onConfirm: () => void | Promise<void>;
+    /** Optional content between the description and the buttons, for example one option checkbox. */
+    children?: React.ReactNode;
 }
 
 export function ConfirmDialog({
@@ -34,6 +36,7 @@ export function ConfirmDialog({
     variant = "default",
     isPending,
     onConfirm,
+    children,
 }: ConfirmDialogProps) {
     const [localOpen, setLocalOpen] = useState(false);
     const setOpen = onOpenChange ?? setLocalOpen;
@@ -59,6 +62,7 @@ export function ConfirmDialog({
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
+                {children}
                 <DialogFooter className="gap-2 sm:gap-0">
                     <Button
                         variant="outline"

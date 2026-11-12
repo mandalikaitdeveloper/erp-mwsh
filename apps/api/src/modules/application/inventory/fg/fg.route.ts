@@ -12,6 +12,7 @@ import {
     RequestFGSchema,
     QueryFGSchema,
     ParamFGSchema,
+    QueryFGDeleteSchema,
     RequestFGBulkForecastSchema,
     RequestFGBulkStatusSchema,
 } from "./fg.schema.js";
@@ -142,7 +143,7 @@ fgRoute.patch(
     "/:slug",
     requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
-    validate("json", RequestFGSchema.omit({ forecast_group: true }).partial().extend({ forecast_group_change: RequestFGGroupingChangeSchema.optional() }).strict()),
+    validate("json", RequestFGSchema.omit({ forecast_group: true, paired_rm: true }).partial().extend({ forecast_group_change: RequestFGGroupingChangeSchema.optional() }).strict()),
     updateHandler,
 );
 
@@ -150,6 +151,7 @@ fgRoute.delete(
     "/:slug",
     requirePerm(PERMISSIONS.inventory.fgDelete),
     validate("param", ParamFGSchema),
+    validate("query", QueryFGDeleteSchema),
     softDeleteHandler,
 );
 

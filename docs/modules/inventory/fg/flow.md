@@ -71,3 +71,20 @@ flowchart TD
 
 A deadlock or serialization failure answers 409 (README P10), the same as the trash flow.
 The web app refreshes the FG caches, the RM list caches, and the recipe BOM caches (`invalidateRecipeBom`) after a pair.
+
+## Delete with or without the paired RM
+
+Status is implemented ([plan](../../../plans/2026-11-12-fg-pair-create-delete-option.md)). See the [business rules](README.md#business-rules) TD1–TD4.
+
+```mermaid
+flowchart TD
+  Del[DELETE /inventory/fg/:slug?trash_paired_rm] --> LockFG[Lock the live FG row, Prodev guard]
+  LockFG --> LockRM[Lock the paired RM row]
+  LockRM --> Opt{trash_paired_rm}
+  Opt -->|true| Old[T1-T3, T5 as today]
+  Opt -->|false| Rel[Trash the FG only; clear paired_fg_id; remove the anchor group item]
+  Old --> After[After commit: sheet jobs, activity log]
+  Rel --> After
+```
+
+The pair at create runs inside the FG create transaction: create the FG row, then the pair steps of "Pair an FG with an RM" with the new FG.

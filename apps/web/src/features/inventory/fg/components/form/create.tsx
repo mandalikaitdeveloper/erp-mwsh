@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FGFormActions } from "./fg-form-actions";
 import { FGProductFields, FGPlanningFields } from "./fg-form-fields";
 import { ForecastGroupFields } from "./forecast-group-fields";
+import { CreatePairedRmFields } from "./create-paired-rm-fields";
 import { ApiClientError } from "@/lib/api";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
@@ -62,7 +63,12 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409 && data.forecast_group) {
                 form.setError("forecast_group.version", { message: error.message });
-            } else if (!handleApiFormError(error, form.setError)) {
+            } else if (handleApiFormError(error, form.setError)) {
+                return;
+            } else if (data.paired_rm && error instanceof ApiClientError && [404, 409, 422].includes(error.status)) {
+                // README PC1: a refused pair creates no FG; show the server message at the RM Pasangan block.
+                form.setError("paired_rm", { type: "server", message: error.message });
+            } else {
                 setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyimpan produk" });
             }
         }
@@ -86,6 +92,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                     </FGFormSection>
                 </Can>
 
+                <CreatePairedRmFields />
             </div>
             <FGFormActions onCancel={onCancel} pending={create.isPending} disabled={create.isPending || groupCreating} label="Simpan Produk" />
         </Form>
