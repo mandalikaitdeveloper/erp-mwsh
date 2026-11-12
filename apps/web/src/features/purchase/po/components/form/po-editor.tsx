@@ -37,6 +37,7 @@ import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-disco
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import type { PurchaseOrderEditorSection } from "./po-editor-drawer";
 import { PoConflictNotice } from "./po-conflict-notice";
+import { createConflictMessage } from "./po-create-conflict";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
@@ -256,7 +257,9 @@ export function PurchaseOrderEditor({
             onSaved?.(saved);
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409) {
-                setConflict(true);
+                // The version-conflict notice is true only for replace; a create 409 is a toast (BR11).
+                if (initial) setConflict(true);
+                else setError({ message: createConflictMessage(error) });
                 return;
             }
             const incomplete = parseIncompleteKeys(error);

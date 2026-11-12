@@ -222,6 +222,9 @@ export const RequestPurchaseOrderSchema = z.object({
   // false for an omitted flag, and replace, financials, and amend keep the stored value.
   no_additional_charges: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
+  // Manual draft create only (po-draft-idempotency BR1): the create route picks it and makes it
+  // required. Replace and cancel do not pick it.
+  idempotency_key: z.uuid("Idempotency key harus UUID").optional(),
 });
 export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
@@ -249,6 +252,8 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   PURCHASE_ORDER_INVALID_STATUS: "PURCHASE_ORDER_INVALID_STATUS",
   // po-discount BR3: the discount sum is more than the subtotal (PO currency or IDR).
   PO_DISCOUNT_EXCEEDS_SUBTOTAL: "PO_DISCOUNT_EXCEEDS_SUBTOTAL",
+  // po-draft-idempotency BR11: 409 when an allocation is more than the open Work Order quantity.
+  WORK_ORDER_ALLOCATION_OVERFLOW: "WORK_ORDER_ALLOCATION_OVERFLOW",
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 

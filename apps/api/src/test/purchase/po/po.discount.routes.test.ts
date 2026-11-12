@@ -35,6 +35,8 @@ type Envelope = { code?: string; data?: unknown };
 const parsedData = async (res: Response) => ResponsePurchaseOrderSchema.parse(((await res.json()) as Envelope).data);
 const money = (value: { toFixed: (digits: number) => string }) => value.toFixed(2);
 const body = (extra: Record<string, unknown> = {}) => JSON.parse(JSON.stringify(fx.draftBody(extra))) as Record<string, unknown>;
+// POST / needs an idempotency key (po-draft-idempotency BR1); PUT does not pick it.
+const createBody = (extra: Record<string, unknown> = {}) => ({ ...body(extra), idempotency_key: crypto.randomUUID() });
 
 describe("AC13 / AC25: detail", () => {
     test("AC13: a PO with a discount has charge_discount and the BR7 landed cost; it parses with the shared schema", async () => {
@@ -71,7 +73,7 @@ describe("AC13 / AC25: detail", () => {
 
 describe("AC5: 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL on each draft writer route", () => {
     test("POST / with a discount above the subtotal", async () => {
-        const res = await send(writeToken, "POST", "/", body({ charges: [fx.discount(1_000_001)] }));
+        const res = await send(writeToken, "POST", "/", createBody({ charges: [fx.discount(1_000_001)] }));
 
         expect(res.status).toBe(422);
         expect(((await res.json()) as Envelope).code).toBe("PO_DISCOUNT_EXCEEDS_SUBTOTAL");
@@ -89,7 +91,7 @@ describe("AC5: 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL on each draft writer route", () 
     });
 
     test("401 without a token", async () => {
-        expect((await send(null, "POST", "/", body({ charges: [fx.discount(100)] }))).status).toBe(401);
+        expect((await send(null, "POST", "/", createBody({ charges: [fx.discount(100)] }))).status).toBe(401);
     });
 });
 
@@ -97,7 +99,7 @@ describe("AB2: tampered treatment, billed_by, amount, or totals", () => {
     const tampered = (amount: number) => ({ ...fx.discount(amount), treatment: "LANDED_COST", billed_by: "THIRD_PARTY", amount: 1, amount_idr: 1 });
 
     test("create drops the unknown charge keys and the top-level total; the snapshot equals the master", async () => {
-        const res = await send(writeToken, "POST", "/", { ...body({ charges: [tampered(100_000)] }), total_amount: 1 });
+        const res = await send(writeToken, "POST", "/", { ...createBody({ charges: [tampered(100_000)] }), total_amount: 1 });
 
         expect(res.status).toBe(201);
         const created = await parsedData(res);

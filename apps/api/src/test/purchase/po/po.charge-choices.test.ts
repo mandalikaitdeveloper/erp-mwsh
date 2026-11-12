@@ -58,6 +58,8 @@ const draftBody = (extra: Record<string, unknown> = {}) => ({
     items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok", unit_price: 1000, allocations: [] }],
     ...extra,
 });
+// POST / needs an idempotency key (po-draft-idempotency BR1); PUT does not pick it.
+const createBody = (extra: Record<string, unknown> = {}) => ({ ...draftBody(extra), idempotency_key: crypto.randomUUID() });
 const create = (extra: Record<string, unknown> = {}) => createDraft(draftBody(extra) as never, system, undefined, ACTOR);
 const replace = (slug: string, version: number, extra: Record<string, unknown> = {}) =>
     replaceDraft(slug, { ...draftBody(extra), expected_version: version } as never, system, undefined, ACTOR);
@@ -375,29 +377,29 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
 
     describe("POST / (draft create)", () => {
         test("401 without a token", async () => {
-            expect((await send(null, "POST", "", draftBody())).status).toBe(401);
+            expect((await send(null, "POST", "", createBody())).status).toBe(401);
         });
 
         test("403 without the write key", async () => {
-            expect((await send(readToken, "POST", "", draftBody())).status).toBe(403);
+            expect((await send(readToken, "POST", "", createBody())).status).toBe(403);
         });
 
         test("201 with omitted flags stored false", async () => {
-            const res = await send(writeToken, "POST", "", draftBody());
+            const res = await send(writeToken, "POST", "", createBody());
 
             expect(res.status).toBe(201);
             expect(((await res.json()) as { data: { no_additional_charges: boolean } }).data.no_additional_charges).toBe(false);
         });
 
         test("422 PO_CHARGE_CHOICE_CONFLICT", async () => {
-            const res = await send(writeToken, "POST", "", draftBody({ no_additional_charges: true, charges: [freight] }));
+            const res = await send(writeToken, "POST", "", createBody({ no_additional_charges: true, charges: [freight] }));
 
             expect(res.status).toBe(422);
             expect(await codeOf(res)).toBe("PO_CHARGE_CHOICE_CONFLICT");
         });
 
         test("422 VALIDATION_ERROR for a draft rule (quantity sum)", async () => {
-            const res = await send(writeToken, "POST", "", draftBody({ items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }] }));
+            const res = await send(writeToken, "POST", "", createBody({ items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }] }));
 
             expect(res.status).toBe(422);
             expect(await codeOf(res)).toBe("VALIDATION_ERROR");
@@ -406,11 +408,11 @@ describe("AC20 / AC8 / AC11 / AB5: routes", () => {
         test("404 NOT_FOUND for a deleted supplier", async () => {
             await prisma.supplier.update({ where: { code: CODE }, data: { deleted_at: new Date() } });
 
-            expect((await send(writeToken, "POST", "", draftBody())).status).toBe(404);
+            expect((await send(writeToken, "POST", "", createBody())).status).toBe(404);
         });
 
         test("400 VALIDATION_ERROR on a schema error", async () => {
-            expect((await send(writeToken, "POST", "", draftBody({ no_additional_charges: "yes" }))).status).toBe(400);
+            expect((await send(writeToken, "POST", "", createBody({ no_additional_charges: "yes" }))).status).toBe(400);
         });
     });
 
