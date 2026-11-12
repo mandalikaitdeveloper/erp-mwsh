@@ -32,6 +32,8 @@ export const RequestFGSchema = z.object({
   lead_time: z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif").nullable().optional(),
   distribution_percentage: z.number({ message: "Persentase distribusi wajib berupa angka" }).min(0, "Persentase distribusi tidak boleh negatif").max(200, "Persentase distribusi maksimal 200").nullable().optional(),
   safety_percentage: z.number({ message: "Persentase safety wajib berupa angka" }).min(0, "Persentase safety tidak boleh negatif").max(200, "Persentase safety maksimal 200").nullable().optional(),
+  // Paired FG stock setting (README F1). No default here: an omitted value on edit keeps the stored value; create writes false.
+  count_fg_stock_in_rm_planning: z.boolean({ message: "Pengaturan stok FG di RM wajib berupa boolean" }).optional(),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
@@ -65,6 +67,8 @@ export const ResponseFGSchema = z.object({
     safety_percentage: z.number(),
   }).nullable(),
   paired_rm: pairedRmSchema.extend({ is_deleted: z.boolean() }).nullable(),
+  // Additive (README F1, H06): optional until the FG response mapper returns it.
+  count_fg_stock_in_rm_planning: z.boolean().optional(),
 });
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 

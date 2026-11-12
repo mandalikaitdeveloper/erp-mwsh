@@ -23,6 +23,7 @@ function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
         unit_id:     1,
         description: null,
         is_others:   false,
+        count_fg_stock_in_rm_planning: false,
         updated_by:  null,
         created_at:  new Date(),
         updated_at:  new Date(),

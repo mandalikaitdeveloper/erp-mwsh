@@ -399,6 +399,9 @@ model FinishGood {
   updated_at  DateTime  @updatedAt
   deleted_at  DateTime?
 
+  // Paired FG stock setting (FG README F1–F3): RM planning adds this FG's stock to its live paired RM. Default off; FG import never changes it.
+  count_fg_stock_in_rm_planning Boolean @default(false)
+
   category          FinishGoodCategory?      @relation(fields: [category_id], references: [id])
   size              FinishGoodSize?          @relation(fields: [size_id], references: [id])
   unit              Unit?                    @relation(fields: [unit_id], references: [id])

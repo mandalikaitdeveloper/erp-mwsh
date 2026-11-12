@@ -22,6 +22,7 @@ import {
   type ResponseFGDeleteDTO,
   ResponseFGSchema,
 } from "./fg.schema.js";
+import { RequestFGBuilderSchema } from "./builder/builder.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
 import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
 
@@ -120,6 +121,48 @@ describe("FG response forecast group membership", () => {
       },
     }).success).toBe(true);
     expect(ResponseFGSchema.safeParse(responseFG).success).toBe(false);
+  });
+});
+
+describe("FG paired FG stock setting (README F1–F3, H06)", () => {
+  const fg = { code: "FG-001", name: "Test FG", size: 1 };
+  const row = { ...responseFG, forecast_group: null };
+
+  test.each([true, false])("the request keeps %s", (value) => {
+    expect(RequestFGSchema.parse({ ...fg, count_fg_stock_in_rm_planning: value }).count_fg_stock_in_rm_planning).toBe(value);
+  });
+
+  test("the request leaves an omitted value undefined, so an edit keeps the stored value", () => {
+    const parsed = RequestFGSchema.parse(fg);
+    expect(parsed.count_fg_stock_in_rm_planning).toBeUndefined();
+    expect(parsed).not.toHaveProperty("count_fg_stock_in_rm_planning");
+  });
+
+  test.each(["true", 1, 0, null, {}])("the request rejects the non-boolean %p with an Indonesian message", (value) => {
+    const result = RequestFGSchema.safeParse({ ...fg, count_fg_stock_in_rm_planning: value });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues).toHaveLength(1);
+    expect(result.error.issues[0]?.path).toEqual(["count_fg_stock_in_rm_planning"]);
+    expect(result.error.issues[0]?.message).toBe("Pengaturan stok FG di RM wajib berupa boolean");
+  });
+
+  test("the FG Builder request inherits the field through RequestFGSchema", () => {
+    expect(RequestFGBuilderSchema.parse({ fg: { ...fg, count_fg_stock_in_rm_planning: true } }).fg.count_fg_stock_in_rm_planning).toBe(true);
+    expect(RequestFGBuilderSchema.parse({ fg }).fg.count_fg_stock_in_rm_planning).toBeUndefined();
+    expect(RequestFGBuilderSchema.safeParse({ fg: { ...fg, count_fg_stock_in_rm_planning: "yes" } }).success).toBe(false);
+  });
+
+  test.each([true, false])("the response keeps %s", (value) => {
+    expect(ResponseFGSchema.parse({ ...row, count_fg_stock_in_rm_planning: value }).count_fg_stock_in_rm_planning).toBe(value);
+  });
+
+  test("the response field is optional, so a row without it still parses", () => {
+    expect(ResponseFGSchema.safeParse(row).success).toBe(true);
+  });
+
+  test.each(["true", 1, null])("the response rejects the non-boolean %p", (value) => {
+    expect(ResponseFGSchema.safeParse({ ...row, count_fg_stock_in_rm_planning: value }).success).toBe(false);
   });
 });
 
