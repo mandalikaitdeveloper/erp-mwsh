@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { Ellipsis, ListChecks, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
     DropdownMenu,
@@ -23,16 +25,19 @@ export interface FGRowActionsProps {
     onEdit?: (slug: string, triggerId: string) => void;
     onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
     onResync?: (slug: string) => void;
-    onDelete?: (slug: string) => Promise<void>;
+    /** `trashPairedRm` is set only when the FG has a live paired RM (README TD1). */
+    onDelete?: (slug: string, trashPairedRm?: boolean) => Promise<void>;
     isResyncing?: boolean;
 }
 
 export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, isResyncing }: FGRowActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const [trashPairedRm, setTrashPairedRm] = useState(true);
     const actionTrigger = useRef<HTMLButtonElement>(null);
     const openAfterMenuClose = useRef<(() => void) | null>(null);
     const { slug, code, status } = product;
     const triggerId = `fg-row-action-${slug}`;
+    const hasLivePairedRm = product.paired_rm !== null && !product.paired_rm.is_deleted;
 
     return (
         <>
@@ -85,7 +90,11 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
                         <>
                             {(onEdit || onStatus || onResync) && <DropdownMenuSeparator />}
                             <DropdownMenuItem variant="destructive" onSelect={() => {
-                                openAfterMenuClose.current = () => setDeleteOpen(true);
+                                openAfterMenuClose.current = () => {
+                                    // Each open starts with the default: the paired RM goes to trash too.
+                                    setTrashPairedRm(true);
+                                    setDeleteOpen(true);
+                                };
                             }}>
                                 <Trash2 aria-hidden="true" /> Hapus Produk
                             </DropdownMenuItem>
@@ -102,11 +111,22 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
                         actionTrigger.current?.focus();
                     }}
                     title={`Hapus Produk ${code}?`}
-                    description={deleteDescription(product)}
+                    description={deleteDescription(product, trashPairedRm)}
                     confirmLabel="Hapus"
                     variant="destructive"
-                    onConfirm={() => onDelete(slug)}
-                />
+                    onConfirm={() => (hasLivePairedRm ? onDelete(slug, trashPairedRm) : onDelete(slug))}
+                >
+                    {hasLivePairedRm && (
+                        <div className="flex items-center gap-2">
+                            <Checkbox
+                                id={`${triggerId}-trash-paired-rm`}
+                                checked={trashPairedRm}
+                                onCheckedChange={(checked) => setTrashPairedRm(checked === true)}
+                            />
+                            <Label htmlFor={`${triggerId}-trash-paired-rm`} className="text-sm">Hapus RM pasangan juga</Label>
+                        </div>
+                    )}
+                </ConfirmDialog>
             )}
         </>
     );
