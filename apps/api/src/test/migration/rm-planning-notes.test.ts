@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { expectRestrictedDelete } from "./restrict-delete.js";
 
 // Runs on the real migrated tables of 20261111160000_rm_planning_notes. Every test works in one
 // transaction and rolls it back (L021). Rules: docs/modules/forecast/rm-notes/data.md.
@@ -23,8 +24,7 @@ async function inRolledBackTransaction(run: () => Promise<void>): Promise<void> 
   }
 }
 
-// 23001 restrict_violation: ON DELETE RESTRICT.
-type Refusal = "23505" | "23514" | "23001";
+type Refusal = "23505" | "23514";
 
 // A failed statement aborts the transaction; a savepoint keeps the later statements usable.
 async function expectRefused(sql: string, params: unknown[], code: Refusal, constraint: string): Promise<void> {
@@ -80,12 +80,16 @@ describe("20261111160000_rm_planning_notes: rm_planning_notes", () => {
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict");
       await client.query(INSERT_NOTE, ["rm-note-restrict", 11, 2026, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"], "23001", "rm_planning_notes_rm_id_fkey");
+      await expectRestrictedDelete(client, "rm_planning_notes", "rm_planning_notes_rm_id_fkey", () =>
+        client.query(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"]),
+      );
     });
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict-rev");
       await client.query(INSERT_REVISION, ["rm-note-restrict-rev", 11, 2026, null, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"], "23001", "rm_planning_note_revisions_rm_id_fkey");
+      await expectRestrictedDelete(client, "rm_planning_note_revisions", "rm_planning_note_revisions_rm_id_fkey", () =>
+        client.query(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"]),
+      );
     });
   });
 });

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { expectRestrictedDelete } from "./restrict-delete.js";
 
 // Runs on the real migrated tables. Every test works in one transaction and rolls it back (L021).
 const MIGRATION = new URL(
@@ -270,18 +271,12 @@ describe("20261111080000_forecast_discontinue: discontinue_anchors (D2)", () => 
       await seedFinishGood("fg-fdisc-r");
       await seedRawMaterial("rm-fdisc-r");
       await client.query(INSERT_ANCHOR, ["fg-fdisc-r", 11, "rm-fdisc-r", 1]);
-      for (const sql of [`DELETE FROM "finish_goods" WHERE id = 'fg-fdisc-r'`, `DELETE FROM "raw_materials" WHERE id = 'rm-fdisc-r'`]) {
-        await client.query("SAVEPOINT restricted");
-        let code: string | undefined;
-        try {
-          await client.query(sql);
-        } catch (error) {
-          code = (error as { code?: string }).code;
-        }
-        await client.query("ROLLBACK TO SAVEPOINT restricted");
-        // ON DELETE RESTRICT raises restrict_violation (23001), not foreign_key_violation (23503).
-        expect(code).toBe("23001");
-      }
+      await expectRestrictedDelete(client, "discontinue_anchors", "discontinue_anchors_fg_id_fkey", () =>
+        client.query(`DELETE FROM "finish_goods" WHERE id = $1`, ["fg-fdisc-r"]),
+      );
+      await expectRestrictedDelete(client, "discontinue_anchors", "discontinue_anchors_anchor_rm_id_fkey", () =>
+        client.query(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-fdisc-r"]),
+      );
     });
   });
 });
