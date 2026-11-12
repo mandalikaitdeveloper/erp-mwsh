@@ -46,6 +46,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
+  // Payment term documents restrict their PO.
+  await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
   await prisma.purchaseOrder.deleteMany();
