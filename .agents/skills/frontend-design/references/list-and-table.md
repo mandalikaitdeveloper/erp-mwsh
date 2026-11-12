@@ -37,6 +37,7 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 ## Table toolbar and title
 
 Use one toolbar immediately above the column headings (DS-B02, DS-B04).
+Follow [Trash views](#trash-views) for deleted records (DS-B06).
 
 - Put the title and counts on the left. Omit a repeated title when the surrounding area names the table.
 - Put the result count in parentheses, such as "Produk (374)". Omit the count at zero.
@@ -46,9 +47,9 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 - Put active-list tools on the right. Order reload, column settings, export, and overflow.
 - Place a business action that operates on the table results before these tools.
 - Separate permanent cleanup with a divider when it shares the toolbar with other actions.
-- Keep column settings in the same toolbar. Reuse the settings control that belongs to `DataTable`.
+- Keep active-list column settings in the toolbar. Reuse the `DataTable` control.
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
-- Keep the main action and any create, add, or delete action visible. Use a neutral variant if the page already has a primary action.
+- Keep available main, create, add, and delete actions visible. Use a neutral variant if the page already has a primary action.
 - **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
 - Use one export menu when both scopes are available. Label its groups "Baris Terpilih" and "Semua Hasil Filter".
 - Show "Baris Terpilih" only with an active selection. Keep CSV and print or PDF under the scope they use.
@@ -57,10 +58,12 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 
 - Hide create, import, sync, export, print, column settings, and routine reload (DS-B06).
 - Keep search, filters, navigation back to the active list, and retry on load failure.
-- Show "Kosongkan Sampah" when cleanup is supported and permitted. Confirm its full scope.
+- Show "Kosongkan Sampah" on the right of the toolbar when cleanup is supported and permitted.
+- Confirm the full cleanup scope, including records outside the filter when applicable.
 - Keep permitted "Pulihkan" and "Hapus Permanen" actions in the row.
 - Use "Pilih aksi" when a row offers multiple actions. Use a direct button for one action.
 - Enable selection only for supported and permitted bulk Trash actions.
+- Clear selection when the user switches views.
 
 ## Row actions and navigation
 
