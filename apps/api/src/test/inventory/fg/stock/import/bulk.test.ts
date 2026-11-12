@@ -410,3 +410,30 @@ describe("applyFGStockImport — target month only (spec §7.1, review r1 F1)", 
     expect(await qtyOf(october)).toBe(4);
   });
 });
+
+describe("applyFGStockImport — unchanged qty in a month without its own row", () => {
+  const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+
+  test("writes the period row at the carried qty, with no movement; a second import writes nothing", async () => {
+    const item = await seedFg("6");
+    const wh = await seedWh("u6");
+    await prisma.fGStock.create({
+      data: { fg_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 12, qty_before: 0, updated_by: ACTOR },
+    });
+    const rows = [{ fg_id: item.id, location_id: wh.id, stock_condition: "GOOD" as const, qty: 12 }];
+
+    const first = await applyFGStockImport(rows, ACTOR, periodMonth);
+
+    expect(first).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    const current = await prisma.fGStock.findUniqueOrThrow({
+      where: { fg_stock_period_unique: { fg_id: item.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
+    });
+    expect([Number(current.qty), Number(current.qty_before)]).toEqual([12, 12]);
+    expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+
+    const second = await applyFGStockImport(rows, ACTOR, periodMonth);
+
+    expect(second).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    expect(await prisma.fGStock.count({ where: { fg_id: item.id } })).toBe(2);
+  });
+});
