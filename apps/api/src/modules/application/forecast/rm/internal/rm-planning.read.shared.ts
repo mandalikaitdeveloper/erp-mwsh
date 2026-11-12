@@ -127,6 +127,7 @@ export const toAnchorRow = (
         minimum_order_packs: anchor.minimumOrderPacks,
         minimum_order_stock_quantity: anchor.minimumOrderStockQuantity,
         stock_per_pack: anchor.stockPerPack ?? null,
+        yield_per_anchor_unit: anchor.yieldPerUnit ?? null,
     };
 };
 

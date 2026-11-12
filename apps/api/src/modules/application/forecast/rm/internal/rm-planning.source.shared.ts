@@ -317,6 +317,7 @@ const applyAnchorGroups = async (
                 uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
                 minimumOrderPacks: null,
                 minimumOrderStockQuantity: null,
+                yieldPerUnit: guardGroup(group, () => bomDecimalToNumber(member.yieldPerUnit)),
             };
         }
 
