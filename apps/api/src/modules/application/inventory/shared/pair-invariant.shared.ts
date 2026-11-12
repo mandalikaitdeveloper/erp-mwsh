@@ -34,15 +34,15 @@ export const assertPairConsistent = (next: PairUnits): void => {
     }
 };
 
-/** Maps the P14 trigger refusal to 422 and a deadlock or serialization failure to 409 (P10). */
-export const mapPairWriteError = (err: unknown): unknown => {
+/** Throws the P14 trigger refusal as 422, a deadlock or serialization failure as 409 (P10), and any other error as is. */
+export const throwPairWriteError = (err: unknown): never => {
     if (isPrismaCheckViolationOn(err, PAIR_INVARIANT_CONSTRAINT)) {
         const message = err instanceof Error && err.message.includes("is_others")
             ? PAIR_UNIT_LOCKED_OTHERS_MESSAGE
             : PAIR_UNIT_LOCKED_UNIT_MESSAGE;
-        return pairUnitLockedError(message);
+        throw pairUnitLockedError(message);
     }
-    return isPrismaLockConflictError(err) ? new ConflictError(LOCK_CONFLICT_MESSAGE) : err;
+    throw isPrismaLockConflictError(err) ? new ConflictError(LOCK_CONFLICT_MESSAGE) : err;
 };
 
 type LockedFg = { id: string; unit_id: number | null };

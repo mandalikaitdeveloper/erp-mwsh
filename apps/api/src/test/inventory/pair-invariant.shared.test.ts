@@ -7,7 +7,7 @@ import {
     lockPairForFg,
     lockPairForRm,
     lockPairsForImport,
-    mapPairWriteError,
+    throwPairWriteError,
     PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
     PAIR_UNIT_LOCKED_UNIT_MESSAGE,
 } from "../../modules/application/inventory/shared/pair-invariant.shared.js";
@@ -83,7 +83,7 @@ describe("assertPairConsistent (P11)", () => {
     });
 });
 
-describe("mapPairWriteError (P10, P14)", () => {
+describe("throwPairWriteError (P10, P14)", () => {
     test("maps the trigger check_violation of a unit change to 422 PAIR_UNIT_LOCKED", async () => {
         const pcs = await unit("PCS");
         const kg = await unit("KG");
@@ -92,7 +92,7 @@ describe("mapPairWriteError (P10, P14)", () => {
 
         const err = await catchError(prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: kg } }));
 
-        expect(mapPairWriteError(err)).toMatchObject({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_UNIT_MESSAGE });
+        expect(() => throwPairWriteError(err)).toThrow(expect.objectContaining({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_UNIT_MESSAGE }));
     });
 
     test("maps the trigger check_violation of a paired RM set to Others to the Others message", async () => {
@@ -102,7 +102,7 @@ describe("mapPairWriteError (P10, P14)", () => {
 
         const err = await catchError(prisma.rawMaterial.update({ where: { id: rmId }, data: { is_others: true } }));
 
-        expect(mapPairWriteError(err)).toMatchObject({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_OTHERS_MESSAGE });
+        expect(() => throwPairWriteError(err)).toThrow(expect.objectContaining({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_OTHERS_MESSAGE }));
     });
 
     test("maps a deadlock to 409 and passes any other error through", () => {
@@ -111,8 +111,8 @@ describe("mapPairWriteError (P10, P14)", () => {
         });
         const other = new Error("boom");
 
-        expect(mapPairWriteError(deadlock)).toMatchObject({ statusCode: 409, message: "Data sedang diproses. Coba lagi." });
-        expect(mapPairWriteError(other)).toBe(other);
+        expect(() => throwPairWriteError(deadlock)).toThrow(expect.objectContaining({ statusCode: 409, message: "Data sedang diproses. Coba lagi." }));
+        expect(() => throwPairWriteError(other)).toThrow(other);
     });
 });
 

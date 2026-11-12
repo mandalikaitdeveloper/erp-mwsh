@@ -34,7 +34,7 @@ import type {
     ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { assertPairConsistent, lockPairForFg, mapPairWriteError } from "../shared/pair-invariant.shared.js";
+import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../shared/pair-invariant.shared.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
 const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
@@ -455,7 +455,7 @@ export const update = async (
             id: full.id,
         };
     // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
-    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapPairWriteError(err); });
+    }, { maxWait: 5_000, timeout: 15_000 }).catch(throwPairWriteError);
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
     return result.response;
 };

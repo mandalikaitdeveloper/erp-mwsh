@@ -4,7 +4,7 @@ import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
 import { createRMWithParams } from "../../shared/rm-write.shared.js";
 import { assertNotOpenProdevMember } from "../../shared/prodev-member.shared.js";
-import { lockPairForFg, mapPairWriteError } from "../../shared/pair-invariant.shared.js";
+import { lockPairForFg, throwPairWriteError } from "../../shared/pair-invariant.shared.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
 import {
     FG_ALREADY_PAIRED,
@@ -111,7 +111,7 @@ export const pair = async (
     } catch (err) {
         if (isPrismaUniqueErrorOn(err, "paired_fg_id")) throw rmAlreadyPaired();
         if (isPrismaUniqueErrorOn(err, "barcode")) throw barcodeTaken();
-        throw mapPairWriteError(err);
+        return throwPairWriteError(err);
     }
 
     void enqueueRMSheetSync({ action: "upsert", rawMaterialId: result.rm_id });

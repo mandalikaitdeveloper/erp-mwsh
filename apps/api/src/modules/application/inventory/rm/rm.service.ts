@@ -21,7 +21,7 @@ import type {
 import { DEFAULT_RM_Z_VALUE } from "./rm.schema.js";
 import ExcelJS from "exceljs";
 import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
-import { assertPairConsistent, lockPairForRm, mapPairWriteError, pairOthersLockedError } from "../shared/pair-invariant.shared.js";
+import { assertPairConsistent, lockPairForRm, pairOthersLockedError, throwPairWriteError } from "../shared/pair-invariant.shared.js";
 import {
     RM_EXPORT_ALL_HEADERS,
     RM_EXPORT_COLUMN_KEYS,
@@ -270,7 +270,7 @@ export const update = async (
         if (isPrismaUniqueError(err)) {
             throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
         }
-        throw mapPairWriteError(err);
+        return throwPairWriteError(err);
     }
 };
 
