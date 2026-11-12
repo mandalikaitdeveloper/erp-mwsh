@@ -245,7 +245,7 @@ describe("materialsService.detail", () => {
     expect(result.allocations).toEqual([]);
   });
 
-  test("uses only stock from the selected month", async () => {
+  test("uses each location's latest stock at or before the selected month", async () => {
     const rm = await createRM("STOCK");
     const fg = await createFG("STOCK");
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
@@ -256,8 +256,8 @@ describe("materialsService.detail", () => {
     await setStock(rm.id, "LOC-1", 12, 2026, 999);
 
     const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
-    expect(result.stock).toBe(10);
-    expect(result.stock_gap).toBe(-90);
+    expect(result.stock).toBe(13);
+    expect(result.stock_gap).toBe(-87);
   });
 
   test("uses the preferred supplier row and keeps missing price null", async () => {
@@ -321,11 +321,11 @@ describe("materialsService.detail", () => {
   });
 });
 
-// Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero exact month replaces the -2 fixture.
-test("zero exact-month stock wins over an older month and gap floors fractional stock", async () => {
+// Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero latest month replaces the -2 fixture.
+test("zero latest-month stock wins over an older month of the same location and gap floors fractional stock", async () => {
   const rm = await createRM("STOCK-CLAMP");
   await setStock(rm.id, "BOM-MS-CLAMP", 10, 2026, 0);
-  await setStock(rm.id, "BOM-MS-OLD", 9, 2026, 999);
+  await setStock(rm.id, "BOM-MS-CLAMP", 9, 2026, 999);
   let result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
   expect(result.period.horizon).toBe(4);
   expect(result.stock).toBe(0);

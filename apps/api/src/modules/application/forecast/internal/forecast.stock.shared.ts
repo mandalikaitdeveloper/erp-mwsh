@@ -34,10 +34,11 @@ export const loadOpeningFgStock = async (
 };
 
 /**
- * Operational Raw Material stock for one month: GOOD rows of that exact month
- * outside QC_INCOMING warehouses (ST-08). HOLD, REJECT, and GOOD in a QC
- * warehouse are not operational. Locations that are not QC warehouses keep
- * their baseline scope.
+ * Operational Raw Material stock for one month: per location, the latest GOOD
+ * balance at or before that month, outside QC_INCOMING warehouses (ST-08).
+ * The stock ledger opens a month only on a movement, so a month without its
+ * own row keeps the earlier balance, like the RM stock list. HOLD, REJECT, and
+ * GOOD in a QC warehouse are not operational.
  */
 export const loadOperationalRmStock = async (
     db: Pick<PrismaClient, "$queryRaw">,
@@ -47,16 +48,20 @@ export const loadOperationalRmStock = async (
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
-        SELECT s.rm_id, SUM(s.qty)::float8 AS qty
-        FROM "rm_stocks" AS s
-        WHERE s.rm_id IN (${Prisma.join(rmIds)})
-          AND s.period_month = ${monthDate(year, month)}
-          AND s.stock_condition = 'GOOD'
-          AND NOT EXISTS (
-              SELECT 1 FROM "warehouses" AS w
-              WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
-          )
-        GROUP BY s.rm_id
+        SELECT latest.rm_id, SUM(latest.qty)::float8 AS qty
+        FROM (
+            SELECT DISTINCT ON (s.rm_id, s.location_id) s.rm_id, s.qty
+            FROM "rm_stocks" AS s
+            WHERE s.rm_id IN (${Prisma.join(rmIds)})
+              AND s.period_month <= ${monthDate(year, month)}
+              AND s.stock_condition = 'GOOD'
+              AND NOT EXISTS (
+                  SELECT 1 FROM "warehouses" AS w
+                  WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
+              )
+            ORDER BY s.rm_id, s.location_id, s.period_month DESC
+        ) AS latest
+        GROUP BY latest.rm_id
     `;
     return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
 };
