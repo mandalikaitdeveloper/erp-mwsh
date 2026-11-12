@@ -9,7 +9,7 @@ Files: [flow](flow.md) · [api](api.md) · [ui](ui.md) · the setting: [FG READM
 A paired RM that is bought arrives as FG stock: the QC handover posts RM −qty and FG +qty of the paired FG. So the RM stock stays 0, and the RM Recommendation asks to buy what is already in FG stock.
 Example: RM `KEM-GIF` (Gift Card) has RM stock 0 and FG stock 890 (database restore of 2026-11-12). The five gift set FG `GS15-*` use it in their recipes.
 
-An FG editor turns on one setting on the paired FG. Then the RM Recommendation counts the paired FG stock as stock of that RM, one time, and shows it.
+An FG editor turns on one setting on the FG, in Create FG, FG Builder, or Edit FG. Then the RM Recommendation counts the paired FG stock as stock of that RM, one time, and shows it.
 
 ## Codebase findings
 
@@ -23,13 +23,13 @@ An FG editor turns on one setting on the paired FG. Then the RM Recommendation c
 - Exists: `RequestFGSchema` and `ResponseFGSchema` (`packages/shared/src/inventory/fg/fg.schema.ts:17,45`); `PATCH /api/app/inventory/fg/:slug` with `inventory:fg:write` (`apps/api/src/modules/application/inventory/fg/fg.route.ts:141`).
 - Data (development database `flamboyan`, restored from the dump of 2026-11-12, read-only queries by the author): 77 live paired RM (`SELECT count(*) FROM raw_materials WHERE paired_fg_id IS NOT NULL AND deleted_at IS NULL`). 77 recipe items join a paired RM to its own FG (`... fg_recipe_items i JOIN raw_materials r ON r.id = i.rm_id WHERE r.paired_fg_id = i.fg_id`), each with quantity 1. 5 items use a paired RM in another FG (`... WHERE r.paired_fg_id <> i.fg_id`), all `KEM-GIF` in `GS15-B`, `GS15-B5`, `GS15-P`, `GS15-W`, `GS15-W5`. Context, not evidence: the dump is not committed.
 - Not affected: the Master RM engine adjust (`rm-forecast.mutation.shared.ts:208,348`), the Prodev Recommendation (`prodev/recommendation/`), and the PO candidates.
-- Recommendation: a boolean setting on `finish_goods`, edited in the Edit FG dialog. When it is on, the planning source treats the paired line like an anchor member line (gross forecast, FG stock added to the RM stock), and every other line of that FG stays net. Reason: it reuses the BR7/BR8 rule that already counts FG stock once, and the per-line split keeps the other RM of that FG (for example `KEM-GIF` in `GS15-B`) unchanged.
+- Recommendation: a boolean setting on `finish_goods`, set in Create FG, FG Builder, and Edit FG through `RequestFGSchema`. When it is on, the planning source treats the paired line like an anchor member line (gross forecast, FG stock added to the RM stock), and every other line of that FG stays net. Reason: it reuses the BR7/BR8 rule that already counts FG stock once, and the per-line split keeps the other RM of that FG (for example `KEM-GIF` in `GS15-B`) unchanged.
 
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| FG editor | Turn the setting on or off in Edit FG | `inventory:fg:write` (exists) | FG master data | planned |
+| FG editor | Set the setting in Create FG, FG Builder, or Edit FG | `inventory:fg:write` (exists) | FG master data | planned |
 | Forecast user | See the counted stock in the RM Recommendation, Planning, and Work Order dialog | `forecast:rm:read` (exists) | all | planned |
 
 No new permission key.
@@ -37,13 +37,13 @@ No new permission key.
 ## Scope
 
 In scope:
-- The setting on the FG, in the Edit FG dialog, for a paired FG.
+- The setting on the FG, in Create FG, FG Builder, and Edit FG. It can be on before the FG has a paired RM; it takes effect under PS1 only.
 - The RM Recommendation of the four groups, the RM detail, and the Work Order dialog: stock, Net Stock, Stok + Open PO, total need, and recommendation quantity.
 - Master RM (`GET /forecast/rm` without `group`, not Others): it reads the same row. It has no stock column; its "Need Purchase" cell ("Final Forecast Bulan 1 − Stok Saat Ini", `apps/web/src/features/forecast/rm/components/columns.tsx:283-290`) uses the sum. Anchor member rows already behave this way today.
 - The CSV and print of the Recommendation and of Planning (`planning/report`): the stock column is the sum.
 
 Out of scope:
-- FG create (builder), FG import, FG export, and the FG list column. A new FG starts with the setting off.
+- FG import, FG export, and the FG list column. FG import does not change the setting.
 - The Master RM engine adjust (`manual-update`): the stored `need_produce` stays on the RM stock only (`rm-forecast.mutation.shared.ts:208,348`), the same as for anchor members. The Prodev Recommendation, the PO candidates.
 - An automatic setting for every pair.
 
@@ -72,6 +72,7 @@ Out of scope:
 | AC4 | Given a KT member RM with its FG setting on. Then its row is the same as with the setting off. | service test |
 | AC5 | Given `fg_forecast_active = false` and the setting on. Then the need is the stored RM forecast and the stock is RM + FG. | service test |
 | AC6 | Given the setting on and the paired FG `DISCONTINUE`, `NEW_LAUNCHING`, or in Trash. Then the RM row uses the RM stock only. | service test |
+| AC6b | Given an FG with the setting on and no paired RM. Then no RM row changes. When the FG is paired in Edit FG. Then the paired RM row counts the FG stock. | service test |
 | AC7 | Given a row with the setting on. Then the Recommendation Net Stock sub-line, the Planning "Stok" column, and the Work Order dialog show the sum with "(RM x + FG y)"; the CSV and print show the sum only. | service test + UI test |
 | AC7a | Given the setting on for `KEM-GIF`. When Master RM opens. Then its "Need Purchase" cell uses the sum (890 lower than with the setting off). The stored `need_produce` after a Master RM adjust stays on the RM stock only. | service test + UI test |
 | AC8 | Given a page of 100 RM rows. Then the paired FG stock is read in one batch query for the page, not per row. | service test (query count) |
@@ -82,7 +83,7 @@ Out of scope:
 |---|---|---|---|---|---|
 | AB1 | Lower a purchase on purpose | Turn the setting on for a pair where the FG is not the same physical item (for example a gift set box), so the recommendation falls | Accepted risk: the editor needs `inventory:fg:write`; the activity log names the FG, the old and the new value | S02 | route test (log) |
 | AB2 | Count the stock twice | The paired FG stock reduces the FG net forecast and is also added to the RM stock | Not possible: PS4 makes the paired line gross | PS4 | service test (AC3) |
-| AB3 | Set the setting on an unpaired FG through a direct API call | — | 422 `FG_NOT_PAIRED`; nothing changes | F2 | route test |
+| AB3 | Turn the setting on for an FG without a paired RM, then expect a lower recommendation | — | No effect until the FG has a live paired RM (PS1) | PS1, F2 | service test (AC6b) |
 | AB4 | Cross-scope read | Not applicable: FG master data and RM planning have no row scope | — | S09 | N/A |
 
 ## SOP decisions
@@ -99,6 +100,7 @@ Out of scope:
 - Decided 2026-11-12 (user): count the stock, not display only.
 - Decided 2026-11-12 (user): default off for every FG; the user turns on `KEM-GIF` by hand.
 - Decided 2026-11-12 (user): `inventory:fg:write` edits the setting.
+- Decided 2026-11-12 (user): the setting is in Create FG, FG Builder, and Edit FG; it can be stored before a pair exists and takes effect once the FG has a live paired RM.
 - Decided 2026-11-12 (user): one stock number with the sub-text "RM x + FG y", not two columns.
 - ASSUMPTION A1: the FG stock is the opening FG stock of every location, warehouses and outlets, the same reader as BR8. — owner: user
 - ASSUMPTION A2: anchor group items ignore the setting (PS2), and the setting applies in both modes (PS5). — owner: user

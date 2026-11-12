@@ -96,13 +96,14 @@ The FG and RM edit dialogs show the server message of 422 `PAIR_UNIT_LOCKED`: th
 Status: planned ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md)).
 
 ```wireframe
-RM Pasangan
-GIFT CARD (KEM-GIF)
+Parameter Perencanaan
+...
 [x] Hitung stok FG di Rekomendasi RM
 Stok FG produk ini dihitung sebagai stok RM pasangan di Rekomendasi RM. @muted
+Berlaku setelah FG punya RM pasangan. @muted
 ```
 
-1. The switch shows in the RM pasangan section only when the FG has a paired RM (README F2). It is a form field of the FG: **Update Produk** sends it.
-2. Use the shadcn `Switch` through the form field wrapper; no native checkbox (DS-N01).
-3. Hide it without `inventory:fg:write` (the dialog is read only then).
-4. On 422 `FG_NOT_PAIRED`, show the server message on the field.
+1. The switch is a field of the "Parameter Perencanaan" section in Create FG and Edit FG (`FGPlanningFields`, `apps/web/src/features/inventory/fg/components/form/fg-form-fields.tsx:121`) and in the FG Builder product step (`apps/web/src/features/inventory/fg/builder/components/step-product.tsx:111`). The form submit sends it: **Simpan Produk** (Create FG), **Update Produk** (Edit FG), or the FG Builder submit.
+2. Use the shadcn `Switch` through the form field wrapper; no native checkbox (DS-N01). Default off in Create FG and FG Builder.
+3. Show the hint **Berlaku setelah FG punya RM pasangan** when the FG has no paired RM: in Create FG always, in FG Builder when **Buat RM pasangan** is not checked, in Edit FG when `paired_rm` is null (README F2).
+4. The switch follows the edit rights of the section: read only when the section is read only.
