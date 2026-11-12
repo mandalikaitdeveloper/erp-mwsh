@@ -58,7 +58,8 @@ export const createHandler = async (c: Context) => {
     await logActivity(
         c, "CREATE",
         `Created FG ${body.fg.code} via builder (paired RM: ${data.paired_rm_slug ? "ya" : "tidak"}, ` +
-        `${data.created_rm_slugs.length} bahan baru, ${data.recipe_item_count} item resep)`,
+        `${data.created_rm_slugs.length} bahan baru, ${data.recipe_item_count} item resep, ` +
+        `count_fg_stock_in_rm_planning=${data.fg.count_fg_stock_in_rm_planning})`,
     );
 
     // Mirror fg.controller: planning parameters are only returned to callers

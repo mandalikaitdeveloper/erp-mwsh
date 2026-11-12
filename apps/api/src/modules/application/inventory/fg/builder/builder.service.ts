@@ -93,6 +93,7 @@ export const create = async (
                     unit_id: unitRec.id,
                     description: data.fg.description ?? null,
                     is_others: data.fg.is_others ?? false,
+                    count_fg_stock_in_rm_planning: data.fg.count_fg_stock_in_rm_planning ?? false,
                     updated_by: actorEmail,
                 },
             });
