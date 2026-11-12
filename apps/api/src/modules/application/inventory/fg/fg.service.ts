@@ -34,6 +34,7 @@ import type {
     ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
+import { assertPairConsistent, lockPairForFg, mapPairWriteError } from "../shared/pair-invariant.shared.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
 const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
@@ -383,6 +384,11 @@ export const update = async (
                 : unit?.trim()
                     ? (await getOrCreateUnit(tx, unit)).id
                     : null;
+        // FG README P12, P13: a unit change of a paired FG locks the paired RM after the FG and keeps one unit.
+        if (unitId !== undefined) {
+            const pair = await lockPairForFg(tx, locked.id);
+            if (pair) assertPairConsistent({ fg_unit_id: unitId, rm_unit_id: pair.rm_unit_id, rm_is_others: pair.rm_is_others });
+        }
 
         let fg: FinishGood;
         try {
@@ -448,7 +454,7 @@ export const update = async (
             response: mapFGResponse(full as FGWithRelations),
             id: full.id,
         };
-    });
+    }).catch((err: unknown) => { throw mapPairWriteError(err); });
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
     return result.response;
 };

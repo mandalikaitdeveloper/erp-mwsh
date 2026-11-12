@@ -23,6 +23,9 @@ export type PairUnits = Pick<PairState, "fg_unit_id" | "rm_unit_id" | "rm_is_oth
 
 const pairUnitLockedError = (message: string) => new ValidationError(message, undefined, 422, PAIR_UNIT_LOCKED);
 
+/** P13: the RM Others bulk action refuses the whole batch when it would set Others on a paired RM. */
+export const pairOthersLockedError = () => pairUnitLockedError(PAIR_UNIT_LOCKED_OTHERS_MESSAGE);
+
 /** P11 on the state after the write: one non-empty unit on both sides, and the paired RM not Others. */
 export const assertPairConsistent = (next: PairUnits): void => {
     if (next.rm_is_others) throw pairUnitLockedError(PAIR_UNIT_LOCKED_OTHERS_MESSAGE);
