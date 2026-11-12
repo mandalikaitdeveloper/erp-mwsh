@@ -339,6 +339,8 @@ export const update = async (
         unit,
         code: _ignored,
         forecast_group: _creationOnlyGroup,
+        // Create only (README PC3); the update route omits it, so it never reaches here.
+        paired_rm: _createOnlyPair,
         forecast_group_change,
         z_value,
         lead_time,

@@ -19,6 +19,7 @@ import {
   ResponseFGBulkStatusSchema,
   ResponseFGCleanSchema,
   ResponseFGDeleteSchema,
+  QueryFGDeleteSchema,
   type ResponseFGDeleteDTO,
   ResponseFGSchema,
 } from "./fg.schema.js";
@@ -402,5 +403,33 @@ describe("FG paired RM link contract (README P1–P5, AB11)", () => {
     const details: RMBarcodeTakenDetailsDTO = { rm_slug: "kertas-tester", rm_name: "Kertas Tester", is_deleted: true };
     expect(RMBarcodeTakenDetailsSchema.parse(details)).toEqual(details);
     expect(RMBarcodeTakenDetailsSchema.safeParse({ ...details, barcode: "FG-001" }).success).toBe(false);
+  });
+});
+
+describe("FG pair at create and delete option (README PC1, PC3, TD1, TD4, AB26)", () => {
+  const fg = { code: "FG-001", name: "Test FG", size: 1 };
+
+  test("RequestFGSchema accepts no pair, mode EXISTING, and mode NEW", () => {
+    expect(RequestFGSchema.parse(fg).paired_rm).toBeUndefined();
+    expect(RequestFGSchema.parse({ ...fg, paired_rm: { mode: "EXISTING", rm_slug: "kertas" } }).paired_rm).toEqual({ mode: "EXISTING", rm_slug: "kertas" });
+    expect(RequestFGSchema.parse({ ...fg, paired_rm: { mode: "NEW" } }).paired_rm).toEqual({ mode: "NEW" });
+  });
+
+  test("RequestFGSchema refuses an RM slug in mode NEW and an unknown mode", () => {
+    expect(RequestFGSchema.safeParse({ ...fg, paired_rm: { mode: "NEW", rm_slug: "x" } }).success).toBe(false);
+    expect(RequestFGSchema.safeParse({ ...fg, paired_rm: { mode: "REPLACE" } }).success).toBe(false);
+  });
+
+  test("QueryFGDeleteSchema defaults to true and parses the string values", () => {
+    expect(QueryFGDeleteSchema.parse({})).toEqual({ trash_paired_rm: true });
+    expect(QueryFGDeleteSchema.parse({ trash_paired_rm: "false" })).toEqual({ trash_paired_rm: false });
+    expect(QueryFGDeleteSchema.parse({ trash_paired_rm: "true" })).toEqual({ trash_paired_rm: true });
+    expect(QueryFGDeleteSchema.safeParse({ trash_paired_rm: "maybe" }).success).toBe(false);
+  });
+
+  test("ResponseFGDeleteSchema parses with and without released_rm", () => {
+    expect(ResponseFGDeleteSchema.parse({ slug: "fg-a", paired_rm: null }).released_rm).toBeUndefined();
+    const released = { slug: "rm-a", barcode: null, name: "RM A" };
+    expect(ResponseFGDeleteSchema.parse({ slug: "fg-a", paired_rm: null, released_rm: released }).released_rm).toEqual(released);
   });
 });

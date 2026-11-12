@@ -151,3 +151,10 @@ describe("RequestFGBuilderSchema", () => {
     expect(r.success).toBe(false);
   });
 });
+
+describe("RequestFGBuilderSchema refuses the create pair field (README PC3)", () => {
+  test("fg.paired_rm is not accepted; the builder has its own pair fields", () => {
+    expect(RequestFGBuilderSchema.safeParse({ fg: { ...fg, paired_rm: { mode: "NEW" } }, create_paired_rm: false }).success).toBe(false);
+    expect(RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: false }).success).toBe(true);
+  });
+});

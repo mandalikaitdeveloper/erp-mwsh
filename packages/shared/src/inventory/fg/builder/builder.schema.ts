@@ -39,7 +39,8 @@ const BuilderRecipeSchema = z.object({
 });
 
 export const RequestFGBuilderSchema = z.object({
-  fg: RequestFGSchema,
+  // README PC3: the builder has its own pair fields; a `paired_rm` in the FG body answers 422.
+  fg: RequestFGSchema.extend({ paired_rm: z.never({ message: "Gunakan create_paired_rm pada Builder" }).optional() }),
   create_paired_rm: z.boolean().optional().default(false),
   paired_rm_quantity: QUANTITY_SCHEMA.optional(),
   paired_rm_suppliers: z.array(RequestSupplierMaterialSchema).optional(),
