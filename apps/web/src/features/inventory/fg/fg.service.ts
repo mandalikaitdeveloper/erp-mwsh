@@ -50,7 +50,7 @@ export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
 // Update is a PATCH on the slug; the BE applies `RequestFGSchema.partial()`.
-export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
+export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
 
 // Lifecycle uses the shared FG status enum. The BE takes the target
