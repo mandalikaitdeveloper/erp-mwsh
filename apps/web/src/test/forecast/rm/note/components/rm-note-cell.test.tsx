@@ -76,6 +76,34 @@ describe("RmNoteCell", () => {
         expect(document.activeElement).toBe(otherControl);
     });
 
+    test.each(["touch", "pen"])("opens and dismisses the same popover with a %s tap", (pointerType) => {
+        vi.useFakeTimers();
+        try {
+            render(<RmNoteCell {...base} note={note} />);
+            const preview = screen.getByRole("button", { name: note.text });
+            const event = { pointerType };
+
+            fireEvent.pointerOver(preview, event);
+            act(() => { vi.advanceTimersByTime(300); });
+            expect(screen.queryByRole("dialog")).toBeNull();
+
+            fireEvent.pointerDown(preview, event);
+            fireEvent.pointerUp(preview, event);
+            fireEvent.click(preview, { detail: 1 });
+            fireEvent.pointerOut(preview, event);
+            act(() => { vi.advanceTimersByTime(200); });
+
+            const popover = screen.getByRole("dialog", { name: "Catatan Alkohol" });
+            expect(within(popover).getByText(note.text)).toBeTruthy();
+            fireEvent.pointerDown(preview, event);
+            fireEvent.pointerUp(preview, event);
+            fireEvent.click(preview, { detail: 1 });
+            expect(screen.queryByRole("dialog")).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test("shows a dash and an add button without a note", () => {
         render(<RmNoteCell {...base} note={null} />);
 
