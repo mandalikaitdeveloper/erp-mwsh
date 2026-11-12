@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 
@@ -6,12 +7,11 @@ const ACTOR = "issuance.service@test.local";
 const FG_PREFIX = "ISS-SVC-";
 const CHANNEL_PREFIX = "ISS_SVC_";
 
-const addMonths = (date: Date, amount: number) =>
-    new Date(date.getFullYear(), date.getMonth() + amount, 1);
-
+// Offset 0 is the latest closed period (the month before the current Jakarta month).
 const period = (offset: number) => {
-    const date = addMonths(new Date(), offset);
-    return { year: date.getFullYear(), month: date.getMonth() + 1 };
+    const latest = latestClosedPeriod();
+    const index = latest.year * 12 + latest.month - 1 + offset;
+    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
 };
 
 async function cleanup() {
@@ -181,15 +181,31 @@ describe("issuanceService.bulkUpsert", () => {
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_NOT_FOUND" });
     });
 
-    test("rejects periods later than next month", async () => {
+    test("rejects the current month and later as not closed", async () => {
         const fg = await createFg("FUTURE");
         const channel = await createChannel("FUTURE");
 
-        await expect(issuanceService.bulkUpsert({
+        for (const offset of [1, 2]) {
+            await expect(issuanceService.bulkUpsert({
+                fg_slug: fg.slug,
+                ...period(offset),
+                channels: [{ channel_code: channel.code, qty: 10 }],
+            }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
+        }
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+
+    test("accepts the latest closed period", async () => {
+        const fg = await createFg("LATEST");
+        const channel = await createChannel("LATEST");
+
+        const result = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
-            ...period(2),
+            ...period(0),
             channels: [{ channel_code: channel.code, qty: 10 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_TOO_FAR_FUTURE" });
+        }, ACTOR);
+
+        expect(result.updated).toBe(1);
     });
 
     test("rejects only requested locked channel", async () => {
@@ -348,15 +364,17 @@ describe("issuanceService.list", () => {
         expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(1);
     });
 
-    test("default window excludes issuance older than five months", async () => {
+    test("default window covers seven months up to the latest closed period", async () => {
         const fg = await createFg("WINDOW");
         const channel = await createChannel("WINDOW");
         const current = period(0);
-        const old = period(-6);
+        const old = period(-7);
+        const notClosed = period(1);
         await prisma.fGIssuance.createMany({
             data: [
                 { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
                 { fg_id: fg.id, channel_id: channel.id, ...old, qty: 99, created_by: ACTOR, updated_by: ACTOR },
+                { fg_id: fg.id, channel_id: channel.id, ...notClosed, qty: 7, created_by: ACTOR, updated_by: ACTOR },
             ],
         });
 
