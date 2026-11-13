@@ -1,0 +1,104 @@
+# Plan: tester-recommendation-rounding
+
+Date: 2026-11-13 · Branch: `feature/tester-recommendation-rounding` (flow §2.0) · Tier: Full
+Modules: [forecast/anchor-group](../modules/forecast/anchor-group/README.md)
+
+## Change brief
+
+A Kertas Tester member row gets a Final Rekomendasi in whole anchor units:
+ROUNDUP(Base ÷ yield) × yield (README BR19, flow step M2). The Base is the member recommendation
+of today. The server computes both. The member `recommendation_quantity` carries Final, so the
+Work Order proposal, the bulk approve, the report, the CSV, and the Planning tab use Final without
+a change. The contract adds `base_recommendation_quantity` and `recommendation_sheets` to the
+planning row `anchor` object, and `recommendation_base` to the report column enum (api.md
+Addendum A4). The `TESTER` tab shows "Rekomendasi Base" and "Final Rekomendasi" with a hover on
+Final (ui.md). Acceptance: AC16, AC17, AC18, AB8.
+
+Non-goals: no change to the anchor (KA) need, sheets, packs, or recommendation (AC17); no
+rounding of the anchor to packs; no change to other tabs; no Prisma schema change (inspected:
+`RmAnchorGroupItem.yield_per_anchor_unit` already holds the yield; the change is read-only); no
+new endpoint or permission.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/forecast/rm/rm-planning.schema.ts`, `packages/shared/src/forecast/rm/rm-planning.schema.test.ts`; web narrowing (L115): `apps/web/src/features/forecast/rm/planning-report.ts`, `apps/web/src/test/forecast/rm/planning-report.test.ts` | `backend-dev-flow`, `backend-testing`, `frontend-api-client`, `print-report`, `export-csv` | H01, H06, H07 | `cd packages/shared && bun test src/forecast/rm/rm-planning.schema.test.ts` (fails first: the new optional fields and `recommendation_base` parse); `bun run --cwd packages/shared gate`; `bun run --cwd apps/web test:logic src/test/forecast/rm/planning-report.test.ts` (fails first: the `recommendation_base` value and the TESTER labels, see N4); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | – |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.calc.utils.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-planning.read.shared.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-dev-flow`, `backend-testing` | A04, D03, S10, T11 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts` (fails first: AC16 values, AC17 anchor row unchanged in `FG_BOM` and `RM_ENGINE`, AB8 400 with the group name) | T1 |
+| T3 | be | endpoint (report, export) | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.report.shared.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/test/forecast/rm/rm-planning.report.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts` | `backend-endpoint`, `backend-testing`, `print-report`, `export-csv` | A04, H06, S18, T11 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.report.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts` (fails first: AC18 report part — `recommendation_base` holds the Base on a member row, empty on the anchor row and outside a group; TESTER labels "Final Rekomendasi" and "Rekomendasi Base"; the CSV export and `POST /report/csv` carry the column) | T2 |
+| T4 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx`, `apps/web/src/test/forecast/rm/components/work-order-dialog.test.tsx` | `frontend-dev-flow`, `frontend-design`, `frontend-ui`, `frontend-testing` | FU01, FT02, DS-N04 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/recommendation-columns.test.tsx src/test/forecast/rm/components/work-order-dialog.test.tsx` (fails first: TESTER labels, Base column "—" on the anchor row, the hover text of N3, no hover on the anchor row, other tabs unchanged; the dialog proposes the member Final); `visual: /forecast/rm?group=TESTER` | T1 |
+| T5 | docs | docs | `docs/modules/forecast/anchor-group/` (README, api, flow, ui: `planned` → `implemented`), `docs/prd/README.md`, `docs/testing/forecast-anchor-group-fe-uit.md` | `module-documentation` | – | links resolve; BR19, AC16–AC18, AB8, A4, M2, and the ui block say `implemented`; the UIT document has the Final Rekomendasi cases; Postman: N/A (no endpoint or request change; the response and the `export_columns` value list grow only); runs before the last CODE review | T3, T4 |
+
+T1 is the contract lock (L111). No Prisma schema change, so it has no migration (flow §6.2 step 1:
+the inspected model is named in the brief). T1 also edits the one web file that narrows the
+column enum (`labels: Record<RmPlanningColumnDTO, string>` and `valueFor` in
+`planning-report.ts`), or the web type check fails after the enum grows (L115).
+
+Notes (only decisions a skill template cannot show):
+- N1: Rounding in `applyRmPlanning`, after `calculateGroupPlanning`, for a `MEMBER` anchor with a
+  yield only. Decimal: sheets = ceil(Base ÷ yield); Final = sheets × yield. Base 0 → 0 sheets.
+  A pure helper in `anchor-group.calc.utils.ts` returns both. `bomDecimalToNumber` guards Final
+  and sheets; a `BadRequestError` gets the group name prefix, as `withAnchorCoverage` does (AB8).
+  The member `recommendation_quantity` (top level and `planning`) becomes Final; `anchor` gets
+  `base_recommendation_quantity` = Base and `recommendation_sheets` = sheets. The anchor row sets
+  both to null.
+- N2: The anchor need comes from the member cover order in `rm-planning.source.shared.ts`
+  before this step, so the rounding never reaches the anchor (AC17). Do not touch the source file.
+- N3: The hover reads server values only (`base_recommendation_quantity`,
+  `yield_per_anchor_unit`, `recommendation_sheets`, `recommendation_quantity`); the web app
+  computes nothing. Text per ui.md. Use the shadcn `Tooltip` (DS-N04), as the Total Need cell does.
+- N4: Report labels for `group=TESTER`: `recommendation` → "Final Rekomendasi",
+  `recommendation_base` → "Rekomendasi Base"; other groups keep "Rekomendasi" (server
+  `reportColumnLabel`, web `planning-report.ts`).
+- N5: The visibility, status, and review filters and `need_purchase_sign` do not read the
+  recommendation (`rm-planning.scope.shared.ts:188-264`, `rm-forecast.service.ts:544`), and
+  ROUNDUP keeps 0 at 0 and a positive Base positive, so "Perlu beli" and "Cukup" do not flip.
+
+Coverage of the module docs: BR19 → T2; AC16 → T2; AC17 → T2; AC18 → T3 (report), T4 (screen,
+Work Order dialog); AB8 → T2; A4 → T1, T3; H06 → T1; ui block → T4.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:claude-opus-5-5 (this session) | `feature/tester-recommendation-rounding` | `packages/shared/src/forecast/rm/`, `apps/web/src/features/forecast/rm/planning-report.ts`, `apps/web/src/test/forecast/rm/planning-report.test.ts` (L115) | `apps/api/`, other `apps/web/` paths |
+| be | claude:claude-opus-5-5 (this session) | `feature/tester-recommendation-rounding` | `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/` |
+| fe | claude:claude-opus-5-5 (this session) | `feature/tester-recommendation-rounding` | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/test/forecast/rm/components/` | `apps/api/`, `packages/`, `planning-report.ts` (contract owns it) |
+| docs | plan owner (this session) | `feature/tester-recommendation-rounding`, after T3 and T4 | `docs/modules/forecast/anchor-group/`, `docs/prd/README.md`, `docs/testing/forecast-anchor-group-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` (effort medium)
+- Main executor (contract + be): `claude:claude-opus-5-5` (this session)
+- Parallel executors (fe, be-<module>, or `none`): `none` (fe runs in this session)
+- Code reviewer: `codex:gpt-6-luna` (effort high)
+- Review cap: 5 per track, plus one fix-only round (Full, flow §7)
+- Finish: `stop before push`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | codex:gpt-6-luna medium | 6d9a6a84 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r1.md` |
+| review-DESIGN-r2 | – | codex:gpt-6-luna medium | 8e925ccc | `codex exec -s read-only` | BLOCKED (author prompt, L099), 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r2.md` |
+| review-DESIGN-r3 | – | codex:gpt-6-luna medium | 8e925ccc | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r3.md` |
