@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useFieldArray, useFormContext, Controller, useWatch } from "react-hook-form";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -114,11 +114,16 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
         name: `suppliers.${index}.currency`,
     }) || null;
     const rowErrors = form.formState.errors.suppliers?.[index];
+    const supplierErrorId = useId();
+    const unitPriceErrorId = useId();
     const supplierError =
         rowErrors?.supplier_slug?.message ??
         rowErrors?.supplier?.message ??
         rowErrors?.message;
     const currencyError = rowErrors?.currency?.message;
+    const unitPriceError = rowErrors?.unit_price
+        ? "Masukkan harga dari 0 hingga 1.000.000.000 dengan maksimal 4 angka desimal."
+        : undefined;
     const minBuyError = rowErrors?.min_buy?.message;
     const leadTimeError = rowErrors?.lead_time?.message;
     const numericPrice = Number(unitPrice);
@@ -142,6 +147,9 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     name={`suppliers.${index}.supplier_slug`}
                     render={({ field: f }) => (
                         <SupplierPicker
+                            aria-label={`Supplier ${index + 1}`}
+                            aria-invalid={supplierError ? true : undefined}
+                            aria-describedby={supplierError ? supplierErrorId : undefined}
                             value={(f.value as string | null | undefined) ?? null}
                             onChange={(slug) => {
                                 const changed = slug !== f.value;
@@ -155,7 +163,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         />
                     )}
                 />
-                {supplierError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{supplierError}</p>}
+                {supplierError && <p id={supplierErrorId} role="alert" className="mt-0.5 text-[10px] text-destructive">{supplierError}</p>}
             </td>
             <td className="p-1">
                 <Controller
@@ -179,6 +187,8 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         step="0.0001"
                         min={0}
                         className="h-8 text-xs pr-14 font-mono"
+                        aria-invalid={unitPriceError ? true : undefined}
+                        aria-describedby={unitPriceError ? unitPriceErrorId : undefined}
                         {...form.register(`suppliers.${index}.unit_price`, { valueAsNumber: true })}
                     />
                     {currency && (
@@ -187,6 +197,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         </span>
                     )}
                 </div>
+                {unitPriceError && <p id={unitPriceErrorId} role="alert" className="mt-0.5 text-[10px] text-destructive">{unitPriceError}</p>}
                 {showLive && (
                     <p className="mt-0.5 text-[9px] font-mono text-muted-foreground">
                         ≈ {formatUnitPrice(idr!, "IDR")}

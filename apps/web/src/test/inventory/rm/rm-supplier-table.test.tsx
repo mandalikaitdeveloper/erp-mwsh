@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
+import type { z } from "zod";
 import { RMFormSchema, type RMFormValues } from "@/features/inventory/rm/rm.schema";
 
 global.ResizeObserver = class ResizeObserver {
@@ -32,11 +33,11 @@ vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
 
 import { RMSupplierTable } from "@/features/inventory/rm/components/rm-supplier-table";
 
-let latestForm: ReturnType<typeof useForm<RMFormValues>> | null = null;
+let latestForm: ReturnType<typeof useForm<RMFormValues, unknown, z.output<typeof RMFormSchema>>> | null = null;
 
 function Harness({ defaultValues }: { defaultValues?: Partial<RMFormValues> }) {
-    const form = useForm<RMFormValues>({
-        resolver: zodResolver(RMFormSchema) as never,
+    const form = useForm<RMFormValues, unknown, z.output<typeof RMFormSchema>>({
+        resolver: zodResolver(RMFormSchema),
         defaultValues: { name: "", unit: "", suppliers: [], ...defaultValues },
     });
     latestForm = form;
@@ -79,9 +80,36 @@ describe("RMSupplierTable", () => {
         render(wrap(<Harness />));
         fireEvent.click(screen.getByRole("button", { name: /tambah supplier/i }));
 
-        await latestForm?.trigger();
+        await act(async () => {
+            await latestForm?.trigger();
+        });
 
-        expect((await screen.findByRole("alert")).textContent).toContain("Tiap entry butuh");
+        const row = screen.getAllByRole("row")[1]!;
+        const supplierPicker = within(row).getByRole("combobox", { name: "Supplier 1" });
+        const supplierError = within(row).getByRole("alert");
+        expect(supplierError.textContent).toBe("Supplier wajib dipilih.");
+        expect(supplierPicker.getAttribute("aria-invalid")).toBe("true");
+        expect(supplierPicker.getAttribute("aria-describedby")).toBe(supplierError.id);
+    });
+
+    it("shows an actionable row error when supplier price is empty", async () => {
+        render(wrap(
+            <Harness defaultValues={{
+                suppliers: [{ supplier_slug: "pt-a", currency: "IDR", unit_price: 10, is_preferred: false }],
+            }} />,
+        ));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Harga supplier 1" }), { target: { value: "" } });
+
+        await act(async () => {
+            await latestForm?.trigger();
+        });
+
+        const row = screen.getAllByRole("row")[1]!;
+        const priceInput = within(row).getByRole("spinbutton", { name: "Harga supplier 1" });
+        const priceError = within(row).getByRole("alert");
+        expect(priceError.textContent).toBe("Masukkan harga dari 0 hingga 1.000.000.000 dengan maksimal 4 angka desimal.");
+        expect(priceInput.getAttribute("aria-invalid")).toBe("true");
+        expect(priceInput.getAttribute("aria-describedby")).toBe(priceError.id);
     });
 
     it("preferred radio is one-of: marking row B preferred unmarks row A", async () => {
