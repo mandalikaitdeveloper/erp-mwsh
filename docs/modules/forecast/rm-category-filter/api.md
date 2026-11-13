@@ -1,8 +1,9 @@
 # RM category filter — API
 
-No new endpoint. One optional query field joins `RmPlanningQueryFields`
-(`packages/shared/src/forecast/rm/rm-planning.schema.ts`), so every endpoint that parses
-`QueryForecastRmSchema` or `QueryRmPlanningSchema` accepts it. Status: planned.
+No new endpoint. One optional field joins `RmPlanningQueryFields`
+(`packages/shared/src/forecast/rm/rm-planning.schema.ts`) and the report body `rmReportQuery`
+(`packages/shared/src/forecast/rm/rm-forecast.schema.ts`). Every endpoint that parses `QueryForecastRmSchema`,
+`QueryRmPlanningSchema`, or `RequestForecastRmReportSchema` accepts it. Status: planned.
 
 | Field | Type on the wire | Rule |
 |---|---|---|
