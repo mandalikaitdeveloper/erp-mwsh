@@ -196,7 +196,10 @@ Re-review: <what was checked again after the fixes, with the command output>
 Status: PASS
 ```
 
-Write `Status: PASS` only when no open finding remains. Run `bun run check:security` and put
-its last line in `Re-review:`. Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
+Write `Status: PASS` only when no open finding remains. Commit the source and evidence before
+the scan because it reads committed refs only (L154). Fetch `origin/main`, calculate its merge
+base with `HEAD`, and run `bun run check:security -- --base <merge-base> --head HEAD`. Put
+the last output line in `Re-review:` and the bug report. Commit the evidence update, then rerun
+the scan. Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
 Standard and Full: then stop and wait for the user, or, under the `orchestrator`,
 end with `Outcome: checkpoint`.

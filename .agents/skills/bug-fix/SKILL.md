@@ -103,8 +103,10 @@ reviewer sees a fix that already passes the gate. Both review gates apply, in th
    No finding is a valid result; say what was checked. A fix that changes production source
    under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
-   required lines). After committing source changes, run
-   `bun run check:security -- --base main --head HEAD` and record its output (L154).
+   required lines). Commit source and evidence before scanning (L154). Fetch `origin/main`,
+   then run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+   Record the final output in the evidence file and bug report. Commit the evidence update and
+   rerun the scan.
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of

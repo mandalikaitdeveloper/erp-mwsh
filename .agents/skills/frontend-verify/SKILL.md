@@ -57,7 +57,11 @@ git status --porcelain -- apps/web/src/routeTree.gen.ts
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
-bun run check:security
+#    The scan reads committed refs only. Commit source and evidence before running it (L154).
+git fetch origin main
+SECURITY_BASE=$(git merge-base origin/main HEAD)
+bun run check:security -- --base "$SECURITY_BASE" --head HEAD
+#    Put the last output line in Re-review:, commit the evidence update, then rerun the scan.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
 bun audit

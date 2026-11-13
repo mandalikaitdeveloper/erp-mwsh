@@ -180,4 +180,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L151 | 2026-11-13 | process | After you merge main, run typecheck and the tests of every file both branches changed. | merge, main, auto-merge, import, Badge, typecheck, conflict-free, ReferenceError | active |
 | L152 | 2026-11-13 | frontend | Before you report clipped table columns, record scrollLeft, scrollWidth, and the pinned columns of the table. | uit, screenshot, scroll, scrollLeft, pinned, sticky, DataTable, clipped, browser | active |
 | L153 | 2026-11-13 | backend | Observe lock owners directly through pg_locks and scope assertions to the blocked session and database. | pg_locks, advisory, flaky, snapshot | active |
-| L154 | 2026-11-13 | security | Run the security scan after committing, against main and the reviewed commit. | check:security, commit, main, diff, evidence | active |
+| L154 | 2026-11-13 | security | Commit the source and evidence, scan the branch range, then commit the recorded result. | check:security, commit, origin/main, diff, evidence | active |
