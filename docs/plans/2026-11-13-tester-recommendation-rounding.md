@@ -68,7 +68,7 @@ Work Order dialog); AB8 → T2; A4 → T1, T3; H06 → T1; ui block → T4.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-13, after the PLAN r3 approval)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -87,11 +87,9 @@ Work Order dialog); AB8 → T2; A4 → T1, T3; H06 → T1; ui block → T4.
 
 ## GitHub
 
-Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
-
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #20
+- Issues: contract #314, be #315, fe #316, docs #317
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
