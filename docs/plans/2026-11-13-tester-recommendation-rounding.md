@@ -121,3 +121,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | fix CODE-branch-r1 F1 | claude:claude-opus-5-5 | 3d1c696a → e810f1e1 | column UI tests; web gate; `test:ui src/test/forecast/rm`; verify-greps | RED 1 fail → GREEN 23 pass; 0; 189 pass; 0 | `/tmp/tester-rounding/branch-f1-verify.log` |
 | review-CODE-branch-r2 | r1 fix | codex:gpt-6-luna high | 35298c38 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r2.md` |
 | task | fix CODE-branch-r2 F1 | claude:claude-opus-5-5 | e810f1e1 → 0151231e | column UI tests; verify-greps; web typecheck | 23 pass; 0; 0 | header text and ui.md |
+| review-CODE-branch-r3 | r2 fix + rule text sweep | codex:gpt-6-luna high | 0151231e | `codex exec -s read-only` | REVISE, 3 medium (text) | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r3.md` |
+| task | fix CODE-branch-r3 F1–F3 | claude:claude-opus-5-5 | 0151231e → b53372c0 | grep of the rule text | only sheet-count statements left | lesson L005 (existing) applies; no new lesson |
