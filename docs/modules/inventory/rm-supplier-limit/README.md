@@ -64,6 +64,7 @@ No new permission key. The limits apply to every actor.
 In scope:
 - The limit per RM on RM create, RM update, and the FG builder (paired RM and NEW recipe items).
 - The total limit of supplier rows in one FG builder request.
+- A body size limit on the three write routes.
 - The add-row buttons and the limit text in the RM form and the FG builder.
 
 Out of scope:
@@ -84,6 +85,7 @@ Out of scope:
 | BR4 | An RM update request has at most 50 supplier rows (request cap). | shared schema (update) | planned |
 | BR5 | After an RM update, the RM has at most `max(5, links before the update)` links. The service counts the stored links under the RM row lock and refuses a larger request. An RM that already has more than 5 links can keep, replace, or remove them, and cannot add one. | service | planned |
 | BR6 | The RM form and the FG builder disable the add-row buttons at the limit and show the limit text ([ui.md](ui.md)). The server rules BR1–BR5 are the authority. | RM form + FG builder | planned |
+| BR7 | The request body of RM create, RM update, and the FG builder is at most 512 KB. A larger body gets 413 `PAYLOAD_TOO_LARGE` before the JSON is parsed. | route (`bodyLimit`) | planned |
 
 ## Acceptance criteria
 
@@ -98,6 +100,7 @@ Out of scope:
 | AC7 | Given an RM with 7 links, when an update sends 4 rows, then the RM has 4 links. A later update with 6 rows gets 422. | service test |
 | AC8 | Given the RM form or an FG builder supplier section with 5 rows, then the add-row buttons are disabled and the limit text shows. | web UI test + visual |
 | AC9 | Given the RM edit form of an RM with 7 links, then the 7 rows load, the add-row button is disabled, and the save of the unchanged rows succeeds. | web logic test + visual |
+| AC10 | Given an RM create, an RM update, or an FG builder request with a body above 512 KB, then 413 `PAYLOAD_TOO_LARGE` and nothing is written. Given a body below 512 KB with an array above its limit, then 422 as in AC1–AC4. | route test |
 
 ## Abuse cases
 
@@ -108,6 +111,7 @@ Out of scope:
 | AB3 | Spread across recipe items | A client keeps each array at 5 and fills 50 NEW recipe items | 422 by the builder total (BR3) | S22 | shared schema test (AC3) | planned |
 | AB4 | Grow an RM over the limit | A client updates an RM with more rows than `max(5, stored links)` | 422; the links are unchanged (BR5) | S22, S10 | service test (AC5, AC6) | planned |
 | AB5 | Race on the count | Two updates of one RM, or an update and an RM import of that RM, run at the same time | Each update counts the links under the RM row lock, which the import also takes, so the count cannot change before the write (BR5) | D14 | held-lock race test | planned |
+| AB6 | Oversized body | A client sends a body of many megabytes so that the server parses it before the array limit refuses it | 413 before the JSON is parsed; nothing written (BR7) | S06, S22 | route test (AC10) | planned |
 
 No scoped model: an AB cross-scope row does not apply.
 
@@ -116,6 +120,7 @@ No scoped model: an AB cross-scope row does not apply.
 | Rule | Decision | Reason |
 |---|---|---|
 | S22 | Every supplier array of an RM or FG builder request has a `.max()` in the shared schema: 5 on create, 50 on update, and 100 in total for the builder | The cost of one request is bounded before the service runs |
+| S06 | `bodyLimit` of 512 KB on the three write routes, with the pattern and the value of `apps/api/src/modules/integration/stock-document/stock-document.route.ts:11-19` | A `.max()` runs after the JSON parse; the body limit bounds the parse (PLAN review r1 F1) |
 | H06 | The RM update gets its own request schema in `@erp/shared` with the request cap 50; the create schema keeps the limit 5. A request above a limit gets 422. This is a new request limit; no response changes | The update must accept an RM that already has more than 5 links (user decision) |
 | S10 | The service takes the stored link count from the database, never from the client | The client cannot raise its own limit |
 | D14 | The count runs under the RM row lock. Every writer that inserts or deletes a link takes that lock first: the RM form, the FG builder, and the RM import (Codebase findings). The PO syncs lock link rows only, and they never change the number of links. No new lock | The count cannot change between the read and the write; the existing lock order stays |
@@ -128,6 +133,7 @@ No scoped model: an AB cross-scope row does not apply.
 - The add-row buttons are disabled at the limit, with a limit text.
 - An RM that already has more links than the limit stays editable. The update refuses only a
   larger number of links: `max(5, stored links)`. The request cap of the update is 50.
+- The three write routes get a body limit of 512 KB (PLAN review r1 F1).
 
 ## Rollout
 

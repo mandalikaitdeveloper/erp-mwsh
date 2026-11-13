@@ -14,6 +14,7 @@ BR1–BR6; endpoints: [api.md](../modules/inventory/rm-supplier-limit/api.md); s
 - RM update: its own request schema with a cap of 50 rows; the service allows at most
   `max(5, stored links)` links.
 - The RM form and the FG builder disable the add-row buttons at the limit.
+- The three write routes get a body limit of 512 KB (BR7, PLAN review r1 F1).
 
 No Prisma schema change: `SupplierMaterial` (`apps/api/prisma/schema.prisma:1392-1415`) was
 inspected and already holds every field (flow §6.2 step 1). No new endpoint and no new
@@ -27,7 +28,7 @@ Non-goals: a limit on the links the RM import adds; a database constraint on the
 |---|---|---|---|---|---|---|---|
 | T1 | contract | shared contract | `packages/shared/src/inventory/rm/rm.schema.ts`, `rm.schema.test.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts`, `builder.schema.test.ts` | `backend-endpoint`, `backend-testing` | S22, H01, H06 | `cd packages/shared && bun test src/inventory/rm/rm.schema.test.ts src/inventory/fg/builder/builder.schema.test.ts` (fails first: AC1–AC4 schema cases, 5/6, 50/51, 100/101 rows); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/web typecheck:heap` | – |
 | T2 | be | service | `apps/api/src/modules/application/inventory/rm/rm.service.ts`, `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts`, `apps/api/src/test/inventory/rm/rm.service.test.ts`, `apps/api/src/test/inventory/rm/supplier-limit.races.test.ts` | `backend-database`, `backend-testing` | S10, S22, D09, D14, T07, T11 | `bun run --cwd apps/api test src/test/inventory/rm/rm.service.test.ts src/test/inventory/rm/supplier-limit.races.test.ts` (fails first: AC5–AC7, AB4, AB5); see N1, N2 | T1 |
-| T3 | be | endpoint | `apps/api/src/modules/application/inventory/rm/rm.route.ts`, `rm.controller.ts`, `apps/api/src/test/inventory/rm/rm.routes.test.ts`, `apps/api/src/test/inventory/fg/builder/builder.routes.test.ts` | `backend-endpoint`, `backend-testing` | A04, S22, H06, T11 | `bun run --cwd apps/api test src/test/inventory/rm/rm.routes.test.ts src/test/inventory/fg/builder/builder.routes.test.ts` (fails first: PUT of an RM with 6 stored links and the same 6 rows answers 200; also AC1, AC2, AC4, AC5 route cases with "nothing written"); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/web typecheck:heap` | T2 |
+| T3 | be | endpoint | `apps/api/src/modules/application/inventory/rm/rm.route.ts`, `rm.controller.ts`, `apps/api/src/modules/application/inventory/fg/builder/builder.route.ts`, `apps/api/src/test/inventory/rm/rm.routes.test.ts`, `apps/api/src/test/inventory/fg/builder/builder.routes.test.ts` | `backend-endpoint`, `backend-testing` | A04, S06, S22, H06, T11 | `bun run --cwd apps/api test src/test/inventory/rm/rm.routes.test.ts src/test/inventory/fg/builder/builder.routes.test.ts` (fails first: PUT of an RM with 6 stored links and the same 6 rows answers 200; also AC1, AC2, AC4, AC5 route cases with "nothing written"; AC10: a body above 512 KB answers 413 on the three routes, and a body below it with an array above its limit answers 422); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/web typecheck:heap` | T2 |
 | T4 | fe | form, ui | `apps/web/src/features/inventory/rm/rm.schema.ts`, `use.rm.ts`, `rm.service.ts`, `components/rm-supplier-table.tsx`, `components/form/`, `apps/web/src/test/inventory/rm/rm.schema.test.ts`, `rm-supplier-table.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF02, FT02, FU01, DS-N01–N04 | `bun run --cwd apps/web test:logic src/test/inventory/rm/rm.schema.test.ts` (fails first: row limit helper, AC9 limit of an RM with 7 links); `bun run --cwd apps/web test:ui src/test/inventory/rm/rm-supplier-table.test.tsx` (fails first: AC8, AC9); `visual: /inventory/rm` RM form at 5 rows and edit above 5; see N3 | T1 |
 | T5 | fe | form, ui | `apps/web/src/features/inventory/fg/builder/components/supplier-form-section.tsx`, `apps/web/src/features/inventory/fg/builder/builder.schema.ts`, `apps/web/src/test/inventory/fg/builder/supplier-form-section-limit.test.tsx`, `builder-state.test.ts` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF02, FT02, FU01, DS-N01–N04 | `bun run --cwd apps/web test:ui src/test/inventory/fg/builder/supplier-form-section-limit.test.tsx` (fails first: AC8 for both buttons); `bun run --cwd apps/web test:logic src/test/inventory/fg/builder/builder-state.test.ts` (fails first: the builder total message of BR3); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `visual: /inventory/fg/builder` supplier section at 5 rows | T4 |
 | T6 | docs | docs | `docs/modules/inventory/rm-supplier-limit/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/rm-supplier-limit-fe-uit.md` | `module-documentation` | – | links resolve; status `implemented`; the Postman descriptions of `POST /inventory/rm`, `PUT /inventory/rm/:slug`, and `POST /inventory/fg/builder` name the limits; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T3, T5 |
@@ -49,11 +50,12 @@ Notes:
 - N4: T1 exports three constants from `packages/shared/src/inventory/rm/rm.schema.ts` (limit 5,
   request cap 50, builder total 100) and the RM update request schema with its DTO. T3 changes
   the update route and the controller type to that schema.
+- N6: T3 puts `bodyLimit` before `validate("json", …)` on `POST /inventory/rm`, `PUT /inventory/rm/:slug`, and `POST /inventory/fg/builder`, and throws `PayloadTooLargeError`, as `apps/api/src/modules/integration/stock-document/stock-document.route.ts:11-19` does. One constant for the three routes.
 - N5: before T1, grep `apps/api/src/test`, `apps/web/src/test`, seeds, and `scripts/` for
   fixtures with more than 5 supplier rows; fix each hit in the task that owns the file.
 
-Coverage of the module docs: BR1–BR4 → T1, T3; BR5 → T2, T3; BR6 → T4, T5. AC1–AC4 → T1, T3;
-AC5–AC7 → T2, T3; AC8 → T4, T5; AC9 → T4. AB1–AB3 → T1, T3; AB4, AB5 → T2.
+Coverage of the module docs: BR1–BR4 → T1, T3; BR5 → T2, T3; BR6 → T4, T5; BR7 → T3. AC1–AC4 → T1, T3;
+AC5–AC7 → T2, T3; AC8 → T4, T5; AC9 → T4; AC10 → T3. AB1–AB3 → T1, T3; AB4, AB5 → T2; AB6 → T3.
 
 ## Ownership
 
@@ -62,7 +64,7 @@ Inline run: one session writes every track in turn on one branch.
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `packages/shared/src/inventory/rm/`, `packages/shared/src/inventory/fg/builder/` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
-| be | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `apps/api/src/modules/application/inventory/rm/`, `apps/api/src/modules/application/inventory/shared/`, `apps/api/src/test/inventory/rm/`, `apps/api/src/test/inventory/fg/builder/` | `apps/web/`, `packages/` |
+| be | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `apps/api/src/modules/application/inventory/rm/`, `apps/api/src/modules/application/inventory/shared/`, `apps/api/src/modules/application/inventory/fg/builder/`, `apps/api/src/test/inventory/rm/`, `apps/api/src/test/inventory/fg/builder/` | `apps/web/`, `packages/` |
 | fe | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `apps/web/src/features/inventory/rm/`, `apps/web/src/features/inventory/fg/builder/`, `apps/web/src/test/inventory/rm/`, `apps/web/src/test/inventory/fg/builder/` | `apps/api/`, `packages/` |
 | docs | plan owner (this session) | `feature/rm-supplier-array-limit`, after the tracks | `docs/modules/inventory/rm-supplier-limit/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/rm-supplier-limit-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
 
