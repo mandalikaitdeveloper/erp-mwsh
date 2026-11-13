@@ -83,7 +83,7 @@ const recommendationColumns = (group: "FFO" | "TESTER") => getRmRecommendationCo
     periods, group, fgForecastActive: true,
     onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
 });
-const planningColumns = (planningMode: boolean) => getPlanningColumns({ planningMode, periodsLength: 1, onWorkOrder: vi.fn(), group: planningMode ? "FFO" : undefined });
+const planningColumns = (planningMode: boolean) => getPlanningColumns({ planningMode, periodsLength: 1, onWorkOrder: vi.fn() });
 const cellText = (id: string) => screen.getByTestId(id).textContent;
 
 describe("Recommendation Net Stock sub-line (ui.md item 1)", () => {
@@ -98,11 +98,10 @@ describe("Recommendation Net Stock sub-line (ui.md item 1)", () => {
         expect(cellText("net_stock")).not.toContain("RM ");
     });
 
-    test("an anchor member row keeps its own label and the Stok FG pasangan column", () => {
+    test("an anchor member row keeps its own label", () => {
         render(<TestTable row={memberRow} columns={recommendationColumns("TESTER")} />);
         expect(cellText("net_stock")).toContain("Stok FG: 890");
         expect(cellText("net_stock")).not.toContain("RM 0 + FG");
-        expect(cellText("anchor_paired_fg_stock")).toBe("12pcs");
     });
 });
 

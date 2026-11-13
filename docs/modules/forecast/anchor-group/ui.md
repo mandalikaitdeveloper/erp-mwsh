@@ -50,16 +50,15 @@ Tutup @muted
 ```wireframe
 Sidebar @sidebar | Rekomendasi — FFO | FP Import | FP Local | Kertas Tester @primary
 Cari | Status | Horizon | Visibilitas
-Grup | Peran | RM | Kebutuhan | Yield (pcs/unit) | Lembar | Pack | Stok FG pasangan | Stok RM | Open PO | Coverage (bln) | Rekomendasi @table
+Grup | RM | Kebutuhan | Yield (pcs/unit) | Stok RM | Open PO | Rekomendasi @table
 < 1 2 3 > @muted
 ```
 
 The list is flat, one row per RM. Every anchor row comes first, then the members by group and
-barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR15). Anchor rows
-show sheets and packs next to the stock unit. The columns Grup, Peran, Yield (pcs/unit), Lembar, Pack, Stok FG
-pasangan, and Coverage show only in the `TESTER` tab. "Yield (pcs/unit)" shows the member yield of the group on a member row and "—" on an anchor row; it is not in the Planning tab or the CSV export. "Stok FG pasangan" shows "pcs" on a member row and "lembar" on an anchor row.
-"Minimum beli" uses the RM unit (`uom`, for example KG). The stock caption of a member row is "Stok FG"; other rows keep "Stok fisik". The Stok RM column of a member shows the
-paired FG stock × multiplier only; the member RM stock is not counted (README BR8). An anchor with an override shows the badge "Anchor di-override". The override dialog of an
+barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR15). The
+`TESTER` tab adds only two anchor columns: Grup (group name) and Yield (pcs/unit). "Yield (pcs/unit)" shows the member yield of the group on a member row and "—" on an anchor row; it is not in the Planning tab or the CSV export. The columns Peran, Lembar, Pack, Stok FG pasangan, Minimum beli, and Coverage are
+removed (user decision 2026-11-12). The stock caption of a member row is "Stok FG"; other rows keep "Stok fisik". The Stok RM column of a member shows the
+paired FG stock × multiplier only; the member RM stock is not counted (README BR8). A page with an anchor override shows the badge "Anchor di-override" next to the page title. The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 ## List loading mode (user decision, FD04)
