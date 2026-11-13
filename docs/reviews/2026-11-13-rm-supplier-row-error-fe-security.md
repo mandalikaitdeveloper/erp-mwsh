@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/inventory/rm
 Findings: none
 Remediation: not needed
-Re-review: `bun run check:security -- --base 6b005df32679b5a9a86f2c62c5e61c3cf4103954 --head HEAD` → security-quality: PASS (28 changed files, 1 security scope(s)).
+Re-review: `bun run check:security -- --base 699c3d0deca7f8dc213b028516286be1672c6dbf --head HEAD` → security-quality: PASS (28 changed files, 1 security scope(s)).
 Status: PASS
 
 ### Coverage (owasp.md)
