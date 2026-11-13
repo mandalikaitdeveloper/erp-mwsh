@@ -43,9 +43,10 @@ say that it is a self-review, and be stricter, not looser.
    bun run --cwd apps/api check:conventions        # R001–R011 (G01, S02, D03, H05, H01, A01, E03, G02, H02, D04, D03/A05)
    bun run --cwd apps/api check:arch               # L1–L3, D1, B1, C1, C2, N1, N2, N2b, S1, Q1–Q4 (A01–A08, J07)
    bun run --cwd apps/api typecheck                # G13
-   bun run check:security                          # BSEC001–BSEC005 on committed changes
    # Scans the whole package: skip in Snippet mode; in Pending-change mode keep only hits in changed files.
    ```
+   Read the security evidence in the review spec. The author scans the merge-base range before
+   review (L158); the read-only reviewer does not run a security scan.
 5. Write the report in the format below. Cite the rule ID in every finding, plus the checker
    code when one fired (`D03 (conv:R003)`).
 

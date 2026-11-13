@@ -26,11 +26,14 @@ untouched sibling route is still a finding). List the routes first:
 ```bash
 grep -nE '\.(get|post|put|patch|delete)\(' apps/api/src/modules/application/<module>/**/*.route.ts
 grep -n '\.route(' apps/api/src/modules/application/<module>/**/*.route.ts
-bun run check:security          # BSEC001–BSEC005 on changed files + the evidence file
 ```
 
-`check:security` diffs `main..HEAD`: it sees committed changes only. On uncommitted work, read the
-BSEC rules below by hand.
+For inline work, fetch `origin/main` and run
+`bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+Under the `orchestrator`, skip that scan in the worker; O7 runs it and checks the evidence.
+
+`check:security` sees committed changes only. Fetch `origin/main` before calculating the merge
+base when main may have advanced. On uncommitted work, read the BSEC rules below by hand.
 
 ## Checklist
 
@@ -239,6 +242,14 @@ Re-review: <what was re-checked after the fixes>
 Status: PASS
 ```
 
-`Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
+Commit source and evidence before scanning (L158). For inline work, scan the merge base of
+`origin/main` and `HEAD`. Put the output in `Re-review:` and, in a `bug-fix` job (bugfix or
+hotfix), in the bug report's `Security:` line. Commit the evidence update and rerun the scan.
+Stop when it prints the same PASS line. If it fails or differs, fix, commit, and repeat. Under
+the `orchestrator`, the worker commits source and evidence; O7 runs the scan and records its
+output in the ledger. If it differs from `Re-review:`, the orchestrator sends a fix dispatch to
+the evidence owner, who updates and commits the file before the scan runs again.
+`Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high
+or medium finding, continue without a stop.
 Standard and Full: then stop and wait for the user, or, under the
 `orchestrator`, end with `Outcome: checkpoint`.

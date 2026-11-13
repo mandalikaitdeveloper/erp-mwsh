@@ -95,15 +95,26 @@ then `feature-plan`, on the same branch.
 
 ## 7. Review
 
-Run `backend-verify` or `frontend-verify` for the touched track first (§8 reports it); the
-reviewer sees a fix that already passes the gate. Both review gates apply, in this order:
+Run the touched track's verify checks first, skipping its security scan on the first run because
+the evidence file does not exist yet. Backend: run
+`bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip security`. Frontend:
+run the verification steps except step 7. The reviewer sees a fix that passes the checks. Both
+review gates apply, in this order:
 
 1. **Security.** Run `backend-security-review` or `frontend-security-review` on the diff of the
    touched track. Write the findings and their dispositions under `Security:` in the bug report.
    No finding is a valid result; say what was checked. A fix that changes production source
    under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
-   required lines).
+   required lines). Commit source and evidence before scanning (L158). Fetch `origin/main`,
+   then run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+   Record its output in the evidence file and, in a `bug-fix` job (bugfix or hotfix), the bug report's `Security:` line.
+   Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
+   If it fails or prints a different line, fix the cause, commit, and repeat from the scan.
+   Do not edit the evidence for an identical PASS line.
+   If no source or test file changed after the first verify run, combine its results with this
+   scan output. If a security fix changed source or tests, rerun the verification steps affected
+   by those files. Report reused and fresh results separately (bounded verification).
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of
@@ -123,14 +134,14 @@ reviewer sees a fix that already passes the gate. Both review gates apply, in th
 ## 8. Report
 
 Run the `lessons-learned` close-out before the report. The report ends with its `Lessons:` line.
-With the verify output from §7 in hand, report:
+With the first §7 verify, any reruns after security fixes, and the final security output in hand, report:
 
 ```markdown
 Bug: <symptom>
 Root cause: <one or two sentences> — evidence: <path:line, log, test>
 Fix: <what changed> (<commit>)
 Test: <test name> — failed before, passes after (outputs attached)
-Verification: <verify report>
+Verification: <first verify report, reruns after security fixes, and final security scan output; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>

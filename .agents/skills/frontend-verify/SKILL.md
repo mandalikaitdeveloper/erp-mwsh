@@ -57,7 +57,12 @@ git status --porcelain -- apps/web/src/routeTree.gen.ts
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
-bun run check:security
+#    The scan reads committed refs only. Commit source and evidence before running it (L158).
+git fetch origin main
+bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
+#    If Re-review: already matches the output, stop. Otherwise update it, commit, and rerun.
+#    If the rerun prints the same PASS line, stop. If it fails or differs, fix, commit, and repeat.
+#    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
 bun audit
@@ -94,7 +99,8 @@ Notes:
   `border-` white or black. 6h `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017). 6i a bare CSS variable in a
   Tailwind arbitrary value, such as `w-[--x]` (L047). Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
   and 6g (DS-P01). Test files are exempt except from 6d.
-- **Step 7.** `check:security` diffs against `main` (or `GITHUB_BASE_SHA`). A change to
+- **Step 7.** The scan diffs the merge base of `origin/main` and `HEAD` against `HEAD`.
+  Without `--base`, the script uses `GITHUB_BASE_SHA`, then local `main`. A change to
   production source under `apps/web/src/` needs the evidence file
   `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` from
   `frontend-security-review`. It also scans for FSEC001–FSEC004 (Web Storage tokens,
@@ -106,7 +112,9 @@ Browser and Playwright checks are not part of this gate. They run only after the
 When a browser check runs, compare the screenshot with the mockup the user chose, cell by cell,
 before you report the change (L018).
 
-Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason in the report.
+Steps 0, 4, and 8 may be skipped only when clearly irrelevant. Exception: `bug-fix` §7 skips
+step 7 on its first verify run, before the security review writes the evidence file. State each
+skip reason.
 
 ## Fixing failures
 

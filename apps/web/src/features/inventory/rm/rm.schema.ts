@@ -48,7 +48,9 @@ const RMSupplierFormRowSchema = z.object({
     ...RequestSupplierMaterialSchema.shape,
     currency: z.union([z.enum(SupplierCurrency), z.literal("")]).optional(),
 }).refine((row) => row.supplier_slug != null || row.supplier != null, {
-    message: "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
+    message: "Supplier wajib dipilih.",
+    path: ["supplier_slug"],
+    when: (payload) => typeof payload.value === "object" && payload.value !== null,
 });
 
 export const RMFormSchema = RequestRMSchema.extend({

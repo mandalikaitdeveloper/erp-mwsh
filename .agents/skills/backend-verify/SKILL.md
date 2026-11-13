@@ -45,12 +45,15 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
-| 11 | `security` | `bun run check:security` (BSEC001–BSEC005 on `main..HEAD` + the evidence file) | S01, H02, D04, H04, J06 |
+| 11 | `security` | `git fetch origin main`; scan from `git merge-base origin/main HEAD` (BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 
 Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema
 change; no contract change; no committed production source change). State the reason in the
 report. `security` sees committed changes only; run it after the commit that holds the work.
+It scans the merge-base range. The security-review skill records the result in the evidence
+file and reruns the scan after committing that evidence update. Exception: `bug-fix` §7
+skips `security` on its first verify run, before the security review writes the evidence file.
 
 Also run when they apply:
 - `bun audit` after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
@@ -98,7 +101,7 @@ Backend verification:
 - bun ✅  prisma ✅  migrate ✅ (development + test: up to date)
 - conventions ✅ (0 error, 1 warn R007)  arch ✅  typecheck ✅
 - shared ✅  test ✅ (412 pass)  parity ✅
-- web ✅  security ⏭️ skipped — work not committed yet
+- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<date>-<topic>-security.md)
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
 - T09: manual N+1 review of supplier.list — no query in a loop

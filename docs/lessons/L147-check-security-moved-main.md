@@ -17,7 +17,9 @@ When main moved past the fork, run check:security with --base set to the merge-b
 
 ## Guard
 
-none yet. Follow-up: default the base to `git merge-base main HEAD` in `scripts/check-security-quality.ts` (needs a `chore/` branch and a reviewer).
+`backend-verify`, `frontend-verify`, and `branch-finish` pass
+`--base "$(git merge-base origin/main HEAD)"` (L158).
+Follow-up: default the base to the merge base in `scripts/check-security-quality.ts` (`chore/`).
 
 ## Evidence
 

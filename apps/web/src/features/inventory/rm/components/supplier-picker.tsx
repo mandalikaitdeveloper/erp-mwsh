@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { AriaAttributes } from "react";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +38,7 @@ export function mergeSupplierOptions(
     return [...bySlug.values()];
 }
 
-interface Props {
+interface Props extends Pick<AriaAttributes, "aria-describedby" | "aria-invalid" | "aria-label"> {
     value?: string | null;
     onChange: (supplier_slug: string | null) => void;
     suppliers: readonly SupplierOption[];
@@ -56,7 +57,16 @@ function CurrencyBadge({ currency }: { currency: string }) {
 // RM embeds suppliers by slug; the option list is the top-level supplier master
 // (`features/suppliers`). Currency is always present on the flamboyan supplier
 // (BE enum, non-nullable), so no "missing currency" state exists anymore.
-export function SupplierPicker({ value, onChange, suppliers, onInlineCreate, disabled }: Props) {
+export function SupplierPicker({
+    value,
+    onChange,
+    suppliers,
+    onInlineCreate,
+    disabled,
+    "aria-describedby": ariaDescribedBy,
+    "aria-invalid": ariaInvalid,
+    "aria-label": ariaLabel,
+}: Props) {
     const [open, setOpen] = useState(false);
     const selected = suppliers.find((s) => s.slug === value);
 
@@ -66,9 +76,12 @@ export function SupplierPicker({ value, onChange, suppliers, onInlineCreate, dis
                 <Button
                     variant="outline"
                     role="combobox"
+                    aria-label={ariaLabel}
+                    aria-describedby={ariaDescribedBy}
+                    aria-invalid={ariaInvalid}
                     aria-expanded={open}
                     disabled={disabled}
-                    className="w-full justify-between h-8 text-xs"
+                    className="w-full justify-between h-8 text-xs aria-invalid:border-destructive aria-invalid:ring-destructive/20"
                 >
                     <span className="flex items-center gap-1.5 truncate">
                         {selected ? (
