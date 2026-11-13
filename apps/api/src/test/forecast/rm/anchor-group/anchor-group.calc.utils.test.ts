@@ -5,6 +5,7 @@ import {
     convertSheets,
     coverMemberNeed,
     fgStockEquivalentSheets,
+    roundUpToWholeAnchorUnits,
 } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.calc.utils.js";
 
 const d = (value: number | string) => new Prisma.Decimal(value);
@@ -111,5 +112,26 @@ describe("anchorCoverageMonths", () => {
     test("is empty when the mean monthly sheets is 0", () => {
         expect(anchorCoverageMonths(d(30), [d(0), d(0)])).toBeNull();
         expect(anchorCoverageMonths(d(30), [])).toBeNull();
+    });
+});
+
+describe("roundUpToWholeAnchorUnits", () => {
+    test("BR19, AC16: rounds the member Base up to whole anchor units", () => {
+        const cases: Array<[number | string, number | string, number, number]> = [
+            [86_565, 232, 374, 86_768],
+            [464, 232, 2, 464],
+            [0, 232, 0, 0],
+            [6, "2.5", 3, 7.5],
+            ["0.01", 250, 1, 250],
+        ];
+        for (const [base, yieldPerUnit, sheets, final] of cases) {
+            const result = roundUpToWholeAnchorUnits(d(base), d(yieldPerUnit));
+            expect([result.sheets, result.final]).toEqual([sheets, final]);
+        }
+    });
+
+    test("AB8: a Final above the BOM magnitude answers 400", () => {
+        expect(() => roundUpToWholeAnchorUnits(d("9007199254740000"), d(1_000_000)))
+            .toThrow("Hasil perhitungan BOM melebihi batas angka yang didukung");
     });
 });

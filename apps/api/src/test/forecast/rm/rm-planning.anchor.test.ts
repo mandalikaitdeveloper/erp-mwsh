@@ -206,11 +206,43 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
             expect(row.current_stock).toBe(14_373);
             expect(row.planning!).not.toHaveProperty("safety_stock_outlet");
             expect(row.planning!.safety_stock).toBe(5938);
-            expect(row.planning!.recommendation_quantity).toBe(86_565);
+            // BR19: the Base 86,565 rounds up to 347 whole sheets of yield 250.
+            expect(row.planning!.anchor!.base_recommendation_quantity).toBe(86_565);
+            expect(row.planning!.recommendation_quantity).toBe(86_750);
             // 14,373 / mean need 23,750
             expect(row.planning!.anchor!.coverage_months).toBe(0.61);
         }
         expect(rows.get(anchor.slug)!.current_stock).toBe(10);
+    });
+
+    test("AC16, AC17: the member Final rounds the Base up to whole sheets; the anchor row keeps the unrounded need", async () => {
+        const { fg, anchor, member } = await createTesterGroup({ yieldPerUnit: 232, forecast: 23_750, safetyPercentage: 25 });
+        for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+
+        const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
+        const rows = new Map(list.items.map((row) => [row.rm_slug, row]));
+        const detail = await rmForecastService.detail(member.slug, 10, 2026, 4);
+
+        for (const row of [rows.get(member.slug)!, detail]) {
+            expect(row.recommendation_quantity).toBe(86_768);
+            expect(row.planning!.recommendation_quantity).toBe(86_768);
+            expect(row.planning!.anchor).toMatchObject({ base_recommendation_quantity: 86_565, recommendation_sheets: 374, yield_per_anchor_unit: 232 });
+        }
+        // AC17: the anchor need is the uncovered member need ÷ yield × 2 KG per sheet, unrounded: 86,565 ÷ 232 × 2.
+        const anchorRow = rows.get(anchor.slug)!;
+        expect(anchorRow.planning!.recommendation_quantity).toBe(746.25);
+        expect(anchorRow.planning!.anchor).toMatchObject({ base_recommendation_quantity: null, recommendation_sheets: null });
+    });
+
+    test("AC16: a member Base of 0 keeps a Final of 0", async () => {
+        const { fg, member } = await createTesterGroup({ yieldPerUnit: 232 });
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 5_000 } });
+
+        const row = (await rmForecastService.get(testerQuery())).items.find((item) => item.rm_slug === member.slug)!;
+
+        expect(row.planning!.recommendation_quantity).toBe(0);
+        expect(row.planning!.anchor).toMatchObject({ base_recommendation_quantity: 0, recommendation_sheets: 0 });
     });
 
     test("AC12: with two groups, every anchor comes first, then the members, before pagination and in the report", async () => {
@@ -286,6 +318,19 @@ describe("C4/C17 magnitude guard scope", () => {
         })) });
 
         await expect(rmForecastService.get(testerQuery())).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmForecastService.detail(member.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("AB8: a member Final above the BOM magnitude answers 400 with the group name", async () => {
+        await setMode(true);
+        const { member, groupName } = await createTesterGroup({ yieldPerUnit: 1_000_000 });
+        // Base 9,007,199,254,740,000 passes the guard; 9,007,199,255 whole sheets × 1,000,000 does not.
+        await prisma.rMNeedOverride.createMany({ data: [
+            { rm_id: member.id, month: 10, year: 2026, quantity: new Prisma.Decimal("9007199254740000"), created_by: ACTOR },
+            { rm_id: member.id, month: 11, year: 2026, quantity: new Prisma.Decimal(0), created_by: ACTOR },
+        ] });
+
+        await expect(rmForecastService.get(testerQuery())).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(`Grup anchor ${groupName}`) });
         await expect(rmForecastService.detail(member.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 400 });
     });
 

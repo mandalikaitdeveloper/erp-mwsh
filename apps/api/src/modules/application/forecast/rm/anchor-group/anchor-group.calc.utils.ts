@@ -76,6 +76,17 @@ export const convertSheets = (
     };
 };
 
+export type WholeAnchorUnits = { sheets: number; final: number };
+
+/**
+ * BR19: member Final = ROUNDUP(Base ÷ yield) × yield, in member RM units; `sheets` counts the whole
+ * anchor units. Base 0 gives 0. Both values pass the BOM magnitude guard (BR12).
+ */
+export const roundUpToWholeAnchorUnits = (base: Prisma.Decimal, yieldPerUnit: Prisma.Decimal): WholeAnchorUnits => {
+    const sheets = Prisma.Decimal.max(ZERO, base).div(yieldPerUnit).ceil();
+    return { sheets: bomDecimalToNumber(sheets), final: bomDecimalToNumber(sheets.mul(yieldPerUnit)) };
+};
+
 export type FgStockEquivalentInput = { fgStock: Prisma.Decimal; lineMultiplier: Prisma.Decimal; yieldPerUnit: Prisma.Decimal };
 
 /** AC9: Σ (member FG stock × recipe multiplier of the member RM line) ÷ yield, in sheets. */

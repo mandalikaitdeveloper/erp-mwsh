@@ -376,14 +376,18 @@ describe("AC12 for an anchor-group member", () => {
     const finishedWork = await approvedProdev(member, finished.id, 100);
     let now = await read();
     expect(now.anchorRow.planning!.monthly[0]!.source_need).toBe(3.2);
-    expect(now.memberRow.recommendation_quantity).toBe(2 * NEED - 100);
+    // anchor-group BR19: the Base 900 rounds up to 4 whole sheets of yield 250.
+    expect(now.memberRow.planning!.anchor!.base_recommendation_quantity).toBe(2 * NEED - 100);
+    expect(now.memberRow.recommendation_quantity).toBe(1000);
 
     // On an ORDERED line: Open PO 100 counts, finished supply 0 → the same supply.
     const line = await addLine(member, { ordered: 100 });
     await allocate(finishedWork.id, line.id, 100);
     now = await read();
     expect(now.anchorRow.planning!.monthly[0]!.source_need).toBe(3.2);
-    expect(now.memberRow.recommendation_quantity).toBe(2 * NEED - 100);
+    // anchor-group BR19: the Base 900 rounds up to 4 whole sheets of yield 250.
+    expect(now.memberRow.planning!.anchor!.base_recommendation_quantity).toBe(2 * NEED - 100);
+    expect(now.memberRow.recommendation_quantity).toBe(1000);
   });
 
   test("an OPEN Projection on an ORDERED line leaves the member and the anchor as without the PO", async () => {
