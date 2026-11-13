@@ -171,3 +171,9 @@ Historical menu search review replies and ledger rows retain their original iden
 | L142 | 2026-11-12 | backend | When a rule tightens on an enqueue path, check it again in the worker before the first write. | worker, queue, import, enqueue, period, bullmq | active |
 | L143 | 2026-11-12 | process | When an escalated bug fix touches apps/api and apps/web, plan it as Full, not Standard. | tier, standard, full, bugfix, escalate, plan | active |
 | L144 | 2026-11-12 | backend | When a migration adds a table with a RESTRICT FK, add its deleteMany to src/test/setup.ts before the parent. | resetDatabase, setup, restrict, 23001, deleteMany, test | active |
+| L145 | 2026-11-12 | backend | In a chunk or bulk writer, never loop a per-row shared helper; write one batched statement instead. | N+1, bulk, import, chunk, helper, updateMany, D09 | active |
+| L146 | 2026-11-12 | process | Before a plan names a new rule or AC ID, grep the module README for the last used ID. | rule-id, AC, plan, module-docs, collision, README | active |
+| L147 | 2026-11-12 | tooling | When main moved past the fork, run check:security with --base set to the merge-base. | check:security, merge-base, two-dot, main, evidence, frontend-security-review | active |
+| L148 | 2026-11-12 | process | Before a plan adds a member to a shared constant object, grep its tests and list each toEqual file. | constant, error code, toEqual, plan, ownership, contract | active |
+| L149 | 2026-11-12 | process | When two screens disagree on a value, ask the user which rule is correct before you change either. | bug-fix, business rule, period_month, carry-forward, ST-09, stock, revert | active |
+| L150 | 2026-11-12 | process | When the user ships before the gates, list each skipped gate in the PR and close it on a branch. | YOLO, urgent, skip, gate, merge, debt, review, evidence, direct push | active |

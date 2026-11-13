@@ -8,6 +8,7 @@ import {
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
   RequestPurchaseOrderPaymentTermUnpaySchema,
+  PURCHASE_ORDER_ERROR_CODE,
   PurchaseOrderChargeInputSchema,
   PurchaseOrderPaymentTermInputSchema,
   PurchaseOrderChargeResponseSchema,
@@ -1116,5 +1117,31 @@ describe("ResponsePurchaseOrderSchema viewer_can_decide (#110)", () => {
 
   test("rejects a non-boolean value", () => {
     expect(field.safeParse("yes").success).toBe(false);
+  });
+});
+
+describe("po-draft-idempotency contract (N1, BR1, BR11)", () => {
+  const key = "4f42e875-6912-4239-a98e-e589e9240564";
+
+  test("the base request keeps a UUID idempotency_key", () => {
+    const parsed = RequestPurchaseOrderSchema.parse({ ...manualDraft, idempotency_key: key });
+
+    expect(parsed.idempotency_key).toBe(key);
+  });
+
+  test("the base request refuses a non-UUID idempotency_key", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({ ...manualDraft, idempotency_key: "not-a-uuid" });
+
+    expect(result.success).toBe(false);
+  });
+
+  test("the base request keeps the key optional, so replace and cancel do not need it", () => {
+    const parsed = RequestPurchaseOrderSchema.parse(manualDraft);
+
+    expect("idempotency_key" in parsed).toBe(false);
+  });
+
+  test("the PO error codes include WORK_ORDER_ALLOCATION_OVERFLOW", () => {
+    expect(PURCHASE_ORDER_ERROR_CODE.WORK_ORDER_ALLOCATION_OVERFLOW).toBe("WORK_ORDER_ALLOCATION_OVERFLOW");
   });
 });

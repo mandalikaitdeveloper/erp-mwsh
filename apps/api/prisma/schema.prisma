@@ -1482,8 +1482,9 @@ model PurchaseOrder {
   @@map("purchase_orders")
 }
 
-// Idempotency for "Add To PO" (candidate add-to-draft): one row per (actor scope, key), written in the
-// transaction that creates or extends the draft. A replay returns the same PO; another payload is 409.
+/// Idempotency keys of every PO draft create: "Add To PO" (scope `candidate-draft:<category>:<actor id>`)
+/// and the manual draft create (scope `po-draft:<actor id>`). One row per (scope, key), written in the
+/// transaction that creates or extends the draft. A replay returns the same PO; another payload is 409.
 model PurchaseCandidateDraftRequest {
   id                String   @id @default(uuid())
   idempotency_scope String   @db.VarChar(64)

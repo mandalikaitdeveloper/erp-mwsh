@@ -132,3 +132,22 @@ Plan: `docs/plans/2026-10-23-po-negotiated-rate.md`. PRD §18.
 | NR1–NR4 live browser | 2026-10-24, headless Chromium on the dev database. Fixture `uit-nr-` (maker and approver accounts with their own role, USD supplier, RMs, warehouse, APPROVED Work Order), removed afterwards. Master USD 18.137,24 prefilled; typed 15.800 moved the IDR estimate to Rp790.000; the saved 15.800 stayed on edit; with master hidden, save was refused until a rate was typed (15.900). | PASS |
 | NR5–NR10 live browser | 2026-10-24, same fixture, second run. Approver saw the negotiated 15.800, master, and IDR difference, and approve locked 15.800; with master hidden, the notice showed and approve stayed enabled; a rate-only amend to 16.000 showed "Kurs: 15.800 → 16.000" in Riwayat; after a paid term the amend rate was disabled; Add To PO created a draft at 15.900, and a second Add To PO merged into it at 15.900 (typed 17.000 ignored). | PASS |
 | Browser run notes | The first run failed NR5–NR10 on the script order (draft not submitted; NR4 draft became the merge target), not on the product. The USD master was hidden by one inserted snapshot and restored by deleting it. Screenshots stayed in `/tmp/erp-browser-evidence/` and were removed. | — |
+
+## Manual draft idempotency (2026-11-12)
+
+Module docs: `docs/modules/purchase/po-draft-idempotency/`. Plan: `docs/plans/2026-11-12-po-draft-idempotency.md`.
+
+| ID | Scenario | Steps | Expected result |
+|---|---|---|---|
+| DI1 | Retry after a lost response | Save a new draft; the response is lost; save again with the same form | One draft in Draf PO; the request reuses the key (README BR5, BR10) |
+| DI2 | Payload changed before a retry | Save fails on the network; change a line; save again | A new key; one draft with the changed line |
+| DI3 | Create 409 `IDEMPOTENCY_CONFLICT` | Server answers 409 with this code | Toast "Draf PO belum disimpan karena penyimpanan sebelumnya memakai data yang berbeda. Periksa daftar Draf PO agar tidak ganda, lalu simpan lagi."; no version notice; the next save uses a new key |
+| DI4 | Create 409 `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocate more than the open Work Order quantity | Toast "Alokasi melebihi sisa Work Order yang disetujui. Kurangi alokasi, lalu simpan lagi."; no version notice |
+| DI5 | Create 409 with another code | For example `PURCHASE_PO_DRAFT_LOCK_TIMEOUT` | Toast with the server message |
+| DI6 | Replace 409 | Edit a draft that another user changed | The version-conflict notice with "Muat Ulang Data", as before |
+
+| Check | Evidence | Status |
+|---|---|---|
+| DI1–DI2 hook behavior | `src/test/purchase/po/use.po.test.tsx` "useFormPurchaseOrder idempotency key" (test:logic, 33 pass) | PASS (logic) |
+| DI3–DI6 component behavior | `src/test/purchase/po/components/po-editor.test.tsx` "create 409" (test:ui, 75 pass) | PASS (component) |
+| Live browser | Not run: no layout change; browser runs need the user's go-ahead | — |

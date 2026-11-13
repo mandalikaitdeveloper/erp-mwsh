@@ -1,16 +1,20 @@
-import { describe, expect, test, beforeEach, afterEach, vi } from "bun:test";
+import { describe, expect, test, beforeEach, afterEach, afterAll, spyOn, vi } from "bun:test";
 import { createFGImportWorker, processFGImportJob } from "../../../../modules/application/inventory/fg/import/queue/import.worker.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { prisma } from "../../../../config/prisma.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import type { FGImportPreviewRow } from "../../../../modules/application/inventory/fg/import/import.schema.js";
+import * as rmSheetQueue from "../../../../modules/application/inventory/rm/sheet/sheet.queue.js";
+import { pairTestUnitId } from "../../../fixtures/pair-unit.js";
 
 const IMPORT_ID = "11111111-2222-4333-8444-555555555555"; // valid RFC 4122 (worker Zod-parses payload)
 
 async function cleanupIWK() {
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rm-iwk-" } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "IWK-" } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "IWK-" } } });
     await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "IWK-" } } });
+    await prisma.unit.deleteMany({ where: { slug: "iwk-other-unit" } });
 }
 
 async function createTestFG(opts: { code: string; slug?: string; deleted_at?: Date | null }) {
@@ -280,5 +284,109 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         });
         expect(fg?.forecast_param?.z_value).toBeNull();
         expect(fg?.forecast_param?.lead_time).toBeNull();
+    });
+});
+
+// FG README T7 (issue #255): an import that revives a trashed FG restores its trashed paired RM, as T4 does.
+describe("FG import revive with the paired RM (T7)", () => {
+    const rmSheetSpy = spyOn(rmSheetQueue, "enqueueRMSheetSync");
+    const PAIR_UOM = "Test Pair Unit";
+
+    beforeEach(async () => {
+        await cleanupIWK();
+        rmSheetSpy.mockClear();
+        rmSheetSpy.mockImplementation(async () => {});
+    });
+
+    afterEach(cleanupIWK);
+
+    afterAll(() => rmSheetSpy.mockRestore());
+
+    async function createPair(code: string, opts: { fgDeleted: boolean; rmDeleted: boolean }) {
+        const unit_id = await pairTestUnitId();
+        const deletedAt = new Date();
+        const fg = await prisma.finishGood.create({
+            data: { code, slug: code.toLowerCase(), name: `FG ${code}`, gender: "UNISEX", unit_id, deleted_at: opts.fgDeleted ? deletedAt : null },
+            select: { id: true, slug: true, code: true },
+        });
+        const rm = await prisma.rawMaterial.create({
+            data: { slug: `rm-${code.toLowerCase()}`, barcode: code, name: `RM ${code}`, unit_id, paired_fg_id: fg.id, deleted_at: opts.rmDeleted ? deletedAt : null },
+            select: { id: true, slug: true },
+        });
+        return { fg, rm };
+    }
+
+    const rmDeletedAt = async (id: string) => (await prisma.rawMaterial.findUniqueOrThrow({ where: { id } })).deleted_at;
+
+    test("update mode restores the trashed paired RM of a revived FG and syncs its sheet row", async () => {
+        const { fg, rm } = await createPair("IWK-RV-1", { fgDeleted: true, rmDeleted: true });
+        seedCache([row({ code: fg.code, slug: fg.slug, uom: PAIR_UOM })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(result.restored).toBe(1);
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+        expect(await rmDeletedAt(rm.id)).toBeNull();
+        expect(result.warnings).toContain(`RM IWK-RV-1 dipulihkan bersama FG ${fg.code}`);
+        expect(rmSheetSpy.mock.calls).toEqual([[{ action: "upsert", rawMaterialId: rm.id }]]);
+    });
+
+    test("restores the paired RM of several revived FG in one chunk with one sheet job each", async () => {
+        const first = await createPair("IWK-RV-6", { fgDeleted: true, rmDeleted: true });
+        const second = await createPair("IWK-RV-7", { fgDeleted: true, rmDeleted: true });
+        seedCache([row({ code: first.fg.code, slug: null, uom: PAIR_UOM }), row({ code: second.fg.code, slug: second.fg.slug, uom: PAIR_UOM })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(await rmDeletedAt(first.rm.id)).toBeNull();
+        expect(await rmDeletedAt(second.rm.id)).toBeNull();
+        expect(result.warnings.filter((w) => w.includes("dipulihkan bersama FG"))).toHaveLength(2);
+        expect(rmSheetSpy.mock.calls.map(([payload]) => payload).sort((x, y) => x.rawMaterialId.localeCompare(y.rawMaterialId)))
+            .toEqual([first.rm.id, second.rm.id].sort().map((id) => ({ action: "upsert", rawMaterialId: id })));
+    });
+
+    test("update mode by CODE restores the trashed paired RM too", async () => {
+        const { fg, rm } = await createPair("IWK-RV-2", { fgDeleted: true, rmDeleted: true });
+        seedCache([row({ code: fg.code, slug: null, uom: PAIR_UOM })]);
+
+        await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(await rmDeletedAt(rm.id)).toBeNull();
+    });
+
+    test("keeps the trashed paired RM of an FG that was live before the import (D3)", async () => {
+        const { fg, rm } = await createPair("IWK-RV-3", { fgDeleted: false, rmDeleted: true });
+        seedCache([row({ code: fg.code, slug: fg.slug, uom: PAIR_UOM })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(result.updated).toBe(1);
+        expect(await rmDeletedAt(rm.id)).not.toBeNull();
+        expect(rmSheetSpy).not.toHaveBeenCalled();
+    });
+
+    test("skip mode keeps the FG and its paired RM in trash", async () => {
+        const { fg, rm } = await createPair("IWK-RV-4", { fgDeleted: true, rmDeleted: true });
+        seedCache([row({ code: fg.code, slug: null, uom: PAIR_UOM })]);
+
+        await processFGImportJob(fakeJob({ mode: "skip" }));
+
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).not.toBeNull();
+        expect(await rmDeletedAt(rm.id)).not.toBeNull();
+        expect(rmSheetSpy).not.toHaveBeenCalled();
+    });
+
+    test("keeps the paired RM in trash when the pair unit guard skips the row (P12)", async () => {
+        const { fg, rm } = await createPair("IWK-RV-5", { fgDeleted: true, rmDeleted: true });
+        seedCache([row({ code: fg.code, slug: fg.slug, uom: "IWK Other Unit" })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).not.toBeNull();
+        expect(await rmDeletedAt(rm.id)).not.toBeNull();
+        expect(rmSheetSpy).not.toHaveBeenCalled();
+        // The counter comes from the rows the upsert revived under the lock, not from the read before it.
+        expect(result.restored).toBe(0);
+        expect(result.warnings.some((w) => w.includes("dipulihkan dari trash"))).toBe(false);
     });
 });

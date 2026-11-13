@@ -37,10 +37,11 @@ export const detailHandler = async (c: PurchaseContext) => {
 };
 
 export const createDraftHandler = async (c: PurchaseContext) => {
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items" | "idempotency_key">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">>(c, "json");
     const actor = c.get("user");
-    const data = await poService.createDraft(body, actor, undefined, actor.email);
-    await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
+    const { data, replayed } = await poService.createManualDraft(body, actor, actor.email);
+    // A replay returns the first draft and writes no second activity log (po-draft-idempotency BR5).
+    if (!replayed) await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
     return sendSuccess(c, data, 201);
 };
 

@@ -1641,6 +1641,36 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Minimal satu item diperlukan" }));
     });
 
+    // po-draft-idempotency BR11, AC10: a create has no version, so a 409 on create is a toast, never PoConflictNotice.
+    test.each([
+        {
+            code: "IDEMPOTENCY_CONFLICT",
+            serverMessage: "Idempotency key sudah dipakai untuk request lain",
+            toast: "Draf PO belum disimpan karena penyimpanan sebelumnya memakai data yang berbeda. Periksa daftar Draf PO agar tidak ganda, lalu simpan lagi.",
+        },
+        {
+            code: "WORK_ORDER_ALLOCATION_OVERFLOW",
+            serverMessage: "Allocation exceeds the open Work Order quantity",
+            toast: "Alokasi melebihi sisa Work Order yang disetujui. Kurangi alokasi, lalu simpan lagi.",
+        },
+        { code: "SOME_OTHER_CONFLICT", serverMessage: "Draf PO bentrok dengan data lain", toast: "Draf PO bentrok dengan data lain" },
+    ])("create 409 $code shows an error toast and not the version-conflict notice", async ({ code, serverMessage, toast }) => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(409, serverMessage, { code }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
+        await chooseDestinationWarehouse();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: toast }));
+        expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
+        expect(screen.queryByText(/Versi PO ini sudah berubah/)).toBeNull();
+        expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     test("create 422 with a missing supplier relation shows the checkbox error", async () => {
         createDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Supplier belum terdaftar", {
             details: [{

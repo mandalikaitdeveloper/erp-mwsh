@@ -61,7 +61,7 @@ const PurchaseOrderEnvelopeSchema = z.object({
 
 const endpointAuthCases = [
     { name: "list", path: "/api/app/purchase/po", method: "GET" as const, denied: () => noPermToken },
-    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }], idempotency_key: crypto.randomUUID() }), denied: () => readToken },
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
@@ -254,6 +254,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(created.status).toBe(201);
@@ -268,7 +269,8 @@ describe("purchase PO HTTP lifecycle", () => {
     const noWarehouseBody = (expectedVersion?: number) => JSON.stringify({
         supplier_slug: SUP_SLUG,
         po_date: "2026-09-11",
-        ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        // A create sends an idempotency key; a replace sends its expected_version instead.
+        ...(expectedVersion === undefined ? { idempotency_key: crypto.randomUUID() } : { expected_version: expectedVersion }),
         items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
     });
 
@@ -286,6 +288,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(created.status).toBe(201);
@@ -308,7 +311,8 @@ describe("purchase PO HTTP lifecycle", () => {
         currency: "USD",
         exchange_rate: 16000,
         exchange_rate_date: "2026-09-11",
-        ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        // A create sends an idempotency key; a replace sends its expected_version instead.
+        ...(expectedVersion === undefined ? { idempotency_key: crypto.randomUUID() } : { expected_version: expectedVersion }),
         items: rmSlugs.map((rmSlug) => ({
             rm_slug: rmSlug,
             ordered_qty: 40,
@@ -530,6 +534,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(res.status).toBe(403);
@@ -544,6 +549,7 @@ describe("purchase PO HTTP lifecycle", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                idempotency_key: crypto.randomUUID(),
                 ...overrides,
             }),
         });
@@ -897,6 +903,7 @@ describe("purchase PO boundary and domain errors", () => {
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
                 payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         const draft = (await create.json()).data;
@@ -938,6 +945,7 @@ describe("purchase PO boundary and domain errors", () => {
                 destination_warehouse_slug: warehouseSlug,
                 po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, manual_reason: "Penyesuaian kebutuhan", unit_price: 1000, allocations: [] }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(res.status).toBe(201);
@@ -1014,7 +1022,8 @@ describe("purchase PO boundary and domain errors", () => {
         const missingBody = await app.request("/api/app/purchase/po", {
             method: "POST",
             headers: json(createToken),
-            body: JSON.stringify({ supplier_slug: SUP_SLUG }),
+            // A valid key, so the 400 comes from the missing fields.
+            body: JSON.stringify({ supplier_slug: SUP_SLUG, idempotency_key: crypto.randomUUID() }),
         });
         expect(missingBody.status).toBe(400);
     });
@@ -1035,6 +1044,7 @@ describe("purchase PO boundary and domain errors", () => {
                     unit_price: 900,
                     allocations: [],
                 }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
 
@@ -1061,6 +1071,7 @@ describe("purchase PO boundary and domain errors", () => {
                     sync_master_price: true,
                     allocations: [],
                 }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
 
@@ -1085,6 +1096,8 @@ describe("purchase PO boundary and domain errors", () => {
                         { work_order_id: workOrderId, allocated_qty: 50 },
                     ],
                 }],
+                // A valid key, so the 400 comes from the duplicate allocation.
+                idempotency_key: crypto.randomUUID(),
             }),
         });
 
@@ -1152,6 +1165,8 @@ describe("purchase PO boundary and domain errors", () => {
                     rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                     allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
                 }],
+                // One key per call: two separate requests, so the test still checks two drafts.
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         const results = await Promise.allSettled([make(), make()]);
