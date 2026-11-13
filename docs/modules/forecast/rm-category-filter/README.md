@@ -30,13 +30,21 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   `QueryForecastRmSchema` and `QueryRmPlanningSchema` spread them, and the web route uses the schema as `validateSearch`
   (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:34-53`).
 - Exists: `selected_rm_slugs` is a comma-separated slug list checked with `.refine` (`rm-planning.schema.ts:55-57`).
+- Exists: CSV and print are `POST /forecast/rm/report/csv` and `/report/print` (`rm-forecast.route.ts:56-57`) with
+  `RequestForecastRmReportSchema`. Its strict JSON `rmReportQuery` lists each allowed field (`rm-forecast.schema.ts:306-329`).
+- Exists: the web app copies fields one by one: `toParams` for the list GET (`apps/web/src/features/forecast/rm/rm.service.ts:45-64`)
+  and `buildRmPlanningTableReportRequest` for the report body (`apps/web/src/features/forecast/rm/use.planning-report.ts:10-18`).
+  A new field reaches the API only when both copy it.
+- Exists: the RM category lookup pages with `take` 1–500, default 20 (`packages/shared/src/master/rm-category/rm-category.schema.ts:4-8`);
+  `useRMCategorySelector` asks `take: 100` (`use.rm-category.ts:7`). The development database has 36 categories (2026-11-13).
 - Exists: the report selection resets when its query context changes (`apps/web/src/hooks/use-table-report-selection.ts:5-10`);
   Forecast RM builds that context from `table.queryParams` (`apps/web/src/features/forecast/rm/components/index.tsx:121`).
 - Gap: no Forecast RM query field filters the RM category. The screen pages on the server, so a browser filter cannot work.
 - Gap: the web app has `MultiSelectForm` only inside react-hook-form (`apps/web/src/components/ui/form/multi.select.tsx:39`);
   no standalone multi-select exists for a filter row.
 - Constraint: `apps/web/src/features/forecast/rm/components/index.tsx` has 391 lines (FA08, advisory 400).
-- Recommendation: add an optional `category_slugs` field to `RmPlanningQueryFields`. Apply it in all three paths:
+- Recommendation: add an optional `category_slugs` field to `RmPlanningQueryFields` (URL form) and to `rmReportQuery` (JSON
+  array form). Copy it in `toParams` and in the report request builder. Apply it in all three read paths:
   one SQL condition in `fetchRmPlanningScope`, one in the Others SQL predicate, and one in `buildRMSearchWhere`.
   So no path accepts the field and then ignores it. The UI comes only on `/forecast/rm`.
   Put the filter control in its own file under `apps/web/src/features/forecast/rm/components/`.
@@ -70,7 +78,7 @@ Out of scope:
 | BR1 | With `category_slugs`, the scope keeps only RM whose category slug is in the list. An RM without a category is left out. Without the field, nothing changes. | service (SQL) | planned |
 | BR2 | The filter applies before the sort and the page, like `search`, so `total` and the pages count only matching RM. | service (SQL) | planned |
 | BR3 | A slug that matches no category returns no rows for that slug. It is not an error. | service | planned |
-| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. A longer or malformed list returns 400. | contract | planned |
+| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. In a URL it is one comma-separated string; in the report body it is a JSON array. Both parse to the same string array. A longer or malformed list returns 400. | contract | planned |
 | BR5 | A filter change resets the page to 1 and clears the row selection. | UI | planned |
 | BR6 | Others RM (`is_others=true`) applies the same filter in both of its paths. The Forecast Others screen gets no control in this change. | service | planned |
 
@@ -80,23 +88,24 @@ Out of scope:
 |---|---|---|
 | AC1 | Given RM A (category `botol`), B (`kemasan`), and C (no category), when the list runs with `category_slugs=botol,kemasan`, then A and B return, C does not, and `total` is 2. | service test |
 | AC2 | The same filter on a Recommendation group, on the report (CSV rows), on the planning query, and on Others RM (both paths) returns only matching RM. | service test |
-| AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
+| AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400, on the list GET and on the report POST. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
 | AC4 | On `/forecast/rm`, choosing two categories writes `category_slugs` to the URL, sets the page to 1, clears the selection, and the list query sends the slugs. "Reset" clears the filter. | logic test + UI test |
-| AC5 | The CSV and print with scope "Semua" and the Bulk horizon material list send the active `category_slugs`. | logic test |
+| AC5 | `toParams` sends `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list sends the active filter. | logic test (service and report builder exact calls) |
+| AC6 | With more than 500 categories, the selector shows the first 500 by name and the note "Hanya 500 kategori pertama yang tampil". | UI test |
 
 ## Abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test |
 |---|---|---|---|---|---|
-| AB1 | SQL injection | Send `category_slugs=botol') OR 1=1--` | The slug is a bound array value in a tagged template; no injection, no row | S04, BR3 | service test |
+| AB1 | SQL injection | Send `category_slugs=botol') OR 1=1--` | The slug is a bound array value in a tagged template; no injection, no row | D04, BR3 | service test |
 | AB2 | Oversized filter | Send 10 000 slugs | 400 from the schema (max 50) | H02, BR4 | schema test |
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H06 | Additive optional query field; the response does not change. | Old web builds keep working. |
-| S04 | One `Prisma.sql` condition with the slug array as a bound value, `rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(...))`. | No `$queryRawUnsafe`; the existing scope query is a tagged template. |
+| H06 | Additive optional field in the list query and in the strict report body; the response does not change. | Old web builds keep working. |
+| D04 | One `Prisma.sql` condition with the slug array as a bound value, `rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(...))`. | No `$queryRawUnsafe`; the existing scope query is a tagged template. |
 | D09 | One subquery inside each SQL path and one relation filter in the Prisma path; no extra round trip and no query per row. `raw_mat_categories_id` has an index. | Each path stays one statement. |
 | FD04 | `category_slugs` lives in the URL through the shared `validateSearch`, like the other filters. | Back, forward, and shared links keep the filter. |
 | FA03, A08 | The filter control is a local component of `forecast/rm` (one use). | A second use moves it to `src/components/ui/`. |

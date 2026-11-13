@@ -6,15 +6,18 @@ No new endpoint. One optional query field joins `RmPlanningQueryFields`
 
 | Field | Type on the wire | Rule |
 |---|---|---|
-| `category_slugs` | string, comma-separated RM category slugs | optional; 1–50 slugs, each 1–255 characters, no duplicate (README BR4) |
+| `category_slugs` | URL: one comma-separated string. Report body: string array | optional; 1–50 slugs, each 1–255 characters, no duplicate (README BR4); both parse to `string[]` |
 
 Endpoints that read it (same permission as today, `forecast:rm:read`):
 
-| Method | Path | Effect |
-|---|---|---|
-| GET | `/api/app/forecast/rm` | List of Master RM or a Recommendation group: only matching RM, `meta.total` counts them |
-| GET | the Forecast RM report and export paths (`rm-forecast.route.ts`) | CSV and print rows: only matching RM |
-| GET | the RM planning query paths that spread `RmPlanningQueryFields` | Bulk material lists: only matching RM |
+| Method | Path | Form | Effect |
+|---|---|---|---|
+| GET | `/api/app/forecast/rm` | query string, comma-separated | List of Master RM, a Recommendation group, or Others RM: only matching RM, `meta.total` counts them |
+| POST | `/api/app/forecast/rm/report/csv` | JSON body `query.category_slugs: string[]` | CSV rows: only matching RM |
+| POST | `/api/app/forecast/rm/report/print` | JSON body `query.category_slugs: string[]` | Print rows: only matching RM |
 
-Errors: 400 `VALIDATION_ERROR` for a malformed list (existing `validate("query", ...)`). 401 and 403 as today.
+The Bulk horizon, hide, show, and reset dialogs read their material list from `GET /api/app/forecast/rm` with the
+screen query, so they follow the filter with no other change. The bulk write endpoints take explicit `rm_slugs`.
+
+Errors: 400 `VALIDATION_ERROR` for a malformed list (existing `validate("query", ...)` and `validate("json", ...)`). 401 and 403 as today.
 The response shape does not change.
