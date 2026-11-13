@@ -1,14 +1,14 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { FakeBroadcastChannel } from "./broadcast-channel.fixtures";
+import { FakeBroadcastChannel } from "../forecast/components/broadcast-channel.fixtures";
 
 const mocks = vi.hoisted(() => ({ printTableReport: vi.fn() }));
 vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/utils/table-report")>()),
     printTableReport: mocks.printTableReport,
 }));
-import { printTableReportInHost } from "@/features/forecast/components/print-host";
+import { printHtmlInHost, printTableReportInHost } from "@/lib/utils/print-host";
 
 // Plan 2026-10-28-print-popup-low-spec-render N2, ERP side.
 const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
@@ -255,5 +255,54 @@ describe("printTableReportInHost", () => {
         await printTableReportInHost(load, preparedBy, render);
         expect(mocks.printTableReport.mock.calls).toEqual([[load, preparedBy, render]]);
         expect(open).not.toHaveBeenCalled();
+    });
+});
+
+describe("printHtmlInHost (wo-single-approval AC47)", () => {
+    let open: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+        vi.useFakeTimers();
+        FakeBroadcastChannel.reset();
+        vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
+        vi.spyOn(crypto, "randomUUID").mockReturnValue(JOB);
+        open = vi.spyOn(window, "open").mockReturnValue(null);
+        visibility = "visible";
+        vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+        vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        mocks.printTableReport.mockReset();
+    });
+
+    it("opens the host tab with noopener, never a sized popup, and posts the loaded HTML", async () => {
+        const result = printHtmlInHost(async () => "<p>PO</p>");
+        expect(open.mock.calls).toEqual([[`/print-host.html#${JOB}`, "_blank", "noopener"]]);
+        const host = hostTab();
+        host.ready();
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>PO</p>" }]);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("sends fail and rejects when the loader fails", async () => {
+        const failure = new Error("load failed");
+        const result = printHtmlInHost(() => Promise.reject(failure));
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab();
+        host.ready();
+        expect(await settled).toBe(failure);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
+    });
+
+    it("opens nothing and rejects with the unsupported message without BroadcastChannel, with no popup fallback", async () => {
+        vi.stubGlobal("BroadcastChannel", undefined);
+        await expect(printHtmlInHost(async () => "<p>PO</p>")).rejects.toMatchObject({ message: "Browser tidak mendukung cetak. Perbarui browser lalu coba lagi." });
+        expect(open).not.toHaveBeenCalled();
+        expect(mocks.printTableReport).not.toHaveBeenCalled();
     });
 });

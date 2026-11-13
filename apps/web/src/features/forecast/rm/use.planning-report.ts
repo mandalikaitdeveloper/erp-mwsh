@@ -4,7 +4,7 @@ import { RequestForecastRmReportSchema, type QueryForecastRmDTO } from "@erp/sha
 import * as rmService from "./rm.service";
 import { visibleRmPlanningColumns, renderRmPlanningTableReport } from "./planning-report";
 import { isMasterRmColumn } from "./master-columns";
-import { printTableReportInHost } from "../components/print-host";
+import { printTableReportInHost } from "@/lib/utils/print-host";
 
 type ReportOptions = { scope?: "ALL" | "SELECTED"; query: QueryForecastRmDTO; columnIds: readonly string[]; selectedSlugs: readonly string[]; preparedBy?: PrintReportIdentity };
 export function buildRmPlanningTableReportRequest(options: ReportOptions) {
