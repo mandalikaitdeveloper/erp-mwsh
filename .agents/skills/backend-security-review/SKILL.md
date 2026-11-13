@@ -242,7 +242,7 @@ Re-review: <what was re-checked after the fixes>
 Status: PASS
 ```
 
-Commit source and evidence before scanning (L157). For inline work, scan the merge base of
+Commit source and evidence before scanning (L158). For inline work, scan the merge base of
 `origin/main` and `HEAD`. Put the output in `Re-review:` and, in a `bug-fix` job (bugfix or
 hotfix), in the bug report's `Security:` line. Commit the evidence update and rerun the scan.
 Stop when it prints the same PASS line. If it fails or differs, fix, commit, and repeat. Under

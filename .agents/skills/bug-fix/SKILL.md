@@ -106,7 +106,7 @@ review gates apply, in this order:
    No finding is a valid result; say what was checked. A fix that changes production source
    under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
-   required lines). Commit source and evidence before scanning (L157). Fetch `origin/main`,
+   required lines). Commit source and evidence before scanning (L158). Fetch `origin/main`,
    then run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
    Record its output in the evidence file and, in a `bug-fix` job (bugfix or hotfix), the bug report's `Security:` line.
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.

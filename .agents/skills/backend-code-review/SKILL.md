@@ -46,7 +46,7 @@ say that it is a self-review, and be stricter, not looser.
    # Scans the whole package: skip in Snippet mode; in Pending-change mode keep only hits in changed files.
    ```
    Read the security evidence in the review spec. The author scans the merge-base range before
-   review (L157); the read-only reviewer does not run a security scan.
+   review (L158); the read-only reviewer does not run a security scan.
 5. Write the report in the format below. Cite the rule ID in every finding, plus the checker
    code when one fired (`D03 (conv:R003)`).
 

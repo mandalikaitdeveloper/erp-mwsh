@@ -197,7 +197,7 @@ Status: PASS
 ```
 
 Write `Status: PASS` only when no open finding remains. Commit the source and evidence before
-the scan because it reads committed refs only (L157). For inline work, fetch `origin/main`,
+the scan because it reads committed refs only (L158). For inline work, fetch `origin/main`,
 calculate its merge base with `HEAD`, and run
 `bun run check:security -- --base <merge-base> --head HEAD`. Put the output in `Re-review:` and,
 in a `bug-fix` job (bugfix or hotfix), in the bug report's `Security:` line. Commit the evidence
