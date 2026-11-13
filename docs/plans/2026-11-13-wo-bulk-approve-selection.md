@@ -147,3 +147,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-fe-purchase-r2 | fe | codex:gpt-6-luna high | b6ba0079 | `codex exec -s read-only` (fix diff only) | APPROVED, 0 open | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-code-fe-purchase-r2.md) |
 | correction | T15 | claude:opus-5-5 | – | – | – | The T15 row says `planningSelectionKey` changes with the filter. It did not: the key lists its fields one by one. Fixed after CODE branch r1 F1; lesson L162 |
 | review-CODE-branch-r1 | be+fe | codex:gpt-6-luna high | (see record) | `codex exec -s read-only`; author `check-parity --strict` 0 error | REVISE, 1 medium, 2 low | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-code-branch-r1.md); fixes in this commit |
+| review-CODE-branch-r2 | be+fe | codex:gpt-6-luna high | 6f6340ed | `codex exec -s read-only` (fix diff only) | APPROVED, 0 open | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-code-branch-r2.md) |
