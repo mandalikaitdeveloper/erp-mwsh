@@ -211,5 +211,9 @@ Retain explicit production writers and read-only references unchanged.
 | review-CODE-r2 | be | claude:opus high | 30abf76e → unchanged | Read-only closure review of eight initial findings | APPROVED | Initial eight findings closed; four additional low findings identified for immediate remediation. Review cap 2 reached. |
 | build | round-2 low findings | codex:gpt-6 | 30abf76e → 650dfec7 | Unsupported transaction-start RED/GREEN; runbook SQL checks; sibling formatting; ledger correction | RED 1, GREEN 0 | Wrapper 16 pass/2 fail → 18 pass; migration 250 pass, 3 existing skip. All four additional findings fixed. L152 extended. |
 | verification | round-2 low findings | codex:gpt-6 | 650dfec7 → unchanged | Typecheck; conventions; check:security; lessons check | 0 | Typecheck passes; conventions 0 error, 1 existing R007 warning; security PASS (60 changed files, 0 security scopes); lessons pass. Final source has no independent review; cap extension required. |
+| authorization | review cap | user | 962d4ea8 → unchanged | User requested review until approval | approved | Review continuation explicitly authorized beyond the original two-round cap. |
+| review-CODE-r3 | be | claude:opus high | 962d4ea8 → unchanged | Fix-only independent review | APPROVED | Four round-2 findings closed; two documentation low findings fixed in e9113035. See round-3 record. |
+| review-CODE-r4 | be | claude:opus high | e9113035 → unchanged | Fix-only independent review | APPROVED | Zero high, medium, or low findings. All findings closed. See round-4 record. |
+| finish | branch | codex:gpt-6 | e9113035 → records only | Verification evidence and review binding reconciled | PASS | Source and module docs unchanged after approval; finish remains stop before push. Lessons L152. |
 
 UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.
