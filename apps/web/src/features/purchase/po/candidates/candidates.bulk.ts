@@ -124,6 +124,47 @@ export function reconcileBulkSelection(
     return { selection: changed ? next : selection, changedIds };
 }
 
+/** A WO in the bulk approve review dialog: the candidate plus what the dialog lists (AC24). */
+export type BulkApproveReviewRow = BulkApproveCandidate & {
+    name: string;
+    code: string | null;
+    quantity: number | null;
+};
+
+/** A selected row that the review leaves out, with the reason the dialog shows. */
+export type BulkApproveSkippedRow = { key: string; name: string; reason: string };
+
+/** Each purchase category of the eligible rows once, in first-seen order. */
+export const bulkApproveCategories = (eligible: readonly BulkApproveReviewRow[]): PurchaseOrderCategoryDTO[] =>
+    [...new Set(eligible.map((row) => row.category))];
+
+/**
+ * Toolbar label of the bulk approve action (AC24): "Setujui n WO" for 1–100 eligible WO of one category, else
+ * "Tinjau persetujuan WO", where the dialog asks the category or cuts the list at 100. Null hides the action.
+ */
+export function bulkApproveActionLabel(eligible: readonly BulkApproveReviewRow[]): string | null {
+    if (eligible.length === 0) return null;
+    return bulkApproveCategories(eligible).length === 1 && eligible.length <= BULK_APPROVE_MAX_ROWS
+        ? `Setujui ${eligible.length} WO`
+        : "Tinjau persetujuan WO";
+}
+
+/** What the dialog sends for one category: the first 100 eligible WO in view order, and the counts it leaves out. */
+export function confirmBulkApprove(
+    eligible: readonly BulkApproveReviewRow[],
+    category: PurchaseOrderCategoryDTO | null,
+): { confirmed: BulkApproveReviewRow[]; overLimitCount: number; otherCategoryCount: number } {
+    const inCategory = category === null ? [] : eligible.filter((row) => row.category === category);
+    const confirmed = inCategory.slice(0, BULK_APPROVE_MAX_ROWS);
+    return { confirmed, overLimitCount: inCategory.length - confirmed.length, otherCategoryCount: eligible.length - inCategory.length };
+}
+
+/** False when a confirmed WO left the eligible rows or got a new version while the dialog was open (AB8). */
+export function isBulkReviewCurrent(confirmed: readonly BulkApproveReviewRow[], eligible: readonly BulkApproveCandidate[]): boolean {
+    const selection: BulkSelection = new Map(confirmed.map((row) => [row.key, row]));
+    return reconcileBulkSelection(selection, eligible).selection === selection;
+}
+
 /** Purchase Draft row: eligible while the Work Order is DRAFT with no open correction (same rule as Recommendation). */
 export function candidateBulkCandidate(
     row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_id" | "work_order_version" | "work_order_status" | "correction">,
