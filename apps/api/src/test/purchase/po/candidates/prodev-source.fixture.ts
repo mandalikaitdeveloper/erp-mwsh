@@ -34,7 +34,7 @@ export async function createSupplier(key: string, category: PurchaseCategory) {
 /** An RM whose preferred supplier is `supplierId`, so the RM shows in the candidates of that category. */
 export async function createCandidateRm(suffix: string, supplierId: number) {
   const rm = await createRm(suffix, { barcode: `PRDV-${suffix}` });
-  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: rm.id, unit_price: 10, is_preferred: true } });
+  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rm.id, unit_price: 10, is_preferred: true } });
   return rm;
 }
 

@@ -93,7 +93,7 @@ async function pendingPo(submitterKey: string, creatorKey = submitterKey): Promi
     const rmId = `${code}-RM`;
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId.toLowerCase(), barcode: rmId, name: rmId, is_others: false, updated_by: creatorEmail } });
     created.rm.push(rmId);
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const maker: RequestUser = { id: "seed", role: "staff", perms: [], email: creatorEmail, is_system: true };
     const draft = await createDraft({
         supplier_slug: supplier.slug, po_date: new Date(),

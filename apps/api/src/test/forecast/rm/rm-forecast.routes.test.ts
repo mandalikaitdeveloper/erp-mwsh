@@ -147,7 +147,7 @@ async function seedRmWithHistory(suffix: string) {
     const rm = await prisma.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
     });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
@@ -671,7 +671,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         });
         await prisma.supplierMaterial.create({
             data: {
-                supplier_id: secondSupplier.id,
+                supplier_id: secondSupplier.id, currency: secondSupplier.currency,
                 raw_material_id: rm.id,
                 unit_price: 9000,
                 lead_time: 3,

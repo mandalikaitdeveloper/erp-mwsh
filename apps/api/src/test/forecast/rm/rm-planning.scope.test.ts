@@ -45,7 +45,7 @@ async function createSupplier(suffix: string, input: { is_fragrance: boolean; so
 
 async function attach(rmId: string, supplierId: number, isPreferred: boolean) {
     await prisma.supplierMaterial.create({
-        data: { supplier_id: supplierId, raw_material_id: rmId, unit_price: new Prisma.Decimal(1000), is_preferred: isPreferred },
+        data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rmId, unit_price: new Prisma.Decimal(1000), is_preferred: isPreferred },
     });
 }
 

@@ -169,10 +169,10 @@ describe("Purchase persistence", () => {
     const secondSupplier = await prisma.supplier.create({
       data: { code: "PO-DB-SUP-2", name: "Purchase DB second supplier", slug: `${PREFIX.toLowerCase()}supplier-second`, source: "LOCAL", currency: "IDR", is_fragrance: false, updated_by: "po-db@test.local" },
     });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
     await expect((async () => {
       await prisma.supplierMaterial.create({
-        data: { supplier_id: secondSupplier.id, raw_material_id: rm.id, unit_price: 1, is_preferred: true },
+        data: { supplier_id: secondSupplier.id, currency: secondSupplier.currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true },
       });
     })()).rejects.toMatchObject({ code: "P2002" });
 

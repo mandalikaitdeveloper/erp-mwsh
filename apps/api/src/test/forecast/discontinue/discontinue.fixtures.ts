@@ -104,7 +104,7 @@ export async function createSupplier(key: string, currency: "IDR" | "USD" = "IDR
 }
 
 export async function setPreferredPrice(rmId: string, supplierId: number, unitPrice: number | string) {
-  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: rmId, unit_price: unitPrice, is_preferred: true } });
+  await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rmId, unit_price: unitPrice, is_preferred: true } });
 }
 
 export async function createRate(usd: number, offsetDays = 0) {

@@ -50,8 +50,8 @@ beforeEach(async () => {
     for (const rmId of [RM_LOW, RM_HIGH]) {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         // Supplier A is the preferred supplier (the LOCAL candidate bucket); B also sells both RMs.
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, currency: supplierA.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, currency: supplierB.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
     }
     const make = (rmId: string) => prisma.rMWorkOrder.create({
         data: { rm_id: rmId, month: now.getUTCMonth() + 1, year: now.getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: now, created_by: ACTOR },

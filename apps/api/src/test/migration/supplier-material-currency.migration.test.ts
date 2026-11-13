@@ -105,7 +105,7 @@ describe(`${MIGRATION}: BR2, the backfill takes the supplier currency and keeps 
 
 describe(`${MIGRATION}: BR1, every link has a currency (AC13)`, () => {
   it("fills an insert without currency from the supplier, after the migration", async () => {
-    const link = await inRollback(async () => {
+    const link = await inHistoricalRollback(async () => {
       const supplier = await insertSupplier("USD");
       return readLink(await insertLinkWithoutCurrency(supplier, await insertRm(), "12.3400"));
     });
@@ -114,7 +114,7 @@ describe(`${MIGRATION}: BR1, every link has a currency (AC13)`, () => {
   });
 
   it("fills an explicit NULL currency from the supplier", async () => {
-    const link = await inRollback(async () => {
+    const link = await inHistoricalRollback(async () => {
       const supplier = await insertSupplier("EUR");
       const inserted = await client.query<{ id: number }>(
         `INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at")
@@ -128,7 +128,7 @@ describe(`${MIGRATION}: BR1, every link has a currency (AC13)`, () => {
   });
 
   it("keeps a currency the writer sent, also when it differs from the supplier currency", async () => {
-    const link = await inRollback(async () => {
+    const link = await inHistoricalRollback(async () => {
       const supplier = await insertSupplier("IDR");
       const inserted = await client.query<{ id: number }>(
         `INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at")
@@ -142,7 +142,7 @@ describe(`${MIGRATION}: BR1, every link has a currency (AC13)`, () => {
   });
 
   it("refuses an update that sets currency to NULL (NOT NULL, the trigger covers only inserts)", async () => {
-    const error = await inRollback(async () => {
+    const error = await inHistoricalRollback(async () => {
       const supplier = await insertSupplier("USD");
       const id = await insertLinkWithoutCurrency(supplier, await insertRm(), "1");
       try {
@@ -158,18 +158,20 @@ describe(`${MIGRATION}: BR1, every link has a currency (AC13)`, () => {
   });
 
   it("declares the column NOT NULL of type SupplierCurrency without a default, and one BEFORE INSERT trigger", async () => {
-    const column = await client.query(
-      `SELECT is_nullable, udt_name, column_default FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'supplier_materials' AND column_name = 'currency'`,
-    );
-    const trigger = await client.query(
-      `SELECT action_timing, event_manipulation, action_orientation FROM information_schema.triggers
-       WHERE event_object_table = 'supplier_materials' AND trigger_name = $1`,
-      [TRIGGER],
-    );
+    await inHistoricalRollback(async () => {
+      const column = await client.query(
+        `SELECT is_nullable, udt_name, column_default FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'supplier_materials' AND column_name = 'currency'`,
+      );
+      const trigger = await client.query(
+        `SELECT action_timing, event_manipulation, action_orientation FROM information_schema.triggers
+         WHERE event_object_table = 'supplier_materials' AND trigger_name = $1`,
+        [TRIGGER],
+      );
 
-    expect(column.rows).toEqual([{ is_nullable: "NO", udt_name: "SupplierCurrency", column_default: null }]);
-    expect(trigger.rows).toEqual([{ action_timing: "BEFORE", event_manipulation: "INSERT", action_orientation: "ROW" }]);
+      expect(column.rows).toEqual([{ is_nullable: "NO", udt_name: "SupplierCurrency", column_default: null }]);
+      expect(trigger.rows).toEqual([{ action_timing: "BEFORE", event_manipulation: "INSERT", action_orientation: "ROW" }]);
+    });
   });
 });
 
@@ -199,5 +201,93 @@ describe(`${MIGRATION}: data safety and order (N1, L014)`, () => {
     );
 
     expect(applied.rows).toEqual([{ checksum: fileChecksum, finished: true }]);
+  });
+});
+
+/** Reconstructs the rollout state without changing the current database after rollback. */
+async function inHistoricalRollback<T>(body: () => Promise<T>): Promise<T> {
+  return inRollback(async () => {
+    await restorePreMigrationTable();
+    await client.query(await Bun.file(migrationFile).text());
+    return body();
+  });
+}
+
+describe("supplier material currency guard after rollout", () => {
+  for (const explicitNull of [false, true]) {
+    it("rejects an insert with " + (explicitNull ? "null" : "omitted") + " currency", async () => {
+      await expect(inRollback(async () => {
+        const supplier = await insertSupplier("USD");
+        const rm = await insertRm();
+        if (!explicitNull) return insertLinkWithoutCurrency(supplier, rm, "2");
+        return client.query(
+          'INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at") VALUES ($1, $2, 2, NULL, CURRENT_TIMESTAMP)',
+          [supplier, rm],
+        );
+      })).rejects.toMatchObject({ code: "23502", column: "currency" });
+    });
+  }
+
+  it("rejects an omitted-currency conflict upsert and preserves the stored price and currency", async () => {
+    await inRollback(async () => {
+      const supplier = await insertSupplier("IDR");
+      const rm = await insertRm();
+      const inserted = await client.query<{ id: number }>(
+        'INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at") VALUES ($1, $2, 7, \'USD\', CURRENT_TIMESTAMP) RETURNING id',
+        [supplier, rm],
+      );
+      await client.query("SAVEPOINT omitted_currency");
+      await expect(client.query(
+        'INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "updated_at") VALUES ($1, $2, 99, CURRENT_TIMESTAMP) ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET currency = EXCLUDED.currency, unit_price = EXCLUDED.unit_price',
+        [supplier, rm],
+      )).rejects.toMatchObject({ code: "23502", column: "currency" });
+      await client.query("ROLLBACK TO SAVEPOINT omitted_currency");
+      expect(await readLink(inserted.rows[0]!.id)).toMatchObject({ currency: "USD", unit_price: "7.0000" });
+    });
+  });
+
+  it("accepts explicit insert and upsert currencies that differ from the supplier default", async () => {
+    await inRollback(async () => {
+      const supplier = await insertSupplier("IDR");
+      const rm = await insertRm();
+      const write = (currency: Currency, price: string) => client.query<{ id: number }>(
+        'INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at") VALUES ($1, $2, $3::NUMERIC, $4::"SupplierCurrency", CURRENT_TIMESTAMP) ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET currency = EXCLUDED.currency, unit_price = EXCLUDED.unit_price RETURNING id',
+        [supplier, rm, price, currency],
+      );
+      const first = await write("USD", "0.0035");
+      expect(await readLink(first.rows[0]!.id)).toMatchObject({ currency: "USD", unit_price: "0.0035" });
+      const second = await write("EUR", "0.0045");
+      expect(second.rows[0]!.id).toBe(first.rows[0]!.id);
+      expect(await readLink(first.rows[0]!.id)).toMatchObject({ currency: "EUR", unit_price: "0.0045" });
+    });
+  });
+
+  it("keeps the column required without a default and removes the fill trigger and function", async () => {
+    const column = await client.query(
+      "SELECT is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'supplier_materials' AND column_name = 'currency'",
+    );
+    const trigger = await client.query("SELECT 1 FROM information_schema.triggers WHERE event_object_table = 'supplier_materials' AND trigger_name = $1", [TRIGGER]);
+    const fn = await client.query("SELECT to_regprocedure('supplier_materials_fill_currency()') AS function");
+    expect(column.rows).toEqual([{ is_nullable: "NO", column_default: null }]);
+    expect(trigger.rows).toEqual([]);
+    expect(fn.rows).toEqual([{ function: null }]);
+  });
+});
+
+describe("supplier material guard migration transition", () => {
+  it("preserves stored prices and currencies while removing the rollout fallback", async () => {
+    await inHistoricalRollback(async () => {
+      const supplier = await insertSupplier("USD");
+      const id = await insertLinkWithoutCurrency(supplier, await insertRm(), "0.0035");
+      const before = await readLink(id);
+      const sql = await Bun.file(new URL(
+        "../../../prisma/migrations/20261113090000_supplier_material_currency_guard/migration.sql", import.meta.url,
+      )).text();
+      // Keep the migration inside the test transaction so all DDL and fixtures roll back.
+      await client.query(sql.replace(/^BEGIN;$/m, "SAVEPOINT guard_migration;").replace(/^COMMIT;$/m, "RELEASE SAVEPOINT guard_migration;"));
+      expect(await readLink(id)).toEqual(before);
+      await expect(insertLinkWithoutCurrency(supplier, await insertRm(), "99"))
+        .rejects.toMatchObject({ code: "23502", column: "currency" });
+    });
   });
 });
