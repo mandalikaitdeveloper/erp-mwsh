@@ -105,13 +105,13 @@ export function useWarehouseActions() {
         mutationFn: () => warehouseService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} gudang dihapus permanen`,
             });
             invalidate();
         },
         onError: (err) => {
-            setError({ message: err.message || "Gagal membersihkan trash" });
+            setError({ message: err.message || "Gagal mengosongkan Sampah" });
         },
     });
 

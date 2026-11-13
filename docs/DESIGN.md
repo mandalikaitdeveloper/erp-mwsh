@@ -627,18 +627,28 @@ screen that differs is a Known Deviation.
   actions sit in one toolbar above the column headings. Put the title and counts
   on the left. Keep result and selection counts distinct. Put actions for
   selected rows next to the selection count. Group reload, column settings,
-  export, and overflow in that order on the right. Place permanent trash
-  cleanup after those tools, with a divider. State its scope in the confirmation.
+  export, and overflow on the right of the active list, in that order.
+  Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares
+  the toolbar with other actions.
   Label the selected and filtered scopes when both export scopes are available.
   Row actions sit in the row.
 - **DS-B03** A semantic button variant (`success`, `destructive`, `warning`)
   MUST carry its meaning only. A decision pair such as "Setujui" / "Tolak" has
   no other primary action beside it.
 - **DS-B04** When space runs out, secondary actions SHOULD move into a menu
-  named "Lainnya" from the right. Keep create, add, delete, and the main action
-  visible in page and table toolbars.
+  named "Lainnya" from the right. Keep available create, add, delete, and main
+  actions visible in page and table toolbars. Follow DS-B06 in Trash.
 - **DS-B05** An icon-only button SHOULD serve only an action every user knows.
   It always has an `aria-label` and a `Tooltip` (DS-A03).
+- **DS-B06** A Trash view MUST limit data actions to deleted records.
+  Hide create, import, sync, export, print, column settings, and routine reload.
+  Keep search, filters, view navigation, and a retry action on load failure.
+  Show "Kosongkan Sampah" on the right with the list controls when cleanup is supported and permitted.
+  Confirm the full scope of permanent cleanup, including records outside the filter when applicable.
+  Show permitted "Pulihkan" and "Hapus Permanen" actions per row where supported.
+  Enable row selection only when the user can run a supported bulk Trash action.
+  Clear selection when the user switches views.
+  Keep Trash row actions visible regardless of saved column preferences for the active list.
 
 ### Messages and states
 

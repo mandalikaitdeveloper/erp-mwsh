@@ -25,7 +25,8 @@ RM-001 | Alkohol | ... | Supplier libur, order maju… [✎] [🕘]
 RM-002 | Botol 50ml | ... | — [+] [🕘]
 ```
 
-- The cell shows a single-line preview. Select the preview to open the full note in a popover, including its line breaks.
+- The cell shows a single-line preview. Hover over it, focus it with the keyboard, or tap it to open the full note.
+- The same popover preserves line breaks and shows the note already loaded with the row.
 - `✎` / `+` opens the edit dialog. It shows only with `forecast:rm:adjust` (`<Can>`).
 - `🕘` opens "Riwayat Catatan". The icons stay in the cell.
 - Each icon has a tooltip and an accessible name. Use "Tambah catatan", "Ubah catatan", or "Riwayat catatan".

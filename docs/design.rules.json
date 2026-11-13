@@ -449,7 +449,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow in that order on the right. Place permanent trash cleanup after those tools, with a divider. State its scope in the confirmation. Label both export scopes when available. Place row actions in the row."
+      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Label both export scopes when available. Place row actions in the row."
     },
     {
       "id": "DS-B03",
@@ -465,7 +465,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep create, add, delete, and the main action visible in page and table toolbars."
+      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep available create, add, delete, and main actions visible in page and table toolbars. Follow DS-B06 in Trash."
     },
     {
       "id": "DS-B05",
@@ -474,6 +474,14 @@
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
       "message": "Use an icon-only button only for an action every user knows. Give it an aria-label and a Tooltip."
+    },
+    {
+      "id": "DS-B06",
+      "title": "Actions in Trash views",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Limit Trash data actions to deleted records. Hide create, import, sync, export, print, column settings, and routine reload. Keep search, filters, view navigation, and retry on load failure. Show Kosongkan Sampah on the right with the list controls when cleanup is supported and permitted. Confirm the full cleanup scope, including records outside the filter when applicable. Show permitted Pulihkan and Hapus Permanen actions per row where supported. Enable selection only for supported and permitted bulk Trash actions. Clear selection when the user switches views. Keep Trash row actions visible regardless of saved column preferences for the active list."
     },
     {
       "id": "DS-M01",

@@ -41,10 +41,11 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-06 | A1 | 🕘 on RM X | "Riwayat Catatan — <RM>" lists "Dibuat" and "Dihapus" with periods, actor, and time; filter "Nov 2026" keeps only that month | Not run |
 | U-07 | A1 | Two browser sessions open the dialog of one note; save in session 1, then in session 2 | Session 2: toast "Catatan sudah diubah pengguna lain. Data dimuat ulang."; the dialog stays open with the typed text; a second Simpan succeeds (AC4) | Not run |
 | U-08 | A2 | Open Master RM and a Recommendation group | No ✎ or "+" button; 🕘 opens the history (AC5) | Not run |
-| U-09 | A1 | Click or tap the preview of a long note with line breaks | The cell shows one line. The popover shows the full text with line breaks | Not run |
+| U-09 | A1 | Hover over or tap the preview of a long note with line breaks | The cell shows one line. The popover shows the full text with line breaks | Not run |
 | U-10 | A1 | A note with `<b>x</b>` | The cell, popover, and history show the literal text (AB6) | Not run |
 | U-11 | A1 | Column picker with "Catatan" on, export CSV and print | CSV column "NOTE" (RM) or "Catatan" (Discontinue) holds the text; a note that starts with `=` starts with `'`; print shows the escaped text (AC9) | Not run |
 | U-12 | A1 | Finalize the RM period of Nov 2026, then edit the note | Save succeeds (AC6) | Not run |
+| U-13 | A1 | Hover over a note preview, click it, then move the pointer away | Hover opens one popover. Click keeps it open. Moving away closes it | Not run |
 
 ## Evidence
 

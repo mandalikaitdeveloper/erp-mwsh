@@ -417,7 +417,7 @@ describe("Open PO cell, Work Order PO gap marker", () => {
     });
 });
 
-test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance only when the API sends one", () => {
+test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance only without available paired FG stock", () => {
     const options = {
         periods: [{ month: 11, year: 2026 }],
         fgForecastActive: true,
@@ -438,6 +438,14 @@ test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance
     const cell = screen.getByTestId("net_stock");
     expect(within(cell).getByText("Belum SO bulan ini")).toBeTruthy();
     expect(within(cell).getByText("Saldo terakhir Okt 2026: 3.119")).toBeTruthy();
+
+    rerender(<StockTable row={{ ...rowData, current_stock: 746, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 746 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
+    expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
+    expect(within(screen.getByTestId("net_stock")).queryByText("Saldo terakhir Okt 2026: 500")).toBeNull();
+
+    rerender(<StockTable row={{ ...rowData, current_stock: 0, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 0 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
+    expect(within(screen.getByTestId("net_stock")).getByText("Belum SO bulan ini")).toBeTruthy();
+    expect(within(screen.getByTestId("net_stock")).getByText("Saldo terakhir Okt 2026: 500")).toBeTruthy();
 
     rerender(<StockTable row={{ ...rowData, stock_last_balance: null }} />);
     expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();

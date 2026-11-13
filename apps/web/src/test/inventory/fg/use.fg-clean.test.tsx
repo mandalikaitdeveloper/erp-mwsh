@@ -28,21 +28,21 @@ function setup() {
 
 describe("FG trash clean", () => {
     it.each([
-        { count: 5, skipped_count: 2, message: "5 produk dihapus permanen, 2 dipertahankan karena memiliki forecast Finalized" },
-        { count: 0, skipped_count: 2, message: "0 produk dihapus permanen, 2 dipertahankan karena memiliki forecast Finalized" },
+        { count: 5, skipped_count: 2, message: "5 produk dihapus permanen, 2 dipertahankan karena memiliki forecast Finalized atau riwayat pergerakan stok" },
+        { count: 0, skipped_count: 2, message: "0 produk dihapus permanen, 2 dipertahankan karena memiliki forecast Finalized atau riwayat pergerakan stok" },
         { count: 5, skipped_count: 0, message: "5 produk dihapus permanen" },
     ])("reports purge $count and skipped $skipped_count", async ({ count, skipped_count, message }) => {
         vi.mocked(fgService.clean).mockResolvedValueOnce({ count, skipped_count });
         const { result, store, invalidate } = setup();
         await act(async () => { await result.current.clean.mutateAsync(); });
-        expect(store.get(notificationAtom)).toMatchObject({ title: "Bersihkan Trash", message });
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Kosongkan Sampah", message });
         for (const namespace of ["inventory.fg", "master.fg", "forecast"]) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey: [namespace], type: "all" });
         }
     });
 
     it("reports errors without a success notification or cache invalidation", async () => {
-        const error = new ApiClientError(500, "Gagal membersihkan trash");
+        const error = new ApiClientError(500, "Gagal mengosongkan Sampah");
         vi.mocked(fgService.clean).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup();
         const initialNotification = store.get(notificationAtom);

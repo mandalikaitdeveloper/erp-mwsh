@@ -146,7 +146,8 @@ Short form of the binding rules. The reference files hold the detail.
 - [ ] Create and edit use a dialog or a page by the dialog test (DS-F04).
 - [ ] At most one primary action per page and per dialog; finishing actions in the footer
       (DS-B01, DS-B02).
-- [ ] One table toolbar groups row-selection actions, column settings, and export (DS-B02, DS-B04).
+- [ ] The active list uses one toolbar for row-selection actions, column settings, and export (DS-B02, DS-B04).
+- [ ] Trash shows only actions for deleted records. Follow [Trash views](references/list-and-table.md#trash-views) (DS-B06).
 - [ ] Identifier as the first data column and alignment by data type (DS-G02, DS-G03).
 - [ ] Row actions follow DS-G04. Put the main action first in the menu. Separate destructive actions at the bottom.
 - [ ] Empty, loading, error, and busy states are defined for every data region (DS-G06, DS-M04, FU04).

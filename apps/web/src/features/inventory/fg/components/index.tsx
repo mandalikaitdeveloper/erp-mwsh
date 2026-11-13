@@ -162,7 +162,7 @@ export function FGList() {
                         </Button>
                     }
                     title="Kosongkan Sampah Produk?"
-                    description="Penghapusan permanen mencakup seluruh Sampah, termasuk produk di luar hasil filter."
+                    description="Penghapusan permanen mencakup produk di Sampah, termasuk produk di luar hasil filter. Produk dengan forecast Finalized atau riwayat pergerakan stok tetap disimpan."
                     confirmLabel="Kosongkan Sampah"
                     variant="destructive"
                     onConfirm={async () => { await clean.mutateAsync(); }}
@@ -197,9 +197,11 @@ export function FGList() {
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Daftar Produk</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Kelola produk jadi dan pantau statusnya.</p>
                 </div>
-                <Can perm={PERMISSIONS.inventory.fgWrite}>
-                    <FGCreateButton onCreate={() => setCreateOpen(true)} />
-                </Can>
+                {!table.isTrashMode && (
+                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <FGCreateButton onCreate={() => setCreateOpen(true)} />
+                    </Can>
+                )}
             </header>
 
             <Card className="gap-0 rounded-md border-border py-0 shadow-none">
@@ -274,7 +276,7 @@ export function FGList() {
                         <DataTable
                             onVisibleColumnIdsChange={setColumnIds}
                             renderToolbar={renderToolbar}
-                            tableId="fg-table"
+                            tableId={table.isTrashMode ? "fg-trash-table" : "fg-table"}
                             defaultPinning={FG_DEFAULT_PINNING}
                             columns={columns}
                             data={data}
