@@ -1,0 +1,93 @@
+# Plan: master unit list as a global lookup read
+
+Date: 2026-11-13 · Branch: `bugfix/fg-list-pinned-columns` (flow §2.0) · Tier: Standard
+Modules: master/unit (no folder in `docs/modules/` yet; T4 adds it). Issue: [#256](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/256)
+
+## Change brief
+
+`GET /api/app/master/unit` answers 403 for an account without `master:unit:read`. The RM list
+filter (`rm-filters.tsx`) and the FG forms (`fg-form-fields.tsx`) call it, so their unit choices
+stay empty for such an account. The owner decided on 2026-11-13: the unit list is global data and
+its read needs no permission.
+
+Design note:
+
+- Approach: remove `requirePerm` from the list route `GET /master/unit` only. `authenticate` and
+  `requireActive` on `appRoutes` still apply. `GET /:id` and every write keep their permission.
+- Rule change: S01 gets a second exception, **global lookup read** (N1). `BSEC001` gets an
+  explicit allowlist for it (N2).
+- Permissions: no new key. `master:unit:read` still gates `GET /master/unit/:id` and the
+  `/master/unit` screen (route guard and sidebar).
+- Data change: none. Contract change: none. Inspected model: `Unit` (`schema.prisma`); the list
+  returns `id`, `name`, `slug`, and timestamps.
+- Frontend: no code change. The existing calls start to work.
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+
+- `apps/api/src/modules/application/app.routes.ts:19` puts `authenticate` and `requireActive` on
+  every application route.
+- `GET /master/size`, `GET /master/fg-category`, and `GET /master/rm-category` already have no
+  `requirePerm`. `BSEC001` scans only changed files, so they never failed. N2 lists them.
+- The S01 exception text has 14 copies in `AGENTS.md` and `.agents/skills/`. Review lesson
+  (`lessons-learned/references/review-lessons.md:45`): update every copy in one commit.
+- Browser run of 2026-11-13: the FG list sends no unit request on load; the RM list sends one
+  and gets 403 for both test accounts (issue #256 comment).
+
+Non-goals: no change to `GET /master/unit/:id`, the unit management screen, or other master
+routes. No new permission requirement for size or category lists.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | docs | `AGENTS.md`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-auth/references/rbac.md`, `.agents/skills/backend-security-review/SKILL.md`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/backend-module/SKILL.md`, `.agents/skills/frontend-auth/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` | `backend-auth`, `lessons-learned` | S01, T02, FS01 | `grep -rn "authenticated-only" AGENTS.md .agents/skills` shows the second exception next to every copy of the first; sentence length per the writing standard | – |
+| T2 | be | auth | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts` | `backend-auth`, `backend-testing` | S01 (BSEC001) | `bun test scripts/__tests__/check-security-quality.test.ts` (fails first: an allowlisted `GET /` passes; a write in the same file and a `GET /` in a file off the list still fail) | T1 |
+| T3 | be | endpoint | `apps/api/src/modules/application/master/unit/unit.route.ts`, `apps/api/src/test/master/unit/unit.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, T02, A01 | `bun run --cwd apps/api test src/test/master/unit/` (fails first: a non-system token without a permission gets 200 on the list; 401 without a token; 403 stays on `GET /:id` and the writes) | T2 |
+| T4 | docs | docs | `docs/modules/master/unit/README.md`, `docs/modules/master/unit/api.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (unit folder description), `docs/lessons/` (UIT screenshot lesson), `docs/plans/2026-11-13-master-unit-global-read.md` (ledger) | `module-documentation`, `lessons-learned` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; runs before the last CODE review | T3 |
+
+Notes:
+
+- N1: S01 exception "global lookup read". A `GET` list route of a master lookup that holds only
+  reference names (unit, size, category) has no `requirePerm`. It stays behind `authenticate` and
+  `requireActive`. Its route test proves 401 and a 200 for a non-system token without a
+  permission; it has no 403 test. A new route joins the exception only with an owner decision
+  and a line in the allowlist of N2.
+- N2: `BSEC001` allowlist `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts`:
+  the route files of `master/unit`, `master/size`, `master/fg-category`, and
+  `master/rm-category`. In a listed file only the `.get("/", ...)` registration is exempt. Every
+  other registration in that file still needs `requirePerm` or `requireAnyPerm`.
+- N3: the frontend keeps the `master.unitRead` route guard and sidebar entry of the unit
+  management screen. The screen also calls `GET /:id` and the writes.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | claude:claude-fable-5-2 (this session) | `bugfix/fg-list-pinned-columns` | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts`, `apps/api/src/modules/application/master/unit/`, `apps/api/src/test/master/unit/` | `apps/web/`, `packages/` |
+| docs | plan owner (this session) | `bugfix/fg-list-pinned-columns` | `AGENTS.md`, the `.agents/skills/` files of T1, `docs/modules/master/unit/`, the Postman collection, `docs/lessons/`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-fable-5-2`
+- Doc reviewer: `codex:gpt-6-luna` (effort high)
+- Main executor (contract + be): `claude:claude-fable-5-2`
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt-6-luna` (effort medium); the whole-branch CODE review also covers `939eb284` (FG default pins)
+- Review cap: 5
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `no` (progress comments on issue #256)
+- Team mode: `solo`
+- Contract SHA: `n/a`
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
