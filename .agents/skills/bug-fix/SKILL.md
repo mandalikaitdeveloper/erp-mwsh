@@ -112,8 +112,9 @@ review gates apply, in this order:
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.
    Do not edit the evidence for an identical PASS line.
-   Combine the first verify results with this security scan output. Reuse the first run for all
-   other steps because only the evidence document changed (bounded verification).
+   If no source or test file changed after the first verify run, combine its results with this
+   scan output. If a security fix changed source or tests, rerun the verification steps affected
+   by those files. Report reused and fresh results separately (bounded verification).
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of
@@ -133,14 +134,14 @@ review gates apply, in this order:
 ## 8. Report
 
 Run the `lessons-learned` close-out before the report. The report ends with its `Lessons:` line.
-With the §7 verify and security outputs in hand, report:
+With the first §7 verify, any reruns after security fixes, and the final security output in hand, report:
 
 ```markdown
 Bug: <symptom>
 Root cause: <one or two sentences> — evidence: <path:line, log, test>
 Fix: <what changed> (<commit>)
 Test: <test name> — failed before, passes after (outputs attached)
-Verification: <first verify report plus final security scan output; note unavailable steps>
+Verification: <first verify report, reruns after security fixes, and final security scan output; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>
