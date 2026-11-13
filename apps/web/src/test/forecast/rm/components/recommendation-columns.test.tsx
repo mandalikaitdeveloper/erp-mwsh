@@ -508,3 +508,29 @@ describe("Open PO cell, Work Order PO gap marker", () => {
         expect(within(screen.getByTestId("open_po_monthly")).queryByText("≠ WO")).toBeNull();
     });
 });
+
+test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance only when the API sends one", () => {
+    const options = {
+        periods: [{ month: 11, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed: vi.fn(),
+    };
+    function StockTable({ row }: { row: ResponseForecastRmDTO }) {
+        const columns = getRmRecommendationColumns({ ...options, group: "FFO" });
+        const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+        return <table><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    }
+
+    const { rerender } = render(<StockTable row={{ ...rowData, current_stock: 0, stock_last_balance: { period_month: "2026-10", qty: 3119 } }} />);
+    const cell = screen.getByTestId("net_stock");
+    expect(within(cell).getByText("Belum SO bulan ini")).toBeTruthy();
+    expect(within(cell).getByText("Saldo terakhir Okt 2026: 3.119")).toBeTruthy();
+
+    rerender(<StockTable row={{ ...rowData, stock_last_balance: null }} />);
+    expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
+});
