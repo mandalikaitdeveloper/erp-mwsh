@@ -170,11 +170,17 @@ export function useForecastRmTableState() {
     );
     const setGroup = useCallback((group: QueryForecastRmDTO["group"]) => patch({ group, page: 1, sortBy: undefined, sortOrder: group ? "desc" : "asc" }), [patch]);
     const setVisibility = useCallback((visibility: QueryForecastRmDTO["visibility"]) => patch({ visibility, page: 1 }), [patch]);
+    // rm-category-filter BR4, BR5: one comma-separated value in the URL; a change goes back to page 1.
+    const setCategorySlugs = useCallback(
+        (slugs: readonly string[]) => patch({ category_slugs: slugs.length > 0 ? slugs.join(",") : undefined, page: 1 }),
+        [patch],
+    );
+    const categorySlugs = useMemo(() => search.category_slugs?.split(",") ?? [], [search.category_slugs]);
     const resetFilters = useCallback(() => {
         externalSyncSearch.current = "";
         selfNavigationSearch.current = null;
         setSearchInput("");
-        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, search: undefined, page: 1 });
+        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, search: undefined, category_slugs: undefined, page: 1 });
     }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
@@ -189,6 +195,7 @@ export function useForecastRmTableState() {
             start_year: search.start_year ?? undefined,
             status: search.status,
             work_order_review: search.work_order_review,
+            category_slugs: search.category_slugs,
             month: search.month,
             year: search.year,
             po_months,
@@ -208,6 +215,8 @@ export function useForecastRmTableState() {
         setStatus,
         workOrderReview: search.work_order_review,
         setWorkOrderReview,
+        categorySlugs,
+        setCategorySlugs,
         queryParams,
         horizon,
         po_months,
