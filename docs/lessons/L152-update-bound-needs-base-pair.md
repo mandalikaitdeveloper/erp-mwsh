@@ -13,7 +13,7 @@ The update needed a supplier row cap (50) that differs from the create limit (5)
 
 ## Rule
 
-When an update needs a bound that differs from the create, export a base pair for that field only and derive the update body inline in the route.
+Export a base pair for a field whose update bound differs; derive the update body inline in the route.
 
 ## Guard
 
