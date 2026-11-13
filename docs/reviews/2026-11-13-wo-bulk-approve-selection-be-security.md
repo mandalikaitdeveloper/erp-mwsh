@@ -6,7 +6,7 @@ Reviewed range: e66e8220..e71306fb (T11 contract `5ffbf79c`, T12 `cfa702bc`, T13
 Reviewer: Claude Code (claude-opus-5-5), building session
 Findings: none
 Remediation: none needed
-Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` before this file: 0 findings, 1 evidence error (this file missing). Result after this file: see the last line of this section.
+Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` before this file: 0 findings, 1 evidence error (this file missing). After this file (commit with the evidence): `security-quality: PASS (32 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Routes reviewed
