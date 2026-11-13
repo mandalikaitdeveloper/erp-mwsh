@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { RequestFGSchema, ResponseFGSchema } from "../fg.schema.js";
-import { RequestRMSchema, RequestSupplierMaterialSchema } from "../../rm/rm.schema.js";
+import {
+  MAX_FG_BUILDER_SUPPLIER_ROWS,
+  MAX_RM_SUPPLIERS,
+  MAX_RM_SUPPLIERS_MESSAGE,
+  RequestRMSchema,
+  RequestSupplierMaterialSchema,
+} from "../../rm/rm.schema.js";
 
 // Mirrors the quantity rule already enforced by the Recipe module so a recipe
 // written through the builder is indistinguishable from one written directly.
@@ -43,7 +49,7 @@ export const RequestFGBuilderSchema = z.object({
   fg: RequestFGSchema.extend({ paired_rm: z.never({ message: "Gunakan create_paired_rm pada Builder" }).optional() }),
   create_paired_rm: z.boolean().optional().default(false),
   paired_rm_quantity: QUANTITY_SCHEMA.optional(),
-  paired_rm_suppliers: z.array(RequestSupplierMaterialSchema).optional(),
+  paired_rm_suppliers: z.array(RequestSupplierMaterialSchema).max(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE).optional(),
   recipe: BuilderRecipeSchema.nullable().optional(),
 })
   // V1: the paired RM copies FG.unit, and RequestRMSchema requires a unit.
@@ -71,6 +77,12 @@ export const RequestFGBuilderSchema = z.object({
     (v) => (v.paired_rm_suppliers ?? []).filter((s) => s.is_preferred).length <= 1,
     { message: "Hanya satu supplier yang boleh preferred", path: ["paired_rm_suppliers"] },
   )
+  // rm-supplier-limit BR3: each array has its own limit; this bounds all of them together.
+  .refine((v) => {
+    const recipeRows = (v.recipe?.items ?? [])
+      .reduce((total, item) => total + (item.mode === "NEW" ? item.rm.suppliers?.length ?? 0 : 0), 0);
+    return (v.paired_rm_suppliers?.length ?? 0) + recipeRows <= MAX_FG_BUILDER_SUPPLIER_ROWS;
+  }, { message: `Total supplier dalam satu produk maksimal ${MAX_FG_BUILDER_SUPPLIER_ROWS}`, path: ["recipe", "items"] })
   // V4
   .refine((v) => {
     const slugs = (v.recipe?.items ?? [])

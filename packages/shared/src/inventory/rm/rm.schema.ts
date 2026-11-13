@@ -36,10 +36,18 @@ export const RequestSupplierMaterialSchema = z.object({
 });
 export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
 
-const RequestSupplierMaterialsSchema = z.array(RequestSupplierMaterialSchema).refine(
+// Supplier limits (rm-supplier-limit README BR1–BR5). The web imports them; it keeps no copy.
+export const MAX_RM_SUPPLIERS = 5;
+export const MAX_RM_UPDATE_SUPPLIER_ROWS = 50;
+export const MAX_FG_BUILDER_SUPPLIER_ROWS = 100;
+export const MAX_RM_SUPPLIERS_MESSAGE = `Maksimal ${MAX_RM_SUPPLIERS} supplier per bahan baku`;
+
+const supplierMaterialsSchema = (max: number, message: string) => z.array(RequestSupplierMaterialSchema).max(max, message).refine(
   (suppliers) => suppliers.filter((supplier) => supplier.is_preferred).length <= 1,
   { message: "Hanya satu supplier yang boleh preferred" },
 );
+
+const RequestSupplierMaterialsSchema = supplierMaterialsSchema(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE);
 
 export const RequestRMSchema = z.object({
   barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
@@ -52,6 +60,17 @@ export const RequestRMSchema = z.object({
   z_value: z.number().min(0).max(99.99).nullable().optional(),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
+
+// The update is not a plain partial of the create: an RM that already has more than 5 links
+// must stay editable, so the schema holds only the request cap (BR4) and the service holds the
+// link limit (BR5).
+export const RequestRMUpdateSchema = RequestRMSchema.partial().extend({
+  suppliers: supplierMaterialsSchema(
+    MAX_RM_UPDATE_SUPPLIER_ROWS,
+    `Maksimal ${MAX_RM_UPDATE_SUPPLIER_ROWS} supplier per permintaan`,
+  ).optional(),
+});
+export type RequestRMUpdateDTO = z.input<typeof RequestRMUpdateSchema>;
 
 export const ResponseSupplierMaterialSchema = z.object({
   supplier_slug: z.string(),
