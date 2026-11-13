@@ -219,6 +219,7 @@ Retain explicit production writers and read-only references unchanged.
 | review | merge resolution | claude:opus high | c5f9d76d → unchanged | Read-only conflict resolution review | APPROVED | Zero findings. See merge-review record. Migration SQL and test logic unchanged. |
 | verification | post-merge | codex:gpt-6 | c5f9d76d → unchanged | backend-verify --skip web; test:migration | 0 | API5377 pass; shared1306 pass; migration250 pass,3 existing skip,0 fail. All executed gates pass; no new wire/frontend change. |
 | integration | second main merge | codex:gpt-6 | eb1ff71a → 7e0058c9 | Merge main e312c1cf; preserve main L153 and renumber branch rollback lesson to L154 | 0 | Main advanced during first merge. Existing L118 applies; no production or migration SQL changes. |
-| review | second main merge | claude:opus high | 7e0058c9 → unchanged | Conflict-only review | REVISE (2 low) | See merge2-review. Typecheck passes; incoming reject-stock28 pass; migrations250 pass,3 existing skip; security and strict parity pass. |
+| review | second main merge | claude:opus high | 7e0058c9 → unchanged | Conflict-only review | REVISE (2 low) | See merge2-review; F1 and F2 are low findings. |
+| verification | second main merge | codex:gpt-6 | 7e0058c9 → unchanged | typecheck; reject-stock test; test:migration; check:security; strict parity | 0 | Typecheck passes; incoming reject-stock28 pass; migration250 pass,3 existing skip; security and strict parity pass. |
 
 UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.
