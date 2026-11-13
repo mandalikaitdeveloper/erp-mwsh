@@ -56,7 +56,7 @@ export function FragranceList() {
     const [sheetOpen, setSheetOpen] = useState(false);
     const setError = useSetAtom(errorAtom);
 
-    const { data, meta, isLoading, isFetching, refetch } = useFragranceQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useFragranceQuery(table.queryParams);
     const { remove, restore, clean, exportCsv, printAll } = useFragranceActions();
     const sheetSync = useFragranceSheetSync();
 
@@ -104,71 +104,77 @@ export function FragranceList() {
                         Kelola master data supplier bahan fragrance.
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={isFetching}
-                        onClick={() => refetch()}
-                    >
-                        <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
-                        {isFetching ? "Memuat..." : "Refresh"}
-                    </Button>
-                    <Can perm={PERMISSIONS.supplier.fragranceRead}>
-                        <SupplierExportButton onReport={(query) => report.exportCsv(globalReportOptions(query))} isReportPending={report.isPending} exportCsv={exportCsv} queryParams={table.queryParams} />
-                    </Can>
-                    <Can perm={PERMISSIONS.supplier.fragranceRead}>
-                        <SupplierPrintButton
-                            onReport={(query) => report.printPdf(globalReportOptions(query))}
-                            isReportPending={report.isPending}
-                            printAll={printAll}
-                            queryParams={table.queryParams}
-                            title="Daftar Supplier Fragrance"
-                            onNoData={() =>
-                                setError({
-                                    message: "Tidak ada data supplier fragrance untuk dicetak. Sesuaikan filter pencarian.",
-                                })
-                            }
-                            onPopupBlocked={() =>
-                                setError({
-                                    message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                                })
-                            }
-                        />
-                    </Can>
-                    <Can perm={PERMISSIONS.supplier.fragranceUpdate}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border text-warning"
-                            onClick={() => setSheetOpen(true)}
-                        >
-                            <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.supplier.fragranceCreate}>
+                {(!table.isTrashMode || isError) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
                         <Button
                             variant="outline"
                             size="sm"
                             className="font-bold border-border"
-                            asChild
+                            disabled={isFetching}
+                            onClick={() => refetch()}
                         >
-                            <Link to="/suppliers/fragrance/import">
-                                <Upload className="h-4 w-4 mr-2" /> Import
-                            </Link>
+                            <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+                            {isFetching ? "Memuat..." : "Refresh"}
                         </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.supplier.fragranceCreate}>
-                        <Button
-                            size="sm"
-                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={() => setCreateOpen(true)}
-                        >
-                            <Plus className="h-4 w-4 mr-2" /> Tambah Fragrance
-                        </Button>
-                    </Can>
-                </div>
+                        {!table.isTrashMode && (
+                            <>
+                                <Can perm={PERMISSIONS.supplier.fragranceRead}>
+                                    <SupplierExportButton onReport={(query) => report.exportCsv(globalReportOptions(query))} isReportPending={report.isPending} exportCsv={exportCsv} queryParams={table.queryParams} />
+                                </Can>
+                                <Can perm={PERMISSIONS.supplier.fragranceRead}>
+                                    <SupplierPrintButton
+                                        onReport={(query) => report.printPdf(globalReportOptions(query))}
+                                        isReportPending={report.isPending}
+                                        printAll={printAll}
+                                        queryParams={table.queryParams}
+                                        title="Daftar Supplier Fragrance"
+                                        onNoData={() =>
+                                            setError({
+                                                message: "Tidak ada data supplier fragrance untuk dicetak. Sesuaikan filter pencarian.",
+                                            })
+                                        }
+                                        onPopupBlocked={() =>
+                                            setError({
+                                                message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
+                                            })
+                                        }
+                                    />
+                                </Can>
+                                <Can perm={PERMISSIONS.supplier.fragranceUpdate}>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="font-bold border-border text-warning"
+                                        onClick={() => setSheetOpen(true)}
+                                    >
+                                        <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
+                                    </Button>
+                                </Can>
+                                <Can perm={PERMISSIONS.supplier.fragranceCreate}>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="font-bold border-border"
+                                        asChild
+                                    >
+                                        <Link to="/suppliers/fragrance/import">
+                                            <Upload className="h-4 w-4 mr-2" /> Import
+                                        </Link>
+                                    </Button>
+                                </Can>
+                                <Can perm={PERMISSIONS.supplier.fragranceCreate}>
+                                    <Button
+                                        size="sm"
+                                        className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                                        onClick={() => setCreateOpen(true)}
+                                    >
+                                        <Plus className="h-4 w-4 mr-2" /> Tambah Fragrance
+                                    </Button>
+                                </Can>
+                            </>
+                        )}
+                    </div>
+                )}
             </div>
 
             <Card className="rounded-md border-border shadow-none">
@@ -215,12 +221,12 @@ export function FragranceList() {
                                                 className="h-9 font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
                                             >
                                                 <Trash2 className="h-4 w-4 mr-2" />
-                                                {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
+                                                {clean.isPending ? "Mengosongkan..." : "Kosongkan Sampah"}
                                             </Button>
                                         }
-                                        title="Bersihkan Trash"
-                                        description="Hapus permanen SEMUA supplier fragrance yang ada di trash? Tindakan ini tidak bisa dibatalkan."
-                                        confirmLabel="Ya, Hapus Permanen"
+                                        title="Kosongkan Sampah Supplier Fragrance?"
+                                        description="Penghapusan permanen mencakup supplier fragrance di Sampah, termasuk di luar hasil filter. Data yang dihapus tidak bisa dipulihkan."
+                                        confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}
                                     />
@@ -251,8 +257,9 @@ export function FragranceList() {
                         </div>
                     ) : (
                         <DataTable
+                            renderToolbar={table.isTrashMode ? () => null : undefined}
                             onVisibleColumnIdsChange={setColumnIds}
-                            tableId="fragrance-table"
+                            tableId={table.isTrashMode ? "fragrance-trash-table" : "fragrance-table"}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}
@@ -260,10 +267,10 @@ export function FragranceList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            enableMultiSelect
-                            rowSelection={selection.rowSelection}
-                            onRowSelectionChange={selection.onRowSelectionChange}
-                            selectedCount={selection.selectedCount}
+                            enableMultiSelect={!table.isTrashMode}
+                            rowSelection={table.isTrashMode ? undefined : selection.rowSelection}
+                            onRowSelectionChange={table.isTrashMode ? undefined : selection.onRowSelectionChange}
+                            selectedCount={table.isTrashMode ? 0 : selection.selectedCount}
                             renderSelectedActions={() => <GenericReportActions onClear={selection.clearSelection} scope="SELECTED" selectedCount={selection.selectedCount} isPending={report.isPending}
                                 onCsv={() => void report.exportCsv(reportOptions("SELECTED"))}
                                 onPrint={() => void report.printPdf(reportOptions("SELECTED"))} />}

@@ -53,7 +53,7 @@ export function WarehouseList() {
     const [createOpen, setCreateOpen] = useState(false);
     const [editing, setEditing] = useState<ResponseWarehouseDTO | null>(null);
 
-    const { data, meta, isLoading, isFetching, refetch } = useWarehouseQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useWarehouseQuery(table.queryParams);
     const { remove, restore, clean } = useWarehouseActions();
 
 
@@ -71,27 +71,31 @@ export function WarehouseList() {
                         Kelola master data lokasi gudang (FG / RM).
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={isFetching}
-                        onClick={() => refetch()}
-                    >
-                        <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
-                        {isFetching ? "Memuat..." : "Refresh"}
-                    </Button>
-                    <Can perm={PERMISSIONS.warehouse.create}>
+                {(!table.isTrashMode || isError) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
                         <Button
+                            variant="outline"
                             size="sm"
-                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
-                            onClick={() => setCreateOpen(true)}
+                            className="font-bold border-border"
+                            disabled={isFetching}
+                            onClick={() => refetch()}
                         >
-                            <Plus className="h-4 w-4 mr-2" /> Tambah Gudang
+                            <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+                            {isFetching ? "Memuat..." : "Refresh"}
                         </Button>
-                    </Can>
-                </div>
+                        {!table.isTrashMode && (
+                            <Can perm={PERMISSIONS.warehouse.create}>
+                                <Button
+                                    size="sm"
+                                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                                    onClick={() => setCreateOpen(true)}
+                                >
+                                    <Plus className="h-4 w-4 mr-2" /> Tambah Gudang
+                                </Button>
+                            </Can>
+                        )}
+                    </div>
+                )}
             </div>
 
             <Card className="rounded-md border-border shadow-none">
@@ -191,12 +195,12 @@ export function WarehouseList() {
                                                 className="h-9 font-bold border-destructive/30 text-destructive hover:bg-destructive/10 shadow-none"
                                             >
                                                 <Trash2 className="h-4 w-4 mr-2" />
-                                                {clean.isPending ? "Membersihkan..." : "Bersihkan Trash"}
+                                                {clean.isPending ? "Mengosongkan..." : "Kosongkan Sampah"}
                                             </Button>
                                         }
-                                        title="Bersihkan Trash"
-                                        description="Hapus permanen SEMUA gudang yang ada di trash? Tindakan ini tidak bisa dibatalkan."
-                                        confirmLabel="Ya, Hapus Permanen"
+                                        title="Kosongkan Sampah Gudang?"
+                                        description="Penghapusan permanen mencakup gudang di Sampah, termasuk di luar hasil filter. Proses berhenti jika outlet atau dokumen QC masih merujuk gudang di Sampah. Data yang dihapus tidak bisa dipulihkan."
+                                        confirmLabel="Kosongkan Sampah"
                                         variant="destructive"
                                         onConfirm={() => clean.mutate()}
                                     />

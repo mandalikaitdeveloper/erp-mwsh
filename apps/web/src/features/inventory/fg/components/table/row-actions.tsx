@@ -43,7 +43,7 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button id={triggerId} ref={actionTrigger} type="button" variant="outline" size="xs" className="gap-1" aria-label={`Pilih Aksi untuk ${code}`}>
-                        Aksi <ChevronDown aria-hidden="true" className="size-3.5" />
+                        Pilih Aksi <ChevronDown aria-hidden="true" className="size-3.5" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {

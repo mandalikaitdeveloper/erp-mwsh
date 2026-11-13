@@ -133,13 +133,13 @@ export function useOutletActions() {
         mutationFn: () => outletService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: `${data.deleted} outlet dihapus permanen`,
             });
             invalidate();
         },
         onError: (err) => {
-            setError({ message: err.message || "Gagal membersihkan trash" });
+            setError({ message: err.message || "Gagal mengosongkan Sampah" });
         },
     });
 

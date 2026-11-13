@@ -210,5 +210,5 @@ risk such as permission gating or a keyboard flow (FQ02). Ask before running a b
 | File | Read when |
 |---|---|
 | `references/design-tokens.md` | Editing `src/styles.css`, choosing colors, type, radius, shadows; print |
-| `references/data-table.md` | Building or changing a table, columns, sortable header, row selection, column settings, pinning, a loading mode, table reports |
+| `references/data-table.md` | Building or changing a table, columns, sortable header, row selection, column settings, pinning, a loading mode, table reports, Trash views |
 | `references/components.md` | Native control map; adding a shadcn component; using the shell, dialogs, pills, KPI cards, filter row, toasts |

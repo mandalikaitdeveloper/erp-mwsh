@@ -230,15 +230,15 @@ export function useActionInventoryFG() {
         mutationFn: () => fgService.clean(),
         onSuccess: (data) => {
             setNotif({
-                title: "Bersihkan Trash",
+                title: "Kosongkan Sampah",
                 message: data.skipped_count > 0
-                    ? `${data.count} produk dihapus permanen, ${data.skipped_count} dipertahankan karena memiliki forecast Finalized`
+                    ? `${data.count} produk dihapus permanen, ${data.skipped_count} dipertahankan karena memiliki forecast Finalized atau riwayat pergerakan stok`
                     : `${data.count} produk dihapus permanen`,
             });
             invalidate();
         },
         onError: (err) => {
-            setError({ message: err.message || "Gagal membersihkan trash" });
+            setError({ message: err.message || "Gagal mengosongkan Sampah" });
         },
     });
 

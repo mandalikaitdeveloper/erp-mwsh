@@ -10,6 +10,8 @@ The shared table is `DataTable` in `src/components/ui/table/data.tsx`. It runs o
 - Files in `components/ui/table/`
 - `DataTable` props
 - One core, three modes
+- Table toolbar
+- Trash views
 - Feature columns — `components/table/columns.tsx`
 - Labels — `<feature>.labels.ts`
 - List component wiring
@@ -77,6 +79,19 @@ Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolb
 Put selection actions beside the selected count. Place the supplied settings control before export
 in the table tools group. Keep the result count and the selected count separate.
 Omit `renderToolbar` when the default settings row meets the screen's needs.
+
+## Trash views
+
+Follow DS-B06 and the [Trash view design](../../frontend-design/references/list-and-table.md#trash-views).
+
+- Pass `showTableTools={!isTrashMode}` when the feature uses `ListReportToolbar`.
+- Pass supported and permitted cleanup to `ListReportToolbar` through `trashAction`.
+- In Trash, omit `columnSettings` from custom toolbars. Use `renderToolbar={() => null}` to suppress the default settings row.
+- Use distinct `tableId` values for the active list and Trash. This keeps active-list preferences from hiding Trash row actions.
+- Enable multi-select only for supported and permitted bulk Trash actions. Otherwise, omit selection props and selected reports.
+- Clear selection when switching views. Include the `trash` filter in the `useTableReportSelection` query.
+- Confirm permanent cleanup with `ConfirmDialog`. State whether cleanup includes rows outside the current filter.
+- Verify that switching views restores the saved active columns and keeps permitted Trash actions accessible.
 
 ## Feature columns — `components/table/columns.tsx`
 
