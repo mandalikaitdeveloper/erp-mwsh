@@ -11,9 +11,9 @@ Summary: All eight round-1 low findings are closed at their listed sites. The fi
 Findings:
 - id: F1
   severity: low
-  rule: T04 (test isolation) / L153
+  rule: T04 (test isolation) / L154
   path: apps/api/src/test/migration/supplier-material-currency.migration.test.ts:309
-  evidence: The check `!rewritten.includes("SAVEPOINT guard_migration;")` can never fail. The text `"RELEASE SAVEPOINT guard_migration;"` contains that substring. So the guard does not check that the BEGIN line was rewritten. Scenario: someone changes the migration's first line to `BEGIN TRANSACTION;` or `START TRANSACTION;`. The replace at :306 misses it. The deny pattern at :308 (`^\s*(BEGIN|COMMIT)\s*;`) also misses it. The includes check passes, and the SQL runs without the L153 error. [Certain] PostgreSQL only warns on a nested `START TRANSACTION`. It then fails `RELEASE SAVEPOINT guard_migration` because that savepoint does not exist, and the `finally` ROLLBACK runs. [Likely] So no data escapes, but the failure is a confusing database error, not the guard's message. Both wrapper tests at :317-327 test the COMMIT side only.
+  evidence: The check `!rewritten.includes("SAVEPOINT guard_migration;")` can never fail. The text `"RELEASE SAVEPOINT guard_migration;"` contains that substring. So the guard does not check that the BEGIN line was rewritten. Scenario: someone changes the migration's first line to `BEGIN TRANSACTION;` or `START TRANSACTION;`. The replace at :306 misses it. The deny pattern at :308 (`^\s*(BEGIN|COMMIT)\s*;`) also misses it. The includes check passes, and the SQL runs without the L154 error. [Certain] PostgreSQL only warns on a nested `START TRANSACTION`. It then fails `RELEASE SAVEPOINT guard_migration` because that savepoint does not exist, and the `finally` ROLLBACK runs. [Likely] So no data escapes, but the failure is a confusing database error, not the guard's message. Both wrapper tests at :317-327 test the COMMIT side only.
   fix: Anchor both checks to whole lines, for example `/^SAVEPOINT guard_migration;$/m` and `/^RELEASE SAVEPOINT guard_migration;$/m`. Add `START\s+TRANSACTION` and `BEGIN\s+\w+` to the deny pattern. Add one test that refuses an unsupported BEGIN boundary.
 
 - id: F2
@@ -42,7 +42,7 @@ Closure table:
 | Finding | Status | Evidence |
 |---|---|---|
 | S1 F1 (lock-timeout recovery) | Closed | README:182-200 has the recovery steps, P3009, resolve `--rolled-back`, and the `DATABASE_URL` precondition. The rehearsal record shows lock held → 5485 ms abort → data kept → P3009 → resolve → deploy → data kept. A ROW EXCLUSIVE lock blocks the SHARE ROW EXCLUSIVE lock that DROP TRIGGER needs, so the test was realistic. One wording gap remains (F2). |
-| S1 F2 (wrapper not checked) | Closed for the reported risk (COMMIT escape) | migration.test.ts:303-314 handles CRLF and whitespace. A COMMIT line that is not rewritten throws, because the RELEASE line is then missing. The BEGIN-side check is weak (F1), but it fails safe. L153 and its index row are present. |
+| S1 F2 (wrapper not checked) | Closed for the reported risk (COMMIT escape) | migration.test.ts:303-314 handles CRLF and whitespace. A COMMIT line that is not rewritten throws, because the RELEASE line is then missing. The BEGIN-side check is weak (F1), but it fails safe. L154 and its index row are present. |
 | S1 F3 (no mixed-currency case) | Closed | :283-296 add a USD link on an IDR supplier and assert it is unchanged after the migration. The builder reports that a deliberate backfill mutation fails this assertion. Note: the test compares before and after values, not the literal `"USD"`. The mutation evidence covers this. |
 | S1 F4 (repeated inline lookups) | Closed (optional) | discontinue.fixtures:107, rm-planning.scope:47 and prodev-source:36 now read the supplier into a named variable first. bulk-approve:65,453-506 use literal currencies that match :52 and :429, including the IMPORT supplier at :549 and :531. Note: :65 repeats the IMPORT→USD mapping from :52, so a change there would also need :65. |
 | S2 F1 (extra reads where supplier is in scope) | Closed | completeness-gate:45,114, supplier-payable:41 and wo-locks:45 use `supplier.currency`. Security record :22 is reworded. Only po.database:172 and po.lines.service:63 still read the supplier by ID, as the finding allowed. |
@@ -66,7 +66,7 @@ Coverage:
   - suppliers.routes.test.ts:55-89
   - suppliers.service.test.ts:70-159
   - receipt.fixtures.ts:140-174
-  - L153 (full) and lessons/README.md (header; the new index row from the diff)
+  - L154 (full) and lessons/README.md (header; the new index row from the diff)
   - module README.md:150-216
   - security record (full), timeout-rehearsal record (full), both review records (full)
 - Repo-wide greps: remaining inline supplier lookups (only po.database:172 and po.lines.service:63), and one-line `supplier_id, currency` pairs (F3).
@@ -112,7 +112,7 @@ The user authorized low-finding remediation. All four additional findings are ac
 Follow-up verification: currency tests 18 pass; migration suite 250 pass, 3 existing skip, 0 fail.
 The earlier full API suite remains valid for behavior: the last API fixture changes only move property lines.
 No production source or migration SQL changed. The new helper changes affect only the migration suite.
-Lessons: L153 updated with unsupported transaction-start cases and whole-line validation.
+Lessons: L154 updated with unsupported transaction-start cases and whole-line validation.
 
 Review cap: Standard tier cap 2 reached. The final follow-up source and runbook edits have not received an independent review.
 Do not treat the APPROVED verdict above as approval of these later source or module documentation edits.

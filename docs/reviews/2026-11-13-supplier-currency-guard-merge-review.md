@@ -6,7 +6,7 @@ Scope: merge origin/main 7ccefd1e; lesson ID collision only.
 
 Verdict: APPROVED
 
-Summary: The merge keeps both lessons with unique IDs. Main's frontend lesson is L152 and this branch's rollback-wrapper lesson is now L153. Every reference this branch makes to its own lesson now says L153. The only source-file edit is one comment in the migration test, so the migration SQL and the test logic did not change.
+Summary: The merge keeps both lessons with unique IDs. Main's frontend lesson is L152 and this branch's rollback-wrapper lesson is now L154. Every reference this branch makes to its own lesson now says L154. The only source-file edit is one comment in the migration test, so the migration SQL and the test logic did not change.
 
 Findings: none. No high, medium, or low finding remains.
 
@@ -14,23 +14,23 @@ Coverage:
 - `.agents/prompt-review.md`, read in full.
 - `/tmp/supplier-currency-guard/merge-fix.diff`, read in full (161 lines, 11 files).
 - `docs/lessons/README.md:170-182`:
-  - Rows L141 to L153 each appear once.
+  - Rows L141 to L154 each appear once.
   - Row 181 is main's frontend L152 ("record scrollLeft, scrollWidth…").
-  - Row 182 is the database L153 ("Validate rewritten transaction boundaries…").
-  - The L153 row text matches the Rule section of its lesson file exactly.
+  - Row 182 is the database L154 ("Validate rewritten transaction boundaries…").
+  - The L154 row text matches the Rule section of its lesson file exactly.
 - `docs/lessons/L152-uit-table-scroll-before-judging.md`, read in full. It is main's content and the merge did not change it.
-- `docs/lessons/L153-validate-migration-rollback-wrapper.md`, read in full.
-  - The title says L153.
+- `docs/lessons/L154-validate-migration-rollback-wrapper.md`, read in full.
+  - The title says L154.
   - The body has no other lesson ID.
   - The diff shows a rename at 95% similarity, and the title is the only changed line.
-- Glob of `docs/lessons/L15*`: L150, L151, L152-uit, and L153-validate exist. No `L152-validate-*` file is left.
+- Glob of `docs/lessons/L15*`: L150, L151, L152-uit, and L154-validate exist. No `L152-validate-*` file is left.
 - `apps/api/src/test/migration/supplier-material-currency.migration.test.ts:296-336`:
-  - Only the comment at :304 changed (L152 → L153).
+  - Only the comment at :304 changed (L152 → L154).
   - The `migrationWithinSavepoint` rewrite, the deny pattern, the whole-line savepoint checks, and the four wrapper tests are the same as in the approved e9113035 source.
 - Repo-wide Grep for `L15[23]`:
-  - Every supplier-currency-guard reference uses L153: the test file, plan ledger rows :209, :212 and :217, the security record :70, r1-slice1 :124, r1-slice2 :114, r2 :14/16/45/69/115, r3 :43 and r4 :48.
+  - Every supplier-currency-guard reference uses L154: the test file, plan ledger rows :209, :212 and :217, the security record :70, r1-slice1 :124, r1-slice2 :114, r2 :14/16/45/69/115, r3 :43 and r4 :48.
   - The L152 references that remain all belong to main's lesson: `frontend-testing` SKILL.md:154, `docs/plans/2026-11-13-master-unit-global-read.md:117`, the L152 file, and README row 181.
-  - The two `#L153-L198` matches in the rm-notes review records are line anchors in links. They are not lesson IDs.
+  - The two `#L154-L198` matches in the rm-notes review records are line anchors in links. They are not lesson IDs.
 - In the review records, the diff changes only the lesson ID token. The rest of the reviewers' text is the same.
 - Repo-wide Grep for conflict markers (`^<<<<<<<`, `^=======$`, `^>>>>>>>`): none found.
 - Glob of the `202611*` migrations: `20261113090000_supplier_material_currency_guard` is the latest. No migration from main sorts after it, so no timestamp rename is needed. The diff does not touch any `migration.sql`.
@@ -44,6 +44,6 @@ Limitations:
 
 ## Author disposition
 
-Approved with zero findings. L152 from main is preserved; this branch uses L153.
+Approved with zero findings. L152 from main is preserved; this branch uses L154.
 The original review records retain their wording except the lesson ID references required by L118.
 No new lesson: existing L118 covers merged lesson ID collisions.

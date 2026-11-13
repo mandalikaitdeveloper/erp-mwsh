@@ -301,7 +301,7 @@ describe("supplier material guard migration transition", () => {
 });
 
 function migrationWithinSavepoint(sql: string): string {
-  // L153: refuse transaction SQL that could escape the rollback test.
+  // L154: refuse transaction SQL that could escape the rollback test.
   const rewritten = sql
     .replace(/^[ \t]*BEGIN;[ \t]*\r?$/m, "SAVEPOINT guard_migration;")
     .replace(/^[ \t]*COMMIT;[ \t]*\r?$/m, "RELEASE SAVEPOINT guard_migration;");

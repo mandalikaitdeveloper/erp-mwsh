@@ -40,7 +40,7 @@ Coverage:
   - migration.test.ts:1-80 and 200-336, with the guard migration SQL (full)
   - candidates.routes.test.ts:55-94
   - rm-forecast.routes.test.ts:655-694
-  - L153 (full)
+  - L154 (full)
   - module README:150-241
   - plan ledger:180-216
   - security record and verification summary (changed hunks from the diff, plus a grep of the verification record)
