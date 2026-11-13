@@ -1,22 +1,9 @@
-import { useRef, useState } from "react";
-import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useActionBulkApproveWorkOrders } from "@/features/purchase/po/candidates/use.candidates";
+import { useBulkApproveReviewAction } from "@/features/purchase/po/candidates/use.candidates";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import {
-    BULK_APPROVE_MAX_ROWS,
-    bulkApproveToast,
-    isBulkReviewCurrent,
-    summarizeBulkApprove,
-    toBulkRequest,
-    type BulkApproveReviewRow,
-    type BulkApproveSkippedRow,
-    type BulkApproveSummary,
-} from "@/features/purchase/po/candidates/candidates.bulk";
-import { ApiClientError } from "@/lib/api";
-import { errorAtom, setNotificationAtom } from "@/shared/store";
+import type { BulkApproveReviewRow, BulkApproveSkippedRow } from "@/features/purchase/po/candidates/candidates.bulk";
 import { recommendationBulkCandidate, workOrderReviewState } from "./recommendation-state";
 
 const unavailableReasons = {
@@ -32,12 +19,8 @@ const unavailableReasons = {
  */
 export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDTO[], viewKey: string, period: { month: number; year: number }) {
     const { has } = usePermissions();
-    const mutation = useActionBulkApproveWorkOrders();
-    const notify = useSetAtom(setNotificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const pending = useRef(false);
-    const [outcome, setOutcome] = useState<{ viewKey: string; summary: BulkApproveSummary }>();
-    const summary = outcome?.viewKey === viewKey ? outcome.summary : undefined;
+    const action = useBulkApproveReviewAction(viewKey);
+    const summary = action.summary;
 
     const eligible: BulkApproveReviewRow[] = [];
     const skipped: BulkApproveSkippedRow[] = [];
@@ -57,22 +40,8 @@ export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDT
     }
 
     /** Sends the confirmed WO of one category; resolves true when the dialog may close. */
-    const approve = async (scope: PurchaseOrderCategoryDTO, confirmed: readonly BulkApproveReviewRow[]): Promise<boolean> => {
-        if (pending.current || confirmed.length === 0 || confirmed.length > BULK_APPROVE_MAX_ROWS) return false;
-        if (confirmed.some((row) => row.category !== scope) || !isBulkReviewCurrent(confirmed, eligible)) return false;
-        pending.current = true;
-        try {
-            const response = await mutation.mutateAsync({ scope, body: toBulkRequest(new Map(confirmed.map((row) => [row.key, row]))) });
-            setOutcome({ viewKey, summary: summarizeBulkApprove(response) });
-            notify({ title: "Persetujuan Work Order", message: bulkApproveToast(response) });
-            return true;
-        } catch (error) {
-            setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyetujui Work Order" });
-            return false;
-        } finally {
-            pending.current = false;
-        }
-    };
+    const approve = async (scope: PurchaseOrderCategoryDTO, confirmed: readonly BulkApproveReviewRow[]): Promise<boolean> =>
+        (await action.approve(scope, confirmed, eligible)) !== null;
 
-    return { eligible, skipped, failures: summary?.failureById, approve, isPending: mutation.isPending };
+    return { eligible, skipped, failures: summary?.failureById, approve, isPending: action.isPending };
 }
