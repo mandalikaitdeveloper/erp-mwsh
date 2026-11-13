@@ -122,7 +122,7 @@ export function WorkOrderDialog({
                 className="max-w-lg"
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
-                    form.setFocus("work_order_quantity");
+                    form.setFocus("work_order_quantity", { shouldSelect: canSave });
                 }}
             >
                 <DialogHeader className="flex flex-row items-center gap-3">

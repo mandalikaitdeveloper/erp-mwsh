@@ -95,6 +95,18 @@ describe("WorkOrderDialog", () => {
         await waitFor(() => expect(document.activeElement).toBe(quantityInput()));
     });
 
+    test("selects the prefilled zero when the dialog opens", async () => {
+        const select = vi.spyOn(HTMLInputElement.prototype, "select");
+        try {
+            renderDialog({ recommendation_quantity: 0 });
+
+            await waitFor(() => expect(select.mock.contexts).toContain(quantityInput()));
+            expect(quantityInput().value).toBe("0");
+        } finally {
+            select.mockRestore();
+        }
+    });
+
     test.each(["click", "form submit"])("%s saves the same draft, including an explicit zero", async (method) => {
         const { onOpenChange } = renderDialog();
         fireEvent.change(quantityInput(), { target: { value: "0" } });
