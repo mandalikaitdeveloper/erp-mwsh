@@ -62,7 +62,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-11-13; plan approved at commit 3c252711)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: Claude Code, claude-opus-5-5
@@ -81,9 +81,9 @@ Notes (only decisions a skill template cannot show):
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #21
+- Issues: contract #324, fe #325, docs #326
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
