@@ -125,3 +125,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | fix CODE-branch-r3 F1–F3 | claude:claude-opus-5-5 | 0151231e → b53372c0 | grep of the rule text | only sheet-count statements left | lesson L005 (existing) applies; no new lesson |
 | review-CODE-branch-r4 | r3 fix + rule text sweep | codex:gpt-6-luna high | 5df5414e | `codex exec -s read-only` | REVISE, 1 medium + 2 low (text) | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r4.md` |
 | task | fix CODE-branch-r4 F1–F3 | claude:claude-opus-5-5 | b53372c0 → b4151c40 | anchor tests; Work Order dialog tests | pass; pass | text only |
+| review-CODE-branch-r5 | r4 fix + rule text sweep | codex:gpt-6-luna high | 75d0ae01 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r5.md` |
