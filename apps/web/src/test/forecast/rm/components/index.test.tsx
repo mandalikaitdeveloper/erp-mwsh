@@ -23,6 +23,9 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+vi.mock("@/features/master/rm-category/rm-category.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [{ slug: "botol", name: "Botol", created_at: new Date(), updated_at: new Date() }], total: 1, page: 1, take: 500 }),
+}));
 vi.mock("@/features/forecast/rm/buffer.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),
     active: vi.fn().mockResolvedValue(null),
@@ -383,3 +386,32 @@ describe("ForecastRmList", () => {
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
 });
+
+// rm-category-filter AC4, BR5: the filter row writes the URL; the list reads the filter from it.
+describe("Forecast RM category filter", () => {
+    test("choosing a category writes category_slugs and page 1 to the URL", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026, page: 3 };
+        // The command list measures itself; jsdom has no ResizeObserver or scrollIntoView.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        renderList();
+        const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
+        await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(trigger);
+        fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update(planningMocks.search)).toMatchObject({ category_slugs: "botol", page: 1, group: "FFO" });
+    });
+
+    test("the list request and the Reset action follow the URL filter", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026, category_slugs: "botol" };
+        vi.mocked(rmService.list).mockClear();
+        renderList();
+        await screen.findByText("RM-001");
+        expect(vi.mocked(rmService.list).mock.calls.at(-1)?.[0]).toMatchObject({ category_slugs: "botol" });
+        fireEvent.click(within(screen.getByRole("group", { name: "Filter Forecast RM" })).getByRole("button", { name: "Reset" }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update(planningMocks.search)).toMatchObject({ category_slugs: undefined, page: 1 });
+    });
+});
+
