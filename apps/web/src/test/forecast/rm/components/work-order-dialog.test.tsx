@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WorkOrderDialog } from "@/features/forecast/rm/components/work-order-dialog";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { ApiClientError } from "@/lib/api";
 
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+const { saveDraft, hasPermission } = vi.hoisted(() => ({ saveDraft: vi.fn(), hasPermission: vi.fn() }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: hasPermission }) }));
 vi.mock("@/features/forecast/rm/use.rm", () => ({
     useActionForecastRmWorkOrder: () => ({
-        save: { mutate: vi.fn(), isPending: false },
+        save: { mutateAsync: saveDraft, isPending: false },
         reset: { mutate: vi.fn(), isPending: false },
     }),
 }));
@@ -52,6 +54,7 @@ const row: ResponseForecastRmDTO = {
 };
 
 function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHistory = vi.fn()) {
+    const onOpenChange = vi.fn();
     return {
         ...render(
             <QueryClientProvider client={new QueryClient()}>
@@ -59,25 +62,122 @@ function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHi
                     row={{ ...row, ...rowOverride }}
                     month={1}
                     year={2026}
-                    onOpenChange={vi.fn()}
+                    onOpenChange={onOpenChange}
                     onOpenHistory={onOpenHistory}
                 />
             </QueryClientProvider>,
         ),
+        onOpenChange,
         onOpenHistory,
     };
 }
 
+function quantityInput() {
+    return screen.getByRole<HTMLInputElement>("spinbutton", { name: /^Quantity Workorder/ });
+}
+
+function submitFromForm() {
+    // jsdom does not implement the implicit form submission triggered by Enter.
+    const form = quantityInput().form;
+    expect(form).not.toBeNull();
+    form?.requestSubmit();
+}
+
 describe("WorkOrderDialog", () => {
+    beforeEach(() => {
+        saveDraft.mockReset().mockResolvedValue(undefined);
+        hasPermission.mockReset().mockReturnValue(true);
+    });
+
+    test("focuses the quantity when the dialog opens", async () => {
+        renderDialog();
+
+        await waitFor(() => expect(document.activeElement).toBe(quantityInput()));
+    });
+
+    test.each(["click", "form submit"])("%s saves the same draft, including an explicit zero", async (method) => {
+        const { onOpenChange } = renderDialog();
+        fireEvent.change(quantityInput(), { target: { value: "0" } });
+        const saveButton = screen.getByRole("button", { name: "Simpan Draft" });
+
+        if (method === "click") fireEvent.click(saveButton);
+        else await act(async () => submitFromForm());
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(saveDraft.mock.calls).toEqual([[{
+            rm_slug: "kain-katun",
+            month: 1,
+            year: 2026,
+            work_order_quantity: 0,
+            expected_work_order_id: null,
+            expected_version: 0,
+        }]]);
+        expect(saveButton.getAttribute("type")).toBe("submit");
+    });
+
+    test.each(["click", "form submit"])("%s shows a field error for an empty quantity", async (method) => {
+        const { onOpenChange } = renderDialog();
+        fireEvent.change(quantityInput(), { target: { value: "" } });
+
+        if (method === "click") {
+            const saveButton = screen.getByRole("button", { name: "Simpan Draft" });
+            saveButton.focus();
+            fireEvent.click(saveButton);
+        } else {
+            await act(async () => submitFromForm());
+        }
+
+        expect((await screen.findByRole("alert")).textContent).toBe("Masukkan kuantitas Work Order.");
+        expect(document.activeElement).toBe(quantityInput());
+        expect(saveDraft).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("submits only once while a draft save is pending", async () => {
+        saveDraft.mockReturnValue(new Promise<void>(() => {}));
+        renderDialog();
+        const saveButton = screen.getByRole("button", { name: "Simpan Draft" });
+
+        await act(async () => {
+            submitFromForm();
+            fireEvent.click(saveButton);
+        });
+
+        expect(saveDraft).toHaveBeenCalledTimes(1);
+    });
+
+    test("ignores form submissions without Work Order write permission", async () => {
+        hasPermission.mockReturnValue(false);
+        renderDialog();
+
+        await act(async () => submitFromForm());
+
+        expect(screen.queryByRole("button", { name: "Simpan Draft" })).toBeNull();
+        expect(saveDraft).not.toHaveBeenCalled();
+    });
+
+    test("shows a server quantity error and keeps the entered value", async () => {
+        saveDraft.mockRejectedValue(new ApiClientError(422, "Kuantitas tidak valid", {
+            details: [{ path: ["work_order_quantity"], message: "Periksa kembali kuantitas." }],
+        }));
+        const { onOpenChange } = renderDialog();
+        fireEvent.change(quantityInput(), { target: { value: "17.25" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe("Periksa kembali kuantitas.");
+        expect(quantityInput().value).toBe("17.25");
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
     test("uses the displayed Rekomendasi as the default order quantity", () => {
         renderDialog();
 
         expect(screen.getByText("105,5")).toBeTruthy();
         expect(screen.getByText("-5,5")).toBeTruthy();
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("105.5");
+        expect(quantityInput().value).toBe("105.5");
     });
 
-    test("audit #5: an anchor row shows its packs and rounds the quantity up to whole packs", () => {
+    test("audit #5: an anchor row shows its packs and rounds the quantity up to whole packs", async () => {
         renderDialog({
             uom: "KG",
             recommendation_quantity: 784.74,
@@ -94,8 +194,8 @@ describe("WorkOrderDialog", () => {
         });
 
         expect(screen.getByText(/22 pack = 785,71 KG/)).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Bulatkan ke 22 pack" }));
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("785.71");
+        await act(async () => fireEvent.click(screen.getByRole("button", { name: "Bulatkan ke 22 pack" })));
+        expect(quantityInput().value).toBe("785.71");
         expect(screen.queryByRole("button", { name: "Bulatkan ke 22 pack" })).toBeNull();
     });
 
@@ -123,7 +223,7 @@ describe("WorkOrderDialog", () => {
             work_order_quantity: 12584489.839999998,
         });
 
-        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("12584489.84");
+        expect(quantityInput().value).toBe("12584489.84");
     });
 
     test("shows the Purchasing correction as read-only reference without an Approve action", () => {
@@ -150,8 +250,7 @@ describe("WorkOrderDialog", () => {
             work_order_version: 1,
         });
 
-        const input = screen.getByLabelText("Quantity Workorder") as HTMLInputElement;
-        expect(input.disabled).toBe(false);
+        expect(quantityInput().disabled).toBe(false);
         expect(screen.getByText(/kembali ke DRAFT/i)).toBeTruthy();
     });
 
