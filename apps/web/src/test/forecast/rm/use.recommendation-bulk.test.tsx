@@ -103,4 +103,20 @@ describe("useRecommendationBulkApprove", () => {
         expect(closed).toBe(false);
         expect(jotai.get(errorAtom)?.message).toBe("Gagal menyetujui Work Order");
     });
+
+    // CODE branch r1 F1: a category filter change gives a new view key; the old result must not stay on the new view.
+    test("a new view key drops the failure notes and the approved rows of the old view", async () => {
+        bulkMock.mockResolvedValueOnce(bulkApproveResponse([
+            bulkApproveResult(1, true),
+            { work_order_id: 2, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah", work_order: null },
+        ]));
+        const rows = [rowOf(1), rowOf(2)];
+        const { result, rerender } = setup(rows);
+        await act(async () => { await result.current.approve("LOCAL", result.current.eligible); });
+        expect(result.current.failures?.get(2)).toBe("Work Order berubah");
+        rerender({ list: rows, key: JSON.stringify(["user", "category_slugs=botol"]) });
+        expect(result.current.failures).toBeUndefined();
+        expect(result.current.eligible.map((row) => row.workOrderId)).toEqual([1, 2]);
+    });
 });
+

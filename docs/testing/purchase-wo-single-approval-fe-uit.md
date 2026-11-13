@@ -1,7 +1,8 @@
 # Purchase WO Single Approval FE UIT
 
 Status: partly run | 2026-11-02: 12 Pass, 0 Fail. 2026-11-13 change (plan `2026-11-13-wo-bulk-approve-selection`): U-01–U-03 superseded; U-13–U-19 Not run (browser run waits for the user's yes).
-FE source of the controls in this document: branch `feature/wo-single-approval`, commit `522bfd09`.
+FE source of the controls in this document: branch `feature/wo-single-approval`, commit `522bfd09` for U-01–U-12; branch
+`feature/wo-bulk-approve-selection`, commit `b6ba0079` (bulk approval dialog wording) for U-13–U-19.
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 

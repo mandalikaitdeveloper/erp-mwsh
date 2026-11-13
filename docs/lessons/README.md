@@ -188,3 +188,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L159 | 2026-11-13 | docs | Never put a pipe character in a plan task cell; write rg alternatives with -e flags. | pipe, table, plan, cell, rg, design-board, render-board, verification | active |
 | L160 | 2026-11-13 | frontend | Write Vitest hook bodies in braces; a function returned from beforeEach runs as its teardown. | vitest, beforeEach, teardown, mockReset, arrow, hook, timeout, frontend-testing | active |
 | L161 | 2026-11-13 | frontend | When you port UI text from an old commit, check every string against the DS-W rules first. | port, dialog, wording, DS-W04, confirmation, question, frontend-design, review | active |
+| L162 | 2026-11-13 | frontend | Before you claim a derived key covers a new field, read the key function and extend its test. | key, fingerprint, selection, planningSelectionKey, claim, ledger, derived, filter | active |
