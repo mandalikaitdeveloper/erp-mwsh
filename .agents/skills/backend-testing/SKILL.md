@@ -37,7 +37,7 @@ tests on in-memory ts-morph projects).
 | Change | Tests |
 |---|---|
 | New service function | Success + each error (`statusCode`, `code`) + the change row for documents (T01) |
-| New endpoint | Success with explicit `res.status`, 401, 403 (`is_system: false`; none for an authenticated-only route under `me/`, which tests own-row scope), 422 or the main 4xx (T02) |
+| New endpoint | Success with explicit `res.status`, 401, 403 (`is_system: false`; none for an authenticated-only route under `me/`, which tests own-row scope, or for a global lookup read list, which tests 200 without a permission; S01), 422 or the main 4xx (T02) |
 | New shared schema | Boundary cases at the `packages/shared` source; no duplicate schema tests in the API |
 | Soft-delete model | Hidden from detail and list, trash list, restore, delete twice → 400 (`backend-database` → soft-delete.md) |
 | Bug fix | A test that fails for the bug **first**, then the fix (T03) |

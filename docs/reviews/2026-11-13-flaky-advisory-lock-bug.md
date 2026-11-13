@@ -25,4 +25,4 @@ Review: AGY 1.5.6, gemini-3.8-flash-high, high; independent CODE review APPROVED
 Record: docs/reviews/2026-11-13-flaky-advisory-lock-code-branch-r1.md.
 The sandbox probes denied write_file and command; no probe file exists.
 Related risks: The existing five-second interactive transaction timeout remains.
-Lessons: L152; direct lock observation avoids activity snapshot caching in the polling transaction.
+Lessons: L153; direct lock observation avoids activity snapshot caching in the polling transaction.

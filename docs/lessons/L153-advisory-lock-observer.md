@@ -1,4 +1,4 @@
-# L152 — Scope lock assertions to the blocked session
+# L153 — Scope lock assertions to the blocked session
 
 Date: 2026-11-13 · Area: backend · Source: execution · Status: active
 Keywords: pg_locks, advisory, flaky, snapshot

@@ -16,4 +16,4 @@ The earlier suite passed 5375 tests. The affected reject file passed 28 tests af
 Final rerun log: /tmp/issue-264/final-test.log.
 Do not mark ready to merge until the verification gap is resolved.
 
-Lessons: L152. The unrelated S18 latency needs separate investigation.
+Lessons: L153. The unrelated S18 latency needs separate investigation.
