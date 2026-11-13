@@ -182,7 +182,7 @@ export const applyRmPlanning = (
     const calc = ctx.anchor
         ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering, ctx.anchor.monthlyExact)
         : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering);
-    // BR19: a member recommends whole anchor units; the anchor need above is not rounded (BR8, BR9).
+    // BR19: a member recommends whole anchor units × yield, rounded up to 2 decimals; the anchor need above is not rounded (BR8, BR9).
     const wholeUnits = memberWholeUnits(ctx.anchor, calc.recommendation);
     const recommendation = wholeUnits?.final ?? calc.recommendation;
 

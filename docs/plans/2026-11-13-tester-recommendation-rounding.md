@@ -6,7 +6,7 @@ Modules: [forecast/anchor-group](../modules/forecast/anchor-group/README.md)
 ## Change brief
 
 A Kertas Tester member row gets a Final Rekomendasi in whole anchor units:
-ROUNDUP(Base ÷ yield) × yield (README BR19, flow step M2). The Base is the member recommendation
+ROUNDUP(Base ÷ yield) × yield, rounded up to 2 decimals (README BR19, flow step M2). The Base is the member recommendation
 of today. The server computes both. The member `recommendation_quantity` carries Final, so the
 Work Order proposal, the bulk approve, the report, the CSV, and the Planning tab use Final without
 a change. The contract adds `base_recommendation_quantity` and `recommendation_sheets` to the

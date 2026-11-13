@@ -47,7 +47,7 @@ In scope:
 - Anchor RM need from members, in sheets and in the RM stock unit, in both modes (`FG_BOM` and `RM_ENGINE`). Safety follows the same path.
 - Planning group `TESTER` with its own horizon and open-PO months, in both modes.
 - Extra Recommendation fields: group, role, sheets, packs, paired FG stock, coverage in months.
-- Member Final Rekomendasi in whole anchor units (BR19). implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
+- Member Final Rekomendasi: whole anchor units × yield, rounded up to 2 decimals (BR19). implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
 - A one-off script to backfill `paired_fg_id` by equal code. Dry run by default.
 
 Out of scope:
@@ -154,7 +154,7 @@ Out of scope:
 - Operations: run `bun run --cwd apps/api backfill:paired-rm` (dry run) per deployment before the first group save, then with `--apply`.
 - Decided 2026-10-21 (user): KTP-PEL yield 240 on KA-0.6MM (paper note), not 580 (legacy recipe). Tester demand is the FG forecast that PPIC maintains (1:1); the outlet formula of the paper note is out of scope. FG `KA-0.4MM` stays. KA keeps KG as its stock unit; the minimum order is display only.
 - Done 2026-10-22 (audit #15): the RM row has an optional `uom` (RM unit name), so "Minimum beli" shows "KG". The group items have no `uom` yet.
-- Decided 2026-11-13 (user): member Final Rekomendasi rounds up to whole anchor units (BR19). The TESTER tab shows "Rekomendasi Base" and "Final Rekomendasi". The KA anchor calculation stays as it is.
+- Decided 2026-11-13 (user): member Final Rekomendasi rounds the Base up to whole anchor units (BR19); CODE be r1 F1 added the round-up of the result to 2 decimals. The TESTER tab shows "Rekomendasi Base" and "Final Rekomendasi". The KA anchor calculation stays as it is.
 - ASSUMPTION: the answer "tapi kasih detail saat hover ya karena ini dihitung" means the report gets the optional `recommendation_base` column, and the screen shows the calculation in a hover on Final. — owner: user
 - Accepted risk (BR19, user decision 2026-11-13): the anchor need does not round, so it can be less than the whole sheets of its members. The gap is below 1 sheet per member with a positive Final.
 - Decided 2026-10-22 (audit): a member override and a Work Order are blocked while the anchor or RM period is finalized; the Recommendation shows 2 decimals, the same value the Work Order dialog proposes; a member row labels its stock "Stok FG".
