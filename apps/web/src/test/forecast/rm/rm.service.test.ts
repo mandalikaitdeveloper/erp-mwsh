@@ -245,4 +245,11 @@ describe("planning list and export filters", () => {
         await forecastRmService.exportCsv({ is_others: true, po_months: 6 });
         expect(apiFetchBlobMock.mock.calls.at(-1)?.[1]?.searchParams).not.toHaveProperty("po_months");
     });
+
+    // rm-category-filter AC5: the list GET carries the filter as one comma-separated value.
+    test("list() sends category_slugs as one comma-separated value", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await forecastRmService.list({ category_slugs: "botol,kemasan", page: 1, take: 25 }).catch(() => undefined);
+        expect(apiFetchMock.mock.calls.at(-1)?.[1]?.searchParams).toMatchObject({ category_slugs: "botol,kemasan" });
+    });
 });
