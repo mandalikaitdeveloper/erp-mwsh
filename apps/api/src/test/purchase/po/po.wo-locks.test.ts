@@ -42,7 +42,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: `WOL${RUN}`, slug: `wol-${RUN}`, name: `WOL ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RUN}`, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     workOrderId = wo.id;
     const warehouse = await prisma.warehouse.create({ data: { slug: `wol-${RUN}`, name: `WOL ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });

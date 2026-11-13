@@ -34,14 +34,14 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX.toLowerCase(), name: PREFIX, source: "LOCAL", updated_by: ACTOR_EMAIL } });
     const rm = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}rm`.toLowerCase(), barcode: `${PREFIX}RM`, name: `${PREFIX}RM`, updated_by: ACTOR_EMAIL } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const standard = await prisma.warehouse.create({ data: { slug: `${PREFIX}std`.toLowerCase(), name: `${PREFIX}standard`, type: ["RAW_MATERIAL"] } });
     const qc = await prisma.warehouse.create({ data: { slug: `${PREFIX}qc`.toLowerCase(), name: `${PREFIX}qc`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
     const fg = await prisma.warehouse.create({ data: { slug: `${PREFIX}fg`.toLowerCase(), name: `${PREFIX}fg`, type: ["FINISH_GOODS"] } });
     const both = await prisma.warehouse.create({ data: { slug: `${PREFIX}both`.toLowerCase(), name: `${PREFIX}both`, type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
     const ktFg = await prisma.finishGood.create({ data: { code: `${PREFIX}KTFG`, slug: `${PREFIX}ktfg`.toLowerCase(), name: `${PREFIX}KT FG`, status: "ACTIVE", updated_by: ACTOR_EMAIL } });
     const kt = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}kt`.toLowerCase(), barcode: `${PREFIX}KT`, name: `${PREFIX}KT`, unit_id: await givePairUnit(ktFg.id), paired_fg_id: ktFg.id, updated_by: ACTOR_EMAIL } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: kt.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: kt.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
     Object.assign(fixture, { supplier: supplier.slug, rm: rm.slug, standard: standard.slug, qc: qc.slug, fg: fg.slug, both: both.slug, kt: kt.slug, ktFg: ktFg.code });
 });
 

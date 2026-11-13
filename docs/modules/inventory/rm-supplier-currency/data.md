@@ -8,7 +8,7 @@ No new model. Source of columns: `apps/api/prisma/schema.prisma`.
 |---|---|---|---|
 | `SupplierMaterial` (`supplier_materials`) | Add `currency` of enum `SupplierCurrency`, `NOT NULL` | README BR1 | implemented |
 | `SupplierMaterial` | Backfill `currency` from `suppliers.currency` | README BR2 | implemented |
-| Trigger on `supplier_materials` | `BEFORE INSERT`: when `NEW.currency` is null, set it from the supplier of `NEW.supplier_id` | README AC13 (D01): the old API version during deploy | implemented |
+| Trigger on `supplier_materials` | Removed after rollout. `NOT NULL` rejects missing currency. | README AC14 (D01): explicit currency on every writer | removed |
 | `Supplier` (`suppliers`) | No column change. `currency` is now the default for a new link and a new PO | README BR4, BR9 | implemented |
 
 ```mermaid
@@ -40,7 +40,7 @@ The unique key `(supplier_id, raw_material_id)` and the partial unique index
 
 No change. A link is removed when the RM form leaves it out (`rm-write.shared.ts:86`).
 
-## Migration notes
+## Original rollout migration
 
 - One migration, in this order: add the column nullable, create the trigger function and the
   trigger, `UPDATE ... FROM suppliers` for every row with a null currency, then set `NOT NULL`.
@@ -48,7 +48,24 @@ No change. A link is removed when the RM form leaves it out (`rm-write.shared.ts
   is filled by the trigger. No gap remains, so the migration takes no explicit `LOCK TABLE` (AC13).
   Its `UPDATE` and `SET NOT NULL` still take PostgreSQL row and table locks while they run.
 - The migration changes no price and no PO (README S13).
-- Prisma declares `@default(dbgenerated())` on `currency`: the Prisma create input is optional,
-  and the database column stays `NOT NULL` without a default. A writer that omits it gets the
-  supplier currency from the trigger. Every service writer sends it (README BR3), checked by tests.
+- The original Prisma declaration used `@default(dbgenerated())` for rollout compatibility. The guard migration removes that declaration.
 - Read `migration.sql` for a `DROP INDEX` of the raw partial unique index before deploy (L014).
+
+## Post-rollout guard
+
+Migration `20261113090000_supplier_material_currency_guard` removes only the fill trigger and function.
+It preserves every price, currency, column, constraint, and index.
+The column remains `NOT NULL` without a database default. Prisma create inputs require `currency`.
+Seed creates use the supplier currency explicitly. Existing seed links keep their stored currency.
+The migration uses one transaction with a five-second local lock timeout.
+
+```mermaid
+flowchart LR
+    W[Database writer] --> C{Explicit currency?}
+    C -- yes --> P[Store price and currency]
+    C -- no or null --> R[NOT NULL rejects with 23502]
+```
+
+An insert with a conflict also requires currency. Failure leaves the existing price and currency unchanged.
+Historical rollout tests reconstruct the original migration inside rollback transactions.
+Guard tests cover insert rejection, conflict upserts, explicit currency, metadata, and transition data preservation.

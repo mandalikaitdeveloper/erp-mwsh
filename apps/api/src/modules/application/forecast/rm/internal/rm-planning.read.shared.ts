@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
-import { anchorCoverageMonths } from "../anchor-group/anchor-group.calc.utils.js";
+import { anchorCoverageMonths, roundUpToWholeAnchorUnits, type WholeAnchorUnits } from "../anchor-group/anchor-group.calc.utils.js";
 import { BadRequestError } from "../../../../../lib/errors.js";
 import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
@@ -95,19 +95,32 @@ const withAnchorCoverage = (
         effective.slice(0, Math.max(horizon, 1)).map((value) => new Prisma.Decimal(value)),
     );
     if (months === null) return { ...anchor, coverageMonths: null };
+    return withGroupName(anchor, () => ({ ...anchor, coverageMonths: bomDecimalToNumber(new Prisma.Decimal(months)) }));
+};
+
+/** BR12: name the group in a magnitude error, so a planning admin can find it. */
+const withGroupName = <T>(anchor: RmPlanningSourceAnchor, compute: () => T): T => {
     try {
-        return { ...anchor, coverageMonths: bomDecimalToNumber(new Prisma.Decimal(months)) };
+        return compute();
     } catch (error) {
-        // BR12: name the group, so a planning admin can find it.
         if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${anchor.groupName}: ${error.message}`);
         throw error;
     }
+};
+
+/** BR19: whole anchor units of a member recommendation. Null on the anchor row and on a member without a yield. */
+const memberWholeUnits = (anchor: RmPlanningSourceAnchor | undefined, base: number): WholeAnchorUnits | null => {
+    if (anchor?.role !== "MEMBER" || !anchor.yieldPerUnit) return null;
+    const yieldPerUnit = anchor.yieldPerUnit;
+    return withGroupName(anchor, () => roundUpToWholeAnchorUnits(new Prisma.Decimal(base), new Prisma.Decimal(yieldPerUnit)));
 };
 
 export const toAnchorRow = (
     anchor: RmPlanningSourceAnchor,
     ctx: ApplyRmPlanningContext,
     horizon: number,
+    /** BR19: the member Base and its whole anchor units; null on the anchor row. */
+    whole: { base: number; units: WholeAnchorUnits } | null = null,
 ): NonNullable<ResponseRmPlanningDTO["anchor"]> => {
     // BR12: sum as Decimal and guard the magnitude at the response boundary.
     const sum = (values: number[]) => bomDecimalToNumber(
@@ -128,6 +141,8 @@ export const toAnchorRow = (
         minimum_order_stock_quantity: anchor.minimumOrderStockQuantity,
         stock_per_pack: anchor.stockPerPack ?? null,
         yield_per_anchor_unit: anchor.yieldPerUnit ?? null,
+        base_recommendation_quantity: whole?.base ?? null,
+        recommendation_sheets: whole?.units.sheets ?? null,
     };
 };
 
@@ -167,6 +182,9 @@ export const applyRmPlanning = (
     const calc = ctx.anchor
         ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering, ctx.anchor.monthlyExact)
         : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering);
+    // BR19: a member recommends whole anchor units × yield, rounded up to 2 decimals; the anchor need above is not rounded (BR8, BR9).
+    const wholeUnits = memberWholeUnits(ctx.anchor, calc.recommendation);
+    const recommendation = wholeUnits?.final ?? calc.recommendation;
 
     response.planning = {
         source: ctx.mode,
@@ -187,8 +205,9 @@ export const applyRmPlanning = (
         safety_stock: ctx.sourceSafety,
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
-        recommendation_quantity: calc.recommendation,
-        ...(ctx.anchor ? { anchor: toAnchorRow(withAnchorCoverage(ctx.anchor, calc.effective, effectiveHorizon, stock), ctx, effectiveHorizon) } : {}),
+        recommendation_quantity: recommendation,
+        ...(ctx.anchor ? { anchor: toAnchorRow(withAnchorCoverage(ctx.anchor, calc.effective, effectiveHorizon, stock), ctx, effectiveHorizon,
+            wholeUnits && { base: calc.recommendation, units: wholeUnits }) } : {}),
     };
 
     response.total_need = calc.totalNeed;
@@ -197,7 +216,7 @@ export const applyRmPlanning = (
     response.available_stock = new Prisma.Decimal(response.net_stock).add(openPo).add(prodev.adjustment).toNumber();
     // H06: additive field, present only when an OPEN Projection holds part of the Open PO or the stock.
     if (prodev.reservation > 0) response.prodev_reservation = prodev.reservation;
-    response.recommendation_quantity = calc.recommendation;
+    response.recommendation_quantity = recommendation;
     response.total_demand = response.total_forecast + totalSafety;
     if (ctx.mode === "RM_ENGINE") {
         let cumulative = new Prisma.Decimal(0);

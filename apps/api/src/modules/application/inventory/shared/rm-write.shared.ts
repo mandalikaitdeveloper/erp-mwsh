@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import {
     DEFAULT_RM_Z_VALUE,
+    MAX_RM_SUPPLIERS,
     type RequestSupplierMaterialDTO,
 } from "@erp/shared/inventory/rm/rm.schema";
 import { getOrCreateSupplier } from "./supplier-resolve.shared.js";
@@ -94,6 +95,23 @@ export const resolveSuppliers = async (
         `);
     }
     return { rows, createdSupplierSlugs };
+};
+
+// rm-supplier-limit BR5: an update leaves at most max(5, stored links) links, so an RM that
+// already has more than 5 stays editable and cannot grow. Call it under the RM row lock:
+// every writer that inserts or deletes a link takes that lock first (D14), so the count
+// cannot change before syncSuppliers writes. The count includes links the actor cannot read (S10).
+export const assertSupplierLinkLimit = async (
+    tx: Prisma.TransactionClient,
+    rawMaterialId: string,
+    { rows }: ResolvedSuppliers,
+): Promise<void> => {
+    if (rows.size <= MAX_RM_SUPPLIERS) return;
+    const stored = await tx.supplierMaterial.count({ where: { raw_material_id: rawMaterialId } });
+    const limit = Math.max(MAX_RM_SUPPLIERS, stored);
+    if (rows.size <= limit) return;
+    const message = `Maksimal ${limit} supplier untuk bahan baku ini`;
+    throw new ValidationError(message, [{ path: ["suppliers"], message }]);
 };
 
 // Row locks serialize concurrent supplier edits on the same RM so two writers

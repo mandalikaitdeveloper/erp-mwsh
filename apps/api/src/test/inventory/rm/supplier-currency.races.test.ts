@@ -264,7 +264,7 @@ describe("F1: the fragrance check runs before the supplier locks", () => {
     // A rejected form must not queue on the supplier row: the 403 comes while another writer holds it.
     test("an actor without fragrance read gets 403 on a fragrance RM without waiting for the supplier lock", async () => {
         const ffo = await prisma.supplier.create({ data: { code: "RM-RACE-FFO", slug: FFO_SUPPLIER_SLUG, name: "RM Race FFO", is_fragrance: true, updated_by: ACTOR } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: ffo.id, raw_material_id: RM.id, unit_price: 1, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: ffo.id, currency: ffo.currency, raw_material_id: RM.id, unit_price: 1, is_preferred: true } });
         const holder = await holdLock(lockSupplier());
 
         const write = rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: 1, currency: "IDR" }] }, ACTOR, { general: true, fragrance: false });

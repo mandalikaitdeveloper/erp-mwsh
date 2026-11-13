@@ -5,7 +5,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
-import { generateRMSlug, resolveSuppliers, syncSuppliers } from "../shared/rm-write.shared.js";
+import { assertSupplierLinkLimit, generateRMSlug, resolveSuppliers, syncSuppliers } from "../shared/rm-write.shared.js";
 import { trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
@@ -213,6 +213,8 @@ export const update = async (
             const pair = await lockPairForRm(tx, existing.id);
             // Again under the RM lock: a fragrance link can commit between the first check and the lock.
             await assertFragranceMaterialWrite(tx, existing.id, data.suppliers, access);
+            // rm-supplier-limit BR5: under the RM lock, so the stored link count cannot change.
+            if (suppliers !== undefined) await assertSupplierLinkLimit(tx, existing.id, suppliers);
 
             const unitId = data.unit !== undefined
                 ? (await getOrCreateUnit(tx, data.unit)).id

@@ -38,7 +38,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: "PO-PAY-SUP", slug: "po-payable-supplier", name: "PO Payable Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
     supplierId = supplier.id;
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-PAY-1", name: "RM Payable 1", is_others: false, updated_by: ACTOR } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-payable-wh-${Date.now()}`, name: "PO Payable WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
     thirdPartyId = (await prisma.purchaseChargeCategory.create({ data: { slug: "payable-bea-masuk", name: "Payable Bea Masuk", treatment: "LANDED_COST", billed_by: "THIRD_PARTY" } })).id;

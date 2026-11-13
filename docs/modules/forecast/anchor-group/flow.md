@@ -12,7 +12,8 @@ flowchart TD
     A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
     B --> E[Member RM need = gross forecast x recipe line - no FG stock allocation]
     E -->|member override wins per month| E2[Member effective need + safety]
-    E2 --> M[Recommendation of member RM = need + safety - member stock - open PO]
+    E2 --> M[Base recommendation of member RM = need + safety - member stock - open PO - Di QC - Prodev adjustment, min 0]
+    M --> M2[Final recommendation = ROUNDUP Base / yield x yield, then round up to 2 decimals - member only]
     E2 --> F[Member stock = paired FG stock x recipe multiplier, RM stock not counted; with open PO cover horizon need, then safety - allocateStock]
     F --> G[Anchor sheets = uncovered need / yield; safety sheets = uncovered safety / yield]
     G --> H[Anchor need = sheets x stock_per_anchor_unit]
@@ -39,6 +40,7 @@ flowchart TD
 - A member RM is used only by its paired FG (README BR5), so the member need has one source and
   the anchor need of that FG has one path.
 - Every computed value passes the BOM magnitude guard (BR12).
+- Step M2 (README BR19): the member Final rounds the Base up to whole anchor units, multiplies them by the yield, and rounds the result up to 2 decimals. It runs after the cover order, so it does not change step G. The anchor need (steps G–J) is unchanged. implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
 - Display values on read: sheets, packs (`sheets ÷ units_per_pack`), paired FG stock, coverage.
   Anchor coverage = anchor stock ÷ mean effective anchor need, both in the stock unit, over the
   anchor effective horizon. The effective need holds the non-member need and any anchor override.

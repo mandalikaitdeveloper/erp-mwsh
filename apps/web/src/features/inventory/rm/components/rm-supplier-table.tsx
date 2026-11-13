@@ -8,7 +8,7 @@ import { SupplierCurrencySelect } from "./supplier-currency-select";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
-import { optionalNumber, type RMFormValues, type SupplierRowFormValues } from "../rm.schema";
+import { optionalNumber, supplierLimitText, supplierRowLimit, type RMFormValues, type SupplierRowFormValues } from "../rm.schema";
 
 // A new row has no currency until a supplier is picked (BR11); the converter refuses it empty.
 const EMPTY_SUPPLIER_ROW: SupplierRowFormValues = {
@@ -43,6 +43,10 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
         [readableSuppliers, fallbackSuppliers],
     );
 
+    // `fallbackSuppliers` holds the links the edit form loaded; a new RM has none (BR6).
+    const loadedLinkCount = fallbackSuppliers?.length ?? 0;
+    const atRowLimit = fields.length >= supplierRowLimit(loadedLinkCount);
+
     const setPreferred = (index: number) => {
         const current = form.getValues("suppliers") ?? [];
         const next = current.map((r, i) => ({ ...r, is_preferred: i === index }));
@@ -52,8 +56,8 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
     return (
         <section className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4" aria-label="Supplier material">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><h3 className="text-sm font-bold text-foreground">Supplier</h3><p className="text-xs text-muted-foreground">Mata uang, harga, minimum pembelian, lead time, dan supplier utama.</p></div>
-                <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" onClick={() => append(EMPTY_SUPPLIER_ROW)}>
+                <div><h3 className="text-sm font-bold text-foreground">Supplier</h3><p className="text-xs text-muted-foreground">Mata uang, harga, minimum pembelian, lead time, dan supplier utama.</p><p className="text-xs text-muted-foreground">{supplierLimitText(loadedLinkCount)}</p></div>
+                <Button type="button" variant="outline" size="sm" className="h-9 text-xs font-bold" disabled={atRowLimit} onClick={() => append(EMPTY_SUPPLIER_ROW)}>
                     <Plus className="size-4" />Tambah supplier
                 </Button>
             </div>

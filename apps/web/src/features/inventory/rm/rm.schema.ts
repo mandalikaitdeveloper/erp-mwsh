@@ -1,6 +1,7 @@
 import { SupplierCurrency } from "@erp/shared";
 import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import {
+    MAX_RM_SUPPLIERS,
     RequestRMBulkForecastSchema,
     RequestRMSchema,
     RequestSupplierMaterialSchema,
@@ -129,3 +130,15 @@ export const RM_EXPORT_COLUMN_LABELS: Record<RMExportColumnKey, string> = {
     priceIdr: "PRICE IDR",
     updatedBy: "UPDATED BY",
 };
+
+// rm-supplier-limit BR5, BR6: an RM that loads with more than 5 links keeps them; it cannot grow.
+// `loadedLinkCount` is the number of links the form loaded (0 for a new RM). The server is the authority.
+export function supplierRowLimit(loadedLinkCount: number): number {
+    return Math.max(MAX_RM_SUPPLIERS, loadedLinkCount);
+}
+
+export function supplierLimitText(loadedLinkCount: number): string {
+    return loadedLinkCount > MAX_RM_SUPPLIERS
+        ? `Bahan baku ini punya ${loadedLinkCount} supplier. Maksimal ${MAX_RM_SUPPLIERS}: hapus supplier untuk menambah yang lain.`
+        : `Maksimal ${MAX_RM_SUPPLIERS} supplier per bahan baku.`;
+}

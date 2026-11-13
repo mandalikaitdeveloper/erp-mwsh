@@ -44,7 +44,7 @@ export const detail = (slug: string): Promise<ResponseRMDTO> =>
 export const create = (body: RequestRMDTO): Promise<ResponseRMDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
-// PUT on the slug; the BE applies RequestRMSchema.partial(). A `name` change
+// PUT on the slug; the BE applies RequestRMSchema.partial() with its own supplier row cap. A `name` change
 // re-slugs the row, so callers must adopt the slug from the response.
 export const update = (
     slug: string,

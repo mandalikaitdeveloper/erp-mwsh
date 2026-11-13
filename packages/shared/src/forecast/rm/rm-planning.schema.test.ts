@@ -201,6 +201,21 @@ describe("RM planning response contract", () => {
       expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, sheets: Infinity } }).success).toBe(false);
       expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, group_id: 0 } }).success).toBe(false);
     });
+
+    test("BR19: parses the member Base and whole sheets; both stay optional and nullable", () => {
+      const member = { ...anchor, yield_per_anchor_unit: 232, base_recommendation_quantity: 86565, recommendation_sheets: 374 };
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: member }).anchor).toEqual(member);
+      const anchorRole = { ...anchor, role: "ANCHOR" as const, base_recommendation_quantity: null, recommendation_sheets: null };
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
+    });
+
+    test("BR19: rejects a negative or non-finite Base and a fractional or negative sheet count", () => {
+      for (const bad of [{ base_recommendation_quantity: -1 }, { base_recommendation_quantity: Infinity },
+        { recommendation_sheets: 1.5 }, { recommendation_sheets: -1 }]) {
+        expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, ...bad } }).success).toBe(false);
+      }
+    });
   });
 });
 
@@ -209,4 +224,9 @@ test("planning reports hold one Safety Stock column; the removed Outlet SS and T
   expect(RmPlanningColumnSchema.safeParse("safety_stock").success).toBe(true);
   expect(RmPlanningColumnSchema.safeParse("safety_stock_outlet").success).toBe(false);
   expect(RmPlanningColumnSchema.safeParse("total_safety_stock").success).toBe(false);
+});
+
+test("BR19: the report accepts the Base column next to the Final recommendation", () => {
+  expect(RmPlanningColumnSchema.safeParse("recommendation_base").success).toBe(true);
+  expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_name,recommendation_base,recommendation" }).success).toBe(true);
 });

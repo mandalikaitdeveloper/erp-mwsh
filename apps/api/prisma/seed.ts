@@ -214,27 +214,27 @@ async function main() {
     const rmSlugs = RAW_MATERIALS.map((r) => r.slug);
     const dbSuppliers = await prisma.supplier.findMany({
         where: { code: { in: SUPPLIERS.map((s) => s.code) } },
-        select: { id: true, code: true },
+        select: { id: true, code: true, currency: true },
     });
     const dbMaterials = await prisma.rawMaterial.findMany({
         where: { slug: { in: rmSlugs } },
         select: { id: true, slug: true },
     });
-    const supplierIdByCode = new Map(dbSuppliers.map((r) => [r.code, r.id]));
+    const supplierByCode = new Map(dbSuppliers.map((r) => [r.code, r]));
     const rmIdBySlug = new Map(dbMaterials.map((r) => [r.slug, r.id]));
 
     for (const sm of SUPPLIER_MATERIALS) {
-        const supplier_id = supplierIdByCode.get(sm.supplier_code);
+        const supplier = supplierByCode.get(sm.supplier_code);
         const raw_material_id = rmIdBySlug.get(sm.rm_slug);
-        if (!supplier_id || !raw_material_id) continue;
+        if (!supplier || !raw_material_id) continue;
         const data = {
             unit_price: sm.unit_price, min_buy: sm.min_buy,
             lead_time: sm.lead_time, is_preferred: sm.is_preferred,
         };
         await prisma.supplierMaterial.upsert({
-            where: { supplier_id_raw_material_id: { supplier_id, raw_material_id } },
+            where: { supplier_id_raw_material_id: { supplier_id: supplier.id, raw_material_id } },
             update: data,
-            create: { supplier_id, raw_material_id, ...data },
+            create: { supplier_id: supplier.id, raw_material_id, currency: supplier.currency, ...data },
         });
     }
 

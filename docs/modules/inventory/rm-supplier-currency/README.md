@@ -3,7 +3,7 @@
 Status: implemented (plan [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/` and `inventory/shared/`, readers in `purchase/po/`, `forecast/rm/`, `forecast/recipe/materials/`; contract `packages/shared/src/inventory/rm/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/purchase/po/`
 Base path: `/api/app/inventory/rm`, `/api/app/purchase/po`
-Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md)
+Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md); [currency guard](../../../plans/2026-11-13-supplier-currency-guard.md)
 
 Other files: [data.md](data.md), [flow.md](flow.md), [api.md](api.md), [ui.md](ui.md).
 
@@ -124,7 +124,8 @@ Out of scope:
 | AC10a | Given a supplier with default IDR, a USD link for the RM, and a USD draft, when the supplier compare is read, then that supplier row shows the USD draft as `merge_draft`, and "Add To PO" merges into it. | service test |
 | AC11 | Given a USD link, when the RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, and recipe materials are read, then each shows USD and converts with the USD rate. | service tests per reader |
 | AC12 | Given a USD supplier, when a user picks it in an RM form row, then the row currency defaults to USD and can be changed. | web logic test + visual |
-| AC13 | Given an insert into `supplier_materials` without a currency (old API version during deploy), before or after the trigger exists, then after the migration the row has the supplier currency and the column is `NOT NULL`. | migration test |
+| AC13 | The original rollout migration fills missing currency and backfills existing links. The historical migration test preserves this behavior in rollback transactions. | historical migration test |
+| AC14 | After rollout, omitted or null currency fails with SQLSTATE 23502. A failed conflict upsert preserves the stored price and currency. Explicit currency succeeds. | guard migration tests |
 
 ## Abuse cases
 
@@ -140,7 +141,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D01 | One migration: add the column nullable, add a `BEFORE INSERT` trigger that fills a null currency from the supplier, backfill from `suppliers`, then set `NOT NULL`. The old and the new API version never serve at the same time (Rollout step 1) | A writer that omits the column still gets a valid row (AC13); a conflict update by an old instance is prevented by the Rollout, not by the database |
+| D01 | The original migration fills missing currency during rollout. After rollout, migration `20261113090000_supplier_material_currency_guard` removes that trigger and function. `NOT NULL` rejects omitted or null currency. | Every writer must supply the currency of its price. A conflict upsert cannot silently use the supplier default. |
 | D13 | `NOT NULL` on `supplier_materials.currency` | BR1 holds for every writer, also raw SQL |
 | D09 | `syncSuppliers` resolves the suppliers in one query and writes the links in one statement, as the RM import does | Today it runs a resolve and an upsert per row (`rm-write.shared.ts:50-83`); this change rewrites that function |
 | D14 | Keep the one lock order of today: supplier → PO → RM → link, each set `ORDER BY id`. A writer may skip a step but never inverts two. A new link is serialized by the lock on its RM row, which every link writer takes first. Per writer, see [flow.md#lock-order](flow.md#lock-order) | Lock on links alone cannot prevent a deadlock when a writer holds an earlier resource |
@@ -161,6 +162,8 @@ Out of scope:
 - 2026-11-11 (DESIGN review r3): the RM form and the FG builder must send a currency on every
   supplier row. An old browser tab fails with 422 until it is reloaded. The user accepted it.
 
+- 2026-11-13: rollout confirmed complete. Remove the fill trigger and use `NOT NULL` as the guard (issue #266).
+
 ## Rollout
 
 1. Stop every API and worker instance of the old version. Then run `migrate deploy`. Then start
@@ -170,8 +173,61 @@ Out of scope:
    `rm/import/bulk/bulk.upsert.ts:299-311`).
 2. Every user of the RM screen, the FG builder, and the PO screens reloads the page. A tab that
    is not reloaded gets 422 on an RM or FG builder save (SOP decisions, H06); a reload fixes it.
-3. The insert trigger (AC13) stays as a guard for a writer that omits the column. It does not
-   make an overlap of the two versions safe.
+3. Confirm that every active API and worker instance sends currency on new supplier links.
+4. Never resume an old writer after the guard migration.
+5. Pause all API and worker writes to supplier links. Wait for active transactions to finish.
+   Keep those writes paused until deployment or recovery checks finish.
+6. Save the link snapshot query results shown below before deployment.
+7. Deploy `20261113090000_supplier_material_currency_guard` with `bunx prisma migrate deploy` from `apps/api` against the confirmed deployment database.
+8. Compare the saved link snapshot and run the object check below. Confirm that both object flags are false.
+9. Resume writes after successful checks. The existing `NOT NULL` constraint rejects missing currency.
+
+### Recover a blocked guard migration
+
+Set `DATABASE_URL` to the confirmed deployment database for every Prisma command.
+
+The migration waits at most five seconds for its table lock.
+Prisma 7.9.1 can report `current transaction is aborted` after this timeout.
+A retry without resolving the failed migration then reports P3009.
+
+1. Confirm that the failure came from the blocked guard migration.
+2. Run the object check below and confirm that both flags are true.
+3. Compare the link snapshot query results with the saved pre-deployment results. Confirm that every value is unchanged.
+4. Wait until the blocking transaction finishes.
+5. Run `bunx prisma migrate resolve --rolled-back 20261113090000_supplier_material_currency_guard` against the same confirmed database.
+6. Retry `bunx prisma migrate deploy` from `apps/api` against that database.
+7. Run `bunx prisma migrate status` and confirm that the migration is applied.
+8. Run the object check below and confirm that both flags are false.
+9. Compare the link snapshot again, then resume writes only after all recovery checks pass.
+
+### Database checks
+
+Run these read-only queries against the same confirmed database.
+The object check must return true for both objects after rollback, and false after successful deployment.
+
+```sql
+SELECT EXISTS (
+  SELECT 1 FROM information_schema.triggers
+  WHERE event_object_schema = 'public'
+    AND event_object_table = 'supplier_materials'
+    AND trigger_name = 'supplier_materials_fill_currency'
+) AS fill_trigger_exists,
+to_regprocedure('public.supplier_materials_fill_currency()') IS NOT NULL AS fill_function_exists;
+```
+
+Record the snapshot time and save these ordered values while all supplier-link writes are paused.
+Keep writes paused until comparison finishes after deployment or recovery.
+If values differ, keep writes paused and investigate before resolving or resuming deployment.
+
+```sql
+SELECT id, unit_price, currency, updated_at
+FROM supplier_materials
+ORDER BY id;
+```
+
+This recovery was rehearsed on an isolated database clone with a held table lock.
+The failed deployment preserved a USD link of an IDR supplier, including its price.
+Resolve followed by deployment succeeded and preserved the same values.
 
 ## Accepted risks and follow-ups
 
@@ -179,6 +235,7 @@ Out of scope:
   advisory lock before its 403. BR18 requires that lock as the first statement.
 - Follow-up (security review be F2, pre-existing): the `suppliers` array of the RM and FG builder
   requests has no maximum length (S22). A limit is a contract change outside this design.
+  Design: [rm-supplier-limit](../rm-supplier-limit/README.md) (issue #263).
 
 ## Open questions
 
