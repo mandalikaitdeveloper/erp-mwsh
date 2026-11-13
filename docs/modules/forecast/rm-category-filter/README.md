@@ -35,7 +35,7 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   (`apps/web/src/features/forecast/rm/rm.queries.ts:47-58`, `planning.service.ts:42-47`). Bulk Reset takes the rows
   of the current list page (`apps/web/src/features/forecast/rm/components/index.tsx:309,330-331`). Work Order,
   history, Open PO, and detail reads do not list rows and stay unchanged (`rm-forecast.route.ts:229-261`). That service spreads the
-  parsed query into the search params, so an array field needs its own serialization there.
+  parsed query into the search params, so a string field passes through it unchanged.
 - Exists: the query fields live once in `RmPlanningQueryFields` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:62-71`).
   `QueryForecastRmSchema` and `QueryRmPlanningSchema` spread them, and the web route uses the schema as `validateSearch`
   (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:34-53`).
