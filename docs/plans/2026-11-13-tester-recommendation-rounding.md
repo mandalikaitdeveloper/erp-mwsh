@@ -123,3 +123,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | fix CODE-branch-r2 F1 | claude:claude-opus-5-5 | e810f1e1 → 0151231e | column UI tests; verify-greps; web typecheck | 23 pass; 0; 0 | header text and ui.md |
 | review-CODE-branch-r3 | r2 fix + rule text sweep | codex:gpt-6-luna high | 0151231e | `codex exec -s read-only` | REVISE, 3 medium (text) | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r3.md` |
 | task | fix CODE-branch-r3 F1–F3 | claude:claude-opus-5-5 | 0151231e → b53372c0 | grep of the rule text | only sheet-count statements left | lesson L005 (existing) applies; no new lesson |
+| review-CODE-branch-r4 | r3 fix + rule text sweep | codex:gpt-6-luna high | 5df5414e | `codex exec -s read-only` | REVISE, 1 medium + 2 low (text) | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-branch-r4.md` |
+| task | fix CODE-branch-r4 F1–F3 | claude:claude-opus-5-5 | b53372c0 → b4151c40 | anchor tests; Work Order dialog tests | pass; pass | text only |
