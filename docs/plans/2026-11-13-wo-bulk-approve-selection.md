@@ -144,3 +144,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-fe-purchase-r1 | fe | codex:gpt-6-luna high | 65bb41a6 | `codex exec -s read-only` | REVISE, 1 medium (DS-W04) | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-code-fe-purchase-r1.md); fix in this commit, lesson L161 |
 | review-CODE-fe-forecast-r1 | fe | codex:gpt-6-luna high | 65bb41a6 | `codex exec -s read-only` | APPROVED, 0 open | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-code-fe-forecast-r1.md) |
 | review-CODE-be-r1 | be | codex:gpt-6-luna high | 65bb41a6 | `codex exec -s read-only` | APPROVED, 0 open | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-code-be-r1.md) |
+| review-CODE-fe-purchase-r2 | fe | codex:gpt-6-luna high | b6ba0079 | `codex exec -s read-only` (fix diff only) | APPROVED, 0 open | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-code-fe-purchase-r2.md) |
