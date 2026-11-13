@@ -4,8 +4,8 @@ Scope: apps/api (`inventory/rm`, `inventory/fg/builder`, `inventory/shared`) and
 Skill: backend-security-review
 Reviewer: claude:claude-fable-5-2 (the building session; the CODE review by another model family follows)
 Findings: F1 (low, S03): the BR5 message shows the stored link count to an actor who cannot read every link. F2 (low, S22, exists before): four request strings have no `.max()`. O1 (exists before, outside this change, not verified by a test): an RM save by an actor with `supplier:fragrance:read` and without `supplier:read` deletes the general links that the actor cannot read.
-Remediation: none needed for a PASS. F1, F2, and O1 wait for the user's disposition.
-Re-review: n/a (no fix yet)
+Remediation: none needed. F1 risk accepted by the user (2026-11-13). F2 and O1 left as they are by the user (2026-11-13); no follow-up issue.
+Re-review: n/a (no code changed after the review)
 Status: PASS
 
 ## Security Review — RM supplier limit per request
@@ -84,3 +84,10 @@ change does not touch that path. It needs its own bug check (`bug-fix`).
 | POST /inventory/rm | ok: no client limit field; 6 rows → 422 (S10) | ok: a repeat fails on the unique name or code, as before; master data (S11 n/a) | ok: 403 without `inventory:rm:write` | n/a: no owner scope | ok: 6 rows → 422, 600 KB → 413, nothing written | n/a | n/a |
 | PUT /inventory/rm/:slug | ok: the limit uses the stored count, not a client value (S10) | ok: parallel updates are serialized; each result is inside the limit (T07) | ok: 403 without the key; 403 on a fragrance RM without fragrance read | n/a: no owner scope; F1 for a masked link count | ok: 51 rows → 422, more than `max(5, stored)` → 422, 600 KB → 413, nothing written | n/a | n/a |
 | POST /inventory/fg/builder | ok: 6 rows per array → 422; total above 100 → 422 (schema) | ok: a repeat fails on the unique FG code, as before | ok: 403 without `inventory:fg:write` and the per-part keys | n/a | ok: 600 KB → 413, nothing written | n/a | n/a |
+
+## Dispositions (user, 2026-11-13)
+
+- F1: risk accepted. The message keeps the count: it tells the user how many suppliers the RM can hold, and the exposed value is one number per RM.
+- F2: left as it is. No follow-up issue.
+- O1: left as it is. No follow-up issue.
+- Go-ahead given for the CODE review of the `be` track.
