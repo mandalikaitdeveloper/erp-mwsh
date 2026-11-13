@@ -108,7 +108,8 @@ export default supplierRoute;   // R006
 - `PERMISSIONS.<group>.<leaf>` (re-exported by `src/lib/permissions.ts`) or the literal key; both
   are typed as `PermissionKey`, so a key outside the registry does not compile.
 - Every route has its own `requirePerm`, including `/export`, `/import/*`, `/sheet/*`, and
-  `/report/*` (BSEC001).
+  `/report/*` (BSEC001). S01 exceptions (authenticated-only under `me/`, global lookup read):
+  `../../backend-dev-flow/references/rules/security.md` → S01.
 - The `Variables: { user: RequestUser }` generic types `c.get("user")`.
 
 ## Mount

@@ -135,7 +135,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05) | sec (BSEC001) + test (401/403; the exception: 401 and own-row scope) + review |
+| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05). Exception, "global lookup read": the `GET /` list of a master lookup in `GLOBAL_LOOKUP_READ_ROUTES` (`rules/security.md` → S01) | sec (BSEC001) + test (401/403; authenticated-only: 401 and own-row scope; global lookup read: 401 and 200 without a permission) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`logActivity`); a document with history also writes its change row in the same transaction | conv (R002) + test |
 | S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST match the logger's `SENSITIVE_KEY` redaction | review |
 | S04 | MUST read secrets from `src/config/env.ts` (envalid) only; never commit `.env*` files with values | review |
@@ -184,7 +184,7 @@ OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; ev
 | ID | Rule | Enforced by |
 |---|---|---|
 | T01 | MUST test every exported service function: success plus every business error it can throw (`statusCode` and `code`) | review |
-| T02 | MUST have at least one route test per endpoint through `app.request()`; protected endpoints also test 401 and, when they check a permission, 403. An authenticated-only route (S01 exception) tests 401 and own-row scope, and has no 403 test | review |
+| T02 | MUST have at least one route test per endpoint through `app.request()`; protected endpoints also test 401 and, when they check a permission, 403. An authenticated-only route (S01 exception) tests 401 and own-row scope, and has no 403 test. A global lookup read (S01 exception) tests 401 and 200 for a token without a permission, and has no 403 test | review |
 | T03 | MUST start a bug fix with a test that fails for the bug | review |
 | T04 | MUST use the real test Postgres and Redis (`src/test/preload.ts`); MUST NOT mock Prisma; `spyOn` only external IO | review |
 | T05 | MUST NOT use `.skip`, `.only`, `.todo`, delete assertions, or loosen a gate to make it pass | review |

@@ -45,4 +45,4 @@ Remaining findings: **none**.
 All findings are closed. No high, medium, or low finding remains.
 Earlier approvals cover the unchanged branch source. Rounds 3 and 4 cover the later fix diffs.
 Only review records and ledger rows follow this approval. No source or module documentation changed.
-Lessons: L152 records the validated migration transaction wrapper. No new incident occurred in round 4.
+Lessons: L153 records the validated migration transaction wrapper. No new incident occurred in round 4.

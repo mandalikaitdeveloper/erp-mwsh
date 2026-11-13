@@ -67,7 +67,7 @@ CODE review and final backend verification remain pending. No production deploym
 ## Low-finding remediation re-check
 
 The user authorized all low-finding fixes after CODE round 1.
-Wrapper tests now refuse an unreplaced transaction boundary before SQL execution (L152).
+Wrapper tests now refuse an unreplaced transaction boundary before SQL execution (L153).
 The transition test also preserves an explicit USD link belonging to an IDR supplier.
 A mutation that re-backfills link currencies fails that assertion.
 Existing supplier objects replace redundant fixture reads; bulk fixtures use their known seeded currencies.

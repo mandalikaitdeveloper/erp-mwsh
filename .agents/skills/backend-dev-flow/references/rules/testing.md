@@ -20,7 +20,9 @@ For each endpoint, at least:
 - no token → 401;
 - a token without the permission **and** `is_system: false` → 403. A system token bypasses
   `requirePerm`, so it can never prove a 403. An authenticated-only route (S01 exception) checks no
-  permission. It has the 401 test and an own-row scope test (another account's id → 404), and no 403 test;
+  permission. It has the 401 test and an own-row scope test (another account's id → 404), and no 403 test.
+  A global lookup read (S01 exception) has the 401 test and a 200 test for a token without a
+  permission and `is_system: false`, and no 403 test;
 - one validation or business error asserting the status (422 from `validate`, or the module's code).
 
 ## T03 — Bug fix starts red

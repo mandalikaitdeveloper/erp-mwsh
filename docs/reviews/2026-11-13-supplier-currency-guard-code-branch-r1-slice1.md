@@ -121,6 +121,6 @@ Lessons will be recorded with accepted remediation; no implementation task follo
 User instruction: fix the low findings.
 
 - F1 accepted: held-lock rehearsal confirmed transaction rollback, P3009, resolve, and successful redeployment. README now documents this sequence.
-- F2 accepted: reproduce CRLF and unsupported boundary failures, validate rewritten SQL, and reject unsafe wrappers before execution. Lesson L152 records the guard.
+- F2 accepted: reproduce CRLF and unsupported boundary failures, validate rewritten SQL, and reject unsafe wrappers before execution. Lesson L153 records the guard.
 - F3 accepted: preserve a USD link under an IDR supplier. A deliberate backfill mutation makes this assertion fail.
 - F4 accepted: generic ID-only helpers name their supplier lookup. Bulk fixture writers use the known seeded currencies without extra reads.

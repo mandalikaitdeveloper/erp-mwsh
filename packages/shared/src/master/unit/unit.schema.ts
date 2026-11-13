@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryUnitSchema = z.object({
-  search: z.string().trim().optional(),
+  search: z.string().trim().max(100).optional(),
   sortBy: z.enum(["name", "slug", "id"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),

@@ -1,4 +1,4 @@
-# L152 — Validate migration rollback wrappers
+# L153 — Validate migration rollback wrappers
 
 Date: 2026-11-13 · Area: database · Source: review · Status: active
 Keywords: rollback, savepoint, COMMIT, CRLF, migration

@@ -111,4 +111,4 @@ User instruction: fix the low findings.
 - F3 accepted: remove the blank lines that split the ledger table.
 - F4 accepted: place all deployment prerequisites before the guard deployment step. Add the rehearsed recovery instructions.
 
-Lessons: L152 covers the unsafe transaction-wrapper pattern found in slice 1. These four edits correct local redundancy, formatting, and runbook ordering.
+Lessons: L153 covers the unsafe transaction-wrapper pattern found in slice 1. These four edits correct local redundancy, formatting, and runbook ordering.

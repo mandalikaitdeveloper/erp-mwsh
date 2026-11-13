@@ -35,6 +35,15 @@ supplierRoute.post(
   permission key fits, or when the handler reaches another account's row.
 - Tests for the exception: 401 without a token; own-row scope (another account's id → 404). There
   is no 403 test, because there is no permission.
+- Exception, **global lookup read**: the `GET /` list route of a master lookup that holds only
+  reference names has no `requirePerm`. The list is global data that many screens read. The
+  routes are in `GLOBAL_LOOKUP_READ_ROUTES` of `scripts/check-security-quality.ts`: `master/unit`,
+  `master/size`, `master/fg-category`, and `master/rm-category`. `authenticate` and
+  `requireActive` still apply. In a listed file, only the `.get("/", ...)` registration is exempt;
+  `GET /:id` and every write keep their `requirePerm`. Add a route to the list only with an owner
+  decision recorded in a plan.
+- Tests for the global lookup read: 401 without a token; 200 for a token without a permission and
+  `is_system: false`. There is no 403 test for the list.
 
 ## S02 — Activity log on every mutation (R002)
 
