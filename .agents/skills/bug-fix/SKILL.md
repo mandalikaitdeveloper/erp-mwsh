@@ -95,8 +95,11 @@ then `feature-plan`, on the same branch.
 
 ## 7. Review
 
-Run `backend-verify` or `frontend-verify` for the touched track first (§8 reports it); the
-reviewer sees a fix that already passes the gate. Both review gates apply, in this order:
+Run the touched track's verify checks first, skipping its security scan on the first run because
+the evidence file does not exist yet. Backend: run
+`bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip security`. Frontend:
+run the verification steps except step 7. The reviewer sees a fix that passes the checks. Both
+review gates apply, in this order:
 
 1. **Security.** Run `backend-security-review` or `frontend-security-review` on the diff of the
    touched track. Write the findings and their dispositions under `Security:` in the bug report.
@@ -109,6 +112,7 @@ reviewer sees a fix that already passes the gate. Both review gates apply, in th
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.
    Do not edit the evidence for an identical PASS line.
+   Run the full verify skill after the evidence scan passes.
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of

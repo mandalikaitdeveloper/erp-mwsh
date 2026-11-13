@@ -43,7 +43,7 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
       (migration in two phases: schema → orchestrator migrate dev --create-only → SQL review)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
   O6  per track: security checkpoint → continuation (Full: + CODE review loop per track)
-      O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
+  O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
       check:parity --strict (verify skills scan); whole-branch CODE review loop
       (the final verify is branch-finish §2 in O8)
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
