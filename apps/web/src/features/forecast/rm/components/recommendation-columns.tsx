@@ -226,7 +226,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         } },
         ...testerBaseColumns,
         { id: "recommendation", meta: { label: recommendationTitle }, header: () => isTester
-            ? <FormulaHeader title="Final Rekomendasi" formula="Final Rekomendasi = ROUNDUP(Rekomendasi Base ÷ Yield) × Yield" description="Dibulatkan ke atas ke lembar utuh. Baris anchor (KA) tidak dibulatkan." />
+            ? <FormulaHeader title="Final Rekomendasi" formula="Final Rekomendasi = ROUNDUP(Rekomendasi Base ÷ Yield) × Yield" description="Dibulatkan ke atas ke lembar utuh. Yield desimal: hasilnya dibulatkan lagi ke atas ke 2 desimal (skala Work Order). Baris anchor (KA) tidak dibulatkan." />
             : <FormulaHeader title="Rekomendasi" formula={RECOMMENDATION_FORMULA} description={RECOMMENDATION_DESCRIPTION} />, cell: ({ row }) => {
             if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const quantity = row.original.planning.recommendation_quantity;
