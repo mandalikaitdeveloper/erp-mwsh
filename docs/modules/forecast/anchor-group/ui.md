@@ -61,7 +61,7 @@ removed (user decision 2026-11-12). The stock caption of a member row is "Stok F
 paired FG stock × multiplier only; the member RM stock is not counted (README BR8). A page with an anchor override shows the badge "Anchor di-override" next to the page title. The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
-Final Rekomendasi (README BR19), planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)):
+Final Rekomendasi (README BR19), implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)):
 
 - Only the `TESTER` tab changes. The column `recommendation` gets the label "Final Rekomendasi", and a new column "Rekomendasi Base" (`recommendation_base`) sits on its left. Other tabs keep "Rekomendasi" and get no new column.
 - "Rekomendasi Base" shows the Base on a member row and "—" on an anchor row. Its header formula: the current Rekomendasi formula.

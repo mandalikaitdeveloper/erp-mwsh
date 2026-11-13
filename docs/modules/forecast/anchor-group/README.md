@@ -47,7 +47,7 @@ In scope:
 - Anchor RM need from members, in sheets and in the RM stock unit, in both modes (`FG_BOM` and `RM_ENGINE`). Safety follows the same path.
 - Planning group `TESTER` with its own horizon and open-PO months, in both modes.
 - Extra Recommendation fields: group, role, sheets, packs, paired FG stock, coverage in months.
-- Member Final Rekomendasi in whole anchor units (BR19). planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
+- Member Final Rekomendasi in whole anchor units (BR19). implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
 - A one-off script to backfill `paired_fg_id` by equal code. Dry run by default.
 
 Out of scope:
@@ -84,7 +84,7 @@ Out of scope:
 | BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE or FAVOURITE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | implemented |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | implemented |
 | BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | implemented |
-| BR19 | **Member Final Rekomendasi** = ROUNDUP(Base ÷ yield) × yield, in member RM units, rounded up to 2 decimals (the Work Order scale; a yield has up to 6 decimals, CODE be r1 F1). **Base** is the member recommendation of BR8 and BR14 (need + safety − member stock − open PO − Di QC − Prodev adjustment, never below 0). Base 0 gives Final 0. The server computes both values with Decimal; the member `recommendation_quantity` carries Final, so the Work Order proposal, the bulk approve, the report, and the CSV use Final. Final passes the BOM magnitude guard (BR12). The anchor row, its need, and every RM outside a valid group do not change: the anchor need keeps the uncovered member need ÷ yield, unrounded (BR8, BR9). User decision 2026-11-13. | service | planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
+| BR19 | **Member Final Rekomendasi** = ROUNDUP(Base ÷ yield) × yield, in member RM units, rounded up to 2 decimals (the Work Order scale; a yield has up to 6 decimals, CODE be r1 F1). **Base** is the member recommendation of BR8 and BR14 (need + safety − member stock − open PO − Di QC − Prodev adjustment, never below 0). Base 0 gives Final 0. The server computes both values with Decimal; the member `recommendation_quantity` carries Final, so the Work Order proposal, the bulk approve, the report, and the CSV use Final. Final passes the BOM magnitude guard (BR12). The anchor row, its need, and every RM outside a valid group do not change: the anchor need keeps the uncovered member need ÷ yield, unrounded (BR8, BR9). User decision 2026-11-13. | service | implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
 | BR18 | A soft delete of an RM deletes its group item in the same transaction (`inventory/rm` `softDelete`). The group row stays. A group without an anchor item, or without a member item, is invalid on read with the reason "Grup belum punya RM anchor" or "Grup belum punya anggota", until the planner completes it in the form. An RM restore does not bring the item back; the activity log of the soft delete keeps the group name, the role, and the yield. User decision 2026-11-10. | service + read | implemented |
 
 ## Acceptance criteria
@@ -128,7 +128,7 @@ Out of scope:
 | AB4 | Cross-scope read | Not applicable: anchor groups belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
 | AB5 | Extreme numbers | Yield 0, negative, or above the bound; 201 members | 422 | BR1, BR3 | shared schema test | implemented |
 | AB6 | Overflow by legal inputs | Bounds that are legal one by one give a result above the guard | 400; no partial response | BR12 | service test | implemented |
-| AB8 | Rounding overflow | A legal yield and a Base near the BOM magnitude give a Final above the guard | 400 with the group name; no partial response | BR12, BR19 | service test | planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
+| AB8 | Rounding overflow | A legal yield and a Base near the BOM magnitude give a Final above the guard | 400 with the group name; no partial response | BR12, BR19 | service test | implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
 | AB7 | Cross-key configuration change | An actor with `inventory:rm:delete` and without `forecast:rm:anchor-groups` soft deletes an RM of a group | Accepted by design (BR18, user decision 2026-11-10): the item is removed. Without `inventory:rm:delete` → 403 and the item stays. The activity log of the delete names the group, the role, and the yield | S01, S02 | route test | implemented |
 
 ## SOP decisions
