@@ -1,6 +1,6 @@
 # Plan: master unit list as a global lookup read
 
-Date: 2026-11-13 · Branch: `bugfix/fg-list-pinned-columns` (flow §2.0) · Tier: Standard
+Date: 2026-11-13 · Status: approved (user, 2026-11-13) · Branch: `bugfix/fg-list-pinned-columns` (flow §2.0) · Tier: Standard
 Modules: master/unit (no folder in `docs/modules/` yet; T4 adds it). Issue: [#256](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/256)
 
 ## Change brief
@@ -95,8 +95,8 @@ Notes:
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `d3b9e6c4` (plan approved; PLAN review r6 APPROVED)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): be → `flamboyan_fgpin256`, `flamboyan_fgpin256_test`, `REDIS_DB` 9 (dev) and 10 (test), API :3000, Vite :3001
 
 ## Ledger
 
