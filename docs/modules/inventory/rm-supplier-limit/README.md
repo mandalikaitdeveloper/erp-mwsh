@@ -1,6 +1,6 @@
 # Inventory RM — Supplier limit per request
 
-Status: planned (`docs/plans/2026-11-13-rm-supplier-array-limit.md`)
+Status: planned ([2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/`, `inventory/shared/`, and `inventory/fg/builder/`; contract `packages/shared/src/inventory/rm/` and `packages/shared/src/inventory/fg/builder/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/inventory/fg/builder/`
 Base path: `/api/app/inventory/rm`, `/api/app/inventory/fg/builder`
 Source: issue #263 (security review be F2 of [rm-supplier-currency](../rm-supplier-currency/README.md), rule S22)

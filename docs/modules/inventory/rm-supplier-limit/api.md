@@ -21,6 +21,6 @@ Rule IDs refer to [README.md](README.md#business-rules).
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-13 | `.max()` on the supplier arrays of the RM create request and the FG builder request; a total limit on the FG builder request | yes, for a request above a limit only: 422 (user accepted, README User decisions) | `docs/plans/2026-11-13-rm-supplier-array-limit.md` |
-| 2026-11-13 | The RM update gets its own request schema with the request cap 50 | yes, for a request above 50 rows only: 422 | `docs/plans/2026-11-13-rm-supplier-array-limit.md` |
-| 2026-11-13 | Body limit of 512 KB on the three write routes | yes, for a body above 512 KB only: 413 | `docs/plans/2026-11-13-rm-supplier-array-limit.md` |
+| 2026-11-13 | `.max()` on the supplier arrays of the RM create request and the FG builder request; a total limit on the FG builder request | yes, for a request above a limit only: 422 (user accepted, README User decisions) | [2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md) |
+| 2026-11-13 | The RM update gets its own request schema with the request cap 50 | yes, for a request above 50 rows only: 422 | [2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md) |
+| 2026-11-13 | Body limit of 512 KB on the three write routes | yes, for a body above 512 KB only: 413 | [2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md) |

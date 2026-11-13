@@ -70,7 +70,7 @@ Inline run: one session writes every track in turn on one branch.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-13)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-fable-5-2`
@@ -89,8 +89,8 @@ Inline run: one session writes every track in turn on one branch.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #15 (existing, "rm-supplier-currency follow-ups"; user choice)
+- Issues: #263 for every track (existing; user choice). It has no task checklist, so `issue tick` does not apply: progress is one comment per task commit. Plan comment: https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/263#issuecomment-6843717937
 - Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
 
 ## Ledger
@@ -102,3 +102,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | design-review | – | codex:gpt-6-luna (high) | ad97c619 → f04ac24c | `.agents/prompt-review.md` stage DESIGN, r1 | 0 | REVISE, 1 medium (F1, accepted): `docs/reviews/2026-11-13-rm-supplier-array-limit-design-r1.md` |
 | design-review | – | codex:gpt-6-luna (high) | f04ac24c | `.agents/prompt-review.md` stage DESIGN, r2 | 0 | APPROVED, 0 findings: `docs/reviews/2026-11-13-rm-supplier-array-limit-design-r2.md` |
 | design-approval | – | user | 8a38d219 | – | – | "setuju" (2026-11-13) |
+| plan-review | – | codex:gpt-6-luna (high) | 4719789c → 3a0311df | `.agents/prompt-review.md` stage PLAN, r1 | 0 | REVISE, 1 medium (F1, accepted by the user: `bodyLimit` 512 KB): `docs/reviews/2026-11-13-rm-supplier-array-limit-plan-r1.md` |
+| plan-review | – | codex:gpt-6-luna (high) | 3a0311df | `.agents/prompt-review.md` stage PLAN, r2 | 0 | APPROVED, 0 findings; covers the module docs change of F1: `docs/reviews/2026-11-13-rm-supplier-array-limit-plan-r2.md` |
+| plan-approval | – | user | 3a0311df | – | – | mode "1" (2026-11-13), then F1 disposition "Terima: bodyLimit 512 KB" |
