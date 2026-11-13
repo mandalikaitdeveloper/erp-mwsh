@@ -62,6 +62,7 @@ git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
 #    Put the output in Re-review:, commit the evidence update, then rerun the scan.
 #    If the rerun prints the same PASS line, stop. If it fails or differs, fix, commit, and repeat.
+#    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
 bun audit

@@ -43,8 +43,8 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
       (migration in two phases: schema → orchestrator migrate dev --create-only → SQL review)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
   O6  per track: security checkpoint → continuation (Full: + CODE review loop per track)
-  O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
-      check:security + check:parity --strict; whole-branch CODE review loop
+      O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
+      check:parity --strict (verify skills scan); whole-branch CODE review loop
       (the final verify is branch-finish §2 in O8)
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
 
@@ -187,9 +187,10 @@ merge conflict means the ownership failed: stop and report. Run the plan's `docs
 approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
    `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
-   of `origin/main` and `HEAD`. Record the security output from the last verify run in the ledger and compare it
-   with each evidence file's `Re-review:` line. If a line differs, send a fix dispatch to that
-   evidence owner; the owner updates and commits the file, then rerun the scan. A failure in worker code goes to its owner as a fix dispatch, even
+   of `origin/main` and `HEAD`. Record the last security output in the ledger and compare it
+   with each evidence file's `Re-review:` line. If a line differs, dispatch an evidence update
+   to its owner. Merge the owner's commit into `<branch>` with `git merge --no-ff`, then rerun
+   the scan. A failure in worker code goes to its owner as a fix dispatch, even
    for one line (Rules, L087).
 2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
    owner runs only the affected tests and tsc (L033).
