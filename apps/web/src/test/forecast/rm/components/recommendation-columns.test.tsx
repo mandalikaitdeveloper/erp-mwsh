@@ -301,6 +301,72 @@ test("TESTER-only columns: the TESTER tab shows Grup and Yield only, the FFO tab
     expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
 });
 
+describe("anchor-group BR19: Rekomendasi Base and Final Rekomendasi in the TESTER tab", () => {
+    const planning = (anchor: NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>, recommendation: number): ResponseForecastRmDTO["planning"] => ({
+        source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1,
+        monthly: [{ month: 1, year: 2026, source_need: 100, override_need: null, effective_need: 100, locked: false }],
+        safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: recommendation, anchor,
+    });
+    const anchorBase = {
+        group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0, paired_fg_stock: null, coverage_months: null,
+        anchor_overridden: false, minimum_order_packs: null, minimum_order_stock_quantity: null,
+    };
+    const member: ResponseForecastRmDTO = {
+        ...rowData, rm_slug: "ktp", rm_name: "KTP", recommendation_quantity: 86_768,
+        planning: planning({ ...anchorBase, role: "MEMBER", yield_per_anchor_unit: 232, base_recommendation_quantity: 86_565, recommendation_sheets: 374 }, 86_768),
+    };
+    const anchor: ResponseForecastRmDTO = {
+        ...rowData, rm_slug: "ka", rm_name: "KA", recommendation_quantity: 746.25,
+        planning: planning({ ...anchorBase, role: "ANCHOR", yield_per_anchor_unit: null, base_recommendation_quantity: null, recommendation_sheets: null }, 746.25),
+    };
+    const options = {
+        periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
+    };
+    function GroupTable({ group, rows }: { group: string; rows: ResponseForecastRmDTO[] }) {
+        const columns = getRmRecommendationColumns({ ...options, group });
+        const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
+        return <table><thead>{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id} data-testid={`row-${r.original.rm_slug}`}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    }
+
+    test("labels the columns, shows the Base of a member, and a dash on the anchor row", () => {
+        render(<GroupTable group="TESTER" rows={[anchor, member]} />);
+        const ids = getRmRecommendationColumns({ ...options, group: "TESTER" }).map((column) => column.id);
+        expect(ids.indexOf("recommendation_base")).toBe(ids.indexOf("recommendation") - 1);
+        expect(screen.getByRole("columnheader", { name: /Rekomendasi Base/ })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: /Final Rekomendasi/ })).toBeTruthy();
+        const memberRow = within(screen.getByTestId("row-ktp"));
+        expect(memberRow.getByTestId("recommendation_base").textContent).toBe("86.565");
+        expect(memberRow.getByTestId("recommendation").textContent).toContain("86.768");
+        const anchorRow = within(screen.getByTestId("row-ka"));
+        expect(anchorRow.getByTestId("recommendation_base").textContent).toBe("—");
+        expect(anchorRow.getByTestId("recommendation").textContent).toContain("746,25");
+        expect(anchorRow.getByTestId("recommendation").querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
+    });
+
+    test("a hover on the member Final shows the calculation from server values", async () => {
+        // Radix positions the tooltip with ResizeObserver, which jsdom lacks.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        render(<GroupTable group="TESTER" rows={[member]} />);
+        const trigger = within(screen.getByTestId("recommendation")).getByRole("button", { name: /Rincian Final Rekomendasi KTP/ });
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Rekomendasi Base 86.565 ÷ Yield 232")).toBeTruthy();
+        expect(within(tooltip).getByText("Dibulatkan ke atas: 374 lembar")).toBeTruthy();
+        expect(within(tooltip).getByText("374 × 232 = 86.768")).toBeTruthy();
+        vi.unstubAllGlobals();
+    });
+
+    test("other tabs keep the label Rekomendasi and have no Base column", () => {
+        render(<GroupTable group="FFO" rows={[rowData]} />);
+        expect(getRmRecommendationColumns({ ...options, group: "FFO" }).map((column) => column.id)).not.toContain("recommendation_base");
+        expect(screen.queryByRole("columnheader", { name: /Final Rekomendasi/ })).toBeNull();
+        expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ })).toBeTruthy();
+    });
+});
+
 describe("Open PO cell, Work Order PO gap marker", () => {
     const gaps = [{ month: 1, year: 2026, work_order_quantity: 100, po_quantity: 40 }];
 

@@ -117,6 +117,25 @@ describe("WorkOrderDialog", () => {
         expect(screen.getByText(/Stok FG: 50/)).toBeTruthy();
     });
 
+    test("anchor-group BR19: a member row proposes the Final Rekomendasi in whole sheets", () => {
+        renderDialog({
+            recommendation_quantity: 86_768,
+            planning: {
+                source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
+                effective_horizon: 1, monthly: [], safety_stock: 0,
+                total_need: 86_768, total_need_two_months: 86_768, recommendation_quantity: 86_768,
+                anchor: {
+                    role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
+                    paired_fg_stock: 14_373, coverage_months: 0.61, anchor_overridden: false,
+                    minimum_order_packs: null, minimum_order_stock_quantity: null,
+                    yield_per_anchor_unit: 232, base_recommendation_quantity: 86_565, recommendation_sheets: 374,
+                },
+            },
+        });
+
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("86768");
+    });
+
     test("preserves persisted work-order quantity to its canonical two decimals", () => {
         renderDialog({
             work_order_status: "DRAFT",
