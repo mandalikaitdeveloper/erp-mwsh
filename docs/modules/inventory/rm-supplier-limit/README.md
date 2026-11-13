@@ -31,10 +31,14 @@ number of supplier rows per Raw Material and per FG builder request.
   (`rm-write.shared.ts:105-159`). The request replaces the link list.
 - Exists: `POST /inventory/rm` validates `RequestRMSchema`; `PUT /inventory/rm/:slug` validates
   `RequestRMSchema.partial()` (`inventory/rm/rm.route.ts:85-95`). Both use the same array schema.
-- Exists: the RM import, the RM sheet sync, and the PO services write `supplier_materials`
-  without these request schemas (`inventory/rm/import/bulk/bulk.upsert.ts`,
-  `inventory/rm/sheet/sheet.utils.ts`, `purchase/po/po.service.ts`). The number of links of an
-  RM can grow outside the form.
+- Exists: three writers change the number of links of an RM: the RM form and the FG builder
+  through `syncSuppliers` (insert and delete), and the RM import (insert,
+  `inventory/rm/import/bulk/bulk.upsert.ts:334`). Each locks the RM row before it writes a link
+  (`rm-write.shared.ts:110-112`, `bulk.upsert.ts:20-29`). The import does not use these request
+  schemas, so the number of links of an RM can grow outside the form.
+- Exists: the PO draft sync and the PO amend sync only update an existing link; they never
+  insert or delete one ([rm-supplier-currency flow](../rm-supplier-currency/flow.md#lock-order)).
+  The RM sheet sync only reads links (`inventory/rm/sheet/sheet.utils.ts:22`).
 - Exists: the add-row buttons have no limit: `rm-supplier-table.tsx:56` (RM form) and
   `supplier-form-section.tsx:46`, `:51` (FG builder). The RM form has its own row array schema
   (`apps/web/src/features/inventory/rm/rm.schema.ts:54`).
@@ -63,7 +67,7 @@ In scope:
 - The add-row buttons and the limit text in the RM form and the FG builder.
 
 Out of scope:
-- A limit on the links that the RM import, the RM sheet sync, and the PO services write.
+- A limit on the links that the RM import adds.
 - A database constraint on the number of links per RM.
 - A change to the link list semantics of `syncSuppliers`.
 
@@ -103,7 +107,7 @@ Out of scope:
 | AB2 | Oversized update | A client sends more than 50 supplier rows in an RM update | 422 before the service runs (BR4) | S22 | route test (AC4) | planned |
 | AB3 | Spread across recipe items | A client keeps each array at 5 and fills 50 NEW recipe items | 422 by the builder total (BR3) | S22 | shared schema test (AC3) | planned |
 | AB4 | Grow an RM over the limit | A client updates an RM with more rows than `max(5, stored links)` | 422; the links are unchanged (BR5) | S22, S10 | service test (AC5, AC6) | planned |
-| AB5 | Race on the count | Two updates of one RM run at the same time, each inside the limit | Each update counts the links under the RM row lock, so each result is inside the limit (BR5) | D14 | held-lock race test | planned |
+| AB5 | Race on the count | Two updates of one RM, or an update and an RM import of that RM, run at the same time | Each update counts the links under the RM row lock, which the import also takes, so the count cannot change before the write (BR5) | D14 | held-lock race test | planned |
 
 No scoped model: an AB cross-scope row does not apply.
 
@@ -114,7 +118,7 @@ No scoped model: an AB cross-scope row does not apply.
 | S22 | Every supplier array of an RM or FG builder request has a `.max()` in the shared schema: 5 on create, 50 on update, and 100 in total for the builder | The cost of one request is bounded before the service runs |
 | H06 | The RM update gets its own request schema in `@erp/shared` with the request cap 50; the create schema keeps the limit 5. A request above a limit gets 422. This is a new request limit; no response changes | The update must accept an RM that already has more than 5 links (user decision) |
 | S10 | The service takes the stored link count from the database, never from the client | The client cannot raise its own limit |
-| D14 | The count runs under the RM row lock that every link writer takes first ([rm-supplier-currency flow](../rm-supplier-currency/flow.md#lock-order)). No new lock | The existing lock order stays |
+| D14 | The count runs under the RM row lock. Every writer that inserts or deletes a link takes that lock first: the RM form, the FG builder, and the RM import (Codebase findings). The PO syncs lock link rows only, and they never change the number of links. No new lock | The count cannot change between the read and the write; the existing lock order stays |
 | D01, D11 | No migration and no delete strategy change | No model changes |
 
 ## User decisions (2026-11-13)
@@ -138,5 +142,5 @@ No scoped model: an AB cross-scope row does not apply.
 
 - ASSUMPTION: no production RM has more than 50 links. The production count was not available
   at design time (local development data: at most 2). Rollout step 1 checks it.
-- The RM import, the RM sheet sync, and the PO services can still give an RM more than 5 links
-  (Scope). A limit on those writers is a separate decision for the user.
+- The RM import can still give an RM more than 5 links (Scope). A limit on that writer is a
+  separate decision for the user.
