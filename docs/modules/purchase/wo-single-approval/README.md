@@ -1,6 +1,6 @@
 # Purchase — One approval at the Work Order, PO completeness gate
 
-Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md))
+Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md)); bulk WO approval from the selection toolbar: planned ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/` and `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/purchase`
 Related: [approval hierarchy](../README.md) (kept, can be switched off), [simplify](../simplify/README.md)
@@ -50,6 +50,24 @@ new amend key can change it after.
   that shares the period and snapshot rules of `approveWorkOrderWithClient`
   ([flow.md](flow.md#bulk-wo-approval)). Add an `amend` key per category.
 
+Bulk selection UI (2026-11-13):
+
+- Exists: the bulk endpoint `POST /po/candidates/<category>/work-order/approve-bulk` and its web
+  service and hooks (`useActionBulkApproveWorkOrders`, `useBulkApproveSelection` in
+  `apps/web/src/features/purchase/po/candidates/use.candidates.ts`) still run. No API or contract change is needed.
+- Hidden: commit `a1c90231` (2026-11-10) removed the Recommendation confirmation dialog
+  (`recommendation-bulk-approve-dialog.tsx`), the `approvalAction` slot of `PlanningToolbar`, and the
+  call of `useRecommendationBulkApprove`. Commit `74ee3a29` holds the last working version.
+- Hidden: the Purchase Draft panel keeps its bulk column behind `enableBulkApprove` (default `false`,
+  `candidates-list.tsx:43`). The panel has no shared selection column and no toolbar.
+- Exists: `DataTable` has a multi-select column (`enableMultiSelect`, `rowSelection`), and
+  `useTableReportSelection` holds a selection that resets when its context changes. Recommendation uses both.
+- Exists: `printCandidates` (`candidates-print.ts:236`) prints a row list in a legacy popup with
+  `opener = null`. It does not use the print host of L057.
+- Recommendation: restore the `74ee3a29` dialog and hook for Recommendation. Give Purchase Draft the
+  same shared selection column and the same dialog, fed by the candidate rows. Remove the separate
+  `enableBulkApprove` column, so each screen has one selection column.
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -64,7 +82,9 @@ new amend key can change it after.
 ## Scope
 
 In scope:
-- Bulk WO approval endpoints for existing clients. Both screens offer single WO approval.
+- Bulk WO approval for the selected rows, from the shared selection toolbar of the Recommendation table and the
+  Purchase Draft candidate panel ([ui.md](ui.md)). Both screens keep single WO approval.
+- "Cetak terpilih" in the Purchase Draft candidate panel: the existing candidates print, selected rows only.
 - Env flag `PURCHASE_PO_APPROVAL_ENABLED` (default `true`). When `false`, submit publishes the PO.
 - The PO completeness gate at submit and at approve.
 - A required reason per line when the PO quantity differs from the open WO quantity (BR6); the
@@ -125,8 +145,9 @@ Out of scope:
 | AC21 | With the flag off and no pending PO: the PO detail has no approve or correction control and no "Menunggu persetujuan" step, the sidebar has no approval inbox, and the submit button says "Terbitkan PO". With the flag off and one pending PO: the inbox shows, and an eligible approver sees the approve and correction controls on it. With the flag on: today's screens. | UI test |
 | AC22 | Given the flag off, a Role with `order` but without `publish` submits a complete PO, then 403 and the PO stays DRAFT; with `publish`, it becomes `ORDERED`. With the flag on, `publish` is not needed. | route + service test |
 | AC23 | A submit and an approve by actors with UUID ids store their decision request rows (scope length up to 84). | service test |
-| AC24 | Bulk requests contain up to 100 eligible WO from one category. The Recommendation selection column serves reports and planning. Purchase Draft hides the bulk approval column. | Route test + UI test |
-| AC25 | Open a draft WO from either screen. Show "Setujui WO" to users with the category's `candidate-approve` permission. The approval applies to that WO. | UI test + route test |
+| AC24 | Bulk requests contain up to 100 eligible WO from one category. In Recommendation, select materials in the shared left column; the dialog lists up to 100 WO of the current page and of one chosen category. In Purchase Draft, select candidates in the shared left column across pages; the dialog lists up to 100 WO. Both dialogs list the skipped selections with their reason. The selection stays for other actions after approval. | UI test (both screens) + logic test |
+| AC25 | Only users with `candidate-approve` for the category see "Approve n WO" and can confirm. Single approval through "Review" and "Detail" stays. For two successes and one failure, the toast says "2 disetujui, 1 gagal" and the failed row shows its message. A WO that changes while the dialog is open disables submit until the user reviews again. | UI test (both screens) + logic test (hook) |
+| AC46 | In Purchase Draft, select 3 candidates and click "Cetak terpilih": the print lists those 3 rows only, with their totals. The panel has no separate "Pilih Approve" column. | UI test + logic test |
 | AC26 | Omitted flags, per endpoint. Financials on a DRAFT with `no_additional_charges = true`: only a new charge → 422 `PO_CHARGE_CHOICE_CONFLICT`, flag stays `true`; only new terms → saves, flag stays `true`. Replace on that DRAFT with a full payload that adds a charge and omits the flags → 422; the same full payload without a charge → saves, flag stays `true`. Amend on an ORDERED PO with `no_additional_charges = true` that adds a charge and omits the flags → 422. Financials with only `vat_exempt = true` on a DRAFT that has a stored `INPUT_VAT` charge → 422. Create with omitted flags → both `false`. | service + route test |
 | AC27 | Given a DRAFT whose supplier became inactive, no warehouse, and no payment term, when submit runs, then one 422 `PO_INCOMPLETE` lists `supplier`, `destination_warehouse`, and `payment_terms`. | service test |
 | AC28 | Given WO 100 and another PO holding 30, `item_extras[<slug>].wo_open_qty = 70` on the detail; the line editor shows "Alasan qty beda WO" for 80 and not for 70, and the checklist matches `completeness_missing` of the detail. | service test + UI test |
@@ -163,6 +184,7 @@ Out of scope:
 | AB4 | Quantity padding or split | On a line with a WO allocation, save a quantity that differs from the open WO quantity without a reason, then submit or approve | The draft saves; submit and approve return 422 `PO_INCOMPLETE`. A `MANUAL` line keeps today's rule | BR6 | service test |
 | AB5 | Amend with old key | A Role with only `order` amends a published PO | 403 | BR7 | route test |
 | AB6 | Self publish without control | With the flag off, the submitter publishes alone | Allowed by design; the gate, the reason rules, the timeline, and the activity log are the controls | BR3 | accepted risk (see SOP decisions) |
+| AB8 | Stale or forged selection | Keep a selection while another user approves or corrects a WO, or send a hand-made bulk body | The dialog blocks a changed WO; the server checks `expected_version` per row and returns `STALE_RM_WORK_ORDER` or `NOT_DRAFT`. The selection is UX only | BR2, S05 | logic test (hook) + existing bulk service test |
 | AB7 | Double submit | Two submits at the same time with the flag off | Same key: one effect, both get the first result. Different keys: one `ORDERED`, the other 409 `PURCHASE_ORDER_INVALID_STATUS` (status is checked before version) | S11, D12, D14 | race test (AC16) |
 
 ## SOP decisions
@@ -179,6 +201,9 @@ Out of scope:
 | S05 | Out-of-scope bulk rows return `NOT_FOUND`, the same code and message as a missing id. | A caller cannot tell that a WO of another category exists. |
 | D13 | BR11 has a deferred constraint trigger in addition to the service check ([data.md](data.md)). | The invariant spans two tables, so a `CHECK` cannot hold it. |
 | D09 | Bulk approval is set-based: one locked read per table, one `UPDATE … FROM unnest`, one `createMany` ([flow.md](flow.md#bulk-wo-approval)). Max 100 rows, in the request, no queue. | No query per row; 100 rows fit one request. |
+| FU (UI) | One selection column per screen. Purchase Draft drops the `enableBulkApprove` column and uses the `DataTable` multi-select column, like Recommendation. The confirmation dialog is shared by both screens. | Two checkbox columns on one table confuse the user; one dialog keeps one approval rule. |
+| FD04 | No new list screen; both lists keep their mode. Purchase Draft selection works across pages because the bucket loads at once. | The panel already pages on the client. |
+| - (print, L057) | "Cetak terpilih" reuses `printCandidates`, the legacy popup with `opener = null`. Moving the candidates print to the print host is out of scope and becomes a follow-up issue. | The print host takes a server table report; the candidates print renders on the client. ASSUMPTION: the user accepts the legacy popup for this button. |
 | - (config) | `PURCHASE_PO_APPROVAL_ENABLED` in `src/config/env.ts` (envalid `bool`, default `true`) and `.env.example`. | User decision: deploy-time switch. |
 | - (data migration) | Permission migration is SQL on `Role.permissions`, idempotent (`array_append` only when absent). | Existing Roles keep the amend ability. |
 
@@ -220,6 +245,15 @@ User decisions 2026-11-06 (plan [`2026-11-06-po-wo-qty-gap`](../../../plans/2026
 - Fix: the create and replace routes no longer require `destination_warehouse_slug`. The 2026-11-04 round 2
   made it optional in the service, the web form, and `@erp/shared`, but `po.route.ts` still refused it (400).
 
+User decisions 2026-11-13 (plan [`2026-11-13-wo-bulk-approve-selection`](../../../plans/2026-11-13-wo-bulk-approve-selection.md)), planned:
+
+- Bulk WO approval returns in Recommendation and Purchase Draft. This reverses commit `a1c90231` of 2026-11-10;
+  the user confirmed the owner of that decision approved it.
+- Purchase Draft gets one shared selection column with "Cetak terpilih", "Approve n WO", and "Batal pilih".
+- The Purchase Draft selection works across pages.
+- Recommendation restores the behavior of commit `74ee3a29`: the category choice, the list of WO, the skipped
+  rows, and the version check before the call.
+
 ## Open questions
 
-None.
+- ASSUMPTION: "Cetak terpilih" may use the legacy candidates popup (SOP decisions → print, L057).
