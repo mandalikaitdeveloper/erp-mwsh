@@ -573,3 +573,101 @@ describe("Master endpoints", () => {
         expect(body.data.items.some((c) => c.name.includes("RT-RM-Cat"))).toBe(true);
     });
 });
+
+describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () => {
+    const fakeRows = (count: number) => Array.from({ length: count }, (_, index) => ({
+        supplier_slug: `rt-rm-supp-limit-${index}`, unit_price: 1000, currency: "IDR",
+    }));
+    const createSuppliers = async (count: number) => {
+        await prisma.supplier.createMany({
+            data: Array.from({ length: count }, (_, index) => ({
+                slug: `rt-rm-supp-limit-${index}`, code: `RT-RM-L${index}`, name: `RT-RM-Supp-Limit-${index}`, currency: "IDR" as const,
+            })),
+        });
+        return prisma.supplier.findMany({ where: { slug: { startsWith: "rt-rm-supp-limit-" } }, orderBy: { id: "asc" } });
+    };
+    const storeLinks = (rmSlug: string, suppliers: ReadonlyArray<{ id: number }>) => prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } })
+        .then((rm) => prisma.supplierMaterial.createMany({
+            data: suppliers.map((supplier) => ({ supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, currency: "IDR" as const })),
+        }));
+    const linkCount = (rmSlug: string) => prisma.supplierMaterial.count({ where: { raw_material: { slug: rmSlug } } });
+    const put = (slug: string, body: unknown) => app.request(`/api/app/inventory/rm/${slug}`, {
+        method: "PUT", headers: json(superToken), body: JSON.stringify(body),
+    });
+    // A body above 512 KB whose fields would pass the schema if it were parsed.
+    const oversized = (body: object) => JSON.stringify({ ...body, padding: "x".repeat(600 * 1024) });
+    type ErrorBody = { code: string; message: string; details?: Array<{ path: Array<string | number>; message: string }> };
+
+    test("AC1: POST with 6 supplier rows answers 422 VALIDATION_ERROR, and nothing is written", async () => {
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken), body: JSON.stringify({ ...BASE_BODY, suppliers: fakeRows(6) }),
+        });
+        const body = (await res.json()) as ErrorBody;
+
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(JSON.stringify(body)).toContain("Maksimal 5 supplier per bahan baku");
+        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+    });
+
+    test("AC10: POST with a body above 512 KB answers 413 PAYLOAD_TOO_LARGE, and nothing is written", async () => {
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(superToken), body: oversized(BASE_BODY),
+        });
+
+        expect(res.status).toBe(413);
+        expect(((await res.json()) as ErrorBody).code).toBe("PAYLOAD_TOO_LARGE");
+        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+    });
+
+    test("AC6: PUT of an RM with 6 stored links and the same 6 suppliers answers 200", async () => {
+        const suppliers = await createSuppliers(6);
+        const rm = await createRM();
+        await storeLinks(rm.slug, suppliers);
+
+        const res = await put(rm.slug, { suppliers: suppliers.map((supplier) => ({ supplier_slug: supplier.slug, unit_price: 2000, currency: "IDR" })) });
+
+        expect(res.status).toBe(200);
+        expect(ResponseRMSchema.safeParse(((await res.json()) as { data: unknown }).data).success).toBe(true);
+        expect(await linkCount(rm.slug)).toBe(6);
+    });
+
+    test("AC4: PUT with 51 supplier rows answers 422 VALIDATION_ERROR, and the RM is unchanged", async () => {
+        const rm = await createRM();
+
+        const res = await put(rm.slug, { name: "RT-RM-Limit Renamed", suppliers: fakeRows(51) });
+        const body = (await res.json()) as ErrorBody;
+
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(JSON.stringify(body)).toContain("Maksimal 50 supplier per permintaan");
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+    });
+
+    test("AC5: PUT of an RM with 3 links and 6 suppliers answers 422 on the suppliers field, and nothing is written", async () => {
+        const suppliers = await createSuppliers(6);
+        const rm = await createRM();
+        await storeLinks(rm.slug, suppliers.slice(0, 3));
+
+        const res = await put(rm.slug, { name: "RT-RM-Limit Renamed", suppliers: suppliers.map((supplier) => ({ supplier_slug: supplier.slug, unit_price: 2000, currency: "IDR" })) });
+        const body = (await res.json()) as ErrorBody;
+
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details).toEqual([{ path: ["suppliers"], message: "Maksimal 5 supplier untuk bahan baku ini" }]);
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        expect(await linkCount(rm.slug)).toBe(3);
+    });
+
+    test("AC10: PUT with a body above 512 KB answers 413 PAYLOAD_TOO_LARGE, and the RM is unchanged", async () => {
+        const rm = await createRM();
+
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "PUT", headers: json(superToken), body: oversized({ name: "RT-RM-Limit Renamed" }),
+        });
+
+        expect(res.status).toBe(413);
+        expect(((await res.json()) as ErrorBody).code).toBe("PAYLOAD_TOO_LARGE");
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+    });
+});

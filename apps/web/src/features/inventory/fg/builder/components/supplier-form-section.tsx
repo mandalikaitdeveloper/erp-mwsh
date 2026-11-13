@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
+import { supplierLimitText, supplierRowLimit } from "@/features/inventory/rm/rm.schema";
 import type { FGBuilderFormValues } from "../builder.schema";
 import { currencyOfSupplier, newExistingSupplierRow, newInlineSupplierRow } from "../builder.utils";
 
@@ -30,6 +31,8 @@ export function SupplierFormSection({ name, label }: Props) {
   const { fields, append, remove } = useFieldArray({ control: form.control, name });
   const suppliers = form.watch(name) ?? [];
   const arrayError = form.getFieldState(name, form.formState).error;
+  // rm-supplier-limit BR6: the builder only creates RMs, so no links are loaded and the row limit is 5.
+  const atRowLimit = fields.length >= supplierRowLimit(0);
 
   const setPreferred = (index: number) => {
     form.setValue(name, (form.getValues(name) ?? []).map((supplier, i) => ({
@@ -43,17 +46,18 @@ export function SupplierFormSection({ name, label }: Props) {
         <h4 className="text-sm font-semibold">{label}</h4>
         <div className="flex flex-wrap gap-2">
           <Can anyOf={SUPPLIER_READ_KEYS}>
-            <Button type="button" variant="outline" size="sm" onClick={() => append(newExistingSupplierRow(fields.length === 0))}>
+            <Button type="button" variant="outline" size="sm" disabled={atRowLimit} onClick={() => append(newExistingSupplierRow(fields.length === 0))}>
               <Plus className="mr-2 h-4 w-4" />Supplier tersedia
             </Button>
           </Can>
           <Can perm={PERMISSIONS.supplier.create}>
-            <Button type="button" variant="outline" size="sm" onClick={() => append(newInlineSupplierRow(fields.length === 0))}>
+            <Button type="button" variant="outline" size="sm" disabled={atRowLimit} onClick={() => append(newInlineSupplierRow(fields.length === 0))}>
               <Plus className="mr-2 h-4 w-4" />Supplier baru
             </Button>
           </Can>
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">{supplierLimitText(0)}</p>
       {arrayError?.message && <p role="alert" className="text-xs text-destructive">{arrayError.message}</p>}
       {fields.length === 0 ? <p className="text-xs text-muted-foreground italic">Belum ada supplier.</p> : (
         <div role="radiogroup" aria-label={`Supplier utama: ${label}`} className="space-y-3">

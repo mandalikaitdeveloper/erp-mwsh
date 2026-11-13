@@ -6,7 +6,7 @@ import {
     RequestSupplierMaterialSchema,
     ResponseSupplierMaterialSchema,
 } from "@erp/shared/inventory/rm/rm.schema";
-import { RMFormSchema, toRMRequest, toRMSupplierFormRow } from "@/features/inventory/rm/rm.schema";
+import { RMFormSchema, supplierLimitText, supplierRowLimit, toRMRequest, toRMSupplierFormRow } from "@/features/inventory/rm/rm.schema";
 
 describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
     const base = {
@@ -216,5 +216,23 @@ describe("toRMSupplierFormRow (BR11, AC12)", () => {
             min_buy: null,
             lead_time: null,
         });
+    });
+});
+
+describe("supplier row limit (rm-supplier-limit BR5, BR6)", () => {
+    it("is 5 for a new RM and for an RM that loads with 5 links or fewer", () => {
+        expect(supplierRowLimit(0)).toBe(5);
+        expect(supplierRowLimit(3)).toBe(5);
+        expect(supplierRowLimit(5)).toBe(5);
+    });
+
+    it("AC9: is the loaded link count for an RM that loads with more than 5 links", () => {
+        expect(supplierRowLimit(7)).toBe(7);
+    });
+
+    it("names the limit, and the loaded count when the RM is above it", () => {
+        expect(supplierLimitText(0)).toBe("Maksimal 5 supplier per bahan baku.");
+        expect(supplierLimitText(5)).toBe("Maksimal 5 supplier per bahan baku.");
+        expect(supplierLimitText(7)).toBe("Bahan baku ini punya 7 supplier. Maksimal 5: hapus supplier untuk menambah yang lain.");
     });
 });

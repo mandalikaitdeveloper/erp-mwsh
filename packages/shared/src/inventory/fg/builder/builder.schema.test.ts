@@ -1,5 +1,6 @@
 import { test, expect, describe } from "bun:test";
 import { RequestFGBuilderSchema } from "./builder.schema.js";
+import { MAX_FG_BUILDER_SUPPLIER_ROWS } from "../../rm/rm.schema.js";
 
 const fg = {
   code: "FG_PX_100",
@@ -156,5 +157,47 @@ describe("RequestFGBuilderSchema refuses the create pair field (README PC3)", ()
   test("fg.paired_rm is not accepted; the builder has its own pair fields", () => {
     expect(RequestFGBuilderSchema.safeParse({ fg: { ...fg, paired_rm: { mode: "NEW" } }, create_paired_rm: false }).success).toBe(false);
     expect(RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: false }).success).toBe(true);
+  });
+});
+
+describe("FG builder supplier limits (rm-supplier-limit README BR2, BR3)", () => {
+  const rows = (count: number, prefix = "supplier") => Array.from({ length: count }, (_, index) => ({
+    supplier_slug: `${prefix}-${index}`, unit_price: 1, currency: "IDR" as const, is_preferred: false,
+  }));
+  const newItems = (count: number, suppliersPerItem: number) => Array.from({ length: count }, (_, index) => ({
+    ...newItem, rm: { name: `Bahan ${index}`, unit: "LITER", suppliers: rows(suppliersPerItem, `item-${index}`) },
+  }));
+
+  test("AC2: paired_rm_suppliers accepts 5 rows and refuses 6", () => {
+    expect(RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: true, paired_rm_suppliers: rows(5) }).success).toBe(true);
+
+    const result = RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: true, paired_rm_suppliers: rows(6) });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some((issue) => issue.path.join(".") === "paired_rm_suppliers" && issue.message === "Maksimal 5 supplier per bahan baku")).toBe(true);
+  });
+
+  test("AC2: a NEW recipe item accepts 5 supplier rows and refuses 6", () => {
+    expect(RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: false, recipe: { items: newItems(1, 5) } }).success).toBe(true);
+
+    const result = RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: false, recipe: { items: newItems(1, 6) } });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some((issue) => issue.path.join(".") === "recipe.items.0.rm.suppliers")).toBe(true);
+  });
+
+  test("AC3: 100 supplier rows in total are accepted and 101 are refused, with no array over 5", () => {
+    expect(MAX_FG_BUILDER_SUPPLIER_ROWS).toBe(100);
+    // 19 items x 5 rows + 5 paired rows = 100.
+    expect(RequestFGBuilderSchema.safeParse({
+      fg, create_paired_rm: true, paired_rm_suppliers: rows(5), recipe: { items: newItems(19, 5) },
+    }).success).toBe(true);
+
+    // 19 items x 5 rows + 1 item x 1 row + 5 paired rows = 101.
+    const items = [...newItems(19, 5), { ...newItem, rm: { name: "Bahan terakhir", unit: "LITER", suppliers: rows(1, "last") } }];
+    const result = RequestFGBuilderSchema.safeParse({ fg, create_paired_rm: true, paired_rm_suppliers: rows(5), recipe: { items } });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual(["Total supplier dalam satu produk maksimal 100"]);
   });
 });

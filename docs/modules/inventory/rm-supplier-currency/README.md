@@ -235,6 +235,7 @@ Resolve followed by deployment succeeded and preserved the same values.
   advisory lock before its 403. BR18 requires that lock as the first statement.
 - Follow-up (security review be F2, pre-existing): the `suppliers` array of the RM and FG builder
   requests has no maximum length (S22). A limit is a contract change outside this design.
+  Design: [rm-supplier-limit](../rm-supplier-limit/README.md) (issue #263).
 
 ## Open questions
 
