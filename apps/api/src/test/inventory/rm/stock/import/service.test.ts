@@ -165,6 +165,22 @@ describe("rmStockImportService.preview — BARCODE + warehouse columns, GOOD onl
     expect(result.rows[2]!.errors.length).toBeGreaterThan(0);
   });
 
+  test("rejects a QTY with a thousands dot and accepts a plain or decimal QTY", async () => {
+    // sanitizeNumber reads "1.580" as 1.58; an Indonesian spreadsheet means 1580.
+    const rm = await seedRm("RM-SKIMP-BC-W07");
+    const rmB = await seedRm("RM-SKIMP-BC-W08");
+    const rmC = await seedRm("RM-SKIMP-BC-W09");
+    const wh = await seedWarehouse();
+    const result = await importService.preview(Buffer.from(
+      `BARCODE,${wh.slug}\n${rm.barcode},1.580\n${rmB.barcode},12.345.678\n${rmC.barcode},1.58\n`,
+    ), ACTOR);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]!.errors.join(" ")).toContain("ambigu");
+    // Two dots never parse as a number, so the number rule rejects it first.
+    expect(result.rows[1]!.errors.length).toBeGreaterThan(0);
+    expect(result.rows[2]).toMatchObject({ qty: 1.58, errors: [] });
+  });
+
   test("rejects cells in a QC_INCOMING warehouse column", async () => {
     const rm = await seedRm("RM-SKIMP-BC-W06");
     await prisma.warehouse.create({ data: { slug: "rm-stkimp-cap-qc", name: "RM StkImp QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: ACTOR } });

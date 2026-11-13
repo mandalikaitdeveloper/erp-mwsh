@@ -56,8 +56,7 @@ Grup | RM | Kebutuhan | Yield (pcs/unit) | Stok RM | Open PO | Rekomendasi @tabl
 
 The list is flat, one row per RM. Every anchor row comes first, then the members by group and
 barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR15). The
-`TESTER` tab adds only two anchor columns: Grup (group name) and Yield (pcs/unit, empty on an
-anchor row). The columns Peran, Lembar, Pack, Stok FG pasangan, Minimum beli, and Coverage are
+`TESTER` tab adds only two anchor columns: Grup (group name) and Yield (pcs/unit). "Yield (pcs/unit)" shows the member yield of the group on a member row and "—" on an anchor row; it is not in the Planning tab or the CSV export. The columns Peran, Lembar, Pack, Stok FG pasangan, Minimum beli, and Coverage are
 removed (user decision 2026-11-12). The stock caption of a member row is "Stok FG"; other rows keep "Stok fisik". The Stok RM column of a member shows the
 paired FG stock × multiplier only; the member RM stock is not counted (README BR8). A page with an anchor override shows the badge "Anchor di-override" next to the page title. The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".

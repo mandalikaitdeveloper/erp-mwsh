@@ -418,3 +418,46 @@ describe("applyRMStockImport — target month only (spec §7.1, review r1 F1)", 
     expect(await qtyOf(october)).toBe(4);
   });
 });
+
+describe("applyRMStockImport — unchanged qty in a month without its own row", () => {
+  const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+
+  test("writes the period row at the carried qty, with no movement; a second import writes nothing", async () => {
+    // The stock list reads the exact period month, so a confirmed count must own a row in that month.
+    const item = await seedRm("10");
+    const wh = await seedWh("10");
+    await prisma.rMStock.create({
+      data: { rm_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 12, qty_before: 0, updated_by: ACTOR },
+    });
+    const rows = [{ rm_id: item.id, location_id: wh.id, stock_condition: "GOOD" as const, qty: 12 }];
+
+    const first = await applyRMStockImport(rows, ACTOR, periodMonth);
+
+    expect(first).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    const current = await prisma.rMStock.findUniqueOrThrow({
+      where: { rm_stock_period_unique: { rm_id: item.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
+    });
+    expect([Number(current.qty), Number(current.qty_before)]).toEqual([12, 12]);
+    expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+
+    const second = await applyRMStockImport(rows, ACTOR, periodMonth);
+
+    expect(second).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    expect(await prisma.rMStock.count({ where: { rm_id: item.id } })).toBe(2);
+  });
+
+  test("QTY 0 on a carried balance of 0 writes no period row", async () => {
+    // A month without a row already reads 0, so the batched no-op shortcut stays (README BR6).
+    const item = await seedRm("11");
+    const wh = await seedWh("zrm");
+    await prisma.rMStock.create({
+      data: { rm_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
+    });
+
+    const result = await applyRMStockImport([{ rm_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
+
+    expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
+    expect(await prisma.rMStock.count({ where: { rm_id: item.id, period_month: periodMonth } })).toBe(0);
+    expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+  });
+});
