@@ -97,7 +97,7 @@ Both isolated databases receive the guard migration. Validate the final database
 
 ## Execution Context
 
-- Execution mode: `PENDING` (ask after plan approval)
+- Execution mode: `1` (Full execution; user approved 2026-11-13)
 - Transport: inline
 - Orchestrator: none
 - Doc author: codex:gpt-6
@@ -111,8 +111,8 @@ Both isolated databases receive the guard migration. Validate the final database
 - Team mode: solo
 - Contract SHA: n/a (no shared wire contract or frontend track)
 - Fork SHA: n/a
-- Base commit: PENDING
-- Environment per track: PENDING
+- Base commit: ed4813a56dff78c6ada896023098088ecf7e56c2
+- Environment per track: be owns development `flamboyan_supplier_currency_guard` (Redis 11), test `flamboyan_supplier_currency_guard_test` (Redis 12), localhost PostgreSQL 5432 and Redis 6379; worktree `.env` and `.env.test` configured; no servers started.
 - Detected CLIs: Claude 2.1.311; Codex 0.167.0; AGY 1.5.7; OpenCode 2.0.27
 
 ## Gates
