@@ -7,15 +7,15 @@ No new endpoint. One optional field joins `RmPlanningQueryFields`
 
 | Field | Type on the wire | Rule |
 |---|---|---|
-| `category_slugs` | URL: one comma-separated string. Report body: string array | optional; 1–50 slugs, each 1–255 characters, no duplicate (README BR4); both parse to `string[]` |
+| `category_slugs` | one comma-separated string, in the URL and in the report body | optional; 1–50 slugs, each 1–255 characters, no duplicate (README BR4); the backend splits it |
 
 Endpoints that read it (same permission as today, `forecast:rm:read`):
 
 | Method | Path | Form | Effect |
 |---|---|---|---|
 | GET | `/api/app/forecast/rm` | query string, comma-separated | List of Master RM, a Recommendation group, or Others RM: only matching RM, `meta.total` counts them |
-| POST | `/api/app/forecast/rm/report/csv` | JSON body `query.category_slugs: string[]` | CSV rows: only matching RM |
-| POST | `/api/app/forecast/rm/report/print` | JSON body `query.category_slugs: string[]` | Print rows: only matching RM |
+| POST | `/api/app/forecast/rm/report/csv` | JSON body `query.category_slugs`, comma-separated string | CSV rows: only matching RM |
+| POST | `/api/app/forecast/rm/report/print` | JSON body `query.category_slugs`, comma-separated string | Print rows: only matching RM |
 | GET | `/api/app/forecast/rm/export` | query string, comma-separated | Legacy CSV export rows: only matching RM |
 | GET | `/api/app/forecast/rm/planning/report` | query string, comma-separated | Bulk horizon, hide, show, and reset material list: only matching RM |
 

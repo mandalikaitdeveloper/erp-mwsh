@@ -53,8 +53,11 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
 - Gap: the web app has `MultiSelectForm` only inside react-hook-form (`apps/web/src/components/ui/form/multi.select.tsx:39`);
   no standalone multi-select exists for a filter row.
 - Constraint: `apps/web/src/features/forecast/rm/components/index.tsx` has 391 lines (FA08, advisory 400).
-- Recommendation: add an optional `category_slugs` field to `RmPlanningQueryFields` (URL form) and to `rmReportQuery` (JSON
-  array form). Serialize it in `toParams`, in `planningService.report`, and in the report request builder.
+- Exists: the report service spreads the report body query into the list query (`rm-forecast.service.ts:522`), and the
+  web route uses `QueryForecastRmSchema` as `validateSearch` (`apps/web/src/app/(application)/forecast/rm.tsx:12`). A field
+  must therefore have one form in the URL and in the report body, and must not transform to an array.
+- Recommendation: add an optional `category_slugs` field to `RmPlanningQueryFields` and to `rmReportQuery`, in one form:
+  a comma-separated string checked with `.refine`, like `selected_rm_slugs`. One backend helper splits it. Serialize it in `toParams`, in `planningService.report`, and in the report request builder.
   Inside `getForecastRm`, apply it in every path: one shared SQL fragment for each raw SQL path (the scope, the
   Others report predicate, the Others issuance query), and one relation filter in `buildRMSearchWhere` for the
   Prisma paths. Every read endpoint then follows it.
@@ -90,7 +93,7 @@ Out of scope:
 | BR1 | With `category_slugs`, the scope keeps only RM whose category slug is in the list. An RM without a category is left out. Without the field, nothing changes. | service (SQL) | planned |
 | BR2 | The filter applies before the sort and the page, like `search`, so `total` and the pages count only matching RM. | service (SQL) | planned |
 | BR3 | A slug that matches no category returns no rows for that slug. It is not an error. | service | planned |
-| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. In a URL it is one comma-separated string; in the report body it is a JSON array. Both parse to the same string array. A longer or malformed list returns 400. | contract | planned |
+| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. It is one comma-separated string in the URL and in the report body (correction 2026-11-13, see Decisions); the backend splits it with one helper. A longer or malformed list returns 400. | contract | planned |
 | BR5 | A filter change resets the page to 1 and clears the row selection. | UI | planned |
 | BR6 | Others RM (`is_others=true`) applies the same filter in all four of its paths. The Forecast Others screen gets no control in this change. | service | planned |
 
@@ -102,7 +105,7 @@ Out of scope:
 | AC2 | The same filter on a Recommendation group, on the report (CSV rows), on `GET /export`, on `GET /planning/report`, and on Others RM (each of its four paths) returns only matching RM. | service test |
 | AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400, on the list GET and on the report POST. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
 | AC4 | On `/forecast/rm`, choosing two categories writes `category_slugs` to the URL, sets the page to 1, clears the selection, and the list query sends the slugs. "Reset" clears the filter. | logic test + UI test |
-| AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list (`GET /planning/report`) sends the active filter; Bulk Reset offers only rows of the filtered list page. | logic test (service and report builder exact calls) |
+| AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the same string; the Bulk horizon material list (`GET /planning/report`) sends the active filter; Bulk Reset offers only rows of the filtered list page. | logic test (service and report builder exact calls) |
 | AC6 | With more than 500 categories, the selector shows the first 500 by name and the note "Hanya 500 kategori pertama yang tampil". | UI test |
 
 ## Abuse cases
@@ -126,6 +129,10 @@ Out of scope:
 
 User decisions 2026-11-13: the filter is the RM category master; it works on every Forecast RM view; reports and
 bulk actions follow it; the control selects several categories. The work joins branch `feature/wo-bulk-approve-selection`.
+
+Correction 2026-11-13, after the design approval and before the plan: the report body carries `category_slugs` as the
+same comma-separated string as the URL, not as an array. The report service spreads its body into the list query
+(`rm-forecast.service.ts:522`), and a transform would break the URL round trip of `validateSearch`.
 
 ## Open questions
 
