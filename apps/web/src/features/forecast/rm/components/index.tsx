@@ -174,7 +174,6 @@ export function ForecastRmList() {
           const options: Parameters<typeof getForecastRmColumns>[0] = {
             periods,
             planningMode: Boolean(table.group),
-            group: table.group,
             onEditNeed: (row, period) => setNeedTarget({ row, period }),
             onEditSafetyRatio: setSafetyRatioRow,
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
