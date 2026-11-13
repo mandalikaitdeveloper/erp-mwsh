@@ -19,7 +19,7 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   (`apps/api/src/modules/application/master/rm-category/rm-category.route.ts:7`, BSEC001 allowlist). The web
   app reads it with `useRMCategorySelector` (`apps/web/src/features/master/rm-category/use.rm-category.ts:7`).
 - Exists: Inventory RM filters one category with `category_slug` (`packages/shared/src/inventory/rm/rm.schema.ts:114`).
-- Exists: every Forecast RM read endpoint goes through `getForecastRm`
+- Exists: the five Forecast RM row endpoints in scope go through `getForecastRm`
   (`apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts:327`): the list
   (`rm-forecast.service.ts:82`), `GET /export` (`:98`), the report POST (`:526`), and `GET /planning/report`
   (`internal/rm-planning.report.shared.ts:45`). Routes: `rm-forecast.route.ts:56-57,219-227`.
@@ -31,8 +31,10 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   - Others RM, `need_produce` sort: Prisma `rMForecast` filter with `rm: buildRMSearchWhere(...)` (`:353,410-425`).
   - Others RM, default order with an issuance period: raw SQL count and page (`:436-467`).
   - Others RM, other orders: Prisma filters with `buildRMSearchWhere` (`:193-206`).
-- Exists: the Bulk horizon, hide, show, and reset dialogs load their materials with `GET /forecast/rm/planning/report`
-  (`apps/web/src/features/forecast/rm/rm.queries.ts:47-58`, `planning.service.ts:42-47`). That service spreads the
+- Exists: the Bulk horizon, hide, and show dialogs load their materials with `GET /forecast/rm/planning/report`
+  (`apps/web/src/features/forecast/rm/rm.queries.ts:47-58`, `planning.service.ts:42-47`). Bulk Reset takes the rows
+  of the current list page (`apps/web/src/features/forecast/rm/components/index.tsx:309,330-331`). Work Order,
+  history, Open PO, and detail reads do not list rows and stay unchanged (`rm-forecast.route.ts:229-261`). That service spreads the
   parsed query into the search params, so an array field needs its own serialization there.
 - Exists: the query fields live once in `RmPlanningQueryFields` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:62-71`).
   `QueryForecastRmSchema` and `QueryRmPlanningSchema` spread them, and the web route uses the schema as `validateSearch`
@@ -100,7 +102,7 @@ Out of scope:
 | AC2 | The same filter on a Recommendation group, on the report (CSV rows), on `GET /export`, on `GET /planning/report`, and on Others RM (each of its four paths) returns only matching RM. | service test |
 | AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400, on the list GET and on the report POST. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
 | AC4 | On `/forecast/rm`, choosing two categories writes `category_slugs` to the URL, sets the page to 1, clears the selection, and the list query sends the slugs. "Reset" clears the filter. | logic test + UI test |
-| AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list (`GET /planning/report`) sends the active filter. | logic test (service and report builder exact calls) |
+| AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list (`GET /planning/report`) sends the active filter; Bulk Reset offers only rows of the filtered list page. | logic test (service and report builder exact calls) |
 | AC6 | With more than 500 categories, the selector shows the first 500 by name and the note "Hanya 500 kategori pertama yang tampil". | UI test |
 
 ## Abuse cases
@@ -118,7 +120,7 @@ Out of scope:
 | D04 | One `Prisma.sql` condition with the slug array as a bound value, `rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(...))`. | No `$queryRawUnsafe`; the existing scope query is a tagged template. |
 | D09 | One subquery inside each SQL path and one relation filter in the Prisma path; no extra round trip and no query per row. `raw_mat_categories_id` has an index. | Each path stays one statement. |
 | FD04 | `category_slugs` lives in the URL through the shared `validateSearch`, like the other filters. | Back, forward, and shared links keep the filter. |
-| FA03, A08 | The filter control is a local component of `forecast/rm` (one use). | A second use moves it to `src/components/ui/`. |
+| FA01, FA03 | The filter control is a local component of `forecast/rm` (one use). | `AGENTS.md` → Coding guidelines 3: one use stays local; a second use moves to the shared place. |
 
 ## Decisions
 

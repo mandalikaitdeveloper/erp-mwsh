@@ -19,7 +19,9 @@ Endpoints that read it (same permission as today, `forecast:rm:read`):
 | GET | `/api/app/forecast/rm/export` | query string, comma-separated | Legacy CSV export rows: only matching RM |
 | GET | `/api/app/forecast/rm/planning/report` | query string, comma-separated | Bulk horizon, hide, show, and reset material list: only matching RM |
 
-All five endpoints read through `getForecastRm`, so one change there covers them. The bulk write endpoints take
+These five row endpoints read through `getForecastRm`, so one change there covers them. Bulk horizon, hide, and show
+load their materials from `/planning/report`; Bulk Reset uses the rows of the filtered list page. Work Order, history,
+Open PO, and detail reads do not list rows and do not change. The bulk write endpoints take
 explicit `rm_slugs`, chosen from the filtered material list.
 
 Errors: 400 `VALIDATION_ERROR` for a malformed list (existing `validate("query", ...)` and `validate("json", ...)`). 401 and 403 as today.
