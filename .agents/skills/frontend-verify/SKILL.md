@@ -112,7 +112,8 @@ Browser and Playwright checks are not part of this gate. They run only after the
 When a browser check runs, compare the screenshot with the mockup the user chose, cell by cell,
 before you report the change (L018).
 
-Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason in the report.
+Steps 0, 4, and 8 may be skipped when irrelevant. During the first `bug-fix` verify run, §7
+also skips this step until the security review writes the evidence. State each skip reason.
 
 ## Fixing failures
 
