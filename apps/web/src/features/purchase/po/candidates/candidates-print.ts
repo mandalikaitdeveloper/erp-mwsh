@@ -5,6 +5,7 @@ import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
 import { printHtmlInHost } from "@/lib/utils/print-host";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
@@ -24,11 +25,6 @@ export type CandidatesPrintOptions = {
     preparedBy?: PrintReportIdentity;
 };
 
-const CATEGORY_LABEL: Record<PurchaseOrderCategoryDTO, string> = {
-    FRAGRANCE: "Fragrance",
-    LOCAL: "Lokal",
-    IMPORT: "Impor",
-};
 
 function escapeHtml(value: string | number | null | undefined): string {
     if (value == null) return "";
@@ -52,7 +48,7 @@ export const formatCandidatePeriod = ({ month, year }: { month: number; year: nu
  * IDR equivalent use the master exchange-rate snapshot, never a fixed rate.
  */
 export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy }: CandidatesPrintOptions): string {
-    const title = `Kebutuhan dari WO - ${CATEGORY_LABEL[category]}`;
+    const title = `Kebutuhan dari WO - ${PURCHASE_ORDER_CATEGORY_LABELS[category]}`;
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
     const totals = summarizeCandidateTotals(rows, rateSnapshot);
