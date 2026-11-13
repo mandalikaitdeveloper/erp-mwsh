@@ -101,7 +101,7 @@ Backend verification:
 - bun ✅  prisma ✅  migrate ✅ (development + test: up to date)
 - conventions ✅ (0 error, 1 warn R007)  arch ✅  typecheck ✅
 - shared ✅  test ✅ (412 pass)  parity ✅
-- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<topic>-security.md)
+- web ✅  security ✅ PASS (merge-base origin/main; evidence docs/reviews/<date>-<topic>-security.md)
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
 - T09: manual N+1 review of supplier.list — no query in a loop
