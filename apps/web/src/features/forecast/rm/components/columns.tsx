@@ -35,11 +35,9 @@ export function getForecastRmColumns({
   planningMode = false,
   onEditNeed,
   readOnly = false,
-  group,
 }: {
   readOnly?: boolean;
   planningMode?: boolean;
-  group?: string;
   onEditNeed?: (row: ResponseForecastRmDTO, period: Period) => void;
   periods: Period[];
   onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
@@ -267,7 +265,7 @@ export function getForecastRmColumns({
         </span>
       ),
     },
-    ...getPlanningColumns({ readOnly, planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell, group }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
+    ...getPlanningColumns({ readOnly, planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
     {
       id: "need_produce",
       meta: { label: "Need Purch." },
