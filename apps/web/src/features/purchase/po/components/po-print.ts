@@ -4,6 +4,7 @@ import { formatPoNumberLabel } from "../po-number-label";
 import { formatDeduction } from "../po-discount";
 import { purchaseOrderStatusLabel } from "../po.labels";
 import { brand } from "@/lib/brand";
+import { printHtmlInHost } from "@/lib/utils/print-host";
 
 function escapeHtml(s: string | number | null | undefined): string {
   if (s == null) return "";
@@ -307,16 +308,9 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 }
 
 /**
- * Cetak dokumen PO formal di window baru (window.open + auto window.print()),
- * mekanisme sama dengan printFGList/printRMList. Kembalikan false kalau popup
- * blocker aktif agar caller bisa tampilkan warning inline.
+ * Print the formal PO document in the noopener print host: a new tab whose print dialog opens by itself
+ * (AC47, L057). Rejects when the print cannot start, so the caller can show the message inline.
  */
-export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): boolean {
-  const win = window.open("", "_blank", "width=1024,height=720");
-  if (!win) return false;
-
-  win.document.open();
-  win.document.write(renderPurchaseOrderPrintHtml(po));
-  win.document.close();
-  return true;
+export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): Promise<void> {
+  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(po));
 }

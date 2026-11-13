@@ -4,6 +4,7 @@ import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
+import { printHtmlInHost } from "@/lib/utils/print-host";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
@@ -229,16 +230,9 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
 }
 
 /**
- * Open the candidate list in a print popup. Returns false when the browser
- * blocked the popup so the caller can show feedback. Uses a popup instead of
- * window.print() on the main page, which would also print the app shell.
+ * Print the candidate list in the noopener print host: a new tab whose print dialog opens by itself (AC47, L057).
+ * Rejects when the print cannot start, for example a blocked popup. Call it in the click task, before any await.
  */
-export function printCandidates(options: CandidatesPrintOptions): boolean {
-    const popup = window.open("", "_blank", "width=1200,height=800");
-    if (!popup) return false;
-    popup.opener = null;
-    popup.document.write(renderCandidatesPrintHtml(options));
-    popup.document.close();
-    popup.focus();
-    return true;
+export function printCandidates(options: CandidatesPrintOptions): Promise<void> {
+    return printHtmlInHost(async () => renderCandidatesPrintHtml(options));
 }

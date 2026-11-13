@@ -434,7 +434,7 @@ describe("PurchaseOrderDetail", () => {
     });
 
     test("shows Cetak PDF as a primary action on a CANCELLED PO", () => {
-        printMock.mockReturnValue(true);
+        printMock.mockResolvedValue(undefined);
         const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-08-13T00:00:00.000Z") };
         render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
@@ -571,24 +571,31 @@ describe("PurchaseOrderDetail", () => {
     });
 
     test("prints the PO document when Cetak PDF is clicked", async () => {
-        printMock.mockReturnValue(true);
+        printMock.mockResolvedValue(undefined);
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
         await openMoreMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Cetak PDF" }));
 
         expect(printMock).toHaveBeenCalledWith(po);
-        expect(screen.queryByText(/Popup diblokir/i)).toBeNull();
+        expect(screen.queryByText(/diblokir/i)).toBeNull();
     });
 
-    test("shows an inline alert when the print popup is blocked", async () => {
-        printMock.mockReturnValue(false);
+    test("shows the print host error inline when the print cannot start (AC47)", async () => {
+        printMock.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."));
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
         await openMoreMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Cetak PDF" }));
 
-        expect(screen.getByText(/Popup diblokir/i)).toBeDefined();
+        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi.")).toBeDefined();
+    });
+
+    test("shows the print host error on a CANCELLED PO too", async () => {
+        printMock.mockRejectedValue(new Error("Browser tidak mendukung cetak. Perbarui browser lalu coba lagi."));
+        render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" as const }} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+        expect(await screen.findByText("Browser tidak mendukung cetak. Perbarui browser lalu coba lagi.")).toBeDefined();
     });
 
     test("shows Cetak PDF for a DRAFT PO too", async () => {

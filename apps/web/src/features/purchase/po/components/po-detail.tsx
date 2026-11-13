@@ -28,6 +28,7 @@ import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/inc
 import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
+import { printFailureMessage } from "@/lib/utils/print-host";
 import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -36,8 +37,14 @@ import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabil
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
+/** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
+function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
+  setPrintError(null);
+  printPurchaseOrder(po).catch((error: unknown) => setPrintError(printFailureMessage(error)));
+}
+
 function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
-  const [printBlocked, setPrintBlocked] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const fields = [
     ["PO Number", formatPoNumberLabel(po)],
     ["PO Date", new Date(po.po_date).toLocaleDateString("id-ID")],
@@ -63,14 +70,14 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-        <Button size="sm" variant="outline" onClick={() => setPrintBlocked(!printPurchaseOrder(po))}>
+        <Button size="sm" variant="outline" onClick={() => printDocument(po, setPrintError)}>
           <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
           Cetak PDF
         </Button>
       </div>
-      {printBlocked && (
+      {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.
+          {printError}
         </p>
       )}
     </div>
@@ -90,7 +97,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [editOpen, setEditOpen] = useState(false);
   const [editorSection, setEditorSection] = useState<PurchaseOrderEditorSection | undefined>(undefined);
   const [arrivalOpen, setArrivalOpen] = useState(false);
-  const [printBlocked, setPrintBlocked] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const [reversalTarget, setReversalTarget] = useState<{
     receipt: PurchaseOrderReceiptDTO;
     item: PurchaseOrderReceiptItemDTO;
@@ -187,7 +194,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             showApprovalControls={showApprovalControls}
             canRecordArrival={canRecordArrival}
             receivable={receivable}
-            onPrint={() => setPrintBlocked(!printPurchaseOrder(po))}
+            onPrint={() => printDocument(po, setPrintError)}
             onOpenEditor={openEditorWithSection}
             onOrder={() => setOrderOpen(true)}
             onApprove={() => setApproveOpen(true)}
@@ -203,9 +210,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               {remove.error.message}
             </p>
           )}
-          {printBlocked && (
+          {printError && (
             <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.
+              {printError}
             </p>
           )}
         </CardContent>

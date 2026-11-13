@@ -47,6 +47,10 @@ const blockedPopup = (ready: Promise<void>): Promise<"blocked"> => new Promise((
     void ready.then(stop);
 });
 
+/** Message for a print that did not start: the print host error, else a generic one. */
+export const printFailureMessage = (error: unknown): string =>
+    error instanceof Error ? error.message : "Gagal menyiapkan cetak. Coba lagi.";
+
 const canUsePrintHost = (): boolean => typeof BroadcastChannel === "function" && typeof globalThis.crypto?.randomUUID === "function";
 
 const within = <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> => new Promise((resolve) => {
