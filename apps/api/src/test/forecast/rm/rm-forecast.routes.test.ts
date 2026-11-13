@@ -1194,6 +1194,21 @@ describe("removed Safety Stock Outlet and Total report keys (issue #229)", () =>
         expect(res.status).toBe(422);
     });
 
+    test("anchor-group BR19: POST /rm/report/print, /rm/report/csv, and GET /rm/export accept the recommendation_base column", async () => {
+        for (const path of ["/api/app/forecast/rm/report/print", "/api/app/forecast/rm/report/csv"]) {
+            const res = await app.request(path, {
+                method: "POST",
+                headers: { ...auth(readToken), "Content-Type": "application/json" },
+                body: JSON.stringify({ scope: "ALL", query: { group: "TESTER", start_month: 10, start_year: 2026 }, columns: ["rm_code", "recommendation_base"] }),
+            });
+            expect(res.status).toBe(200);
+        }
+        const res = await app.request("/api/app/forecast/rm/export?group=TESTER&start_month=10&start_year=2026&export_mode=table&export_columns=rm_code,recommendation_base", { headers: auth(readToken) });
+        expect(res.status).toBe(200);
+        // Response.text() drops the UTF-8 BOM.
+        expect((await res.text()).split("\r\n")[0]).toBe("RM_CODE,RECOMMENDATION_BASE");
+    });
+
     test("GET /rm/export answers 400 for a removed column and 200 for safety_stock", async () => {
         const base = "/api/app/forecast/rm/export?start_month=10&start_year=2026&export_mode=table&export_columns=rm_code,";
         expect((await app.request(`${base}total_safety_stock`, { headers: auth(readToken) })).status).toBe(400);

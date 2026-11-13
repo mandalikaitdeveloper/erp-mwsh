@@ -50,7 +50,7 @@ Tutup @muted
 ```wireframe
 Sidebar @sidebar | Rekomendasi — FFO | FP Import | FP Local | Kertas Tester @primary
 Cari | Status | Horizon | Visibilitas
-Grup | RM | Kebutuhan | Yield (pcs/unit) | Stok RM | Open PO | Rekomendasi @table
+Grup | RM | Kebutuhan | Yield (pcs/unit) | Stok RM | Open PO | Rekomendasi Base | Final Rekomendasi @table
 < 1 2 3 > @muted
 ```
 
@@ -60,6 +60,14 @@ barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR
 removed (user decision 2026-11-12). The stock caption of a member row is "Stok FG"; other rows keep "Stok fisik". The Stok RM column of a member shows the
 paired FG stock × multiplier only; the member RM stock is not counted (README BR8). A page with an anchor override shows the badge "Anchor di-override" next to the page title. The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
+
+Final Rekomendasi (README BR19), implemented ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)):
+
+- Only the `TESTER` tab changes. The column `recommendation` gets the label "Final Rekomendasi", and a new column "Rekomendasi Base" (`recommendation_base`) sits on its left. Other tabs keep "Rekomendasi" and get no new column.
+- "Rekomendasi Base" shows the Base on a member row and "—" on an anchor row. Its header formula: the current Rekomendasi formula.
+- The "Final Rekomendasi" header formula: "Final Rekomendasi = ROUNDUP(Rekomendasi Base ÷ Yield) × Yield", with the description "Dibulatkan ke atas ke lembar utuh. Yield desimal: hasilnya dibulatkan lagi ke atas ke 2 desimal (skala Work Order). Baris anchor (KA) tidak dibulatkan."
+- A hover on the Final value of a member row shows the calculation from server values only: "Rekomendasi Base 86.565 ÷ Yield 232", "Dibulatkan ke atas: 374 lembar", "374 × 232 = 86.768". A decimal yield shows its stored precision, and the last line reads "1 × 1,234567, dibulatkan ke atas ke 2 desimal = 1,24" (README BR19). The anchor row has no hover. The badge "Perlu beli" or "Cukup" follows Final.
+- The Planning tab and the Work Order dialog show the member `recommendation_quantity`, so they show Final without a layout change.
 
 ## List loading mode (user decision, FD04)
 

@@ -37,6 +37,32 @@ describe("RM planning report", () => {
   const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "in_qc", "current_stock_open_po", "open_po_monthly", "total_po"];
   expect(buildRmPlanningReportQuery({}, ids, []).export_columns).toBe("rm_code,current_stock");
   expect(buildRmPlanningReportQuery({ group: "FFO" }, ids, []).export_columns).toBe(ids.join(","));
+  expect(buildRmPlanningReportQuery({}, ["rm_code", "recommendation_base"], []).export_columns).toBe("rm_code");
+ });
+
+ it("anchor-group BR19: the TESTER print labels Final and Base and prints the Base of a member only", () => {
+  const member = { rm_name: "KTP", recommendation_quantity: 86768, planning: { recommendation_quantity: 86768, anchor: { role: "MEMBER", base_recommendation_quantity: 86565 } }, sales_history: [], open_po_monthly: [] };
+  const anchor = { rm_name: "KA", recommendation_quantity: 784.74, planning: { recommendation_quantity: 784.74, anchor: { role: "ANCHOR", base_recommendation_quantity: null } }, sales_history: [], open_po_monthly: [] };
+  const html = renderRmPlanningReport([member, anchor] as unknown as ResponseForecastRmDTO[], { group: "TESTER" }, ["rm_name", "recommendation_base", "recommendation"]);
+  expect(html).toContain("Rekomendasi Base</th>");
+  expect(html).toContain("Final Rekomendasi</th>");
+  expect(html).toContain(">86.565</td>");
+  expect(html).toContain(">86.768</td>");
+  expect(renderRmPlanningReport([member] as unknown as ResponseForecastRmDTO[], { group: "FFO" }, ["recommendation"])).toContain("Rekomendasi</th>");
+  expect(renderRmPlanningReport([member] as unknown as ResponseForecastRmDTO[], { group: "FFO" }, ["recommendation"])).not.toContain("Final Rekomendasi");
+ });
+
+ it("anchor-group BR19: the server TESTER table report keeps the server labels for Final and Base", () => {
+  const input: ResponseForecastRmReportDTO = {
+   title: "Rekomendasi Kertas Tester", group: "TESTER", total: 2, periods: [], history_periods: [], po_periods: [],
+   columns: [{ key: "recommendation_base", label: "Rekomendasi Base" }, { key: "recommendation", label: "Final Rekomendasi" }],
+   rows: [{ recommendation_base: 86565, recommendation: 86768 }, { recommendation_base: null, recommendation: 784.74 }],
+  };
+  const html = renderRmPlanningTableReport(input);
+  expect(html).toContain("Rekomendasi Base</th>");
+  expect(html).toContain("Final Rekomendasi</th>");
+  expect(html).toContain(">86.565</td>");
+  expect(html).toContain(">—</td>");
  });
  it("retains zero overrides and row horizon while printing integer quantities", () => {
   const row = { rm_name: "Oil", rm_code: "RM-001", planning: { effective_horizon: 1, total_need: 0.25,

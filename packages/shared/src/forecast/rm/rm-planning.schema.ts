@@ -24,6 +24,8 @@ export const RmPlanningColumnSchema = z.enum([
   "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
   "mape", "total_forecast", "safety_stock", "total_demand", "need_produce",
   "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation", "recommendation_correction",
+  // anchor-group BR19: the member Base before the rounding to whole anchor units ("Rekomendasi Base").
+  "recommendation_base",
   "workorder", "current_stock", "in_qc", "net_stock", "current_stock_open_po",
   "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
   // rm-notes A1: the note of the read month ("Catatan").
@@ -110,6 +112,10 @@ export const ResponseRmPlanningSchema = z.object({
     stock_per_pack: z.number().finite().positive().nullable().optional(),
     // Additive: member RM pieces per anchor unit (the group "pcs/unit" yield). Null on the anchor row.
     yield_per_anchor_unit: z.number().finite().positive().nullable().optional(),
+    // Additive (BR19): the member Base; `recommendation_quantity` holds Final. Null on the anchor row.
+    base_recommendation_quantity: z.number().finite().nonnegative().nullable().optional(),
+    // Additive (BR19): whole anchor units of the member Final. Null on the anchor row.
+    recommendation_sheets: z.number().int().nonnegative().nullable().optional(),
   }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

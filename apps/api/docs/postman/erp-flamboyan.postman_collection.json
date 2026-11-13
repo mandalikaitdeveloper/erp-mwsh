@@ -9590,7 +9590,7 @@
                     }
                   }
                 },
-                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit FG planning fields require inventory:fg-forecast:write plus FG Master write. NEW RM z_value requires inventory:rm-forecast:write plus RM Master write. Missing permission: 403 before any transaction."
+                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit FG planning fields require inventory:fg-forecast:write plus FG Master write. NEW RM z_value requires inventory:rm-forecast:write plus RM Master write. Missing permission: 403 before any transaction. Limit (rm-supplier-limit BR2, BR3, BR7): at most 5 rows in paired_rm_suppliers and per NEW recipe item, at most 100 supplier rows in total, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
@@ -10654,7 +10654,7 @@
                     "rm"
                   ]
                 },
-                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "Create RM dengan supplier existing (via supplier_slug). Unit dan raw_mat_category dikirim sebagai nama string \u2014 BE auto getOrCreate.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR1, BR7): at most 5 supplier rows, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
@@ -10757,7 +10757,7 @@
                     "{{rm_slug}}"
                   ]
                 },
-                "description": "Partial update RM. Jika suppliers tidak dikirim, relasi tidak berubah. suppliers: [] menghapus semua relasi. Bisa mix supplier_slug (existing) dan supplier object (inline-create) dalam satu request.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation."
+                "description": "Partial update RM. Jika suppliers tidak dikirim, relasi tidak berubah. suppliers: [] menghapus semua relasi. Bisa mix supplier_slug (existing) dan supplier object (inline-create) dalam satu request.\n\nForecast parameter authorization: Explicit z_value (including zero/null) additionally requires inventory:rm-forecast:write plus inventory:rm:write. Omitted parameters preserve values/defaults. Missing permission: 403 before mutation. Limit (rm-supplier-limit BR4, BR5, BR7): at most 50 supplier rows in the request and at most max(5, stored links) links after the update, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
