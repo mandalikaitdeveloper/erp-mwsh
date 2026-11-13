@@ -84,7 +84,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution, user choice 2026-11-13)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:fable` (this session)
@@ -98,8 +98,8 @@ Notes:
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (one branch)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `2290eaa9` (plan commit; code base `f813b050`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; test database `flamboyan_test`, `REDIS_DB` 4 (`apps/api/.env.test`); no dev server needed until the visual checks
 
 ## Ledger
 
