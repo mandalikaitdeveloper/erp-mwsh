@@ -183,3 +183,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L154 | 2026-11-13 | database | Validate rewritten transaction boundaries before executing migration SQL inside a rollback test. | rollback, savepoint, COMMIT, CRLF, migration | active |
 | L155 | 2026-11-13 | backend | Export a base pair for a field whose update bound differs; derive the update body inline in the route. | H01, RequestUpdate, derived, partial, extend, shared schema, base pair, update, limit, max | active |
 | L156 | 2026-11-13 | process | Start the first task edit only after the baseline run has ended; a baseline reads the working tree. | baseline, background, working-tree, edit, typecheck, feature-execute, L115 | active |
+| L157 | 2026-11-13 | frontend | Focus and select the prefilled quantity when a dialog opens for fast entry in one editable numeric field. | dialog, quantity, autofocus, selection, leading-zero, keyboard, enter, fiori | active |
