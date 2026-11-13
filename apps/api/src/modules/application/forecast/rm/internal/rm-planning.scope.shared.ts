@@ -62,6 +62,8 @@ export type RmPlanningScopeInput = {
     /** Buffer context of the request; with `sortBy=need_produce` the sort uses the buffered need (BA10). */
     buffer?: RmForecastBufferContext;
     search?: string;
+    /** rm-category-filter BR1: RM category slugs; undefined keeps every category. */
+    categorySlugs?: readonly string[];
     group?: RmPlanningGroupDTO;
     visibility: RmPlanningVisibilityDTO;
     status?: ForecastStatusFilter;
@@ -94,6 +96,19 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
  * forecast-specific hide) so it is reviewable and single-sourced.
  */
 export const EXCLUDED_FORECAST_RM_BARCODES: readonly string[] = ["FO-ALK"];
+
+/** rm-category-filter BR4: the slugs of `category_slugs`; undefined keeps the filter off (BR1). */
+export const splitRmCategorySlugs = (value: string | undefined): string[] | undefined =>
+    value ? value.split(",") : undefined;
+
+/**
+ * rm-category-filter BR1, BR3, D04: keep RM whose category slug is in the list. The list is one bound
+ * array, so an unknown or hostile slug matches nothing. An RM without a category never matches.
+ */
+export const rmCategorySql = (slugs: readonly string[] | undefined): Prisma.Sql =>
+    slugs
+        ? Prisma.sql`AND rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(${[...slugs]}::text[]))`
+        : Prisma.empty;
 
 const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
     ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
@@ -253,6 +268,7 @@ export const fetchRmPlanningScope = async (
             ))` : Prisma.empty}
             ${excludedBarcodeSql}
             ${search}
+            ${rmCategorySql(input.categorySlugs)}
             ${input.report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...input.report.selected]}::text[])` : Prisma.empty}
         )
     `;
