@@ -179,3 +179,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L150 | 2026-11-12 | process | When the user ships before the gates, list each skipped gate in the PR and close it on a branch. | YOLO, urgent, skip, gate, merge, debt, review, evidence, direct push | active |
 | L151 | 2026-11-13 | process | After you merge main, run typecheck and the tests of every file both branches changed. | merge, main, auto-merge, import, Badge, typecheck, conflict-free, ReferenceError | active |
 | L152 | 2026-11-13 | frontend | Before you report clipped table columns, record scrollLeft, scrollWidth, and the pinned columns of the table. | uit, screenshot, scroll, scrollLeft, pinned, sticky, DataTable, clipped, browser | active |
+| L153 | 2026-11-13 | backend | Observe lock owners directly through pg_locks and scope assertions to the blocked session and database. | pg_locks, advisory, flaky, snapshot | active |

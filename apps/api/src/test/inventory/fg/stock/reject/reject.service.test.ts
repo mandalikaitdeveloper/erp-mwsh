@@ -361,14 +361,25 @@ describe("rejectService — document number sequence (#135)", () => {
         try {
             // Hold the FG item row lock: a create blocks inside postStockEntries, after its number exists.
             await client.query("BEGIN");
+            // An unrelated session lock must not affect the posting transaction assertion.
+            await client.query("SELECT pg_advisory_xact_lock(264)");
             await client.query("SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE", [ids.fg]);
             const pending = rejectService.create(request(), ACTOR);
             let advisory = -1;
             for (let attempt = 0; attempt < 250; attempt += 1) {
-                const waiting = await client.query("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
-                if (waiting.rows[0].n > 0) {
-                    const locks = await client.query("SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory'");
-                    advisory = locks.rows[0].n;
+                const waiting = await client.query<{ pid: number }>(`
+                    SELECT DISTINCT pid FROM pg_locks
+                    WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                      AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                `);
+                if (waiting.rows.length > 0) {
+                    const locks = await client.query<{ n: number }>(`
+                        SELECT COUNT(*)::int AS n FROM pg_locks
+                        WHERE locktype = 'advisory'
+                          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                          AND pid = ANY($1::int[])
+                    `, [waiting.rows.map(({ pid }) => pid)]);
+                    advisory = locks.rows[0]?.n ?? -1;
                     break;
                 }
                 await Bun.sleep(20);
