@@ -5,7 +5,7 @@ Scope: apps/web/src/features/inventory/rm, apps/web/src/features/inventory/fg/bu
 Reviewer: claude:claude-fable-5-2 (the building session; the CODE review by another model family follows)
 Findings: none
 Remediation: not needed
-Re-review: no fix. `bun run check:security` last line: `security-quality: PASS (34 changed files, 2 security scope(s))`
+Re-review: no fix. `bun run check:security` last line: `security-quality: PASS (38 changed files, 2 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — RM supplier limit per request
