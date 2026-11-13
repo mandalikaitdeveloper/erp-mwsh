@@ -81,7 +81,7 @@ export function SupplierPicker({
                     aria-invalid={ariaInvalid}
                     aria-expanded={open}
                     disabled={disabled}
-                    className="w-full justify-between h-8 text-xs"
+                    className="w-full justify-between h-8 text-xs aria-invalid:border-destructive aria-invalid:ring-destructive/20"
                 >
                     <span className="flex items-center gap-1.5 truncate">
                         {selected ? (

@@ -49,6 +49,7 @@ const RMSupplierFormRowSchema = z.object({
 }).refine((row) => row.supplier_slug != null || row.supplier != null, {
     message: "Supplier wajib dipilih.",
     path: ["supplier_slug"],
+    when: (payload) => typeof payload.value === "object" && payload.value !== null,
 });
 
 export const RMFormSchema = RequestRMSchema.extend({

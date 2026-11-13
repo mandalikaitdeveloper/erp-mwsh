@@ -112,6 +112,28 @@ describe("RMSupplierTable", () => {
         expect(priceInput.getAttribute("aria-describedby")).toBe(priceError.id);
     });
 
+    it("shows supplier and price errors together when both fields are invalid", async () => {
+        render(wrap(
+            <Harness defaultValues={{
+                suppliers: [{ supplier_slug: undefined, currency: "IDR", unit_price: 10, is_preferred: false }],
+            }} />,
+        ));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Harga supplier 1" }), { target: { value: "" } });
+
+        await act(async () => {
+            await latestForm?.trigger();
+        });
+
+        const row = screen.getAllByRole("row")[1]!;
+        const supplierPicker = within(row).getByRole("combobox", { name: "Supplier 1" });
+        const alerts = within(row).getAllByRole("alert");
+        expect(alerts.map((alert) => alert.textContent)).toEqual([
+            "Supplier wajib dipilih.",
+            "Masukkan harga dari 0 hingga 1.000.000.000 dengan maksimal 4 angka desimal.",
+        ]);
+        expect(supplierPicker.getAttribute("aria-invalid")).toBe("true");
+    });
+
     it("preferred radio is one-of: marking row B preferred unmarks row A", async () => {
         render(
             wrap(
