@@ -8,6 +8,8 @@ commit `a1c90231`). Status: planned ([plan](../../../plans/2026-11-13-wo-bulk-ap
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 
+Floorplan: list report (unchanged). The approval is a toolbar action of the selection; the confirmation is a dialog.
+
 - The left selection column serves reports, planning actions, and bulk WO approval (AC24).
 - The toolbar shows "Approve n WO" when a selected row on the current page has a `Pending` WO and the
   user holds `candidate-approve` for its purchase category. With several categories or more than 100
@@ -42,19 +44,22 @@ commit `a1c90231`). Status: planned ([plan](../../../plans/2026-11-13-wo-bulk-ap
 
 ## Purchase Draft candidate panel ("Kebutuhan dari WO")
 
+Floorplan: list report (`/purchase/draft/<category>`, unchanged). The panel is a section of it with its own
+filter row and table. The selection toolbar sits between the filter row and the table.
+
 - The table gets the same left selection column as Recommendation (`DataTable` multi-select). It
   replaces the old separate "Pilih Approve" column; the `enableBulkApprove` checkbox column is removed.
 - Every row can be selected. The selection works across pages, because the panel loads the whole
   bucket at once. It resets when the period or the category changes.
 - The toolbar shows "n dipilih", then "Cetak terpilih", "Approve n WO", and "Batal pilih".
-  - "Cetak terpilih" prints only the selected rows with the existing candidates print.
+  - "Cetak terpilih" prints only the selected rows with the candidates print (see Print below).
   - "Approve n WO" shows when a selected row has a `DRAFT` WO without an open correction and the user
     holds `candidate-approve` for the panel's category. The panel has one category, so the dialog
     has no category choice.
 - The confirmation dialog is the Recommendation dialog: up to 100 WO, the skipped rows with their
   reason (WO already approved, WO in correction, above 100), and the changed-data block.
 - After the call, the toast says "n disetujui, m gagal". A failed row shows its message under the
-  WO status. Approved rows leave the selection; failed rows stay selected.
+  WO status. Approved rows leave the selection; failed rows and rows that were not sent stay selected.
 
 ```wireframe
 Kebutuhan dari WO                          [ Mei 2026 ] [ Cetak / PDF ]
@@ -65,6 +70,14 @@ Kebutuhan dari WO                          [ Mei 2026 ] [ Cetak / PDF ]
 [x] Biang B   Supplier X   Qty  80  DRAFT     [Detail]
 [x] Biang C   Supplier Y   Qty  40  APPROVED  [Detail]
 ```
+
+## Print (all Purchase prints)
+
+- "Cetak / PDF" and "Cetak terpilih" of the candidate panel, and the print buttons of the PO detail (object page),
+  open `print-host.html` in a new tab. The print dialog opens there by itself. The ERP tab stays usable.
+- A blocked popup shows "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
+  in the place where each screen shows its print warning today.
+- Forecast RM prints behave as before.
 
 ## PO editor
 
