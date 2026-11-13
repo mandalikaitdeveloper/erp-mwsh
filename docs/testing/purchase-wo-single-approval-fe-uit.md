@@ -1,6 +1,6 @@
 # Purchase WO Single Approval FE UIT
 
-Status: run | 12 Pass, 0 Fail, 0 Not run on 2026-11-02.
+Status: partly run | 2026-11-02: 12 Pass, 0 Fail. 2026-11-13 change (plan `2026-11-13-wo-bulk-approve-selection`): U-01–U-03 superseded; U-13–U-19 Not run (browser run waits for the user's yes).
 FE source of the controls in this document: branch `feature/wo-single-approval`, commit `522bfd09`.
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
@@ -29,7 +29,7 @@ role of each account; do not hard-code a division or position name. `<c>` is `lo
 
 | Actor | Permission keys | Use |
 | --- | --- | --- |
-| A1 planner | `purchase:po:<c>:read`, `purchase:po:<c>:candidate-approve`, `forecast:rm:read` | U-01, U-02, U-03 |
+| A1 planner | `purchase:po:<c>:read`, `purchase:po:<c>:candidate-approve`, `forecast:rm:read` | U-01, U-02, U-03, U-13–U-17 |
 | A2 purchasing staff | `purchase:po:<c>:read`, `purchase:po:<c>:write`, `purchase:po:<c>:order` | U-04, U-05, U-06, U-07, U-09 |
 | A3 publisher | A2 keys and `purchase:po:<c>:publish` | U-08 |
 | A4 approver | `purchase:po:<c>:read`, `purchase:po:<c>:approve`; higher Position than A2 in the same Division | U-10 |
@@ -40,7 +40,7 @@ A3 `staff-purchasing@flamboyan.local` (seed role, Staff, holds `publish`); A2 `n
 (staff keys without `publish` and `amend`); A5 `am@uit.local`; A6 `ro@uit.local`. The run
 accounts are Staff in their own child Divisions of Purchasing. A system account only deleted and
 reset fixtures, never ran a case.
-| A6 read-only | `purchase:po:<c>:read`, `forecast:rm:read` | U-02 |
+| A6 read-only | `purchase:po:<c>:read`, `forecast:rm:read` | U-02, U-15 |
 
 ## Fixtures
 
@@ -66,9 +66,9 @@ quantity differs from the allocation (rule also on `main`).
 | ID | AC | Actor | Steps | Expected result | Result |
 | --- | --- | --- | --- | --- | --- |
 | 2026-11-02 | Claude Opus 5.5 (Playwright, headless Chromium) | `522bfd09` | 12 Pass |
-| U-01 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, click "Pilih semua", then try one more checkbox | 100 rows selected; the other checkboxes are disabled; the note "Maksimal 100 baris per approve" shows; the request has 100 rows | Pass: 100 selected; row 120 disabled; note shown; request 100 rows, 200; DB 100 `APPROVED` |
-| U-02 | AC25 | A1, A6 | Open the Recommendation table and the Purchase Draft candidate panel as A6, then as A1 | A6 sees no row checkbox and no "Approve terpilih". A1 sees both on each screen | Pass: A6 0 checkboxes and no action on both screens; A1 has them on both. Other-category block not reachable: each screen lists one category (logic test covers it) |
-| U-03 | AC25 | A1 | Select one row of `<c>`, then a row of the other category; select the F2 rows and click "Approve terpilih (3)" | The other-category row is disabled. Toast "2 disetujui, 1 gagal"; two rows show `Approved`; the stale row keeps its checkbox and shows its message inline | Pass: toast "2 disetujui, 1 gagal"; 001, 002 `APPROVED`; 003 keeps its checkbox with "Work Order berubah. Pilih lagi untuk approve" |
+| U-01 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, click "Pilih semua", then try one more checkbox | 100 rows selected; the other checkboxes are disabled; the note "Maksimal 100 baris per approve" shows; the request has 100 rows | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
+| U-02 | AC25 | A1, A6 | Open the Recommendation table and the Purchase Draft candidate panel as A6, then as A1 | A6 sees no row checkbox and no "Approve terpilih". A1 sees both on each screen | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
+| U-03 | AC25 | A1 | Select one row of `<c>`, then a row of the other category; select the F2 rows and click "Approve terpilih (3)" | The other-category row is disabled. Toast "2 disetujui, 1 gagal"; two rows show `Approved`; the stale row keeps its checkbox and shows its message inline | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
 | U-04 | AC28 | A2 | Open F4 in the editor; set the line quantity to 70, then to 80 | `wo_open_qty` is 70. At 70 the "Alasan qty beda WO" field hides; at 80 it shows with the stored reason | Pass: `wo_open_qty` 70; field hidden at 70, shown at 80 with the stored reason |
 | U-05 | AC36 | A2 | Open F4, change only the PO notes, save, reload | The detail still shows "Sisa stok gudang kurang" for the line | Pass: the PO "Catatan" changed (AC36 text corrected 2026-11-02: the editor has no line notes field); `PUT` 200 sent the reason; reason kept after reload |
 | U-06 | AC10 | A2 | Open "Terbitkan PO" or "Ajukan approval" on F5 | The checklist marks "Tanggal kirim" and "PPN" missing; the submit button is disabled | Pass: "Tanggal kirim" and "PPN" not done; "Ajukan approval" disabled (flag on) |
@@ -78,11 +78,18 @@ quantity differs from the allocation (rule also on `main`).
 | U-10 | AC21 | A4 | Flag off with F7: open the sidebar and F7 | The approval inbox shows F7; approve and "Minta Koreksi PO" show and work | Pass: inbox lists F7; "Setujui PO" and "Minta Koreksi" show; approve 200 with `idempotency_key`; status "Dipesan" |
 | U-11 | AC9 | A5 | Open the F4 detail after it is ordered, then print it | Each line with a reason shows it under the quantity; the print shows it in the line notes | Pass: detail and print show "Alasan: Sisa stok gudang kurang" |
 | U-12 | AC45 | A5 | Open "Ubah PO" on F6: add a charge; reset; turn only "Non-PPN" on and save | Adding a charge turns "Tanpa biaya tambahan" off and sends the charge with `no_additional_charges = false`. "Non-PPN" alone enables save and sends only `vat_exempt = true` | Pass: adding a charge turns the switch off; payload `no_additional_charges: false` + charge; "Non-PPN" alone sent only `vat_exempt: true` (F4 set to `vat_exempt = false` by SQL as a legacy PO) |
+| U-13 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, tick 2 Pending rows in the left column | The toolbar shows "Setujui 2 WO"; the dialog "Konfirmasi persetujuan Work Order" lists WO ID, material, code, quantity; "Setujui 2 WO" sends 2 rows | Not run |
+| U-14 | AC24 | A1 | On `/forecast/rm` select every row of a page that holds rows of `<c>` and the other category | The toolbar says "Tinjau persetujuan WO"; the dialog asks the category, then lists only that category and counts the others | Not run |
+| U-15 | AC25 | A1, A6 | On `/purchase/draft/<c>` tick rows as A6, then as A1 | A6: "Cetak terpilih" and "Batal pilih" only. A1: "Setujui n WO" too. Single approval through "Detail" stays for A1 | Not run |
+| U-16 | AC24 | A1 | On `/purchase/draft/<c>` with F1, tick a row on page 1 and one on page 2; then change the status filter | The toolbar counts 2 across pages; the filter change clears the selection | Not run |
+| U-17 | AC25 | A1 | On `/purchase/draft/<c>` tick the F2 rows and approve | Toast "2 disetujui, 1 gagal"; approved rows leave the selection; the stale row stays ticked and shows its message under Status WO | Not run |
+| U-18 | AC46 | A1 | On `/purchase/draft/<c>` tick 3 rows and click "Cetak terpilih" | A new tab opens; the print lists the 3 rows and their totals only; the print dialog opens by itself | Not run |
+| U-19 | AC47 | A1, A2 | Click "Cetak / PDF" on the candidate panel and "Cetak PDF" on a PO detail; then block pop-ups and click again | Each print opens `print-host.html` in a new tab (not a sized window) and its print dialog opens; with pop-ups blocked the screen shows "Pop-up diblokir browser…" | Not run |
 
 ## Network proof
 
 The request method, path, status code, and the request payload for each mutating case:
-U-01 and U-03 `POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk`,
+U-01 and U-03 (superseded), U-13 and U-17 `POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk`,
 U-05 `PUT /api/app/purchase/po/:slug`, U-07 `PATCH /api/app/purchase/po/:slug/financials`,
 U-08 `POST /api/app/purchase/po/:slug/submit` (with `idempotency_key`),
 U-10 `POST /api/app/purchase/po/:slug/approve` (with `idempotency_key`),

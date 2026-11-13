@@ -4,7 +4,7 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 Both screens keep single WO approval: "Review" in Recommendation and "Detail" in Purchase Draft.
 Bulk WO approval is added beside it, from the selection toolbar (user decision 2026-11-13, reverses
-commit `a1c90231`). Status: planned ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md)).
+commit `a1c90231`). Status: implemented ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md)).
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 

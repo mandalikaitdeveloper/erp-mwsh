@@ -88,7 +88,7 @@ Notes (only decisions a skill template cannot show):
 - Doc reviewer: Codex CLI, gpt-6-luna, effort high
 - Main executor: Claude Code, claude-opus-5-5 (this session)
 - Parallel executors: `none`
-- Code reviewer: Codex CLI, gpt-6-luna, effort medium, fresh session per round; per track (`be`, `fe`) and one whole-branch round set after both (Full, two tracks)
+- Code reviewer: Codex CLI, gpt-6-luna, effort high (user, 2026-11-13; was medium), fresh session per round; per track (`be`, `fe`) and one whole-branch round set after both (Full, two tracks)
 - Review cap: 5 (Full)
 - Finish: push + draft PR + CI check
 - GitHub tracking: `yes`
@@ -140,3 +140,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | T15 | claude:opus-5-5 | 7f4382d6 → (this commit) | `bun run --cwd apps/web test:logic src/test/forecast/rm/use.rm.test.tsx`; `tsc --noEmit` | 0 (RED 3 fail → GREEN 16 pass; tsc 0) | `categorySlugs`, `setCategorySlugs` (page 1), reset clears, group switch keeps; `queryParams` carries the field, so the report selection fingerprint and `planningSelectionKey` change and the selection clears (BR5). GitHub tick: `gh.ts: no checkbox for T15 in issue #325`. No lesson |
 | task | T16 | claude:opus-5-5 | 139b92da → (this commit) | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/` (incl. rm-category-filter, index); `test:logic src/test/forecast/rm`; `tsc --noEmit` | 0 (RED: module missing → GREEN; ui 172 pass; logic 199 pass; tsc 0) | `rm-category-filter.tsx` (Popover + Command + Checkbox, `take` 500, 500 note, loading and error states); filter row moved to `rm-filter-row.tsx`, `index.tsx` 397 → 334 lines (FA08); Reset shows for an active category. Incident: a `beforeEach` arrow returned the mock and Vitest ran it as teardown → lesson L160. Bulk Reset rows come from the server-filtered page, so it offers only filtered rows (no extra code). `visual: /forecast/rm` pending the user's browser yes. GitHub tick: `gh.ts: no checkbox for T16 in issue #325` |
 | security | fe | claude:opus-5-5 | e820543b | `frontend-security-review` checklist; `bun run check:security` | PASS, 0 findings | [fe-security](../reviews/2026-11-13-wo-bulk-approve-selection-fe-security.md) |
+| task | T8 | claude:opus-5-5 | (fe security) → (this commit) | link checker (0 missing); `git diff --check` (0); `rg -n "planned \("` (no hit); `bun run --cwd apps/api postman:validate` (valid) | 0 | Module docs, forecast README row, and both PRD rows `implemented`; rm-category-filter AC3, BR4, AB2, api.md say 422 for the report POSTs (T13 finding); UIT: U-01–U-03 superseded, U-13–U-19 and C-01–C-04 Not run (browser run waits for the user); Postman request "Master RM filtered by RM category". Code reviewer effort set to high (user). No lesson |

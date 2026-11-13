@@ -1,6 +1,6 @@
 # Forecast — RM category filter
 
-Status: planned ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
+Status: implemented ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/forecast/rm/rm-planning.schema.ts`, frontend `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/forecast/rm` (no new endpoint)
 Files: [api](api.md) · [ui](ui.md)
@@ -68,7 +68,7 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Forecast user | Filter Forecast RM by RM category | `forecast:rm:read` (exists) | all | planned |
+| Forecast user | Filter Forecast RM by RM category | `forecast:rm:read` (exists) | all | implemented |
 | Any signed-in user | Read the RM category options | none (global lookup, BSEC001) | all | exists |
 
 No new permission key.
@@ -90,12 +90,12 @@ Out of scope:
 
 | ID | Rule | Layer | Status |
 |---|---|---|---|
-| BR1 | With `category_slugs`, the scope keeps only RM whose category slug is in the list. An RM without a category is left out. Without the field, nothing changes. | service (SQL) | planned |
-| BR2 | The filter applies before the sort and the page, like `search`, so `total` and the pages count only matching RM. | service (SQL) | planned |
-| BR3 | A slug that matches no category returns no rows for that slug. It is not an error. | service | planned |
-| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. It is one comma-separated string in the URL and in the report body (correction 2026-11-13, see Decisions); the backend splits it with one helper. A longer or malformed list returns 400. | contract | planned |
-| BR5 | A filter change resets the page to 1 and clears the row selection. | UI | planned |
-| BR6 | Others RM (`is_others=true`) applies the same filter in all four of its paths. The Forecast Others screen gets no control in this change. | service | planned |
+| BR1 | With `category_slugs`, the scope keeps only RM whose category slug is in the list. An RM without a category is left out. Without the field, nothing changes. | service (SQL) | implemented |
+| BR2 | The filter applies before the sort and the page, like `search`, so `total` and the pages count only matching RM. | service (SQL) | implemented |
+| BR3 | A slug that matches no category returns no rows for that slug. It is not an error. | service | implemented |
+| BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. It is one comma-separated string in the URL and in the report body (correction 2026-11-13, see Decisions); the backend splits it with one helper. A longer or malformed list is rejected: 400 on a GET, 422 on a report POST. | contract | implemented |
+| BR5 | A filter change resets the page to 1 and clears the row selection. | UI | implemented |
+| BR6 | Others RM (`is_others=true`) applies the same filter in all four of its paths. The Forecast Others screen gets no control in this change. | service | implemented |
 
 ## Acceptance criteria
 
@@ -103,7 +103,7 @@ Out of scope:
 |---|---|---|
 | AC1 | Given RM A (category `botol`), B (`kemasan`), and C (no category), when the list runs with `category_slugs=botol,kemasan`, then A and B return, C does not, and `total` is 2. | service test |
 | AC2 | The same filter on a Recommendation group, on the report (CSV rows), on `GET /export`, on `GET /planning/report`, and on Others RM (each of its four paths) returns only matching RM. | service test |
-| AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400, on the list GET and on the report POST. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
+| AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400 on the list GETs and 422 on the report POSTs (default status of their `validate`, found in T13). Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
 | AC4 | On `/forecast/rm`, choosing two categories writes `category_slugs` to the URL, sets the page to 1, clears the selection, and the list query sends the slugs. "Reset" clears the filter. | logic test + UI test |
 | AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the same string; the Bulk horizon material list (`GET /planning/report`) sends the active filter; Bulk Reset offers only rows of the filtered list page. | logic test (service and report builder exact calls) |
 | AC6 | With more than 500 categories, the selector shows the first 500 by name and the note "Hanya 500 kategori pertama yang tampil". | UI test |
@@ -113,7 +113,7 @@ Out of scope:
 | ID | Case | Attack | Expected result | Rule | Test |
 |---|---|---|---|---|---|
 | AB1 | SQL injection | Send `category_slugs=botol') OR 1=1--` | The slug is a bound array value in a tagged template; no injection, no row | D04, BR3 | service test |
-| AB2 | Oversized filter | Send 10 000 slugs | 400 from the schema (max 50) | H02, BR4 | schema test |
+| AB2 | Oversized filter | Send 10 000 slugs | 400 (GET) or 422 (report POST) from the schema (max 50) | H02, BR4 | schema test |
 
 ## SOP decisions
 

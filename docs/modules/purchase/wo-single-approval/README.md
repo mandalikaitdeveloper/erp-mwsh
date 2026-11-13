@@ -1,6 +1,6 @@
 # Purchase — One approval at the Work Order, PO completeness gate
 
-Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md)); bulk WO approval from the selection toolbar: planned ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
+Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md)); bulk WO approval from the selection toolbar and the Purchase print host: implemented ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/` and `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/purchase`
 Related: [approval hierarchy](../README.md) (kept, can be switched off), [simplify](../simplify/README.md)
@@ -262,7 +262,7 @@ User decisions 2026-11-06 (plan [`2026-11-06-po-wo-qty-gap`](../../../plans/2026
 - Fix: the create and replace routes no longer require `destination_warehouse_slug`. The 2026-11-04 round 2
   made it optional in the service, the web form, and `@erp/shared`, but `po.route.ts` still refused it (400).
 
-User decisions 2026-11-13 (plan [`2026-11-13-wo-bulk-approve-selection`](../../../plans/2026-11-13-wo-bulk-approve-selection.md)), planned:
+User decisions 2026-11-13 (plan [`2026-11-13-wo-bulk-approve-selection`](../../../plans/2026-11-13-wo-bulk-approve-selection.md)), implemented:
 
 - Bulk WO approval returns in Recommendation and Purchase Draft. This reverses commit `a1c90231` of 2026-11-10;
   the user confirmed the owner of that decision approved it.

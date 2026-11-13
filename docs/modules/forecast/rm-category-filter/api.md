@@ -3,7 +3,7 @@
 No new endpoint. One optional field joins `RmPlanningQueryFields`
 (`packages/shared/src/forecast/rm/rm-planning.schema.ts`) and the report body `rmReportQuery`
 (`packages/shared/src/forecast/rm/rm-forecast.schema.ts`). Every endpoint that parses `QueryForecastRmSchema`,
-`QueryRmPlanningSchema`, or `RequestForecastRmReportSchema` accepts it. Status: planned.
+`QueryRmPlanningSchema`, or `RequestForecastRmReportSchema` accepts it. Status: implemented.
 
 | Field | Type on the wire | Rule |
 |---|---|---|
@@ -24,5 +24,5 @@ load their materials from `/planning/report`; Bulk Reset uses the rows of the fi
 Open PO, and detail reads do not list rows and do not change. The bulk write endpoints take
 explicit `rm_slugs`, chosen from the filtered material list.
 
-Errors: 400 `VALIDATION_ERROR` for a malformed list (existing `validate("query", ...)` and `validate("json", ...)`). 401 and 403 as today.
+Errors: a malformed list is a validation error: 400 on the GET endpoints (`validate("query", ..., 400)`) and 422 on the report POSTs (`validate("json", RequestForecastRmReportSchema)` keeps its default status, `rm-forecast.route.ts:56-57`). 401 and 403 as today.
 The response shape does not change.
