@@ -1,5 +1,9 @@
 # Latest verification after low-finding remediation
 
+Final follow-up source commit: 650dfec728695824f76358859e07626fddad7d2a.
+Final typecheck, conventions, security, and lessons check passed.
+Conventions retain one existing R007 warning. Security reports 60 changed files and zero scanned production-source scopes.
+
 The earlier transcript below is historical. Its migration results are superseded by the following runs.
 
 - Full backend-verify --skip web after commit 30abf76e source: exit 0.
@@ -1073,21 +1077,24 @@ src/inventory/fg/fg.schema.test.ts:
 (pass) FG code spreadsheet safety > RequestFGSchema rejects -1+1
 (pass) FG code spreadsheet safety > RequestFGSchema rejects @cmd
 (pass) FG code spreadsheet safety > RequestFGSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > RequestFGSchema rejects =1+1
+(pass) FG code spreadsheet safety > RequestFGSchema rejects 
+=1+1
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects 'FG-001 [0.29ms]
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects =1+1
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects +SUM(A1:A2)
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects -1+1
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects @cmd
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > FGImportRowSchema rejects =1+1
+(pass) FG code spreadsheet safety > FGImportRowSchema rejects 
+=1+1
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 'FG-001 [0.04ms]
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects =1+1
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects +SUM(A1:A2)
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects -1+1
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects @cmd
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects =1+1
+(pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 
+=1+1
 (pass) FG percentage bounds > accepts CRUD percentage value %s [0.02ms]
 (pass) FG percentage bounds > accepts CRUD percentage value %s
 (pass) FG percentage bounds > accepts CRUD percentage value %s
