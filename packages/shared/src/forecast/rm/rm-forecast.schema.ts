@@ -8,6 +8,7 @@ import {
   ForecastTrendEnumSchema,
 } from "../../enums.js";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
 import { ResponseRmNoteSchema } from "./note.schema.js";
@@ -127,6 +128,9 @@ export const ResponseForecastRmSchema = z.object({
   lead_time: z.number().nullable(),
   moq: z.number(),
   current_stock: z.number(),
+  // Additive (rm-stock BR9): the latest earlier operational GOOD balance, set only when the read
+  // month has no operational stock row for this RM. Null on a Kertas Tester member row.
+  stock_last_balance: z.object({ period_month: PeriodMonthSchema, qty: z.number() }).nullable().optional(),
   need_produce: z.number(),
   total_forecast: z.number(),
   safety_stock: z.number(),

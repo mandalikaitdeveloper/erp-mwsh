@@ -57,6 +57,9 @@ export const ResponseRMStockSchema = z.object({
         }),
     ),
     updated_at: zDate.nullable(),
+    // Additive (rm-stock BR8): set only when the selected month has no row for this item and the
+    // latest earlier month holds a physical balance other than 0 ("Belum SO bulan ini").
+    last_balance: z.object({ period_month: PeriodMonthSchema, physical_qty: z.number() }).nullable().optional(),
 });
 export type ResponseRMStockDTO = z.infer<typeof ResponseRMStockSchema>;
 
