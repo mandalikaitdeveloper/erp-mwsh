@@ -3,7 +3,7 @@
 Status: implemented (plan [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/` and `inventory/shared/`, readers in `purchase/po/`, `forecast/rm/`, `forecast/recipe/materials/`; contract `packages/shared/src/inventory/rm/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/purchase/po/`
 Base path: `/api/app/inventory/rm`, `/api/app/purchase/po`
-Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md)
+Plans: [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md); [currency guard](../../../plans/2026-11-13-supplier-currency-guard.md)
 
 Other files: [data.md](data.md), [flow.md](flow.md), [api.md](api.md), [ui.md](ui.md).
 
@@ -124,7 +124,8 @@ Out of scope:
 | AC10a | Given a supplier with default IDR, a USD link for the RM, and a USD draft, when the supplier compare is read, then that supplier row shows the USD draft as `merge_draft`, and "Add To PO" merges into it. | service test |
 | AC11 | Given a USD link, when the RM list, export, sheet, candidate bucket, supplier compare, RM forecast work order, and recipe materials are read, then each shows USD and converts with the USD rate. | service tests per reader |
 | AC12 | Given a USD supplier, when a user picks it in an RM form row, then the row currency defaults to USD and can be changed. | web logic test + visual |
-| AC13 | Given an insert into `supplier_materials` without a currency (old API version during deploy), before or after the trigger exists, then after the migration the row has the supplier currency and the column is `NOT NULL`. | migration test |
+| AC13 | The original rollout migration fills missing currency and backfills existing links. The historical migration test preserves this behavior in rollback transactions. | historical migration test |
+| AC14 | After rollout, omitted or null currency fails with SQLSTATE 23502. A failed conflict upsert preserves the stored price and currency. Explicit currency succeeds. | guard migration tests |
 
 ## Abuse cases
 
@@ -140,7 +141,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D01 | One migration: add the column nullable, add a `BEFORE INSERT` trigger that fills a null currency from the supplier, backfill from `suppliers`, then set `NOT NULL`. The old and the new API version never serve at the same time (Rollout step 1) | A writer that omits the column still gets a valid row (AC13); a conflict update by an old instance is prevented by the Rollout, not by the database |
+| D01 | The original migration fills missing currency during rollout. After rollout, migration `20261113090000_supplier_material_currency_guard` removes that trigger and function. `NOT NULL` rejects omitted or null currency. | Every writer must supply the currency of its price. A conflict upsert cannot silently use the supplier default. |
 | D13 | `NOT NULL` on `supplier_materials.currency` | BR1 holds for every writer, also raw SQL |
 | D09 | `syncSuppliers` resolves the suppliers in one query and writes the links in one statement, as the RM import does | Today it runs a resolve and an upsert per row (`rm-write.shared.ts:50-83`); this change rewrites that function |
 | D14 | Keep the one lock order of today: supplier → PO → RM → link, each set `ORDER BY id`. A writer may skip a step but never inverts two. A new link is serialized by the lock on its RM row, which every link writer takes first. Per writer, see [flow.md#lock-order](flow.md#lock-order) | Lock on links alone cannot prevent a deadlock when a writer holds an earlier resource |
@@ -161,6 +162,8 @@ Out of scope:
 - 2026-11-11 (DESIGN review r3): the RM form and the FG builder must send a currency on every
   supplier row. An old browser tab fails with 422 until it is reloaded. The user accepted it.
 
+- 2026-11-13: rollout confirmed complete. Remove the fill trigger and use `NOT NULL` as the guard (issue #266).
+
 ## Rollout
 
 1. Stop every API and worker instance of the old version. Then run `migrate deploy`. Then start
@@ -170,8 +173,10 @@ Out of scope:
    `rm/import/bulk/bulk.upsert.ts:299-311`).
 2. Every user of the RM screen, the FG builder, and the PO screens reloads the page. A tab that
    is not reloaded gets 422 on an RM or FG builder save (SOP decisions, H06); a reload fixes it.
-3. The insert trigger (AC13) stays as a guard for a writer that omits the column. It does not
-   make an overlap of the two versions safe.
+3. After rollout, deploy `20261113090000_supplier_material_currency_guard`. Confirm that all API and worker instances send currency first.
+4. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
+5. Run deployment when imports are idle. The migration fails after five seconds if it cannot acquire its lock.
+6. Retry after active transactions finish. Never resume an old writer after the guard migration.
 
 ## Accepted risks and follow-ups
 

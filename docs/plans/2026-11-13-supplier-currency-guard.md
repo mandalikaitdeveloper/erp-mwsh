@@ -199,3 +199,8 @@ Retain explicit production writers and read-only references unchanged.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+
+| baseline | be | codex:gpt-6 | ed4813a5 → 60d62446 | API gate; original currency migration test | 0 | 23 architecture tests; typecheck; 8 migration tests passed. Isolated database and Redis targets configured. |
+| build | T1 | codex:gpt-6 | 60d62446 → 08cbfc6f | RED currency guard tests; generated Prisma typecheck; GREEN test:migration; API test; typecheck; conventions; parity | RED 1/2, GREEN 0 | RED: 4 expected guard failures and missing-currency compile errors. GREEN: 14 currency tests; 246 migration pass, 3 existing skip; 5375 API pass; 0 fail. Schema diff empty; both database statuses current. Existing R007 warning. Lessons: existing L091, L120; no duplicate lesson. |
+
+UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.
