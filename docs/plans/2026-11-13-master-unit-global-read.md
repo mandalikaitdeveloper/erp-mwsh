@@ -44,7 +44,7 @@ routes. No new permission requirement for size or category lists.
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | docs | `AGENTS.md`, `.agents/skills/backend-dev-flow/SKILL.md` (Authorization summary), `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/owasp.md` (A01 row), `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-auth/references/rbac.md`, `.agents/skills/backend-security-review/SKILL.md`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/backend-module/SKILL.md`, `.agents/skills/backend-module/templates/06-tests.md`, `docs/testing/api-integration.md`, `.agents/skills/frontend-auth/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` | `backend-auth`, `lessons-learned` | S01, T02, FS01 | `grep -rn -e "authenticated-only" -e "self-service" -e "S01 exception" AGENTS.md .agents/skills docs/conventions docs/testing` shows the second exception next to every copy of the first (the hit in `lessons-learned/references/review-lessons.md` is history and stays as it is); `grep -rn -e "every route" -e "Every route" AGENTS.md .agents/skills docs/conventions docs/testing` shows no summary that contradicts the exception; sentence length per the writing standard | – |
+| T1 | docs | docs | `AGENTS.md`, `.agents/skills/backend-dev-flow/SKILL.md` (Authorization summary), `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/owasp.md` (A01 row), `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-auth/references/rbac.md`, `.agents/skills/backend-security-review/SKILL.md`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/backend-module/SKILL.md`, `.agents/skills/backend-module/templates/05-handlers-routes-mod.md`, `.agents/skills/backend-module/templates/06-tests.md`, `.agents/skills/frontend-security-review/SKILL.md`, `docs/testing/api-integration.md`, `.agents/skills/frontend-auth/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` | `backend-auth`, `lessons-learned` | S01, T02, FS01 | `grep -rn -e "authenticated-only" -e "self-service" -e "S01 exception" AGENTS.md .agents/skills docs/conventions docs/testing` shows the second exception next to every copy of the first (the hit in `lessons-learned/references/review-lessons.md` is history and stays as it is); `grep -rn -e "every route" -e "Every route" AGENTS.md .agents/skills docs/conventions docs/testing`: each hit that states S01 as a rule names the exceptions or points to S01 in `rules/security.md` (see N5); sentence length per the writing standard | – |
 | T2 | be | auth | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts` | `backend-auth`, `backend-testing` | S01 (BSEC001) | `bun test scripts/__tests__/check-security-quality.test.ts` (fails first: an allowlisted `GET /` passes; in the same file a write and a `GET /:id` without a permission still fail; a `GET /` in a file off the list still fails) | T1 |
 | T3 | be | endpoint | `apps/api/src/modules/application/master/unit/unit.route.ts`, `apps/api/src/test/master/unit/unit.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, T02, A01 | `bun run --cwd apps/api test src/test/master/unit/` (fails first: a non-system token without a permission gets 200 on the list; 401 without a token on each of the six unit endpoints: `GET /`, `POST /`, `GET /:id`, `PUT /:id`, `DELETE /bulk`, `DELETE /:id`; 403 stays on `GET /:id` and the writes) | T2 |
 | T4 | docs | docs | `docs/modules/master/unit/README.md`, `docs/modules/master/unit/api.md`, `docs/modules/master/unit/ui.md`, `docs/modules/README.md` (index line), `docs/testing/master-unit-global-read-fe-uit.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (unit folder description), `docs/lessons/` (UIT screenshot lesson), `docs/plans/2026-11-13-master-unit-global-read.md` (ledger) | `module-documentation`, `lessons-learned` | – | the README has a `SOP decisions` row for S01 (global lookup read, N1) and an `Abuse cases` table whose rows name their T3 tests: no token → 401; a token without a permission reads the list (allowed by decision) and still gets 403 on `GET /:id` and the writes; links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; runs before the last CODE review | T3 |
@@ -65,6 +65,10 @@ Notes:
   docs for the `Unit` model. `ui.md` lists the screens that call the list and the guard that
   stays (N3). The UIT document holds the browser cases for the RM list filter and the FG form
   with an account that has no `master:unit:read`; a case not run is marked `not run`.
+- N5: the "every route" sentences that state S01 as a rule get the exception or a pointer to
+  S01. Sentences about one route kind stay as they are, because no global lookup read is of that
+  kind: sub-routes (`rbac.md` row on preview and status, `anti-patterns.md` parent router),
+  `import-pipeline/SKILL.md`, `sheet-sync/references/backend.md`, and `bodyLimit` (S06).
 - N3: the frontend keeps the `master.unitRead` route guard and sidebar entry of the unit
   management screen. The screen also calls `GET /:id` and the writes.
 
@@ -77,15 +81,15 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution, user decision 2026-11-13)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-fable-5-2`
 - Doc reviewer: `codex:gpt-6-luna` (effort high)
-- Main executor (contract + be): `claude:claude-fable-5-2`
+- Main executor (contract + be): `claude:claude-opus-5-5` (user decision 2026-11-13: Opus, not Fable)
 - Parallel executors (fe, be-<module>, or `none`): `none`
 - Code reviewer: `codex:gpt-6-luna` (effort medium); the whole-branch CODE review also covers `939eb284` (FG default pins)
-- Review cap: 5
+- Review cap: 5 (CODE). PLAN: the user removed the cap on 2026-11-13 ("sampai approved") after round 5
 - Finish: `push + draft PR + CI check`
 - GitHub tracking: `no` (progress comments on issue #256)
 - Team mode: `solo`
