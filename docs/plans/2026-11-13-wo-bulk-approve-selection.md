@@ -81,7 +81,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: 1 = Full execution (user, 2026-11-13; plan approved at commit 3c252711)
+- Execution mode: 1 = Full execution (user, 2026-11-13; plan approved at commit 3c252711; addendum A1 approved at 8d4fc475, mode 1 kept)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: Claude Code, claude-opus-5-5
@@ -121,3 +121,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r4 | – | codex:gpt-6-luna high | f16ae6b4 | `codex exec -s read-only` | REVISE, 2 medium | [r4](../reviews/2026-11-13-wo-bulk-approve-selection-plan-r4.md) |
 | review-PLAN-r5 | – | codex:gpt-6-luna high | d88b71ec | `codex exec -s read-only` | REVISE, 3 medium (F5 rejected) | [r5](../reviews/2026-11-13-wo-bulk-approve-selection-plan-r5.md) |
 | review-PLAN-fix | – | codex:gpt-6-luna high | c5971ee9 | `codex exec -s read-only` (fix diff only) | REVISE, 1 medium label, fixed after cap | [fix](../reviews/2026-11-13-wo-bulk-approve-selection-plan-fix.md) |
+| task | T0 | claude:opus-5-5 | af6e8dbf → – (no commit) | shared gate; `check:parity`; `turbo run typecheck` api+web; web logic+ui baseline (purchase, forecast, lib) | 0 (1316 shared, parity 0 error, 3/3 typecheck, logic 1132, ui 1034) | `/tmp/wo-bulk-approve-selection/baseline.log`; inspected bulk-contract SHA `af6e8dbf`; no lesson |
