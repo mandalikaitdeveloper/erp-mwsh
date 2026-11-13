@@ -57,7 +57,7 @@ git status --porcelain -- apps/web/src/routeTree.gen.ts
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
-#    The scan reads committed refs only. Commit source and evidence before running it (L154).
+#    The scan reads committed refs only. Commit source and evidence before running it (L157).
 git fetch origin main
 SECURITY_BASE=$(git merge-base origin/main HEAD)
 bun run check:security -- --base "$SECURITY_BASE" --head HEAD

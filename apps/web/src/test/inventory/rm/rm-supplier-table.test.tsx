@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
 import type { z } from "zod";
 import { RMFormSchema, type RMFormValues } from "@/features/inventory/rm/rm.schema";
+import type { RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 global.ResizeObserver = class ResizeObserver {
     observe() {}

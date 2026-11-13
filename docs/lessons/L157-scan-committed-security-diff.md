@@ -1,4 +1,4 @@
-# L154 — Scan the committed security diff
+# L157 — Scan the committed security diff
 
 Date: 2026-11-13 · Area: security · Source: review · Status: active
 Keywords: check:security, commit, main, diff, evidence
