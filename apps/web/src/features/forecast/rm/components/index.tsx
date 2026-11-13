@@ -42,6 +42,8 @@ import { useActionRmPlanningReport } from "../use.planning-report";
 import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
+import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
+import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
@@ -135,6 +137,9 @@ export function ForecastRmList() {
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
         setHistoryRow(null); setReviewSlug(null);
     }, [selectionKey]);
+    // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
+    const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
+    const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
         if (!canAdjust || !slugs.length || slugs.length > 500 || visibilityMutation.isPending) return;
@@ -188,9 +193,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -314,6 +319,7 @@ export function ForecastRmList() {
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending}
+                        approvalAction={table.group ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (
