@@ -11,9 +11,9 @@ commit `a1c90231`). Status: planned ([plan](../../../plans/2026-11-13-wo-bulk-ap
 Floorplan: list report (unchanged). The approval is a toolbar action of the selection; the confirmation is a dialog.
 
 - The left selection column serves reports, planning actions, and bulk WO approval (AC24).
-- The toolbar shows "Approve n WO" when a selected row on the current page has a `Pending` WO and the
+- The toolbar shows "Setujui n WO" when a selected row on the current page has a `Pending` WO and the
   user holds `candidate-approve` for its purchase category. With several categories or more than 100
-  WO, the button says "Review approval WO".
+  WO, the button says "Tinjau persetujuan WO".
 - The confirmation dialog follows commit `74ee3a29`:
   - The user chooses one purchase category when several qualify.
   - The dialog lists up to 100 WO of that category: WO ID, material, code, and quantity.
@@ -26,13 +26,13 @@ Floorplan: list report (unchanged). The approval is a toolbar action of the sele
 - The selection stays for reports and planning after approval.
 
 ```wireframe
-2 RM dipilih   [ CSV Terpilih ]   [ Atur horizon ]   [ Approve 2 WO ]   [ Batal pilih ]
+2 RM dipilih   [ CSV Terpilih ]   [ Atur horizon ]   [ Setujui 2 WO ]   [ Batal pilih ]
 --------------------------------------------------
 [x] RM-001  Biang A   Qty 120  Pending   Lokal
 [x] RM-004  Biang B   Qty  80  Pending   Lokal
 [ ] RM-007  Biang C   Qty  40  Approved  Lokal
 
-┌ Konfirmasi approve Work Order ───────────────┐
+┌ Konfirmasi persetujuan Work Order ───────────────┐
 │ Konfirmasi approval 2 WO kategori Lokal.     │
 │ Biang A        WO #311 · RM-001 · Qty 120    │
 │ Biang B        WO #315 · RM-004 · Qty 80     │
@@ -50,13 +50,14 @@ filter row and table. The selection toolbar sits between the filter row and the 
 - The table gets the same left selection column as Recommendation (`DataTable` multi-select). It
   replaces the old separate "Pilih Approve" column; the `enableBulkApprove` checkbox column is removed.
 - Every row can be selected. The selection works across pages, because the panel loads the whole
-  bucket at once. It resets when the period or the category changes.
-- The toolbar shows "n dipilih", then "Cetak terpilih", "Approve n WO", and "Batal pilih".
+  bucket at once. It resets when the period, the category, the search, the status filter, or the sort changes
+  (`frontend-design/references/list-and-table.md:14`).
+- The toolbar shows "n dipilih", then "Cetak terpilih", "Setujui n WO", and "Batal pilih".
   - "Cetak terpilih" prints only the selected rows with the candidates print (see Print below).
-  - "Approve n WO" shows when a selected row has a `DRAFT` WO without an open correction and the user
+  - "Setujui n WO" shows when a selected row has a `DRAFT` WO without an open correction and the user
     holds `candidate-approve` for the panel's category. The panel has one category, so the dialog
     has no category choice.
-  - With more than 100 eligible WO, the button says "Review approval WO", as in Recommendation. The
+  - With more than 100 eligible WO, the button says "Tinjau persetujuan WO", as in Recommendation. The
     dialog lists the first 100 in table order and counts the rest above the limit.
 - The confirmation dialog is the Recommendation dialog: up to 100 WO, the skipped rows with their
   reason (WO already approved, WO in correction, above 100), and the changed-data block.
@@ -66,7 +67,7 @@ filter row and table. The selection toolbar sits between the filter row and the 
 ```wireframe
 Kebutuhan dari WO                          [ Mei 2026 ] [ Cetak / PDF ]
 [ Cari... ] [ Semua status WO ]
-3 dipilih   [ Cetak terpilih ]   [ Approve 2 WO ]   [ Batal pilih ]
+3 dipilih   [ Cetak terpilih ]   [ Setujui 2 WO ]   [ Batal pilih ]
 --------------------------------------------------------------
 [x] Biang A   Supplier X   Qty 120  DRAFT     [Detail]
 [x] Biang B   Supplier X   Qty  80  DRAFT     [Detail]
