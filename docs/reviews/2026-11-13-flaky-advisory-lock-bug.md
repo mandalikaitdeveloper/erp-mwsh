@@ -17,11 +17,12 @@ The suite ran before the final pg_stat_activity-to-pg_locks polling adjustment.
 The complete affected file passes after that adjustment.
 Evidence: /tmp/issue-264/{gate,typecheck,full-test,prisma,parity}.log.
 Web and shared gates are inapplicable: no contract or frontend change.
-Security scan is inapplicable: no production source change.
+Security scan passes: four changed files, zero production security scopes.
 
 Security: No findings. Reviewed static SQL, bound PID arrays, database isolation, and transaction lock cleanup.
 No route, authorization, production SQL, credentials, or dependency change exists.
-Review: AGY 1.5.6, gemini-3.8-flash-high, high; independent CODE review pending.
+Review: AGY 1.5.6, gemini-3.8-flash-high, high; independent CODE review APPROVED without findings.
+Record: docs/reviews/2026-11-13-flaky-advisory-lock-code-branch-r1.md.
 The sandbox probes denied write_file and command; no probe file exists.
 Related risks: The existing five-second interactive transaction timeout remains.
 Lessons: L152; direct lock observation avoids activity snapshot caching in the polling transaction.
