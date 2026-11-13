@@ -39,6 +39,47 @@ describe("pin preferences", () => {
     });
 });
 
+describe("table default pins", () => {
+    const defaults = { left: ["code", "name"], right: [] };
+    beforeEach(() => localStorage.clear());
+    test("apply when the browser has no saved pins", () => {
+        const { result } = renderHook(() => useColumnPinning("fresh", true, defaults));
+        expect(result.current.pinning).toEqual(defaults);
+        expect(JSON.parse(localStorage.getItem("fresh-pinning")!)).toEqual(defaults);
+    });
+    test("merge once into pins saved before the table had a default", () => {
+        localStorage.setItem("legacy-pinning", '{"left":[],"right":["actions"]}');
+        const first = renderHook(() => useColumnPinning("legacy", true, defaults));
+        expect(first.result.current.pinning).toEqual({ left: ["code", "name"], right: ["actions"] });
+        act(() => first.result.current.setPinning({ left: [], right: [] }));
+        first.unmount();
+        const next = renderHook(() => useColumnPinning("legacy", true, defaults));
+        expect(next.result.current.pinning).toEqual({ left: [], right: [] });
+    });
+    test("reset returns to the table default", () => {
+        const { result } = renderHook(() => useColumnPinning("reset", true, defaults));
+        act(() => result.current.setPinning({ left: [], right: ["actions"] }));
+        act(() => result.current.reset());
+        expect(result.current.pinning).toEqual(defaults);
+    });
+    test("apply without persistence", () => {
+        const { result } = renderHook(() => useColumnPinning("session", false, defaults));
+        expect(result.current.pinning).toEqual(defaults);
+        expect(localStorage.getItem("session-pinning")).toBeNull();
+    });
+    test("do not apply on a narrow viewport, and apply later on a wide one", () => {
+        vi.stubGlobal("matchMedia", () => ({ matches: false }));
+        const narrow = renderHook(() => useColumnPinning("phone", true, defaults));
+        expect(narrow.result.current.pinning).toEqual({ left: [], right: [] });
+        act(() => narrow.result.current.reset());
+        expect(narrow.result.current.pinning).toEqual({ left: [], right: [] });
+        narrow.unmount();
+        vi.unstubAllGlobals();
+        const wide = renderHook(() => useColumnPinning("phone", true, defaults));
+        expect(wide.result.current.pinning).toEqual(defaults);
+    });
+});
+
 describe("pin layout measurement", () => {
     test("uses rendered widths, refreshes offsets on resize and disconnects", () => {
         let resize: () => void = () => {};
