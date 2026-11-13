@@ -123,6 +123,9 @@ describe("roundUpToWholeAnchorUnits", () => {
             [0, 232, 0, 0],
             [6, "2.5", 3, 7.5],
             ["0.01", 250, 1, 250],
+            // CODE be r1 F1: a 6-decimal yield rounds Final up to the 2-decimal Work Order scale.
+            [1, "1.234567", 1, 1.24],
+            [3, "1.000001", 3, 3.01],
         ];
         for (const [base, yieldPerUnit, sheets, final] of cases) {
             const result = roundUpToWholeAnchorUnits(d(base), d(yieldPerUnit));
