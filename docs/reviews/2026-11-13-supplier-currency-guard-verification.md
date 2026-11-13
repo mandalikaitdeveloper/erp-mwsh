@@ -1077,7 +1077,7 @@ src/inventory/fg/fg.schema.test.ts:
 (pass) FG code spreadsheet safety > RequestFGSchema rejects -1+1
 (pass) FG code spreadsheet safety > RequestFGSchema rejects @cmd
 (pass) FG code spreadsheet safety > RequestFGSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > RequestFGSchema rejects 
+(pass) FG code spreadsheet safety > RequestFGSchema rejects
 =1+1
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects 'FG-001 [0.29ms]
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects =1+1
@@ -1085,7 +1085,7 @@ src/inventory/fg/fg.schema.test.ts:
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects -1+1
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects @cmd
 (pass) FG code spreadsheet safety > FGImportRowSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > FGImportRowSchema rejects 
+(pass) FG code spreadsheet safety > FGImportRowSchema rejects
 =1+1
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 'FG-001 [0.04ms]
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects =1+1
@@ -1093,7 +1093,7 @@ src/inventory/fg/fg.schema.test.ts:
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects -1+1
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects @cmd
 (pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 	=1+1
-(pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects 
+(pass) FG code spreadsheet safety > FGIssuanceImportRowSchema rejects
 =1+1
 (pass) FG percentage bounds > accepts CRUD percentage value %s [0.02ms]
 (pass) FG percentage bounds > accepts CRUD percentage value %s
@@ -1120,8 +1120,8 @@ src/inventory/fg/fg.schema.test.ts:
 (pass) FG create forecast group assignment > allows an incomplete role for settings diagnostics [0.01ms]
 (pass) FG category slug and actual size query > trims category and parses URL size while preserving legacy IDs [0.03ms]
 (pass) FG category slug and actual size query > accepts absent filters and numeric size [0.02ms]
-(pass) FG category slug and actual size query > rejects invalid category slug 
-(pass) FG category slug and actual size query > rejects invalid category slug    
+(pass) FG category slug and actual size query > rejects invalid category slug
+(pass) FG category slug and actual size query > rejects invalid category slug
 (pass) FG category slug and actual size query > rejects invalid category slug aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 (pass) FG category slug and actual size query > rejects invalid actual size  [0.02ms]
 (pass) FG category slug and actual size query > rejects invalid actual size abc
