@@ -87,6 +87,8 @@ from the application before you edit code:
 
 ## 6. Escalate
 
+Ask which business rule is correct before changing either screen when their values disagree (L149).
+
 Stop and change the tier when the fix needs:
 a Prisma migration, an `@erp/shared` contract change, a new permission key, an auth change,
 cross-module behavior, a destructive data change, or a business rule decision. Then follow

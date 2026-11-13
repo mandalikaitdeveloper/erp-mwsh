@@ -60,6 +60,7 @@ tests on in-memory ts-morph projects).
   and `TEST_STAFF_ID` (`src/test/setup.ts`).
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
+- Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
 
 | Var | `.env` (dev) | `.env.test` | Why |
 |---|---|---|---|

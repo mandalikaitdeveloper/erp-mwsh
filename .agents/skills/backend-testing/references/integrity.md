@@ -43,6 +43,8 @@ for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchOb
 
 ## Race — Pattern B: deterministic held-lock race (T07)
 
+Observe lock owners through `pg_locks`; scope assertions to the blocked session and database (L153).
+
 Parallel calls can finish in order by luck. Hold the row lock in a test transaction, start the
 calls, wait until Postgres shows them waiting, then release. Prove the test by removing the guard
 once: it must fail (L036, L009). Start a Prisma query with `.then()` before you wait for its lock:

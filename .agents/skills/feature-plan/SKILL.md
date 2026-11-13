@@ -9,6 +9,7 @@ A plan says **who does what, in which order, checked how**. The layer skills say
 the code, so the plan does not repeat it. Template: `templates/plan.md`.
 
 **Gate:**
+- Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
 - Full tier: the module docs are approved (`feature-design`).
 - Standard tier: no module docs needed before the plan. The plan starts with a short design
   note. If the change alters module behavior, the last task updates `docs/modules/<module>/`.
@@ -22,6 +23,7 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 2. **Write the change brief** (5–10 lines): what changes, why, links to the module doc sections,
    non-goals. Standard tier adds the design note here: approach, permissions, data change,
    contract change, and the codebase findings (`docs/conventions/discovery.md` §5).
+   Check existing module README rule and AC IDs before assigning new IDs (L146).
    - A Standard change without module docs still needs diagrams when it changes structure.
      A platform or architecture change writes an ADR in `docs/architecture/` with Mermaid
      blocks: topology, dependencies, request flow, and an ERD when tables change. A module
@@ -97,6 +99,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 
 ## Ownership rules
+
+Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
 
 One row per track. A worker writes only its `May write` paths.
 
