@@ -96,7 +96,7 @@ Notes:
 - Finish: push + draft PR
 - GitHub tracking: `no`
 - Team mode: `solo`
-- Contract SHA: `PENDING`
+- Contract SHA: `c546486a`
 - Fork SHA (track worktrees start here): `n/a` (one branch)
 - Base commit: `2290eaa9` (plan commit; code base `f813b050`)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; test database `flamboyan_test`, `REDIS_DB` 4 (`apps/api/.env.test`); no dev server needed until the visual checks
@@ -107,3 +107,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5.5 | 5171ef11 → c546486a | `cd packages/shared && bun test src/lib src/inventory src/forecast/rm`; `bun run --cwd packages/shared gate`; `bun run check:parity` | RED 7 fail → 0; gate 1303 pass; parity 0/0 | no lesson |
+| T2 | T2 | claude:opus-5.5 | c546486a → ebe94946 | `bun run --cwd apps/api test src/test/inventory/fg/stock src/test/inventory/rm/stock` | RED 7 fail → 267 pass | no lesson |
+| T3 | T3 | claude:opus-5.5 | ebe94946 → 8bf1d453 | `bun run --cwd apps/api test src/test/forecast` | RED (stock reader, Others need_produce, read-time) → 1466 pass; the BR9 list and anchor tests were written with the code, not RED first; the Open PO query count rose by one batched query | no lesson |
+| T4 | T4 | claude:opus-5.5 | 8bf1d453 → 4823b148 | `bun run --cwd apps/api test src/test/outlet` | RED 3 fail → 151 pass | no lesson |
+| T5 | T5 | claude:opus-5.5 | 4823b148 → d4fa3ac7 | `bun run --cwd apps/api test src/test/integration`; `bun run --cwd apps/api integration:openapi` | RED 4 fail → 156 pass; openapi test 13 pass | no lesson |
+| T6 | T6 | claude:opus-5.5 | d4fa3ac7 → 6e60e72d | `bun run --cwd apps/api test src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import`; API gate | RED 2 fail → 120 pass; gate pass | no lesson |
+| T7 | T7 | claude:opus-5.5 | 6e60e72d → 008cbbef | `bunx vitest run --config vitest.ui.config.ts src/features/inventory` | RED 2 fail → 35 pass; visual U01, U02 | no lesson |
+| T8 | T8 | claude:opus-5.5 | 008cbbef → cae381e8 | `bunx vitest run --config vitest.ui.config.ts src/test/forecast/rm`; web gate | RED 1 fail → 189 pass; gate pass (1 warn in an untouched file); visual U03 | no lesson |
+| T9 | T9 | claude:opus-5.5 | cae381e8 → this commit | links; `lessons.ts check` | ok | Correction of the 2026-11-12 evidence sentence (FG "1.580"); no lesson: a one-off wrong claim, fixed with its test (AC7b) |
