@@ -62,13 +62,13 @@ export const list = async (
 
     const [items, counts] = await Promise.all([
         prisma.$queryRaw<SummaryRow[]>`
+            -- The rows of the exact period month only (rm-stock BR10); a month without a row reads 0.
             WITH latest AS (
-                SELECT DISTINCT ON (s.fg_id, s.location_id, s.stock_condition) s.fg_id, s.location_id, s.stock_condition, s.qty, s.updated_at
+                SELECT s.fg_id, s.location_id, s.stock_condition, s.qty, s.updated_at
                 FROM fg_stocks s
                 JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
-                WHERE s.period_month <= ${period}
+                WHERE s.period_month = ${period}
                   AND s.location_id IN (SELECT id FROM outlets WHERE deleted_at IS NULL)
-                ORDER BY s.fg_id, s.location_id, s.stock_condition, s.period_month DESC
             ), per_fg AS (
                 SELECT location_id, fg_id,
                        SUM(qty) AS physical,
@@ -135,11 +135,10 @@ export const detail = async (
     const period = resolvePeriodMonth(query.period_month);
     const latest = Prisma.sql`
         conditions AS (
-            SELECT DISTINCT ON (s.fg_id, s.stock_condition) s.fg_id, s.stock_condition, s.qty, s.updated_at
+            SELECT s.fg_id, s.stock_condition, s.qty, s.updated_at
             FROM fg_stocks s
             JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
-            WHERE s.location_id = ${outlet.id} AND s.period_month <= ${period}
-            ORDER BY s.fg_id, s.stock_condition, s.period_month DESC
+            WHERE s.location_id = ${outlet.id} AND s.period_month = ${period}
         ), latest AS (
             SELECT fg_id,
                    SUM(qty)::bigint AS qty,
