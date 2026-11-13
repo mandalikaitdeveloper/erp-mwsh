@@ -30,7 +30,7 @@ Coverage:
 - Repo-wide Grep for `L15[23]`:
   - Every supplier-currency-guard reference uses L154: the test file, plan ledger rows :209, :212 and :217, the security record :70, r1-slice1 :124, r1-slice2 :114, r2 :14/16/45/69/115, r3 :43 and r4 :48.
   - The L152 references that remain all belong to main's lesson: `frontend-testing` SKILL.md:154, `docs/plans/2026-11-13-master-unit-global-read.md:117`, the L152 file, and README row 181.
-  - The two `#L154-L198` matches in the rm-notes review records are line anchors in links. They are not lesson IDs.
+  - The two `#L153-L198` matches in the rm-notes review records are line anchors in links. They are not lesson IDs.
 - In the review records, the diff changes only the lesson ID token. The rest of the reviewers' text is the same.
 - Repo-wide Grep for conflict markers (`^<<<<<<<`, `^=======$`, `^>>>>>>>`): none found.
 - Glob of the `202611*` migrations: `20261113090000_supplier_material_currency_guard` is the latest. No migration from main sorts after it, so no timestamp rename is needed. The diff does not touch any `migration.sql`.

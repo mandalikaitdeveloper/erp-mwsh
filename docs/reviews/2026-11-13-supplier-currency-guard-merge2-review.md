@@ -58,3 +58,10 @@ Security and strict parity checks passed.
 Prior full backend gate remains valid for unchanged production inputs: API5377 and shared1306 pass.
 Only newly incoming test was rerun, consistent with bounded verification.
 Lesson collision handled under L118; branch rollback lesson is now L154.
+
+## Author dispositions
+
+F1 accepted: restored #L153-L198 as a line anchor, not a lesson ID.
+F2 accepted: second merge integration and verification rows were added after the review.
+Corrected the prematurely recorded APPROVED ledger status to REVISE with two low findings.
+No source or SQL change. No new lesson: narrow replacements and complete ledger evidence are already required.
