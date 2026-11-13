@@ -6,7 +6,7 @@ description: 'Authentication and permission gating in apps/web (TanStack Start):
 # Frontend — Authentication and Authorization
 
 One permission model, enforced twice. The backend `requirePerm` on every route is the security
-boundary (`backend-auth`). The frontend hides what the user cannot do (UX). Both read the same
+boundary (`backend-auth`; S01 exceptions: `me/`, global lookup read). The frontend hides what the user cannot do (UX). Both read the same
 registry in `packages/shared/src/rbac/permissions.ts` (FS01).
 
 Code for every file: `references/files.md`. Test patterns: `references/tests.md`.
@@ -110,12 +110,15 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
       Exception, authenticated-only (the frontend side of backend S01): a self-service screen
       under `(application)/me/` has only the shell guard and no `requirePermission`. It calls only
       `/api/app/me/*`, which scopes each call to the token's account.
+      Exception, global lookup read (backend S01): a select, filter, or combobox that reads a
+      global lookup list (unit, size, FG category, RM category) has no permission gate of its own.
+      The screen's own key gates it. The management screen of that lookup keeps all three layers.
 - [ ] Write controls (create, edit, delete, row actions, bulk bar) inside
       `<Can perm={PERMISSIONS.<module>.<write>}>`. A read-only user must not see a button that
       always fails with 403.
 - [ ] Sidebar entry in `sidebar.config.ts` with `perm:` (one key, or an array = any-of; `allOf`
       for every-of). A branch with no visible leaf is pruned automatically.
-- [ ] The matching backend route has `requirePerm` with the same key, on every route including
+- [ ] The matching backend route has `requirePerm` with the same key (S01 exceptions aside), on every route including
       preview, status, and export sub-routes (`backend-auth`). Before the `be` track merges,
       compare with the key in `docs/modules/<module>/api.md` or the plan; verify the route after
       the merge.
@@ -134,6 +137,7 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 - [ ] Sidebar: `filterSidebarGroups` with a predicate that denies the key hides the entry.
 - [ ] `<Can>` / `usePermissions`: renders children with the key, `fallback` without it.
 - [ ] A screen under `(application)/me/` (authenticated-only) has no `requirePermission` test.
+- [ ] A control that reads a global lookup list (S01 exception) has no permission-gate test.
       The shell guard test covers it.
 - [ ] Permission-hidden UI with risk: a component test renders the screen with a user without
       the write key and checks that the button is absent (FQ02).

@@ -45,6 +45,9 @@ BSEC rules below by hand.
       middleware (BSEC001). Public routes exist only in `modules/auth/` and `/health`.
       Exception: a self-service route under `modules/application/me/` touches only the token's
       account rows (S01 exception, S05). BSEC001 skips that folder.
+      Exception: the `GET /` list of a route file in `GLOBAL_LOOKUP_READ_ROUTES`
+      (`scripts/check-security-quality.ts`) is a global lookup read (S01 exception). Check that
+      the list returns reference names only, and that `GET /:id` and the writes keep their key.
 - [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
       actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
       `/:slug/<action>`) included.
@@ -53,7 +56,8 @@ BSEC rules below by hand.
 - [ ] The actor comes from `c.get("user")`, never from the body or the path (S10).
 - [ ] 401 and 403 route tests exist for each protected endpoint; the 403 token has
       `is_system: false`. An authenticated-only route under `me/` (S01 exception) has the 401
-      test and an own-row scope test (another account's id → 404), and no 403 test.
+      test and an own-row scope test (another account's id → 404), and no 403 test. A global
+      lookup read list has the 401 test and a 200 test for a token without a permission.
 
 ### 2. SQL (D04, D05, D09)
 
@@ -206,7 +210,7 @@ Routes reviewed: N (list)
 <the report block from `owasp.md`, every line filled>
 
 ### ✅ Checked, no issue
-- Authorization: N routes gated with 401/403 tests; M self-service routes under `modules/application/me/` that touch only the token's account rows (S01 exception), with 401 and own-row scope tests
+- Authorization: N routes gated with 401/403 tests; M self-service routes under `modules/application/me/` that touch only the token's account rows (S01 exception), with 401 and own-row scope tests; K global lookup read lists (S01 exception), with 401 and 200-without-permission tests
 - SQL and N+1: ...
 - Fraud and integrity: ...
 

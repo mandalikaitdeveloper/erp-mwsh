@@ -148,6 +148,8 @@ describe("/api/app/suppliers", () => {
 - A 403 test uses `is_system: false`; a system token bypasses `requirePerm` (T02).
 - A route under `me/` (S01 exception) has no 403 test. Test own-row scope instead: another
   account's id → 404.
+- A global lookup read list (S01 exception) has no 403 test. Test 200 for a token without a
+  permission and `is_system: false` instead.
 - Assert `res.status` explicitly. Parse the body with the shared schema when the shape matters.
 - Rate limiting is off under `NODE_ENV=test`; do not test it through the global limiter.
 
