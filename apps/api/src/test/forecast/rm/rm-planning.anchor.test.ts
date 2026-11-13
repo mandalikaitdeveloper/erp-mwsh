@@ -235,6 +235,47 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(anchorRow.planning!.anchor).toMatchObject({ base_recommendation_quantity: null, recommendation_sheets: null });
     });
 
+    test("AC18: the planning report, the table CSV, and the table report carry the Base and the TESTER labels", async () => {
+        const { fg, anchor, member } = await createTesterGroup({ yieldPerUnit: 232, forecast: 23_750, safetyPercentage: 25 });
+        for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        const query = testerQuery({ horizon: 4 });
+        const columns = ["rm_name", "recommendation_base", "recommendation"] as const;
+
+        // GET /planning/report
+        const planning = new Map((await rmForecastService.planningReport(query)).map((row) => [row.rm_slug, row]));
+        expect(planning.get(member.slug)!.planning!.anchor!.base_recommendation_quantity).toBe(86_565);
+        expect(planning.get(member.slug)!.recommendation_quantity).toBe(86_768);
+
+        // GET /export?export_mode=table
+        const csv = (await rmForecastService.exportCsv({ ...query, export_mode: "table", export_columns: columns.join(",") } as QueryForecastRmDTO)).toString("utf8").split("\r\n");
+        expect(csv[0]).toBe("\uFEFFRM_NAME,RECOMMENDATION_BASE,RECOMMENDATION");
+        expect(csv).toContain(`${member.name},86565,86768`);
+        expect(csv).toContain(`${anchor.name},,746.25`);
+
+        // POST /report/print (rows) and POST /report/csv
+        const request = { scope: "ALL" as const, query, columns: [...columns] };
+        const report = await rmForecastService.reportRows(request);
+        expect(report.columns).toEqual([
+            { key: "rm_name", label: "Material / Kode" },
+            { key: "recommendation_base", label: "Rekomendasi Base" },
+            { key: "recommendation", label: "Final Rekomendasi" },
+        ]);
+        expect(report.rows).toContainEqual({ rm_name: member.name, recommendation_base: 86_565, recommendation: 86_768 });
+        expect(report.rows).toContainEqual({ rm_name: anchor.name, recommendation_base: null, recommendation: 746.25 });
+        const reportCsv = (await rmForecastService.reportCsv(request)).toString("utf8").split("\r\n");
+        expect(reportCsv[0]).toBe("\uFEFFMaterial / Kode,Rekomendasi Base,Final Rekomendasi");
+        expect(reportCsv).toContain(`${member.name},86565,86768`);
+    });
+
+    test("AC18: outside the TESTER tab the Final column keeps the label Rekomendasi and the Base is empty", async () => {
+        const report = await rmForecastService.reportRows({ scope: "ALL", query: testerQuery({ group: "FFO" }), columns: ["recommendation_base", "recommendation"] });
+        expect(report.columns).toEqual([
+            { key: "recommendation_base", label: "Rekomendasi Base" },
+            { key: "recommendation", label: "Rekomendasi" },
+        ]);
+    });
+
     test("AC16: a member Base of 0 keeps a Final of 0", async () => {
         const { fg, member } = await createTesterGroup({ yieldPerUnit: 232 });
         await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 5_000 } });
