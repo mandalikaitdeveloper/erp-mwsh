@@ -12,7 +12,7 @@ Verification: Bun pin passed. Conventions passed with one warning in an untouche
 Verification: Web gate passed after generating Prisma Client and building API declarations: 324 logic files, 2631 tests.
 Evidence: /tmp/so-forecast-rm-gate-final.log; /tmp/so-forecast-rm-ui.log; /tmp/so-forecast-rm-target-final.log.
 Example: apps/api/src/lib/validator.ts:3 imports ZodSchema without import type (TS1484).
-Security: No findings in the display-only diff. Evidence scan follows the source commit.
+Security: No findings in the display-only diff. security-quality: PASS (4 changed files, 1 security scope(s)).
 Review: Pending. User selected AGY gemini-3.8-flash-high, effort high. AGY 1.5.8 rejected write and command probes.
 Related risks: Independent review remains pending. Browser verification was not requested.
 Lessons: L024 reused — build API declarations before web typecheck in a new worktree.
