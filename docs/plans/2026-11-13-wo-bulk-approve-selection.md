@@ -1,0 +1,92 @@
+# Plan: wo-bulk-approve-selection
+
+Date: 2026-11-13 · Branch: `feature/wo-bulk-approve-selection` (flow §2.0) · Tier: Full
+Modules: [purchase/wo-single-approval](../modules/purchase/wo-single-approval/README.md) (design approved 2026-11-13, commit `decd90fc`)
+
+## Change brief
+
+- Restore bulk WO approval in the Recommendation table from the shared selection toolbar, with the confirmation
+  dialog of commit `74ee3a29` ([ui.md](../modules/purchase/wo-single-approval/ui.md) → Recommendation table).
+- Give the Purchase Draft candidate panel one shared selection column with "Cetak terpilih", "Setujui n WO", and
+  "Batal pilih". The separate `enableBulkApprove` column goes away (ui.md → Purchase Draft candidate panel).
+- Route every Purchase print (candidates list, PO document) through the noopener print host, so each print opens a
+  new tab and its print dialog opens there (ui.md → Print, README SOP decisions → print, L057).
+- Acceptance: AC24, AC25, AC46, AC47, AB8 of the [README](../modules/purchase/wo-single-approval/README.md).
+- Frontend only. No Prisma, `@erp/shared`, endpoint, or permission change: the bulk endpoint
+  `POST /po/candidates/<category>/work-order/approve-bulk` and `candidate-approve` exist. Contract SHA: `n/a`.
+- Non-goals: term document files (`term-document-list.tsx`), Forecast RM print behavior, any backend rule.
+
+## Tasks
+
+All tasks are `fe`, inline, in this worktree. Paths below are under `apps/web/` unless they start with `docs/`.
+`test:logic` runs `*.test.ts` and `use.*.test.tsx`; `test:ui` runs every other `*.test.tsx` (L102, L120).
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | lib (print host) | move `src/features/forecast/components/print-host.ts` → `src/lib/utils/print-host.ts`; `src/features/forecast/rm/use.planning-report.ts` (import); move `src/test/forecast/components/print-host.test.ts` → `src/test/lib/print-host.test.ts` | `frontend-dev-flow`, `print-report`, `frontend-testing` | A08, FA05, FQ01, FQ03, L057, L059 | `bun run --cwd apps/web test:logic src/test/lib/print-host.test.ts` (new HTML-loader cases and the no-fallback case fail first, see N1); `test:logic src/test/forecast/rm/use.planning-report.test.tsx src/test/forecast/components/print-host-page.test.ts` stay green | – |
+| T2 | fe | print (purchase) | `src/features/purchase/po/candidates/candidates-print.ts`, `src/features/purchase/po/components/po-print.ts`, `src/features/purchase/po/components/po-detail.tsx`, `src/features/purchase/po/candidates/components/candidates-card.tsx`; tests `src/test/purchase/po/candidates/candidates-print.test.ts`, `src/test/purchase/po/components/po-print.test.ts`, `src/test/purchase/po/components/po-detail.test.tsx`, `src/test/purchase/po/candidates/components/candidates-card.test.tsx` | `print-report`, `frontend-ui`, `frontend-testing` | FS03, FS06, FU04, FU08, L057, AC47 | `test:logic src/test/purchase/po/candidates/candidates-print.test.ts src/test/purchase/po/components/po-print.test.ts` (fail first: `window.open` gets `print-host.html` with `noopener`, no sized popup); `test:ui src/test/purchase/po/components/po-detail.test.tsx src/test/purchase/po/candidates/components/candidates-card.test.tsx` (blocked and unsupported messages); browser check of the new tab and the print dialog only after the user says yes (testing policy) | T1 |
+| T3 | fe | logic (bulk review) | `src/features/purchase/po/candidates/candidates.bulk.ts`; `src/test/purchase/po/candidates/candidates.bulk.review.test.ts` (new) | `frontend-api-client`, `frontend-testing` | FQ01, FT01, AC24, AC25 | `test:logic src/test/purchase/po/candidates/candidates.bulk.review.test.ts` (fails first): review split into eligible, skipped with reason, above 100, other category; label rule "Setujui n WO" / "Tinjau persetujuan WO" incl. 101 rows; version check (see N2) | – |
+| T4 | fe | ui (shared dialog) | `src/features/purchase/po/candidates/components/bulk-approve-dialog.tsx` (new, ported from `74ee3a29` `recommendation-bulk-approve-dialog.tsx`); `src/features/purchase/po/candidates/components/bulk-approve.tsx` (drop `BulkApproveRowCheckbox`, `BulkApproveSelectAll`, `BulkApproveBar` when T6–T7 leave them without a caller, L103); `src/test/purchase/po/candidates/components/bulk-approve-dialog.test.tsx` (new), `src/test/purchase/po/candidates/components/bulk-approve.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FU01, FU05, FU08, FU10, FT08, DS-F01, AC24, AC25, AB8 | `test:ui src/test/purchase/po/candidates/components/bulk-approve-dialog.test.tsx` (fails first): category choice only with several categories, list of ≤100 WO, skipped block, changed-data block disables submit, buttons disabled while pending | T3 |
+| T5 | fe | hooks + ui (Recommendation) | `src/features/forecast/rm/use.recommendation-bulk.ts`, `src/features/forecast/rm/recommendation-state.ts`, `src/features/forecast/rm/components/index.tsx`, `src/features/forecast/rm/components/planning-toolbar.tsx`, `src/features/forecast/rm/components/recommendation-columns.tsx` (remove the unused `bulk` column option; show the failure note in Status WO); tests `src/test/forecast/rm/recommendation-bulk.test.ts`, `src/test/forecast/rm/use.recommendation-bulk.test.tsx` (new), `src/test/forecast/rm/components/recommendation-bulk.test.tsx`, `src/test/forecast/rm/components/recommendation-bulk.flow.test.tsx`, `src/test/forecast/rm/components/index.test.tsx` | `frontend-api-client`, `frontend-ui`, `frontend-testing` | FD05, FD10, FT05, FT09, FQ01, FQ04, AC24, AC25 | `test:logic src/test/forecast/rm/use.recommendation-bulk.test.tsx src/test/forecast/rm/recommendation-bulk.test.ts` (fail first: eligible and skipped rows, finalized period, no permission, toast "2 disetujui, 1 gagal", selection kept); `test:ui src/test/forecast/rm/components/` | T4 |
+| T6 | fe | hooks (Purchase Draft selection) | `src/features/purchase/po/candidates/use.candidates.ts` (selection hook: cross-page, reset key = period, category, search, status, sort; approved rows leave, failed and unsent rows stay); `src/test/purchase/po/candidates/use.candidates.bulk.test.tsx` | `frontend-api-client`, `frontend-testing` | FD05, FD10, FT05, FT09, FQ01, AC24, AC25 | `test:logic src/test/purchase/po/candidates/use.candidates.bulk.test.tsx` (fails first: reset on each key, retention after a mixed result, refetch reconcile drops stale versions) | T3 |
+| T7 | fe | ui (Purchase Draft panel) | `src/features/purchase/po/candidates/components/candidates-list.tsx`, `.../components/candidates-card.tsx` ("Cetak terpilih" via the T2 print with selected rows), `.../components/table/columns.tsx` (drop the `bulk_approve` column); tests `src/test/purchase/po/candidates/components/candidates-list.bulk.test.tsx`, `candidates-list.test.tsx`, `candidates-list.prodev.test.tsx`, `candidates-card.test.tsx` | `frontend-design`, `frontend-ui`, `print-report`, `frontend-testing` | FU01, FU04, FU05, FU08, FU10, FA08, DS-F01, FQ02, FQ04, AC24, AC25, AC46 | `test:ui src/test/purchase/po/candidates/components/` (bulk test fails first: one selection column, toolbar actions, no "Pilih Approve" column, A6 without `candidate-approve` sees no "Setujui n WO", "Cetak terpilih" prints 3 rows); `visual: /purchase/draft/local` | T2, T4, T6 |
+| T8 | docs | docs | `docs/modules/purchase/wo-single-approval/` (status `implemented`), `docs/testing/purchase-wo-single-approval-fe-uit.md` (U-01–U-03 rewritten, print rows for AC47), `docs/prd/README.md` | `module-documentation` | – | links resolve; status `implemented`; Postman N/A (no endpoint change); runs before the last CODE review | T5, T7 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1: `src/lib/utils/print-host.ts` exports an HTML print (`load: () => Promise<string>`) and keeps
+  `printTableReportInHost` as a wrapper. Only the wrapper falls back to the popup `printTableReport`. The HTML print
+  throws "Browser tidak mendukung cetak. Perbarui browser lalu coba lagi." without `BroadcastChannel` or
+  `crypto.randomUUID` (README SOP decisions → print). `src/lib/` imports no feature (A08). The host page
+  `public/print-host.html` does not change.
+- N2: the review model lives in `candidates.bulk.ts`, so both screens share one rule. The screens pass rows already
+  mapped to `BulkApproveCandidate` plus name, code, quantity, and a skip reason; the dialog never reads a DTO.
+- N3: tests that assert the 2026-11-10 hidden state change meaning, not strength (L055, FQ05). Each one moves to the
+  new behavior in its task: `index.test.tsx`, `recommendation-bulk*.test.tsx` (T5), `candidates-list*.test.tsx`,
+  `bulk-approve.test.tsx` (T4, T7).
+- N4: other callers checked for removed symbols: `bulk-approve.tsx` exports are used only by
+  `recommendation-columns.tsx` and `table/columns.tsx`; `printTableReportInHost` only by `use.planning-report.ts`
+  and its test (grep 2026-11-13).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | Claude Code, claude-opus-5-5 (this session) | `feature/wo-bulk-approve-selection` (this worktree) | `apps/web/src/features/purchase/po/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/components/print-host.ts` (move out), `apps/web/src/lib/utils/print-host.ts` (§6.3 `apps/web/src/lib/`, single owner), `apps/web/src/test/purchase/po/`, `apps/web/src/test/forecast/rm/`, `apps/web/src/test/forecast/components/print-host.test.ts` (move out), `apps/web/src/test/lib/` | `apps/api/`, `packages/`, `apps/web/public/print-host.html`, other features |
+| docs | plan owner (this session) | same branch, after T7 | `docs/modules/purchase/wo-single-approval/`, `docs/testing/purchase-wo-single-approval-fe-uit.md`, `docs/prd/README.md`, `docs/reviews/`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: Claude Code, claude-opus-5-5
+- Doc reviewer: Codex CLI, gpt-6-luna, effort high
+- Main executor: Claude Code, claude-opus-5-5 (this session)
+- Parallel executors: `none`
+- Code reviewer: Codex CLI, gpt-6-luna, effort medium, fresh session per round
+- Review cap: 5 (Full)
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `n/a` (no contract change)
+- Fork SHA: `n/a` (inline, one worktree)
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (frontend only; no database or Redis use expected)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | codex:gpt-6-luna high | bfe8b7a1 | `codex exec -s read-only` | REVISE, 3 medium | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-design-r1.md) |
+| review-DESIGN-r2 | – | codex:gpt-6-luna high | 4be64523 | `codex exec -s read-only` | REVISE, 2 medium | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-design-r2.md) |
+| review-DESIGN-r3 | – | codex:gpt-6-luna high | 9c591b36 | `codex exec -s read-only` | REVISE, 1 medium | [r3](../reviews/2026-11-13-wo-bulk-approve-selection-design-r3.md) |
+| review-DESIGN-r4 | – | codex:gpt-6-luna high | 60e97788 | `codex exec -s read-only` | APPROVED, 0 open | [r4](../reviews/2026-11-13-wo-bulk-approve-selection-design-r4.md) |
