@@ -37,6 +37,9 @@ function StockCountNote({ lastBalance }: { lastBalance: ResponseForecastRmDTO["s
 const RECOMMENDATION_FORMULA = "Rekomendasi = maks(0, Total Need + Safety Stock − Stok fisik − Total Open PO − Di QC)";
 const RECOMMENDATION_DESCRIPTION = "Setara dengan maks(0, Total Need − (Net Stock + Total Open PO + Di QC)). Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli.";
 
+/** A yield has up to 6 decimals (anchor-group BR3); the tooltip shows it as stored. */
+const yieldFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
+
 /** anchor-group BR19: a member Final shows its rounding on hover, from server values only. */
 function FinalRecommendationValue({ row, quantity }: { row: ResponseForecastRmDTO; quantity: number }) {
     const anchor = row.planning?.anchor;
@@ -44,14 +47,17 @@ function FinalRecommendationValue({ row, quantity }: { row: ResponseForecastRmDT
     const sheets = anchor?.recommendation_sheets;
     const yieldPerUnit = anchor?.yield_per_anchor_unit;
     if (anchor?.role !== "MEMBER" || base == null || sheets == null || yieldPerUnit == null) return <Quantity value={quantity} />;
+    const yieldText = yieldFormatter.format(yieldPerUnit);
+    // A decimal yield rounds Final up to the 2-decimal Work Order scale (BR19).
+    const product = `${formatRmQuantity(sheets)} × ${yieldText}${Number.isInteger(yieldPerUnit) ? "" : ", dibulatkan ke atas ke 2 desimal"}`;
     return <Tooltip>
         <TooltipTrigger asChild>
             <Button type="button" variant="ghost" className="h-auto px-1 py-0.5" aria-label={`Rincian Final Rekomendasi ${row.rm_name}`}><Quantity value={quantity} /></Button>
         </TooltipTrigger>
         <TooltipContent variant="light" sideOffset={6} collisionPadding={12} className="w-64 max-w-[calc(100vw-1.5rem)] space-y-1 whitespace-normal px-3 py-2.5 text-left text-xs leading-5 tabular-nums">
-            <p>{`Rekomendasi Base ${formatRmQuantity(base)} ÷ Yield ${formatRmQuantity(yieldPerUnit)}`}</p>
+            <p>{`Rekomendasi Base ${formatRmQuantity(base)} ÷ Yield ${yieldText}`}</p>
             <p>{`Dibulatkan ke atas: ${formatRmQuantity(sheets)} lembar`}</p>
-            <p className="border-t border-border pt-1 font-bold">{`${formatRmQuantity(sheets)} × ${formatRmQuantity(yieldPerUnit)} = ${formatRmQuantity(quantity)}`}</p>
+            <p className="border-t border-border pt-1 font-bold">{`${product} = ${formatRmQuantity(quantity)}`}</p>
         </TooltipContent>
     </Tooltip>;
 }

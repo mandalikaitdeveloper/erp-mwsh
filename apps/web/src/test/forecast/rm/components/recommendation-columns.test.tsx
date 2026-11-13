@@ -359,6 +359,23 @@ describe("anchor-group BR19: Rekomendasi Base and Final Rekomendasi in the TESTE
         vi.unstubAllGlobals();
     });
 
+    test("CODE branch r1 F1: a decimal yield shows its stored precision and the 2-decimal rounding", async () => {
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        const decimal: ResponseForecastRmDTO = {
+            ...member, recommendation_quantity: 1.24,
+            planning: planning({ ...anchorBase, role: "MEMBER", yield_per_anchor_unit: 1.234567, base_recommendation_quantity: 1, recommendation_sheets: 1 }, 1.24),
+        };
+        render(<GroupTable group="TESTER" rows={[decimal]} />);
+        const trigger = within(screen.getByTestId("recommendation")).getByRole("button", { name: /Rincian Final Rekomendasi KTP/ });
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Rekomendasi Base 1 ÷ Yield 1,234567")).toBeTruthy();
+        expect(within(tooltip).getByText("1 × 1,234567, dibulatkan ke atas ke 2 desimal = 1,24")).toBeTruthy();
+        vi.unstubAllGlobals();
+    });
+
     test("other tabs keep the label Rekomendasi and have no Base column", () => {
         render(<GroupTable group="FFO" rows={[rowData]} />);
         expect(getRmRecommendationColumns({ ...options, group: "FFO" }).map((column) => column.id)).not.toContain("recommendation_base");
