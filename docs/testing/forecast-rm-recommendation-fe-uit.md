@@ -103,3 +103,18 @@ Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-
 | PDF columns | Recommendation PDF leaves out Koreksi (`recommendation_correction`); CSV keeps it; physical stock stays after Net Stock | Automated (`index.test.tsx`) |
 | Layout | No Needs Buy legend line above the table; the filter card has no bottom padding, so the table sits closer to the filters | Automated (legend absent); visual not run |
 
+
+## Work Order quantity entry (2026-11-13)
+
+Route: `/forecast/rm?group=FFO&start_month=11&start_year=2026`.
+Account: isolated planner with `forecast:rm:read` and `forecast:rm:workorder-write`.
+Viewport: Chrome desktop at 1440 × 900. Three synthetic materials in a disposable database.
+
+| Case | Result |
+| --- | --- |
+| Open Buat WO | The quantity field has focus. Typing `12345` replaces the prefilled `0`. |
+| Enter a quantity with a leading zero | Typing `0123` displays `123`. Typing `0.75` preserves the fractional quantity. |
+| Save by Enter and click | Both sent one PUT each with the same payload shape. Both returned a `DRAFT` with quantity `123.45`. |
+| Reload and reopen | The saved value was present after reload. A separate Enter run verified `12345`. |
+| Clear the quantity | Enter and click showed the field error and sent no save request. The existing draft retained its quantity. |
+| Clear the initial zero on a new Work Order | Enter showed the field error. The material had no Work Order after reload. |

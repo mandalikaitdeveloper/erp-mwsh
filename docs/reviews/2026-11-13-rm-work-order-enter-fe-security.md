@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/forecast/rm
 Findings: none
 Remediation: not needed
-Re-review: Checked both submit paths, missing permission, empty quantity, duplicate submission, and server field errors. The branch merge-base check returned `security-quality: PASS (12 changed files, 1 security scope(s))`.
+Re-review: Checked both submit paths, missing permission, empty quantity, duplicate submission, and server field errors. Checked the isolated PR against its `origin/main` base.
 Status: PASS
 
 Follow-up: Chrome verified that typing replaces the selected quantity. The existing write permission controls selection. Blank input still sends no save request.
