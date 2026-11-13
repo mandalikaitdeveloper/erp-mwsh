@@ -36,7 +36,7 @@ None.
    answers 403 first when the RM has a fragrance link.
    Fix (option): a message without the count ("Jumlah supplier melebihi batas bahan baku ini").
    This changes `api.md` and the frontend text of ui.md for that case.
-2. **`packages/shared/src/inventory/rm/rm.schema.ts:20`, `:26`, `:59`, `:60` — `addresses`, `supplier_slug`, `unit`, `raw_mat_category` have no `.max()` (S22; exists before this change)**
+2. **`packages/shared/src/inventory/rm/rm.schema.ts:20`, `:26`, `:56`, `:57` — `addresses`, `supplier_slug`, `unit`, `raw_mat_category` have no `.max()` (S22; exists before this change)**
    Risk: low after this change: the 512 KB body limit bounds each of them. Fix (follow-up): a
    `.max()` per string in a change of its own; it is a contract change outside the approved design.
 
