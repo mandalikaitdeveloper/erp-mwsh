@@ -51,7 +51,7 @@ beforeEach(async () => {
     setFlag(true);
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `fop-${RUN}`, name: `FOP ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
     await prisma.warehouse.create({ data: { slug: `fop-${RUN}`, name: `FOP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
@@ -159,7 +159,7 @@ describe("AC23: decision request rows for actors with UUID ids", () => {
 describe("AC31: a non-IDR draft with a negotiated rate and no master snapshot", () => {
     async function jpyDraft(): Promise<string> {
         const supplier = await prisma.supplier.create({ data: { code: `${CODE}J`, slug: `fop-${RUN}-jpy`, name: `FOP JPY ${RUN}`, source: "IMPORT", currency: "JPY" } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
         const slug = await completeDraft(supplier.slug, { exchange_rate: 105, exchange_rate_date: new Date() });
         // Serial suite: hide every JPY master rate; afterEach restores them.
         const saved = await prisma.exchangeRateHistory.findMany({ where: { jpy_sell: { not: null } }, select: { id: true, jpy_sell: true } });

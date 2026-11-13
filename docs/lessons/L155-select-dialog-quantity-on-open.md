@@ -1,4 +1,4 @@
-# L154 — Select prefilled dialog quantities
+# L155 — Select prefilled dialog quantities
 
 Date: 2026-11-13 · Area: frontend · Source: user · Status: active
 Keywords: dialog, quantity, autofocus, selection, leading-zero, keyboard, enter, fiori

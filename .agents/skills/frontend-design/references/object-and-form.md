@@ -28,7 +28,7 @@ when every line is true. Otherwise use an object page.
 
 Use this pattern when users repeatedly enter a quantity and save a draft.
 
-- Focus and select the prefilled quantity when a dialog opens for fast entry in one editable numeric field (L154).
+- Focus and select the prefilled quantity when a dialog opens for fast entry in one editable numeric field (L155).
 - Use one form submit action for Enter from the quantity field and the primary save button.
 - Show a short Enter hint beside the field.
 - Reject blank input before number conversion. Accept an explicit zero when the business rule allows it.

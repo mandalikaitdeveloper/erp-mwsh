@@ -73,6 +73,7 @@ beforeEach(async () => {
   await prisma.supplierMaterial.create({
     data: {
       supplier_id: supplier.id,
+      currency: supplier.currency,
       raw_material_id: rm.id,
       unit_price: 900,
       min_buy: 5,
