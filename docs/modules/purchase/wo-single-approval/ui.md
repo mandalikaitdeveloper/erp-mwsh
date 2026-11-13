@@ -56,6 +56,8 @@ filter row and table. The selection toolbar sits between the filter row and the 
   - "Approve n WO" shows when a selected row has a `DRAFT` WO without an open correction and the user
     holds `candidate-approve` for the panel's category. The panel has one category, so the dialog
     has no category choice.
+  - With more than 100 eligible WO, the button says "Review approval WO", as in Recommendation. The
+    dialog lists the first 100 in table order and counts the rest above the limit.
 - The confirmation dialog is the Recommendation dialog: up to 100 WO, the skipped rows with their
   reason (WO already approved, WO in correction, above 100), and the changed-data block.
 - After the call, the toast says "n disetujui, m gagal". A failed row shows its message under the
@@ -77,6 +79,8 @@ Kebutuhan dari WO                          [ Mei 2026 ] [ Cetak / PDF ]
   open `print-host.html` in a new tab. The print dialog opens there by itself. The ERP tab stays usable.
 - A blocked popup shows "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
   in the place where each screen shows its print warning today.
+- A browser without `BroadcastChannel` or `crypto.randomUUID` gets no popup. The same place shows
+  "Browser tidak mendukung cetak. Perbarui browser lalu coba lagi."
 - Forecast RM prints behave as before.
 
 ## PO editor
