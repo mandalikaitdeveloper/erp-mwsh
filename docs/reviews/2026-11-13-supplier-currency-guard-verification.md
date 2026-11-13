@@ -1,5 +1,7 @@
 # Latest verification after low-finding remediation
 
+The historical transcript was whitespace-normalized in 962d4ea8: control characters became line breaks, and trailing spaces were removed.
+
 Final follow-up source commit: 650dfec728695824f76358859e07626fddad7d2a.
 Final typecheck, conventions, security, and lessons check passed.
 Conventions retain one existing R007 warning. Security reports 60 changed files and zero scanned production-source scopes.

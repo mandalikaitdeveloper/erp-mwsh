@@ -175,10 +175,12 @@ Out of scope:
    is not reloaded gets 422 on an RM or FG builder save (SOP decisions, H06); a reload fixes it.
 3. Confirm that every active API and worker instance sends currency on new supplier links.
 4. Never resume an old writer after the guard migration.
-5. Wait until imports and other long transactions are idle.
+5. Pause all API and worker writes to supplier links. Wait for active transactions to finish.
+   Keep those writes paused until deployment or recovery checks finish.
 6. Save the link snapshot query results shown below before deployment.
 7. Deploy `20261113090000_supplier_material_currency_guard` with `bunx prisma migrate deploy` from `apps/api` against the confirmed deployment database.
-8. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
+8. Compare the saved link snapshot and run the object check below. Confirm that both object flags are false.
+9. Resume writes after successful checks. The existing `NOT NULL` constraint rejects missing currency.
 
 ### Recover a blocked guard migration
 
@@ -196,6 +198,7 @@ A retry without resolving the failed migration then reports P3009.
 6. Retry `bunx prisma migrate deploy` from `apps/api` against that database.
 7. Run `bunx prisma migrate status` and confirm that the migration is applied.
 8. Run the object check below and confirm that both flags are false.
+9. Compare the link snapshot again, then resume writes only after all recovery checks pass.
 
 ### Database checks
 
@@ -212,10 +215,12 @@ SELECT EXISTS (
 to_regprocedure('public.supplier_materials_fill_currency()') IS NOT NULL AS fill_function_exists;
 ```
 
-Save these ordered values before deployment. Compare them with the same query after a failed migration or recovery.
+Record the snapshot time and save these ordered values while all supplier-link writes are paused.
+Keep writes paused until comparison finishes after deployment or recovery.
+If values differ, keep writes paused and investigate before resolving or resuming deployment.
 
 ```sql
-SELECT id, unit_price, currency
+SELECT id, unit_price, currency, updated_at
 FROM supplier_materials
 ORDER BY id;
 ```
