@@ -15,8 +15,8 @@ Position in the flow: route + forms + UI + auth → **security review** → test
 review → verify. Rules: FS01–FS11, FA02, FA07, FD03, FF05, FF07, FF08
 (`../frontend-dev-flow/references/rules.md`).
 
-The backend is the authorization boundary (`requirePerm` on every route except the S01
-exceptions, `backend-auth`). This
+The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01
+has two exceptions: authenticated-only routes under `me/` and the global lookup read lists. This
 gate covers what exists only in the browser: the token and the session bootstrap, what the
 page stores and renders, redirects, and what the client sends as an authority.
 

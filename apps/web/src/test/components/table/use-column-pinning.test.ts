@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useColumnPinning, usePinnedColumnLayout } from "@/components/ui/table/use-column-pinning";
 
 describe("pin preferences", () => {
@@ -41,7 +41,20 @@ describe("pin preferences", () => {
 
 describe("table default pins", () => {
     const defaults = { left: ["code", "name"], right: [] };
+    const none = { left: [], right: [] };
+    /** A viewport that starts wide or narrow and fires the `change` event on resize. */
+    function stubViewport(wide: boolean) {
+        let matches = wide;
+        const listeners = new Set<() => void>();
+        vi.stubGlobal("matchMedia", () => ({
+            get matches() { return matches; },
+            addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+            removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+        }));
+        return (next: boolean) => act(() => { matches = next; listeners.forEach((listener) => listener()); });
+    }
     beforeEach(() => localStorage.clear());
+    afterEach(() => vi.unstubAllGlobals());
     test("apply when the browser has no saved pins", () => {
         const { result } = renderHook(() => useColumnPinning("fresh", true, defaults));
         expect(result.current.pinning).toEqual(defaults);
@@ -54,7 +67,7 @@ describe("table default pins", () => {
         act(() => first.result.current.setPinning({ left: [], right: [] }));
         first.unmount();
         const next = renderHook(() => useColumnPinning("legacy", true, defaults));
-        expect(next.result.current.pinning).toEqual({ left: [], right: [] });
+        expect(next.result.current.pinning).toEqual(none);
     });
     test("reset returns to the table default", () => {
         const { result } = renderHook(() => useColumnPinning("reset", true, defaults));
@@ -67,16 +80,52 @@ describe("table default pins", () => {
         expect(result.current.pinning).toEqual(defaults);
         expect(localStorage.getItem("session-pinning")).toBeNull();
     });
-    test("do not apply on a narrow viewport, and apply later on a wide one", () => {
-        vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    test("hide the default pins on a narrow viewport, also after they were saved on a wide one", () => {
+        const resize = stubViewport(true);
+        const { result } = renderHook(() => useColumnPinning("rotate", true, defaults));
+        expect(result.current.pinning).toEqual(defaults);
+        resize(false);
+        expect(result.current.pinning).toEqual(none);
+        resize(true);
+        expect(result.current.pinning).toEqual(defaults);
+    });
+    test("show the default pins later on a wide viewport when the first visit was narrow", () => {
+        stubViewport(false);
         const narrow = renderHook(() => useColumnPinning("phone", true, defaults));
-        expect(narrow.result.current.pinning).toEqual({ left: [], right: [] });
+        expect(narrow.result.current.pinning).toEqual(none);
         act(() => narrow.result.current.reset());
-        expect(narrow.result.current.pinning).toEqual({ left: [], right: [] });
+        expect(narrow.result.current.pinning).toEqual(none);
         narrow.unmount();
         vi.unstubAllGlobals();
         const wide = renderHook(() => useColumnPinning("phone", true, defaults));
         expect(wide.result.current.pinning).toEqual(defaults);
+    });
+    test("keep hidden default pins when the table writes its normalized pins on a narrow viewport", () => {
+        const resize = stubViewport(false);
+        const { result } = renderHook(() => useColumnPinning("normalize", true, defaults));
+        act(() => result.current.setPinning((saved) => ({ left: [...(saved.left ?? [])], right: [...(saved.right ?? []), "actions"] })));
+        expect(result.current.pinning).toEqual({ left: [], right: ["actions"] });
+        resize(true);
+        expect(result.current.pinning).toEqual({ left: ["code", "name"], right: ["actions"] });
+    });
+    test("show a default column on a narrow viewport after the user pins it there", () => {
+        const resize = stubViewport(false);
+        const first = renderHook(() => useColumnPinning("chosen", true, defaults));
+        act(() => first.result.current.setPinning((saved) => ({ left: [...(saved.left ?? []), "code"], right: saved.right })));
+        expect(first.result.current.pinning).toEqual({ left: ["code"], right: [] });
+        first.unmount();
+        const next = renderHook(() => useColumnPinning("chosen", true, defaults));
+        expect(next.result.current.pinning).toEqual({ left: ["code"], right: [] });
+        resize(true);
+        expect(next.result.current.pinning).toEqual({ left: ["name", "code"], right: [] });
+    });
+    test("show a default column on a narrow viewport after the user unpins and pins it again", () => {
+        const resize = stubViewport(true);
+        const { result } = renderHook(() => useColumnPinning("repin", true, defaults));
+        act(() => result.current.setPinning((saved) => ({ left: (saved.left ?? []).filter((id) => id !== "code"), right: saved.right })));
+        act(() => result.current.setPinning((saved) => ({ left: [...(saved.left ?? []), "code"], right: saved.right })));
+        resize(false);
+        expect(result.current.pinning).toEqual({ left: ["code"], right: [] });
     });
 });
 
