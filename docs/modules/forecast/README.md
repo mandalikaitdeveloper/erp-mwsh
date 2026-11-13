@@ -20,6 +20,7 @@ write one subfolder here (`module-documentation` → split rule).
 | FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1, RM safety per FG Forecast mode, Sales History display filter and MoM, shared Forecast FG horizon | implemented (2026-11-10, inline build without a plan) | [`fg-safety-stock/`](fg-safety-stock/README.md) |
 | Forecast Discontinue: anchor per Discontinue FG and month, loss check, material view, Discontinue Work Order as the third Work Order source, material CSV | implemented ([plan](../../plans/2026-11-11-forecast-discontinue.md)) | this README → Decisions; the plan holds the design note, BR1–BR12, and the API contract |
 | Paired FG stock in RM planning: a per-FG setting counts the paired FG stock as stock of the paired RM in the Recommendation | implemented ([plan](../../plans/2026-11-12-rm-paired-fg-stock.md)) | [`paired-fg-stock/`](paired-fg-stock/README.md) |
+| RM category filter: `category_slugs` on every Forecast RM list, report, and planning query; a "Kategori RM" multi-select on `/forecast/rm` | planned ([plan](../../plans/2026-11-13-wo-bulk-approve-selection.md)) | [`rm-category-filter/`](rm-category-filter/README.md) |
 | RM notes per month: one "Catatan" per RM and month on Master RM, the Recommendation groups, and the Discontinue material view, with a revision history | implemented ([plan](../../plans/2026-11-11-rm-notes.md)) | [`rm-notes/`](rm-notes/README.md) |
 
 ## Decisions
