@@ -92,6 +92,7 @@ const seedPendingPo = async (category: "LOCAL" | "IMPORT", submitter = submitter
     await prisma.supplierMaterial.create({
         data: {
             supplier_id: supplier.id,
+            currency: supplier.currency,
             raw_material_id: rawMaterial.id,
             unit_price: 1000,
             min_buy: 1,

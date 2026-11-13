@@ -60,7 +60,7 @@ beforeEach(async () => {
     await prisma.rawMaterial.create({ data: { id: RM_B, slug: RM_B, barcode: "PLS-RM-B", name: "Lines Bottle", is_others: false, updated_by: ACTOR } });
     await prisma.rawMaterial.create({ data: { id: RM_C, slug: RM_C, barcode: "PLS-RM-C", name: "Lines Cap", is_others: false, updated_by: ACTOR } });
     // Only RM A has a lead time for the local supplier, so RM B's ETA is null.
-    await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: localSupplierId } })).currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     warehouseId = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: "Lines WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
 });
 afterEach(cleanup);

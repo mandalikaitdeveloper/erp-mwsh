@@ -87,7 +87,7 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
         });
         createdRawMaterialIds.push(rawMaterial.id);
         await prisma.supplierMaterial.create({
-            data: { supplier_id: supplier.id, raw_material_id: rawMaterial.id, unit_price: unitPrice, min_buy: 1, lead_time: 7, is_preferred: true },
+            data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rawMaterial.id, unit_price: unitPrice, min_buy: 1, lead_time: 7, is_preferred: true },
         });
         rawMaterials.push(rawMaterial);
     }

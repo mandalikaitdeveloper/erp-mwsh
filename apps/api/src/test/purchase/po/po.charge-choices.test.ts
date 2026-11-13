@@ -44,7 +44,7 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pcc-${RUN}`, name: `PCC ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     await prisma.warehouse.create({ data: { slug: `pcc-${RUN}`, name: `PCC ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     await prisma.purchaseChargeCategory.create({ data: { slug: VAT_SLUG, name: `PPN ${RUN}`, treatment: "INPUT_VAT", billed_by: "SUPPLIER" } });
     await prisma.purchaseChargeCategory.create({ data: { slug: FREIGHT_SLUG, name: `Ongkir ${RUN}`, treatment: "LANDED_COST", billed_by: "SUPPLIER" } });

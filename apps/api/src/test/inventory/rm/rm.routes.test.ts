@@ -69,7 +69,7 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 test("RM masks FFO suppliers and blocks edit without fragrance read", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
     const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-Supp-ffo", code: "RT-RM-Supp-ffo", name: "RT-RM-Supp-FFO secret", is_fragrance: true } });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo", name: "RT-RM-ffo", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 123, is_preferred: true } } } });
+    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo", name: "RT-RM-ffo", supplier_materials: { create: { supplier_id: supplier.id, currency: supplier.currency, unit_price: 123, is_preferred: true } } } });
     for (const path of [`/api/app/inventory/rm/${rm.slug}`, "/api/app/inventory/rm?search=RT-RM-ffo"]) {
         const response = await app.request(path, { headers: auth(token) });
         expect(response.status).toBe(200);
@@ -99,7 +99,7 @@ test("RM masks FFO suppliers and blocks edit without fragrance read", async () =
 test("F1: an update of a fragrance RM without fragrance read gets 403 before the supplier lookup, not 404", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
     const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-ffo-f1", code: "RT-RM-ffo-f1", name: "RT-RM-Supp-FFO F1", is_fragrance: true } });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo-f1", name: "RT-RM-ffo-f1", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 123, is_preferred: true } } } });
+    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo-f1", name: "RT-RM-ffo-f1", supplier_materials: { create: { supplier_id: supplier.id, currency: supplier.currency, unit_price: 123, is_preferred: true } } } });
     const suppliers = [
         { supplier: { name: "RT-RM-Supp-Inline F1", country: "Indonesia" }, unit_price: 1, currency: "IDR" },
         { supplier_slug: "RT-RM-Supp-unknown-f1", unit_price: 1, currency: "IDR" },
