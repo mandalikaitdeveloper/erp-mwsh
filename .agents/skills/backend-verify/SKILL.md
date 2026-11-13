@@ -71,7 +71,7 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 |---|---|---|
 | bun | Local Bun differs from the pin | Install the pinned version; never edit `packageManager` to match |
 | prisma | Schema error, or the workspace is not installed | Fix the schema; run `bun install` |
-| migrate | Pending migration, drift, or a missing `.env`/`.env.test` | `bunx prisma migrate dev` (development) or `bun run test:setup` (test); never edit an applied migration (D01) |
+| migrate | Pending migration, drift, or a missing `.env`/`.env.test` | Fix missing environment files first. Use `bunx prisma migrate dev` for development. For worktree tests, run `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Only the main checkout uses `bun run test:setup` for tests. Never edit an applied migration (D01, L091) |
 | migrate: a new `migration.sql` has `DROP INDEX "supplier_materials_one_preferred_per_rm"` or `"units_name_trgm_idx"` | Raw-SQL indexes that `schema.prisma` does not declare; `migrate dev` always proposes the drop | Delete the unintended `DROP` lines before you apply or commit. Read the whole file for other unintended drops (`backend-database` → Migration workflow) |
 | conventions R001 | `any`, `as any`, `Record<string, any>`, `Function` | Concrete types, `unknown` + narrowing (G01) |
 | conventions R002 | Mutating handler without `logActivity` | Add it after the service call (S02) |
@@ -85,11 +85,16 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 | typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
 | test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
 | test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | `bun run --cwd apps/api test:setup` (check its URL first) |
+| test: `relation does not exist` | Test database not migrated | In a worktree, run `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Only the main checkout uses `bun run --cwd apps/api test:setup`. Check the target URL first (L091) |
 | parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@erp/shared/enums` or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
 | security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |
 | security EVIDENCE | No evidence file for changed backend source | Write it (`backend-security-review` → Evidence file) |
+
+`test:setup` hard-codes `flamboyan_test`; never run it from a worktree (L091).
+Prisma CLI loads `.env`, not `.env.test`.
+Replace `<.env.test url>` with the worktree's isolated `_test` database URL.
+See `docs/ai-development-flow.md` §6.4, Prisma CLI row.
 
 Never "fix" the gate with `any`, `.skip`, removed assertions, a new R002 exemption without a
 reason, an arch exception without review, or relaxed compiler flags (T05).
