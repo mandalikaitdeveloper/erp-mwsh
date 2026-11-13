@@ -33,7 +33,7 @@ Floorplan: list report (unchanged). The approval is a toolbar action of the sele
 [ ] RM-007  Biang C   Qty  40  Approved  Lokal
 
 ┌ Konfirmasi persetujuan Work Order ───────────────┐
-│ Konfirmasi approval 2 WO kategori Lokal.     │
+│ Konfirmasi persetujuan 2 WO kategori Lokal.     │
 │ Biang A        WO #311 · RM-001 · Qty 120    │
 │ Biang B        WO #315 · RM-004 · Qty 80     │
 │ Pilihan yang tidak diproses                  │
