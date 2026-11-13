@@ -280,14 +280,49 @@ describe("supplier material guard migration transition", () => {
       const supplier = await insertSupplier("USD");
       const id = await insertLinkWithoutCurrency(supplier, await insertRm(), "0.0035");
       const before = await readLink(id);
+      const idrSupplier = await insertSupplier("IDR");
+      const mixedLink = await client.query<{ id: number }>(
+        `INSERT INTO "supplier_materials" ("supplier_id", "raw_material_id", "unit_price", "currency", "updated_at")
+         VALUES ($1, $2, 12.3456, 'USD', CURRENT_TIMESTAMP) RETURNING id`,
+        [idrSupplier, await insertRm()],
+      );
+      const mixedBefore = await readLink(mixedLink.rows[0]!.id);
       const sql = await Bun.file(new URL(
         "../../../prisma/migrations/20261113090000_supplier_material_currency_guard/migration.sql", import.meta.url,
       )).text();
       // Keep the migration inside the test transaction so all DDL and fixtures roll back.
-      await client.query(sql.replace(/^BEGIN;$/m, "SAVEPOINT guard_migration;").replace(/^COMMIT;$/m, "RELEASE SAVEPOINT guard_migration;"));
+      await client.query(migrationWithinSavepoint(sql));
       expect(await readLink(id)).toEqual(before);
+      expect(await readLink(mixedLink.rows[0]!.id)).toEqual(mixedBefore);
       await expect(insertLinkWithoutCurrency(supplier, await insertRm(), "99"))
         .rejects.toMatchObject({ code: "23502", column: "currency" });
     });
+  });
+});
+
+function migrationWithinSavepoint(sql: string): string {
+  // L152: refuse transaction SQL that could escape the rollback test.
+  const rewritten = sql
+    .replace(/^[ \t]*BEGIN;[ \t]*\r?$/m, "SAVEPOINT guard_migration;")
+    .replace(/^[ \t]*COMMIT;[ \t]*\r?$/m, "RELEASE SAVEPOINT guard_migration;");
+  if (/^\s*(BEGIN|COMMIT)\s*;/im.test(rewritten)
+    || !rewritten.includes("SAVEPOINT guard_migration;")
+    || !rewritten.includes("RELEASE SAVEPOINT guard_migration;")) {
+    throw new Error("Migration transaction wrapper must be rewritten before execution.");
+  }
+  return rewritten;
+}
+
+describe("guard migration rollback wrapper", () => {
+  it("rewrites CRLF and whitespace transaction boundaries before execution", () => {
+    const rewritten = migrationWithinSavepoint("  BEGIN;  \r\nSELECT 1;\r\nCOMMIT;\r\n");
+    expect(rewritten).toContain("SAVEPOINT guard_migration;");
+    expect(rewritten).toContain("RELEASE SAVEPOINT guard_migration;");
+    expect(rewritten).not.toMatch(/^\s*(BEGIN|COMMIT)\s*;/im);
+  });
+
+  it("refuses an unsupported commit boundary before execution", () => {
+    expect(() => migrationWithinSavepoint("BEGIN;\nSELECT 1;\nCOMMIT; -- changed wrapper\n"))
+      .toThrow("Migration transaction wrapper must be rewritten before execution.");
   });
 });

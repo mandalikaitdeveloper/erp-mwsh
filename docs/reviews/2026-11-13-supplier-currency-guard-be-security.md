@@ -19,7 +19,7 @@ Routes reviewed: 0. No route, controller, service, wire contract, authentication
 - Explicit insert and upsert currencies can differ from the supplier default.
 - Seed creates use the fetched supplier currency. Seed updates preserve stored link currency.
 - Fixture writers send their existing supplier currency or the already defined fixture currency.
-- Additional supplier lookups occur only in test helpers that receive supplier IDs.
+- Additional supplier lookups remain only in ID-only fixture setup and generic test helpers. Existing supplier objects are reused where available.
 - No new production query, external request, user input, secret, or log field was introduced.
 - Deployment requires completed rollout. Old writers cannot resume after the guard is deployed.
 
@@ -63,3 +63,15 @@ The existing link remains unchanged after rejection. Real database tests cover t
 
 Security checklist passed. Inline execution waits for the user's go-ahead before the independent CODE review.
 CODE review and final backend verification remain pending. No production deployment or push occurred.
+
+## Low-finding remediation re-check
+
+The user authorized all low-finding fixes after CODE round 1.
+Wrapper tests now refuse an unreplaced transaction boundary before SQL execution (L152).
+The transition test also preserves an explicit USD link belonging to an IDR supplier.
+A mutation that re-backfills link currencies fails that assertion.
+Existing supplier objects replace redundant fixture reads; bulk fixtures use their known seeded currencies.
+ID-only fixture helpers name their supplier lookup before building the create input.
+The blocked migration recovery sequence passed on a separate disposable database clone.
+No production source, migration SQL, endpoint, permission, or wire contract changed during remediation.
+No new high or medium security finding was found.

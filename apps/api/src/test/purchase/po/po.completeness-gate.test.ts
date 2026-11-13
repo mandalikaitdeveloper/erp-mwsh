@@ -42,7 +42,7 @@ beforeEach(async () => {
     supplierId = supplier.id;
     for (const id of [RM_A, RM_B]) {
         await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     }
     const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     workOrderId = wo.id;
@@ -111,7 +111,7 @@ describe("completeness gate at submit", () => {
             await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } }).then(async (supplier) => {
                 supplierId = supplier.id;
                 await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
-                await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+                await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
                 workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
                 await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
             });

@@ -199,10 +199,8 @@ Retain explicit production writers and read-only references unchanged.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-
 | baseline | be | codex:gpt-6 | ed4813a5 → 60d62446 | API gate; original currency migration test | 0 | 23 architecture tests; typecheck; 8 migration tests passed. Isolated database and Redis targets configured. |
 | build | T1 | codex:gpt-6 | 60d62446 → 08cbfc6f | RED currency guard tests; generated Prisma typecheck; GREEN test:migration; API test; typecheck; conventions; parity | RED 1/2, GREEN 0 | RED: 4 expected guard failures and missing-currency compile errors. GREEN: 14 currency tests; 246 migration pass, 3 existing skip; 5375 API pass; 0 fail. Schema diff empty; both database statuses current. Existing R007 warning. Lessons: existing L091, L120; no duplicate lesson. |
-
 | build | T2 | codex:gpt-6 | 08cbfc6f → b9a2e1a5 | Changed module link checks; D01, AC13/AC14, rollout and data notes checked against T1 | 0 | README and data notes updated. No endpoint, UI, or shared contract change. |
 | security | be | codex:gpt-6 | b9a2e1a5 → evidence commit | backend-security-review | PASS | See ../reviews/2026-11-13-supplier-currency-guard-be-security.md. No findings; inline go-ahead pending before CODE review. |
 | verification | be | codex:gpt-6 | d7f9aafd → unchanged | bun run check:security | 0 | security-quality: PASS (54 changed files, 0 security scope(s)); manual schema and migration review recorded. |

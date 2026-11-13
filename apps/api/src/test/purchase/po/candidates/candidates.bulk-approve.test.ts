@@ -62,7 +62,7 @@ afterAll(cleanup);
 async function workOrderFor(key: string, supplierId = localSupplierId, status: "DRAFT" | "APPROVED" = "DRAFT") {
     const rmId = `${PREFIX}${key}`;
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     return prisma.rMWorkOrder.create({
         data: { rm_id: rmId, month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
     });
@@ -450,8 +450,8 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     test("a bulk call over WOs of two suppliers against a draft create, a replace, and a submit of those suppliers and RMs", async () => {
         const a = await workOrderFor("a");
         const b = await workOrderFor("b", secondSupplierId);
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: secondSupplierId } })).currency, raw_material_id: a.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: localSupplierId } })).currency, raw_material_id: b.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: a.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: "IDR", raw_material_id: b.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
         const toReplace = await createDraft(manualDraft(`${PREFIX}sup-l2`, [a.rm_id]) as never, system, undefined, ACTOR);
         const toSubmit = await createDraft(manualDraft(`${PREFIX}sup-l`, [a.rm_id, b.rm_id]) as never, system, undefined, ACTOR);
 
@@ -469,7 +469,7 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
 
     test("a submit of supplier B against a draft create and a replace of supplier A that share an RM and a warehouse", async () => {
         const shared = await workOrderFor("a");
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: secondSupplierId } })).currency, raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
         const ofB = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR);
         const ofA = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared.rm_id]) as never, system, undefined, ACTOR);
 
@@ -488,7 +488,7 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     test("draft create and draft replace take SUPPLIER_CATEGORY shared before any row lock", async () => {
         const shared = await workOrderFor("a");
         // Same master price as the line, so the create of supplier l2 needs no override reason.
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: secondSupplierId } })).currency, raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
         const draft = await createDraft(manualDraft(`${PREFIX}sup-l`, [shared.rm_id]) as never, system, undefined, ACTOR);
 
         const created = await runBehindSupplierCategoryLock(() => createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR));
@@ -503,7 +503,7 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
     // writer holding supplier l made replace wait while holding l2, the half of the create–replace cycle.
     test("draft replace of one supplier does not wait on another supplier's row that sells the same RM", async () => {
         const shared = await workOrderFor("a");
-        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: secondSupplierId } })).currency, raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, currency: "IDR", raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
         const draft = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR);
         const holder = new Client({ connectionString: process.env.DATABASE_URL });
         await holder.connect();

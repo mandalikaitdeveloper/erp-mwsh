@@ -101,3 +101,14 @@ Slice 1 F1 needs a disposable-database rehearsal before adding exact recovery in
 The remaining low findings can be addressed with scoped test, fixture, formatting, and documentation changes.
 The optional new fixture helper is not required; prefer existing supplier objects where available.
 Lessons will be recorded with accepted remediation; no implementation task followed this review.
+
+## Remediation authorized after round 1
+
+User instruction: fix the low findings.
+
+- F1 accepted: reuse the supplier objects already in scope in completeness, payable, and Work Order lock fixtures. Corrected the security evidence wording.
+- F2 accepted: separate the new currency properties in the listed multiline object literals.
+- F3 accepted: remove the blank lines that split the ledger table.
+- F4 accepted: place all deployment prerequisites before the guard deployment step. Add the rehearsed recovery instructions.
+
+Lessons: L152 covers the unsafe transaction-wrapper pattern found in slice 1. These four edits correct local redundancy, formatting, and runbook ordering.

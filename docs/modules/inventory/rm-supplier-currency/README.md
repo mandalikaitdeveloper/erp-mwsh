@@ -173,10 +173,31 @@ Out of scope:
    `rm/import/bulk/bulk.upsert.ts:299-311`).
 2. Every user of the RM screen, the FG builder, and the PO screens reloads the page. A tab that
    is not reloaded gets 422 on an RM or FG builder save (SOP decisions, H06); a reload fixes it.
-3. After rollout, deploy `20261113090000_supplier_material_currency_guard`. Confirm that all API and worker instances send currency first.
-4. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
-5. Run deployment when imports are idle. The migration fails after five seconds if it cannot acquire its lock.
-6. Retry after active transactions finish. Never resume an old writer after the guard migration.
+3. Confirm that every active API and worker instance sends currency on new supplier links.
+4. Never resume an old writer after the guard migration.
+5. Wait until imports and other long transactions are idle.
+6. Deploy `20261113090000_supplier_material_currency_guard` with `bunx prisma migrate deploy` from `apps/api` against the confirmed deployment database.
+7. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
+
+### Recover a blocked guard migration
+
+Set `DATABASE_URL` to the confirmed deployment database for every Prisma command.
+
+The migration waits at most five seconds for its table lock.
+Prisma 7.9.1 can report `current transaction is aborted` after this timeout.
+A retry without resolving the failed migration then reports P3009.
+
+1. Confirm that the failure came from the blocked guard migration.
+2. Confirm that its transaction rolled back and the fill trigger and function still exist.
+3. Confirm that stored prices and currencies remain unchanged.
+4. Wait until the blocking transaction finishes.
+5. Run `bunx prisma migrate resolve --rolled-back 20261113090000_supplier_material_currency_guard` against the same confirmed database.
+6. Retry `bunx prisma migrate deploy` from `apps/api` against that database.
+7. Run `bunx prisma migrate status` and confirm that the trigger and function are absent.
+
+This recovery was rehearsed on an isolated database clone with a held table lock.
+The failed deployment preserved a USD link of an IDR supplier, including its price.
+Resolve followed by deployment succeeded and preserved the same values.
 
 ## Accepted risks and follow-ups
 

@@ -115,3 +115,12 @@ Slice 1 F1 needs a disposable-database rehearsal before adding exact recovery in
 The remaining low findings can be addressed with scoped test, fixture, formatting, and documentation changes.
 The optional new fixture helper is not required; prefer existing supplier objects where available.
 Lessons will be recorded with accepted remediation; no implementation task followed this review.
+
+## Remediation authorized after round 1
+
+User instruction: fix the low findings.
+
+- F1 accepted: held-lock rehearsal confirmed transaction rollback, P3009, resolve, and successful redeployment. README now documents this sequence.
+- F2 accepted: reproduce CRLF and unsupported boundary failures, validate rewritten SQL, and reject unsafe wrappers before execution. Lesson L152 records the guard.
+- F3 accepted: preserve a USD link under an IDR supplier. A deliberate backfill mutation makes this assertion fail.
+- F4 accepted: generic ID-only helpers name their supplier lookup. Bulk fixture writers use the known seeded currencies without extra reads.

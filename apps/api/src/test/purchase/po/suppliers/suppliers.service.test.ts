@@ -82,7 +82,8 @@ beforeEach(async () => {
   await prisma.supplierMaterial.createMany({
     data: [
       {
-        supplier_id: supplierA.id, currency: supplierA.currency,
+        supplier_id: supplierA.id,
+        currency: supplierA.currency,
         raw_material_id: rm.id,
         unit_price: 1500,
         min_buy: 20,
@@ -90,7 +91,8 @@ beforeEach(async () => {
         is_preferred: true,
       },
       {
-        supplier_id: supplierB.id, currency: supplierB.currency,
+        supplier_id: supplierB.id,
+        currency: supplierB.currency,
         raw_material_id: rm.id,
         unit_price: 1200,
         min_buy: 5,
@@ -142,7 +144,8 @@ describe("suppliers.service", () => {
     });
     await prisma.supplierMaterial.createMany({
       data: created.map((supplier, index) => ({
-        supplier_id: supplier.id, currency: "IDR",
+        supplier_id: supplier.id,
+        currency: "IDR",
         raw_material_id: RM_ID,
         unit_price: index + 1,
         is_preferred: false,

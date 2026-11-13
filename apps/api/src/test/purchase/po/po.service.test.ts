@@ -567,7 +567,8 @@ describe("Purchase Order draft lifecycle", () => {
         alternateSupplierId = generalSupplier.id;
         const generalMaterial = await prisma.supplierMaterial.create({
             data: {
-                supplier_id: generalSupplier.id, currency: generalSupplier.currency,
+                supplier_id: generalSupplier.id,
+                currency: generalSupplier.currency,
                 raw_material_id: RM_ID,
                 unit_price: 1000,
                 min_buy: 1,
