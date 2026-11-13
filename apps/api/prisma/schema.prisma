@@ -1396,8 +1396,8 @@ model SupplierMaterial {
   // Unit price carries 4 decimals (e.g. 0.0035 USD/gram); precision 20 keeps the old 16 integer digits.
   // min_buy is a quantity and stays at 2.
   unit_price      Decimal  @db.Decimal(20, 4)
-  // Currency of unit_price. NOT NULL without a database default: a trigger fills a missing value from the supplier.
-  currency        SupplierCurrency @default(dbgenerated())
+  // Currency of unit_price. Every writer must supply it; NOT NULL rejects missing values.
+  currency        SupplierCurrency
   min_buy         Decimal? @db.Decimal(18, 2)
   lead_time       Int?
   is_preferred    Boolean  @default(false)

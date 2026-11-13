@@ -24,4 +24,4 @@ No finding. The CODE review of the `be` track is closed at round 2 (review cap 2
 |---|---|---|---|
 | be (packages/shared, apps/api) | 2 | f253ccb7 | none in `packages/` or `apps/api/`; later commits change `apps/web` (T5) and docs |
 
-Note (2026-11-13, merge of `main`): "lesson L152" in the reviewer reply is this branch's lesson `docs/lessons/L154-update-bound-needs-base-pair.md`. It was renumbered because `main` gained its own L152 and L153 (L118).
+Note (2026-11-13, merge of `main`): "lesson L152" in the reviewer reply is this branch's lesson `docs/lessons/L155-update-bound-needs-base-pair.md`. It was renumbered at each merge of `main`, which gained its own L152 to L154 (L118).

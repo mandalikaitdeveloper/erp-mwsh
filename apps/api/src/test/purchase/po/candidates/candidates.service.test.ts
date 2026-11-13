@@ -48,7 +48,7 @@ const createCandidate = async (
     },
   });
   await prisma.supplierMaterial.create({
-    data: { raw_material_id: rm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true },
+    data: { raw_material_id: rm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true },
   });
   await prisma.rMWorkOrder.create({
     data: { rm_id: rm.id, month, year, quantity: 1, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail },
@@ -183,7 +183,7 @@ describe("purchase PO candidate service", () => {
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
     const ids = Array.from({ length: 500 }, (_, index) => `${prefix}aa-full-${String(index).padStart(3, "0")}`);
     await prisma.rawMaterial.createMany({ data: ids.map((id) => ({ id, slug: id, name: `aa ${id}`, is_others: false, updated_by: actorEmail })) });
-    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: supplier.id, unit_price: 1, is_preferred: true })) });
+    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, is_preferred: true })) });
     await prisma.rMWorkOrder.createMany({ data: ids.map((id) => ({ rm_id: id, month: 8, year: 2026, quantity: 1, status: "APPROVED" as const, created_by: actorEmail })) });
     const po = await prisma.purchaseOrder.create({
       data: {

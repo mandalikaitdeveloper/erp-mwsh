@@ -127,7 +127,7 @@ describe("fragrance candidate scoped workflow", () => {
     const secondRmSlug = `${prefix}fragrance-second`;
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
     const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
-    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
 
     const responses = await Promise.all([
@@ -267,7 +267,7 @@ describe("fragrance candidate scoped workflow", () => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: fragranceRm } });
     const otherSlug = `${prefix}supplier-fragrance-b`;
     const other = await prisma.supplier.create({ data: { code: "BKT-FRAG-B", slug: otherSlug, name: "fragrance b", source: supplier.source, currency: supplier.currency, is_fragrance: true, updated_by: actor } });
-    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: other.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: false } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: other.id, currency: other.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: false } });
     const send = (supplierSlug: string) => app.request(addPath(fragranceRm), {
       method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(supplierSlug, 2) }),
     });
@@ -334,7 +334,7 @@ describe("fragrance candidate scoped workflow", () => {
     // Another RM: a new draft in the supplier currency is created instead of merging.
     const secondRmSlug = `${prefix}fragrance-currency`;
     const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance currency", is_others: false, updated_by: actor } });
-    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
     const otherRm = await add(secondRmSlug, body(fragranceSupplier, 3));
     expect(otherRm.status).toBe(201);
@@ -450,7 +450,7 @@ beforeEach(async () => {
   for (const [key, isFragrance, source] of [["fragrance", true, "LOCAL"], ["local", false, "LOCAL"], ["import", false, "IMPORT"]] as const) {
     const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
     const supplier = await prisma.supplier.create({ data: { code: `BKT-${key}`, slug: `${prefix}supplier-${key}`, name: key, source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actor } });
-    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
   }
 });

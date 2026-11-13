@@ -157,6 +157,7 @@ export const seedOrderedPo = async (input: {
   await prisma.supplierMaterial.createMany({
     data: rms.map((rm) => ({
       supplier_id: supplier.id,
+      currency: supplier.currency,
       raw_material_id: rm.id,
       unit_price: new Prisma.Decimal(1000),
       is_preferred: true,

@@ -264,8 +264,8 @@ describe("materialsService.detail", () => {
     const rm = await createRM("SUPPLIER");
     const supplierA = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}A`, name: "Supplier A", slug: `${SUP_PREFIX}a`.toLowerCase(), source: "LOCAL" } });
     const supplierB = await prisma.supplier.create({ data: { code: `${SUP_PREFIX}B`, name: "Supplier B", slug: `${SUP_PREFIX}b`.toLowerCase(), source: "IMPORT", currency: "USD" } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(111), is_preferred: false } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(222), is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, currency: supplierA.currency, raw_material_id: rm.id, unit_price: new Prisma.Decimal(111), is_preferred: false } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, currency: supplierB.currency, raw_material_id: rm.id, unit_price: new Prisma.Decimal(222), is_preferred: true } });
     const fg = await createFG("SUPPLIER");
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
     await setForecast(fg.id, 10, 2026, 10);

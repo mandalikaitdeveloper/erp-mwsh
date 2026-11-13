@@ -40,7 +40,7 @@ export function makeDiscountFixture(prefix: string) {
         await cleanup();
         const supplier = await prisma.supplier.create({ data: { code, slug: run, name: `Diskon ${run}`, source: "LOCAL", currency: "IDR" } });
         await prisma.rawMaterial.create({ data: { id: run, slug: run, barcode: run, name: run, is_others: false } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: run, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: run, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
         await prisma.warehouse.create({ data: { slug: run, name: `Diskon ${run}`, type: ["RAW_MATERIAL"], updated_by: actor } });
         await prisma.purchaseChargeCategory.createMany({
             data: [
