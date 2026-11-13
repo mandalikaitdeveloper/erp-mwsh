@@ -230,3 +230,20 @@ test("BR19: the report accepts the Base column next to the Final recommendation"
   expect(RmPlanningColumnSchema.safeParse("recommendation_base").success).toBe(true);
   expect(QueryRmPlanningSchema.safeParse({ export_columns: "rm_name,recommendation_base,recommendation" }).success).toBe(true);
 });
+
+describe("RM category filter (rm-category-filter BR4, AC3, AB2)", () => {
+  const slugsOf = (count: number) => Array.from({ length: count }, (_, i) => `cat-${i}`).join(",");
+
+  test("accepts 1 to 50 category slugs as one comma-separated string", () => {
+    expect(QueryRmPlanningSchema.parse({ category_slugs: "botol" }).category_slugs).toBe("botol");
+    expect(QueryRmPlanningSchema.parse({ category_slugs: "botol,kemasan" }).category_slugs).toBe("botol,kemasan");
+    expect(QueryRmPlanningSchema.safeParse({ category_slugs: slugsOf(50) }).success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({}).success).toBe(true);
+  });
+
+  test("rejects more than 50 slugs, an empty item, a duplicate, and a slug over 255 characters", () => {
+    for (const value of [slugsOf(51), "", "botol,,kemasan", "botol,", "botol,botol", "x".repeat(256)]) {
+      expect(QueryRmPlanningSchema.safeParse({ category_slugs: value }).success).toBe(false);
+    }
+  });
+});
