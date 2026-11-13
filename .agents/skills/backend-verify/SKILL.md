@@ -45,7 +45,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
-| 11 | `security` | `bun run check:security` (BSEC001–BSEC005 on `main..HEAD` + the evidence file) | S01, H02, D04, H04, J06 |
+| 11 | `security` | `git fetch origin main`; scan from `git merge-base origin/main HEAD` (BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 
 Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema

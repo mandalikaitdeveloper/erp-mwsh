@@ -204,7 +204,26 @@ const steps: Step[] = [
     },
     { id: "parity", rule: "D06, H07", commands: () => [{ argv: ["bun", "scripts/check-parity.ts", "--strict"] }] },
     { id: "web", rule: "H06", commands: () => [{ argv: ["bunx", "turbo", "run", "typecheck", "--filter=@erp/web"], env: { NODE_OPTIONS: "--max-old-space-size=8192" } }] },
-    { id: "security", rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)", commands: () => [{ argv: ["bun", "run", "check:security"] }] },
+    {
+        id: "security",
+        rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)",
+        commands: () => {
+            console.log("\n$ git fetch origin main");
+            const fetch = spawnSync("git", ["fetch", "origin", "main"], {
+                cwd: root,
+                stdio: "inherit",
+            });
+            if (fetch.status !== 0) return "could not fetch origin/main";
+            const base = spawnSync("git", ["merge-base", "origin/main", "HEAD"], {
+                cwd: root,
+                encoding: "utf8",
+            });
+            if (base.status !== 0 || !base.stdout.trim()) {
+                return "could not calculate the merge base of origin/main and HEAD";
+            }
+            return [{ argv: ["bun", "run", "check:security", "--", "--base", base.stdout.trim(), "--head", "HEAD"] }];
+        },
+    },
     {
         id: "migration-test",
         rule: "D01, D13",

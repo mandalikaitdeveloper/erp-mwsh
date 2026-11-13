@@ -1,7 +1,7 @@
 # L157 — Scan the committed security diff
 
 Date: 2026-11-13 · Area: security · Source: review · Status: active
-Keywords: check:security, commit, main, diff, evidence
+Keywords: check:security, commit, origin/main, diff, evidence
 
 ## Symptom
 
@@ -18,9 +18,11 @@ Commit the source and evidence, scan the branch range, then commit the recorded 
 
 ## Guard
 
-The bug-fix, frontend-verify, and frontend-security-review skills require committed source and
-evidence before scanning. They use the merge base of `origin/main` and `HEAD`, record the
-result, commit the evidence update, and rerun the scan.
+The bug-fix, backend-security-review, backend-verify, frontend-verify,
+frontend-security-review, and branch-finish skills require committed source and evidence before
+scanning. They use the merge base of `origin/main` and `HEAD`, record the result, commit the
+evidence update, and rerun the scan. Stop when the rerun prints the same PASS line. If it fails
+or differs, fix, commit, and repeat.
 
 ## Evidence
 

@@ -42,9 +42,10 @@ Run the full gate for each touched track on the final commit:
 
 Then run the two repo checks that CI also runs, on the final commit:
 
-1. `bun run check:security` — required when the branch changes production source under
+1. Fetch `origin/main`. Scan its merge base with `HEAD` when the branch changes production source under
    `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
-   script scans the diff from `main` to `HEAD` for the BSEC and FSEC patterns. It also needs a
+   command is `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
+   It scans the BSEC and FSEC patterns. It also needs a
    security evidence file in that diff:
    `docs/reviews/<date>-<topic>-<track>-security.md`, with the lines
    `Scope:` (naming `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`,
