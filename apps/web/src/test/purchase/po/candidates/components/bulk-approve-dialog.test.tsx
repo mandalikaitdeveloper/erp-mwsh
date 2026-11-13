@@ -29,7 +29,7 @@ describe("BulkApproveDialog", () => {
         const { onApprove } = setup();
         fireEvent.click(screen.getByRole("button", { name: "Setujui 2 WO" }));
         const dialog = await screen.findByRole("dialog", { name: "Konfirmasi persetujuan Work Order" });
-        expect(within(dialog).getByText("Konfirmasi persetujuan 2 WO kategori Lokal.")).toBeDefined();
+        expect(within(dialog).getByText("Setujui 2 WO kategori Lokal?")).toBeDefined();
         const list = within(dialog).getByRole("list", { name: "WO yang akan disetujui" });
         expect(within(list).getAllByRole("listitem")).toHaveLength(2);
         expect(within(list).getByText(/WO #1 · C-1 · Qty 1\.200/)).toBeDefined();

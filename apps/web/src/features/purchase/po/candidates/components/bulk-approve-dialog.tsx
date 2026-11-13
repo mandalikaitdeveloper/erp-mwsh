@@ -61,7 +61,7 @@ export function BulkApproveDialog({ eligible, skipped, offPageCount = 0, isPendi
                     <DialogTitle>Konfirmasi persetujuan Work Order</DialogTitle>
                     <DialogDescription>
                         {category
-                            ? `Konfirmasi persetujuan ${confirmed.length} WO kategori ${PURCHASE_ORDER_CATEGORY_LABELS[category]}.`
+                            ? `Setujui ${confirmed.length} WO kategori ${PURCHASE_ORDER_CATEGORY_LABELS[category]}?`
                             : "Pilih satu kategori pembelian untuk melihat WO yang akan disetujui."}
                     </DialogDescription>
                 </DialogHeader>

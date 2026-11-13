@@ -187,3 +187,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L158 | 2026-11-13 | security | Commit the source and evidence, scan the branch range, then commit the recorded result. | check:security, commit, origin/main, diff, evidence | folded → .agents/skills/backend-security-review/SKILL.md |
 | L159 | 2026-11-13 | docs | Never put a pipe character in a plan task cell; write rg alternatives with -e flags. | pipe, table, plan, cell, rg, design-board, render-board, verification | active |
 | L160 | 2026-11-13 | frontend | Write Vitest hook bodies in braces; a function returned from beforeEach runs as its teardown. | vitest, beforeEach, teardown, mockReset, arrow, hook, timeout, frontend-testing | active |
+| L161 | 2026-11-13 | frontend | When you port UI text from an old commit, check every string against the DS-W rules first. | port, dialog, wording, DS-W04, confirmation, question, frontend-design, review | active |
