@@ -47,6 +47,7 @@ In scope:
 - Anchor RM need from members, in sheets and in the RM stock unit, in both modes (`FG_BOM` and `RM_ENGINE`). Safety follows the same path.
 - Planning group `TESTER` with its own horizon and open-PO months, in both modes.
 - Extra Recommendation fields: group, role, sheets, packs, paired FG stock, coverage in months.
+- Member Final Rekomendasi in whole anchor units (BR19). planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md))
 - A one-off script to backfill `paired_fg_id` by equal code. Dry run by default.
 
 Out of scope:
@@ -58,6 +59,7 @@ Out of scope:
 - An override cascade from the anchor to its members (user decision 2026-10-21, BR10).
 - An endpoint to change `paired_fg_id`. Anchor groups in more than one level.
 - Enforcement of the minimum order (20 packs per type). It is shown as text only.
+- Rounding of the anchor need to whole sheets or packs. The anchor need stays fractional (BR19, user decision 2026-11-13).
 
 ## Business rules
 
@@ -82,6 +84,7 @@ Out of scope:
 | BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE or FAVOURITE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | implemented |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | implemented |
 | BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | implemented |
+| BR19 | **Member Final Rekomendasi** = ROUNDUP(Base ÷ yield) × yield, in member RM units. **Base** is the member recommendation of BR8 and BR14 (need + safety − member stock − open PO − Di QC − Prodev adjustment, never below 0). Base 0 gives Final 0. The server computes both values with Decimal; the member `recommendation_quantity` carries Final, so the Work Order proposal, the bulk approve, the report, and the CSV use Final. Final passes the BOM magnitude guard (BR12). The anchor row, its need, and every RM outside a valid group do not change: the anchor need keeps the uncovered member need ÷ yield, unrounded (BR8, BR9). User decision 2026-11-13. | service | planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
 | BR18 | A soft delete of an RM deletes its group item in the same transaction (`inventory/rm` `softDelete`). The group row stays. A group without an anchor item, or without a member item, is invalid on read with the reason "Grup belum punya RM anchor" or "Grup belum punya anggota", until the planner completes it in the form. An RM restore does not bring the item back; the activity log of the soft delete keeps the group name, the role, and the yield. User decision 2026-11-10. | service + read | implemented |
 
 ## Acceptance criteria
@@ -107,6 +110,9 @@ Out of scope:
 | AC7 | Given member need 500 pcs with yield 250 (anchor 2 sheets). When the member override is 1,000 pcs. Then the anchor need of that month is 4 sheets. When the anchor is overridden. Then no member row changes. | service test |
 | AC8 | Given `RM_ENGINE` mode and a valid group. Then the group RM show the same need as in `FG_BOM` mode; every RM outside a group shows the engine value as today; the RM run output and the history equal the result without any group. | route + run tests |
 | AC9 | Given a member paired RM line with quantity 2 and FG stock 232, yield 232. Then the paired FG stock equivalent is 2 sheets. | service test |
+| AC16 | Given a member with yield 232 and Base 86,565 pcs. Then Final is 86,768 pcs (374 sheets) and the row returns Base 86,565. Given Base 464. Then Final is 464. Given Base 0. Then Final is 0 and the row shows "Cukup". Given yield 2.5 and Base 6. Then Final is 7.5. | service test |
+| AC17 | Given a valid group with a member Base that is not a multiple of the yield. Then the anchor row (need, sheets, packs, recommendation) equals the value before this change, and an RM outside a group is unchanged. Both modes. | service test |
+| AC18 | Given a member Final of 86,768. Then the Work Order dialog proposes 86,768. The TESTER tab shows "Rekomendasi Base" 86,565 and "Final Rekomendasi" 86,768; a hover on Final shows the calculation (Base ÷ yield, sheets rounded up, × yield). The report column `recommendation_base` holds 86,565 on the member row and is empty on the anchor row and on an RM outside a group. | route test + UI test |
 | AC12 | Given two groups A and B. Then the `TESTER` list order is anchor A, anchor B, then members of A, then members of B, before pagination and in the report. | route test |
 | AC10 | Given a user with only `forecast:read`, then the group list and preview return 200 and POST returns 403. Given only `forecast:rm:read`, then the list returns 200. | route tests |
 | AC11 | Given yield 0.000001, conversion 1,000,000, and a large need. Then the read returns 400 with the BOM magnitude message. | service test |
@@ -122,6 +128,7 @@ Out of scope:
 | AB4 | Cross-scope read | Not applicable: anchor groups belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
 | AB5 | Extreme numbers | Yield 0, negative, or above the bound; 201 members | 422 | BR1, BR3 | shared schema test | implemented |
 | AB6 | Overflow by legal inputs | Bounds that are legal one by one give a result above the guard | 400; no partial response | BR12 | service test | implemented |
+| AB8 | Rounding overflow | A legal yield and a Base near the BOM magnitude give a Final above the guard | 400 with the group name; no partial response | BR12, BR19 | service test | planned ([plan](../../../plans/2026-11-13-tester-recommendation-rounding.md)) |
 | AB7 | Cross-key configuration change | An actor with `inventory:rm:delete` and without `forecast:rm:anchor-groups` soft deletes an RM of a group | Accepted by design (BR18, user decision 2026-11-10): the item is removed. Without `inventory:rm:delete` → 403 and the item stays. The activity log of the delete names the group, the role, and the yield | S01, S02 | route test | implemented |
 
 ## SOP decisions
@@ -131,6 +138,7 @@ Out of scope:
 | D11 | Hard delete of a group; its items cascade | Configuration only; no posted record refers to it. The activity log keeps the trace |
 | D10, FD04 | Group list paged, take ≤ 100, sort by name then id | Default accepted by the user (2026-10-21) |
 | H06 | Additive, except addendum A2: the group request replaces `stock_per_anchor_unit` with `reference_packs` and `reference_stock_quantity`; the web form changes in the same change (task A2.2b) | Existing screens keep working |
+| H06 | Addendum A4 is additive in shape. The member `recommendation_quantity` changes in value (Final, not Base); the Base goes to a new optional field; the report column enum gains `recommendation_base` | Every consumer of the member recommendation (Work Order, bulk approve, report, CSV, Planning tab) gets Final without a change; no client reads a removed field |
 | S05 | No row scope; permission only | Planning configuration is global |
 | J02 | n/a: no enqueue. Reads run in the request | A group has at most 200 members; reads are batched (no N+1) |
 | D13 | One role per RM by a unique `rm_id`; one anchor per group by a partial unique index; CHECK on bounds and role fields | The database holds every row-level invariant; BR5 and BR6 need other tables and stay service checks with a read badge |
@@ -146,4 +154,7 @@ Out of scope:
 - Operations: run `bun run --cwd apps/api backfill:paired-rm` (dry run) per deployment before the first group save, then with `--apply`.
 - Decided 2026-10-21 (user): KTP-PEL yield 240 on KA-0.6MM (paper note), not 580 (legacy recipe). Tester demand is the FG forecast that PPIC maintains (1:1); the outlet formula of the paper note is out of scope. FG `KA-0.4MM` stays. KA keeps KG as its stock unit; the minimum order is display only.
 - Done 2026-10-22 (audit #15): the RM row has an optional `uom` (RM unit name), so "Minimum beli" shows "KG". The group items have no `uom` yet.
+- Decided 2026-11-13 (user): member Final Rekomendasi rounds up to whole anchor units (BR19). The TESTER tab shows "Rekomendasi Base" and "Final Rekomendasi". The KA anchor calculation stays as it is.
+- ASSUMPTION: the answer "tapi kasih detail saat hover ya karena ini dihitung" means the report gets the optional `recommendation_base` column, and the screen shows the calculation in a hover on Final. — owner: user
+- Accepted risk (BR19, user decision 2026-11-13): the anchor need does not round, so it can be less than the whole sheets of its members. The gap is below 1 sheet per member with a positive Final.
 - Decided 2026-10-22 (audit): a member override and a Work Order are blocked while the anchor or RM period is finalized; the Recommendation shows 2 decimals, the same value the Work Order dialog proposes; a member row labels its stock "Stok FG".
