@@ -102,3 +102,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r1 | – | codex:gpt-6-luna medium | 6d9a6a84 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r1.md` |
 | review-DESIGN-r2 | – | codex:gpt-6-luna medium | 8e925ccc | `codex exec -s read-only` | BLOCKED (author prompt, L099), 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r2.md` |
 | review-DESIGN-r3 | – | codex:gpt-6-luna medium | 8e925ccc | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r3.md` |
+| review-PLAN-r1 | – | codex:gpt-6-luna medium | a898ec2e | `codex exec -s read-only` | BLOCKED (reading list too long, L117), 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-plan-r1.md` |
+| review-PLAN-r2 | – | codex:gpt-6-luna medium | 8bcbc833 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-13-tester-recommendation-rounding-plan-r2.md` |
+| review-PLAN-r3 | – | codex:gpt-6-luna medium | 0156c1e9 | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-plan-r3.md` |
