@@ -186,8 +186,10 @@ merge conflict means the ownership failed: stop and report. Run the plan's `docs
 `<branch>` (the orchestrator is their owner) and commit them: the status edits must be in the
 approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
-   `bun run check:security` and `bun scripts/check-parity.ts --strict`. This proves the merged
-   tracks before the reviewer reads them. A failure in worker code goes to its owner as a fix dispatch, even
+   `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
+   of `origin/main` and `HEAD`. Record the security output from the last verify run in the ledger and compare it
+   with each evidence file's `Re-review:` line. If a line differs, send a fix dispatch to that
+   evidence owner; the owner updates and commits the file, then rerun the scan. A failure in worker code goes to its owner as a fix dispatch, even
    for one line (Rules, L087).
 2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
    owner runs only the affected tests and tsc (L033).

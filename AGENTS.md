@@ -331,7 +331,8 @@ bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # serial bun test, needs apps/api/.env.test
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
 bun run check:parity                                # Prisma enums ↔ @erp/shared, BE ↔ FE modules
-bun run check:security                              # security scan + evidence file
+git fetch origin main
+bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
 bun audit                                           # when dependencies changed
 ```
 
@@ -346,7 +347,8 @@ All green, with output seen in this session (details in `frontend-verify`):
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate   # conventions + arch + typecheck + logic tests (L067)
 bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
-bun run check:security
+git fetch origin main
+bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
 bun audit                          # when dependencies changed
 ```
 

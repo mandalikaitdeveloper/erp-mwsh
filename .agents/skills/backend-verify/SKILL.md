@@ -51,6 +51,8 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema
 change; no contract change; no committed production source change). State the reason in the
 report. `security` sees committed changes only; run it after the commit that holds the work.
+It scans the merge-base range. The security-review skill records the result in the evidence
+file and reruns the scan after committing that evidence update.
 
 Also run when they apply:
 - `bun audit` after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).

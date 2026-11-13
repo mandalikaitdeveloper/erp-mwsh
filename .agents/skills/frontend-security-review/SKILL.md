@@ -200,9 +200,11 @@ Write `Status: PASS` only when no open finding remains. Commit the source and ev
 the scan because it reads committed refs only (L157). For inline work, fetch `origin/main`,
 calculate its merge base with `HEAD`, and run
 `bun run check:security -- --base <merge-base> --head HEAD`. Under the `orchestrator`, the
-worker commits the source and evidence; the orchestrator runs the scan at O7 and records the
-output. Put the output in `Re-review:` and, for a bugfix, in the bug
-report's `Security:` line. Commit the evidence update and rerun the scan. If the rerun prints
+worker commits source and evidence; O7 runs the scan and records its output in the ledger. If it
+differs from `Re-review:`, the orchestrator sends a fix dispatch to the evidence owner, who
+updates and commits the file before the scan runs again. Put the output in `Re-review:` and, in
+a `bug-fix` job (bugfix or hotfix), in the bug report's `Security:` line. Commit the evidence
+update and rerun the scan. If the rerun prints
 the same PASS line, stop. If it fails or prints a different line, fix the cause, commit, and
 repeat from the scan. Do not edit the evidence for an identical PASS line. Fast security check
 (flow §2.1): with no high or medium finding, continue without a stop.
