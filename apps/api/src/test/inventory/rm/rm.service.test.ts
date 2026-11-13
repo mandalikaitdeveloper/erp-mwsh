@@ -893,3 +893,92 @@ describe("AC11: RM readers use the link currency", () => {
         expect([row?.currency, row?.priceIdr]).toEqual(["USD", 200_000]);
     });
 });
+
+describe("rmService.update — supplier link limit (rm-supplier-limit BR5)", () => {
+    const createSuppliers = async (count: number) => {
+        await prisma.supplier.createMany({
+            data: Array.from({ length: count }, (_, index) => ({
+                code: `SUP-RM-LIM-${index}`, name: `RM-Supp-Limit-${index}`, slug: `rm-supp-limit-${index}`, country: "ID", source: "LOCAL" as const, currency: "IDR" as const,
+            })),
+        });
+        return prisma.supplier.findMany({ where: { slug: { startsWith: "rm-supp-limit-" } }, orderBy: { id: "asc" } });
+    };
+    const row = (supplier: { slug: string }) => ({ supplier_slug: supplier.slug, unit_price: 1000, currency: "IDR" as const });
+    // Links above the limit come from a writer outside the form (the RM import), so the fixture inserts them directly.
+    const storeLinks = (rmId: string, suppliers: ReadonlyArray<{ id: number }>) => prisma.supplierMaterial.createMany({
+        data: suppliers.map((supplier) => ({ supplier_id: supplier.id, raw_material_id: rmId, unit_price: 1000, currency: "IDR" as const })),
+    });
+    const linkedSupplierIds = async (rmId: string) => (await prisma.supplierMaterial.findMany({
+        where: { raw_material_id: rmId }, orderBy: { supplier_id: "asc" },
+    })).map((link) => link.supplier_id);
+    const LIMIT_ERROR = (limit: number) => ({ statusCode: 422, code: "VALIDATION_ERROR", message: `Maksimal ${limit} supplier untuk bahan baku ini` });
+
+    test("AC5: an RM with 3 links refuses 6 suppliers and keeps its links; 5 suppliers are saved", async () => {
+        const suppliers = await createSuppliers(6);
+        const rm = await createTestRM();
+        await storeLinks(rm.id, suppliers.slice(0, 3));
+
+        await expect(rmService.update(rm.slug, { suppliers: suppliers.map(row) }, ACTOR)).rejects.toMatchObject(LIMIT_ERROR(5));
+
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(0, 3).map((supplier) => supplier.id));
+
+        await rmService.update(rm.slug, { suppliers: suppliers.slice(0, 5).map(row) }, ACTOR);
+
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(0, 5).map((supplier) => supplier.id));
+    });
+
+    test("AC5: the limit error names the suppliers field", async () => {
+        const suppliers = await createSuppliers(6);
+        const rm = await createTestRM();
+
+        await expect(rmService.update(rm.slug, { suppliers: suppliers.map(row) }, ACTOR)).rejects.toMatchObject({
+            details: [{ path: ["suppliers"], message: "Maksimal 5 supplier untuk bahan baku ini" }],
+        });
+    });
+
+    test("AC6: an RM with 7 links saves the same 7 suppliers, and 7 with one replaced, and refuses 8", async () => {
+        const suppliers = await createSuppliers(9);
+        const rm = await createTestRM();
+        await storeLinks(rm.id, suppliers.slice(0, 7));
+
+        await rmService.update(rm.slug, { suppliers: suppliers.slice(0, 7).map(row) }, ACTOR);
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(0, 7).map((supplier) => supplier.id));
+
+        await rmService.update(rm.slug, { suppliers: suppliers.slice(1, 8).map(row) }, ACTOR);
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(1, 8).map((supplier) => supplier.id));
+
+        await expect(rmService.update(rm.slug, { suppliers: suppliers.slice(1, 9).map(row) }, ACTOR)).rejects.toMatchObject(LIMIT_ERROR(7));
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(1, 8).map((supplier) => supplier.id));
+    });
+
+    test("AC7: after an RM with 7 links is saved with 4, a later save with 6 is refused", async () => {
+        const suppliers = await createSuppliers(7);
+        const rm = await createTestRM();
+        await storeLinks(rm.id, suppliers);
+
+        await rmService.update(rm.slug, { suppliers: suppliers.slice(0, 4).map(row) }, ACTOR);
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(0, 4).map((supplier) => supplier.id));
+
+        await expect(rmService.update(rm.slug, { suppliers: suppliers.slice(0, 6).map(row) }, ACTOR)).rejects.toMatchObject(LIMIT_ERROR(5));
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.slice(0, 4).map((supplier) => supplier.id));
+    });
+
+    test("the limit counts distinct suppliers: a supplier sent twice is one link", async () => {
+        const suppliers = await createSuppliers(5);
+        const rm = await createTestRM();
+
+        await rmService.update(rm.slug, { suppliers: [...suppliers.map(row), row(suppliers[0]!)] }, ACTOR);
+
+        expect(await linkedSupplierIds(rm.id)).toEqual(suppliers.map((supplier) => supplier.id));
+    });
+
+    test("an inline supplier of a refused request is not created", async () => {
+        const suppliers = await createSuppliers(5);
+        const rm = await createTestRM();
+        const inline = { supplier: { name: "RM-Supp-Limit-Inline", country: "ID" }, unit_price: 1000, currency: "IDR" as const };
+
+        await expect(rmService.update(rm.slug, { suppliers: [...suppliers.map(row), inline] }, ACTOR)).rejects.toMatchObject(LIMIT_ERROR(5));
+
+        expect(await prisma.supplier.count({ where: { name: "RM-Supp-Limit-Inline" } })).toBe(0);
+    });
+});

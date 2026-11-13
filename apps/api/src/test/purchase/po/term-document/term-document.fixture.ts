@@ -42,7 +42,7 @@ export function useTermDocumentFixture() {
         const supplier = await prisma.supplier.create({ data: { code: "PO-TDOC-SUP", slug: "po-termdoc-supplier", name: "PO TermDoc Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
         state.supplierId = supplier.id;
         await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-TDOC", name: "RM TermDoc", is_others: false, updated_by: ACTOR } });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
         state.warehouseId = (await prisma.warehouse.create({ data: { slug: `po-termdoc-wh-${Date.now()}`, name: "PO TermDoc WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
     });
     afterEach(cleanup);

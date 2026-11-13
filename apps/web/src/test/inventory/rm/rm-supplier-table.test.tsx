@@ -182,3 +182,48 @@ describe("RMSupplierTable currency per row (BR11, AC12)", () => {
         expect(screen.queryByText("$")).toBeNull();
     });
 });
+
+describe("RMSupplierTable row limit (rm-supplier-limit BR6)", () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({
+        supplier_slug: `supplier-${index}`, unit_price: 1, currency: "IDR" as const, is_preferred: false,
+    }));
+    const links = (count: number) => Array.from({ length: count }, (_, index) => ({
+        slug: `supplier-${index}`, name: `Supplier ${index}`, currency: "IDR" as const, country: null,
+    }));
+    function LimitHarness({ rowCount, linkCount = 0 }: { rowCount: number; linkCount?: number }) {
+        const form = useForm<RequestRMDTO>({ defaultValues: { name: "", unit: "", suppliers: rows(rowCount) } });
+        return (
+            <FormProvider {...form}>
+                <RMSupplierTable fallbackSuppliers={linkCount > 0 ? links(linkCount) : undefined} />
+            </FormProvider>
+        );
+    }
+    const addButton = () => screen.getByRole("button", { name: /tambah supplier/i }) as HTMLButtonElement;
+
+    it("AC8: the add-row button is enabled below 5 rows and disabled at 5, with the limit text", async () => {
+        render(wrap(<LimitHarness rowCount={4} />));
+        expect(screen.getByText("Maksimal 5 supplier per bahan baku.")).toBeTruthy();
+        expect(addButton().disabled).toBe(false);
+
+        fireEvent.click(addButton());
+
+        await waitFor(() => expect(addButton().disabled).toBe(true));
+        expect(screen.getAllByLabelText("Hapus row supplier")).toHaveLength(5);
+    });
+
+    it("AC9: an RM that loads with 7 links shows its 7 rows, the count text, and a disabled add-row button", () => {
+        render(wrap(<LimitHarness rowCount={7} linkCount={7} />));
+
+        expect(screen.getAllByLabelText("Hapus row supplier")).toHaveLength(7);
+        expect(screen.getByText("Bahan baku ini punya 7 supplier. Maksimal 5: hapus supplier untuk menambah yang lain.")).toBeTruthy();
+        expect(addButton().disabled).toBe(true);
+    });
+
+    it("a removed row enables the add-row button again below the loaded link count", async () => {
+        render(wrap(<LimitHarness rowCount={7} linkCount={7} />));
+
+        fireEvent.click(screen.getAllByLabelText("Hapus row supplier")[0]!);
+
+        await waitFor(() => expect(addButton().disabled).toBe(false));
+    });
+});

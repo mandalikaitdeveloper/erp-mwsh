@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { QueryRMSchema, RequestRMSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
+import { MAX_RM_SUPPLIERS, MAX_RM_UPDATE_SUPPLIER_ROWS, QueryRMSchema, RequestRMSchema, RequestRMSupplierRowsSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
 import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema, RMImportRowSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
@@ -151,5 +151,40 @@ describe("RM pair filters and is_paired (FG paired RM link P3, N2)", () => {
     };
     expect(ResponseRMSchema.parse(row).is_paired).toBeUndefined();
     expect(ResponseRMSchema.parse({ ...row, is_paired: true }).is_paired).toBe(true);
+  });
+});
+
+describe("RM supplier limits (rm-supplier-limit README BR1, BR4)", () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({
+    supplier_slug: `supplier-${index}`, unit_price: 1, currency: "IDR" as const, is_preferred: false,
+  }));
+
+  test("the limit is 5 and the update request cap is 50", () => {
+    expect(MAX_RM_SUPPLIERS).toBe(5);
+    expect(MAX_RM_UPDATE_SUPPLIER_ROWS).toBe(50);
+  });
+
+  test("AC1: an RM create request accepts 5 supplier rows and refuses 6", () => {
+    expect(RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: rows(5) }).success).toBe(true);
+
+    const result = RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: rows(6) });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ path: ["suppliers"], message: "Maksimal 5 supplier per bahan baku" });
+  });
+
+  test("AC4: the supplier rows of an RM update accept 50 rows and refuse 51", () => {
+    expect(RequestRMSupplierRowsSchema.safeParse(rows(50)).success).toBe(true);
+
+    const result = RequestRMSupplierRowsSchema.safeParse(rows(51));
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]).toMatchObject({ path: [], message: "Maksimal 50 supplier per permintaan" });
+  });
+
+  test("the supplier rows of an RM update keep the one-preferred rule and the required currency", () => {
+    expect(RequestRMSupplierRowsSchema.safeParse(rows(2).map((row) => ({ ...row, is_preferred: true }))).success).toBe(false);
+    expect(RequestRMSupplierRowsSchema.safeParse([{ supplier_slug: "supplier-a", unit_price: 1 }]).success).toBe(false);
+    expect(RequestRMSupplierRowsSchema.safeParse([]).success).toBe(true);
   });
 });

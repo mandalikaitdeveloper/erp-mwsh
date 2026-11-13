@@ -440,8 +440,8 @@ beforeEach(async () => {
     });
     await prisma.supplierMaterial.createMany({
         data: [
-            { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
-            { supplier_id: supplier.id, raw_material_id: rm2.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+            { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+            { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm2.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
         ],
     });
     const wo = await prisma.rMWorkOrder.create({
@@ -568,6 +568,7 @@ describe("Purchase Order draft lifecycle", () => {
         const generalMaterial = await prisma.supplierMaterial.create({
             data: {
                 supplier_id: generalSupplier.id,
+                currency: generalSupplier.currency,
                 raw_material_id: RM_ID,
                 unit_price: 1000,
                 min_buy: 1,

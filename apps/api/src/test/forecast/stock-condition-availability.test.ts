@@ -58,7 +58,7 @@ beforeAll(async () => {
     await prisma.fGIssuance.createMany({ data: periods.map((p) => ({ fg_id: fg.id, channel_id: ids.channel, year: p.year, month: p.month, qty: 100, created_by: ACTOR })) });
     const supplier = await prisma.supplier.create({ data: { code: `${PREFIX}SUP`, slug: "sca-sup", name: "SCA Supplier", source: "LOCAL" } });
     ids.supplier = supplier.id;
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 } });
 
     // Open PO 30 stays separate from the available stock.
     const po = await prisma.purchaseOrder.create({ data: {

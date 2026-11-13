@@ -76,7 +76,7 @@ async function createFixture() {
         data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "AGM supplier", currency: "IDR", updated_by: ACTOR },
     });
     await prisma.supplierMaterial.create({
-        data: { supplier_id: supplier.id, raw_material_id: anchor.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30, min_buy: new Prisma.Decimal(7) },
+        data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: anchor.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30, min_buy: new Prisma.Decimal(7) },
     });
     return { anchor, member, name: `${GROUP_PREFIX} ${n}` };
 }

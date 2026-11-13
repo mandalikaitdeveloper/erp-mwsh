@@ -33,7 +33,7 @@ async function seedDataSnapshot() {
         prisma.finishGood.findMany({ select: { code: true }, orderBy: { code: "asc" } }),
         prisma.rawMaterial.findMany({ select: { slug: true }, orderBy: { slug: "asc" } }),
         prisma.fGRecipeItem.findMany({ include: { recipe: { select: { fg: { select: { code: true } } } }, rm: { select: { slug: true } } } }),
-        prisma.supplierMaterial.findMany({ include: { supplier: { select: { code: true } }, raw_material: { select: { slug: true } } } }),
+        prisma.supplierMaterial.findMany({ include: { supplier: { select: { code: true, currency: true } }, raw_material: { select: { slug: true } } } }),
         prisma.fGStock.findMany({ include: { fg: { select: { code: true } } } }),
         prisma.rMStock.findMany({ include: { rm: { select: { slug: true } } } }),
         prisma.fGIssuance.findMany({ include: { fg: { select: { code: true } }, channel: { select: { code: true } } } }),
@@ -44,7 +44,7 @@ async function seedDataSnapshot() {
     return {
         fg, rm,
         recipes: sorted(recipes.map((row) => ({ fg_code: row.recipe.fg.code, rm_slug: row.rm.slug, quantity: Number(row.quantity), use_size_calc: row.use_size_calc }))),
-        supplierLinks: sorted(supplierLinks.map((row) => ({ supplier_code: row.supplier.code, rm_slug: row.raw_material.slug, unit_price: Number(row.unit_price), min_buy: row.min_buy === null ? null : Number(row.min_buy), lead_time: row.lead_time, is_preferred: row.is_preferred }))),
+        supplierLinks: sorted(supplierLinks.map((row) => ({ supplier_code: row.supplier.code, currency: row.currency, supplier_currency: row.supplier.currency, rm_slug: row.raw_material.slug, unit_price: Number(row.unit_price), min_buy: row.min_buy === null ? null : Number(row.min_buy), lead_time: row.lead_time, is_preferred: row.is_preferred }))),
         fgStocks: sorted(fgStocks.map((row) => ({ fg_code: row.fg.code, location_id: row.location_id, period: row.period_month.toISOString(), qty: row.qty, qty_before: row.qty_before }))),
         rmStocks: sorted(rmStocks.map((row) => ({ rm_slug: row.rm.slug, location_id: row.location_id, period: row.period_month.toISOString(), qty: Number(row.qty), qty_before: Number(row.qty_before) }))),
         issuances: sorted(issuances.map((row) => ({ fg_code: row.fg.code, channel: row.channel.code, year: row.year, month: row.month, qty: row.qty }))),
@@ -66,6 +66,8 @@ describe("monthly Growth seed", () => {
         expect(snapshot.fg).toHaveLength(24);
         expect(snapshot.fg.every((row) => /-(GOR|HOL)$/.test(row.code))).toBe(true);
         expect(snapshot.rm).toHaveLength(57);
+        expect(snapshot.supplierLinks.length).toBeGreaterThan(0);
+        expect(snapshot.supplierLinks.every((link) => link.currency === link.supplier_currency)).toBe(true);
         expect(snapshot.recipes).toHaveLength(136);
         expect(snapshot.fgStocks).toHaveLength(493);
         expect(snapshot.rmStocks).toHaveLength(790);

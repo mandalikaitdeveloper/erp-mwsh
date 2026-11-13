@@ -32,9 +32,8 @@ describe("bulkUpsertSupplierMaterials — link currency (BR5)", () => {
         const oldRm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OLD`, slug: "curimp-old", name: "Curimp Old" } });
         await prisma.supplierMaterial.create({ data: { supplier_id: idrSupplier.id, raw_material_id: oldRm.id, unit_price: 12, currency: "USD" } });
 
-        // The trigger fills a missing currency for an old API version (AC13); the import must not rely on it.
+        // The database rejects missing currency after rollout; the import supplies it explicitly.
         const result = await prisma.$transaction(async (tx) => {
-            await tx.$executeRaw`ALTER TABLE supplier_materials DISABLE TRIGGER supplier_materials_fill_currency`;
             await bulkUpsertSupplierMaterials(
                 tx,
                 [{ id: newRm.id, barcode: newRm.barcode!, op: "update" }, { id: oldRm.id, barcode: oldRm.barcode!, op: "update" }],

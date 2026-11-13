@@ -1,4 +1,4 @@
-# L152 — Edit only after the baseline ends
+# L156 — Edit only after the baseline ends
 
 Date: 2026-11-13 · Area: process · Source: verify · Status: active
 Keywords: baseline, background, working-tree, edit, typecheck, feature-execute, L115

@@ -5,7 +5,7 @@ description: Authentication and RBAC in the backend — PASETO access and refres
 
 # Authentication and Authorization
 
-Rules: S01 (explicit `requirePerm` on every route), S05 (scope checks), S14 (separation of
+Rules: S01 (explicit `requirePerm` on every route, with two exceptions below), S05 (scope checks), S14 (separation of
 duties), T02 (401/403 tests). Code walk: `references/implementation.md`. Permission registry,
 roles, and known gaps: `references/rbac.md`. Test tokens: `../backend-testing/references/http-helpers.md`.
 UI gating (route guard, `<Can>`, sidebar) is `frontend-auth`. The backend is the security
@@ -32,6 +32,13 @@ folder. It reads or writes only rows of the token's account, and another account
 404 (S05). Use it only when no permission key fits. Tests: 401 without a token, and own-row
 scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
 
+**S01 exception, global lookup read.** The `GET /` list route of a master lookup that holds
+only reference names (unit, size, FG category, RM category) has no `requirePerm`, because many
+screens read it. `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` lists the
+route files; BSEC001 exempts only their `.get("/", ...)`. `GET /:id` and every write keep their
+key. A new entry needs an owner decision in a plan. Tests: 401 without a token, and 200 for a
+token without a permission (`is_system: false`). No 403 test for the list.
+
 ## Add a permission (checklist A)
 
 1. Add the key to `CATALOG` in `packages/shared/src/rbac/permissions.ts`:
@@ -55,7 +62,8 @@ scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
 
 ## Gate an endpoint (checklist B)
 
-- [ ] `requirePerm(PERMISSIONS.<group>.<leaf>)` is the first middleware of the registration.
+- [ ] `requirePerm(PERMISSIONS.<group>.<leaf>)` is the first middleware of the registration
+      (S01 exceptions: authenticated-only under `me/`, global lookup read).
       read/list/detail/export/preview/status → read key; create → create or write key; update →
       update or write key; delete → delete key; restore → restore key; sensitive action → its own key.
 - [ ] Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`, `/:slug/<action>`) are gated
@@ -77,7 +85,8 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 - [ ] No token → 401.
 - [ ] Token **without** the key and `is_system: false` → 403. A system token bypasses
       `requirePerm`, so it can never prove a 403. (Not for a route under `me/`: it has no
-      permission. Test 401 and own-row scope instead.)
+      permission. Test 401 and own-row scope instead. Not for a global lookup read list: test
+      200 for a token without a permission instead.)
 - [ ] Token with exactly the needed key (`is_system: false`) → success. Use the system token only
       for setup and broad happy paths; it hides a wrong key choice.
 - [ ] A read-only token on a write route → 403.
@@ -89,7 +98,7 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 
 | Mistake | Result | Fix |
 |---|---|---|
-| Route without `requirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `requirePerm` first; a 403 test per endpoint, except a route under `me/` (S01 exception) |
+| Route without `requirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `requirePerm` first; a 403 test per endpoint, except a route under `me/` and a global lookup read list (S01 exceptions) |
 | Read key on a write route | Read-only users can write | Map action → key (checklist B) |
 | 403 test token with `is_system: true` | The test gets 200, or passes for the wrong reason | 403 tokens are always `is_system: false` |
 | Scope check returns 403 | Confirms that the id exists | Return 404 |

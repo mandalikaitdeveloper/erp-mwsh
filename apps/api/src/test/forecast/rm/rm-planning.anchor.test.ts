@@ -157,7 +157,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         const supplier = await prisma.supplier.create({
             data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", is_fragrance: false, source: "LOCAL", currency: "IDR", updated_by: ACTOR },
         });
-        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: anchor.id, unit_price: new Prisma.Decimal(1000), is_preferred: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: anchor.id, unit_price: new Prisma.Decimal(1000), is_preferred: true } });
 
         const result = await rmForecastService.get(testerQuery());
 
@@ -489,7 +489,7 @@ describe("TESTER in RM_ENGINE mode", () => {
             data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", currency: "IDR", updated_by: ACTOR },
         });
         await prisma.supplierMaterial.createMany({
-            data: [anchor, member].map((rm) => ({ supplier_id: supplier.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 })),
+            data: [anchor, member].map((rm) => ({ supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 })),
         });
 
         await runBoth();

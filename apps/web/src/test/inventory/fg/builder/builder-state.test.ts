@@ -135,3 +135,31 @@ describe("fgBuilderResolver (BR3, FF05)", () => {
     expect(result.errors.paired_rm_suppliers?.message).toBe("Hanya satu supplier yang boleh preferred");
   });
 });
+
+// rm-supplier-limit README BR3: the form schema keeps the shared total, so the wizard shows it on the recipe step.
+describe("fgBuilderResolver — supplier total (BR3)", () => {
+  const options = { fields: {}, shouldUseNativeValidation: false };
+  const rows = (count: number, prefix: string) => Array.from({ length: count }, (_, index) => ({
+    supplier_slug: `${prefix}-${index}`, currency: "IDR" as const, unit_price: 1, is_preferred: false,
+  }));
+  const items = (count: number, suppliersPerItem: number): NonNullable<FGBuilderFormValues["recipe"]>["items"] => Array.from({ length: count }, (_, index) => ({
+    mode: "NEW" as const, rm: { name: `Bahan ${index}`, unit: "PCS", suppliers: rows(suppliersPerItem, `item-${index}`) }, quantity: 1,
+  }));
+
+  test("101 supplier rows in total show the total message on the recipe items", async () => {
+    const values: FGBuilderFormValues = { ...paired, paired_rm_suppliers: rows(5, "paired"), recipe: { items: [...items(19, 5), { mode: "NEW", rm: { name: "Bahan terakhir", unit: "PCS", suppliers: rows(1, "last") }, quantity: 1 }] } };
+
+    const result = await fgBuilderResolver(values, undefined, options);
+
+    const itemsError = result.errors.recipe?.items;
+    expect(itemsError?.message ?? itemsError?.root?.message).toBe("Total supplier dalam satu produk maksimal 100");
+  });
+
+  test("100 supplier rows in total pass", async () => {
+    const values: FGBuilderFormValues = { ...paired, paired_rm_suppliers: rows(5, "paired"), recipe: { items: items(19, 5) } };
+
+    const result = await fgBuilderResolver(values, undefined, options);
+
+    expect(result.errors).toEqual({});
+  });
+});
