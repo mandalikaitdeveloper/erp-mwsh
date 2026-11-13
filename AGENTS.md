@@ -251,13 +251,15 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
   (`logActivity`). Responses go through `sendSuccess`, never raw `c.json`.
 - Routes `export default` the Hono instance and put `validate(...)` and `requirePerm(...)`
   before each handler. Exception: a self-service route under `modules/application/me/` touches
-  only the token's account rows and has no `requirePerm` (S01, S05). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
+  only the token's account rows and has no `requirePerm` (S01, S05). Exception: the `GET /` list
+  of a global master lookup on the BSEC001 allowlist (unit, size, FG and RM category) has no
+  `requirePerm` (S01, global lookup read). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
   `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
 - Tests use a real Postgres and Redis (`bun test --serial`); each endpoint tests 401, and 403
   when it checks a permission, and its main error paths. That self-service route tests own-row scope
-  instead of 403.
+  instead of 403. A global lookup read tests 200 for a token without a permission instead of 403.
 
 ## Frontend rules (summary)
 

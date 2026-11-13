@@ -1,4 +1,4 @@
-# L152 — A different update bound is a base pair, not an update schema
+# L154 — A different update bound is a base pair, not an update schema
 
 Date: 2026-11-13 · Area: backend · Source: review · Status: active
 Keywords: H01, RequestUpdate, derived, partial, extend, shared schema, base pair, update, limit, max

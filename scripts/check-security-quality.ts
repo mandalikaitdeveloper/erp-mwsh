@@ -23,6 +23,15 @@ const FRONTEND_ROOT = "apps/web/src/";
 const EVIDENCE_ROOT = "docs/reviews/";
 // Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
 const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
+// Global lookup read (S01 exception): only the `GET /` list of these route files has no permission.
+// The lists hold reference names that many screens read. Add a file only with an owner decision in a plan.
+const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
+    "apps/api/src/modules/application/master/unit/unit.route.ts",
+    "apps/api/src/modules/application/master/size/size.route.ts",
+    "apps/api/src/modules/application/master/fg-category/fg-category.route.ts",
+    "apps/api/src/modules/application/master/rm-category/rm-category.route.ts",
+]);
+const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
 
 const isProductionSource = (file: string): boolean =>
     (file.startsWith(BACKEND_ROOT) || file.startsWith(FRONTEND_ROOT)) &&
@@ -65,10 +74,12 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         const routeCalls = /\.(?:get|post|put|patch|delete)\s*\(/g;
         let routeMatch: RegExpExecArray | null;
         let checkedRoutes = 0;
+        const isGlobalLookupRead = GLOBAL_LOOKUP_READ_ROUTES.has(file);
         while ((routeMatch = routeCalls.exec(source)) !== null) {
             checkedRoutes += 1;
             const end = source.indexOf(");", routeMatch.index);
             const registration = source.slice(routeMatch.index, end >= 0 ? end + 2 : routeMatch.index + 600);
+            if (isGlobalLookupRead && LIST_ROUTE_REGISTRATION.test(registration)) continue;
             if (!/require(?:Any)?Perm\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",
