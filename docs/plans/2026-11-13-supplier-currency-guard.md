@@ -3,7 +3,7 @@
 ## Change brief
 
 - Source: GitHub issue #266 and the accepted contract security finding F1.
-- Job: chore. Tier: Standard. Scope: backend database enforcement and its fixtures.
+- Job: chore, retained by the active branch prefix. Migration and integrity changes require tier Standard. Scope: backend database enforcement and its fixtures.
 - Remove the rollout-only fill trigger and its function in a new migration.
 - Remove `@default(dbgenerated())` from `SupplierMaterial.currency`. Keep the existing `NOT NULL` constraint.
 - Require every seed and fixture writer to supply the intended currency explicitly.
@@ -17,6 +17,9 @@ The database rejects omitted or null currency with SQLSTATE 23502 after the trig
 This includes an omitted currency in an insert that conflicts with an existing link.
 Prisma create inputs require currency after client regeneration.
 Use each fixture's intended currency. Preserve its previous supplier-default meaning when no different intent exists.
+Update the Prisma comment that currently describes automatic filling.
+Write the migration SQL manually; Prisma schema diff cannot generate trigger removal.
+Use a bounded lock timeout of five seconds; retry deployment after active imports finish if lock acquisition fails.
 The new migration drops only the named trigger and function. It changes no rows, columns, or constraints.
 Never rewrite the original migration or weaken its historical assertions.
 Historical rollout tests must explicitly reconstruct and apply that migration inside rollback transactions.
@@ -32,8 +35,10 @@ Old binaries cannot safely resume after deployment. Revert through a separately 
 - Affected: historical migration assertions in `apps/api/src/test/migration/supplier-material-currency.migration.test.ts:112` assume the trigger exists globally.
 - Reuse: the real PostgreSQL client and rollback transaction harness in that migration test.
 - Exists: explicit currency insert and conflict update in `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts:142`.
-- Affected: import bulk SQL and PO supplier sync must remain compatible. Audit their explicit currency writers during T1.
-- Not found: a CodeGraph index in this worktree. MCP discovery returned no index; text search supplied the inventory.
+- Exists: import supplier currency subquery in `apps/api/src/modules/application/inventory/rm/import/bulk/bulk.upsert.ts:324`.
+- Affected: PO supplier sync reuses the explicit writer in `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts:134`.
+- Reuse: seed verification in `apps/api/src/test/forecast/settings/forecast-growth.seed.test.ts:47`. Extend its currency assertions.
+- Not found: a CodeGraph index in this worktree. MCP discovery returned no index; text search supplied the inventory. The MCP instructions reserve index creation for the user.
 - Recommendation: reuse `NOT NULL` as the guard. An additional rejection trigger duplicates the constraint.
 
 ## Acceptance and verification
@@ -52,8 +57,8 @@ Old binaries cannot safely resume after deployment. Revert through a separately 
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | migration | `apps/api/prisma/schema.prisma`, new `apps/api/prisma/migrations/<timestamp>_supplier_material_currency_guard/migration.sql`, `apps/api/prisma/seed.ts`, migration test below, affected fixture files in the inventory | backend-database, backend-testing | D03, D13, T04, T05, T06, S12 | Write A1–A4 failing tests first; `bun run --cwd apps/api test:migration`; regenerate Prisma; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test` for A5–A6 | – |
-| T2 | docs | docs | `docs/modules/inventory/rm-supplier-currency/README.md`, `data.md`, `flow.md`, `api.md`, `ui.md` where they reference the trigger or rollout | module-documentation | D13 | Check D01, AC13, and all trigger references against T1; verify relative links | T1 |
+| T1 | be | migration | `apps/api/prisma/schema.prisma`, new `apps/api/prisma/migrations/<timestamp>_supplier_material_currency_guard/migration.sql`, `apps/api/prisma/seed.ts`, migration test below, affected fixture files in the inventory | backend-database, backend-testing | D03, D13, T04, T05, T06, S12 | Write A1–A4 failing tests first; `bun run --cwd apps/api test:migration`; follow N1 deployment order; `bun run --cwd apps/api test:migration` for A5; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test` for A6 | – |
+| T2 | docs | docs | `docs/modules/inventory/rm-supplier-currency/README.md`, `data.md`, `flow.md`, `api.md`, `ui.md` where they reference the trigger or rollout | module-documentation | D13 | Link this plan in the README header; check D01, AC13, and all trigger references against T1; verify relative links | T1 |
 
 T1 is atomic because making the Prisma input required breaks fixture compilation until callers are updated.
 Do not change business service behavior while fixing fixtures.
@@ -61,6 +66,27 @@ The original migration test belongs to T1. Add a separate guard migration test i
 The package `test` script excludes migration tests. Run `test:migration` separately.
 Use only isolated worktree development and `_test` databases, with distinct Redis test index.
 Do not seed production or the user's development database for verification.
+
+### N1: Database setup and verification order
+
+1. Record isolated development database `flamboyan_supplier_currency_guard` and test database `flamboyan_supplier_currency_guard_test` before execution.
+2. Configure distinct worktree URLs and an isolated test Redis index in Execution Context.
+3. Provision both databases to the current branch baseline before writing the new migration.
+4. Run new guard tests against the baseline test database and record their expected RED failures.
+5. Write the new migration manually and remove the Prisma default and stale trigger comment.
+6. Generate Prisma and record missing-currency fixture type errors before fixing every writer.
+7. Run `bunx prisma validate` from `apps/api`.
+8. Run `env DATABASE_URL=<worktree-dev-url> bunx prisma migrate deploy` from `apps/api`.
+9. Repeat that command with `DATABASE_URL=<worktree-test-url>`.
+10. Run `bunx prisma migrate status` with each URL explicitly selected.
+11. Run `env DATABASE_URL=<worktree-dev-url> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`.
+12. Require an empty schema diff, then run migration tests for A1–A5 as GREEN.
+13. Extend `forecast-growth.seed.test.ts` to snapshot link currency and compare it with the intended supplier currency.
+14. Run the seed test through the serial API suite against the isolated test database only.
+
+Never run `test:setup`; its fixed target is the shared `flamboyan_test` database.
+Do not run migration deployment or seeding against any shared or production database.
+Both isolated databases receive the guard migration. Validate the final database state before the full test suite.
 
 ## Ownership
 
@@ -98,11 +124,12 @@ No dependency change is planned. No browser test or frontend change is planned.
 
 ## Fixture and writer inventory
 
-Text search includes direct Prisma writers and raw table references. Inspect every file below during T1.
+Text search inventories direct Prisma writers, nested fixture writers, and selected raw table references. Inspect every file below during T1.
 Only missing currency literals and affected historical assumptions need edits.
 Retain explicit production writers and read-only references unchanged.
 
 - `apps/api/prisma/seed-data/extract-production.ts`
+- `apps/api/src/test/forecast/settings/forecast-growth.seed.test.ts`
 - `apps/api/prisma/seed.ts`
 - `apps/api/src/modules/application/forecast/discontinue/discontinue.calc.utils.ts`
 - `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`
