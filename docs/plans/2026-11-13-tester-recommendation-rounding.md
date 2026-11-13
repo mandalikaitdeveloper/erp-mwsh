@@ -82,8 +82,8 @@ Work Order dialog); AB8 → T2; A4 → T1, T3; H06 → T1; ui block → T4.
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, one worktree)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `bc6cb799` (plan approved; code base = `ddaba807`, main)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): all tracks inline in this worktree — dev `flamboyan_testerround` (`REDIS_DB` 8), test `flamboyan_testerround_test` (`REDIS_DB` 15), API 3000, Vite 3001
 
 ## GitHub
 
