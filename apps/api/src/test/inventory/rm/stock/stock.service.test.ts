@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach, setSystemTime } from "bu
 import {
     QueryRMStockSchema,
     QueryRMStockSummarySchema,
+    ResponseRMStockSchema,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
@@ -683,5 +684,49 @@ describe("stockService.adjust — races (review r1 F2/F3)", () => {
         expect(new Set(results.map((r) => r.movement_id)).size).toBe(1);
         expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(1);
         expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: ids.rm, period_month: periodMonth } })).qty)).toBe(0);
+    });
+});
+
+
+describe("stockService.list — last balance of a month without a stock count (rm-stock BR8)", () => {
+    const LB_ACTOR = "rm-stock-lb.test@test.local";
+    const previousPeriod = addPeriodMonths(businessMonth(), -1);
+    const previousMonth = new Date(`${previousPeriod}-01T00:00:00.000Z`);
+    const twoMonthsBack = new Date(`${addPeriodMonths(businessMonth(), -2)}-01T00:00:00.000Z`);
+    const ids = { rm: "", rmCounted: "", wh: "", qc: "" };
+
+    async function cleanup() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-LB" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-LB" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-lb-rm-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanup();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-LB-A", slug: "stk-test-lb-a", name: "LB RM A" } })).id;
+        ids.rmCounted = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-LB-B", slug: "stk-test-lb-b", name: "LB RM B" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-lb-rm-wh", name: "LB RM WH", type: ["RAW_MATERIAL"], updated_by: LB_ACTOR } })).id;
+        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-lb-rm-qc", name: "LB RM QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: LB_ACTOR } })).id;
+        await prisma.rMStock.createMany({ data: [
+            // A: no row this month. Physical = GOOD 2899.5 + HOLD 3 (previous month) + QC GOOD 20 (two months back).
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: twoMonthsBack, qty: 3100 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 2899.5 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "HOLD", period_month: previousMonth, qty: 3 },
+            { rm_id: ids.rm, location_id: ids.qc, stock_condition: "GOOD", period_month: twoMonthsBack, qty: 20 },
+            // B: counted this month.
+            { rm_id: ids.rmCounted, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 30 },
+            { rm_id: ids.rmCounted, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 12 },
+        ] });
+    });
+    afterEach(cleanup);
+
+    test("a month without a row reads 0 and carries the latest earlier physical total with its month", async () => {
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-LB" }));
+        const bySlug = new Map(result.items.map((row) => [row.slug, row]));
+        expect(bySlug.get("stk-test-lb-a")).toMatchObject({ total: 0, physical_qty: 0, locations: [] });
+        expect(bySlug.get("stk-test-lb-a")!.last_balance).toEqual({ period_month: previousPeriod, physical_qty: 2922.5 });
+        expect(bySlug.get("stk-test-lb-b")).toMatchObject({ total: 12 });
+        expect(bySlug.get("stk-test-lb-b")!.last_balance ?? null).toBeNull();
+        expect(result.items.every((row) => ResponseRMStockSchema.safeParse(row).success)).toBe(true);
     });
 });
