@@ -521,17 +521,13 @@ export const updateOthersSafetyPercentage = async (
                 _sum: { qty: true },
             }) : [];
             const issuanceByPeriod = new Map(issuance.map((row) => [`${row.year}|${row.month}`, Number(row._sum.qty ?? 0)]));
-            // One selected-period GOOD snapshot per location, preserving the existing
-            // latest <= period semantics even when a later snapshot exists. REJECT is not operational stock.
+            // GOOD rows of each period's exact month (rm-stock BR10), the same rule as
+            // loadOpeningFgStock. A month without a row reads 0. REJECT is not operational stock.
             const stocks = await tx.$queryRaw<Array<{ year: number; month: number; qty: number }>>`
-                SELECT p.year, p.month, COALESCE(SUM(latest.qty), 0)::float8 AS qty
+                SELECT p.year, p.month, COALESCE(SUM(s.qty), 0)::float8 AS qty
                 FROM (VALUES ${Prisma.join(forecasts.map((row) => Prisma.sql`(${row.year}::int, ${row.month}::int, ${monthDate(row.year, row.month)}::date)`))}) AS p(year, month, period_month)
-                LEFT JOIN LATERAL (
-                    SELECT DISTINCT ON (s.location_id) s.qty
-                    FROM "fg_stocks" AS s
-                    WHERE s.fg_id = ${fg.id} AND s.stock_condition = 'GOOD' AND s.period_month <= p.period_month
-                    ORDER BY s.location_id, s.period_month DESC
-                ) AS latest ON TRUE
+                LEFT JOIN "fg_stocks" AS s
+                  ON s.fg_id = ${fg.id} AND s.stock_condition = 'GOOD' AND s.period_month = p.period_month
                 GROUP BY p.year, p.month
             `;
             const stockByPeriod = new Map(stocks.map((row) => [`${row.year}|${row.month}`, Math.max(0, Number(row.qty))]));

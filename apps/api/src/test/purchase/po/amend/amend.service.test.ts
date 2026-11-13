@@ -53,8 +53,8 @@ beforeEach(async () => {
         { id: RM2_ID, slug: RM2_ID, barcode: "RM-PO-AMD-2", name: "RM Amend 2", is_others: false, updated_by: ACTOR },
     ] });
     await prisma.supplierMaterial.createMany({ data: [
-        { supplier_id: supplierId, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true },
-        { supplier_id: supplierId, raw_material_id: RM2_ID, unit_price: 2000, is_preferred: true },
+        { supplier_id: supplierId, currency: "IDR", raw_material_id: RM_ID, unit_price: 1000, is_preferred: true },
+        { supplier_id: supplierId, currency: "IDR", raw_material_id: RM2_ID, unit_price: 2000, is_preferred: true },
     ] });
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-amend-wh-${Date.now()}`, name: "PO Amend WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;

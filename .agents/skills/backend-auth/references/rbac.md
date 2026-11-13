@@ -7,7 +7,7 @@ the **frontend is UX** (hide what the user cannot do; `frontend-auth`). Both rea
 packages/shared/src/rbac/permissions.ts      ← single source of truth (CATALOG)
         │
         ├── apps/api/src/lib/permissions.ts       (re-export)
-        │     └─ requirePerm(key) on every route — THE security boundary
+        │     └─ requirePerm(key) on every route — THE security boundary (S01 exceptions: me/, global lookup read)
         └── apps/web (re-export + UI helpers)
               └─ route guard · <Can> · sidebar filter · 403 handling   (frontend-auth)
 ```
@@ -87,9 +87,11 @@ The actor's access is read from the database in the transaction, never from toke
 
 - [ ] Keys in `CATALOG` (read, create/update or write, delete, restore, and a key per sensitive action).
 - [ ] `requirePerm` on every route, sub-routes included (preview, status, export, report, sheet, actions).
+      S01 exceptions: authenticated-only under `me/`, global lookup read (`../SKILL.md`).
 - [ ] Keys written in `docs/modules/<module>/api.md` before the BE and FE tracks start.
 - [ ] Route tests: 401, 403 (`is_system: false`), success with the exact key. An authenticated-only
-      route under `me/` (S01 exception): 401 and own-row scope, no 403.
+      route under `me/` (S01 exception): 401 and own-row scope, no 403. A global lookup read list
+      (S01 exception): 401 and 200 for a token without a permission, no 403.
 - [ ] The frontend gates the route, the write actions, and the sidebar entry (`frontend-auth`).
 - [ ] An `fe` task classifies each new key in `apps/web/src/features/rbac/permission/permission-scopes.ts`;
       otherwise `src/test/rbac/permission-scopes.test.ts` fails (`SKILL.md` → checklist A, step 7).

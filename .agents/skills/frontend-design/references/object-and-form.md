@@ -24,6 +24,21 @@ when every line is true. Otherwise use an object page.
 - Open a form dialog full screen on a phone. Let long content scroll inside the dialog.
 - Put the first focus on the first meaningful field.
 
+### Single-field quantity dialogs
+
+Use this pattern when users repeatedly enter a quantity and save a draft.
+
+- Focus and select the prefilled quantity when a dialog opens for fast entry in one editable numeric field (L157).
+- Use one form submit action for Enter from the quantity field and the primary save button.
+- Show a short Enter hint beside the field.
+- Reject blank input before number conversion. Accept an explicit zero when the business rule allows it.
+- Show validation errors at the field. Prevent repeated submissions while the save is pending.
+
+[SAP Fiori UI Element States](https://www.sap.com/design-system/fiori-design-web/v1-154/foundations/best-practices/ui-elements/ui-element-states) guides initial focus.
+[SAP Fiori Dialog](https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/dialog) guides the primary action.
+[Fiori Form Field Validation](https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/form-field-validation) describes Enter for validation in S/4HANA.
+Enter to save from this field is an ERP adaptation for fast draft entry.
+
 ## Form structure
 
 - Order fields in the sequence the user thinks in. Group related fields under a title.

@@ -117,3 +117,18 @@ describe("QueryFGStockSummarySchema period range (#140)", () => {
         expect(QueryFGStockSummarySchema.safeParse({ period_month_to: "202610" }).success).toBe(false);
     });
 });
+
+describe("ResponseFGStockSchema last_balance (rm-stock BR8, H06)", () => {
+    const field = ResponseFGStockSchema.shape.last_balance;
+
+    test("is optional and nullable, so an older response still parses", () => {
+        expect(ok(field, undefined)).toBe(true);
+        expect(ok(field, null)).toBe(true);
+    });
+
+    test("holds the month and the integer physical quantity of the latest earlier balance", () => {
+        expect(field.parse({ period_month: "2026-10", physical_qty: 120 })).toEqual({ period_month: "2026-10", physical_qty: 120 });
+        expect(ok(field, { period_month: "2026-10", physical_qty: 1.5 })).toBe(false);
+        expect(ok(field, { period_month: "Okt 2026", physical_qty: 1 })).toBe(false);
+    });
+});

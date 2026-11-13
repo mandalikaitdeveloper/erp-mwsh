@@ -117,7 +117,7 @@ test("RM report preserves Master and group projections and valid 50k Others sele
     try {
     const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: PREFIX } });
     const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, is_fragrance: true } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
     // Recommendation groups only include RMs on an active FG BOM.
     const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: { rm_id: rm.id, quantity: 1 } } } });

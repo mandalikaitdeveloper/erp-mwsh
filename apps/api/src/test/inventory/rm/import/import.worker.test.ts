@@ -77,7 +77,7 @@ describe("processRMImportJob — DB integration", () => {
     test("worker rejects edits to FFO-linked material without fragrance permission", async () => {
         const bc = barcode();
         const supplier = await prisma.supplier.create({ data: { code: `S-${bc}`, slug: `sup-${bc}`, name: "Restricted FFO", is_fragrance: true } });
-        const rm = await prisma.rawMaterial.create({ data: { slug: `rm-${bc}`, barcode: bc, name: "Protected original", supplier_materials: { create: { supplier_id: supplier.id, unit_price: 1 } } } });
+        const rm = await prisma.rawMaterial.create({ data: { slug: `rm-${bc}`, barcode: bc, name: "Protected original", supplier_materials: { create: { supplier_id: supplier.id, currency: supplier.currency, unit_price: 1 } } } });
         mockCacheWithRows([makeRow({ slug: rm.slug, barcode: bc, name: "Unauthorized edit" })]);
         await expect(processRMImportJob(makeJob())).rejects.toThrow("Tidak memiliki akses");
         expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).name).toBe("Protected original");
@@ -301,7 +301,7 @@ describe("processRMImportJob — DB integration", () => {
             data: { code: `S${bc.slice(-5).toUpperCase()}O`, name: `OtherSup-${bc}`, slug: `othersup-${bc}`, addresses: "" },
         });
         await prisma.supplierMaterial.create({
-            data: { supplier_id: sup1.id, raw_material_id: rm.id, unit_price: 1000, is_preferred: true },
+            data: { supplier_id: sup1.id, currency: sup1.currency, raw_material_id: rm.id, unit_price: 1000, is_preferred: true },
         });
 
         const sup2Code = `S${bc.slice(-5).toUpperCase()}I`;

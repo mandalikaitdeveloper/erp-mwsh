@@ -134,7 +134,7 @@ beforeEach(async () => {
         data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-ROUTE", name: "RM PO Route", is_others: false, updated_by: ACTOR },
     });
     await prisma.supplierMaterial.create({
-        data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+        data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
     });
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-route-wh-${crypto.randomUUID()}`, name: "PO Route Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;
@@ -146,10 +146,10 @@ beforeEach(async () => {
         data: { id: FRAGRANCE_RM_ID, slug: FRAGRANCE_RM_ID, barcode: "RM-PO-ROUTE-FRG", name: "RM PO Route Fragrance", is_others: false, updated_by: ACTOR },
     });
     await prisma.supplierMaterial.create({
-        data: { supplier_id: fragranceSupplier.id, raw_material_id: fragranceRm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+        data: { supplier_id: fragranceSupplier.id, currency: fragranceSupplier.currency, raw_material_id: fragranceRm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
     });
     await prisma.supplierMaterial.create({
-        data: { supplier_id: fragranceSupplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
+        data: { supplier_id: fragranceSupplier.id, currency: fragranceSupplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
     });
     const wo = await prisma.rMWorkOrder.create({
         data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },

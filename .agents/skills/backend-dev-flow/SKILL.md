@@ -114,7 +114,9 @@ The full catalog with IDs and reasons is `references/rules.md`. The short form:
 - **Delete strategy** is chosen per table: never (posted records), hard, soft (`deleted_at` +
   trash), or status (suspend). A new soft-delete table also gets a partial active-row index and
   a retention job (archive after 90 days, purge after 365 days). [D11]
-- **Authorization** is explicit on every route: `requirePerm(PERMISSIONS.x.y)` before `validate`. [S01]
+- **Authorization** is explicit on every route: `requirePerm(PERMISSIONS.x.y)` before `validate`.
+  Exceptions: authenticated-only routes under `me/` and the global lookup read lists
+  (`references/rules/security.md` → S01). [S01]
 - **Audit.** Every mutating handler calls `logActivity` after the service succeeds; documents
   with history also write a change row in the same transaction. [S02]
 - **Jobs** run in the worker process (`src/worker.ts`); payloads are validated with zod in the

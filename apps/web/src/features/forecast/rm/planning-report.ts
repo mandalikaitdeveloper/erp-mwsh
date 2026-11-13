@@ -30,7 +30,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     rm_code: "Kode RM", rm_name: "Nama RM", lead_time: "Lead Time", moq: "MOQ",
     "sales-history": "Riwayat Penjualan", "forecast-values": "Kebutuhan / Bulan", mape: "MAPE",
     total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
-    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
+    recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_base: "Rekomendasi Base", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", in_qc: "Di QC", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
     note: "Catatan",
@@ -50,6 +50,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "total_need_two_months": return row.planning?.total_need_two_months;
         case "recommendation": return recommendation ? row.planning?.recommendation_quantity : row.recommendation_quantity;
         case "recommendation_correction": return recommendation ? row.recommendation_correction?.quantity ?? "—" : undefined;
+        // anchor-group BR19: the member Base; the anchor row and an RM outside a group have none.
+        case "recommendation_base": return recommendation ? row.planning?.anchor?.base_recommendation_quantity ?? "—" : undefined;
         case "need_produce": return recommendation ? row.need_produce : formatRmEngineNeedPurchase(row);
         case "supplier_group": return row.planning?.group;
         case "source": return row.planning?.source;
@@ -79,7 +81,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
     const poPeriods = deriveOpenPoPeriods(rows.map((row) => row.open_po_monthly ?? []), anchor, query.po_months ?? 3);
     const columns = visibleRmPlanningColumns(columnIds).filter((id) => recommendation || isMasterRmColumn(id)).flatMap<RmReportColumn>((id) => {
         const dynamic = id === "forecast-values" ? periods : id === "sales-history" ? history : id === "open_po_monthly" ? poPeriods : null;
-        return dynamic ? dynamic.map((period) => ({ key: `${id}:${period.year}:${period.month}`, id, period, label: `${id === "sales-history" ? "ACT" : id === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${formatForecastPeriod(period.month, period.year)}` })) : [{ key: id, id, period: undefined, label: id === "rm_name" && recommendation ? "Material / Kode" : id === "need_produce" && !recommendation ? "Need Purchase" : labels[id] }];
+        return dynamic ? dynamic.map((period) => ({ key: `${id}:${period.year}:${period.month}`, id, period, label: `${id === "sales-history" ? "ACT" : id === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${formatForecastPeriod(period.month, period.year)}` })) : [{ key: id, id, period: undefined, label: id === "rm_name" && recommendation ? "Material / Kode" : id === "need_produce" && !recommendation ? "Need Purchase" : id === "recommendation" && query.group === "TESTER" ? "Final Rekomendasi" : labels[id] }];
     });
     const reportRows = rows.map((row) => {
         const values: Record<string, string | number | null | undefined> = {};
@@ -138,7 +140,9 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", in_qc: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
     const legacyLabels: Record<string, string> = { rm_name: "Material / Barcode", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
-    const headers = report.columns.map(column => ({ value: report.group ? legacyLabels[column.key] ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
+    // anchor-group BR19: the TESTER report keeps the server label "Final Rekomendasi".
+    const legacyLabel = (key: string): string | undefined => report.group === "TESTER" && key === "recommendation" ? undefined : legacyLabels[key];
+    const headers = report.columns.map(column => ({ value: report.group ? legacyLabel(column.key) ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
     const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];

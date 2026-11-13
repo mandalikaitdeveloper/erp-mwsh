@@ -43,7 +43,7 @@ beforeEach(async () => {
     const fg = await prisma.finishGood.create({ data: { code: FG_SLUG.toUpperCase(), slug: FG_SLUG, name: `PRA FG ${RUN}`, status: "ACTIVE", updated_by: ACTOR } });
     fgId = fg.id;
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
     await prisma.warehouse.create({ data: { slug: `pra-rm-${RUN}`, name: `PRA RM ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     await prisma.warehouse.create({ data: { slug: `pra-fg-${RUN}`, name: `PRA FG ${RUN}`, type: ["FINISH_GOODS"], updated_by: ACTOR } });

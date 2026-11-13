@@ -18,7 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import { ColumnSettings } from "./column-settings";
 import { DataTableGrid } from "./data-table-grid";
-import { normalizePinning } from "./column-pinning";
+import { normalizePinning, type PinPreference } from "./column-pinning";
 import { useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
 import { DataTablePagination } from "./data-table-pagination";
 import { useLocalStorage } from "@/hooks/use-local-storage";
@@ -51,6 +51,8 @@ interface DataTableProps<TData, TValue> {
     renderToolbar?: (columnSettings: React.ReactNode) => React.ReactNode;
     enableReorder?: boolean;
     persistState?: boolean;
+    /** Pins of a browser without saved pins, and of "Reset ke Default". Pass a module constant. */
+    defaultPinning?: PinPreference;
     selectedCount?: number;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
     /** When provided, table enables row expansion. Function returns React node to render
@@ -107,6 +109,7 @@ function DataTableView<TData, TValue>({
     renderToolbar,
     enableReorder = true,
     persistState = true,
+    defaultPinning,
     renderSelectedActions,
     selectedCount,
     renderSubComponent,
@@ -116,7 +119,7 @@ function DataTableView<TData, TValue>({
     stickyFirstColumn = false,
     virtualize = true,
 }: DataTableProps<TData, TValue>) {
-    const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState);
+    const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState, defaultPinning);
     const containerRef = useRef<HTMLDivElement>(null);
     const [isOverflowing, setIsOverflowing] = useState(false);
     const [internalRowSelection, setInternalRowSelection] = useState<RowSelectionState>({});

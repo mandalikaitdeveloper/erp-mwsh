@@ -185,7 +185,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
         });
         supplierId = supplier.id;
         await prisma.supplierMaterial.create({
-            data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+            data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
         });
         const wo = await prisma.rMWorkOrder.create({
             data: { rm_id: WO_RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },

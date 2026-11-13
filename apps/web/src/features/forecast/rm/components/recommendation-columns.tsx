@@ -3,6 +3,7 @@ import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell"
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -18,9 +19,47 @@ import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchas
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
+import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
+}
+
+/** rm-stock BR9: the read month has no RM stock count; show the latest earlier balance from the API. */
+function StockCountNote({ lastBalance }: { lastBalance: ResponseForecastRmDTO["stock_last_balance"] }) {
+    if (!lastBalance) return null;
+    return <div className="mt-1 flex flex-col items-start gap-0.5">
+        <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">Belum SO bulan ini</Badge>
+        <span className="text-[9px] text-muted-foreground">{`Saldo terakhir ${formatPeriodMonthLabel(lastBalance.period_month)}: ${formatRmQuantity(lastBalance.qty)}`}</span>
+    </div>;
+}
+
+const RECOMMENDATION_FORMULA = "Rekomendasi = maks(0, Total Need + Safety Stock − Stok fisik − Total Open PO − Di QC)";
+const RECOMMENDATION_DESCRIPTION = "Setara dengan maks(0, Total Need − (Net Stock + Total Open PO + Di QC)). Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli.";
+
+/** A yield has up to 6 decimals (anchor-group BR3); the tooltip shows it as stored. */
+const yieldFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
+
+/** anchor-group BR19: a member Final shows its rounding on hover, from server values only. */
+function FinalRecommendationValue({ row, quantity }: { row: ResponseForecastRmDTO; quantity: number }) {
+    const anchor = row.planning?.anchor;
+    const base = anchor?.base_recommendation_quantity;
+    const sheets = anchor?.recommendation_sheets;
+    const yieldPerUnit = anchor?.yield_per_anchor_unit;
+    if (anchor?.role !== "MEMBER" || base == null || sheets == null || yieldPerUnit == null) return <Quantity value={quantity} />;
+    const yieldText = yieldFormatter.format(yieldPerUnit);
+    // A decimal yield rounds Final up to the 2-decimal Work Order scale (BR19).
+    const product = `${formatRmQuantity(sheets)} × ${yieldText}${Number.isInteger(yieldPerUnit) ? "" : ", dibulatkan ke atas ke 2 desimal"}`;
+    return <Tooltip>
+        <TooltipTrigger asChild>
+            <Button type="button" variant="ghost" className="h-auto px-1 py-0.5" aria-label={`Rincian Final Rekomendasi ${row.rm_name}`}><Quantity value={quantity} /></Button>
+        </TooltipTrigger>
+        <TooltipContent variant="light" sideOffset={6} collisionPadding={12} className="w-64 max-w-[calc(100vw-1.5rem)] space-y-1 whitespace-normal px-3 py-2.5 text-left text-xs leading-5 tabular-nums">
+            <p>{`Rekomendasi Base ${formatRmQuantity(base)} ÷ Yield ${yieldText}`}</p>
+            <p>{`Dibulatkan ke atas: ${formatRmQuantity(sheets)} lembar`}</p>
+            <p className="border-t border-border pt-1 font-bold">{`${product} = ${formatRmQuantity(quantity)}`}</p>
+        </TooltipContent>
+    </Tooltip>;
 }
 
 function FormulaHeader({ title, formula, description }: { title: string; formula: string; description: string }) {
@@ -128,6 +167,12 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     const anchorLeadingColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         { id: "anchor_group", header: "Grup", cell: ({ row }) => <span className="text-xs font-semibold">{row.original.planning?.anchor?.group_name ?? "—"}</span> },
     ] : [];
+    const recommendationTitle = isTester ? "Final Rekomendasi" : "Rekomendasi";
+    // anchor-group BR19: the member Base before the rounding to whole sheets; the anchor row has none.
+    const testerBaseColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
+        { id: "recommendation_base", meta: { label: "Rekomendasi Base" }, header: () => <FormulaHeader title="Rekomendasi Base" formula={RECOMMENDATION_FORMULA} description={RECOMMENDATION_DESCRIPTION} />,
+            cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.base_recommendation_quantity ?? null} /> },
+    ] : [];
     const anchorMetricColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         // Member rows only: the group yield (pcs per anchor unit). The anchor row has none.
         { id: "anchor_yield", header: "Yield (pcs/unit)", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.yield_per_anchor_unit ?? null} /> },
@@ -150,7 +195,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
         { id: "recipe_safety_stock_avg", meta: { label: "Safety Stock" }, header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="FG Forecast aktif: Safety Stock = Σ (Safety Stock FC FG × resep BOM)" description="Safety Stock FC dari Forecast FG periode M1. Safety Stock Toko dan Gudang masuk lewat Forecast M1, bukan di sini. FG Forecast nonaktif: Safety Stock dari engine RM. Nilai berasal dari backend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.planning?.safety_stock ?? row.original.effective_safety_stock)}</span> },
-        { id: "net_stock", meta: { label: "Net Stock" }, header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Safety Stock" description="Stok yang tersedia setelah menyisihkan Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">{stockLineText(row.original)}</p></div> },
+        { id: "net_stock", meta: { label: "Net Stock" }, header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Safety Stock" description="Stok yang tersedia setelah menyisihkan Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">{stockLineText(row.original)}</p><StockCountNote lastBalance={row.original.stock_last_balance} /></div> },
         { id: "in_qc", meta: { label: "Di QC" }, header: () => <FormulaHeader title="Di QC" formula="Di QC = HOLD + GOOD di gudang QC (bulan ini)" description="Barang yang sudah diterima tetapi belum diserahkan dari QC. REJECT tidak dihitung. Tidak termasuk Stok fisik, tetapi mengurangi rekomendasi supaya tidak dibeli lagi. Kertas Tester: hanya lot yang akan masuk stok FG." />, cell: ({ row }) => <Quantity value={row.original.in_qc_quantity ?? 0} /> },
         { id: "current_stock_open_po", meta: { label: "Stok + Open PO" }, header: () => <FormulaHeader title="Stok + Open PO" formula="Stok + Open PO = Net Stock + Total Open PO" description="Menggunakan stok setelah dikurangi Safety Stock, ditambah kuantitas Open PO yang masih terbuka." />, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
         ...(options.showProdevReservation ? [{ id: "prodev_reservation", meta: { label: "Cadangan Prodev" }, header: () => <FormulaHeader title="Cadangan Prodev" formula="Suplai General = Stok + Di QC + Open PO − Cadangan Prodev + Suplai selesai" description="Bagian Open PO yang ditahan Work Order Prodev dari Proyeksi yang masih Open. Nilai berasal dari backend dan sudah dikurangkan dari suplai General." />, cell: ({ row }) => <Quantity value={(row.original.prodev_reservation ?? 0) > 0 ? row.original.prodev_reservation ?? null : null} /> } satisfies ColumnDef<ResponseForecastRmDTO>] : []),
@@ -179,10 +224,13 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 </TooltipContent>
             </Tooltip>;
         } },
-        { id: "recommendation", meta: { label: "Rekomendasi" }, header: () => <FormulaHeader title="Rekomendasi" formula="Rekomendasi = maks(0, Total Need + Safety Stock − Stok fisik − Total Open PO − Di QC)" description="Setara dengan maks(0, Total Need − (Net Stock + Total Open PO + Di QC)). Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli." />, cell: ({ row }) => {
+        ...testerBaseColumns,
+        { id: "recommendation", meta: { label: recommendationTitle }, header: () => isTester
+            ? <FormulaHeader title="Final Rekomendasi" formula="Final Rekomendasi = ROUNDUP(Rekomendasi Base ÷ Yield) × Yield" description="Dibulatkan ke atas ke lembar utuh. Yield desimal: hasilnya dibulatkan lagi ke atas ke 2 desimal (skala Work Order). Baris anchor (KA) tidak dibulatkan." />
+            : <FormulaHeader title="Rekomendasi" formula={RECOMMENDATION_FORMULA} description={RECOMMENDATION_DESCRIPTION} />, cell: ({ row }) => {
             if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const quantity = row.original.planning.recommendation_quantity;
-            return <div className="flex flex-wrap items-center gap-2"><Quantity value={quantity} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
+            return <div className="flex flex-wrap items-center gap-2"><FinalRecommendationValue row={row.original} quantity={quantity} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
         } },
         { id: "open_po_monthly", meta: { label: "Open PO" }, header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;

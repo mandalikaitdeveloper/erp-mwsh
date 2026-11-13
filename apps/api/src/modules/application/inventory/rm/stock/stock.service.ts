@@ -28,7 +28,7 @@ type RMWithStock = ResponseRMStockDTO;
 type RMStockCondition = NonNullable<QueryRMStockDTO["stock_condition"]>;
 type ConditionBalances = Pick<ResponseRMStockDTO, "good_qty" | "hold_qty" | "reject_qty" | "physical_qty" | "available_qty">;
 
-// Latest-as-of balance of one RM, location, and condition.
+// Balance of one RM, location, and condition in the period month.
 type StockRow = {
     rm_id: string;
     location_id: string;
@@ -165,6 +165,34 @@ const pivotStocks = (
     });
 };
 
+/**
+ * "Belum SO bulan ini" (rm-stock BR8): for items without a row in the period month, the latest
+ * earlier physical total per location and condition, and the newest month among those rows.
+ * One query per page (D09). An item whose earlier total is 0 gets no entry.
+ */
+async function loadLastBalances(
+    rmIds: string[],
+    periodMonth: Date,
+    locationFilter: Prisma.Sql,
+): Promise<Map<string, NonNullable<ResponseRMStockDTO["last_balance"]>>> {
+    if (rmIds.length === 0) return new Map();
+    const rows = await prisma.$queryRaw<{ rm_id: string; period_month: string; physical_qty: Prisma.Decimal }[]>`
+        SELECT latest.rm_id, to_char(MAX(latest.period_month), 'YYYY-MM') AS period_month, SUM(latest.qty) AS physical_qty
+        FROM (
+            SELECT DISTINCT ON (rm_id, location_id, stock_condition) rm_id, qty, period_month
+            FROM rm_stocks
+            WHERE period_month < ${periodMonth}
+              AND rm_id IN (${Prisma.join(rmIds)})
+              ${locationFilter}
+            ORDER BY rm_id, location_id, stock_condition, period_month DESC
+        ) AS latest
+        GROUP BY latest.rm_id
+    `;
+    return new Map(rows
+        .filter((row) => Number(row.physical_qty) !== 0)
+        .map((row) => [row.rm_id, { period_month: row.period_month, physical_qty: Number(row.physical_qty) }]));
+}
+
 const RM_STOCK_SORT_KEYS = new Set(["updated_at", "barcode", "name"]);
 
 export const list = async (
@@ -268,6 +296,8 @@ export const list = async (
         `;
         stocks = raw.map((r) => ({ ...r, qty: Number(r.qty) }));
     }
+    const counted = new Set(stocks.map((s) => s.rm_id));
+    const lastBalances = await loadLastBalances(rmIds.filter((id) => !counted.has(id)), periodMonth, locationFilter);
 
     const locIds = new Set(stocks.map((s) => s.location_id));
     const [warehouses, qcIds] = await Promise.all([
@@ -291,7 +321,7 @@ export const list = async (
             locationMap,
             qcIds,
             resolvedLocationId,
-        ),
+        ).map((item, index) => ({ ...item, last_balance: lastBalances.get(rawMaterials[index]!.id) ?? null })),
         total,
         page: Number(query.page ?? 1),
         take,

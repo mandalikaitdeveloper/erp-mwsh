@@ -38,6 +38,9 @@ const FG_VIEWS = [
     { value: "trash", label: "Sampah" },
 ] as const;
 
+// Kode and Nama identify the row: they stay in view when the table scrolls sideways.
+const FG_DEFAULT_PINNING = { left: ["code", "name"], right: [] };
+
 export function FGList() {
     usePageTitle("Daftar Produk");
     const table = useInventoryFGTableState();
@@ -274,6 +277,7 @@ export function FGList() {
                             onVisibleColumnIdsChange={setColumnIds}
                             renderToolbar={renderToolbar}
                             tableId={table.isTrashMode ? "fg-trash-table" : "fg-table"}
+                            defaultPinning={FG_DEFAULT_PINNING}
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}

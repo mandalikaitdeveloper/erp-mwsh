@@ -65,7 +65,7 @@ async function withPreferredSupplier(rmId: string, price: number, currency: "IDR
     data: { code: `BRT-${suffix}`, name: "BOM RT Supplier", slug: `${SUP_PREFIX}${suffix}`, source: "LOCAL", currency },
   });
   await prisma.supplierMaterial.create({
-    data: { supplier_id: supplier.id, raw_material_id: rmId, unit_price: new Prisma.Decimal(price), is_preferred: true },
+    data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: new Prisma.Decimal(price), is_preferred: true },
   });
 }
 

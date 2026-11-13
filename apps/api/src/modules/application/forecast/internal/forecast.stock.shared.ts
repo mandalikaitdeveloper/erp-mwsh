@@ -3,11 +3,10 @@ import type { PrismaClient } from "@prisma/client";
 import { monthDate, shiftMonth } from "./forecast.period.utils.js";
 
 /**
- * Opening Finished Goods stock for a run/read window: the latest GOOD
- * `fg_stocks` snapshot per location at or before the anchor month, summed
- * across locations (warehouses and outlets). REJECT is never operational
- * stock (ST-08). Mirrors legacy `loadOpeningFinishedGoodsStock`, which did not
- * require an exact anchor-month row.
+ * Opening Finished Goods stock for a run/read window: GOOD `fg_stocks` rows of
+ * the exact anchor month, summed across locations (warehouses and outlets).
+ * A month without a row reads 0 (rm-stock BR10, the same month rule as the FG
+ * and RM stock lists). REJECT is never operational stock (ST-08).
  */
 export const loadOpeningFgStock = async (
     db: Pick<PrismaClient, "$queryRaw">,
@@ -17,16 +16,12 @@ export const loadOpeningFgStock = async (
 ): Promise<Map<string, number>> => {
     if (fgIds.length === 0) return new Map();
     const rows = await db.$queryRaw<Array<{ fg_id: string; qty: number }>>`
-        SELECT latest.fg_id, SUM(latest.qty)::float8 AS qty
-        FROM (
-            SELECT DISTINCT ON (s.fg_id, s.location_id) s.fg_id, s.qty
-            FROM "fg_stocks" AS s
-            WHERE s.fg_id IN (${Prisma.join(fgIds)})
-              AND s.stock_condition = 'GOOD'
-              AND s.period_month <= ${monthDate(year, month)}
-            ORDER BY s.fg_id, s.location_id, s.period_month DESC
-        ) AS latest
-        GROUP BY latest.fg_id
+        SELECT s.fg_id, SUM(s.qty)::float8 AS qty
+        FROM "fg_stocks" AS s
+        WHERE s.fg_id IN (${Prisma.join(fgIds)})
+          AND s.stock_condition = 'GOOD'
+          AND s.period_month = ${monthDate(year, month)}
+        GROUP BY s.fg_id
     `;
     return new Map(
         rows.map((row) => [row.fg_id, Math.max(0, Number(row.qty))]),
@@ -59,6 +54,42 @@ export const loadOperationalRmStock = async (
         GROUP BY s.rm_id
     `;
     return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
+};
+
+/**
+ * "Belum SO bulan ini" on the Recommendation (rm-stock BR9): for each RM without an operational
+ * row (GOOD outside QC_INCOMING) in the month, the latest earlier operational GOOD total per
+ * location and the newest month among those rows. An RM whose earlier total is 0 gets no entry.
+ */
+export const loadLastOperationalRmStock = async (
+    db: Pick<PrismaClient, "$queryRaw">,
+    rmIds: string[],
+    month: number,
+    year: number,
+): Promise<Map<string, { period_month: string; qty: number }>> => {
+    if (rmIds.length === 0) return new Map();
+    const target = monthDate(year, month);
+    const rows = await db.$queryRaw<Array<{ rm_id: string; period_month: string; qty: number }>>`
+        SELECT latest.rm_id, to_char(MAX(latest.period_month), 'YYYY-MM') AS period_month, SUM(latest.qty)::float8 AS qty
+        FROM (
+            SELECT DISTINCT ON (s.rm_id, s.location_id) s.rm_id, s.qty, s.period_month
+            FROM "rm_stocks" AS s
+            WHERE s.rm_id IN (${Prisma.join(rmIds)})
+              AND s.period_month < ${target}
+              AND s.stock_condition = 'GOOD'
+              AND NOT EXISTS (SELECT 1 FROM "warehouses" AS w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
+              AND NOT EXISTS (
+                  SELECT 1 FROM "rm_stocks" AS c
+                  WHERE c.rm_id = s.rm_id AND c.period_month = ${target} AND c.stock_condition = 'GOOD'
+                    AND NOT EXISTS (SELECT 1 FROM "warehouses" AS w WHERE w.id = c.location_id AND w.stock_role = 'QC_INCOMING')
+              )
+            ORDER BY s.rm_id, s.location_id, s.period_month DESC
+        ) AS latest
+        GROUP BY latest.rm_id
+    `;
+    return new Map(rows
+        .filter((row) => Number(row.qty) !== 0)
+        .map((row) => [row.rm_id, { period_month: row.period_month, qty: Number(row.qty) }]));
 };
 
 /**

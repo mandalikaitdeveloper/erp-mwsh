@@ -147,7 +147,7 @@ async function seedRmWithHistory(suffix: string) {
     const rm = await prisma.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
     });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
@@ -672,6 +672,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         await prisma.supplierMaterial.create({
             data: {
                 supplier_id: secondSupplier.id,
+                currency: secondSupplier.currency,
                 raw_material_id: rm.id,
                 unit_price: 9000,
                 lead_time: 3,
@@ -1191,6 +1192,21 @@ describe("removed Safety Stock Outlet and Total report keys (issue #229)", () =>
             body: JSON.stringify({ scope: "ALL", query: { start_month: 10, start_year: 2026 }, columns: ["rm_code", column] }),
         });
         expect(res.status).toBe(422);
+    });
+
+    test("anchor-group BR19: POST /rm/report/print, /rm/report/csv, and GET /rm/export accept the recommendation_base column", async () => {
+        for (const path of ["/api/app/forecast/rm/report/print", "/api/app/forecast/rm/report/csv"]) {
+            const res = await app.request(path, {
+                method: "POST",
+                headers: { ...auth(readToken), "Content-Type": "application/json" },
+                body: JSON.stringify({ scope: "ALL", query: { group: "TESTER", start_month: 10, start_year: 2026 }, columns: ["rm_code", "recommendation_base"] }),
+            });
+            expect(res.status).toBe(200);
+        }
+        const res = await app.request("/api/app/forecast/rm/export?group=TESTER&start_month=10&start_year=2026&export_mode=table&export_columns=rm_code,recommendation_base", { headers: auth(readToken) });
+        expect(res.status).toBe(200);
+        // Response.text() drops the UTF-8 BOM.
+        expect((await res.text()).split("\r\n")[0]).toBe("RM_CODE,RECOMMENDATION_BASE");
     });
 
     test("GET /rm/export answers 400 for a removed column and 200 for safety_stock", async () => {

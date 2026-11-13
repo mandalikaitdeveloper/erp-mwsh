@@ -253,3 +253,43 @@ describe("builder business errors carry field paths", () => {
         expect((await res.json()).details?.[0]?.path).toEqual(["paired_rm_suppliers"]);
     });
 });
+
+describe("FG builder supplier limits (rm-supplier-limit README BR2, BR7)", () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({
+        supplier_slug: `limit-supplier-${index}`, unit_price: 1, currency: "IDR",
+    }));
+    const fullToken = () => mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read"]);
+
+    test("AC2: 422 VALIDATION_ERROR on 6 paired RM supplier rows, and nothing is written", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: rows(6) }, await fullToken());
+        const body = (await res.json()) as { code: string };
+
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(JSON.stringify(body)).toContain("Maksimal 5 supplier per bahan baku");
+        expect(await prisma.finishGood.findUnique({ where: { code: baseFG.code } })).toBeNull();
+    });
+
+    test("AC2: 422 VALIDATION_ERROR on 6 supplier rows of a NEW recipe item, and nothing is written", async () => {
+        const res = await post({
+            fg: baseFG,
+            create_paired_rm: false,
+            recipe: { items: [{ mode: "NEW", rm: { name: "Alkohol", unit: "LITER", suppliers: rows(6) }, quantity: 1, use_size_calc: false }] },
+        }, await fullToken());
+        const body = (await res.json()) as { code: string };
+
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(JSON.stringify(body)).toContain("Maksimal 5 supplier per bahan baku");
+        expect(await prisma.finishGood.findUnique({ where: { code: baseFG.code } })).toBeNull();
+        expect(await prisma.rawMaterial.count({ where: { name: "Alkohol" } })).toBe(0);
+    });
+
+    test("AC10: 413 PAYLOAD_TOO_LARGE on a body above 512 KB, and nothing is written", async () => {
+        const res = await post({ fg: baseFG, create_paired_rm: false, padding: "x".repeat(600 * 1024) }, await fullToken());
+
+        expect(res.status).toBe(413);
+        expect(((await res.json()) as { code: string }).code).toBe("PAYLOAD_TOO_LARGE");
+        expect(await prisma.finishGood.findUnique({ where: { code: baseFG.code } })).toBeNull();
+    });
+});

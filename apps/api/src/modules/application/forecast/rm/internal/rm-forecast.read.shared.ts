@@ -42,7 +42,7 @@ import {
     fetchRmPlanningScope,
 } from "./rm-planning.scope.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadLastOperationalRmStock, loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
 import {
     RM_SELECT,
     makeZeroSalesHistory,
@@ -629,6 +629,7 @@ export const getForecastRm = async (
             workOrderPoGapsByRm.get(rm.id) ?? [],
         ),
     );
+    const lastStockByRm = await loadLastOperationalRmStock(db, orderedRms.map((rm) => rm.id), anchorMonth, anchorYear);
     orderedRms.forEach((rm, index) => {
         const response = batchItems[index];
         if (!response) return;
@@ -637,6 +638,8 @@ export const getForecastRm = async (
         const stock = pairedPlanningStock(response.current_stock, planning?.[2].get(rm.id)?.pairedFgStock);
         response.current_stock = stock.stock;
         if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
+        // rm-stock BR9: a Kertas Tester member shows the paired FG stock, so it has no RM last balance.
+        response.stock_last_balance = planning?.[2].get(rm.id)?.anchor?.role === "MEMBER" ? null : lastStockByRm.get(rm.id) ?? null;
     });
 
     if (planning) {
@@ -818,6 +821,10 @@ export const getForecastRmDetail = async (
     const stock = pairedPlanningStock(response.current_stock, sourceEntry?.pairedFgStock);
     response.current_stock = stock.stock;
     if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
+    // rm-stock BR9: the same last balance as the list row.
+    response.stock_last_balance = sourceEntry?.anchor?.role === "MEMBER"
+        ? null
+        : (await loadLastOperationalRmStock(db, [rm_id], month, year)).get(rm_id) ?? null;
     const sourceMonthly =
         mode === "FG_BOM"
             ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)

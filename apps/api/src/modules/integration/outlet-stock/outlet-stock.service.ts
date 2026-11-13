@@ -33,13 +33,13 @@ const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Prom
 
 const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, query: QueryIntegrationOutletStockDTO, take: number): Prisma.Sql => {
     if (fgIds) {
-        // Semua FG yang diminta dalam satu respons; tanpa baris as-of → qty 0, updated_at null (spec U5/U7).
+        // Semua FG yang diminta dalam satu respons; tanpa baris bulan berjalan → qty 0, updated_at null (spec U5/U7).
+        // Hanya baris bulan berjalan; bulan sebelumnya tidak dibawa (rm-stock BR10).
         return Prisma.sql`
             WITH latest AS (
-                SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at
+                SELECT s.fg_id, s.qty, s.updated_at
                 FROM fg_stocks s
-                WHERE s.location_id = ${outletId} AND s.period_month <= ${period} AND ${GOOD_ONLY} AND s.fg_id IN (${Prisma.join(fgIds)})
-                ORDER BY s.fg_id, s.period_month DESC
+                WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY} AND s.fg_id IN (${Prisma.join(fgIds)})
             )
             SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, COALESCE(l.qty, 0)::int AS qty, l.updated_at
             FROM finish_goods f
@@ -51,10 +51,9 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
     const after = query.cursor ? Prisma.sql`AND f.slug > ${query.cursor.slug}` : Prisma.empty;
     return Prisma.sql`
         WITH latest AS (
-            SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at
+            SELECT s.fg_id, s.qty, s.updated_at
             FROM fg_stocks s
-            WHERE s.location_id = ${outletId} AND s.period_month <= ${period} AND ${GOOD_ONLY}
-            ORDER BY s.fg_id, s.period_month DESC
+            WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY}
         )
         SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
         FROM latest l
@@ -83,11 +82,10 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
         const rows = await tx.$queryRaw<ItemRow[]>(itemsQuery(outlet.id, period, fgIds, query, take));
         const lastUpdated = await tx.$queryRaw<LastUpdatedRow[]>`
             WITH latest AS (
-                SELECT DISTINCT ON (s.fg_id) s.updated_at
+                SELECT s.updated_at
                 FROM fg_stocks s
                 JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
-                WHERE s.location_id = ${outlet.id} AND s.period_month <= ${period} AND ${GOOD_ONLY}
-                ORDER BY s.fg_id, s.period_month DESC
+                WHERE s.location_id = ${outlet.id} AND s.period_month = ${period} AND ${GOOD_ONLY}
             )
             SELECT MAX(updated_at) AS last_updated_at FROM latest
         `;

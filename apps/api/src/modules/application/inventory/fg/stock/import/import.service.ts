@@ -22,6 +22,7 @@ import {
   type ImportJobState,
 } from "./import.schema.js";
 import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service.js";
+import { isAmbiguousNumberText } from "@erp/shared/lib/ambiguous-number";
 
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
@@ -159,7 +160,10 @@ export const preview = async (
       location: parsed.data[FG_STOCK_IMPORT_HEADERS.location],
       condition: parsed.data[FG_STOCK_IMPORT_HEADERS.condition],
       qty: parsed.data[FG_STOCK_IMPORT_HEADERS.qty],
-      errors: [] as string[],
+      // rm-stock BR7: "1.000" and "12,5" have two readings; reject them instead of guessing.
+      errors: isAmbiguousNumberText(cell.qty)
+        ? [`QTY '${cell.qty.trim()}' ambigu: tulis angka bulat tanpa pemisah ribuan (contoh 1000)`]
+        : ([] as string[]),
     };
   });
 

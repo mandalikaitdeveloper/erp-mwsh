@@ -181,6 +181,19 @@ describe("rmStockImportService.preview — BARCODE + warehouse columns, GOOD onl
     expect(result.rows[2]).toMatchObject({ qty: 1.58, errors: [] });
   });
 
+  test("rejects a QTY with a decimal comma and accepts a thousands comma (rm-stock BR7)", async () => {
+    // sanitizeNumber drops every comma, so "12,5" would read as 125.
+    const rm = await seedRm("RM-SKIMP-BC-W10");
+    const rmB = await seedRm("RM-SKIMP-BC-W11");
+    const wh = await seedWarehouse();
+    const result = await importService.preview(Buffer.from(
+      `BARCODE,${wh.slug}\n${rm.barcode},"12,5"\n${rmB.barcode},"1,580"\n`,
+    ), ACTOR);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]!.errors.join(" ")).toContain("ambigu");
+    expect(result.rows[1]).toMatchObject({ qty: 1580, errors: [] });
+  });
+
   test("rejects cells in a QC_INCOMING warehouse column", async () => {
     const rm = await seedRm("RM-SKIMP-BC-W06");
     await prisma.warehouse.create({ data: { slug: "rm-stkimp-cap-qc", name: "RM StkImp QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: ACTOR } });

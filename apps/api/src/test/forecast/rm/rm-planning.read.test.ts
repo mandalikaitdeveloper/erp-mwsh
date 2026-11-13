@@ -165,6 +165,23 @@ describe("getForecastRm active planning overlay", () => {
         expect(fresh.items[0]!.current_stock).toBe(200);
         expect(fresh.items[0]!.planning?.total_need).toBe(50);
     });
+    test("rm-stock BR9: a month without an RM stock count reads 0 and carries the last balance on the list and the detail", async () => {
+        const { rmSlug, rmId } = await seedActivePlanningFixture();
+        await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(9, 2026), qty: 300 } });
+        const query = { search: RM_PREFIX, start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2 };
+
+        const row = (await getForecastRm(prisma, query)).items[0]!;
+        const rmDetail = await getForecastRmDetail(prisma, rmSlug, ANCHOR.month, ANCHOR.year, 2);
+        for (const item of [row, rmDetail]) {
+            expect(item.current_stock).toBe(0);
+            expect(item.stock_last_balance).toEqual({ period_month: "2026-09", qty: 300 });
+        }
+
+        await prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 120 } });
+        const counted = (await getForecastRm(prisma, query)).items[0]!;
+        expect(counted.current_stock).toBe(120);
+        expect(counted.stock_last_balance).toBeNull();
+    });
     test("sorts effective anchor overrides including zero before pagination", async () => {
         const { rmId, rmSlug } = await seedActivePlanningFixture();
         await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });

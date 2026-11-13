@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryCategorySchema = z.object({
-  search: z.string().trim().optional(),
+  search: z.string().trim().max(100).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });

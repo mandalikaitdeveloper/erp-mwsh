@@ -471,7 +471,6 @@ export function useActionForecastRmWorkOrder() {
             setNotif({ title: "Workorder", message: "Draft Workorder disimpan" });
             workOrderInvalidate();
         },
-        onError,
     });
     const reset = useMutation<
         ResponseForecastRmWorkOrderDTO,

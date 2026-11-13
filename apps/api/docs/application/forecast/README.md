@@ -81,7 +81,7 @@ export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 | `gross_forecast` | Returned period gross quantity, distinct from operational stock projection |
 | `monthly_data.final_forecast` | Returned operational quantity for selected report context |
 | `need_produce`, `stock_surplus`, `stock_covered_until` | Projected General production/coverage results |
-| `current_stock` | Latest snapshot at or before the anchor period per location, summed across locations; no arbitrary latest-warehouse substitution |
+| `current_stock` | GOOD rows of the exact anchor month, summed across locations; a month without a row reads 0 (`docs/modules/inventory/rm-stock/README.md` BR10, since 2026-11-13) |
 
 ## Routing and authorization
 
