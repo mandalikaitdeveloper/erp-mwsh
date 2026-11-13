@@ -114,6 +114,10 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
         name: `suppliers.${index}.currency`,
     }) || null;
     const rowErrors = form.formState.errors.suppliers?.[index];
+    const supplierError =
+        rowErrors?.supplier_slug?.message ??
+        rowErrors?.supplier?.message ??
+        rowErrors?.message;
     const currencyError = rowErrors?.currency?.message;
     const minBuyError = rowErrors?.min_buy?.message;
     const leadTimeError = rowErrors?.lead_time?.message;
@@ -151,6 +155,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         />
                     )}
                 />
+                {supplierError && <p role="alert" className="mt-0.5 text-[10px] text-destructive">{supplierError}</p>}
             </td>
             <td className="p-1">
                 <Controller

@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { FormProvider, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
-import type { RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { RMFormSchema, type RMFormValues } from "@/features/inventory/rm/rm.schema";
 
 global.ResizeObserver = class ResizeObserver {
     observe() {}
@@ -31,10 +32,11 @@ vi.mock("@/features/master/exchange-rate/use.exchange-rate", () => ({
 
 import { RMSupplierTable } from "@/features/inventory/rm/components/rm-supplier-table";
 
-let latestForm: ReturnType<typeof useForm<RequestRMDTO>> | null = null;
+let latestForm: ReturnType<typeof useForm<RMFormValues>> | null = null;
 
-function Harness({ defaultValues }: { defaultValues?: Partial<RequestRMDTO> }) {
-    const form = useForm<RequestRMDTO>({
+function Harness({ defaultValues }: { defaultValues?: Partial<RMFormValues> }) {
+    const form = useForm<RMFormValues>({
+        resolver: zodResolver(RMFormSchema) as never,
         defaultValues: { name: "", unit: "", suppliers: [], ...defaultValues },
     });
     latestForm = form;
@@ -71,6 +73,15 @@ describe("RMSupplierTable", () => {
         render(wrap(<Harness />));
         fireEvent.click(screen.getByRole("button", { name: /tambah supplier/i }));
         expect(screen.getAllByRole("row").length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("shows the supplier-required validation error on the invalid row", async () => {
+        render(wrap(<Harness />));
+        fireEvent.click(screen.getByRole("button", { name: /tambah supplier/i }));
+
+        await latestForm?.trigger();
+
+        expect((await screen.findByRole("alert")).textContent).toContain("Tiap entry butuh");
     });
 
     it("preferred radio is one-of: marking row B preferred unmarks row A", async () => {
