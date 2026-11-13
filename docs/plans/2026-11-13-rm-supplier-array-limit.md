@@ -48,8 +48,8 @@ Notes:
   from the loaded RM response, not from the current row count. The limit constants come from
   `@erp/shared`; the web keeps no copy.
 - N4: T1 exports three constants from `packages/shared/src/inventory/rm/rm.schema.ts` (limit 5,
-  request cap 50, builder total 100) and the RM update request schema with its DTO. T3 changes
-  the update route and the controller type to that schema.
+  request cap 50, builder total 100) and the schema of the supplier rows of an RM update with
+  its DTO. T3 derives the update body inline in the route (H01; changed by CODE review be r1 F1, L152).
 - N6: T3 puts `bodyLimit` before `validate("json", …)` on `POST /inventory/rm`, `PUT /inventory/rm/:slug`, and `POST /inventory/fg/builder`, and throws `PayloadTooLargeError`, as `apps/api/src/modules/integration/stock-document/stock-document.route.ts:11-19` does. One constant for the three routes.
 - N5: before T1, grep `apps/api/src/test`, `apps/web/src/test`, seeds, and `scripts/` for
   fixtures with more than 5 supplier rows; fix each hit in the task that owns the file.

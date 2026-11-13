@@ -1,6 +1,6 @@
 import { RequestRMReportSchema, ResponseRMReportSchema, type RequestRMReportDTO, type ResponseRMReportDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import type { RequestRMDTO, RequestRMUpdateDTO, ResponseRMDTO, RequestRMBulkForecastDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { RequestRMDTO, ResponseRMDTO, RequestRMBulkForecastDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { QueryRMDTO } from "./rm.schema";
 
@@ -44,11 +44,11 @@ export const detail = (slug: string): Promise<ResponseRMDTO> =>
 export const create = (body: RequestRMDTO): Promise<ResponseRMDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
-// PUT on the slug; the BE applies RequestRMUpdateSchema. A `name` change
+// PUT on the slug; the BE applies RequestRMSchema.partial() with its own supplier row cap. A `name` change
 // re-slugs the row, so callers must adopt the slug from the response.
 export const update = (
     slug: string,
-    body: RequestRMUpdateDTO,
+    body: Partial<RequestRMDTO>,
 ): Promise<ResponseRMDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
 

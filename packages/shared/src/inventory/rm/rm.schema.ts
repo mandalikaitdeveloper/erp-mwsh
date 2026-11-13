@@ -61,16 +61,15 @@ export const RequestRMSchema = z.object({
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
 
-// The update is not a plain partial of the create: an RM that already has more than 5 links
-// must stay editable, so the schema holds only the request cap (BR4) and the service holds the
-// link limit (BR5).
-export const RequestRMUpdateSchema = RequestRMSchema.partial().extend({
-  suppliers: supplierMaterialsSchema(
-    MAX_RM_UPDATE_SUPPLIER_ROWS,
-    `Maksimal ${MAX_RM_UPDATE_SUPPLIER_ROWS} supplier per permintaan`,
-  ).optional(),
-});
-export type RequestRMUpdateDTO = z.input<typeof RequestRMUpdateSchema>;
+// The supplier rows of an RM update (rm-supplier-limit BR4). An RM that already has more than
+// 5 links must stay editable, so the update holds only the request cap here and the service
+// holds the link limit (BR5). The update route derives its body inline (H01):
+// `RequestRMSchema.partial().extend({ suppliers: RequestRMSupplierRowsSchema.optional() })`.
+export const RequestRMSupplierRowsSchema = supplierMaterialsSchema(
+  MAX_RM_UPDATE_SUPPLIER_ROWS,
+  `Maksimal ${MAX_RM_UPDATE_SUPPLIER_ROWS} supplier per permintaan`,
+);
+export type RequestRMSupplierRowsDTO = z.input<typeof RequestRMSupplierRowsSchema>;
 
 export const ResponseSupplierMaterialSchema = z.object({
   supplier_slug: z.string(),

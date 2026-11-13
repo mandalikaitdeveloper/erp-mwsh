@@ -20,7 +20,6 @@ import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
 import type {
   RequestRMDTO,
-  RequestRMUpdateDTO,
   ResponseRMDTO,
   RequestRMBulkForecastDTO,
 } from "@erp/shared/inventory/rm/rm.schema";
@@ -79,7 +78,7 @@ export function useFormInventoryRM() {
   const update = useMutation<
     ResponseRMDTO,
     ApiClientError,
-    { slug: string; body: RequestRMUpdateDTO }
+    { slug: string; body: Partial<RequestRMDTO> }
   >({
     mutationKey: ["inventory.rm", "update"],
     mutationFn: ({ slug, body }) => rmService.update(slug, body),

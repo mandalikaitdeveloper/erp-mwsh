@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { MAX_RM_SUPPLIERS, MAX_RM_UPDATE_SUPPLIER_ROWS, QueryRMSchema, RequestRMSchema, RequestRMUpdateSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
+import { MAX_RM_SUPPLIERS, MAX_RM_UPDATE_SUPPLIER_ROWS, QueryRMSchema, RequestRMSchema, RequestRMSupplierRowsSchema, ResponseRMSchema, ResponseSupplierMaterialSchema } from "./rm.schema.ts";
 import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema, RMImportRowSchema } from "./import/import.schema.ts";
 
 describe("RM forecast param field", () => {
@@ -173,21 +173,18 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4)", () => {
     expect(result.error?.issues[0]).toMatchObject({ path: ["suppliers"], message: "Maksimal 5 supplier per bahan baku" });
   });
 
-  test("AC4: an RM update request accepts 50 supplier rows and refuses 51", () => {
-    expect(RequestRMUpdateSchema.safeParse({ suppliers: rows(50) }).success).toBe(true);
+  test("AC4: the supplier rows of an RM update accept 50 rows and refuse 51", () => {
+    expect(RequestRMSupplierRowsSchema.safeParse(rows(50)).success).toBe(true);
 
-    const result = RequestRMUpdateSchema.safeParse({ suppliers: rows(51) });
+    const result = RequestRMSupplierRowsSchema.safeParse(rows(51));
 
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]).toMatchObject({ path: ["suppliers"], message: "Maksimal 50 supplier per permintaan" });
+    expect(result.error?.issues[0]).toMatchObject({ path: [], message: "Maksimal 50 supplier per permintaan" });
   });
 
-  test("an RM update request keeps every field optional and the one-preferred rule", () => {
-    expect(RequestRMUpdateSchema.safeParse({}).success).toBe(true);
-    expect(RequestRMUpdateSchema.safeParse({ min_stock: 3 }).success).toBe(true);
-    expect(RequestRMUpdateSchema.safeParse({
-      suppliers: rows(2).map((row) => ({ ...row, is_preferred: true })),
-    }).success).toBe(false);
-    expect(RequestRMUpdateSchema.safeParse({ suppliers: [{ supplier_slug: "supplier-a", unit_price: 1 }] }).success).toBe(false);
+  test("the supplier rows of an RM update keep the one-preferred rule and the required currency", () => {
+    expect(RequestRMSupplierRowsSchema.safeParse(rows(2).map((row) => ({ ...row, is_preferred: true }))).success).toBe(false);
+    expect(RequestRMSupplierRowsSchema.safeParse([{ supplier_slug: "supplier-a", unit_price: 1 }]).success).toBe(false);
+    expect(RequestRMSupplierRowsSchema.safeParse([]).success).toBe(true);
   });
 });

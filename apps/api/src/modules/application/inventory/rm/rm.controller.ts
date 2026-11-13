@@ -5,7 +5,7 @@ import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmService from "./rm.service.js";
 import * as exchangeRateService from "../../master/exchange-rate/exchange-rate.service.js";
-import type { RequestRMDTO, RequestRMUpdateDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO, ResponseRMDTO } from "./rm.schema.js";
+import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO, ResponseRMDTO } from "./rm.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { assertForecastParameterWrite } from "../../../../lib/forecast-permission.js";
@@ -42,7 +42,7 @@ export const createHandler = async (c: Context) => {
 
 export const updateHandler = async (c: Context) => {
     const { slug }   = getValidated<ParamRMDTO>(c, "param");
-    const body       = getValidated<RequestRMUpdateDTO>(c, "json");
+    const body       = getValidated<Partial<RequestRMDTO>>(c, "json");
     assertForecastParameterWrite(c, [body.z_value], PERMISSIONS.inventory.rmForecastWrite);
     const actorEmail = (c.get("user") as RequestUser).email;
     const can        = hasPerm(c, "inventory:rm-forecast:read");

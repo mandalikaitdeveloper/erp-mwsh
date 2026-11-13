@@ -6,7 +6,7 @@ import { reportPrintHandler, reportCsvHandler } from "./rm.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestRMSchema, RequestRMUpdateSchema, QueryRMSchema, ParamRMSchema, RequestRMBulkForecastSchema } from "./rm.schema.js";
+import { RequestRMSchema, RequestRMSupplierRowsSchema, QueryRMSchema, ParamRMSchema, RequestRMBulkForecastSchema } from "./rm.schema.js";
 import { rmWriteBodyLimit } from "../shared/write-body-limit.shared.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
@@ -95,7 +95,8 @@ rmRoute.put("/:slug",
     requirePerm("inventory:rm:write"),
     validate("param", ParamRMSchema),
     rmWriteBodyLimit,
-    validate("json", RequestRMUpdateSchema),
+    // H01: the update body is derived inline; its supplier rows have their own request cap (BR4).
+    validate("json", RequestRMSchema.partial().extend({ suppliers: RequestRMSupplierRowsSchema.optional() })),
     updateHandler,
 );
 
