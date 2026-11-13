@@ -8,7 +8,7 @@ import * as candidatesService from "@/features/purchase/po/candidates/candidates
 import { act } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { useActionBulkApproveWorkOrders, useBulkApproveSelection, useDraftBulkApprove } from "@/features/purchase/po/candidates/use.candidates";
+import { useActionBulkApproveWorkOrders, useDraftBulkApprove } from "@/features/purchase/po/candidates/use.candidates";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -60,126 +60,6 @@ describe("useActionBulkApproveWorkOrders (AC25)", () => {
         await result.current.mutateAsync({ scope: "LOCAL", body: { rows: [{ work_order_id: 1, expected_version: 1 }] } }).catch(() => undefined);
         expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(false);
         expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(false);
-    });
-});
-
-describe("useBulkApproveSelection (AC24, AC25)", () => {
-    const row = (id: number, category: "LOCAL" | "IMPORT" = "LOCAL") => ({ key: `rm-${id}`, workOrderId: id, version: 1, category });
-
-    function setup() {
-        const jotai = createStore();
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-        const wrapper = ({ children }: { children: ReactNode }) => (
-            <Provider store={jotai}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
-        );
-        return {
-            jotai,
-            ...renderHook(
-                (props: { viewKey: string; eligible?: ReturnType<typeof row>[] }) => useBulkApproveSelection(props.viewKey, props.eligible),
-                { wrapper, initialProps: { viewKey: "v1" } as { viewKey: string; eligible?: ReturnType<typeof row>[] } },
-            ),
-        };
-    }
-
-    test("a view change clears the selection and the notes (s2-F1)", () => {
-        const { result, rerender } = setup();
-        act(() => result.current.toggle(row(1)));
-        rerender({ viewKey: "v2" });
-        expect(result.current.selection.size).toBe(0);
-    });
-
-    test("a response that lands after a view change does not rewrite the new selection (s2-F2)", async () => {
-        let resolve: (value: typeof partial) => void = () => undefined;
-        bulkMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
-        const { result, rerender } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        let call: Promise<void> = Promise.resolve();
-        act(() => { call = result.current.approve(); });
-        // Frozen while pending: a toggle does nothing.
-        act(() => result.current.toggle(row(3)));
-        expect([...result.current.selection.keys()]).toEqual(["rm-1", "rm-2"]);
-        rerender({ viewKey: "v2" });
-        await act(async () => { resolve(partial); await call; });
-        expect(result.current.selection.size).toBe(0);
-        expect(result.current.failures.size).toBe(0);
-    });
-
-    // CODE fe r3 F5: a view change and a new eligible list in the same render. The reset wins: the reconcile must not
-    // rebuild the old view's selection from a stale snapshot.
-    test("a view change with a new eligible list in the same render leaves the selection and notes empty (fe r3 F5)", () => {
-        const { result, rerender } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        rerender({ viewKey: "v2", eligible: [row(1), { ...row(2), version: 5 }] });
-        expect(result.current.selection.size).toBe(0);
-        expect(result.current.failures.size).toBe(0);
-    });
-
-    test("a refetch drops rows no longer eligible and keeps an unchanged row (s2-F3)", () => {
-        const { result, rerender } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        rerender({ viewKey: "v1", eligible: [row(2)] });
-        expect([...result.current.selection.values()]).toEqual([row(2)]);
-    });
-
-    // CODE fe r2 F1: a new version can carry another quantity. The user must tick it again, so approve never
-    // sends a version the user did not see; the row shows why it left the selection.
-    test("a refetch with a new version of a ticked WO removes it from the selection and notes why (fe r2 F1)", () => {
-        const { result, rerender } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        rerender({ viewKey: "v1", eligible: [row(1), { ...row(2), version: 5 }] });
-        expect([...result.current.selection.values()]).toEqual([row(1)]);
-        expect(result.current.failures.get(2)).toBe("Work Order berubah. Pilih lagi untuk approve");
-    });
-
-    test("a partial result toasts the counts, drops approved rows, and keeps failed rows with their note", async () => {
-        bulkMock.mockResolvedValueOnce(partial);
-        const { result, jotai } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        await act(async () => { await result.current.approve(); });
-        expect(bulkMock.mock.calls).toEqual([["LOCAL", { rows: [{ work_order_id: 1, expected_version: 1 }, { work_order_id: 2, expected_version: 1 }] }]]);
-        expect(jotai.get(notificationAtom).message).toBe("1 disetujui, 1 gagal");
-        expect([...result.current.selection.keys()]).toEqual(["rm-2"]);
-        expect(result.current.failures.get(2)).toBe("Work Order harus DRAFT untuk di-approve");
-    });
-
-    test("a SELF_APPROVAL failed row keeps its checkbox and shows the row message (BR21)", async () => {
-        const message = "Pembuat Work Order Prodev tidak boleh meng-approve sendiri";
-        bulkMock.mockResolvedValueOnce({
-            approved_count: 1,
-            failed_count: 1,
-            results: [bulkApproveResult(1, true), { work_order_id: 2, status: "FAILED", code: "SELF_APPROVAL", message, work_order: null }],
-        });
-        const { result, jotai } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        await act(async () => { await result.current.approve(); });
-        expect(jotai.get(notificationAtom).message).toBe("1 disetujui, 1 gagal");
-        expect([...result.current.selection.keys()]).toEqual(["rm-2"]);
-        expect(result.current.failures.get(2)).toBe(message);
-    });
-
-    test("approve does nothing with an empty selection", async () => {
-        const { result } = setup();
-        await act(async () => { await result.current.approve(); });
-        expect(bulkMock.mock.calls).toEqual([]);
-    });
-
-    test("a rejected call keeps the whole selection and shows the error", async () => {
-        bulkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", null));
-        const { result, jotai } = setup();
-        act(() => result.current.toggle(row(1)));
-        await act(async () => { await result.current.approve(); });
-        expect([...result.current.selection.keys()]).toEqual(["rm-1"]);
-        expect(jotai.get(errorAtom).message).toBe("Akses ditolak");
-    });
-
-    test("clear empties the selection and the notes", async () => {
-        bulkMock.mockResolvedValueOnce(partial);
-        const { result } = setup();
-        act(() => result.current.selectAll([row(1), row(2)]));
-        await act(async () => { await result.current.approve(); });
-        act(() => result.current.clear());
-        expect(result.current.selection.size).toBe(0);
-        expect(result.current.failures.size).toBe(0);
     });
 });
 

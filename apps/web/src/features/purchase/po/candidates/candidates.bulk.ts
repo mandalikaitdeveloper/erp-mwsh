@@ -26,78 +26,9 @@ export type BulkApproveCandidate = {
 /** Selected rows by `key`, in selection order. The Map is never mutated; every change returns a new one. */
 export type BulkSelection = ReadonlyMap<string, BulkApproveCandidate>;
 
-export const EMPTY_BULK_SELECTION: BulkSelection = new Map();
-
-/** What a screen passes to its table columns to draw the bulk approve checkboxes. */
-export type BulkApproveColumnState = {
-    selection: BulkSelection;
-    /** Failure note of the last call by Work Order id (AC25). */
-    failures: ReadonlyMap<number, string>;
-    /** Eligible rows of the current view, in view order; "Pilih semua" takes the first 100. */
-    viewCandidates: readonly BulkApproveCandidate[];
-    /** True while a bulk call is in flight: the checkboxes freeze (s2-F2). */
-    isPending: boolean;
-    onToggle: (candidate: BulkApproveCandidate) => void;
-    onSelectAll: (candidates: readonly BulkApproveCandidate[]) => void;
-    onDeselect: (candidates: readonly BulkApproveCandidate[]) => void;
-};
-
-export type BulkRowState = "selected" | "selectable" | "other-category" | "limit";
-
-export const bulkSelectionCategory = (selection: BulkSelection): PurchaseOrderCategoryDTO | null =>
-    selection.values().next().value?.category ?? null;
-
-/** Why a row can or cannot be ticked now: one category per selection and at most 100 rows (AC24). */
-export function bulkRowState(selection: BulkSelection, candidate: BulkApproveCandidate): BulkRowState {
-    if (selection.has(candidate.key)) return "selected";
-    const category = bulkSelectionCategory(selection);
-    if (category !== null && category !== candidate.category) return "other-category";
-    if (selection.size >= BULK_APPROVE_MAX_ROWS) return "limit";
-    return "selectable";
-}
-
-export function toggleBulkRow(selection: BulkSelection, candidate: BulkApproveCandidate): BulkSelection {
-    const state = bulkRowState(selection, candidate);
-    if (state === "other-category" || state === "limit") return selection;
-    const next = new Map(selection);
-    if (state === "selected") next.delete(candidate.key);
-    else next.set(candidate.key, candidate);
-    return next;
-}
-
-/** "Pilih semua": the first eligible rows of the current view, up to the cap. No automatic batch split. */
-export function selectEligibleRows(selection: BulkSelection, candidates: readonly BulkApproveCandidate[]): BulkSelection {
-    const next = new Map(selection);
-    for (const candidate of candidates) {
-        if (bulkRowState(next, candidate) === "selectable") next.set(candidate.key, candidate);
-    }
-    return next;
-}
-
-export function deselectRows(selection: BulkSelection, candidates: readonly BulkApproveCandidate[]): BulkSelection {
-    const next = new Map(selection);
-    for (const candidate of candidates) next.delete(candidate.key);
-    return next;
-}
-
-/** True when "Pilih semua" would add nothing: every row that can be selected from the view already is. */
-export function allEligibleSelected(selection: BulkSelection, candidates: readonly BulkApproveCandidate[]): boolean {
-    return candidates.some((candidate) => selection.has(candidate.key))
-        && selectEligibleRows(selection, candidates).size === selection.size;
-}
-
 export function toBulkRequest(selection: BulkSelection): RequestPurchaseRmCandidateBulkApproveDTO {
     return { rows: [...selection.values()].map((row) => ({ work_order_id: row.workOrderId, expected_version: row.version })) };
 }
-
-/** After a call: approved rows leave the selection, failed rows keep their checkbox (AC25). */
-export function retainFailedRows(selection: BulkSelection, failedWorkOrderIds: readonly number[]): BulkSelection {
-    const failed = new Set(failedWorkOrderIds);
-    return new Map([...selection].filter(([, row]) => failed.has(row.workOrderId)));
-}
-
-/** Note on a row that left the selection because its Work Order changed (fe r2 F1). */
-export const BULK_VERSION_CHANGED_NOTE = "Work Order berubah. Pilih lagi untuk approve";
 
 /**
  * After a refetch: a row that is no longer eligible (approved elsewhere, a correction opened, another Work Order id)
