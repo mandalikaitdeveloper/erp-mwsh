@@ -150,6 +150,8 @@ After a yes:
 6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
    console and page errors, and the request status. Fix the cause and rerun only the affected
    cases. Report a partial run as partial.
+   A table layout finding (clipped or hidden column) records `scrollLeft`, `scrollWidth`,
+   `clientWidth`, and the pinned column ids before it names a cause (L151).
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
