@@ -84,8 +84,8 @@ Inline run: one session writes every track in turn on one branch.
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, one branch)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `caecc9e5`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one inline slot for every track: `flamboyan_supplimit`, `flamboyan_supplimit_test`, `REDIS_DB` 6 (`.env`) and 7 (`.env.test`); no API or Vite server started
 
 ## GitHub
 
