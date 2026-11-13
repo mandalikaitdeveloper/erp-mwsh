@@ -76,8 +76,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `PENDING` (T0 records the base commit; no contract change)
 - Fork SHA: `n/a` (inline, one worktree)
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (frontend only; no database or Redis use expected)
+- Base commit: `af6e8dbf`
+- Environment per track: fe Vitest only; T6 backend check and T0 type check use `apps/api/.env` → `flamboyan_wo_bulk`, `REDIS_DB=7`, and `apps/api/.env.test` → `flamboyan_test_wo_bulk`, `REDIS_DB=8` (worktree-only; Redis 2 and 5 hold foreign keys). API port 3000, Vite 3001
 
 ## GitHub
 
