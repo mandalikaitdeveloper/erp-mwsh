@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, PackageSearch, Search } from "lucide-react";
+import { AlertTriangle, PackageSearch, Printer, Search } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -8,16 +8,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatIdr } from "@/lib/utils";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
-import { candidateBulkCandidate, candidateRowKey, type BulkApproveColumnState } from "../candidates.bulk";
+import { candidateRowKey } from "../candidates.bulk";
 import { candidateRowSourceLabel, isNonGeneralBucket, sourcedRmSlugs } from "../candidates.source";
-import { useBulkApproveSelection } from "../use.candidates";
-import { BulkApproveBar } from "./bulk-approve";
+import { useDraftBulkApprove } from "../use.candidates";
+import { BulkApproveDialog } from "./bulk-approve-dialog";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -40,7 +42,8 @@ export type RmCandidatesListProps = {
     readPerm: PermissionKey;
     createPerm: PermissionKey;
     detailPerm?: PermissionKey;
-    enableBulkApprove?: boolean;
+    /** "Cetak terpilih" of the selection toolbar (wo-single-approval AC46); omit it and the toolbar has no print. */
+    onPrintSelected?: (rows: RmCandidateRow[]) => void;
     /** Right-aligned control rendered next to the title, e.g. a period filter. */
     headerAction?: ReactNode;
 };
@@ -57,7 +60,7 @@ export function RmCandidatesList({
     readPerm,
     createPerm,
     detailPerm,
-    enableBulkApprove = false,
+    onPrintSelected,
     headerAction,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
@@ -92,24 +95,26 @@ export function RmCandidatesList({
     const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
     const showDetail = detailPerm === undefined || has(detailPerm);
     const rateSnapshot = rateQuery.data;
-    const eligibleCandidates = useMemo(
-        () => candidates.flatMap((row) => candidateBulkCandidate(row, scope) ?? []),
-        [candidates, scope],
-    );
-    const bulkApprove = useBulkApproveSelection(viewKey, eligibleCandidates);
-    const { selection, failures, toggle, selectAll, deselect } = bulkApprove;
-    // "Pilih semua" works on the rows of the page on screen, which holds at most 100.
-    const viewCandidates = useMemo(
-        () => pageRows.flatMap((row) => candidateBulkCandidate(row, scope) ?? []),
-        [pageRows, scope],
-    );
-    const bulk = useMemo<BulkApproveColumnState | undefined>(
-        () => enableBulkApprove ? { selection, failures, viewCandidates, isPending: bulkApprove.isPending, onToggle: toggle, onSelectAll: selectAll, onDeselect: deselect } : undefined,
-        [enableBulkApprove, selection, failures, viewCandidates, bulkApprove.isPending, toggle, selectAll, deselect],
-    );
+    // One shared selection column (wo-single-approval AC24). The bucket loads at once, so the selection holds rows of every
+    // page; a period, category, search, or status change gives a new fingerprint and clears it (list-and-table.md:14).
+    const { user } = useAuthQuery();
+    const selectionQuery = { viewKey, search: search.trim(), status };
+    const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: `purchase.candidates.${scope}`, query: selectionQuery });
+    const { selectedIds, onRowSelectionChange } = reportSelection;
+    const selectedRows = useMemo(() => {
+        const keys = new Set(selectedIds);
+        return candidates.filter((row) => keys.has(candidateRowKey(row)));
+    }, [candidates, selectedIds]);
+    // Approved WO leave the selection; failed and unsent rows stay selected (ui.md → Purchase Draft).
+    const dropApproved = useCallback((workOrderIds: readonly number[]) => {
+        const approved = new Set(workOrderIds.map(String));
+        onRowSelectionChange((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !approved.has(key))));
+    }, [onRowSelectionChange]);
+    const approvalViewKey = JSON.stringify(selectionQuery);
+    const approval = useDraftBulkApprove({ rows: selectedRows, category: scope, viewKey: approvalViewKey, onApproved: dropApproved });
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, scope, sourcedRms, bulk }),
-        [rateSnapshot, showDetail, scope, sourcedRms, bulk],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, sourcedRms, approvalFailures: approval.failures }),
+        [rateSnapshot, showDetail, sourcedRms, approval.failures],
     );
 
     if (!has(readPerm)) return null;
@@ -169,7 +174,18 @@ export function RmCandidatesList({
                                     </Button>
                                 )}
                             </div>
-                            {enableBulkApprove && <BulkApproveBar selection={selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />}
+                            {reportSelection.selectedCount > 0 && (
+                                <div role="group" aria-label="Aksi kandidat terpilih" className="flex flex-wrap items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-3">
+                                    <span className="mr-auto text-xs font-bold text-primary">{reportSelection.selectedCount} dipilih</span>
+                                    {onPrintSelected && (
+                                        <Button type="button" size="sm" variant="outline" onClick={() => onPrintSelected(selectedRows)}>
+                                            <Printer className="size-4" aria-hidden /> Cetak terpilih
+                                        </Button>
+                                    )}
+                                    <BulkApproveDialog key={approvalViewKey} eligible={approval.eligible} skipped={approval.skipped} isPending={approval.isPending} onApprove={approval.approve} />
+                                    <Button type="button" size="sm" variant="ghost" onClick={reportSelection.clearSelection}>Batal pilih</Button>
+                                </div>
+                            )}
                             <DataTable
                                 tableId="rm-wo-candidates"
                                 columns={columns}
@@ -182,6 +198,10 @@ export function RmCandidatesList({
                                 onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
                                 getRowId={candidateRowKey}
                                 enableReorder={false}
+                                enableMultiSelect
+                                rowSelection={reportSelection.rowSelection}
+                                onRowSelectionChange={onRowSelectionChange}
+                                selectedCount={reportSelection.selectedCount}
                             />
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">

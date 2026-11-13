@@ -43,9 +43,10 @@ export function PurchaseOrderCandidatesCard({
         ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? user.role, division: user.division?.name ?? "" }
         : undefined;
     // Starts the print in the click task; a print that cannot start shows its message under the title (AC47).
-    const handlePrint = () => {
+    // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
+    const handlePrint = (printRows: typeof rows) => {
         setPrintError(null);
-        printCandidates({ category, period: printPeriod, rows, rateSnapshot: rateQuery.data, preparedBy })
+        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy })
             .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };
 
@@ -69,7 +70,7 @@ export function PurchaseOrderCandidatesCard({
                         size="sm"
                         className="font-bold shadow-none"
                         disabled={query.isLoading || query.isError || rows.length === 0 || (needsLiveRate && rateQuery.isLoading)}
-                        onClick={handlePrint}
+                        onClick={() => handlePrint(rows)}
                     >
                         <Printer className="mr-2 size-4" aria-hidden /> Cetak / PDF
                     </Button>
@@ -82,6 +83,7 @@ export function PurchaseOrderCandidatesCard({
             readPerm={readPermission}
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
+            onPrintSelected={handlePrint}
         />
     );
 }

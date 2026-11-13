@@ -42,12 +42,13 @@ describe("RmCandidatesList", () => {
         expect(screen.getByText("APPROVED")).toBeDefined();
         expect(screen.getByText("120 KG")).toBeDefined();
     });
-    test("a DRAFT candidate has single approval and no bulk approval controls by default", () => {
+    // wo-single-approval AC25 (2026-11-13): single approval stays beside the shared selection column.
+    test("a DRAFT candidate keeps single approval; the selection toolbar shows only after a row is ticked", () => {
         const draftCandidate = { ...candidate, work_order_status: "DRAFT" as const };
         render(<StaticPanel row={draftCandidate} />, { wrapper: Wrapper });
         expect(screen.getByText("DRAFT")).toBeDefined();
-        expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        expect(screen.getAllByRole("checkbox", { name: "Select row" })).toHaveLength(1);
+        expect(screen.queryByRole("group", { name: "Aksi kandidat terpilih" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
         expect(screen.getByRole("button", { name: "Setujui WO" })).toBeDefined();
     });
