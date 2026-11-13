@@ -6,7 +6,7 @@ Reviewed range: af6e8dbf..e820543b (T1–T7, T9, T10, T14–T16)
 Reviewer: Claude Code (claude-opus-5-5), building session
 Findings: none
 Remediation: not needed
-Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after this file: see the line below.
+Re-review: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` after this file: `security-quality: PASS (76 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed
