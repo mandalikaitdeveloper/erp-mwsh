@@ -7,8 +7,8 @@ No new route. No new list screen, so no list loading mode question (FD04). Rule 
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/inventory/rm` (RM form dialog, create and edit) | The add-row button stops at the limit | `inventory:rm:read` | save (`inventory:rm:write`) | planned |
-| `/inventory/fg/builder` (supplier rows of the paired RM and of each NEW recipe item) | The two add-row buttons stop at the limit | `inventory:fg:write` (route guard) | save (`inventory:fg:write`) | planned |
+| `/inventory/rm` (RM form dialog, create and edit) | The add-row button stops at the limit | `inventory:rm:read` | save (`inventory:rm:write`) | implemented |
+| `/inventory/fg/builder` (supplier rows of the paired RM and of each NEW recipe item) | The two add-row buttons stop at the limit | `inventory:fg:write` (route guard) | save (`inventory:fg:write`) | implemented |
 
 ## Wireframes
 
@@ -33,8 +33,8 @@ two buttons.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| RM create and edit, supplier rows | No field changes. The row limit comes from the `@erp/shared` constants | 422 → `suppliers` field | planned |
-| FG builder supplier rows | No field changes. The row limit and the builder total come from the `@erp/shared` constants | 422 → the supplier section or the form | planned |
+| RM create and edit, supplier rows | No field changes. The row limit comes from the `@erp/shared` constants | 422 → `suppliers` field | implemented |
+| FG builder supplier rows | No field changes. The row limit and the builder total come from the `@erp/shared` constants | 422 → the supplier section or the form | implemented |
 
 ## States
 
@@ -50,3 +50,5 @@ two buttons.
   maksimal 100" as a validation message. No button is disabled for the total.
 - A 422 from the server on the `suppliers` field shows on the supplier section, as other row
   errors do today.
+
+UIT document: [rm-supplier-limit-fe-uit.md](../../../testing/rm-supplier-limit-fe-uit.md).

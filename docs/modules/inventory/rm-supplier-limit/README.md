@@ -1,6 +1,6 @@
 # Inventory RM — Supplier limit per request
 
-Status: planned ([2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md))
+Status: implemented (plan [2026-11-13-rm-supplier-array-limit](../../../plans/2026-11-13-rm-supplier-array-limit.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/`, `inventory/shared/`, and `inventory/fg/builder/`; contract `packages/shared/src/inventory/rm/` and `packages/shared/src/inventory/fg/builder/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/inventory/fg/builder/`
 Base path: `/api/app/inventory/rm`, `/api/app/inventory/fg/builder`
 Source: issue #263 (security review be F2 of [rm-supplier-currency](../rm-supplier-currency/README.md), rule S22)
@@ -56,8 +56,8 @@ No new permission key. The limits apply to every actor.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Inventory staff | Save an RM with supplier rows inside the limit | `inventory:rm:write` | all | planned |
-| Inventory staff | Save an FG builder request with supplier rows inside the limits | `inventory:fg:write` | all | planned |
+| Inventory staff | Save an RM with supplier rows inside the limit | `inventory:rm:write` | all | implemented |
+| Inventory staff | Save an FG builder request with supplier rows inside the limits | `inventory:fg:write` | all | implemented |
 
 ## Scope
 
@@ -79,13 +79,13 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | An RM create request has at most 5 supplier rows. | shared schema | planned |
-| BR2 | In an FG builder request, `paired_rm_suppliers` has at most 5 rows, and each NEW recipe item has at most 5 supplier rows. | shared schema | planned |
-| BR3 | An FG builder request has at most 100 supplier rows in total: `paired_rm_suppliers` plus the supplier rows of all NEW recipe items. | shared schema | planned |
-| BR4 | An RM update request has at most 50 supplier rows (request cap). | shared schema (update) | planned |
-| BR5 | After an RM update, the RM has at most `max(5, links before the update)` links. The service counts the stored links under the RM row lock and refuses a larger request. An RM that already has more than 5 links can keep, replace, or remove them, and cannot add one. | service | planned |
-| BR6 | The RM form and the FG builder disable the add-row buttons at the limit and show the limit text ([ui.md](ui.md)). The server rules BR1–BR5 are the authority. | RM form + FG builder | planned |
-| BR7 | The request body of RM create, RM update, and the FG builder is at most 512 KB. A larger body gets 413 `PAYLOAD_TOO_LARGE` before the JSON is parsed. | route (`bodyLimit`) | planned |
+| BR1 | An RM create request has at most 5 supplier rows. | shared schema | implemented |
+| BR2 | In an FG builder request, `paired_rm_suppliers` has at most 5 rows, and each NEW recipe item has at most 5 supplier rows. | shared schema | implemented |
+| BR3 | An FG builder request has at most 100 supplier rows in total: `paired_rm_suppliers` plus the supplier rows of all NEW recipe items. | shared schema | implemented |
+| BR4 | An RM update request has at most 50 supplier rows (request cap). | shared schema (update) | implemented |
+| BR5 | After an RM update, the RM has at most `max(5, links before the update)` links. The service counts the stored links under the RM row lock and refuses a larger request. An RM that already has more than 5 links can keep, replace, or remove them, and cannot add one. | service | implemented |
+| BR6 | The RM form and the FG builder disable the add-row buttons at the limit and show the limit text ([ui.md](ui.md)). The server rules BR1–BR5 are the authority. | RM form + FG builder | implemented |
+| BR7 | The request body of RM create, RM update, and the FG builder is at most 512 KB. A larger body gets 413 `PAYLOAD_TOO_LARGE` before the JSON is parsed. | route (`bodyLimit`) | implemented |
 
 ## Acceptance criteria
 
@@ -106,12 +106,12 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Oversized create | A client sends thousands of inline supplier rows in an RM create | 422 before the service runs; nothing written (BR1) | S22 | shared schema test + route test (AC1) | planned |
-| AB2 | Oversized update | A client sends more than 50 supplier rows in an RM update | 422 before the service runs (BR4) | S22 | route test (AC4) | planned |
-| AB3 | Spread across recipe items | A client keeps each array at 5 and fills 50 NEW recipe items | 422 by the builder total (BR3) | S22 | shared schema test (AC3) | planned |
-| AB4 | Grow an RM over the limit | A client updates an RM with more rows than `max(5, stored links)` | 422; the links are unchanged (BR5) | S22, S10 | service test (AC5, AC6) | planned |
-| AB5 | Race on the count | Two updates of one RM, or an update and an RM import of that RM, run at the same time | Each update counts the links under the RM row lock, which the import also takes, so the count cannot change before the write (BR5) | D14 | held-lock race test | planned |
-| AB6 | Oversized body | A client sends a body of many megabytes so that the server parses it before the array limit refuses it | 413 before the JSON is parsed; nothing written (BR7) | S06, S22 | route test (AC10) | planned |
+| AB1 | Oversized create | A client sends thousands of inline supplier rows in an RM create | 422 before the service runs; nothing written (BR1) | S22 | shared schema test + route test (AC1) | implemented |
+| AB2 | Oversized update | A client sends more than 50 supplier rows in an RM update | 422 before the service runs (BR4) | S22 | route test (AC4) | implemented |
+| AB3 | Spread across recipe items | A client keeps each array at 5 and fills 50 NEW recipe items | 422 by the builder total (BR3) | S22 | shared schema test (AC3) | implemented |
+| AB4 | Grow an RM over the limit | A client updates an RM with more rows than `max(5, stored links)` | 422; the links are unchanged (BR5) | S22, S10 | service test (AC5, AC6) | implemented |
+| AB5 | Race on the count | Two updates of one RM, or an update and an RM import of that RM, run at the same time | Each update counts the links under the RM row lock, which the import also takes, so the count cannot change before the write (BR5) | D14 | held-lock race test | implemented |
+| AB6 | Oversized body | A client sends a body of many megabytes so that the server parses it before the array limit refuses it | 413 before the JSON is parsed; nothing written (BR7) | S06, S22 | route test (AC10) | implemented |
 
 No scoped model: an AB cross-scope row does not apply.
 
