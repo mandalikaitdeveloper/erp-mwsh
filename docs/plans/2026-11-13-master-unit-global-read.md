@@ -26,10 +26,14 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 
 - `apps/api/src/modules/application/app.routes.ts:19` puts `authenticate` and `requireActive` on
   every application route.
-- `GET /master/size`, `GET /master/fg-category`, and `GET /master/rm-category` already have no
-  `requirePerm`. `BSEC001` scans only changed files, so they never failed. N2 lists them.
-- The S01 exception text has 14 copies in `AGENTS.md` and `.agents/skills/`. Review lesson
-  (`lessons-learned/references/review-lessons.md:45`): update every copy in one commit.
+- `GET /master/size` (`master/size/size.route.ts:7`), `GET /master/fg-category`
+  (`master/fg-category/fg-category.route.ts:7`), and `GET /master/rm-category`
+  (`master/rm-category/rm-category.route.ts:7`) already have no `requirePerm`. `BSEC001` scans
+  only the changed files (`scripts/check-security-quality.ts:185`, `:276`, `:300`), so they never
+  failed. N2 lists them.
+- The S01 exception text has copies in `AGENTS.md`, `.agents/skills/`, and `docs/testing/`
+  (the T1 file list). Review lesson (`lessons-learned/references/review-lessons.md:45`): update
+  every copy in one commit.
 - Browser run of 2026-11-13: the FG list sends no unit request on load; the RM list sends one
   and gets 403 for both test accounts (issue #256 comment).
 
@@ -40,10 +44,10 @@ routes. No new permission requirement for size or category lists.
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | docs | `AGENTS.md`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-auth/references/rbac.md`, `.agents/skills/backend-security-review/SKILL.md`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/backend-module/SKILL.md`, `.agents/skills/frontend-auth/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` | `backend-auth`, `lessons-learned` | S01, T02, FS01 | `grep -rn "authenticated-only" AGENTS.md .agents/skills` shows the second exception next to every copy of the first; sentence length per the writing standard | – |
+| T1 | docs | docs | `AGENTS.md`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-auth/references/rbac.md`, `.agents/skills/backend-security-review/SKILL.md`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-testing/SKILL.md`, `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/backend-module/SKILL.md`, `.agents/skills/backend-module/templates/06-tests.md`, `docs/testing/api-integration.md`, `.agents/skills/frontend-auth/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` | `backend-auth`, `lessons-learned` | S01, T02, FS01 | `grep -rnE "authenticated-only|self-service|S01 exception" AGENTS.md .agents/skills docs/conventions docs/testing` shows the second exception next to every copy of the first; sentence length per the writing standard | – |
 | T2 | be | auth | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts` | `backend-auth`, `backend-testing` | S01 (BSEC001) | `bun test scripts/__tests__/check-security-quality.test.ts` (fails first: an allowlisted `GET /` passes; a write in the same file and a `GET /` in a file off the list still fail) | T1 |
 | T3 | be | endpoint | `apps/api/src/modules/application/master/unit/unit.route.ts`, `apps/api/src/test/master/unit/unit.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, T02, A01 | `bun run --cwd apps/api test src/test/master/unit/` (fails first: a non-system token without a permission gets 200 on the list; 401 without a token; 403 stays on `GET /:id` and the writes) | T2 |
-| T4 | docs | docs | `docs/modules/master/unit/README.md`, `docs/modules/master/unit/api.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (unit folder description), `docs/lessons/` (UIT screenshot lesson), `docs/plans/2026-11-13-master-unit-global-read.md` (ledger) | `module-documentation`, `lessons-learned` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; runs before the last CODE review | T3 |
+| T4 | docs | docs | `docs/modules/master/unit/README.md`, `docs/modules/master/unit/api.md`, `docs/modules/master/unit/ui.md`, `docs/modules/README.md` (index line), `docs/testing/master-unit-global-read-fe-uit.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (unit folder description), `docs/lessons/` (UIT screenshot lesson), `docs/plans/2026-11-13-master-unit-global-read.md` (ledger) | `module-documentation`, `lessons-learned` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; runs before the last CODE review | T3 |
 
 Notes:
 
@@ -56,6 +60,11 @@ Notes:
   the route files of `master/unit`, `master/size`, `master/fg-category`, and
   `master/rm-category`. In a listed file only the `.get("/", ...)` registration is exempt. Every
   other registration in that file still needs `requirePerm` or `requireAnyPerm`.
+- N4: `docs/modules/master/unit/` documents this change, as `docs/modules/rbac/` does for its
+  features. It has no `data.md`: the change touches no model, and the README links the legacy
+  docs for the `Unit` model. `ui.md` lists the screens that call the list and the guard that
+  stays (N3). The UIT document holds the browser cases for the RM list filter and the FG form
+  with an account that has no `master:unit:read`; a case not run is marked `not run`.
 - N3: the frontend keeps the `master.unitRead` route guard and sidebar entry of the unit
   management screen. The screen also calls `GET /:id` and the writes.
 
@@ -64,7 +73,7 @@ Notes:
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | be | claude:claude-fable-5-2 (this session) | `bugfix/fg-list-pinned-columns` | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts`, `apps/api/src/modules/application/master/unit/`, `apps/api/src/test/master/unit/` | `apps/web/`, `packages/` |
-| docs | plan owner (this session) | `bugfix/fg-list-pinned-columns` | `AGENTS.md`, the `.agents/skills/` files of T1, `docs/modules/master/unit/`, the Postman collection, `docs/lessons/`, this plan's ledger | `apps/*/src/`, `packages/` |
+| docs | plan owner (this session) | `bugfix/fg-list-pinned-columns` | `AGENTS.md`, the `.agents/skills/` files of T1, `docs/testing/api-integration.md`, `docs/modules/master/unit/`, `docs/modules/README.md`, `docs/testing/master-unit-global-read-fe-uit.md`, the Postman collection, `docs/lessons/`, this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
