@@ -67,6 +67,8 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 
 ## Fixing failures
 
+Fetch `origin/main` and scan from its merge base with `HEAD` for `check:security` (L147).
+
 | Fails at | Usual cause | Action |
 |---|---|---|
 | bun | Local Bun differs from the pin | Install the pinned version; never edit `packageManager` to match |

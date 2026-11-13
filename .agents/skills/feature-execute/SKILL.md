@@ -62,6 +62,8 @@ Stop before any code when one of these fails:
    current commit. A failing baseline stops the work. Report it; do not attribute it to the
    change.
 
+   Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
+
 One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
 suites against the same pair at the same time, even when the code ownership is disjoint (L031).
 Every `bun test` in `apps/api` counts as a suite, a pure convention or unit test included: the

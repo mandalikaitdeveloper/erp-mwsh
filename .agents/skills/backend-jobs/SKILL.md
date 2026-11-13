@@ -43,6 +43,7 @@ Runs on a timetable?                                         → repeatable job 
 5. **Worker file** `<feature>-<job>.worker.ts`: `create<X>Worker()` with a processor that parses
    `job.data` first (J06), calls the service, and reports progress; explicit `concurrency` and
    `lockDuration`.
+   Recheck enqueue-time business rules in the worker before its first write (L142).
 6. **Register** `attachWorkerLogging(QUEUES.X, create<X>Worker())` in `src/worker.ts`.
 7. **Enqueue** from a service function, never from a controller (A04). Status endpoint for the
    user when the job takes longer than a request.

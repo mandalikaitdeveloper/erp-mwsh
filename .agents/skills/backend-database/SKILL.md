@@ -131,6 +131,8 @@ const result = await prisma.$transaction(async (tx) => {
 
 ## Done checklist
 
+- [ ] Add each new RESTRICT child table to `src/test/setup.ts` cleanup before its parent (L144).
+
 - [ ] Migration created with `prisma migrate dev`; one logical change; no edit of an applied migration (D01).
 - [ ] Every generated `migration.sql` read; no unintended `DROP INDEX` or `DROP CONSTRAINT` (for example `supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) (D01).
 - [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).

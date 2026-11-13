@@ -54,7 +54,7 @@ say that it is a self-review, and be stricter, not looser.
 
 | Rule | Check | 🔴 when |
 |---|---|---|
-| H01 | Wire schemas only in `@erp/shared`; BE `<feature>.schema.ts` re-exports; base pairs only | A local wire `z.object`, a `RequestCreate*`/`RequestUpdate*` export, or an exported `Partial<…>` DTO |
+| H01 | Wire schemas only in `@erp/shared`; BE `<feature>.schema.ts` re-exports; base pairs only. Export a base schema/DTO pair for different update bounds; derive the update body inline in the route (L155) | A local wire `z.object`, a `RequestCreate*`/`RequestUpdate*` export, or an exported `Partial<…>` DTO |
 | H02 | `validate("json", Schema)` + `getValidated`; no `z.coerce.*` | `c.req.json()` in a controller, a mutating route without `validate`, or any `z.coerce` |
 | H03 | `validate("param"\|"query", …)` with `zQueryNumber`/`zQueryBool` | Raw `c.req.param()`/`c.req.query()`, or a hand-written `transform(Number)` |
 | S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`, except the S01 exceptions (authenticated-only under `me/`; the `GET /` list of a file in `GLOBAL_LOOKUP_READ_ROUTES`) | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |

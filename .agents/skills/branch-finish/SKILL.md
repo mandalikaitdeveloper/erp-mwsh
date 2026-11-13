@@ -33,6 +33,8 @@ A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
 ## 2. Verify fresh
 
+After merging main, run typecheck and affected tests for every file changed by both branches (L151).
+
 Run the full gate for each touched track on the final commit:
 
 - `apps/api`, `packages/shared` → `backend-verify`
@@ -106,6 +108,8 @@ State exactly one level, with the evidence:
 Never claim a higher level than the evidence shows. A build does not prove UI behavior.
 
 ## 5. Push and PR
+
+List user-authorized skipped gates under "Not done" in the PR; close them on a follow-up branch (L150).
 
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
