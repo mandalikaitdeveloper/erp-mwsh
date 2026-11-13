@@ -95,3 +95,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r2 | – | codex:gpt-6-luna high | 4be64523 | `codex exec -s read-only` | REVISE, 2 medium | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-design-r2.md) |
 | review-DESIGN-r3 | – | codex:gpt-6-luna high | 9c591b36 | `codex exec -s read-only` | REVISE, 1 medium | [r3](../reviews/2026-11-13-wo-bulk-approve-selection-design-r3.md) |
 | review-DESIGN-r4 | – | codex:gpt-6-luna high | 60e97788 | `codex exec -s read-only` | APPROVED, 0 open | [r4](../reviews/2026-11-13-wo-bulk-approve-selection-design-r4.md) |
+| review-PLAN-r1 | – | codex:gpt-6-luna high | 3d8f464e | `codex exec -s read-only` | REVISE, 4 medium | [r1](../reviews/2026-11-13-wo-bulk-approve-selection-plan-r1.md) |
+| review-PLAN-r2 | – | codex:gpt-6-luna high | 7d97917d | `codex exec -s read-only` | REVISE, 3 medium | [r2](../reviews/2026-11-13-wo-bulk-approve-selection-plan-r2.md) |
+| review-PLAN-r3 | – | codex:gpt-6-luna high | 0ec4aa5e | `codex exec -s read-only` | APPROVED, 0 open | [r3](../reviews/2026-11-13-wo-bulk-approve-selection-plan-r3.md) |
