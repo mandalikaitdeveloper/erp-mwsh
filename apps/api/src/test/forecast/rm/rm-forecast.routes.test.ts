@@ -72,6 +72,9 @@ const endpointAuthCases = [
     { name: "planning override reset", path: "/api/app/forecast/rm/planning/override/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "planning visibility", path: "/api/app/forecast/rm/planning/visibility", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026, hidden: true }, deniedToken: () => readToken },
     { name: "planning report", path: "/api/app/forecast/rm/planning/report", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "export", path: "/api/app/forecast/rm/export?start_month=10&start_year=2026", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "report csv", path: "/api/app/forecast/rm/report/csv", method: "POST" as const, body: { scope: "ALL", query: { start_month: 10, start_year: 2026 }, columns: ["rm_code"] }, deniedToken: () => noPermToken },
+    { name: "report print", path: "/api/app/forecast/rm/report/print", method: "POST" as const, body: { scope: "ALL", query: { start_month: 10, start_year: 2026 }, columns: ["rm_code"] }, deniedToken: () => noPermToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -1213,5 +1216,27 @@ describe("removed Safety Stock Outlet and Total report keys (issue #229)", () =>
         const base = "/api/app/forecast/rm/export?start_month=10&start_year=2026&export_mode=table&export_columns=rm_code,";
         expect((await app.request(`${base}total_safety_stock`, { headers: auth(readToken) })).status).toBe(400);
         expect((await app.request(`${base}safety_stock`, { headers: auth(readToken) })).status).toBe(200);
+    });
+});
+
+describe("RM category filter on the read routes (rm-category-filter BR4, AC3)", () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => `cat-${i}`).join(",");
+    const reportBody = (category_slugs: string) => JSON.stringify({ scope: "ALL", query: { start_month: 10, start_year: 2026, category_slugs }, columns: ["rm_code"] });
+
+    test.each([
+        "/api/app/forecast/rm",
+        "/api/app/forecast/rm/export",
+        "/api/app/forecast/rm/planning/report",
+    ])("GET %s answers 400 for 51 slugs and 200 for a valid list", async (path) => {
+        const base = `${path}?start_month=10&start_year=2026&category_slugs=`;
+        expect((await app.request(`${base}${tooMany}`, { headers: auth(readToken) })).status).toBe(400);
+        expect((await app.request(`${base}botol,kemasan`, { headers: auth(readToken) })).status).toBe(200);
+    });
+
+    test.each(["/api/app/forecast/rm/report/csv", "/api/app/forecast/rm/report/print"])("POST %s answers 422 for 51 slugs and 200 for a valid list", async (path) => {
+        const post = (body: string) => app.request(path, { method: "POST", headers: json(readToken), body });
+        expect((await post(reportBody(tooMany))).status).toBe(422);
+        expect((await post(reportBody("botol,botol"))).status).toBe(422);
+        expect((await post(reportBody("botol,kemasan"))).status).toBe(200);
     });
 });
