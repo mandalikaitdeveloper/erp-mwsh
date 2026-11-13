@@ -113,3 +113,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | security | fe (with the web part of T1) | claude:claude-opus-5-5 | 92c31a2e | `frontend-security-review` checklist on `ddaba807..92c31a2e`; `bun run check:security` | PASS, 0 findings | `docs/reviews/2026-11-13-tester-recommendation-rounding-fe-security.md` |
 | review-CODE-be-r1 | T1–T3 | codex:gpt-6-luna high | d28d2bbc | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-be-r1.md` |
 | task | fix CODE-be-r1 F1 | claude:claude-opus-5-5 | 92c31a2e → 9f8ca830 | calc utils test; anchor tests; forecast/rm suite; api typecheck | RED 1 fail → GREEN; 69 pass; 633 pass; 0 | `/tmp/tester-rounding/f1-suite.log` |
+| review-CODE-fe-r1 | T1 (web), T4 | codex:gpt-6-luna high | 92c31a2e | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-fe-r1.md` |
+| review-CODE-be-r2 | T1–T3 + F1 fix | codex:gpt-6-luna high | 9f8ca830 | `codex exec -s read-only` | REVISE, 1 medium (F2 rejected with evidence) | `docs/reviews/2026-11-13-tester-recommendation-rounding-code-be-r2.md` |
