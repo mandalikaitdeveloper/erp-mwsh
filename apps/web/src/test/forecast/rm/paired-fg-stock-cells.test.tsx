@@ -83,7 +83,7 @@ const recommendationColumns = (group: "FFO" | "TESTER") => getRmRecommendationCo
     periods, group, fgForecastActive: true,
     onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
 });
-const planningColumns = (planningMode: boolean) => getPlanningColumns({ planningMode, periodsLength: 1, onWorkOrder: vi.fn(), group: planningMode ? "FFO" : undefined });
+const planningColumns = (planningMode: boolean) => getPlanningColumns({ planningMode, periodsLength: 1, onWorkOrder: vi.fn() });
 const cellText = (id: string) => screen.getByTestId(id).textContent;
 
 describe("Recommendation Net Stock sub-line (ui.md item 1)", () => {
