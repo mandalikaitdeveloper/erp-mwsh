@@ -1453,11 +1453,11 @@
         },
         {
           "name": "Unit",
-          "description": "Thin-selector satuan unit. Base: /api/app/master/unit. Docs: docs/application/master/unit/README.md. Dipakai oleh Inventory RM dan FG.",
+          "description": "Thin-selector satuan unit. Base: /api/app/master/unit. Docs: docs/modules/master/unit/README.md (legacy: docs/application/master/unit/README.md). Dipakai oleh Inventory RM dan FG.",
           "item": [
             {
               "name": "List Units",
-              "description": "Paginated list unit. Response: { slug, name }. Slug dipakai sebagai ?unit_slug= di Inventory RM dan sebagai unit di FG.",
+              "description": "Paginated list unit. Response: { id, slug, name }. Global lookup read (S01): akun aktif tanpa permission mendapat 200; tanpa token 401. search maks 100 karakter. Slug dipakai sebagai ?unit_slug= di Inventory RM dan sebagai unit di FG.",
               "request": {
                 "method": "GET",
                 "header": [

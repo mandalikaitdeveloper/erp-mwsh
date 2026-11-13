@@ -33,3 +33,8 @@ test("RequestUnitBulkDeleteSchema validates a bounded list of positive IDs", () 
   expect(() => RequestUnitBulkDeleteSchema.parse({ ids: [] })).toThrow();
   expect(() => RequestUnitBulkDeleteSchema.parse({ ids: [0] })).toThrow();
 });
+
+test("QueryUnitSchema bounds the search text at 100 characters", () => {
+  expect(QueryUnitSchema.parse({ search: "a".repeat(100) }).search).toHaveLength(100);
+  expect(() => QueryUnitSchema.parse({ search: "a".repeat(101) })).toThrow();
+});

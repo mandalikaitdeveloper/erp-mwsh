@@ -25,7 +25,7 @@ say that it is a self-review, and be stricter, not looser.
    detail file in `../backend-dev-flow/references/rules/` only for rules you need to confirm.
 2. Confirm the earlier gates actually ran. Flag as 🔴 if visibly skipped:
    - `backend-security-review` for route, SQL, upload, import, or job changes (and its evidence file);
-   - `backend-auth` checklist B: every route gated explicitly, no inherited auth;
+   - `backend-auth` checklist B: every route gated explicitly, no inherited auth (S01 exceptions: `me/`, global lookup read);
    - tests for each changed service function and endpoint (T01, T02);
    - race, idempotency, and abuse-case tests where they apply (T07, T08, T11).
 3. Check the diff against the high-miss table below, then against the rest of the catalog.
@@ -56,7 +56,7 @@ say that it is a self-review, and be stricter, not looser.
 | H01 | Wire schemas only in `@erp/shared`; BE `<feature>.schema.ts` re-exports; base pairs only | A local wire `z.object`, a `RequestCreate*`/`RequestUpdate*` export, or an exported `Partial<…>` DTO |
 | H02 | `validate("json", Schema)` + `getValidated`; no `z.coerce.*` | `c.req.json()` in a controller, a mutating route without `validate`, or any `z.coerce` |
 | H03 | `validate("param"\|"query", …)` with `zQueryNumber`/`zQueryBool` | Raw `c.req.param()`/`c.req.query()`, or a hand-written `transform(Number)` |
-| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm` | A route without it (BSEC001), or a sub-route relying on the parent |
+| S01 | Every route registration starts with `requirePerm`/`requireAnyPerm`, except the S01 exceptions (authenticated-only under `me/`; the `GET /` list of a file in `GLOBAL_LOOKUP_READ_ROUTES`) | A route without it (BSEC001), a sub-route relying on the parent, or a new global lookup entry without an owner decision |
 | S02 | Every POST/PUT/PATCH/DELETE handler calls `logActivity` after success | Mutating handler without it (R002), or a new R002 exemption without a reason |
 | H05 | Controllers return `sendSuccess(c, data, status)` / `csvResponse` | Raw `c.json` (R004), or a wrong status (201 create, 202 job) |
 | A01 | Approved suffixes; route `export default` | Missing default export (R006), a rogue file type (N1) |
@@ -93,7 +93,7 @@ say that it is a self-review, and be stricter, not looser.
 | D12 | Conditional write with `count` check, or locked check-then-act; `expected_version` | Read status without a lock then a plain update; `count` ignored |
 | D13 | Each invariant has `@unique`, partial unique, or `CHECK` | Service-only check |
 | D14 | Check-then-act in one transaction with `FOR UPDATE` or an advisory lock; fixed lock order | Read and write in separate transactions, or a new lock outside the documented order |
-| T01/T02 | Tests per function and per endpoint incl. 401/403 (`is_system: false`; an authenticated-only route under `me/` (S01 exception) tests 401 and own-row scope, no 403) | Missing |
+| T01/T02 | Tests per function and per endpoint incl. 401/403 (`is_system: false`; an authenticated-only route under `me/` (S01 exception) tests 401 and own-row scope, no 403; a global lookup read list tests 401 and 200 without a permission, no 403) | Missing |
 | T04 | Real test database; `spyOn` only for external IO | Prisma mocked, or `mock.module` on a shared module |
 | T07 | Race test for stock, money, status | Missing |
 | T08 | Idempotency tests: replay, conflict, parallel, per actor | Missing for an S11 endpoint |

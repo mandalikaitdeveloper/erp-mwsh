@@ -20,9 +20,9 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const unitRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
+// Global lookup read (S01 exception): any active account reads the unit list.
 unitRoute.get(
     "/",
-    requirePerm(PERMISSIONS.master.unitRead),
     validate("query", QueryUnitSchema),
     listUnitsHandler,
 );

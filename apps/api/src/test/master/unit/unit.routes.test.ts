@@ -40,12 +40,63 @@ beforeAll(async () => {
 afterAll(cleanup);
 
 describe("master unit routes", () => {
-    test("requires the unit read permission", async () => {
-        const response = await app.request("/api/app/master/unit", {
+    test("lets an active account without a permission read the unit list (S01 global lookup read)", async () => {
+        await prisma.unit.create({ data: { name: `${PREFIX} Liter`, slug: `${PREFIX.toLowerCase()}liter` } });
+
+        const response = await app.request("/api/app/master/unit?search=UNIT-ROUTE-", {
             headers: auth(noPermToken),
         });
 
-        expect(response.status).toBe(403);
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { data: { items: { name: string }[] } };
+        expect(body.data.items.map(({ name }) => name)).toContain(`${PREFIX} Liter`);
+    });
+
+    test("requires a token on every unit endpoint", async () => {
+        const unit = await prisma.unit.create({ data: { name: `${PREFIX} Meter`, slug: `${PREFIX.toLowerCase()}meter` } });
+        const endpoints = [
+            { method: "GET", path: "/api/app/master/unit" },
+            { method: "POST", path: "/api/app/master/unit", body: { name: `${PREFIX} Anonymous` } },
+            { method: "GET", path: `/api/app/master/unit/${unit.id}` },
+            { method: "PUT", path: `/api/app/master/unit/${unit.id}`, body: { name: `${PREFIX} Renamed` } },
+            { method: "DELETE", path: "/api/app/master/unit/bulk", body: { ids: [unit.id] } },
+            { method: "DELETE", path: `/api/app/master/unit/${unit.id}` },
+        ];
+
+        const statuses = await Promise.all(endpoints.map(async ({ method, path, body }) => {
+            const response = await app.request(path, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            return `${method} ${path} ${response.status}`;
+        }));
+
+        expect(statuses).toEqual(endpoints.map(({ method, path }) => `${method} ${path} 401`));
+        expect(await prisma.unit.findUnique({ where: { id: unit.id } })).toMatchObject({ name: `${PREFIX} Meter` });
+    });
+
+    test("keeps the unit permissions on detail, create, update, and delete", async () => {
+        const unit = await prisma.unit.create({ data: { name: `${PREFIX} Box`, slug: `${PREFIX.toLowerCase()}box` } });
+        const endpoints = [
+            { method: "GET", path: `/api/app/master/unit/${unit.id}` },
+            { method: "POST", path: "/api/app/master/unit", body: { name: `${PREFIX} Forbidden` } },
+            { method: "PUT", path: `/api/app/master/unit/${unit.id}`, body: { name: `${PREFIX} Renamed` } },
+            { method: "DELETE", path: `/api/app/master/unit/${unit.id}` },
+        ];
+
+        const statuses = await Promise.all(endpoints.map(async ({ method, path, body }) => {
+            const response = await app.request(path, {
+                method,
+                headers: auth(noPermToken),
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            return `${method} ${path} ${response.status}`;
+        }));
+
+        expect(statuses).toEqual(endpoints.map(({ method, path }) => `${method} ${path} 403`));
+        expect(await prisma.unit.findUnique({ where: { id: unit.id } })).toMatchObject({ name: `${PREFIX} Box` });
+        expect(await prisma.unit.count({ where: { name: `${PREFIX} Forbidden` } })).toBe(0);
     });
 
     test("supports authorized create, list, detail, update, and delete", async () => {
