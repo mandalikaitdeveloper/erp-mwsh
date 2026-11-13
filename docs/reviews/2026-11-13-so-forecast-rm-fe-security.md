@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/forecast/rm/components/recommendation-columns.tsx
 Findings: none
 Remediation: not needed
-Re-review: security-quality: PASS (4 changed files, 1 security scope(s))
+Re-review: security-quality: PASS (5 changed files, 1 security scope(s))
 Status: PASS
 
 ### Coverage (owasp.md)
