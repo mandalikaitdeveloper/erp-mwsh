@@ -19,13 +19,21 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   (`apps/api/src/modules/application/master/rm-category/rm-category.route.ts:7`, BSEC001 allowlist). The web
   app reads it with `useRMCategorySelector` (`apps/web/src/features/master/rm-category/use.rm-category.ts:7`).
 - Exists: Inventory RM filters one category with `category_slug` (`packages/shared/src/inventory/rm/rm.schema.ts:114`).
-- Exists: `getForecastRm` (`apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts:327`)
-  serves the list and the report. It resolves rows in three paths:
+- Exists: every Forecast RM read endpoint goes through `getForecastRm`
+  (`apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts:327`): the list
+  (`rm-forecast.service.ts:82`), `GET /export` (`:98`), the report POST (`:526`), and `GET /planning/report`
+  (`internal/rm-planning.report.shared.ts:45`). Routes: `rm-forecast.route.ts:56-57,219-227`.
+- Exists: `getForecastRm` resolves rows in these paths:
   - Regular RM (Master RM and every group): `fetchRmPlanningScope` (`:393`;
     `internal/rm-planning.scope.shared.ts:169`). It filters `search`, `group`, `visibility`, `status`, and
     `work_order_review` before the sort and the page (`rm-planning.scope.shared.ts:182-205`).
-  - Others RM in a report or a buffered `need_produce` sort: one raw SQL predicate (`rm-forecast.read.shared.ts:370-378`).
-  - Others RM otherwise: the Prisma filter `buildRMSearchWhere` (`:193-206`), used at `:353`.
+  - Others RM, report or buffered `need_produce` sort: raw SQL predicate (`rm-forecast.read.shared.ts:370-378`).
+  - Others RM, `need_produce` sort: Prisma `rMForecast` filter with `rm: buildRMSearchWhere(...)` (`:353,410-425`).
+  - Others RM, default order with an issuance period: raw SQL count and page (`:436-467`).
+  - Others RM, other orders: Prisma filters with `buildRMSearchWhere` (`:193-206`).
+- Exists: the Bulk horizon, hide, show, and reset dialogs load their materials with `GET /forecast/rm/planning/report`
+  (`apps/web/src/features/forecast/rm/rm.queries.ts:47-58`, `planning.service.ts:42-47`). That service spreads the
+  parsed query into the search params, so an array field needs its own serialization there.
 - Exists: the query fields live once in `RmPlanningQueryFields` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:62-71`).
   `QueryForecastRmSchema` and `QueryRmPlanningSchema` spread them, and the web route uses the schema as `validateSearch`
   (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:34-53`).
@@ -44,8 +52,10 @@ use the same filter, so a CSV or a bulk action holds the rows that the screen sh
   no standalone multi-select exists for a filter row.
 - Constraint: `apps/web/src/features/forecast/rm/components/index.tsx` has 391 lines (FA08, advisory 400).
 - Recommendation: add an optional `category_slugs` field to `RmPlanningQueryFields` (URL form) and to `rmReportQuery` (JSON
-  array form). Copy it in `toParams` and in the report request builder. Apply it in all three read paths:
-  one SQL condition in `fetchRmPlanningScope`, one in the Others SQL predicate, and one in `buildRMSearchWhere`.
+  array form). Serialize it in `toParams`, in `planningService.report`, and in the report request builder.
+  Inside `getForecastRm`, apply it in every path: one shared SQL fragment for each raw SQL path (the scope, the
+  Others report predicate, the Others issuance query), and one relation filter in `buildRMSearchWhere` for the
+  Prisma paths. Every read endpoint then follows it.
   So no path accepts the field and then ignores it. The UI comes only on `/forecast/rm`.
   Put the filter control in its own file under `apps/web/src/features/forecast/rm/components/`.
 
@@ -80,17 +90,17 @@ Out of scope:
 | BR3 | A slug that matches no category returns no rows for that slug. It is not an error. | service | planned |
 | BR4 | The list takes 1–50 slugs, each 1–255 characters, no duplicate. In a URL it is one comma-separated string; in the report body it is a JSON array. Both parse to the same string array. A longer or malformed list returns 400. | contract | planned |
 | BR5 | A filter change resets the page to 1 and clears the row selection. | UI | planned |
-| BR6 | Others RM (`is_others=true`) applies the same filter in both of its paths. The Forecast Others screen gets no control in this change. | service | planned |
+| BR6 | Others RM (`is_others=true`) applies the same filter in all four of its paths. The Forecast Others screen gets no control in this change. | service | planned |
 
 ## Acceptance criteria
 
 | ID | Given / when / then | Covered by |
 |---|---|---|
 | AC1 | Given RM A (category `botol`), B (`kemasan`), and C (no category), when the list runs with `category_slugs=botol,kemasan`, then A and B return, C does not, and `total` is 2. | service test |
-| AC2 | The same filter on a Recommendation group, on the report (CSV rows), on the planning query, and on Others RM (both paths) returns only matching RM. | service test |
+| AC2 | The same filter on a Recommendation group, on the report (CSV rows), on `GET /export`, on `GET /planning/report`, and on Others RM (each of its four paths) returns only matching RM. | service test |
 | AC3 | `category_slugs` with 51 slugs, an empty item, or a duplicate returns 400, on the list GET and on the report POST. Without a token, 401; without `forecast:rm:read`, 403 (existing route tests). | schema test + route test |
 | AC4 | On `/forecast/rm`, choosing two categories writes `category_slugs` to the URL, sets the page to 1, clears the selection, and the list query sends the slugs. "Reset" clears the filter. | logic test + UI test |
-| AC5 | `toParams` sends `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list sends the active filter. | logic test (service and report builder exact calls) |
+| AC5 | `toParams` and `planningService.report` send `category_slugs` as one comma-separated value; the report request body of CSV and print (scope "Semua") holds the array; the Bulk horizon material list (`GET /planning/report`) sends the active filter. | logic test (service and report builder exact calls) |
 | AC6 | With more than 500 categories, the selector shows the first 500 by name and the note "Hanya 500 kategori pertama yang tampil". | UI test |
 
 ## Abuse cases

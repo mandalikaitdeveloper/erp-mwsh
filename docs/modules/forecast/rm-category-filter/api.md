@@ -16,9 +16,11 @@ Endpoints that read it (same permission as today, `forecast:rm:read`):
 | GET | `/api/app/forecast/rm` | query string, comma-separated | List of Master RM, a Recommendation group, or Others RM: only matching RM, `meta.total` counts them |
 | POST | `/api/app/forecast/rm/report/csv` | JSON body `query.category_slugs: string[]` | CSV rows: only matching RM |
 | POST | `/api/app/forecast/rm/report/print` | JSON body `query.category_slugs: string[]` | Print rows: only matching RM |
+| GET | `/api/app/forecast/rm/export` | query string, comma-separated | Legacy CSV export rows: only matching RM |
+| GET | `/api/app/forecast/rm/planning/report` | query string, comma-separated | Bulk horizon, hide, show, and reset material list: only matching RM |
 
-The Bulk horizon, hide, show, and reset dialogs read their material list from `GET /api/app/forecast/rm` with the
-screen query, so they follow the filter with no other change. The bulk write endpoints take explicit `rm_slugs`.
+All five endpoints read through `getForecastRm`, so one change there covers them. The bulk write endpoints take
+explicit `rm_slugs`, chosen from the filtered material list.
 
 Errors: 400 `VALIDATION_ERROR` for a malformed list (existing `validate("query", ...)` and `validate("json", ...)`). 401 and 403 as today.
 The response shape does not change.
