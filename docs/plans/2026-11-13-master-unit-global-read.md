@@ -104,3 +104,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:claude-opus-5-5 | 5a6b5ed1 | `bun run --cwd apps/api test src/test/master/unit/`; `bun test scripts/__tests__/check-security-quality.test.ts` | 0; 0 | 13 pass; 23 pass |
+| build | T1 | claude:claude-opus-5-5 | 5a6b5ed1 → 331d408b | `grep -rn -e "authenticated-only" -e "self-service" -e "S01 exception" ...`; `grep -rn -e "every route" ...`; `lessons.ts check` | 0 | every S01 copy names the global lookup read; other every-route hits are one route kind (N5); lessons ok. No lesson: L005 covers the many copies |
+| build | T2 | claude:claude-opus-5-5 | 331d408b → T2 commit | `bun test scripts/__tests__/check-security-quality.test.ts` | 1 → 0 | RED: 2 fail (GET / flagged in an allowlisted file); GREEN: 26 pass. No lesson |

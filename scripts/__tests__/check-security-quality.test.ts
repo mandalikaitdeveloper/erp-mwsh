@@ -123,6 +123,44 @@ test("does not extend the /me exemption to modules sharing the prefix", async ()
     ]);
 });
 
+test("allows the list route of a global lookup read without a permission middleware", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/master/unit/unit.route.ts":
+            'unitRoute.get(\n    "/",\n    validate("query", QueryUnitSchema),\n    listUnitsHandler,\n);\n' +
+            'unitRoute.get("/:id", requirePerm(P.master.unitRead), validate("param", Param), detailHandler);\n' +
+            'unitRoute.post("/", requirePerm(P.master.unitCreate), validate("json", Body), createHandler);\n',
+        "apps/api/src/modules/application/master/size/size.route.ts":
+            'sizeRoute.get("/", validate("query", QuerySizeSchema), listSizesHandler);\n',
+    });
+    expect(scanChangedFiles(root, [
+        "apps/api/src/modules/application/master/unit/unit.route.ts",
+        "apps/api/src/modules/application/master/size/size.route.ts",
+    ])).toEqual([]);
+});
+
+test("keeps BSEC001 on every other route of a global lookup read file", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/master/unit/unit.route.ts":
+            'unitRoute.get("/", validate("query", QueryUnitSchema), listUnitsHandler);\n' +
+            'unitRoute.get("/:id", validate("param", Param), detailHandler);\n' +
+            'unitRoute.post("/", validate("json", Body), createHandler);\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/src/modules/application/master/unit/unit.route.ts"])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 3 }),
+    ]);
+});
+
+test("does not extend the global lookup read exemption to a route file off the list", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts":
+            'chargeCategoryRoute.get("/", validate("query", Query), listHandler);\n',
+    });
+    expect(scanChangedFiles(root, [
+        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts",
+    ])).toEqual([expect.objectContaining({ rule: "BSEC001" })]);
+});
+
 test("keeps other backend rules active for /me controllers", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/me/me.controller.ts":
