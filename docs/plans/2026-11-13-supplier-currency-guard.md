@@ -215,5 +215,8 @@ Retain explicit production writers and read-only references unchanged.
 | review-CODE-r3 | be | claude:opus high | 962d4ea8 → unchanged | Fix-only independent review | APPROVED | Four round-2 findings closed; two documentation low findings fixed in e9113035. See round-3 record. |
 | review-CODE-r4 | be | claude:opus high | e9113035 → unchanged | Fix-only independent review | APPROVED | Zero high, medium, or low findings. All findings closed. See round-4 record. |
 | finish | branch | codex:gpt-6 | e9113035 → records only | Verification evidence and review binding reconciled | PASS | Source and module docs unchanged after approval; finish remains stop before push. Lessons L153. |
+| integration | main merge | codex:gpt-6 | c8520192 → c5f9d76d | Merge origin/main 7ccefd1e; resolve lesson ID collision | 0 | Preserve main frontend L152; rename branch rollback lesson to L153 and update references. Existing L118 covers collision handling. |
+| review | merge resolution | claude:opus high | c5f9d76d → unchanged | Read-only conflict resolution review | APPROVED | Zero findings. See merge-review record. Migration SQL and test logic unchanged. |
+| verification | post-merge | codex:gpt-6 | c5f9d76d → unchanged | backend-verify --skip web; test:migration | 0 | API5377 pass; shared1306 pass; migration250 pass,3 existing skip,0 fail. All executed gates pass; no new wire/frontend change. |
 
 UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.

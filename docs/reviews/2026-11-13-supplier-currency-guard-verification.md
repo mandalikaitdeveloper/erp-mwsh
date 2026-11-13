@@ -1,3 +1,15 @@
+# Post-merge verification
+
+Verified merge: c5f9d76d, origin/main 7ccefd1e.
+CODE merge review: APPROVED, zero findings.
+Backend-verify --skip web: exit 0. API 5377 pass, shared 1306 pass, 0 fail.
+Migration suite: 250 pass, 3 existing skip, 0 fail.
+Bun, Prisma, migration status, conventions, architecture, typecheck, parity, security passed.
+Lessons check: 152 lessons, 12 active, 139 folded, 1 retired.
+Web verification skipped because this branch changes no frontend or wire contract; incoming main changes retain their own review evidence.
+Only conflict: lesson ID collision. Main keeps L152; this branch now uses L153.
+Historical review references were renumbered as required by L118; their conclusions and other wording remain unchanged.
+
 # Final approval and verification status
 
 CODE review round 4 approved e911303571c7c0137c6e7130dd1c376a28b0a7d7 with zero findings.
