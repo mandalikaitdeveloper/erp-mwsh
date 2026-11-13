@@ -60,7 +60,7 @@ bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 #    The scan reads committed refs only. Commit source and evidence before running it (L158).
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
-#    Put the output in Re-review:, commit the evidence update, then rerun the scan.
+#    If Re-review: already matches the output, stop. Otherwise update it, commit, and rerun.
 #    If the rerun prints the same PASS line, stop. If it fails or differs, fix, commit, and repeat.
 #    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
 
