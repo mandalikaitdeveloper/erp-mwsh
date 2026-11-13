@@ -12,7 +12,7 @@ flowchart TD
     A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
     B --> E[Member RM need = gross forecast x recipe line - no FG stock allocation]
     E -->|member override wins per month| E2[Member effective need + safety]
-    E2 --> M[Base recommendation of member RM = need + safety - member stock - open PO]
+    E2 --> M[Base recommendation of member RM = need + safety - member stock - open PO - Di QC - Prodev adjustment, min 0]
     M --> M2[Final recommendation = ROUNDUP Base / yield x yield - member only]
     E2 --> F[Member stock = paired FG stock x recipe multiplier, RM stock not counted; with open PO cover horizon need, then safety - allocateStock]
     F --> G[Anchor sheets = uncovered need / yield; safety sheets = uncovered safety / yield]
