@@ -221,5 +221,6 @@ Retain explicit production writers and read-only references unchanged.
 | integration | second main merge | codex:gpt-6 | eb1ff71a → 7e0058c9 | Merge main e312c1cf; preserve main L153 and renumber branch rollback lesson to L154 | 0 | Main advanced during first merge. Existing L118 applies; no production or migration SQL changes. |
 | review | second main merge | claude:opus high | 7e0058c9 → unchanged | Conflict-only review | REVISE (2 low) | See merge2-review; F1 and F2 are low findings. |
 | verification | second main merge | codex:gpt-6 | 7e0058c9 → unchanged | typecheck; reject-stock test; test:migration; check:security; strict parity | 0 | Typecheck passes; incoming reject-stock28 pass; migration250 pass,3 existing skip; security and strict parity pass. |
+| review | merge documentation closure | claude:opus high | fc252fe4 → unchanged | Fix-only final review | APPROVED | Zero findings. See merge2-close-r2. Source and migration SQL unchanged after verification. |
 
 UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.
