@@ -21,6 +21,6 @@ Net Stock
 5. A row without `paired_fg_stock` stays as today.
 6. The Work Order dialog stock line uses the text of item 1.
 7. Master RM: no stock column and no sub-text. The "Need Purchase" cell uses the sum. No new column.
-8. Anchor rows keep their own label and the "Stok FG pasangan" column.
+8. Anchor rows keep their own label. The Recommendation tab "Kertas Tester" has no "Stok FG pasangan" column (user decision 2026-11-12).
 
 The Recommendation list stays paged (no list mode change, FD04).

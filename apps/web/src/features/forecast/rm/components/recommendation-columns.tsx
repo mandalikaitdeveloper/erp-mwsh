@@ -4,14 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PERMISSIONS } from "@/shared/permissions";
-import { cn, formatQuantity } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
-import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, stockUnitLabel } from "../anchor-role.labels";
 import { stockLineText } from "../paired-fg-stock.labels";
 import { formatRmQuantity, planningNeedCells, recommendationBulkCandidate, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
@@ -126,37 +124,13 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             cell: ({ row }) => <BulkApproveRowCheckbox candidate={recommendationBulkCandidate(row.original)} rowLabel={row.original.rm_name} state={bulk} /> },
     ] : [];
     const isTester = options.group === "TESTER";
+    // TESTER tab: the anchor group name and the member yield only (user decision 2026-11-12).
     const anchorLeadingColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         { id: "anchor_group", header: "Grup", cell: ({ row }) => <span className="text-xs font-semibold">{row.original.planning?.anchor?.group_name ?? "—"}</span> },
-        { id: "anchor_role", header: "Peran", cell: ({ row }) => {
-            const anchor = row.original.planning?.anchor;
-            if (!anchor) return <span className="text-xs">—</span>;
-            return <div className="flex flex-col gap-1">
-                <span className="text-xs">{RM_ANCHOR_ROLE_LABELS[anchor.role]}</span>
-                {anchor.role === "ANCHOR" && anchor.anchor_overridden && (
-                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">Anchor di-override</Badge>
-                )}
-            </div>;
-        } },
     ] : [];
     const anchorMetricColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         // Member rows only: the group yield (pcs per anchor unit). The anchor row has none.
         { id: "anchor_yield", header: "Yield (pcs/unit)", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.yield_per_anchor_unit ?? null} /> },
-        { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
-        { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
-        { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => {
-            const anchor = row.original.planning?.anchor;
-            if (!anchor) return <Quantity value={null} />;
-            return <span className="inline-flex items-baseline gap-1"><Quantity value={anchor.paired_fg_stock} /><span className="text-[9px] text-muted-foreground">{anchorFgStockUnit(anchor.role, "lembar")}</span></span>;
-        } },
-        { id: "anchor_minimum_order", header: "Minimum beli", cell: ({ row }) => {
-            const anchor = row.original.planning?.anchor;
-            if (anchor?.role !== "ANCHOR" || anchor.minimum_order_packs == null || anchor.minimum_order_stock_quantity == null) return null;
-            return <span className="text-xs tabular-nums">{formatQuantity(anchor.minimum_order_packs)} pack · {formatQuantity(anchor.minimum_order_stock_quantity)} {stockUnitLabel(row.original.uom)}</span>;
-        } },
-    ] : [];
-    const anchorCoverageColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
-        { id: "anchor_coverage_months", header: "Coverage (bln)", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{row.original.planning?.anchor?.coverage_months != null ? `${formatQuantity(row.original.planning.anchor.coverage_months)} bln` : "—"}</span> },
     ] : [];
 
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
@@ -222,7 +196,6 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             </Tooltip>;
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
-        ...anchorCoverageColumns,
         // rm-notes: the note of the read month (periods[0], plan N8).
         { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell rmSlug={row.original.rm_slug} rmName={row.original.rm_name} rmCode={row.original.rm_code} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];

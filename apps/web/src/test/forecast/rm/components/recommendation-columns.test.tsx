@@ -228,89 +228,11 @@ describe("Work Order quantity, correction, and status columns", () => {
     });
 });
 
-function AnchorRoleTable({ row }: { row: ResponseForecastRmDTO }) {
-    const columns = getRmRecommendationColumns({
-        periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
-        group: "TESTER",
-        onEditSafetyRatio: vi.fn(),
-        onRunRow: vi.fn(),
-        onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(),
-        onEditHorizon: vi.fn(),
-        onEditNeed,
-    });
-    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
-    return (
-        <table>
-            <tbody>
-                {table.getRowModel().rows.map((r) => (
-                    <tr key={r.id}>
-                        {r.getVisibleCells()
-                            .filter((cell) => cell.column.id === "anchor_role")
-                            .map((cell) => (
-                                <td key={cell.id}>
-                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                </td>
-                            ))}
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-    );
-}
+const ANCHOR_COLUMN_IDS = ["anchor_group", "anchor_yield"];
+// Removed from the TESTER tab by the user decision 2026-11-12.
+const REMOVED_ANCHOR_COLUMN_IDS = ["anchor_role", "anchor_sheets", "anchor_packs", "anchor_paired_fg_stock", "anchor_minimum_order", "anchor_coverage_months"];
 
-test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
-    const anchorRow: ResponseForecastRmDTO = {
-        ...rowData,
-        planning: {
-            source: "FG_BOM",
-            group: "TESTER",
-            supplier_priority_valid: true,
-            work_order_id: null,
-            hidden_at: null,
-            effective_horizon: 1,
-            monthly: [],
-            safety_stock: 0,
-            total_need: 0,
-            total_need_two_months: 0,
-            recommendation_quantity: 0,
-            anchor: {
-                role: "ANCHOR",
-                group_id: 1,
-                group_name: "Grup Kertas",
-                sheets: 100,
-                packs: 1,
-                paired_fg_stock: 0,
-                coverage_months: 0,
-                anchor_overridden: true,
-                minimum_order_packs: null,
-                minimum_order_stock_quantity: null,
-            },
-        },
-    };
-    const memberRow: ResponseForecastRmDTO = {
-        ...anchorRow,
-        planning: {
-            ...anchorRow.planning!,
-            anchor: {
-                ...anchorRow.planning!.anchor!,
-                role: "MEMBER",
-                anchor_overridden: false,
-            },
-        },
-    };
-
-    const { rerender } = render(<AnchorRoleTable row={anchorRow} />);
-    expect(screen.getByText("Anchor")).toBeTruthy();
-    expect(screen.getByText("Anchor di-override")).toBeTruthy();
-
-    rerender(<AnchorRoleTable row={memberRow} />);
-    expect(screen.getByText("Member")).toBeTruthy();
-    expect(screen.queryByText("Anchor di-override")).toBeNull();
-});
-
-test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, member row shows coverage (A1.4 step 3)", () => {
+test("TESTER-only columns: the TESTER tab shows Grup and Yield only, the FFO tab shows neither", () => {
     const testerRow: ResponseForecastRmDTO = {
         ...rowData,
         planning: {
@@ -334,115 +256,12 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
                 paired_fg_stock: 1200,
                 coverage_months: 2.5,
                 anchor_overridden: false,
-                minimum_order_packs: null,
-                minimum_order_stock_quantity: null,
+                minimum_order_packs: 20,
+                minimum_order_stock_quantity: 714.29,
                 yield_per_anchor_unit: 144,
             },
         },
     };
-
-    // In FFO tab: none of the 6 columns exist
-    const ffoColumns = getRmRecommendationColumns({
-        periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
-        group: "FFO",
-        onEditSafetyRatio: vi.fn(),
-        onRunRow: vi.fn(),
-        onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(),
-        onEditHorizon: vi.fn(),
-        onEditNeed: vi.fn(),
-    });
-    const ffoIds = ffoColumns.map((c) => c.id);
-    expect(ffoIds).not.toContain("anchor_group");
-    expect(ffoIds).not.toContain("anchor_role");
-    expect(ffoIds).not.toContain("anchor_sheets");
-    expect(ffoIds).not.toContain("anchor_packs");
-    expect(ffoIds).not.toContain("anchor_paired_fg_stock");
-    expect(ffoIds).not.toContain("anchor_coverage_months");
-
-    // In TESTER tab: all 6 columns exist
-    const testerColumns = getRmRecommendationColumns({
-        periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
-        group: "TESTER",
-        onEditSafetyRatio: vi.fn(),
-        onRunRow: vi.fn(),
-        onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(),
-        onEditHorizon: vi.fn(),
-        onEditNeed: vi.fn(),
-    });
-    const testerIds = testerColumns.map((c) => c.id);
-    expect(testerIds).toContain("anchor_group");
-    expect(testerIds).toContain("anchor_role");
-    expect(testerIds).toContain("anchor_sheets");
-    expect(testerIds).toContain("anchor_packs");
-    expect(testerIds).toContain("anchor_paired_fg_stock");
-    expect(testerIds).toContain("anchor_coverage_months");
-
-    // Render table with TESTER columns and check that member row shows coverage
-    function TesterTable() {
-        const table = useReactTable({ data: [testerRow], columns: testerColumns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
-    }
-
-    render(<TesterTable />);
-    expect(screen.getByRole("columnheader", { name: "Grup" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Peran" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Lembar" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Pack" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Stok FG pasangan" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Coverage (bln)" })).toBeTruthy();
-
-    const coverageCell = screen.getByTestId("anchor_coverage_months");
-    expect(coverageCell.textContent).toContain("2,5 bln");
-    // Audit #15: the recommendation shows 2 decimals, the same value the Work Order dialog proposes.
-    expect(screen.getByTestId("recommendation").textContent).toContain("784,74");
-    // Audit #12/#15: a member shows its FG stock in pieces and labels its stock as FG stock.
-    expect(screen.getByTestId("anchor_paired_fg_stock").textContent).toContain("pcs");
-    expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
-    // A member shows its group yield (pcs per anchor unit); FFO has no such column.
-    expect(ffoIds).not.toContain("anchor_yield");
-    expect(screen.getByRole("columnheader", { name: "Yield (pcs/unit)" })).toBeTruthy();
-    expect(screen.getByTestId("anchor_yield").textContent).toBe("144");
-});
-
-type AnchorInfo = NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>;
-
-test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows and null (AC13)", () => {
-    const base: ResponseForecastRmDTO = {
-        ...rowData,
-        planning: {
-            source: "FG_BOM",
-            group: "TESTER",
-            supplier_priority_valid: true,
-            work_order_id: null,
-            hidden_at: null,
-            effective_horizon: 1,
-            monthly: [],
-            safety_stock: 0,
-            total_need: 0,
-            total_need_two_months: 0,
-            recommendation_quantity: 0,
-            anchor: {
-                role: "ANCHOR",
-                group_id: 1,
-                group_name: "Grup Kertas",
-                sheets: 100,
-                packs: 1,
-                paired_fg_stock: 0,
-                coverage_months: 0,
-                anchor_overridden: false,
-                minimum_order_packs: 20,
-                minimum_order_stock_quantity: 714.29,
-            },
-        },
-    };
-    const withAnchor = (patch: Partial<AnchorInfo>): ResponseForecastRmDTO => ({
-        ...base,
-        planning: { ...base.planning!, anchor: { ...base.planning!.anchor!, ...patch } },
-    });
     const options = {
         periods: [{ month: 1, year: 2026 }],
         fgForecastActive: true,
@@ -454,26 +273,32 @@ test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows 
         onEditNeed: vi.fn(),
     };
 
-    expect(getRmRecommendationColumns({ ...options, group: "FFO" }).map((c) => c.id)).not.toContain("anchor_minimum_order");
+    const ffoIds = getRmRecommendationColumns({ ...options, group: "FFO" }).map((c) => c.id);
+    for (const id of [...ANCHOR_COLUMN_IDS, ...REMOVED_ANCHOR_COLUMN_IDS]) expect(ffoIds).not.toContain(id);
 
-    function MinimumTable({ row }: { row: ResponseForecastRmDTO }) {
-        const columns = getRmRecommendationColumns({ ...options, group: "TESTER" });
-        const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => <th key={h.id} colSpan={h.colSpan}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    const testerColumns = getRmRecommendationColumns({ ...options, group: "TESTER" });
+    const testerIds = testerColumns.map((c) => c.id);
+    for (const id of ANCHOR_COLUMN_IDS) expect(testerIds).toContain(id);
+    for (const id of REMOVED_ANCHOR_COLUMN_IDS) expect(testerIds).not.toContain(id);
+
+    function TesterTable() {
+        const table = useReactTable({ data: [testerRow], columns: testerColumns, getCoreRowModel: getCoreRowModel() });
+        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
     }
 
-    const { rerender } = render(<MinimumTable row={withAnchor({})} />);
-    expect(screen.getByRole("columnheader", { name: "Minimum beli" })).toBeTruthy();
-    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("20 pack · 714,29 satuan stok RM");
-
-    rerender(<MinimumTable row={{ ...withAnchor({}), uom: "KG" }} />);
-    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("20 pack · 714,29 KG");
-
-    rerender(<MinimumTable row={withAnchor({ role: "MEMBER" })} />);
-    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");
-
-    rerender(<MinimumTable row={withAnchor({ minimum_order_packs: null, minimum_order_stock_quantity: null })} />);
-    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");
+    render(<TesterTable />);
+    expect(screen.getByRole("columnheader", { name: "Grup" })).toBeTruthy();
+    expect(screen.getByTestId("anchor_group").textContent).toBe("Kertas Absorb 0.6MM");
+    // A member shows its group yield (pcs per anchor unit).
+    expect(screen.getByRole("columnheader", { name: "Yield (pcs/unit)" })).toBeTruthy();
+    expect(screen.getByTestId("anchor_yield").textContent).toBe("144");
+    for (const name of ["Peran", "Lembar", "Pack", "Stok FG pasangan", "Minimum beli", "Coverage (bln)"]) {
+        expect(screen.queryByRole("columnheader", { name })).toBeNull();
+    }
+    // Audit #15: the recommendation shows 2 decimals, the same value the Work Order dialog proposes.
+    expect(screen.getByTestId("recommendation").textContent).toContain("784,74");
+    // Audit #12/#15: a member labels its stock as FG stock.
+    expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
 });
 
 describe("Open PO cell, Work Order PO gap marker", () => {
