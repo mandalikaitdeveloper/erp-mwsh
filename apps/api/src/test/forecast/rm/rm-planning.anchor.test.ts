@@ -215,7 +215,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(rows.get(anchor.slug)!.current_stock).toBe(10);
     });
 
-    test("AC16, AC17: the member Final rounds the Base up to whole sheets; the anchor row keeps the unrounded need", async () => {
+    test("AC16, AC17: the member Final is the Base rounded up to whole sheets × yield; the anchor row keeps the unrounded need", async () => {
         const { fg, anchor, member } = await createTesterGroup({ yieldPerUnit: 232, forecast: 23_750, safetyPercentage: 25 });
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
         await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });

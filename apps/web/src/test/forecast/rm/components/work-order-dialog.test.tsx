@@ -117,7 +117,7 @@ describe("WorkOrderDialog", () => {
         expect(screen.getByText(/Stok FG: 50/)).toBeTruthy();
     });
 
-    test("anchor-group BR19: a member row proposes the Final Rekomendasi in whole sheets", () => {
+    test("anchor-group BR19: a member row proposes the Final Rekomendasi in member RM units", () => {
         renderDialog({
             recommendation_quantity: 86_768,
             planning: {
