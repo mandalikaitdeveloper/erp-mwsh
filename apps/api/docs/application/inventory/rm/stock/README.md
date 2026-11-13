@@ -50,7 +50,7 @@ Out of scope:
 
 - `rm_stocks` has one row for each RM item, location, `stock_condition`, and `period_month`.
 - A write opens a month without its own row from the balance of the latest earlier month (carry-forward).
-- A read takes the rows of the target `period_month` only; a month without its own row reads 0 (`docs/modules/inventory/rm-stock/README.md` BR1–BR5, since 2026-11-12).
+- A read takes the rows of the target `period_month` only; a month without its own row reads 0 (`docs/modules/inventory/rm-stock/README.md` BR1–BR5, since 2026-11-12). The list adds `last_balance` for that case (BR8).
 - `physical_qty` is `GOOD + HOLD + REJECT`. `available_qty` is `GOOD` outside `QC_INCOMING` warehouses.
 - `total`, `locations[].qty`, and `months[].total_qty` are the physical total.
 

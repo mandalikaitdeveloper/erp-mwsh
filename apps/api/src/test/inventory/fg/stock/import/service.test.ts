@@ -191,6 +191,21 @@ describe("stockImportService.preview — CODE + location columns, GOOD only", ()
     expect(result.rows.slice(2).every((r) => r.errors.length > 0)).toBe(true);
   });
 
+  test("rejects a QTY with a thousands dot or a decimal comma (rm-stock BR7)", async () => {
+    // sanitizeNumber reads "1.000" as 1 and drops the comma of "12,5" (125); an Indonesian spreadsheet means 1000 and 12.5.
+    const fg = await seedFg("STKIMP-FG-W07");
+    const fgB = await seedFg("STKIMP-FG-W08");
+    const fgC = await seedFg("STKIMP-FG-W09");
+    const wh = await seedWarehouse();
+    const result = await importService.preview(Buffer.from(
+      `CODE,${wh.slug}\n${fg.code},1.000\n${fgB.code},"12,5"\n${fgC.code},1000\n`,
+    ), ACTOR);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]!.errors.join(" ")).toContain("ambigu");
+    expect(result.rows[1]!.errors.join(" ")).toContain("ambigu");
+    expect(result.rows[2]).toMatchObject({ qty: 1000, errors: [] });
+  });
+
   test("rejects cells in a QC_INCOMING warehouse column", async () => {
     const fg = await seedFg("STKIMP-FG-W06");
     await prisma.warehouse.create({ data: { slug: "stkimp-cap-qc", name: "StkImp QC", type: ["RAW_MATERIAL", "FINISH_GOODS"], stock_role: "QC_INCOMING", updated_by: ACTOR } });

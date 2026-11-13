@@ -1,4 +1,4 @@
-# L151 — Record the table scroll position before you judge a clipped column in a UIT screenshot
+# L152 — Record the table scroll position before you judge a clipped column in a UIT screenshot
 
 Date: 2026-11-13 · Area: frontend · Source: browser · Status: active
 Keywords: uit, screenshot, scroll, scrollLeft, pinned, sticky, DataTable, clipped, browser

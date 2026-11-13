@@ -67,9 +67,10 @@ describe("stockService.list", () => {
         expect(byCode.has(`${P}T`)).toBe(false);
     });
 
-    test("an earlier P reads the older row and ignores rows after P", async () => {
+    test("P reads the rows of its own month only: no earlier row is carried, no later row counts (rm-stock BR10)", async () => {
         const result = await summary({ period_month: "2026-09" });
-        expect(result.items.find((row) => row.code === `${P}A`)).toMatchObject({ sku_count: 1, total_qty: 10 });
+        // A: August 10 is not carried into September; its September row is 0.
+        expect(result.items.find((row) => row.code === `${P}A`)).toMatchObject({ sku_count: 0, total_qty: 0 });
         expect(result.items.find((row) => row.code === `${P}D`)).toMatchObject({ sku_count: 0, total_qty: 0, last_updated_at: null });
     });
 
@@ -119,7 +120,8 @@ describe("stockService.detail", () => {
         try {
             const result = await detailOf("ostk-a", { period_month: "2026-11", sortBy: "qty", sortOrder: "asc" });
 
-            expect(result.items.map((item) => [item.fg_code, item.qty])).toEqual([[`${P}FG4`, -1], [`${P}FG1`, 7]]);
+            // FG1 has no November row, so its October 7 is not carried (rm-stock BR10).
+            expect(result.items.map((item) => [item.fg_code, item.qty])).toEqual([[`${P}FG4`, -1]]);
             expect(ResponseOutletStockDetailSchema.safeParse(result).success).toBe(true);
         } finally {
             await prisma.fGStock.delete({ where: { id: row.id } });
@@ -128,8 +130,9 @@ describe("stockService.detail", () => {
 
     test("include_zero shows zero rows but not deleted FG", async () => {
         const result = await detailOf("ostk-a", { include_zero: "true", sortBy: "qty", sortOrder: "asc" });
-        expect(result.items.map((row) => [row.fg_code, row.qty])).toEqual([[`${P}FG2`, 0], [`${P}FG4`, 0], [`${P}FG1`, 7]]);
-        expect(result.total).toBe(3);
+        // FG2 has only a September row, so it is not in October (rm-stock BR10).
+        expect(result.items.map((row) => [row.fg_code, row.qty])).toEqual([[`${P}FG4`, 0], [`${P}FG1`, 7]]);
+        expect(result.total).toBe(2);
     });
 
     test("summary ignores search while items and total follow it", async () => {
@@ -140,7 +143,8 @@ describe("stockService.detail", () => {
     });
 
     test("rows after P are not read and warehouse stock does not leak", async () => {
-        const result = await detailOf("ostk-a", { period_month: "2026-11" });
+        // October reads 7: the December 99 is after P (rm-stock BR10).
+        const result = await detailOf("ostk-a", { period_month: "2026-10" });
         expect(result.items.find((row) => row.fg_code === `${P}FG1`)?.qty).toBe(7);
         const d = await detailOf("ostk-d", { search: "FG1" });
         expect(d.items[0]?.qty).toBe(20);
@@ -182,11 +186,13 @@ describe("condition balances (S04, ST-03)", () => {
         cond.o2 = (await prisma.outlet.create({ data: { code: `${C}2`, slug: "ostkc-2", name: "OSTKC 2" } })).id;
         cond.fg1 = (await prisma.finishGood.create({ data: { code: `${C}FG1`, slug: "ostkc-fg1", name: "OSTKC FG1" } })).id;
         cond.fg2 = (await prisma.finishGood.create({ data: { code: `${C}FG2`, slug: "ostkc-fg2", name: "OSTKC FG2" } })).id;
+        // The readers use the exact period month (rm-stock BR10). The September rows must not reach October.
         await prisma.fGStock.createMany({ data: [
-            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "GOOD", period_month: month("2026-09"), qty: 20 },
+            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "GOOD", period_month: month("2026-10"), qty: 20 },
             { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 5 },
-            { fg_id: cond.fg2, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-08"), qty: 2 },
+            { fg_id: cond.fg2, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 2 },
             { fg_id: cond.fg1, location_id: cond.o2, stock_condition: "REJECT", period_month: month("2026-10"), qty: 1 },
+            { fg_id: cond.fg2, location_id: cond.o2, stock_condition: "GOOD", period_month: month("2026-09"), qty: 40 },
         ] });
     });
     afterAll(cleanupConditions);
@@ -199,7 +205,7 @@ describe("condition balances (S04, ST-03)", () => {
     });
 
     test("detail items and summary carry GOOD and REJECT; qty stays physical", async () => {
-        const result = await stockService.detail("ostkc-1", QueryOutletStockDetailSchema.parse({ period_month: "2026-11", sortBy: "code" }));
+        const result = await stockService.detail("ostkc-1", QueryOutletStockDetailSchema.parse({ period_month: "2026-10", sortBy: "code" }));
         expect(result.items.map((row) => [row.fg_code, row.qty, row.good_qty, row.reject_qty, row.available_qty])).toEqual([
             [`${C}FG1`, 25, 20, 5, 20],
             [`${C}FG2`, 2, 0, 2, 0],

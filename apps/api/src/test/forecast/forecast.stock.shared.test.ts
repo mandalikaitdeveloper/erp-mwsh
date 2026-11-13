@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { loadLastOperationalRmStock, loadOpeningFgStock, loadOperationalRmStock, loadQcRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
 
 const ACTOR = "forecast.stock@test.local";
 const PREFIX = "FSTK-";
@@ -24,11 +24,11 @@ async function createFg(suffix: string) {
 
 const period = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
-describe("loadOpeningFgStock — latest snapshot at or before the anchor month", () => {
+describe("loadOpeningFgStock — GOOD rows of the exact anchor month (rm-stock BR10)", () => {
     beforeEach(cleanup);
     afterEach(cleanup);
 
-    test("sums each location's latest snapshot, ignoring later months", async () => {
+    test("sums the anchor-month rows of every location, ignoring earlier and later months", async () => {
         const fg = await createFg("A");
         await prisma.fGStock.createMany({
             data: [
@@ -40,17 +40,18 @@ describe("loadOpeningFgStock — latest snapshot at or before the anchor month",
         });
 
         const stock = await loadOpeningFgStock(prisma, [fg.id], 1, 2026);
-        expect(stock.get(fg.id)).toBe(200);
+        // Only WH-1 has a January row; WH-2 (November) is not carried.
+        expect(stock.get(fg.id)).toBe(150);
     });
 
-    test("uses an earlier snapshot when the anchor month has no row", async () => {
+    test("reads 0 when the anchor month has no row: an earlier snapshot is not carried", async () => {
         const fg = await createFg("B");
         await prisma.fGStock.create({
             data: { fg_id: fg.id, location_id: "WH-1", period_month: period("2025-10-01"), qty: 30 },
         });
 
         const stock = await loadOpeningFgStock(prisma, [fg.id], 1, 2026);
-        expect(stock.get(fg.id)).toBe(30);
+        expect(stock.get(fg.id) ?? 0).toBe(0);
     });
 
     test("omits FGs with no stock row and handles empty input", async () => {
@@ -77,8 +78,9 @@ describe("operational stock readers — condition aware (ST-08)", () => {
         await prisma.fGStock.createMany({
             data: [
                 { fg_id: fg.id, location_id: "WH-1", stock_condition: "GOOD", period_month: period("2026-01-01"), qty: 50 },
-                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: period("2025-12-01"), qty: 20 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: period("2026-01-01"), qty: 20 },
                 { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: period("2026-01-01"), qty: 5 },
+                { fg_id: fg.id, location_id: "OUTLET-2", stock_condition: "GOOD", period_month: period("2025-12-01"), qty: 7 },
             ],
         });
         const stock = await loadOpeningFgStock(prisma, [fg.id], 1, 2026);
@@ -120,5 +122,47 @@ describe("operational stock readers — condition aware (ST-08)", () => {
         expect((await loadQcRmStock(prisma, [rm.id], 10, 2026)).get(rm.id)).toBe(90.25);
         expect((await loadQcRmStock(prisma, [rm.id], 11, 2026)).get(rm.id)).toBeUndefined();
         expect((await loadQcRmStock(prisma, [], 10, 2026)).size).toBe(0);
+    });
+});
+
+describe("loadLastOperationalRmStock — last balance for a month without a stock count (rm-stock BR9)", () => {
+    const WH_PREFIX = "fstk-lb-wh-";
+    const RM_PREFIX = "FSTK-LB-";
+    async function cleanupLast() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH_PREFIX } } });
+    }
+    beforeEach(cleanupLast);
+    afterEach(cleanupLast);
+
+    test("an RM without an operational row in the month gets the latest earlier GOOD total outside QC and its month", async () => {
+        const missing = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}A`, slug: "fstk-lb-a", name: "FSTK LB A" } });
+        const counted = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}B`, slug: "fstk-lb-b", name: "FSTK LB B" } });
+        const zero = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}C`, slug: "fstk-lb-c", name: "FSTK LB C" } });
+        const kdg = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}kdg`, name: "FSTK LB KDG", type: ["RAW_MATERIAL"] } });
+        const prd = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}prd`, name: "FSTK LB PRD", type: ["RAW_MATERIAL"] } });
+        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc`, name: "FSTK LB QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        await prisma.rMStock.createMany({
+            data: [
+                { rm_id: missing.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-09-01"), qty: 3100 },
+                { rm_id: missing.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 2899 },
+                { rm_id: missing.id, location_id: prd.id, stock_condition: "GOOD", period_month: period("2026-09-01"), qty: 220 },
+                { rm_id: missing.id, location_id: kdg.id, stock_condition: "HOLD", period_month: period("2026-10-01"), qty: 40 },
+                { rm_id: missing.id, location_id: qc.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 15 },
+                // A November HOLD or QC row is not an operational stock count.
+                { rm_id: missing.id, location_id: qc.id, stock_condition: "GOOD", period_month: period("2026-11-01"), qty: 9 },
+                { rm_id: counted.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 50 },
+                { rm_id: counted.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-11-01"), qty: 0 },
+                { rm_id: zero.id, location_id: kdg.id, stock_condition: "GOOD", period_month: period("2026-10-01"), qty: 0 },
+            ],
+        });
+
+        const last = await loadLastOperationalRmStock(prisma, [missing.id, counted.id, zero.id], 11, 2026);
+
+        expect(last.get(missing.id)).toEqual({ period_month: "2026-10", qty: 3119 });
+        expect(last.has(counted.id)).toBe(false);
+        expect(last.has(zero.id)).toBe(false);
+        expect((await loadLastOperationalRmStock(prisma, [], 11, 2026)).size).toBe(0);
     });
 });
