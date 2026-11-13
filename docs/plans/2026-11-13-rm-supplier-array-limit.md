@@ -1,0 +1,102 @@
+# Plan: rm-supplier-array-limit
+
+Date: 2026-11-13 · Branch: `feature/rm-supplier-array-limit` (flow §2.0) · Tier: Full
+Modules: [inventory/rm-supplier-limit](../modules/inventory/rm-supplier-limit/README.md)
+
+## Change brief
+
+Issue #263 (rule S22). The supplier arrays of the RM request and the FG builder request get a
+maximum length. Rules: [README → Business rules](../modules/inventory/rm-supplier-limit/README.md#business-rules)
+BR1–BR6; endpoints: [api.md](../modules/inventory/rm-supplier-limit/api.md); screens:
+[ui.md](../modules/inventory/rm-supplier-limit/ui.md).
+
+- Create arrays: at most 5 rows. FG builder request: at most 100 supplier rows in total.
+- RM update: its own request schema with a cap of 50 rows; the service allows at most
+  `max(5, stored links)` links.
+- The RM form and the FG builder disable the add-row buttons at the limit.
+
+No Prisma schema change: `SupplierMaterial` (`apps/api/prisma/schema.prisma:1392-1415`) was
+inspected and already holds every field (flow §6.2 step 1). No new endpoint and no new
+permission key.
+
+Non-goals: a limit on the links the RM import adds; a database constraint on the link count.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/inventory/rm/rm.schema.ts`, `rm.schema.test.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts`, `builder.schema.test.ts` | `backend-endpoint`, `backend-testing` | S22, H01, H06 | `cd packages/shared && bun test src/inventory/rm/rm.schema.test.ts src/inventory/fg/builder/builder.schema.test.ts` (fails first: AC1–AC4 schema cases, 5/6, 50/51, 100/101 rows); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api typecheck:heap`; `bun run --cwd apps/web typecheck:heap` | – |
+| T2 | be | service | `apps/api/src/modules/application/inventory/rm/rm.service.ts`, `apps/api/src/modules/application/inventory/shared/rm-write.shared.ts`, `apps/api/src/test/inventory/rm/rm.service.test.ts`, `apps/api/src/test/inventory/rm/supplier-limit.races.test.ts` | `backend-database`, `backend-testing` | S10, S22, D09, D14, T07, T11 | `bun run --cwd apps/api test src/test/inventory/rm/rm.service.test.ts src/test/inventory/rm/supplier-limit.races.test.ts` (fails first: AC5–AC7, AB4, AB5); see N1, N2 | T1 |
+| T3 | be | endpoint | `apps/api/src/modules/application/inventory/rm/rm.route.ts`, `rm.controller.ts`, `apps/api/src/test/inventory/rm/rm.routes.test.ts`, `apps/api/src/test/inventory/fg/builder/builder.routes.test.ts` | `backend-endpoint`, `backend-testing` | A04, S22, H06, T11 | `bun run --cwd apps/api test src/test/inventory/rm/rm.routes.test.ts src/test/inventory/fg/builder/builder.routes.test.ts` (fails first: PUT of an RM with 6 stored links and the same 6 rows answers 200; also AC1, AC2, AC4, AC5 route cases with "nothing written"); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/web typecheck:heap` | T2 |
+| T4 | fe | form, ui | `apps/web/src/features/inventory/rm/rm.schema.ts`, `use.rm.ts`, `rm.service.ts`, `components/rm-supplier-table.tsx`, `components/form/`, `apps/web/src/test/inventory/rm/rm.schema.test.ts`, `rm-supplier-table.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF02, FT02, FU01, DS-N01–N04 | `bun run --cwd apps/web test:logic src/test/inventory/rm/rm.schema.test.ts` (fails first: row limit helper, AC9 limit of an RM with 7 links); `bun run --cwd apps/web test:ui src/test/inventory/rm/rm-supplier-table.test.tsx` (fails first: AC8, AC9); `visual: /inventory/rm` RM form at 5 rows and edit above 5; see N3 | T1 |
+| T5 | fe | form, ui | `apps/web/src/features/inventory/fg/builder/components/supplier-form-section.tsx`, `apps/web/src/features/inventory/fg/builder/builder.schema.ts`, `apps/web/src/test/inventory/fg/builder/supplier-form-section-limit.test.tsx`, `builder-state.test.ts` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF02, FT02, FU01, DS-N01–N04 | `bun run --cwd apps/web test:ui src/test/inventory/fg/builder/supplier-form-section-limit.test.tsx` (fails first: AC8 for both buttons); `bun run --cwd apps/web test:logic src/test/inventory/fg/builder/builder-state.test.ts` (fails first: the builder total message of BR3); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `visual: /inventory/fg/builder` supplier section at 5 rows | T4 |
+| T6 | docs | docs | `docs/modules/inventory/rm-supplier-limit/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/rm-supplier-limit-fe-uit.md` | `module-documentation` | – | links resolve; status `implemented`; the Postman descriptions of `POST /inventory/rm`, `PUT /inventory/rm/:slug`, and `POST /inventory/fg/builder` name the limits; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T3, T5 |
+
+T1 is the contract lock: one commit, shared schemas only, no migration.
+
+Notes:
+- N1: BR5 runs in the RM update transaction, after the RM row lock and before the link write.
+  It compares the number of distinct resolved suppliers of the request with the number of
+  stored links of the RM, read in that transaction. A larger request throws the 422 validation
+  error on the `suppliers` field. The count includes every stored link, also a link the actor
+  cannot read. No extra query per row (D09).
+- N2: the race test follows `apps/api/src/test/inventory/rm/supplier-currency.races.test.ts`
+  (held-lock, deterministic): an update against a concurrent update, and an update against an
+  RM import of the same RM.
+- N3: the row limit of the RM edit form is `max(5, links loaded at dialog open)`. It comes
+  from the loaded RM response, not from the current row count. The limit constants come from
+  `@erp/shared`; the web keeps no copy.
+- N4: T1 exports three constants from `packages/shared/src/inventory/rm/rm.schema.ts` (limit 5,
+  request cap 50, builder total 100) and the RM update request schema with its DTO. T3 changes
+  the update route and the controller type to that schema.
+- N5: before T1, grep `apps/api/src/test`, `apps/web/src/test`, seeds, and `scripts/` for
+  fixtures with more than 5 supplier rows; fix each hit in the task that owns the file.
+
+Coverage of the module docs: BR1–BR4 → T1, T3; BR5 → T2, T3; BR6 → T4, T5. AC1–AC4 → T1, T3;
+AC5–AC7 → T2, T3; AC8 → T4, T5; AC9 → T4. AB1–AB3 → T1, T3; AB4, AB5 → T2.
+
+## Ownership
+
+Inline run: one session writes every track in turn on one branch.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `packages/shared/src/inventory/rm/`, `packages/shared/src/inventory/fg/builder/` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `apps/api/src/modules/application/inventory/rm/`, `apps/api/src/modules/application/inventory/shared/`, `apps/api/src/test/inventory/rm/`, `apps/api/src/test/inventory/fg/builder/` | `apps/web/`, `packages/` |
+| fe | claude:claude-fable-5-2 (this session) | `feature/rm-supplier-array-limit` | `apps/web/src/features/inventory/rm/`, `apps/web/src/features/inventory/fg/builder/`, `apps/web/src/test/inventory/rm/`, `apps/web/src/test/inventory/fg/builder/` | `apps/api/`, `packages/` |
+| docs | plan owner (this session) | `feature/rm-supplier-array-limit`, after the tracks | `docs/modules/inventory/rm-supplier-limit/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/rm-supplier-limit-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:claude-fable-5-2`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract + be): `claude:claude-fable-5-2`
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: 2
+- Finish: `stop before push`
+- GitHub tracking: `yes` (existing issue #263, milestone 15)
+- Team mode: `solo`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `n/a` (inline, one branch)
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| design-review | – | codex:gpt-6-luna (high) | ad97c619 → f04ac24c | `.agents/prompt-review.md` stage DESIGN, r1 | 0 | REVISE, 1 medium (F1, accepted): `docs/reviews/2026-11-13-rm-supplier-array-limit-design-r1.md` |
+| design-review | – | codex:gpt-6-luna (high) | f04ac24c | `.agents/prompt-review.md` stage DESIGN, r2 | 0 | APPROVED, 0 findings: `docs/reviews/2026-11-13-rm-supplier-array-limit-design-r2.md` |
+| design-approval | – | user | 8a38d219 | – | – | "setuju" (2026-11-13) |
