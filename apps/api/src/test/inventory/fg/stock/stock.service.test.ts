@@ -214,7 +214,7 @@ describe("stockService.summary — period range (#140)", () => {
 
     afterEach(() => { setSystemTime(); });
 
-    test("returns exactly the requested months, ascending, with the as-of balance", async () => {
+    test("returns exactly the requested months, ascending, each with the balance of its own month", async () => {
         await prisma.fGStock.create({
             data: { fg_id: fgId, location_id: locId, period_month: monthDate(monthAt(-2)), qty: 8, qty_before: 0, updated_by: ACTOR },
         });
@@ -223,7 +223,8 @@ describe("stockService.summary — period range (#140)", () => {
 
         const months = result.items[0]!.months;
         expect(months.map((m) => m.period_month)).toEqual([monthAt(-3), monthAt(-2), monthAt(-1)]);
-        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 8]);
+        // A month without its own row reads 0: no balance is carried from an earlier month.
+        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 0]);
     });
 
     test("defaults to 7 months ending in the Asia/Jakarta month", async () => {
@@ -444,13 +445,15 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         ids.wh2 = (await prisma.warehouse.create({ data: { slug: "stk-cond-fg-wh2", name: "Cond FG WH2", type: ["FINISH_GOODS"], updated_by: COND_ACTOR } })).id;
         ids.outlet = (await prisma.outlet.create({ data: { code: "STK-COND-O1", slug: "stk-cond-o1", name: "Cond Outlet 1" } })).id;
         ids.outlet2 = (await prisma.outlet.create({ data: { code: "STK-COND-O2", slug: "stk-cond-o2", name: "Cond Outlet 2" } })).id;
+        // The readers use the exact period month (rm-stock BR10). The previous-month row must not reach the current month.
         await prisma.fGStock.createMany({ data: [
-            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 47 },
-            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: previousMonth, qty: 3 },
-            { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "REJECT", period_month: previousMonth, qty: 4 },
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: previousMonth, qty: 20 },
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", period_month: previousMonth, qty: 5 },
-            { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "REJECT", period_month: previousMonth, qty: 1 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 47 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 3 },
+            { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "REJECT", period_month: periodMonth, qty: 4 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: periodMonth, qty: 20 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", period_month: periodMonth, qty: 5 },
+            { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "REJECT", period_month: periodMonth, qty: 1 },
+            { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "GOOD", period_month: previousMonth, qty: 999 },
         ] });
     });
     afterEach(cleanupConditions);
@@ -475,7 +478,7 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
     });
 
     test("GOOD filter keeps an FG whose GOOD balance is negative (BR19)", async () => {
-        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "GOOD", period_month: previousMonth, qty: -1 } });
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "GOOD", period_month: periodMonth, qty: -1 } });
 
         const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
 
@@ -483,10 +486,19 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         expect(good.items.every((row) => ResponseFGStockSchema.safeParse(row).success)).toBe(true);
     });
 
-    test("summary carries every condition into a month without rows", async () => {
+    test("summary reads every condition from the rows of each exact month", async () => {
         const result = await stockService.summary(QueryFGStockSummarySchema.parse({ search: "STK-TEST-COND" }));
-        const current = result.items.find((row) => row.slug === "stk-test-cond-fg")!.months.at(-1)!;
-        expect(current).toMatchObject({ total_qty: 80, good_qty: 67, reject_qty: 13, physical_qty: 80, available_qty: 67 });
+        const months = result.items.find((row) => row.slug === "stk-test-cond-fg")!.months;
+        expect(months.at(-1)).toMatchObject({ total_qty: 80, good_qty: 67, reject_qty: 13, physical_qty: 80, available_qty: 67 });
+        expect(months.at(-2)).toMatchObject({ total_qty: 999, available_qty: 999 });
+        expect(months.at(0)).toMatchObject({ total_qty: 0, physical_qty: 0 });
+    });
+
+    test("list reads the exact month: the previous-month GOOD row is not counted", async () => {
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND" }));
+        const item = result.items.find((row) => row.slug === "stk-test-cond-fg")!;
+        expect(item.total).toBe(80);
+        expect(item.last_balance ?? null).toBeNull();
     });
 });
 
@@ -638,5 +650,57 @@ describe("stockService.adjust — races (review r1 F2/F3)", () => {
         expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
         expect(new Set(results.map((r) => r.movement_id)).size).toBe(1);
         expect((await prisma.fGStock.findFirstOrThrow({ where: { fg_id: ids.fg, period_month: periodMonth } })).qty).toBe(0);
+    });
+});
+
+
+describe("stockService.list — last balance of a month without a stock count (rm-stock BR8)", () => {
+    const LB_ACTOR = "fg-stock-lb.test@test.local";
+    const previousPeriod = addPeriodMonths(businessMonth(), -1);
+    const previousMonth = new Date(`${previousPeriod}-01T00:00:00.000Z`);
+    const twoMonthsBack = new Date(`${addPeriodMonths(businessMonth(), -2)}-01T00:00:00.000Z`);
+    const ids = { fg: "", fgCounted: "", fgZero: "", wh: "", wh2: "" };
+
+    async function cleanup() {
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "STK-TEST-LB" } } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "STK-TEST-LB" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-lb-fg-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanup();
+        ids.fg = (await prisma.finishGood.create({ data: { code: "STK-TEST-LB-A", slug: "stk-test-lb-a", name: "LB FG A" } })).id;
+        ids.fgCounted = (await prisma.finishGood.create({ data: { code: "STK-TEST-LB-B", slug: "stk-test-lb-b", name: "LB FG B" } })).id;
+        ids.fgZero = (await prisma.finishGood.create({ data: { code: "STK-TEST-LB-C", slug: "stk-test-lb-c", name: "LB FG C" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-lb-fg-wh", name: "LB FG WH", type: ["FINISH_GOODS"], updated_by: LB_ACTOR } })).id;
+        ids.wh2 = (await prisma.warehouse.create({ data: { slug: "stk-lb-fg-wh2", name: "LB FG WH2", type: ["FINISH_GOODS"], updated_by: LB_ACTOR } })).id;
+        await prisma.fGStock.createMany({ data: [
+            // A: no row this month. Latest per location and condition: wh GOOD 40 (previous month), wh REJECT 2, wh2 GOOD 8 (two months back).
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: twoMonthsBack, qty: 100 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 40 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: previousMonth, qty: 2 },
+            { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "GOOD", period_month: twoMonthsBack, qty: 8 },
+            // B: counted this month (a row of 0 still counts as a stock count).
+            { fg_id: ids.fgCounted, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 30 },
+            { fg_id: ids.fgCounted, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 0 },
+            // C: no row this month, but the earlier balance is 0.
+            { fg_id: ids.fgZero, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 0 },
+        ] });
+    });
+    afterEach(cleanup);
+
+    test("a month without a row reads 0 and carries the latest earlier physical total with its month", async () => {
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-LB" }));
+        const bySlug = new Map(result.items.map((row) => [row.slug, row]));
+        expect(bySlug.get("stk-test-lb-a")).toMatchObject({ total: 0, physical_qty: 0, locations: [] });
+        expect(bySlug.get("stk-test-lb-a")!.last_balance).toEqual({ period_month: previousPeriod, physical_qty: 50 });
+        expect(bySlug.get("stk-test-lb-b")!.last_balance ?? null).toBeNull();
+        expect(bySlug.get("stk-test-lb-c")!.last_balance ?? null).toBeNull();
+        expect(result.items.every((row) => ResponseFGStockSchema.safeParse(row).success)).toBe(true);
+    });
+
+    test("the location filter limits the last balance to that location", async () => {
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-LB-A", location_slug: "stk-lb-fg-wh2" }));
+        expect(result.items[0]!.last_balance).toEqual({ period_month: addPeriodMonths(businessMonth(), -2), physical_qty: 8 });
     });
 });

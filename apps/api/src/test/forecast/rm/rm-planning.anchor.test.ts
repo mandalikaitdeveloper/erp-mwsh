@@ -519,6 +519,18 @@ describe("anchor override on the row", () => {
         expect(rows.get(member.slug)!.planning!.anchor!.stock_per_pack).toBeNull();
     });
 
+    test("rm-stock BR9: a member row has no RM last balance; the anchor row carries its own", async () => {
+        const { anchor, member } = await createTesterGroup();
+        const september = new Date(Date.UTC(2026, 8, 1));
+        await prisma.rMStock.create({ data: { rm_id: member.id, location_id: "RMAN-LOC", period_month: september, qty: 500 } });
+        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: september, qty: 7 } });
+
+        const rows = new Map((await rmForecastService.get(testerQuery())).items.map((row) => [row.rm_slug, row]));
+
+        expect(rows.get(member.slug)!.stock_last_balance).toBeNull();
+        expect(rows.get(anchor.slug)!.stock_last_balance).toEqual({ period_month: "2026-09", qty: 7 });
+    });
+
     test("a member row carries its yield per anchor unit; the anchor row carries none", async () => {
         const { anchor, member } = await createTesterGroup({ yieldPerUnit: 144 });
         const list = await rmForecastService.get(testerQuery());

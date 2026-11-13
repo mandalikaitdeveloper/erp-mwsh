@@ -35,4 +35,17 @@ describe("FGStockColumns", () => {
         expect((group && "columns" in group ? group.columns : [])?.map((c) => c.id)).toEqual(["good_qty", "reject_qty"]);
         expect(columns.some((c) => c.id === "available_qty")).toBe(false);
     });
+
+    test("rm-stock BR8: TOTAL shows \"Belum SO bulan ini\" with the last balance when the month has no row", () => {
+        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
+        const totalCell = columns.find((c) => c.id === "total") as any;
+        const { rerender } = render(
+            <RootProvider>{totalCell.cell({ row: { original: { total: 0, physical_qty: 0, last_balance: { period_month: "2026-10", physical_qty: 1200 } } } })}</RootProvider>,
+        );
+        expect(screen.getByText("Belum SO bulan ini")).toBeTruthy();
+        expect(screen.getByText("Saldo terakhir Okt 2026: 1.200")).toBeTruthy();
+
+        rerender(<RootProvider>{totalCell.cell({ row: { original: { total: 5, physical_qty: 5 } } })}</RootProvider>);
+        expect(screen.queryByText("Belum SO bulan ini")).toBeNull();
+    });
 });

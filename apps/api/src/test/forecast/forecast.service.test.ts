@@ -3622,7 +3622,8 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
             data: {
                 fg_id: fg.id,
                 location_id: "WH-1",
-                period_month: new Date("2025-12-01T00:00:00.000Z"),
+                // The stock count of the anchor month (rm-stock BR10): the exact month, never carried.
+                period_month: new Date("2026-01-01T00:00:00.000Z"),
                 qty: stock,
             },
         });
@@ -3642,7 +3643,7 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         return fg;
     }
 
-    test("list projects gross, allocation, surplus and coverage from the M-1 snapshot", async () => {
+    test("list projects gross, allocation, surplus and coverage from the anchor-month stock count", async () => {
         const fg = await seedGrossSeries(1500);
         const result = await get({
             search: fg.code ?? undefined,
@@ -3670,9 +3671,11 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         const fg = await seedGrossSeries(1500);
         await prisma.fGStock.createMany({
             data: [
-                { fg_id: fg.id, location_id: "WH-1", stock_condition: "REJECT", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 400 },
-                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: new Date("2025-11-01T00:00:00.000Z"), qty: 100 },
-                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 7 },
+                { fg_id: fg.id, location_id: "WH-1", stock_condition: "REJECT", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 400 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 100 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 7 },
+                // An earlier GOOD row is not carried into January.
+                { fg_id: fg.id, location_id: "OUTLET-2", stock_condition: "GOOD", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 50 },
             ],
         });
         const result = await get({
@@ -3889,7 +3892,7 @@ describe("Others batched safety integrity", () => {
         expect(await prisma.fGSafetyStock.findUniqueOrThrow({ where: { id: safety.id } })).toEqual(safety);
     });
 
-    test("selects each month's own latest stock per location and preserves inactive needs", async () => {
+    test("reads each month's own GOOD rows only (rm-stock BR10) and preserves inactive needs", async () => {
         const fg = await createFg("STOCK-BATCH-OTHERS");
         await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
         await prisma.fGStock.createMany({ data: [
@@ -3900,9 +3903,10 @@ describe("Others batched safety integrity", () => {
         await prisma.forecast.createMany({ data: [1, 2, 3, 4].map((month) => ({ fg_id: fg.id, year: 2026, month, base_forecast: 100, final_forecast: 100, is_actionable: month !== 4, forecast_for: new Date(Date.UTC(2026, month - 1, 1)), generated_in: new Date("2026-01-01") })) });
         await updateOthersSafetyPercentage({ fg_slug: fg.slug, safety_percentage: 25 }, ACTOR);
         const forecasts = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
-        expect(forecasts.map((row) => Number(row.need_produce))).toEqual([70, 70, 0, 0]);
+        // Jan: A 10 → 90. Feb: no row → 100. Mar: A 80 → 20. Apr: not actionable. B (December) is never carried.
+        expect(forecasts.map((row) => Number(row.need_produce))).toEqual([90, 100, 20, 0]);
         const safety = await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
-        expect(safety.map((row) => Number(row.need_produce))).toEqual([70, 70, 0, 0]);
+        expect(safety.map((row) => Number(row.need_produce))).toEqual([90, 100, 20, 0]);
         expect(safety.map((row) => Number(row.safety_stock_quantity))).toEqual([0, 0, 0, 0]);
     });
 

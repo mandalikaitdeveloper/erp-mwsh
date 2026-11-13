@@ -59,7 +59,7 @@ beforeAll(async () => {
     }
     await stock("a", month(0), 5, at(1));
     await stock("a", month(0), 100, at(40), OTHER_LOCATION); // lokasi lain dengan FG sama
-    await stock("b", month(-1), 7, at(2));                    // bulan ini kosong → pakai bulan lalu
+    await stock("b", month(-1), 7, at(2));                    // bulan ini kosong → qty 0, bulan lalu tidak dibawa (rm-stock BR10)
     await stock("c", month(0), 0, at(3));                     // qty 0
     await stock("d", month(0), 3, at(20));                    // FG terhapus
     await stock("e", month(1), 9, at(30));                    // bulan depan saja
@@ -100,13 +100,13 @@ describe("GET /outlets/{code}/stock — without fg_codes", () => {
         expect(res.status).toBe(200);
         expect(ResponseIntegrationOutletStockSchema.safeParse(res.body.data).success).toBe(true);
         expect(res.body.data.outlet).toEqual({ slug: `${PREFIX}outlet`, code: OUTLET_CODE, name: "IT Stock Outlet", type: "RETAIL" });
-        expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}b`, 7], [`${PREFIX}h`, 6]]);
+        expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}h`, 6]]);
         expect(res.body.data.next_cursor).toBeNull();
         expect(JSON.stringify(res.body.data)).not.toMatch(/period_month|location_id|"id"|fg_id/);
     });
 
     test("last_updated_at is the max updated_at of as-of rows of active FG in this outlet", async () => {
-        // Kandidat: a at(1), b at(2), c at(3), h at(5). Bukan: d (terhapus), e (bulan depan), h lama at(9), lokasi lain at(40), REJECT g at(4) dan h at(60).
+        // Kandidat: a at(1), c at(3), h at(5). Bukan: b (bulan lalu saja), d (terhapus), e (bulan depan), h lama at(9), lokasi lain at(40), REJECT g at(4) dan h at(60).
         expect((await get()).body.data.last_updated_at).toBe(at(5).toISOString());
     });
 
@@ -120,7 +120,7 @@ describe("GET /outlets/{code}/stock — without fg_codes", () => {
             seen.push(...res.body.data.items.map((i) => i.fg_slug));
             cursor = res.body.data.next_cursor;
         } while (cursor);
-        expect(seen).toEqual([`${PREFIX}a`, `${PREFIX}b`, `${PREFIX}h`]);
+        expect(seen).toEqual([`${PREFIX}a`, `${PREFIX}h`]);
     });
 
     test("an adjust between two pages changes last_updated_at on the next page", async () => {
@@ -150,7 +150,7 @@ describe("GET /outlets/{code}/stock — negative balance (BR19)", () => {
             const res = await get();
 
             expect(res.status).toBe(200);
-            expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}b`, 7], [`${PREFIX}f`, -1], [`${PREFIX}h`, 6]]);
+            expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}f`, -1], [`${PREFIX}h`, 6]]);
         } finally {
             await prisma.fGStock.delete({ where: { id: row.id } });
         }
@@ -170,6 +170,11 @@ describe("GET /outlets/{code}/stock — with fg_codes (spec U5/U7)", () => {
             ["ITSTK-H", 6, at(5).toISOString()],
         ]);
         expect(res.body.data.next_cursor).toBeNull();
+    });
+
+    test("an FG with only a previous-month row is returned with qty 0 (rm-stock BR10)", async () => {
+        const res = await get("fg_codes=ITSTK-B");
+        expect(res.body.data.items.map((i) => [i.fg_code, i.qty, i.updated_at])).toEqual([["ITSTK-B", 0, null]]);
     });
 
     test("an FG with only a future-month row is returned with qty 0", async () => {

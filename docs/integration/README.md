@@ -144,7 +144,9 @@ Endpoint (scope `integration:outlet-stock:read`):
 
 - ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual.
 - ERP juga mengubah stok saat client mengirim dokumen stok (lihat [Dokumen stok](#dokumen-stok)). Tanpa dokumen stok, penjualan di outlet tidak mengubah stok ERP.
-- Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.
+- Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). Gudang melakukan stock opname setiap awal bulan.
+- FG tanpa data di bulan berjalan memberi `qty` 0 dan `updated_at` null. ERP tidak membawa saldo bulan lalu (sejak 2026-11-13).
+- Koreksi ke bulan lama tidak mengubah stok saat ini.
 - Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.
 - Baca `last_updated_at` untuk menilai umur data stok outlet.
 

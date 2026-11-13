@@ -177,3 +177,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L148 | 2026-11-12 | process | Before a plan adds a member to a shared constant object, grep its tests and list each toEqual file. | constant, error code, toEqual, plan, ownership, contract | active |
 | L149 | 2026-11-12 | process | When two screens disagree on a value, ask the user which rule is correct before you change either. | bug-fix, business rule, period_month, carry-forward, ST-09, stock, revert | active |
 | L150 | 2026-11-12 | process | When the user ships before the gates, list each skipped gate in the PR and close it on a branch. | YOLO, urgent, skip, gate, merge, debt, review, evidence, direct push | active |
+| L151 | 2026-11-13 | process | After you merge main, run typecheck and the tests of every file both branches changed. | merge, main, auto-merge, import, Badge, typecheck, conflict-free, ReferenceError | active |

@@ -532,3 +532,18 @@ describe("Forecast RM contracts", () => {
   });
 
 });
+
+describe("Forecast RM stock_last_balance (rm-stock BR9, H06)", () => {
+  const field = ResponseForecastRmSchema.shape.stock_last_balance;
+
+  test("is optional and nullable, so an older response still parses", () => {
+    expect(field.safeParse(undefined).success).toBe(true);
+    expect(field.safeParse(null).success).toBe(true);
+  });
+
+  test("holds the month and the operational quantity of the latest earlier balance", () => {
+    expect(field.parse({ period_month: "2026-10", qty: 3119 })).toEqual({ period_month: "2026-10", qty: 3119 });
+    expect(field.safeParse({ period_month: "2026-10" }).success).toBe(false);
+    expect(field.safeParse({ period_month: "10-2026", qty: 1 }).success).toBe(false);
+  });
+});

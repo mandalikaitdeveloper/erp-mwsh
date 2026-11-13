@@ -219,7 +219,7 @@ const outletStockData = {
 const outletStockOperation = {
     operationId: "getOutletStock",
     summary: "Stok outlet saat ini",
-    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Stok saat ini adalah saldo bulan berjalan (zona Asia/Jakarta). FG tanpa data di bulan berjalan memberi qty 0; saldo bulan lalu tidak dibawa. Koreksi ke bulan lama tidak mengubah stok saat ini. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
     tags: ["outlet-stock"],
     parameters: OUTLET_STOCK_PARAMETERS,
     responses: {

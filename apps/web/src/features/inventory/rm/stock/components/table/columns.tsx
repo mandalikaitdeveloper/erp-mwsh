@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { stockConditionColumnGroup } from "@/features/inventory/stock-condition/condition-columns";
+import { StockTotalCell } from "@/features/inventory/stock-condition/stock-total-cell";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -60,9 +61,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             meta: { label: "TOTAL" },
             header: () => <span className="text-[9px] uppercase font-black tracking-widest text-muted-foreground">TOTAL</span>,
             cell: ({ row }) => (
-                <span className={`font-mono font-bold text-sm ${(row.original.total ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}>
-                    {row.original.total ?? row.original.physical_qty ?? 0}
-                </span>
+                <StockTotalCell total={row.original.total ?? row.original.physical_qty ?? 0} lastBalance={row.original.last_balance} />
             ),
         },
         {

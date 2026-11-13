@@ -276,10 +276,11 @@ describe("loadBomProjection", () => {
     expect(off.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([500, 900, 0, 0]);
   });
 
-  test("uses the latest stock at or before the anchor and ignores later snapshots", async () => {
+  test("uses the stock of the exact anchor month and ignores earlier and later snapshots (rm-stock BR10)", async () => {
     const fg = await createFG("STOCK");
     await createForecast(fg.id, 10, 2026, { base: 100 });
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(9, 2026), qty: 30 } });
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 30 } });
+    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC-2", period_month: anchorDate(9, 2026), qty: 40 } });
     await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(12, 2026), qty: 999 } });
 
     const projection = await loadBomProjection(prisma, [fg.id], ANCHOR);

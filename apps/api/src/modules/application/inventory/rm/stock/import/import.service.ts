@@ -22,15 +22,13 @@ import {
   type ImportJobState,
 } from "./import.schema.js";
 import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service.js";
+import { isAmbiguousNumberText } from "@erp/shared/lib/ambiguous-number";
 
 const PREFIX = "rm:stock:import";
 const MAX_ROWS = 5000;
 
 type RawCell = { barcode: string; location: string; qty: string };
 
-// A dot followed by groups of exactly three digits ("1.580", "12.345.678") is a thousands separator
-// in Indonesian spreadsheets, but sanitizeNumber reads it as a decimal (1.58). Reject it instead of guessing.
-const THOUSANDS_DOT = /^\s*\d{1,3}(?:\.\d{3})+\s*$/;
 
 // The template writes `'` before an item id that starts with a formula prefix (S18).
 // Strip one such `'` so the downloaded template re-imports.
@@ -139,8 +137,9 @@ export const preview = async (
       location: parsed.data[RM_STOCK_IMPORT_HEADERS.location],
       condition: parsed.data[RM_STOCK_IMPORT_HEADERS.condition],
       qty: parsed.data[RM_STOCK_IMPORT_HEADERS.qty],
-      errors: THOUSANDS_DOT.test(cell.qty)
-        ? [`QTY '${cell.qty.trim()}' ambigu: tulis tanpa pemisah ribuan (contoh 1580) atau desimal maksimal 2 digit (contoh 1.58)`]
+      // rm-stock BR7: "1.580" and "12,5" have two readings; reject them instead of guessing.
+      errors: isAmbiguousNumberText(cell.qty)
+        ? [`QTY '${cell.qty.trim()}' ambigu: tulis tanpa pemisah ribuan dan pakai titik untuk desimal (contoh 1580 atau 1.58)`]
         : ([] as string[]),
     };
   });
