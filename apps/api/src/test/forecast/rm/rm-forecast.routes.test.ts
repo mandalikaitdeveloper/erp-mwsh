@@ -671,7 +671,8 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         });
         await prisma.supplierMaterial.create({
             data: {
-                supplier_id: secondSupplier.id, currency: secondSupplier.currency,
+                supplier_id: secondSupplier.id,
+                currency: secondSupplier.currency,
                 raw_material_id: rm.id,
                 unit_price: 9000,
                 lead_time: 3,

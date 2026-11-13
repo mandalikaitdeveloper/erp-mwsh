@@ -20,7 +20,8 @@ Validate rewritten transaction boundaries before executing migration SQL inside 
 ## Guard
 
 `apps/api/src/test/migration/supplier-material-currency.migration.test.ts` validates the rewritten SQL in `migrationWithinSavepoint` before execution.
-Tests cover CRLF, whitespace, and an unsupported commented boundary.
+Tests cover CRLF, whitespace, unsupported transaction starts, and a commented boundary.
+The helper validates both savepoint boundaries as whole lines.
 
 ## Evidence
 

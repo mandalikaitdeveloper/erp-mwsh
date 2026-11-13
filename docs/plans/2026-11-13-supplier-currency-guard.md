@@ -206,5 +206,8 @@ Retain explicit production writers and read-only references unchanged.
 | verification | be | codex:gpt-6 | d7f9aafd → unchanged | bun run check:security | 0 | security-quality: PASS (54 changed files, 0 security scope(s)); manual schema and migration review recorded. |
 | review | be | claude:opus high | b7d0778c → unchanged | CODE round 1, two read-only slices | APPROVED | Both slices approved; 0 high/medium, 8 low recommendations. See code-branch-r1-slice1 and slice2 review records. Inline gate decision pending. |
 | verification | be | codex:gpt-6 | b7d0778c → unchanged | backend-verify --skip test,web; branch and commit checks; lessons check | 0 | Fresh Bun, Prisma, migrate, conventions, arch, typecheck, shared (1303 pass), parity, security pass. Unchanged full API/migration evidence reused. See verification record. |
+| build | low findings | codex:gpt-6 | da60fc0a → 30abf76e | Wrapper RED/GREEN, preservation mutation, isolated timeout rehearsal | RED 1, GREEN 0 | Wrapper 14 pass/2 fail → 16 pass; backfill mutation 15 pass/1 fail; timeout 5485 ms; P3009 → resolve → deploy succeeded. Lesson L152. |
+| verification | low findings | codex:gpt-6 | 30abf76e → unchanged | backend-verify --skip web; test:migration; post-commit security and commit checks | 0 | API 5375 pass; shared 1303 pass; migration 248 pass, 3 existing skip; all executed gates passed. No frontend or wire contract change. |
+| review-CODE-r2 | be | claude:opus high | 30abf76e → unchanged | Read-only closure review of eight initial findings | APPROVED | Initial eight findings closed; four additional low findings identified for immediate remediation. Review cap 2 reached. |
 
 UIT: N/A — no user-facing UI change. Postman: N/A — no endpoint or wire contract change.

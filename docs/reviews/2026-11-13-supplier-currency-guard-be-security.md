@@ -75,3 +75,6 @@ ID-only fixture helpers name their supplier lookup before building the create in
 The blocked migration recovery sequence passed on a separate disposable database clone.
 No production source, migration SQL, endpoint, permission, or wire contract changed during remediation.
 No new high or medium security finding was found.
+
+Final follow-up: whole-line wrapper validation rejects unsupported transaction starts before execution.
+The migration suite passes 250 tests, with 3 existing skips and no failure. No new security finding.

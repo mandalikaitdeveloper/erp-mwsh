@@ -305,9 +305,9 @@ function migrationWithinSavepoint(sql: string): string {
   const rewritten = sql
     .replace(/^[ \t]*BEGIN;[ \t]*\r?$/m, "SAVEPOINT guard_migration;")
     .replace(/^[ \t]*COMMIT;[ \t]*\r?$/m, "RELEASE SAVEPOINT guard_migration;");
-  if (/^\s*(BEGIN|COMMIT)\s*;/im.test(rewritten)
-    || !rewritten.includes("SAVEPOINT guard_migration;")
-    || !rewritten.includes("RELEASE SAVEPOINT guard_migration;")) {
+  if (/^\s*(BEGIN|COMMIT|START\s+TRANSACTION)\b/im.test(rewritten)
+    || !/^SAVEPOINT guard_migration;$/m.test(rewritten)
+    || !/^RELEASE SAVEPOINT guard_migration;$/m.test(rewritten)) {
     throw new Error("Migration transaction wrapper must be rewritten before execution.");
   }
   return rewritten;
@@ -326,3 +326,10 @@ describe("guard migration rollback wrapper", () => {
       .toThrow("Migration transaction wrapper must be rewritten before execution.");
   });
 });
+
+for (const boundary of ["BEGIN TRANSACTION;", "START TRANSACTION;"]) {
+  it(`refuses the unsupported transaction start ${boundary} before execution`, () => {
+    expect(() => migrationWithinSavepoint(`${boundary}\nSELECT 1;\nCOMMIT;\n`))
+      .toThrow("Migration transaction wrapper must be rewritten before execution.");
+  });
+}

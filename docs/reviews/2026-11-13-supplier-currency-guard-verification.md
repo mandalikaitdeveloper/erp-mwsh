@@ -1,3 +1,15 @@
+# Latest verification after low-finding remediation
+
+The earlier transcript below is historical. Its migration results are superseded by the following runs.
+
+- Full backend-verify --skip web after commit 30abf76e source: exit 0.
+- API: 5375 pass, 0 fail. Shared: 1303 pass, 0 fail.
+- Final currency migration tests: 18 pass, 0 fail.
+- Final migration suite: 250 pass, 3 existing skip, 0 fail.
+- The last API edits change property formatting only; API behavior evidence is unchanged.
+- No frontend or shared wire contract changed. Web verification is not applicable.
+- Final follow-up source has no independent review yet; Standard review cap 2 is exhausted.
+
 # Backend verification — supplier currency guard
 
 Verified code commit: b7d0778c98c3e16d88987368622c7c2c4774c77d

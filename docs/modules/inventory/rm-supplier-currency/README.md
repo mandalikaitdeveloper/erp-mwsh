@@ -176,8 +176,9 @@ Out of scope:
 3. Confirm that every active API and worker instance sends currency on new supplier links.
 4. Never resume an old writer after the guard migration.
 5. Wait until imports and other long transactions are idle.
-6. Deploy `20261113090000_supplier_material_currency_guard` with `bunx prisma migrate deploy` from `apps/api` against the confirmed deployment database.
-7. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
+6. Save the link snapshot query results shown below before deployment.
+7. Deploy `20261113090000_supplier_material_currency_guard` with `bunx prisma migrate deploy` from `apps/api` against the confirmed deployment database.
+8. The migration removes the fill trigger and function. The existing `NOT NULL` constraint rejects missing currency.
 
 ### Recover a blocked guard migration
 
@@ -188,12 +189,36 @@ Prisma 7.9.1 can report `current transaction is aborted` after this timeout.
 A retry without resolving the failed migration then reports P3009.
 
 1. Confirm that the failure came from the blocked guard migration.
-2. Confirm that its transaction rolled back and the fill trigger and function still exist.
-3. Confirm that stored prices and currencies remain unchanged.
+2. Run the object check below and confirm that both flags are true.
+3. Compare the link snapshot query results with the saved pre-deployment results. Confirm that every value is unchanged.
 4. Wait until the blocking transaction finishes.
 5. Run `bunx prisma migrate resolve --rolled-back 20261113090000_supplier_material_currency_guard` against the same confirmed database.
 6. Retry `bunx prisma migrate deploy` from `apps/api` against that database.
-7. Run `bunx prisma migrate status` and confirm that the trigger and function are absent.
+7. Run `bunx prisma migrate status` and confirm that the migration is applied.
+8. Run the object check below and confirm that both flags are false.
+
+### Database checks
+
+Run these read-only queries against the same confirmed database.
+The object check must return true for both objects after rollback, and false after successful deployment.
+
+```sql
+SELECT EXISTS (
+  SELECT 1 FROM information_schema.triggers
+  WHERE event_object_schema = 'public'
+    AND event_object_table = 'supplier_materials'
+    AND trigger_name = 'supplier_materials_fill_currency'
+) AS fill_trigger_exists,
+to_regprocedure('public.supplier_materials_fill_currency()') IS NOT NULL AS fill_function_exists;
+```
+
+Save these ordered values before deployment. Compare them with the same query after a failed migration or recovery.
+
+```sql
+SELECT id, unit_price, currency
+FROM supplier_materials
+ORDER BY id;
+```
 
 This recovery was rehearsed on an isolated database clone with a held table lock.
 The failed deployment preserved a USD link of an IDR supplier, including its price.
