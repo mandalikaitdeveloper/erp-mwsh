@@ -1,6 +1,6 @@
 # Plan: fix the verified findings of the repo-wide SOP review
 
-Date: 2026-11-14 · Status: draft · Branch: `bugfix/sop-review-findings` (flow §2.0) · Tier: Full (L143: both apps, several modules, RBAC)
+Date: 2026-11-14 · Status: approved (user, 2026-11-14) · Branch: `bugfix/sop-review-findings` (flow §2.0) · Tier: Full (L143: both apps, several modules, RBAC)
 Modules: master/exchange-rate (no folder in `docs/modules/` yet; T11 adds it), [forecast](../modules/forecast/README.md) (RM run), [qc/handover-to-fg](../modules/qc/handover-to-fg/), [inventory/fg](../modules/inventory/fg/) (import worker), user (FE only).
 
 ## Change brief
@@ -129,7 +129,7 @@ the same time, so no worktree is needed.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-14)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
