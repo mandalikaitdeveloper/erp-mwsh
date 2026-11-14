@@ -1,7 +1,7 @@
 # RM category filter — UI
 
 Screen: `/forecast/rm`, Master RM and every Recommendation group. Floorplan: list report (unchanged, DS-F01).
-List mode: paged (unchanged). Status: implemented. UIT: `docs/testing/forecast-rm-category-filter-fe-uit.md` (browser run pending).
+List mode: paged (unchanged). Status: implemented. UIT: `docs/testing/forecast-rm-category-filter-fe-uit.md` (2026-11-14: 4 Pass; C-01 passed after the L163 fix).
 
 - The filter row gets "Kategori RM", a multi-select after the search input. Options come from the RM category
   lookup with `take` 500 (the endpoint maximum), sorted by name. When `meta.total` is above 500, the popover shows
