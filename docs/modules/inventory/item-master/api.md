@@ -12,7 +12,7 @@ read and write items with an active RM role. An old RM slug of a merged pair res
 |---|---|---|
 | `/api/app/inventory/fg` list, detail, create, edit, status, bulk status, export, report, forecast eligibility, builder, import, sheet | Read `items` + `finish_good_details`. Response adds `roles` only (IM19). Status uses `ItemStatus` | planned |
 | `/api/app/inventory/rm` list, detail, create, edit, export, report, forecast eligibility, import, sheet | Read `items` + `raw_material_details`. Response adds `roles` and `status`. Supplier, price, and fragrance controls stay (IM19) | planned |
-| `/inventory/fg/stock`, `/inventory/rm/stock` | Post and read `item_stocks` through the ledger | planned |
+| `/inventory/fg/stock`, `/inventory/rm/stock` | Post and read `item_stocks` through the ledger. Both views map each condition to its own field: GOOD, HOLD, REJECT. The FG stock response gains `hold_qty` (additive); physical = GOOD + HOLD + REJECT; available = GOOD outside QC warehouses. Today FG maps every non-GOOD condition to REJECT (`inventory/fg/stock/stock.service.ts:44-50`) | planned |
 | `/inventory/issuance/fg/*`, `/inventory/issuance/rm/*` | Read and write `item_issuances`; item lock, role check, whole numbers (IM9); the `PENDING` block is removed | planned |
 | `GET /api/app/master/fg-category`, `GET /api/app/master/rm-category` | Both return the one `item_categories` list (global lookup, BSEC001 allowlist) | planned |
 
@@ -68,6 +68,7 @@ serialization failure (409, retry).
 The wire shape does not change (Q4). The adapter maps:
 - An item with an active FG role → the catalog FG shape. Status values are a subset of the old ones.
 - An item whose FG role has `removed_at`, or a trashed item → a tombstone with `deleted_at` = the later of `items.deleted_at` and `finish_good_details.removed_at` (`src/lib/integration-catalog.ts:38`). Re-adding the role sends the FG again.
+- A cleaned or archived FG item, and FG `KA-0.4MM` (written by the backfill) → a tombstone from `item_catalog_tombstones` (IM22). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
 - The incremental-sync timestamp = the latest of `items.updated_at`, `finish_good_details.updated_at`, and `removed_at`.
 - Outlet stock and stock documents read and post `item_stocks` for items with an active FG role.
 

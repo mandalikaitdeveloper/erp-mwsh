@@ -54,7 +54,8 @@ erDiagram
 | `Item` (`items`) | One physical good; shared fields | `slug` unique; partial unique `code` where `deleted_at IS NULL` | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
 | `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
 | `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
-| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)` | `item_id` | planned |
+| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
+| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22): FG id, code, `deleted_at` | PK FG id; no FK | `deleted_at` | planned |
 | `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
 | `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
@@ -81,7 +82,12 @@ Column names stay (K5). Role rows are never hard-deleted outside clean Trash and
 | `fg_stocks`, `rm_stocks`, `fg_issuances`, `rm_issuances` | Cascade | stay on the old tables | unchanged | frozen (K1, K9) |
 | `raw_materials.paired_fg_id` | SetNull | stays | unchanged | frozen |
 
-Remap order for a merged pair (the RM id becomes the FG id), in one migration: drop the chain FKs (`qc_lots`, `qc_incoming_items`) → update `purchase_order_items.rm_id`, `qc_incoming_items.rm_id`, `qc_lots.rm_id`, and every other RM child → add the FKs back on the role tables. The FK name and the composite columns stay.
+Retarget order, in one migration after the role tables are filled:
+1. Create and fill `items`, the role tables, and `item_legacy_refs`.
+2. Drop every incoming FK of the table above that targets `finish_goods` or `raw_materials`, and the chain FKs (`qc_lots` → `qc_incoming_items`, `qc_incoming_items` → `purchase_order_items`).
+3. Remap the RM id of each merged pair to the FG id in every RM child, chain columns included.
+4. Add each FK on its new target with its new `onDelete`, then the chain FKs. FK names and composite columns stay.
+5. Validate: every child row joins its role row (RC7).
 
 Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_material_sheet_sync_failures.raw_material_id` (sync logs).
 
@@ -110,13 +116,14 @@ Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_materi
 |---|---|---|---|
 | `Item` | soft delete, restore, clean Trash | `items_archive` after 90 days when no Restrict reference exists; purge after 365 days | New soft-delete table (D11 rules 5–7) |
 | Role rows | soft removal (`removed_at`); hard delete only together with their item in clean Trash and retention, after the configuration children (Cascade) | archived inside the item snapshot | Tombstones for the integration catalog (review r1 F17) |
-| `ItemLegacyRef` | never delete | none | Old documents need it (IM18) |
+| `ItemLegacyRef` | deleted with its item (Cascade) | none | An item with posted history keeps Restrict references (movements, condition documents), so its item and refs are never deleted; an item without history needs no old reference |
+| `ItemCatalogTombstone` | never delete | none | A client may sync from any old watermark (`catalog.schema.ts:59-73` has no age limit) |
 | `ItemCategory` | hard delete; P2003 → 409 | none | Same as the old category tables |
 | `ItemStock`, `StockMovement`, `StockConditionDocument` | never delete | none | Posted records |
 | `ItemIssuance` | same delete behavior as `fg_issuances` and `rm_issuances` today <!-- verify in the plan --> | none | Keep current behavior |
 | Old tables | never delete, never write (K1, K9) | none | User constraint |
 
-Clean Trash and retention run in one transaction per item: check Restrict references → copy the item and its role rows to `items_archive` (retention only) → delete the configuration children → delete the role rows → delete the item.
+Clean Trash and retention run in one transaction per item: check Restrict references → copy the item, its role rows, and its legacy refs to `items_archive` (retention only) → write an `item_catalog_tombstones` row when the item ever had the FG role → delete the configuration children → delete the role rows → delete the item (legacy refs cascade).
 
 ## Data rules
 
@@ -141,6 +148,8 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P5 | Every FG and RM row has a non-blank code and name | IM1 |
 | BF-P6 | No two rows that become separate items share a slug | review r1 F5 |
 | BF-P7 | Every `stock_movements` and `stock_condition_documents` row resolves to an existing FG or RM id, or is listed in the run log with a decision | review r1 F14 |
+| BF-P8 | After the mapping: every item with an active FG role has whole quantities in `item_stocks` and `item_issuances`; every `HOLD` balance belongs to an item with an active RM role. No rounding | review r2 F27 |
+| BF-P9 | No canonical item slug equals a legacy slug (`item_legacy_refs.source_slug`) of another item | review r2 F5, IM21 |
 
 Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 
@@ -173,7 +182,7 @@ Let E = the excluded rows: FG `KA-0.4MM` and its 28 issuance rows, and the RM ro
 | ID | Formula |
 |---|---|
 | RC1 | count(`items`) = count(FG) + count(RM) − count(pairs) − 1 (`KA-0.4MM`) |
-| RC2 | count(active `finish_good_details`) = live FG − 1; count(active `raw_material_details`) = live RM |
+| RC2 | count(`items` with `deleted_at IS NULL` joined to `finish_good_details` with `removed_at IS NULL`) = count(FG with `deleted_at IS NULL`); the same for RM with `raw_material_details` and live RM (`KA-0.4MM` is in Trash, so it is not in the live FG count) |
 | RC3 | Σ `item_stocks.qty` per location, condition, period = Σ FG + Σ RM − Σ RM rows of the 4 Q3 keys |
 | RC4 | Σ `item_issuances.qty` per channel and month = Σ FG + Σ RM − Σ `KA-0.4MM` issuance |
 | RC5 | count(`item_legacy_refs`) = count(FG) + count(RM) − 1 |

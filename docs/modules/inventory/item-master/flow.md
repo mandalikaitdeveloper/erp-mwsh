@@ -22,7 +22,7 @@ Create and transitions:
 | Create RM item (form, import) | `ACTIVE` | `inventory:rm:write` | — | planned |
 | Status change, bulk status | any → any `ItemStatus` (today's FG endpoints accept every value) | write key of every active role (IM5) | Prodev BR12 (IM12), after the item lock (IM4) | planned |
 | Prodev projection create | `NEW_LAUNCHING` | Prodev keys | Prodev rules | planned |
-| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5, because the item has the FG role only while it is a Prodev member | Prodev rules | planned |
+| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5. It is safe because a Prodev member stays FG-only (IM12): adoption takes only items without an active RM role, and adding the RM role to an open member is refused | Prodev rules | planned |
 
 Effects (user decision D12):
 
@@ -71,11 +71,11 @@ sequenceDiagram
 | Operation | Refused when | Rule |
 |---|---|---|
 | Add FG role | the item has a fractional `item_stocks` or `item_issuances` quantity | IM9 |
-| Add RM role | — | — |
-| Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection | IM6, IM12 |
+| Add RM role | the item is an open Prodev member (members stay FG-only) | IM12 |
+| Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection; an open PO line has an FG warehouse destination; an open QC incoming lot or handover of the item has `destination_kind = FG` | IM6, IM12 |
 | Remove RM role | it is the last active role; a `HOLD` balance is nonzero; a QC lot of the item is open; an open PO line or an open Work Order uses it; a live FG recipe uses it as a component | IM6, IM10 |
 
-A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`.
+A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. PO and QC document creation lock the item (IM4) and require the active role, so a removal and a new document cannot both pass.
 
 ## Locks
 
@@ -107,8 +107,9 @@ Demand and stock of a dual-role item (IM13):
 
 | Input | `FG_BOM` mode | `RM_ENGINE` mode | Prodev |
 |---|---|---|---|
-| Own demand | its own gross FG forecast (line multiplier 1) | the stored RM forecast (as PS5 today) | its Prodev forecast while `NEW_LAUNCHING`; Prodev Recommendation lists it as an item with the RM role, also without a recipe |
-| Other demand | BOM need of other FG recipes that use it | — | BOM need of other Prodev members |
+| Own demand | its own gross FG forecast (line multiplier 1) | the stored RM forecast (as PS5 today) | n/a: a Prodev member stays FG-only (IM12) |
+| Other demand | BOM need of other FG recipes that use it | — | BOM need of Prodev members whose recipe uses it |
+| Usage history (RM engine run, safety, "Riwayat Pemakaian") | — | own `item_issuances` + BOM consumption of other FG recipes. The ignored self recipe line (IM14) adds nothing, so no sale counts twice. Today `fetchBomSalesMap` returns an empty map without a recipe (`rm-forecast.bom.shared.ts:20-33`); it gains the own-issuance term | — |
 | Safety | its own FG safety line, one time | stored RM safety | Prodev rules |
 | Stock | its item balance, GOOD outside QC warehouses, once | same | same pool as today |
 
@@ -118,7 +119,9 @@ Anchor groups (Kertas Tester): a member is an item with both roles. BR7 and BR14
 
 A mutation of a shared field, a status, Trash, restore, a role add or removal, or an import:
 - invalidates the FG and RM web query roots (`fg.queries.ts`, `rm.queries.ts`) and the forecast roots;
-- enqueues the FG sheet sync when the item has the FG role, and the RM sheet sync when it has the RM role.
+- compares the roles before and after the mutation: an upsert job for each active role, a delete job for each role that the mutation removed or trashed (`inventory/fg/sheet/sheet.service.ts:45-71`).
+
+At the release, a one-time rekey job rewrites both sheets from `items`, so the rows keyed by an old RM slug of a merged pair are replaced (`inventory/rm/sheet/sheet.service.ts:53-58`).
 
 ## Jobs and cross-module calls
 

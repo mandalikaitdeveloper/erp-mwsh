@@ -77,15 +77,17 @@ Out of scope:
 | IM9 | An item with the FG role takes whole quantities in every stock posting and every issuance write. Adding the FG role is refused while the item has a fractional balance or issuance. | ledger and issuance writers after IM4 | planned |
 | IM10 | Only an item with the RM role takes `HOLD`. Removing the RM role is refused while a `HOLD` balance or an open QC lot exists. | ledger and role service after IM4 | planned |
 | IM11 | A negative GOOD balance is allowed only for an integration stock document posting. | ledger + DB CHECK | planned |
-| IM12 | Prodev BR12 protects a member item on every writer of a protected field: FG and RM edit, status, bulk status, Others bulk action, Trash, imports, role removal. | service after IM4 | planned |
+| IM12 | Prodev BR12 protects a member item on every writer of a protected field: FG and RM edit, status, bulk status, Others bulk action, Trash, imports, role removal. A Prodev member stays FG-only: adding the RM role to an open member is refused, and Prodev adopts only items without an active RM role. | service after IM4 | planned |
 | IM13 | Demand and stock of a dual-role item: [flow.md#rm-planning](flow.md#rm-planning). Its stock counts once. | forecast RM planning | planned |
 | IM14 | A recipe item cannot be the recipe's own FG item. | service | planned |
 | IM15 | A new PO line refuses a `DISCONTINUE` item. An open PO keeps its lines. | service | planned |
 | IM16 | After the release, no code writes the old tables (K9). | arch test + grep gate | planned |
 | IM17 | The backfill stops with an error when a precondition fails ([data.md#backfill](data.md#backfill)). | migration SQL | planned |
 | IM18 | Every old FG or RM id and slug resolves to its item through `item_legacy_refs`. Old documents keep their posted identity. | DB + service | planned |
-| IM19 | The RM view keeps the supplier, price, and fragrance controls of `rm.service.ts:44-74`. The FG view exposes no RM-only field. | service + response schema | planned |
-| IM20 | A shared-field mutation refreshes both views: both web query roots and both sheet sync jobs. | web hooks + service | planned |
+| IM19 | The supplier and price read filters of `rm.service.ts:44-74` stay on every read, report, and export. The fragrance write guard (`rm.service.ts:44-49,209-215`) applies to every writer of a shared field of an item with an active RM role: FG edit, bulk actions, and imports too. The FG view exposes no RM-only field. | service + response schema | planned |
+| IM20 | A mutation refreshes both views: both web query roots, and a sheet job per role from the roles before and after the mutation (upsert for an active role, delete for a removed role). | web hooks + service | planned |
+| IM21 | A canonical item slug never equals a legacy slug of another item. Slug lookup tries the canonical slug first, then the legacy slug of the menu's source (`FG` or `RM`). | backfill precondition + create and edit service | planned |
+| IM22 | The integration catalog keeps a tombstone for every FG that leaves the catalog, also after clean Trash, retention, and for FG `KA-0.4MM` ([api.md#integration-api-apiintegrationv1](api.md#integration-api-apiintegrationv1)). | `item_catalog_tombstones` | planned |
 
 Rules that this design replaces in other modules (their docs change in the plan):
 
@@ -112,7 +114,9 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC8 | Given an integration client after the release, then each catalog response matches the saved baseline shape, and each value equals the baseline or the approved value map. | route test |
 | AC9 | Given a `DISCONTINUE` item, when a user adds it to a new PO, then 422; an open PO is unchanged. | route test |
 | AC10 | Given a handover received before the release for an old pair, when it is reversed after the release, then the reverse posts the item mapped from the stored `fg_id`. | service test |
-| AC11 | Given an FG role removed from a dual-role item, when the integration client runs an incremental sync, then it receives a tombstone for that FG. | route test |
+| AC11 | Given an FG role removed from a dual-role item, or an FG item cleaned from Trash, when the integration client runs an incremental sync from an old watermark, then it receives a tombstone for that FG. | route test |
+| AC12 | Given pair F/R with slugs `bar`/`foo` and pair G/S with slugs `foo`/`baz`, then the backfill stops at BF-P6 and names both items. | migration test |
+| AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
 
 ## Abuse cases
 
@@ -130,6 +134,8 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AB10 | Restore bypass | An RM deleter restores a trashed dual-role item, or an RM import revives it | 403, or a row error | IM5 | route + import test | planned |
 | AB11 | Prodev bypass through RM | An RM editor trashes or edits a Prodev member item | 409 Prodev guard | IM12 | route test | planned |
 | AB12 | RM field leak through FG | An FG reader requests a dual-role item | No supplier, price, or RM-only field in the response | IM19 | route test | planned |
+| AB13 | Fragrance guard bypass through FG | An actor with both write keys but no fragrance access renames a fragrance item through FG edit, bulk action, or import | 403, or a row error | IM19 | route + import test | planned |
+| AB14 | Prodev finish on a dual-role item | An RM role is added to an open Prodev member, then finish changes its status | The RM add is refused (409 Prodev guard) | IM12 | route test | planned |
 
 ## SOP decisions
 
@@ -143,8 +149,9 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | Deploy | One atomic release with API and worker stopped during the backfill | User decision on review r1 F1 |
 | schema-design §1 | 1:1 role tables: different keys and read paths per role | schema-design §1 |
 | S05 | No scope: global master data | Same as FG and RM today |
-| DS-F04 | The create dialog keeps one role; the second role comes from a row action | User decision on review r1 F23 |
+| DS-F04 | The create dialog keeps one role; the second role comes from a row action. The design adds no field to it | User decision on review r1 F23. The current FG create dialog already holds 9 fields plus planning and grouping (`fg-form-fields.tsx:37-115`, `create.tsx:83-96`, since 2026-10-09): existing debt, out of scope (AGENTS.md coding guideline 6) |
 
 ## Open questions
 
 - The count of pairs and conflicts in current production — owner: agent (read-only recount), blocks: the release run, not the design.
+- The FG create dialog exceeds DS-F04 today (9 fields, more than one group). Fixing it is a separate frontend task — owner: user, blocks: nothing in this design.
