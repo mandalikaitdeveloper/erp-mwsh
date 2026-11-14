@@ -171,9 +171,15 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. The N8 
 - GitHub tracking: no
 - Team mode: solo
 - Contract SHA: `PENDING` (the T20 commit)
-- Fork SHA (track worktrees start here): `PENDING` (`be` from the plan approval commit; `fe` from the contract SHA)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Fork SHA (track worktrees start here): `be` = `56cf3460c` (worktree `../ERP-FLAMBOYAN-item-master-be`, branch `feature/item-master-be`); `fe` = `PENDING` (the contract SHA)
+- Base commit: `56cf3460c` (plan approval)
+- Environment per track (O3, 2026-11-15):
+
+| Owner | Development database | Test database | `REDIS_DB` dev / test | Scope |
+|---|---|---|---|---|
+| be | `flamboyan_item_master_be` | `flamboyan_item_master_be_test` | 8 / 9 (both 0 keys at assignment, L105) | `apps/api` tests, migrations; T0 also reads the copy of production read-only (user approval 2026-11-15) |
+| fe | none | none | none | Vitest only |
+| orchestrator O7 | reuses the `be` slot after the `be` track settles | same | same | baseline and final verify |
 
 ## Ledger
 
@@ -189,4 +195,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r5 | – | codex:gpt-6.1-sol high | 974ac7042 | PLAN review r5 (first launch failed: usage limit; rerun after an account switch) | REVISE, 0 high, 2 medium | `docs/reviews/2026-11-15-item-master-plan-r5.md` |
 | review-PLAN-r6 | – | codex:gpt-6.1-sol high | 41c34a4cf | PLAN review r6 (fix-only) | REVISE, 1 medium, 1 low; loop closed at the cap | `docs/reviews/2026-11-15-item-master-plan-r6.md` |
 | post-loop | – | claude:claude-opus-5-5 (orchestrator) | 41c34a4cf → 8b84763ba | fixture schedule (r6 F1), T3/T4 text (r6 F25), Mermaid semicolons (L167) | not reviewed; accepted risk by the user's approval | `docs/reviews/2026-11-15-item-master-plan-r6.md` → Author fixes after the loop |
-| approval | – | user | 8b84763ba | plan approved, mode 2 | approved | this commit |
+| approval | – | user | 8b84763ba | plan approved, mode 2 | approved | `56cf3460c` |
+| O3 | – | claude:opus (Claude Code 2.1.325) | 56cf3460c | worker smoke probe on throwaway branch `probe/claude-worker` in the `be` worktree, `--max-budget-usd 2` | pass: both commits, Bun 1.3.14, Postgres and Redis reachable, no file left, no prompt; branch deleted | `/tmp/item-master/probe.out` |
+| O3 | – | orchestrator | 56cf3460c | `createdb` x2, `REDIS_DB` 8/9 checked empty, `bun install` (lockfile restored), `migrate deploy` x2, `prisma generate`, API build | ok | Environment per track |
