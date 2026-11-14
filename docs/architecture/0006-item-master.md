@@ -1,6 +1,6 @@
 # 0006 Item master with role tables
 
-Status: proposed (2026-11-14). Design: [`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md).
+Status: accepted (2026-11-15, user approval after DESIGN review r1–r6). Design: [`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md).
 
 ## Context
 
@@ -49,3 +49,7 @@ both tables. Users see two records for one good.
   and 86 frontend files (impact checklist). Rule D07 changes (FG quantity `Int` → `Decimal`). Role rules move
   from CHECK constraints to the ledger. `items` needs an archive table and a retention job (D11).
 - Old tables stay in the schema as history and keep their CHECKs and the pair trigger.
+
+## Extension point
+
+Purchases outside production (machines, office supplies, services) and a Purchase Request module are out of scope. The "Others" group (`is_others`) is no workaround: its items are still forecast. A later design can add a third role table (for example a general item role) without a change to `items` or the SKU. User decision, 2026-11-15.

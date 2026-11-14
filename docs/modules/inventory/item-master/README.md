@@ -63,6 +63,7 @@ Out of scope:
 - A drop or rename of any old table or column (K1). The old tables become frozen history (K9).
 - A staged deployment per phase. P1–P4 are implementation slices only (user decision, review r1 F1).
 - A new Integration API version; one combined "Item" screen (Q6); a unit conversion between roles; an organization boundary.
+- Purchases outside production (machines, office supplies, services) and a Purchase Request module: a later design that adds a third role table ([ADR 0006](../../../architecture/0006-item-master.md#extension-point)). The `is_others` group is still forecast, so it is no workaround.
 
 ## Business rules
 
