@@ -43,7 +43,9 @@ sequenceDiagram
     participant Op as Operator
     participant API as API + worker
     participant DB as Postgres
-    Op->>API: stop the API and the worker (no writer runs)
+    Op->>API: stop the API (no new request, no new enqueue)
+    Op->>API: let the old worker drain every queue; discard a job that fails during the drain
+    Op->>API: stop the old worker; delete the import preview keys in Redis; obliterate the remaining old jobs
     Op->>DB: back up the database
     Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..BF-P11), backfill, FK retarget
     Op->>DB: run the reconciliation queries (RC1..RC8); stop and restore on a mismatch
@@ -51,6 +53,8 @@ sequenceDiagram
 ```
 
 The same sequence runs first on a copy of production. Its run log goes to the plan ledger.
+
+No job of the old build runs on the new build. An import preview made before the release is gone; the user uploads the file again (AC17). Reason: an import sets absolute balances (`inventory/rm/stock/import/bulk/bulk.upsert.ts:6,110-112`) and reads its preview from Redis at execute (`rm-stock-import.worker.ts:30-41`), so an old job could overwrite a merged balance.
 
 ## Roles
 

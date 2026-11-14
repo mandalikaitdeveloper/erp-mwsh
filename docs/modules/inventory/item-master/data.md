@@ -56,6 +56,7 @@ erDiagram
 | `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
 | `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and old FG code or RM barcode to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
 | `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `sku` (served as the wire `code`), `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `sku`; GIN trigram `sku`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | planned |
+| `ItemSkuRegistry` (`item_sku_registry`) | Every SKU ever used (IM1): `sku`, `item_id` (no FK, kept after the item is deleted), `created_at` | PK `sku` | `item_id` | planned |
 | `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
 | `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
@@ -118,6 +119,7 @@ Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_materi
 | Role rows | soft removal (`removed_at`); hard delete only together with their item in clean Trash and retention, after the configuration children (Cascade) | archived inside the item snapshot | Tombstones for the integration catalog (review r1 F17) |
 | `ItemLegacyRef` | deleted with its item (Cascade) | none | An item with posted history keeps Restrict references (movements, condition documents), so its item and refs are never deleted; an item without history needs no old reference |
 | `ItemCatalogTombstone` | never delete; the snapshot is immutable (allowed `Json` snapshot, D07) | none | A client may sync from any old watermark (`catalog.schema.ts:59-73` has no age limit) |
+| `ItemSkuRegistry` | never delete | none | Reserves a SKU after clean Trash and retention (IM1) |
 | `ItemCategory` | hard delete; P2003 → 409 | none | Same as the old category tables |
 | `ItemStock`, `StockMovement`, `StockConditionDocument` | never delete | none | Posted records |
 | `ItemIssuance` | same delete behavior as `fg_issuances` and `rm_issuances` today <!-- verify in the plan --> | none | Keep current behavior |
@@ -163,6 +165,7 @@ Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 | `finish_good_details` | from F; `removed_at` = F's `deleted_at` when only R is live |
 | `raw_material_details` | from R; `removed_at` = R's `deleted_at` when only F is live |
 | `item_legacy_refs` | one row for F, one row for R (R's slug and barcode stay resolvable) |
+| `item_sku_registry` | one row per FG code and per RM barcode (a pair shares one SKU); the registry rows of RM barcodes of merged pairs point to the item; FG `KA-0.4MM` keeps its row with its old FG id |
 | `item_catalog_tombstones` | FG `KA-0.4MM`: one row with its catalog snapshot from `finish_goods` |
 
 Other mappings:

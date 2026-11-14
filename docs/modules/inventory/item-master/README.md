@@ -68,7 +68,7 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| IM1 | One item = one physical good. Its identity is the **SKU** (`items.sku`); it replaces `finish_goods.code` and `raw_materials.barcode`. The SKU is unique among all items, Trash included, as both old columns are today. A SKU is never reused. | DB unique | planned |
+| IM1 | One item = one physical good. Its identity is the **SKU** (`items.sku`); it replaces `finish_goods.code` and `raw_materials.barcode`. Every SKU ever used is reserved in `item_sku_registry` (PK `sku`), also after clean Trash and retention, so a SKU is never reused. Create, import, and SKU edit insert the registry row in the same transaction; a PK violation answers 409. | DB primary key + unique | planned |
 | IM1a | `items.sku` cannot change once the item has a `finish_good_details` row, active or removed: it is the integration SKU (`docs/integration/README.md:73`; FG update ignores `code` today, `inventory/fg/fg.service.ts:373`). An item that never had the FG role keeps today's RM barcode edit, as a SKU edit. |
 | IM1b | One term everywhere: column `sku`, wire field `sku` in the FG and RM app API, UI label "SKU" in both menus, import and export header "SKU". Import accepts the old headers (FG code, RM barcode) as aliases. The Integration API keeps `code` and `fg_code` on the wire (Q4); the adapter maps them to `sku`. | service | planned |
 | IM2 | An item has a role while its role row exists with `removed_at IS NULL`. A live item has at least one active role. | service under the item lock | planned |
@@ -92,6 +92,7 @@ Out of scope:
 | IM20 | A mutation refreshes both views: both web query roots, and a sheet job per role from the roles before and after the mutation (upsert for an active role, delete for a removed role). | web hooks + service | planned |
 | IM21 | A canonical item slug never equals a legacy slug of another item. Slug lookup tries the canonical slug first, then the legacy slug of the menu's source (`FG` or `RM`). | backfill precondition + create and edit service | planned |
 | IM22 | The integration catalog keeps a tombstone for every FG that leaves the catalog, also after clean Trash, retention, and for FG `KA-0.4MM`. The tombstone stores the full catalog snapshot of the FG at that moment, so the response keeps the wire shape ([api.md#integration-api-apiintegrationv1](api.md#integration-api-apiintegrationv1)). | `item_catalog_tombstones` | planned |
+| IM23 | An integration stock document accepts an item that ever had the FG role: an active or removed `finish_good_details` row, a trashed item, or a cleaned FG through its registry row and tombstone. Catalog eligibility (active FG role) is separate from document acceptance, as `docs/integration/README.md:198` accepts deleted FG today. | integration stock document service | planned |
 
 Rules that this design replaces in other modules (their docs change in the plan):
 
@@ -121,6 +122,8 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC11 | Given an FG role removed from a dual-role item, or an FG item cleaned from Trash, when the integration client runs an incremental sync from an old watermark, then it receives a tombstone for that FG. | route test |
 | AC12 | Given pair F/R with slugs `bar`/`foo` and pair G/S with slugs `foo`/`baz`, then the backfill stops at BF-P9 and names both items. | migration test |
 | AC14 | Given FG A with SKU X in Trash, when a user creates an item with SKU X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
+| AC16 | Given FG A with SKU X cleaned from Trash, when a user creates an item with SKU X, then 409 (registry). Given a dual-role item whose FG role was removed, when an offline sale with its SKU arrives, then the document posts to that item. | route test |
+| AC17 | Given a pending RM stock import job created before the release, when the release runs, then the job is drained by the old worker before the backup, or discarded; no old job runs on the new build. | release runbook check on the copy of production |
 | AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
 
