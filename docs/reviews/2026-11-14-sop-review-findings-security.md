@@ -64,5 +64,5 @@ None.
 
 Findings: 🟡 1 — exchange-rate.worker.ts:63 BI fetch without a timeout (S23, C04)
 Remediation: fixed — 15 s `AbortSignal.timeout` on every BI request, with a test
-Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (23 changed files, 1 security scope(s))`
+Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (25 changed files, 1 security scope(s))` (after the 🟡 fix)
 Status: PASS
