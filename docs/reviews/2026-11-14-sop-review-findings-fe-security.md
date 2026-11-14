@@ -50,5 +50,5 @@ None.
 
 Findings: none
 Remediation: not needed
-Re-review: pending the scan after this commit
+Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (47 changed files, 2 security scope(s))`
 Status: PASS
