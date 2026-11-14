@@ -1,0 +1,952 @@
+{
+  "endpoint": "GET /api/app/forecast/rm",
+  "items": [
+    {
+      "add_ss_ratio": 0,
+      "available_stock": 108,
+      "current_stock": 30,
+      "effective_safety_stock": 22,
+      "forecast_buffer": null,
+      "in_qc_quantity": 0,
+      "lead_time": null,
+      "mape": null,
+      "monthly_data": [
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 20,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 20,
+          "is_actionable": true,
+          "model_used": null,
+          "month": 10,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 160,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 160,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 11,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 205,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 205,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 12,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 190,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 190,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 1,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2027
+        }
+      ],
+      "moq": 0,
+      "need_produce": 20,
+      "net_stock": 8,
+      "note": null,
+      "open_po_monthly": [
+        {
+          "month": 10,
+          "quantity": 100,
+          "year": 2026
+        }
+      ],
+      "open_po_quantity": 100,
+      "planning": {
+        "effective_horizon": 4,
+        "group": "FP_LOCAL",
+        "hidden_at": null,
+        "monthly": [
+          {
+            "effective_need": 20,
+            "locked": false,
+            "month": 10,
+            "override_need": null,
+            "source_need": 20,
+            "year": 2026
+          },
+          {
+            "effective_need": 160,
+            "locked": false,
+            "month": 11,
+            "override_need": null,
+            "source_need": 160,
+            "year": 2026
+          },
+          {
+            "effective_need": 205,
+            "locked": false,
+            "month": 12,
+            "override_need": null,
+            "source_need": 205,
+            "year": 2026
+          },
+          {
+            "effective_need": 190,
+            "locked": false,
+            "month": 1,
+            "override_need": null,
+            "source_need": 190,
+            "year": 2027
+          }
+        ],
+        "purchase_category": "LOCAL",
+        "recommendation_quantity": 467,
+        "safety_stock": 22,
+        "source": "FG_BOM",
+        "supplier_priority_valid": true,
+        "total_need": 575,
+        "total_need_two_months": 180,
+        "work_order_id": null
+      },
+      "recipe_safety_stock_avg": 135,
+      "recommendation_correction": null,
+      "recommendation_quantity": 467,
+      "rm_code": "IMB-RM-01",
+      "rm_name": "Baseline IMB-RM-01",
+      "rm_slug": "imb-rm-01",
+      "safety_percentage": 0,
+      "safety_stock": 22,
+      "safety_stock_summary": null,
+      "sales_history": [
+        {
+          "actual_sales": 0,
+          "month": 9,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 10,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 11,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 12,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 1,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 2,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 3,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 4,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 5,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 6,
+          "year": 2026
+        },
+        {
+          "actual_sales": 120,
+          "month": 7,
+          "year": 2026
+        },
+        {
+          "actual_sales": 180,
+          "month": 8,
+          "year": 2026
+        },
+        {
+          "actual_sales": 240,
+          "month": 9,
+          "year": 2026
+        }
+      ],
+      "stock_last_balance": null,
+      "total_demand": 597,
+      "total_forecast": 575,
+      "total_need": 575,
+      "total_need_horizon": null,
+      "total_need_horizon_effective": 4,
+      "uom": "IMB GR",
+      "work_order_approved_at": null,
+      "work_order_approved_by": null,
+      "work_order_id": null,
+      "work_order_po_gaps": [],
+      "work_order_quantity": null,
+      "work_order_status": null,
+      "work_order_version": null,
+      "z_value": 1.65
+    },
+    {
+      "add_ss_ratio": 0,
+      "available_stock": 531,
+      "current_stock": 500,
+      "effective_safety_stock": 9,
+      "forecast_buffer": null,
+      "in_qc_quantity": 0,
+      "lead_time": null,
+      "mape": null,
+      "monthly_data": [
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 0,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 0,
+          "is_actionable": true,
+          "model_used": null,
+          "month": 10,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 70,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 70,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 11,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 90,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 90,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 12,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 80,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 80,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 1,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2027
+        }
+      ],
+      "moq": 0,
+      "need_produce": 0,
+      "net_stock": 491,
+      "note": null,
+      "open_po_monthly": [
+        {
+          "month": 10,
+          "quantity": 40,
+          "year": 2026
+        }
+      ],
+      "open_po_quantity": 40,
+      "planning": {
+        "effective_horizon": 4,
+        "group": "FP_LOCAL",
+        "hidden_at": null,
+        "monthly": [
+          {
+            "effective_need": 0,
+            "locked": false,
+            "month": 10,
+            "override_need": null,
+            "source_need": 0,
+            "year": 2026
+          },
+          {
+            "effective_need": 70,
+            "locked": false,
+            "month": 11,
+            "override_need": null,
+            "source_need": 70,
+            "year": 2026
+          },
+          {
+            "effective_need": 90,
+            "locked": false,
+            "month": 12,
+            "override_need": null,
+            "source_need": 90,
+            "year": 2026
+          },
+          {
+            "effective_need": 80,
+            "locked": false,
+            "month": 1,
+            "override_need": null,
+            "source_need": 80,
+            "year": 2027
+          }
+        ],
+        "purchase_category": "LOCAL",
+        "recommendation_quantity": 0,
+        "safety_stock": 9,
+        "source": "FG_BOM",
+        "supplier_priority_valid": true,
+        "total_need": 240,
+        "total_need_two_months": 70,
+        "work_order_id": null
+      },
+      "recipe_safety_stock_avg": 67.5,
+      "recommendation_correction": null,
+      "recommendation_quantity": 0,
+      "rm_code": "IMB-RM-02",
+      "rm_name": "Baseline IMB-RM-02",
+      "rm_slug": "imb-rm-02",
+      "safety_percentage": 0,
+      "safety_stock": 9,
+      "safety_stock_summary": null,
+      "sales_history": [
+        {
+          "actual_sales": 0,
+          "month": 9,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 10,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 11,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 12,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 1,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 2,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 3,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 4,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 5,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 6,
+          "year": 2026
+        },
+        {
+          "actual_sales": 60,
+          "month": 7,
+          "year": 2026
+        },
+        {
+          "actual_sales": 90,
+          "month": 8,
+          "year": 2026
+        },
+        {
+          "actual_sales": 120,
+          "month": 9,
+          "year": 2026
+        }
+      ],
+      "stock_last_balance": null,
+      "total_demand": 249,
+      "total_forecast": 240,
+      "total_need": 240,
+      "total_need_horizon": null,
+      "total_need_horizon_effective": 4,
+      "uom": "IMB PCS",
+      "work_order_approved_at": null,
+      "work_order_approved_by": null,
+      "work_order_id": null,
+      "work_order_po_gaps": [],
+      "work_order_quantity": null,
+      "work_order_status": null,
+      "work_order_version": null,
+      "z_value": 1.65
+    },
+    {
+      "add_ss_ratio": 0,
+      "available_stock": 12.5,
+      "current_stock": 12.5,
+      "effective_safety_stock": 0,
+      "forecast_buffer": null,
+      "in_qc_quantity": 0,
+      "lead_time": null,
+      "mape": null,
+      "monthly_data": [
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 0,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 0,
+          "is_actionable": true,
+          "model_used": null,
+          "month": 10,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 0,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 0,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 11,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 0,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 0,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 12,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 0,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 0,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 1,
+          "need_buy": false,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2027
+        }
+      ],
+      "moq": 0,
+      "need_produce": 0,
+      "net_stock": 12.5,
+      "note": null,
+      "open_po_monthly": [],
+      "open_po_quantity": 0,
+      "planning": {
+        "effective_horizon": 4,
+        "group": "FP_IMPORT",
+        "hidden_at": null,
+        "monthly": [
+          {
+            "effective_need": 0,
+            "locked": false,
+            "month": 10,
+            "override_need": null,
+            "source_need": 0,
+            "year": 2026
+          },
+          {
+            "effective_need": 0,
+            "locked": false,
+            "month": 11,
+            "override_need": null,
+            "source_need": 0,
+            "year": 2026
+          },
+          {
+            "effective_need": 0,
+            "locked": false,
+            "month": 12,
+            "override_need": null,
+            "source_need": 0,
+            "year": 2026
+          },
+          {
+            "effective_need": 0,
+            "locked": false,
+            "month": 1,
+            "override_need": null,
+            "source_need": 0,
+            "year": 2027
+          }
+        ],
+        "purchase_category": null,
+        "recommendation_quantity": 0,
+        "safety_stock": 0,
+        "source": "RM_ENGINE",
+        "supplier_priority_valid": false,
+        "total_need": 0,
+        "total_need_two_months": 0,
+        "work_order_id": null
+      },
+      "recipe_safety_stock_avg": 4.625,
+      "recommendation_correction": null,
+      "recommendation_quantity": 0,
+      "rm_code": "IMB-RM-O",
+      "rm_name": "Baseline IMB-RM-O",
+      "rm_slug": "imb-rm-o",
+      "safety_percentage": 0,
+      "safety_stock": 0,
+      "safety_stock_summary": null,
+      "sales_history": [
+        {
+          "actual_sales": 0,
+          "month": 9,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 10,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 11,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 12,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 1,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 2,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 3,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 4,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 5,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 6,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 7,
+          "year": 2026
+        },
+        {
+          "actual_sales": 7.5,
+          "month": 8,
+          "year": 2026
+        },
+        {
+          "actual_sales": 11,
+          "month": 9,
+          "year": 2026
+        }
+      ],
+      "stock_last_balance": null,
+      "total_demand": 0,
+      "total_forecast": 0,
+      "total_need": 0,
+      "total_need_horizon": null,
+      "total_need_horizon_effective": 4,
+      "uom": "IMB GR",
+      "work_order_approved_at": null,
+      "work_order_approved_by": null,
+      "work_order_id": null,
+      "work_order_po_gaps": [],
+      "work_order_quantity": null,
+      "work_order_status": null,
+      "work_order_version": null,
+      "z_value": 1.65
+    },
+    {
+      "add_ss_ratio": 0,
+      "available_stock": 20,
+      "current_stock": 9,
+      "effective_safety_stock": 9,
+      "forecast_buffer": null,
+      "in_qc_quantity": 0,
+      "lead_time": null,
+      "mape": null,
+      "monthly_data": [
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 10,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 10,
+          "is_actionable": true,
+          "model_used": null,
+          "month": 10,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 12,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 12,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 11,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 14,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 14,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 12,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2026
+        },
+        {
+          "actual_sales": null,
+          "add_ss_ratio": 0,
+          "additional_ratio": 0,
+          "base_forecast": 16,
+          "buffer_percentage": null,
+          "buffer_quantity": 0,
+          "final_forecast": 16,
+          "is_actionable": false,
+          "model_used": null,
+          "month": 1,
+          "need_buy": true,
+          "safety_stock_ratio": 0,
+          "status": null,
+          "system_ratio": 0,
+          "trend": "STABLE",
+          "year": 2027
+        }
+      ],
+      "moq": 0,
+      "need_produce": 10,
+      "net_stock": 0,
+      "note": null,
+      "open_po_monthly": [
+        {
+          "month": 10,
+          "quantity": 20,
+          "year": 2026
+        }
+      ],
+      "open_po_quantity": 20,
+      "paired_fg_stock": {
+        "fg_code": "IMB-FG-P",
+        "fg_stock": 6,
+        "rm_stock": 3
+      },
+      "planning": {
+        "effective_horizon": 4,
+        "group": "FFO",
+        "hidden_at": null,
+        "monthly": [
+          {
+            "effective_need": 10,
+            "locked": false,
+            "month": 10,
+            "override_need": null,
+            "source_need": 10,
+            "year": 2026
+          },
+          {
+            "effective_need": 12,
+            "locked": false,
+            "month": 11,
+            "override_need": null,
+            "source_need": 12,
+            "year": 2026
+          },
+          {
+            "effective_need": 14,
+            "locked": false,
+            "month": 12,
+            "override_need": null,
+            "source_need": 14,
+            "year": 2026
+          },
+          {
+            "effective_need": 16,
+            "locked": false,
+            "month": 1,
+            "override_need": null,
+            "source_need": 16,
+            "year": 2027
+          }
+        ],
+        "purchase_category": "FRAGRANCE",
+        "recommendation_quantity": 32,
+        "safety_stock": 9,
+        "source": "FG_BOM",
+        "supplier_priority_valid": true,
+        "total_need": 52,
+        "total_need_two_months": 22,
+        "work_order_id": null
+      },
+      "recipe_safety_stock_avg": 0,
+      "recommendation_correction": null,
+      "recommendation_quantity": 32,
+      "rm_code": "IMB-RM-P",
+      "rm_name": "Baseline IMB-RM-P",
+      "rm_slug": "imb-rm-p",
+      "safety_percentage": 0,
+      "safety_stock": 9,
+      "safety_stock_summary": null,
+      "sales_history": [
+        {
+          "actual_sales": 0,
+          "month": 9,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 10,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 11,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 12,
+          "year": 2025
+        },
+        {
+          "actual_sales": 0,
+          "month": 1,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 2,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 3,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 4,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 5,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 6,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 7,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 8,
+          "year": 2026
+        },
+        {
+          "actual_sales": 0,
+          "month": 9,
+          "year": 2026
+        }
+      ],
+      "stock_last_balance": null,
+      "total_demand": 61,
+      "total_forecast": 52,
+      "total_need": 52,
+      "total_need_horizon": null,
+      "total_need_horizon_effective": 4,
+      "uom": "IMB PCS",
+      "work_order_approved_at": null,
+      "work_order_approved_by": null,
+      "work_order_id": null,
+      "work_order_po_gaps": [],
+      "work_order_quantity": null,
+      "work_order_status": null,
+      "work_order_version": null,
+      "z_value": 1.65
+    }
+  ],
+  "params": {
+    "horizon": "4",
+    "month": "10",
+    "sortBy": "code",
+    "sortOrder": "asc",
+    "start_month": "10",
+    "start_year": "2026",
+    "take": "500",
+    "visibility": "ALL",
+    "year": "2026"
+  },
+  "total": 4
+}

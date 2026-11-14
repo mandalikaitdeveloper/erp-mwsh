@@ -1,0 +1,108 @@
+{
+  "details": {
+    "PO-202610-IMB1": {
+      "ok": {
+        "category": "LOCAL",
+        "destination_warehouse": {
+          "name": "IMB RM Warehouse",
+          "slug": "imb-wh-rm"
+        },
+        "expected_delivery_date": "2026-11-10T00:00:00.000Z",
+        "items": [
+          {
+            "cancelled_qty": 0,
+            "expected_delivery_date": "2026-11-10T00:00:00.000Z",
+            "missing_qty": 0,
+            "open_qty": 100,
+            "ordered_qty": 100,
+            "received_qty": 0,
+            "rm": {
+              "category": "IMB Oil",
+              "code": "IMB-RM-01",
+              "name": "Baseline IMB-RM-01",
+              "slug": "imb-rm-01",
+              "uom": "IMB GR"
+            },
+            "slug": "imb-po-01-item-1"
+          },
+          {
+            "cancelled_qty": 10,
+            "expected_delivery_date": "2026-11-10T00:00:00.000Z",
+            "missing_qty": 0,
+            "open_qty": 40,
+            "ordered_qty": 50,
+            "received_qty": 0,
+            "rm": {
+              "category": "IMB Packaging",
+              "code": "IMB-RM-02",
+              "name": "Baseline IMB-RM-02",
+              "slug": "imb-rm-02",
+              "uom": "IMB PCS"
+            },
+            "slug": "imb-po-01-item-2"
+          }
+        ],
+        "ordered_at": "2026-10-03T00:00:00.000Z",
+        "po_date": "2026-10-01T00:00:00.000Z",
+        "po_number": "PO-202610-IMB1",
+        "slug": "imb-po-01",
+        "status": "ORDERED",
+        "supplier": {
+          "code": "IMB-SUP-L",
+          "name": "IMB Local Supplier",
+          "source": "LOCAL"
+        },
+        "updated_at": "2026-10-07T00:00:00.000Z",
+        "version": 1
+      }
+    },
+    "PO-202610-IMB2": {
+      "ok": {
+        "category": "FRAGRANCE",
+        "destination_warehouse": {
+          "name": "IMB RM Warehouse",
+          "slug": "imb-wh-rm"
+        },
+        "expected_delivery_date": "2026-11-10T00:00:00.000Z",
+        "items": [
+          {
+            "cancelled_qty": 0,
+            "expected_delivery_date": "2026-11-10T00:00:00.000Z",
+            "missing_qty": 0,
+            "open_qty": 20,
+            "ordered_qty": 20,
+            "received_qty": 0,
+            "rm": {
+              "category": "IMB Packaging",
+              "code": "IMB-RM-P",
+              "name": "Baseline IMB-RM-P",
+              "slug": "imb-rm-p",
+              "uom": "IMB PCS"
+            },
+            "slug": "imb-po-02-item-1"
+          }
+        ],
+        "ordered_at": "2026-10-03T00:00:00.000Z",
+        "po_date": "2026-10-01T00:00:00.000Z",
+        "po_number": "PO-202610-IMB2",
+        "slug": "imb-po-02",
+        "status": "PARTIALLY_RECEIVED",
+        "supplier": {
+          "code": "IMB-SUP-F",
+          "name": "IMB Fragrance Supplier",
+          "source": "LOCAL"
+        },
+        "updated_at": "2026-10-07T00:00:00.000Z",
+        "version": 1
+      }
+    }
+  },
+  "endpoint": "GET /api/integration/v1/purchase-orders/:po_number",
+  "params": {
+    "scopes": [
+      "integration:purchase-order:fragrance:read",
+      "integration:purchase-order:import:read",
+      "integration:purchase-order:local:read"
+    ]
+  }
+}

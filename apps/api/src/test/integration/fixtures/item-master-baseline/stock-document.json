@@ -1,0 +1,5 @@
+{
+  "endpoint": "POST /api/integration/v1/stock-documents",
+  "note": "no read path: stock-document.route.ts registers only POST /. Its posted effect is visible in outlet-stock.json.",
+  "read_path": null
+}

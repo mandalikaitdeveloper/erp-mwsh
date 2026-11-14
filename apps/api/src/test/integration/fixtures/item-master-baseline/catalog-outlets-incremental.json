@@ -1,0 +1,9 @@
+{
+  "endpoint": "GET /api/integration/v1/catalog/outlets",
+  "items": [],
+  "pages": 1,
+  "params": {
+    "take": "100",
+    "updated_since": "2026-10-15T00:00:00.000Z"
+  }
+}

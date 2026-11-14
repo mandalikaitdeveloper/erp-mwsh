@@ -1,0 +1,205 @@
+{
+  "endpoint": "GET /api/integration/v1/outlets/:code/stock",
+  "outlets": {
+    "IMB-OUT-1": {
+      "fg_codes": {
+        "ok": {
+          "items": [
+            {
+              "fg_code": "IMB-FG-01",
+              "fg_name": "Baseline IMB-FG-01",
+              "fg_slug": "imb-fg-01",
+              "qty": 12,
+              "updated_at": "2026-10-06T00:00:00.000Z"
+            },
+            {
+              "fg_code": "IMB-FG-02",
+              "fg_name": "Baseline IMB-FG-02",
+              "fg_slug": "imb-fg-02",
+              "qty": 0,
+              "updated_at": "2026-10-06T00:00:00.000Z"
+            },
+            {
+              "fg_code": "IMB-FG-03",
+              "fg_name": "Baseline IMB-FG-03",
+              "fg_slug": "imb-fg-03",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-04",
+              "fg_name": "Baseline IMB-FG-04",
+              "fg_slug": "imb-fg-04",
+              "qty": -2,
+              "updated_at": "2026-10-06T00:00:00.000Z"
+            },
+            {
+              "fg_code": "IMB-FG-05",
+              "fg_name": "Baseline IMB-FG-05",
+              "fg_slug": "imb-fg-05",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-06",
+              "fg_name": "Baseline IMB-FG-06",
+              "fg_slug": "imb-fg-06",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-P",
+              "fg_name": "Baseline IMB-FG-P",
+              "fg_slug": "imb-fg-p",
+              "qty": 0,
+              "updated_at": null
+            }
+          ],
+          "last_updated_at": "2026-10-06T00:00:00.000Z",
+          "next_cursor": null,
+          "outlet": {
+            "code": "IMB-OUT-1",
+            "name": "IMB Outlet 1",
+            "slug": "imb-outlet-1",
+            "type": "RETAIL"
+          },
+          "server_time": "<server_time>"
+        }
+      },
+      "paged": {
+        "ok": [
+          {
+            "items": [
+              {
+                "fg_code": "IMB-FG-01",
+                "fg_name": "Baseline IMB-FG-01",
+                "fg_slug": "imb-fg-01",
+                "qty": 12,
+                "updated_at": "2026-10-06T00:00:00.000Z"
+              },
+              {
+                "fg_code": "IMB-FG-04",
+                "fg_name": "Baseline IMB-FG-04",
+                "fg_slug": "imb-fg-04",
+                "qty": -2,
+                "updated_at": "2026-10-06T00:00:00.000Z"
+              }
+            ],
+            "last_updated_at": "2026-10-06T00:00:00.000Z",
+            "next_cursor": null,
+            "outlet": {
+              "code": "IMB-OUT-1",
+              "name": "IMB Outlet 1",
+              "slug": "imb-outlet-1",
+              "type": "RETAIL"
+            },
+            "server_time": "<server_time>"
+          }
+        ]
+      }
+    },
+    "IMB-OUT-2": {
+      "fg_codes": {
+        "ok": {
+          "items": [
+            {
+              "fg_code": "IMB-FG-01",
+              "fg_name": "Baseline IMB-FG-01",
+              "fg_slug": "imb-fg-01",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-02",
+              "fg_name": "Baseline IMB-FG-02",
+              "fg_slug": "imb-fg-02",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-03",
+              "fg_name": "Baseline IMB-FG-03",
+              "fg_slug": "imb-fg-03",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-04",
+              "fg_name": "Baseline IMB-FG-04",
+              "fg_slug": "imb-fg-04",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-05",
+              "fg_name": "Baseline IMB-FG-05",
+              "fg_slug": "imb-fg-05",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-06",
+              "fg_name": "Baseline IMB-FG-06",
+              "fg_slug": "imb-fg-06",
+              "qty": 0,
+              "updated_at": null
+            },
+            {
+              "fg_code": "IMB-FG-P",
+              "fg_name": "Baseline IMB-FG-P",
+              "fg_slug": "imb-fg-p",
+              "qty": 4,
+              "updated_at": "2026-10-06T00:00:00.000Z"
+            }
+          ],
+          "last_updated_at": "2026-10-06T00:00:00.000Z",
+          "next_cursor": null,
+          "outlet": {
+            "code": "IMB-OUT-2",
+            "name": "IMB Outlet 2",
+            "slug": "imb-outlet-2",
+            "type": "ONLINE"
+          },
+          "server_time": "<server_time>"
+        }
+      },
+      "paged": {
+        "ok": [
+          {
+            "items": [
+              {
+                "fg_code": "IMB-FG-P",
+                "fg_name": "Baseline IMB-FG-P",
+                "fg_slug": "imb-fg-p",
+                "qty": 4,
+                "updated_at": "2026-10-06T00:00:00.000Z"
+              }
+            ],
+            "last_updated_at": "2026-10-06T00:00:00.000Z",
+            "next_cursor": null,
+            "outlet": {
+              "code": "IMB-OUT-2",
+              "name": "IMB Outlet 2",
+              "slug": "imb-outlet-2",
+              "type": "ONLINE"
+            },
+            "server_time": "<server_time>"
+          }
+        ]
+      }
+    }
+  },
+  "params": {
+    "fg_codes": [
+      "IMB-FG-01",
+      "IMB-FG-02",
+      "IMB-FG-03",
+      "IMB-FG-04",
+      "IMB-FG-05",
+      "IMB-FG-06",
+      "IMB-FG-P"
+    ],
+    "period": "current business month (Asia/Jakarta)",
+    "take": "100"
+  }
+}
