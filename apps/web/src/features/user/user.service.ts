@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { ResponseRoleOptionSchema, type ResponseRoleOptionDTO } from "@erp/shared/rbac/role/role-options.schema";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
     QueryUserDTO,
@@ -63,3 +64,9 @@ export const resetPassword = (id: string, password: string): Promise<{ success: 
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
+
+/** Role choices for the user screens (`GET /users/role-options`). */
+export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> => {
+    const response: unknown = await apiFetch(`${BASE}/role-options`);
+    return ResponseRoleOptionSchema.array().parse(response);
+};

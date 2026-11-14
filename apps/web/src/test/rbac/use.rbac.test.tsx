@@ -23,7 +23,9 @@ import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { ROLE_OPTIONS_QUERY_KEY } from "@/features/user/user.role";
+import { roleOptionQueries } from "@/features/user/user.queries";
+
+const ROLE_OPTIONS_QUERY_KEY = roleOptionQueries.options().queryKey;
 import * as divisionService from "@/features/rbac/division/division.service";
 import * as positionService from "@/features/rbac/position/position.service";
 import * as roleService from "@/features/rbac/role/role.service";

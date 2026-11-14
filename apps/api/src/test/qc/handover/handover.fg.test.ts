@@ -64,6 +64,28 @@ describe("Handover of Kertas Tester to an FG warehouse", () => {
         expect(item.fg_id).toBe(ctx.fgIds[0]!);
     });
 
+    test("AC3, D09: receive of a handover with several lots stores fg_id on every item", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        const first = await receiveAndCount(ctx, 40, { good: 40 });
+        const second = await receiveAndCount(ctx, 30, { good: 30 });
+        const draft = (await handoverService.create({
+            source_warehouse_slug: ctx.qcWarehouse.slug, destination_warehouse_slug: ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(),
+            items: [
+                { lot_slug: first.lotSlug, expected_lot_version: 3, qty: 40 },
+                { lot_slug: second.lotSlug, expected_lot_version: 3, qty: 30 },
+            ],
+        }, maker)).handover;
+        const pending = (await handoverService.submit(draft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        const qc = (await handoverService.approveQc(draft.slug, { expected_version: pending.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
+        const approved = (await handoverService.approveRm(draft.slug, { expected_version: qc.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
+        await receive(approved);
+        const items = await prisma.qCHandoverItem.findMany({ where: { handover: { slug: approved.slug } }, select: { fg_id: true } });
+        expect(items).toHaveLength(2);
+        expect(items.map((item) => item.fg_id)).toEqual([ctx.fgIds[0]!, ctx.fgIds[0]!]);
+        expect(await fgBalance(ctx.fgIds[0]!, ctx.destination.id)).toBe(70);
+    });
+
     test("AC4, AB6: reverse posts the stored FG back even after the pair and the warehouse type change", async () => {
         const { ctx, approved } = await seedApproved({ good: 90, reject: 10 }, 90);
         const { handover: received } = await receive(approved);

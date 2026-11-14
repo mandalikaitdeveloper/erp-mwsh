@@ -252,8 +252,8 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - Routes `export default` the Hono instance and put `validate(...)` and `requirePerm(...)`
   before each handler. Exception: a self-service route under `modules/application/me/` touches
   only the token's account rows and has no `requirePerm` (S01, S05). Exception: the `GET /` list
-  of a global master lookup on the BSEC001 allowlist (unit, size, FG and RM category) has no
-  `requirePerm` (S01, global lookup read). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
+  of a global master lookup on the BSEC001 allowlist (unit, size, FG and RM category, exchange
+  rates) has no `requirePerm` (S01, global lookup read). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
   `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
@@ -330,7 +330,7 @@ NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventio
 bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # serial bun test, needs apps/api/.env.test
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
-bun run check:parity                                # Prisma enums ↔ @erp/shared, BE ↔ FE modules
+bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
 bun audit                                           # when dependencies changed

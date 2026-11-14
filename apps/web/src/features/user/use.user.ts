@@ -6,9 +6,10 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { FetchError } from "@/lib/utils/error";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { userQueries } from "./user.queries";
+import { roleOptionQueries, userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
+import type { ResponseRoleOptionDTO } from "@erp/shared/rbac/role/role-options.schema";
 import type {
     QueryUserDTO,
     ResponseUserDTO,
@@ -181,4 +182,24 @@ export function useUserQuery(params: QueryUserDTO) {
         isFetching: q.isFetching,
         isError: q.isError,
     };
+}
+
+export type ToRoleSelectOptionsOptions = {
+    excludeSystem?: boolean;
+};
+
+export const toRoleSelectOptions = (
+    items: readonly ResponseRoleOptionDTO[],
+    options?: ToRoleSelectOptionsOptions,
+): { value: string; label: string }[] => {
+    const filtered = options?.excludeSystem ? items.filter((role) => !role.is_system) : items;
+    return filtered.map((role) => ({ value: role.id, label: role.name }));
+};
+
+export type UseRoleOptionsOptions = ToRoleSelectOptionsOptions;
+
+/** Role dropdown options `{ value, label }` for `SelectForm` / `SelectFilter`. */
+export function useRoleOptions(options?: UseRoleOptionsOptions) {
+    const { data, isLoading } = useQuery(roleOptionQueries.options());
+    return { options: toRoleSelectOptions(data ?? [], options), isLoading };
 }

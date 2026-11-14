@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, test, expect } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import {
     processRmRunChunk,
     prepareRmRunCandidates,
@@ -292,6 +293,19 @@ describe("findEligibleRmsForRun", () => {
             skipped_rm_count: 1,
             skipped_rms: ["rm-corrupt"],
         });
+    });
+
+    test("rejects a run whose last period passes year 2100 before any query", async () => {
+        const db = {
+            rawMaterial: { findMany: async () => { throw new Error("must not query"); } },
+            $queryRaw: async () => { throw new Error("must not query"); },
+        };
+
+        await expect(runRmForecast(
+            db as never,
+            { start_month: 12, start_year: 2100, horizon: 12, model_used: "AUTO" },
+            "rm-run-shared@test.local",
+        )).rejects.toThrow(FORECAST_PERIOD_RANGE_ERROR);
     });
 
     test("targeted run does not swallow SELECT decoding failures", async () => {

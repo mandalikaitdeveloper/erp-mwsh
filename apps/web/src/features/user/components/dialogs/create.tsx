@@ -17,8 +17,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { generateStrongPassword } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
-import { useFormUser } from "../../use.user";
-import { useRoleOptions } from "../../user.role";
+import { useFormUser, useRoleOptions } from "../../use.user";
 import { RequestUserSchema } from "../../user.schema";
 
 const CreateUserSchema = RequestUserSchema.omit({ status: true });

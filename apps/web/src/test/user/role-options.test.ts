@@ -10,7 +10,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { apiFetch } from "@/lib/api";
-import { listRoleOptions, ROLE_OPTIONS_QUERY_KEY, roleOptionQueries, toRoleSelectOptions, useRoleOptions } from "@/features/user/user.role";
+import { listRoleOptions } from "@/features/user/user.service";
+import { roleOptionQueries } from "@/features/user/user.queries";
+import { toRoleSelectOptions, useRoleOptions } from "@/features/user/use.user";
+import { USER_ROLE_OPTIONS_KEY } from "@/features/rbac/rbac-keys";
 
 const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => {
@@ -27,7 +30,7 @@ describe("user Role options", () => {
     it("GETs /users/role-options and parses the options", async () => {
         apiFetchMock.mockResolvedValueOnce([option] as never);
         await expect(listRoleOptions()).resolves.toEqual([option]);
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/role-options");
+        expect(apiFetchMock.mock.calls).toEqual([["/users/role-options"]]);
     });
 
     it("rejects a response in the old Position shape", async () => {
@@ -52,9 +55,9 @@ describe("user Role options", () => {
         ]);
     });
 
-    it("uses one stable query key", () => {
+    it("uses the one Role options key that the RBAC hooks invalidate", () => {
         expect(roleOptionQueries.options().queryKey).toEqual(["user.role-options"]);
-        expect(ROLE_OPTIONS_QUERY_KEY).toEqual(["user.role-options"]);
+        expect(roleOptionQueries.options().queryKey).toBe(USER_ROLE_OPTIONS_KEY);
     });
 
     it("offers all Roles by default via useRoleOptions for the user-list filter", async () => {

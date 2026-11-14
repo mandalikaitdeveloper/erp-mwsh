@@ -87,7 +87,7 @@ const CHECKS: Check[] = [
         id: "6c",
         rule: "FU01 / FF08 / DS-N01-N02 native controls in features and routes",
         pattern:
-            /<(select|option|datalist|dialog|details|summary|progress|meter|textarea|button)\b|<table(?![.\w-])|type=["'{]*(date|time|month|week|datetime-local|checkbox|radio|range|color)\b|(^|[^.\w$])(window\.)?(alert|confirm|prompt)\(|<(div|span|a|td|th|p|img|svg|li|label)\b[^>]*\stitle=/,
+            /<(select|option|datalist|dialog|details|summary|progress|meter|textarea|button)\b|<table(?![.\w-])|type=["'{]*(date|time|month|week|datetime-local|checkbox|radio|range|color)\b|(^|[^.\w$])(window\.)?(alert|confirm|prompt)\(|<(div|span|a|td|th|p|img|svg|li|label|Button)\b[^>]*\stitle=/,
         roots: ["src/features/", "src/app/"],
         exclude: (f) => isPrint(f) || isTest(f),
     },

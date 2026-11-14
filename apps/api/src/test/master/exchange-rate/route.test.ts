@@ -1,6 +1,8 @@
-import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, afterEach, mock } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { redisClient } from "../../../config/redis.js";
+import { env } from "../../../config/env.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
@@ -74,6 +76,14 @@ describe("GET /api/app/master/exchange-rates", () => {
     const res = await app.request("/api/app/master/exchange-rates");
     expect(res.status).toBe(401);
   });
+
+  // S01 global lookup read (owner decision 2026-11-14): the list needs no permission key.
+  test("200 for a token without a permission (global lookup read)", async () => {
+    const res = await app.request("/api/app/master/exchange-rates", {
+      headers: auth(noPermToken),
+    });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("POST /api/app/master/exchange-rates/refresh", () => {
@@ -109,5 +119,38 @@ describe("POST /api/app/master/exchange-rates/refresh", () => {
     expect(body.data.base).toBe("IDR");
     expect(body.data.stale).toBe(false);
     expect(body.data.rates.USD).toBe(16250);
+  });
+});
+
+describe("POST /api/app/master/exchange-rates/refresh rate limit", () => {
+  const clearRefreshBuckets = async () => {
+    const keys = await redisClient.keys("ratelimit:*:exchange-rate-refresh:*");
+    if (keys.length) await redisClient.del(...keys);
+  };
+  afterEach(clearRefreshBuckets);
+
+  test("429 on the 6th refresh by one account inside 60 s", async () => {
+    await clearRefreshBuckets();
+    globalThis.fetch = mockFetch;
+    // The limiter skips NODE_ENV=test; run its production path against the isolated test Redis.
+    const previous = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    const statuses: number[] = [];
+    let lastCode: string | undefined;
+    try {
+      for (let i = 0; i < 6; i++) {
+        const res = await app.request("/api/app/master/exchange-rates/refresh", {
+          method: "POST",
+          headers: auth(superToken),
+        });
+        statuses.push(res.status);
+        if (i === 5) lastCode = ((await res.json()) as { code?: string }).code;
+      }
+    } finally {
+      env.NODE_ENV = previous;
+      globalThis.fetch = originalFetch;
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(lastCode).toBe("RATE_LIMIT_EXCEEDED");
   });
 });

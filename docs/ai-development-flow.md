@@ -121,6 +121,8 @@ The Fast tier has no code review gate.
 
 ### 2.3 Platform bootstrap
 
+This flow has no §2.2. Other documents cite §2.3, so the number stays.
+
 Not applicable. The ERP platform existed before this flow: `apps/api`, `apps/web`,
 `packages/shared`, the root workspace, and CI (`.github/workflows/sop-gate.yml`) are in place.
 The first plan under this flow starts at phase 0 (§3). The earlier plans, specs, and reviews
@@ -388,7 +390,7 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 |---|---|
 | Branch name and job-type prefix | `branch-finish` §1: `bun scripts/check-protected-branch.ts --branch <name>` |
 | Conventional Commits | `branch-finish` §1: `bun scripts/check-commit-msg.ts --range origin/main..HEAD` |
-| Local Bun matches the `packageManager` pin | `branch-finish` §5: `bun run check:bun` (`scripts/check-bun-version.ts`) |
+| Local Bun matches the `packageManager` pin | `branch-finish` §2: `bun run check:bun` (`scripts/check-bun-version.ts`); `backend-verify` step 1 also runs it |
 | Conventions, architecture tests, types, tests, parity, workflow, security scan | `backend-verify`, `frontend-verify`, and CI (`docs/testing/ci.md`) |
 
 ## 9. Anti-patterns

@@ -25,7 +25,7 @@ import {
     systemRatio,
     type ForecastTrend,
 } from "../../../../../lib/planning/forecast.formula.utils.js";
-import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import { assertForecastPeriodRange, monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {
     RM_SELECT,
@@ -592,6 +592,7 @@ export const runRmForecast = async (
     const start_year = Number(body.start_year);
     const start_month = Number(body.start_month);
     const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
+    assertForecastPeriodRange(start_year, start_month, horizon);
     const model_used = body.model_used ?? "AUTO";
 
     const anchor = shiftMonth(start_year, start_month, -1);
