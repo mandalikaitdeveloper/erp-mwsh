@@ -16,7 +16,7 @@ owns the coverage.
 3. A module is done only when all its boxes are ticked and its **Done when** line passes.
 4. A box that does not apply gets `n/a` and one sentence with the reason. Never delete a box.
 5. A new finding during the work becomes a new box in the same module. Do not fix it silently.
-6. Each phase (implementation slice) ends with the phase gate in §2. The next slice starts only after a green gate. Production gets one release (K10).
+6. The phase gate in §2 runs at the contract SHA (plan T20, end of the serial backend track), at the end of the frontend track, and at integration. Inside the backend track, slices prove progress with their own tests (plan N1). Production gets one release (K10).
 
 ## 1. Scope and fixed constraints
 
