@@ -73,7 +73,8 @@ The wire shape does not change (Q4). The adapter maps:
 - A cleaned or archived FG item, and FG `KA-0.4MM` (written by the backfill) → a tombstone built from the stored catalog snapshot in `item_catalog_tombstones` (IM22), with the same fields, filters, and pagination as a live row. The reader applies the `codes` and `search` filters to the typed tombstone columns, merges live rows and tombstones in keyset order, and then applies the page limit.
 - Stock documents resolve `fg_code` to the item whose `sku` equals it, through `item_sku_registry`. They accept every item that ever had the FG role (IM23): an active or removed FG role, Trash, or a cleaned FG. SKUs are never reused (IM1), so the resolution is unique (AC14, AC16). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
 - The incremental-sync timestamp = the latest of `items.updated_at`, `finish_good_details.updated_at`, and `removed_at`.
-- Outlet stock and stock documents read and post `item_stocks` for items with an active FG role.
+- Outlet stock (read) lists items with an active FG role.
+- Stock documents (post) accept every item of IM23, a removed FG role included, and post to its `item_stocks`.
 
 Check (AC8): a saved baseline per endpoint; the post-release response has the same shape; each value equals the baseline or the approved value map (`PENDING`, `FAVOURITE` → `ACTIVE`). The check runs at the release, when the adapter goes live.
 
