@@ -28,6 +28,8 @@ This design stores each good once as an **item**. An item has the **FG role**, t
 - Exists: FG restore uses `inventory:fg:write` (`inventory/fg/fg.route.ts:121`). RM import revives a trashed RM (`inventory/rm/import/bulk/bulk.upsert.ts:183`).
 - Exists: the FG and RM web caches use separate query roots (`apps/web/src/features/inventory/fg/fg.queries.ts:5`, `.../rm/rm.queries.ts:8`); an FG update invalidates FG and forecast only (`use.fg.ts:75`) and enqueues the FG sheet only (`inventory/fg/fg.service.ts:500`).
 - Exists: the integration catalog sends the FG status, uses the FG `updated_at` for incremental sync (`apps/api/src/modules/integration/catalog/fg/fg.service.ts:7`), and sends a tombstone through `deleted_at` (`apps/api/src/lib/integration-catalog.ts:38`).
+- Exists: the integration stock document resolves an FG by `code`, Trash included (`apps/api/src/modules/integration/stock-document/stock-document.service.ts:118-126`); the catalog filter searches `code` and `name` (`apps/api/src/lib/integration-catalog.ts:27-31`).
+- Exists: PO amend changes the quantity of an open PO line (`purchase/po/amend/amend.service.ts:97-126,234`); a QC settlement reversal reopens a loan without a stock posting (`qc/issue/issue.service.ts:609-631`).
 - Exists: issuance channels are shared by FG and RM (`IssuanceChannel` relations `fg_issuances`, `rm_issuances`).
 - Data (copy of production as of 2026-10-26 and local `erp_v1`, read-only): 43 live FG, 75 live RM, 24 pairs, 27 FG codes equal to an RM barcode, 21 duplicated goods with stock in both tables, 4 pair keys with a nonzero FG and RM balance. A dump of 2026-11-12 had 77 pairs ([paired FG stock findings](../../forecast/paired-fg-stock/README.md#codebase-findings)). Recount before the release.
 - Not found: a good that needs a unit conversion between its roles (FG P2 already forces one unit per pair).
@@ -66,7 +68,8 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| IM1 | One item = one physical good. `items.code` is unique among live items. | DB partial unique | planned |
+| IM1 | One item = one physical good. `items.code` is unique among all items, Trash included, as `finish_goods.code` and `raw_materials.barcode` are today. A code is never reused. | DB unique | planned |
+| IM1a | `items.code` cannot change once the item has a `finish_good_details` row, active or removed: it is the integration SKU (`docs/integration/README.md:73`; FG update ignores `code` today, `inventory/fg/fg.service.ts:373`). An item that never had the FG role keeps today's RM barcode edit. | service | planned |
 | IM2 | An item has a role while its role row exists with `removed_at IS NULL`. A live item has at least one active role. | service under the item lock | planned |
 | IM3 | `items.status` is `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE`. Effects and transitions: [flow.md#status](flow.md#status). | Prisma enum + service | planned |
 | IM4 | Every write that reads roles or permissions locks the item rows first, in item id order, then reads the roles and checks permissions and guards ([flow.md#locks](flow.md#locks)). | service | planned |
@@ -74,7 +77,7 @@ Out of scope:
 | IM6 | Adding a role needs that role's write key; removing a role needs that role's delete key. The last active role cannot be removed; use Trash. | route + service after IM4 | planned |
 | IM7 | Role removal is soft (`removed_at`). Re-adding the role clears `removed_at`. Guards: [flow.md#roles](flow.md#roles). | service after IM4 | planned |
 | IM8 | One balance per item, location, condition, and period. Every quantity is `Decimal(18,2)`. | DB unique | planned |
-| IM9 | An item with the FG role takes whole quantities in every stock posting, every issuance write, and every new PO line, QC count, QC issue, and handover quantity. Adding the FG role is refused while the item has a fractional balance, issuance, open PO line remainder, open QC lot, or open QC issue. | ledger, issuance, PO, and QC writers after IM4 | planned |
+| IM9 | An item with the FG role takes whole quantities in every stock posting, issuance write, PO line write (create, amend, cancel), and QC quantity. Adding the FG role is refused while the item has a fractional obligation ([flow.md#fractional-obligation](flow.md#fractional-obligation)). | ledger, issuance, PO, and QC writers after IM4 | planned |
 | IM10 | Only an item with the RM role takes `HOLD`. Removing the RM role is refused while a `HOLD` balance or an open QC lot exists. | ledger and role service after IM4 | planned |
 | IM11 | A negative GOOD balance is allowed only for an integration stock document posting. | ledger + DB CHECK | planned |
 | IM12 | Prodev BR12 protects a member item on every writer of a protected field: FG and RM edit, status, bulk status, Others bulk action, Trash, imports, role removal. A Prodev member stays FG-only: adding the RM role to an open member is refused, and Prodev adopts only items without an active RM role. | service after IM4 | planned |
@@ -116,6 +119,8 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC10 | Given a handover received before the release for an old pair, when it is reversed after the release, then the reverse posts the item mapped from the stored `fg_id`. | service test |
 | AC11 | Given an FG role removed from a dual-role item, or an FG item cleaned from Trash, when the integration client runs an incremental sync from an old watermark, then it receives a tombstone for that FG. | route test |
 | AC12 | Given pair F/R with slugs `bar`/`foo` and pair G/S with slugs `foo`/`baz`, then the backfill stops at BF-P9 and names both items. | migration test |
+| AC14 | Given FG A with code X in Trash, when a user creates an item with code X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
+| AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
 
 ## Abuse cases

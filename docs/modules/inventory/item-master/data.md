@@ -24,7 +24,7 @@ erDiagram
     QC_INCOMING_ITEM ||--o{ QC_LOT : "composite (..., rm_id)"
     ITEM {
         uuid id PK "reused FG or RM id"
-        string code "unique among live items"
+        string code "unique, never reused"
         string slug UK
         string name
         enum status "ItemStatus"
@@ -51,11 +51,11 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Item` (`items`) | One physical good; shared fields | `slug` unique; partial unique `code` where `deleted_at IS NULL` | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
+| `Item` (`items`) | One physical good; shared fields | `slug` unique; `code` unique (Trash included, IM1) | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
 | `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
 | `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
 | `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
-| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22): FG id, `deleted_at`, and a `Json` snapshot of the catalog FG fields (code, slug, name, gender, status, and the other fields of `packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `deleted_at` | planned |
+| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `code`, `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `code`; GIN trigram `code`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | planned |
 | `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
 | `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
@@ -141,7 +141,7 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 
 | ID | Precondition | Source |
 |---|---|---|
-| BF-P1 | No live FG and live RM share a code unless they are a pair | Q2 |
+| BF-P1 | No FG code equals an RM barcode unless the two rows are a pair, Trash included (IM1) | Q2 |
 | BF-P2 | For every pair: no key (location, condition, period) where the FG and RM balances are both nonzero, except the 4 keys of Q3 | Q3 |
 | BF-P3 | For every pair: no issuance key (channel, year, month) where the FG and RM quantities are both nonzero | review r1 F4 |
 | BF-P4 | FG `KA-0.4MM` is in Trash and has no child row other than `fg_issuances` | Q2 |
@@ -151,7 +151,7 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P8 | After the mapping: every item with an active FG role has whole quantities in `item_stocks` and `item_issuances`; every `HOLD` balance belongs to an item with an active RM role. No rounding | review r2 F27 |
 | BF-P9 | No canonical item slug equals a legacy slug (`item_legacy_refs.source_slug`) of another item | review r2 F5, IM21 |
 | BF-P10 | After the mapping: every member of an `OPEN` Prodev projection is FG-only (no active RM role). Legacy adoption did not refuse a paired RM (`prodev/projection/projection.service.ts:367-393`) | review r3 F22, IM12 |
-| BF-P11 | After the mapping: no item with an active FG role has a fractional open PO line remainder, open QC lot quantity, or open QC issue quantity | review r3 F30, IM9 |
+| BF-P11 | After the mapping: no item with an active FG role has a fractional obligation ([flow.md#fractional-obligation](flow.md#fractional-obligation)) | review r3 F30, r4 F30, IM9 |
 
 Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 

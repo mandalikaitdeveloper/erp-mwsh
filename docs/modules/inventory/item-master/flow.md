@@ -70,10 +70,20 @@ sequenceDiagram
 
 | Operation | Refused when | Rule |
 |---|---|---|
-| Add FG role | the item has a fractional `item_stocks` or `item_issuances` quantity, an open PO line with a fractional remainder, an open QC lot, or an open QC issue with a fractional quantity | IM9 |
+| Add FG role | the item has a fractional obligation (below) | IM9 |
 | Add RM role | the item is an open Prodev member (members stay FG-only); the actor lacks fragrance access and the item has a stored fragrance supplier link (re-activation) | IM12, IM19 |
 | Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection; an open PO line has an FG warehouse destination; an open QC incoming lot or handover of the item has `destination_kind = FG` | IM6, IM12 |
 | Remove RM role | it is the last active role; a `HOLD` balance is nonzero; a QC lot of the item is open; an open PO line or an open Work Order uses it; a live FG recipe uses it as a component; the actor lacks fragrance access and the item has a stored fragrance supplier link | IM6, IM10, IM19 |
+
+### Fractional obligation
+
+One predicate for Add FG (IM9), BF-P11, and AC15. An item has a fractional obligation when any of these holds:
+- an `item_stocks` balance or an `item_issuances` quantity is fractional;
+- an open PO line has a fractional ordered, cancelled, or remaining quantity;
+- a QC incoming lot, count, or handover of the item is not final and has a fractional quantity;
+- a QC issue event of the item can still be reversed (settlement included, `qc/issue/issue.service.ts:609-631`) and has a fractional quantity.
+
+A whole quantity in an open document does not block Add FG. After the FG role is active, PO amend and cancel, and every QC write, refuse a fractional quantity under the item lock (IM9).
 
 A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. PO and QC document creation lock the item (IM4) and require the active role, so a removal and a new document cannot both pass.
 
