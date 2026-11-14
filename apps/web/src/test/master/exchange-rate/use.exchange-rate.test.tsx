@@ -51,3 +51,9 @@ describe("useActionRefreshExchangeRates", () => {
         expect(queryClient.getQueryData(exchangeRateQueries.rates().queryKey)).toBeUndefined();
     });
 });
+
+describe("exchangeRateQueries.rates (shared by purchase screens)", () => {
+    test("sets no retry of its own, so every reader keeps its QueryClient default", () => {
+        expect(exchangeRateQueries.rates().retry).toBeUndefined();
+    });
+});

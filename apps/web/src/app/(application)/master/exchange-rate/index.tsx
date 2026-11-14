@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ApiClientError } from "@/lib/api";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
-import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
+import { exchangeRateQueries, skipRetryWhenNoRate } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ExchangeRateUnavailable } from "@/features/master/exchange-rate/components/exchange-rate-unavailable";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(application)/master/exchange-rate/")({
         // Cold start: GET answers 503 while no rate is stored. The page shows an empty state
         // instead. A loader never refreshes: hover preload would fire the POST (finding 1).
         try {
-            return await queryClient.ensureQueryData(exchangeRateQueries.rates());
+            return await queryClient.ensureQueryData({ ...exchangeRateQueries.rates(), retry: skipRetryWhenNoRate });
         } catch (err) {
             if (err instanceof ApiClientError && err.status === 503) return null;
             throw err;
@@ -46,7 +46,7 @@ const fmtDate = (d: Date) =>
 
 function ExchangeRatePage() {
     usePageTitle("Kurs Valuta Asing");
-    const { rates, isLoading, error } = useExchangeRates();
+    const { rates, isLoading, error } = useExchangeRates({ onScreen: true });
     const unavailable = !rates && error instanceof ApiClientError && error.status === 503;
 
     return (
