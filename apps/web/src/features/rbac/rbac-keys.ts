@@ -8,7 +8,7 @@ export const RBAC_KEYS = {
     account: ["rbac.account"],
 } as const;
 
-/** Query roots owned by the user module that also show Role data (`user.role.ts`, `user.queries.ts`). */
+/** Query roots owned by the user module that also show Role data (`user.queries.ts` uses these keys). */
 export const USER_ROLE_OPTIONS_KEY = ["user.role-options"] as const;
 export const USER_LIST_KEY = ["user.list"] as const;
 

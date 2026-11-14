@@ -16,7 +16,7 @@ vi.mock("@/features/user/user.service", () => ({
 }));
 
 import * as userService from "@/features/user/user.service";
-import * as userRole from "@/features/user/user.role";
+import * as userHooks from "@/features/user/use.user";
 import { useActionUser, useFormUser } from "@/features/user/use.user";
 import { CreateUserDialog } from "@/features/user/components/dialogs/create";
 import { ChangeRoleDialog } from "@/features/user/components/dialogs/change-role";
@@ -68,7 +68,7 @@ it("create refreshes the user list and the RBAC chart, Role and account views", 
 });
 
 it("CreateUserDialog excludes system Roles by requesting excludeSystem: true", () => {
-    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const spy = vi.spyOn(userHooks, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
@@ -77,7 +77,7 @@ it("CreateUserDialog excludes system Roles by requesting excludeSystem: true", (
 });
 
 it("ChangeRoleDialog excludes system Roles by requesting excludeSystem: true", () => {
-    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const spy = vi.spyOn(userHooks, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 

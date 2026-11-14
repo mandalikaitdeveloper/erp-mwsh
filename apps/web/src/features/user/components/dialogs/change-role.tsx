@@ -14,8 +14,7 @@ import { Button } from "@/components/ui/button";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
-import { useActionUser } from "../../use.user";
-import { useRoleOptions } from "../../user.role";
+import { useActionUser, useRoleOptions } from "../../use.user";
 import { RequestUserSchema, type ResponseUserDTO } from "../../user.schema";
 
 const ChangeRoleSchema = RequestUserSchema.pick({ role_id: true });
