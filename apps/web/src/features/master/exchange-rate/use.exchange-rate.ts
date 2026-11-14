@@ -26,7 +26,8 @@ export function useConvertToIdr(amount: number, currency: string | null | undefi
     return { idr: amount * rate, rate, fetched_at: rates.fetched_at, stale: rates.stale };
 }
 
-export function useRefreshExchangeRates() {
+/** ACTION: fetch Bank Indonesia rates now (`master:exchange_rate:refresh`, 5 per minute per account). */
+export function useActionRefreshExchangeRates() {
     const queryClient = useQueryClient();
     return useMutation<ResponseExchangeRateDTO, ApiClientError, void>({
         mutationFn: () => exchangeRateService.refreshRates(),
