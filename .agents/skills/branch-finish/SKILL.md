@@ -57,6 +57,8 @@ Then run the two repo checks that CI also runs, on the final commit:
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
    Every frontend feature folder and route folder must match a backend module that has a
    `*.route.ts`.
+3. `bun run check:bun` — the local Bun matches the `packageManager` pin. A frontend-only branch
+   runs no `backend-verify`, so this is its only Bun pin check.
 
 While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
 

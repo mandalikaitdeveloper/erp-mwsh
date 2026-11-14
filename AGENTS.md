@@ -330,7 +330,7 @@ NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventio
 bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # serial bun test, needs apps/api/.env.test
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
-bun run check:parity                                # Prisma enums ↔ @erp/shared, BE ↔ FE modules
+bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
 bun audit                                           # when dependencies changed
