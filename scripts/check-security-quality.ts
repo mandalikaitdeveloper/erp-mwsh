@@ -24,7 +24,7 @@ const EVIDENCE_ROOT = "docs/reviews/";
 // Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
 const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 // Global lookup read (S01 exception): only the `GET /` list of these route files has no permission.
-// The lists hold reference names that many screens read. Add a file only with an owner decision in a plan.
+// The lists hold reference data (names, or the latest exchange rates) that many screens read. Add a file only with an owner decision in a plan.
 const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
     "apps/api/src/modules/application/master/unit/unit.route.ts",
     "apps/api/src/modules/application/master/size/size.route.ts",

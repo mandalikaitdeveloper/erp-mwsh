@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  BI_MAX_RESPONSE_BYTES,
   buildRateUrl,
   fetchBiRates,
   parseLatestSellRate,
@@ -82,4 +83,27 @@ describe("BI exchange-rate fetch timeout (S23, C04)", () => {
       globalThis.fetch = originalFetch;
     }
   }, 2000);
+});
+
+describe("BI exchange-rate response size cap (S23, API10)", () => {
+  test("rejects a BI response larger than the cap without buffering it all", async () => {
+    const originalFetch = globalThis.fetch;
+    const chunk = new Uint8Array(64 * 1024).fill(0x20);
+    let pulled = 0;
+    // A body that never ends: the reader must stop once the cap is passed.
+    globalThis.fetch = (async () =>
+      new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(chunk);
+        },
+      }), { status: 200 })) as unknown as typeof fetch;
+    try {
+      await expect(fetchBiRates()).rejects.toThrow(/exceeds/);
+      // Four currencies run in parallel; each may read the cap plus the stream's prefetched chunks.
+      expect(pulled * chunk.byteLength).toBeLessThanOrEqual(4 * (BI_MAX_RESPONSE_BYTES + 2 * chunk.byteLength));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

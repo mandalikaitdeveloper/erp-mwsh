@@ -60,13 +60,35 @@ export function parseLatestSellRate(xml: string, currency: Currency): number {
 /** Bank Indonesia answers in about one second; a stalled call must not hold a refresh or the cron job (S23, C04). */
 export const BI_FETCH_TIMEOUT_MS = 15_000;
 
+/** A 7-day BI answer is a few kilobytes; anything far larger is not a rate response (S23). */
+export const BI_MAX_RESPONSE_BYTES = 256 * 1024;
+
+/** Reads the body as text and stops as soon as it passes `maxBytes`. */
+async function readCappedText(res: Response, maxBytes: number, currency: Currency): Promise<string> {
+    if (!res.body) return "";
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+            await reader.cancel();
+            throw new Error(`BI SOAP ${currency}: response exceeds ${maxBytes} bytes`);
+        }
+        chunks.push(value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 async function fetchOneRate(currency: Currency, timeoutMs: number): Promise<number> {
     const url = buildRateUrl(currency);
 
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) throw new Error(`BI SOAP ${currency} HTTP ${res.status}`);
 
-    const xml = await res.text();
+    const xml = await readCappedText(res, BI_MAX_RESPONSE_BYTES, currency);
     return parseLatestSellRate(xml, currency);
 }
 

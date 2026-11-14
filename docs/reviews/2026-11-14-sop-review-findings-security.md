@@ -44,7 +44,7 @@ None.
 - API3 Object properties: n/a — no wire contract change.
 - API4 Resource consumption: found — 🟡 1 (BI fetch timeout). The refresh rate limit and the import chunk size are new bounds.
 - API9 Inventory: not found — no new route; T11 updates the Postman collection and module docs.
-- API10 Third-party APIs: found — 🟡 1 (no timeout on the BI response).
+- API10 Third-party APIs: found and fixed — 🟡 1 (no timeout on the BI response); CODE review be r1 F1 (no size cap on the BI body), fixed.
 
 ### ✅ Checked, no issue
 
@@ -63,6 +63,6 @@ None.
 | FG import execute (worker) | ok (names from the owner's preview cache) | ok (`ON CONFLICT`) | ok (existing 403) | ok (cache owner check) | n/a | n/a | ok (names stored, not rendered in a sheet by this change) |
 
 Findings: 🟡 1 — exchange-rate.worker.ts:63 BI fetch without a timeout (S23, C04)
-Remediation: fixed — 15 s `AbortSignal.timeout` on every BI request, with a test
+Remediation: fixed — 15 s `AbortSignal.timeout` on every BI request, and (CODE review be r1 F1) a 256 KiB cap on the BI response body read through the stream reader, each with a test
 Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (25 changed files, 1 security scope(s))` (after the 🟡 fix)
 Status: PASS
