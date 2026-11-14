@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildRateUrl,
+  fetchBiRates,
   parseLatestSellRate,
 } from "../../../modules/application/master/exchange-rate/exchange-rate.worker.js";
 
@@ -56,4 +57,29 @@ describe("BI exchange-rate worker", () => {
 
     expect(parseLatestSellRate(xml, "JPY")).toBeCloseTo(112.7795);
   });
+});
+
+describe("BI exchange-rate fetch timeout (S23, C04)", () => {
+  test("aborts a BI request that does not answer within the timeout", async () => {
+    const originalFetch = globalThis.fetch;
+    const signals: AbortSignal[] = [];
+    // A BI endpoint that never answers: the request ends only when its signal aborts.
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) {
+          setTimeout(() => reject(new Error("fetch called without an abort signal")), 100);
+          return;
+        }
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+      })) as typeof fetch;
+    try {
+      await expect(fetchBiRates(50)).rejects.not.toThrow("fetch called without an abort signal");
+      expect(signals).toHaveLength(4);
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }, 2000);
 });

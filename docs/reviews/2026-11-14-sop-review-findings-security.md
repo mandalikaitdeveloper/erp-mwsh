@@ -23,7 +23,8 @@ None.
 
 1. **apps/api/src/modules/application/master/exchange-rate/exchange-rate.worker.ts:63 — the BI `fetch(url)` has no timeout (S23, C04).**
    Risk: a slow BI endpoint holds the refresh request until the 60 s Hono timeout and holds the cron job longer. Existing code; this branch did not change it. The new rate limit caps how many such requests one account can start (5 per 60 s).
-   Fix: pass `signal: AbortSignal.timeout(<ms>)` to the fetch. Outside the plan's `Files`; disposition below.
+   Fix: pass `signal: AbortSignal.timeout(<ms>)` to the fetch.
+   Disposition: accepted, fixed (user 2026-11-14). `fetchOneRate` passes `AbortSignal.timeout(BI_FETCH_TIMEOUT_MS)` (15 s); test `worker.test.ts` "aborts a BI request that does not answer within the timeout" (RED without a signal, GREEN after).
 
 ### Coverage (owasp.md)
 
@@ -62,6 +63,6 @@ None.
 | FG import execute (worker) | ok (names from the owner's preview cache) | ok (`ON CONFLICT`) | ok (existing 403) | ok (cache owner check) | n/a | n/a | ok (names stored, not rendered in a sheet by this change) |
 
 Findings: 🟡 1 — exchange-rate.worker.ts:63 BI fetch without a timeout (S23, C04)
-Remediation: none in this branch yet; disposition pending the user's go-ahead
+Remediation: fixed — 15 s `AbortSignal.timeout` on every BI request, with a test
 Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (23 changed files, 1 security scope(s))`
 Status: PASS
