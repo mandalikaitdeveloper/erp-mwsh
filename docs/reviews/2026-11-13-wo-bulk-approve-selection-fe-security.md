@@ -68,3 +68,17 @@ Status: PASS
 
 `DataTable` pagination icon buttons have no accessible name (`apps/web/src/components/ui/table/data-table-pagination.tsx:85-120`,
 FU05). It predates this branch and is not a security issue; it goes to the CODE review as an observation.
+
+## Re-review 2026-11-14 — UIT C-01 fix (category toggle)
+
+Range: `ca28bf31..` the fix commit. Files: `use.rm.ts` (`toggleCategorySlug`), `rm-category-filter.tsx` (`onToggle`, `onClear`),
+`rm-filter-row.tsx`, and their tests. Reviewer: Claude Code (claude-opus-5-5), building session. Findings: none.
+
+- 1 Authorization: no route, guard, or permission check changed; the filter is a list read under `forecast:rm:read`.
+- 2 Tokens, 3 Transport, 4 Env: no token, storage, `fetch`, or `VITE_*` change.
+- 5 Rendering, 6 Redirects: no HTML path; `navigate` keeps the same route and changes only `category_slugs` and `page`.
+- 7 Errors: unchanged.
+- 8 Integrity: the URL value still holds slugs only; the backend validates `category_slugs` (be security evidence). The
+  toggle reads the router's pending search, so a quick second tick no longer drops the first slug (lesson L163).
+- 9 Uploads, 10 Dependencies: none.
+- Coverage: no new request; one list request per committed search, as before (no N+1).

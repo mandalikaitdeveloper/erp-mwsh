@@ -40,7 +40,7 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
             </div>
             <div className="w-full">
                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Kategori RM</Label>
-                <RmCategoryFilter value={table.categorySlugs} onChange={table.setCategorySlugs} />
+                <RmCategoryFilter value={table.categorySlugs} onToggle={table.toggleCategorySlug} onClear={() => table.setCategorySlugs([])} />
             </div>
             <div className="w-full">
                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>

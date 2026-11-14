@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
 vi.mock("@/features/master/rm-category/rm-category.service", () => ({
-    list: vi.fn().mockResolvedValue({ items: [{ slug: "botol", name: "Botol", created_at: new Date(), updated_at: new Date() }], total: 1, page: 1, take: 500 }),
+    list: vi.fn().mockResolvedValue({ items: [{ slug: "botol", name: "Botol", created_at: new Date(), updated_at: new Date() }, { slug: "kemasan", name: "Kemasan", created_at: new Date(), updated_at: new Date() }], total: 2, page: 1, take: 500 }),
 }));
 vi.mock("@/features/forecast/rm/buffer.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),
@@ -401,6 +401,24 @@ describe("Forecast RM category filter", () => {
         fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
         const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
         expect(update(planningMocks.search)).toMatchObject({ category_slugs: "botol", page: 1, group: "FFO" });
+    });
+
+    // UIT C-01 (2026-11-14): a second tick before the first navigation commits kept only the second category.
+    test("a second tick while the first navigation is pending keeps both categories", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        renderList();
+        const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
+        await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(trigger);
+        // The URL mock does not change between the clicks, as during a pending navigation.
+        fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Kemasan" }));
+        const updates = planningMocks.navigate.mock.calls.slice(-2).map((call) => call[0].search as (prev: Record<string, unknown>) => Record<string, unknown>);
+        // The router passes the pending location to the next updater.
+        const pending = updates[0]!(planningMocks.search);
+        expect(updates[1]!(pending)).toMatchObject({ category_slugs: "botol,kemasan", page: 1, group: "FFO" });
     });
 
     test("the list request and the Reset action follow the URL filter", async () => {

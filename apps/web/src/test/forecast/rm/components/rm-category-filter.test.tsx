@@ -32,8 +32,8 @@ afterEach(cleanup);
 describe("RmCategoryFilter", () => {
     test("loads up to 500 categories, sorts them by name, and toggles a slug", async () => {
         listMock.mockResolvedValue({ items: [category("label", "Label"), category("botol", "Botol")], total: 2, page: 1, take: 500 });
-        const onChange = vi.fn();
-        render(<RmCategoryFilter value={["label"]} onChange={onChange} />, { wrapper });
+        const onToggle = vi.fn();
+        render(<RmCategoryFilter value={["label"]} onToggle={onToggle} onClear={vi.fn()} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         expect(listMock).toHaveBeenCalledWith({ take: 500 });
         await vi.waitFor(() => expect(trigger.textContent).toContain("1 kategori"));
@@ -41,27 +41,27 @@ describe("RmCategoryFilter", () => {
         const options = await screen.findAllByRole("option");
         expect(options.map((option) => option.textContent)).toEqual(["Botol", "Label"]);
         fireEvent.click(options[0]!);
-        expect(onChange).toHaveBeenCalledWith(["label", "botol"]);
+        expect(onToggle).toHaveBeenCalledWith("botol");
         fireEvent.click(options[1]!);
-        expect(onChange).toHaveBeenLastCalledWith([]);
+        expect(onToggle).toHaveBeenLastCalledWith("label");
     });
 
     test("shows Semua kategori without a choice, and Hapus pilihan clears a choice", async () => {
         listMock.mockResolvedValue({ items: [category("botol", "Botol")], total: 1, page: 1, take: 500 });
-        const onChange = vi.fn();
-        const { rerender } = render(<RmCategoryFilter value={[]} onChange={onChange} />, { wrapper });
+        const onClear = vi.fn();
+        const { rerender } = render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={onClear} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         await vi.waitFor(() => expect(trigger.textContent).toContain("Semua kategori"));
-        rerender(<RmCategoryFilter value={["botol", "kemasan"]} onChange={onChange} />);
+        rerender(<RmCategoryFilter value={["botol", "kemasan"]} onToggle={vi.fn()} onClear={onClear} />);
         fireEvent.click(screen.getByRole("combobox", { name: "Filter kategori RM" }));
         expect(screen.getByRole("combobox", { name: "Filter kategori RM" }).textContent).toContain("2 kategori");
         fireEvent.click(await screen.findByRole("button", { name: "Hapus pilihan" }));
-        expect(onChange).toHaveBeenCalledWith([]);
+        expect(onClear).toHaveBeenCalledTimes(1);
     });
 
     test("says Memuat kategori and is disabled while loading", () => {
         listMock.mockReturnValue(new Promise(() => undefined));
-        render(<RmCategoryFilter value={[]} onChange={vi.fn()} />, { wrapper });
+        render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={vi.fn()} />, { wrapper });
         const trigger = screen.getByRole("combobox", { name: "Filter kategori RM" });
         expect(trigger.textContent).toContain("Memuat kategori");
         expect(trigger).toHaveProperty("disabled", true);
@@ -69,7 +69,7 @@ describe("RmCategoryFilter", () => {
 
     test("a failed lookup says so in the popover", async () => {
         listMock.mockRejectedValue(new Error("network"));
-        render(<RmCategoryFilter value={[]} onChange={vi.fn()} />, { wrapper });
+        render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={vi.fn()} />, { wrapper });
         const trigger = screen.getByRole("combobox", { name: "Filter kategori RM" });
         await vi.waitFor(() => expect(trigger).toHaveProperty("disabled", false));
         fireEvent.click(trigger);
@@ -78,7 +78,7 @@ describe("RmCategoryFilter", () => {
 
     test("notes that only the first 500 show when the master has more (AC6)", async () => {
         listMock.mockResolvedValue({ items: [category("botol", "Botol")], total: 501, page: 1, take: 500 });
-        render(<RmCategoryFilter value={[]} onChange={vi.fn()} />, { wrapper });
+        render(<RmCategoryFilter value={[]} onToggle={vi.fn()} onClear={vi.fn()} />, { wrapper });
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         await vi.waitFor(() => expect(trigger).toHaveProperty("disabled", false));
         fireEvent.click(trigger);

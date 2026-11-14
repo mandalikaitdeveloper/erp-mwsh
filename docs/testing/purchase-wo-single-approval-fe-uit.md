@@ -1,6 +1,6 @@
 # Purchase WO Single Approval FE UIT
 
-Status: partly run | 2026-11-02: 12 Pass, 0 Fail. 2026-11-13 change (plan `2026-11-13-wo-bulk-approve-selection`): U-01–U-03 superseded; U-13–U-19 Not run (browser run waits for the user's yes).
+Status: partly run | 2026-11-02: 12 Pass, 0 Fail. 2026-11-13 change (plan `2026-11-13-wo-bulk-approve-selection`): U-01–U-03 superseded. 2026-11-14 run of U-13–U-19: 6 Pass, 0 Fail, 1 Blocked (U-14, no data shape; see the case).
 FE source of the controls in this document: branch `feature/wo-single-approval`, commit `522bfd09` for U-01–U-12; branch
 `feature/wo-bulk-approve-selection`, commit `b6ba0079` (bulk approval dialog wording) for U-13–U-19.
 If a control or a message changes after that commit, mark the case
@@ -67,6 +67,7 @@ quantity differs from the allocation (rule also on `main`).
 | ID | AC | Actor | Steps | Expected result | Result |
 | --- | --- | --- | --- | --- | --- |
 | 2026-11-02 | Claude Opus 5.5 (Playwright, headless Chromium) | `522bfd09` | 12 Pass |
+| 2026-11-14 | Claude Opus 5.5 (Playwright 1.61, headless Chromium) | `ca28bf31` | U-13, U-15–U-19 Pass; U-14 Blocked |
 | U-01 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, click "Pilih semua", then try one more checkbox | 100 rows selected; the other checkboxes are disabled; the note "Maksimal 100 baris per approve" shows; the request has 100 rows | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
 | U-02 | AC25 | A1, A6 | Open the Recommendation table and the Purchase Draft candidate panel as A6, then as A1 | A6 sees no row checkbox and no "Approve terpilih". A1 sees both on each screen | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
 | U-03 | AC25 | A1 | Select one row of `<c>`, then a row of the other category; select the F2 rows and click "Approve terpilih (3)" | The other-category row is disabled. Toast "2 disetujui, 1 gagal"; two rows show `Approved`; the stale row keeps its checkbox and shows its message inline | Superseded 2026-11-13: the checkbox column and "Approve terpilih" were removed; see U-13–U-17 |
@@ -79,13 +80,13 @@ quantity differs from the allocation (rule also on `main`).
 | U-10 | AC21 | A4 | Flag off with F7: open the sidebar and F7 | The approval inbox shows F7; approve and "Minta Koreksi PO" show and work | Pass: inbox lists F7; "Setujui PO" and "Minta Koreksi" show; approve 200 with `idempotency_key`; status "Dipesan" |
 | U-11 | AC9 | A5 | Open the F4 detail after it is ordered, then print it | Each line with a reason shows it under the quantity; the print shows it in the line notes | Pass: detail and print show "Alasan: Sisa stok gudang kurang" |
 | U-12 | AC45 | A5 | Open "Ubah PO" on F6: add a charge; reset; turn only "Non-PPN" on and save | Adding a charge turns "Tanpa biaya tambahan" off and sends the charge with `no_additional_charges = false`. "Non-PPN" alone enables save and sends only `vat_exempt = true` | Pass: adding a charge turns the switch off; payload `no_additional_charges: false` + charge; "Non-PPN" alone sent only `vat_exempt: true` (F4 set to `vat_exempt = false` by SQL as a legacy PO) |
-| U-13 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, tick 2 Pending rows in the left column | The toolbar shows "Setujui 2 WO"; the dialog "Konfirmasi persetujuan Work Order" lists WO ID, material, code, quantity; "Setujui 2 WO" sends 2 rows | Not run |
-| U-14 | AC24 | A1 | On `/forecast/rm` select every row of a page that holds rows of `<c>` and the other category | The toolbar says "Tinjau persetujuan WO"; the dialog asks the category, then lists only that category and counts the others | Not run |
-| U-15 | AC25 | A1, A6 | On `/purchase/draft/<c>` tick rows as A6, then as A1 | A6: "Cetak terpilih" and "Batal pilih" only. A1: "Setujui n WO" too. Single approval through "Detail" stays for A1 | Not run |
-| U-16 | AC24 | A1 | On `/purchase/draft/<c>` with F1, tick a row on page 1 and one on page 2; then change the status filter | The toolbar counts 2 across pages; the filter change clears the selection | Not run |
-| U-17 | AC25 | A1 | On `/purchase/draft/<c>` tick the F2 rows and approve | Toast "2 disetujui, 1 gagal"; approved rows leave the selection; the stale row stays ticked and shows its message under Status WO | Not run |
-| U-18 | AC46 | A1 | On `/purchase/draft/<c>` tick 3 rows and click "Cetak terpilih" | A new tab opens; the print lists the 3 rows and their totals only; the print dialog opens by itself | Not run |
-| U-19 | AC47 | A1, A2 | Click "Cetak / PDF" on the candidate panel and "Cetak PDF" on a PO detail; then block pop-ups and click again | Each print opens `print-host.html` in a new tab (not a sized window) and its print dialog opens; with pop-ups blocked the screen shows "Pop-up diblokir browser…" | Not run |
+| U-13 | AC24 | A1 | On `/forecast/rm` Rekomendasi with F1, tick 2 Pending rows in the left column | The toolbar shows "Setujui 2 WO"; the dialog "Konfirmasi persetujuan Work Order" lists WO ID, material, code, quantity; "Setujui 2 WO" sends 2 rows | Pass (2026-11-14, `<c>` = import, FP Import): toolbar "Setujui 2 WO"; dialog "Setujui 2 WO kategori Impor?" lists WO #2 and #3 with code and quantity; POST approve-bulk 200 with 2 rows; toast "2 disetujui, 0 gagal" |
+| U-14 | AC24 | A1 | On `/forecast/rm` select every row of a page that holds rows of `<c>` and the other category | The toolbar says "Tinjau persetujuan WO"; the dialog asks the category, then lists only that category and counts the others | Blocked (2026-11-14): no Recommendation page holds two purchase categories in this data. Each group maps to one category (FFO, FP Import, FP Local); only Kertas Tester can mix them, and it is empty without an anchor group. 57 WO < 101, so the >100 path is not reachable either. Master RM has no approval action by design (`index.tsx` passes `approvalAction` only with a group). Covered by the Vitest flow test |
+| U-15 | AC25 | A1, A6 | On `/purchase/draft/<c>` tick rows as A6, then as A1 | A6: "Cetak terpilih" and "Batal pilih" only. A1: "Setujui n WO" too. Single approval through "Detail" stays for A1 | Pass (2026-11-14): A6 `uit-readonly` toolbar "2 dipilih · Cetak terpilih · Batal pilih", no "Setujui". A1 `uit-planner` adds "Setujui 1 WO" (one of the two rows was Pending); "Detail" stays on every row |
+| U-16 | AC24 | A1 | On `/purchase/draft/<c>` with F1, tick a row on page 1 and one on page 2; then change the status filter | The toolbar counts 2 across pages; the filter change clears the selection | Pass (2026-11-14): 39 rows, page size 25; one tick on page 1 and one on page 2 → "2 dipilih"; status filter DRAFT → toolbar gone |
+| U-17 | AC25 | A1 | On `/purchase/draft/<c>` tick the F2 rows and approve | Toast "2 disetujui, 1 gagal"; approved rows leave the selection; the stale row stays ticked and shows its message under Status WO | Pass (2026-11-14): WO #6 made stale through `PUT /forecast/rm/workorder` after the ticks; POST approve-bulk 200 with 3 rows; toast "2 disetujui, 1 gagal"; toolbar "1 dipilih"; the stale row stays ticked with "Work Order berubah. Muat ulang sebelum approve" under Status WO |
+| U-18 | AC46 | A1 | On `/purchase/draft/<c>` tick 3 rows and click "Cetak terpilih" | A new tab opens; the print lists the 3 rows and their totals only; the print dialog opens by itself | Pass (2026-11-14): new tab `print-host.html`, `window.print` called once; the print lists the 3 rows and "TOTAL IDR Rp21.339.000" only |
+| U-19 | AC47 | A1, A2 | Click "Cetak / PDF" on the candidate panel and "Cetak PDF" on a PO detail; then block pop-ups and click again | Each print opens `print-host.html` in a new tab (not a sized window) and its print dialog opens; with pop-ups blocked the screen shows "Pop-up diblokir browser…" | Pass (2026-11-14): candidate panel "Cetak / PDF" (A1) and DRAFT PO detail "Aksi lainnya → Cetak PDF" (A2 `staff-purchasing`) each open `print-host.html` in a full-size tab with no opener, and print once. With `window.open` blocked both show "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." inline. Note: the message names "Print PDF", the Purchase buttons say "Cetak PDF" (finding UIT-F1, low) |
 
 ## Network proof
 
@@ -96,6 +97,18 @@ U-08 `POST /api/app/purchase/po/:slug/submit` (with `idempotency_key`),
 U-10 `POST /api/app/purchase/po/:slug/approve` (with `idempotency_key`),
 U-12 `PATCH /api/app/purchase/po/:slug/amend`.
 
+Run 2026-11-14: U-13 and U-17 `POST /api/app/purchase/po/candidates/general/import/work-order/approve-bulk` → 200,
+payload `{"rows":[{"work_order_id":2,"expected_version":1},{"work_order_id":3,"expected_version":1}]}` (U-13) and 3 rows (U-17).
+
+## Run setup (2026-11-14)
+
+Disposable local database `flamboyan_wo_bulk` (migrate deploy and seed), Redis DB 5, no dummy S3 needed. FG and RM
+forecast runs from 10/2026 through the API and the worker; 57 DRAFT WO for 2026-11 through `PUT /api/app/forecast/rm/workorder`.
+`<c>` was `import` (40 RM; the seed has 14 local RM, too few for page 2). Accounts, non-system Staff roles in child
+Divisions of Purchasing: A1 `uit-planner@uit.local` (`purchase:po:import:read`, `purchase:po:import:candidate-approve`,
+`forecast:rm:read`), A6 `uit-readonly@uit.local` (`purchase:po:import:read`, `forecast:rm:read`); A2 the seed
+`staff-purchasing@flamboyan.local` with one DRAFT PO (`po-d4c6ab3e-110`) made through the API. The flag stayed `true`.
+
 ## Viewports
 
 Desktop 1440 px and mobile 390 px for each screen. No horizontal page scroll.
@@ -103,12 +116,15 @@ Desktop 1440 px and mobile 390 px for each screen. No horizontal page scroll.
 Run 2026-11-02: the four screens at 390 px have `scrollWidth` 390 (no page scroll); the tables scroll
 inside their frame. The desktop runs used 1440 px.
 
+Run 2026-11-14: `/forecast/rm?group=FP_IMPORT` and `/purchase/draft/import` at 390 px have `scrollWidth` 390.
+
 ## Cleanup
 
-Drop the disposable database after the run (`dropdb flamboyan_uit`). Set the flag back to its deployment value.
+Drop the disposable database after the run (`dropdb flamboyan_uit`; 2026-11-14 run: `dropdb flamboyan_wo_bulk`). Set the flag back to its deployment value.
 
 ## Sign-off
 
 | Date | Tester | Commit | Result |
 | --- | --- | --- | --- |
 | 2026-11-02 | Claude Opus 5.5 (Playwright, headless Chromium) | `522bfd09` | 12 Pass |
+| 2026-11-14 | Claude Opus 5.5 (Playwright 1.61, headless Chromium) | `ca28bf31` | U-13, U-15–U-19 Pass; U-14 Blocked |

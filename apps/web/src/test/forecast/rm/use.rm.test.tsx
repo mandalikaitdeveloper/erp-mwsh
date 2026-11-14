@@ -193,6 +193,17 @@ describe("useForecastRmTableState category filter (rm-category-filter BR5, AC4)"
     expect((navigateMock.mock.calls.at(-1)![0] as Navigate).search({ category_slugs: "botol" })).toMatchObject({ category_slugs: undefined, page: 1 });
   });
 
+  test("toggleCategorySlug adds and removes one slug against the search the router passes", () => {
+    searchState = { page: 3 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.toggleCategorySlug("kemasan");
+    const toggle = navigateMock.mock.calls.at(-1)![0] as Navigate;
+    // A pending location that already holds an earlier tick (UIT C-01).
+    expect(toggle.search({ page: 3, category_slugs: "botol" })).toMatchObject({ category_slugs: "botol,kemasan", page: 1 });
+    expect(toggle.search({ category_slugs: "botol,kemasan" })).toMatchObject({ category_slugs: "botol", page: 1 });
+    expect(toggle.search({ category_slugs: "kemasan" })).toMatchObject({ category_slugs: undefined, page: 1 });
+  });
+
   test("reset clears the filter; a group switch keeps it", () => {
     searchState = { category_slugs: "botol", group: "FFO" };
     const { result } = renderHook(() => useForecastRmTableState(), { wrapper });

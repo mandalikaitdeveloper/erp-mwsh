@@ -175,6 +175,16 @@ export function useForecastRmTableState() {
         (slugs: readonly string[]) => patch({ category_slugs: slugs.length > 0 ? slugs.join(",") : undefined, page: 1 }),
         [patch],
     );
+    // Toggle against the search the router passes: during a pending navigation it holds the
+    // previous tick, which the rendered `categorySlugs` does not yet show (UIT C-01).
+    const toggleCategorySlug = useCallback(
+        (slug: string) => navigate({ search: (prev) => {
+            const current = prev.category_slugs?.split(",") ?? [];
+            const next = current.includes(slug) ? current.filter((item) => item !== slug) : [...current, slug];
+            return { ...prev, category_slugs: next.length > 0 ? next.join(",") : undefined, page: 1 };
+        } }),
+        [navigate],
+    );
     const categorySlugs = useMemo(() => search.category_slugs?.split(",") ?? [], [search.category_slugs]);
     const resetFilters = useCallback(() => {
         externalSyncSearch.current = "";
@@ -217,6 +227,7 @@ export function useForecastRmTableState() {
         setWorkOrderReview,
         categorySlugs,
         setCategorySlugs,
+        toggleCategorySlug,
         queryParams,
         horizon,
         po_months,

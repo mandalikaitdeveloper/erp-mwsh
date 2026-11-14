@@ -11,15 +11,16 @@ const CATEGORY_LOOKUP_TAKE = 500;
 type RmCategoryFilterProps = {
     /** Selected RM category slugs, from the URL (`category_slugs`). */
     value: readonly string[];
-    onChange: (slugs: string[]) => void;
+    /** Adds or removes one slug against the latest URL, so quick ticks do not overwrite each other. */
+    onToggle: (slug: string) => void;
+    onClear: () => void;
 };
 
 /** "Kategori RM" multi-select of the Forecast RM filter row (rm-category-filter ui.md). A change applies at once. */
-export function RmCategoryFilter({ value, onChange }: RmCategoryFilterProps) {
+export function RmCategoryFilter({ value, onToggle, onClear }: RmCategoryFilterProps) {
     const lookup = useRMCategorySelector({ take: CATEGORY_LOOKUP_TAKE });
     const options = [...lookup.options].sort((left, right) => left.label.localeCompare(right.label, "id"));
     const selected = new Set(value);
-    const toggle = (slug: string) => onChange(selected.has(slug) ? value.filter((item) => item !== slug) : [...value, slug]);
     const triggerLabel = lookup.isLoading ? "Memuat kategori…" : value.length === 0 ? "Semua kategori" : `${value.length} kategori`;
 
     return (
@@ -41,7 +42,7 @@ export function RmCategoryFilter({ value, onChange }: RmCategoryFilterProps) {
                             <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">Kategori tidak ditemukan</CommandEmpty>
                             <CommandGroup>
                                 {options.map((option) => (
-                                    <CommandItem key={option.value} value={option.label} onSelect={() => toggle(option.value)} className="text-xs">
+                                    <CommandItem key={option.value} value={option.label} onSelect={() => onToggle(option.value)} className="text-xs">
                                         <Checkbox checked={selected.has(option.value)} aria-hidden tabIndex={-1} className="pointer-events-none" />
                                         {option.label}
                                     </CommandItem>
@@ -55,7 +56,7 @@ export function RmCategoryFilter({ value, onChange }: RmCategoryFilterProps) {
                 )}
                 {value.length > 0 && (
                     <div className="border-t border-border p-1 text-right">
-                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => onChange([])}>Hapus pilihan</Button>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={onClear}>Hapus pilihan</Button>
                     </div>
                 )}
             </PopoverContent>
