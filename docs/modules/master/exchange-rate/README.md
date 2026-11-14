@@ -56,7 +56,7 @@ A system position passes every permission check.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | No token | Call either route without a token | 401 | S01, S20 | `route.test.ts` "401 without token" (both routes) | implemented |
-| AB2 | Read without a permission | An active account without a key reads the rates | 200 by decision; rates only | S01 (global lookup read) | `route.test.ts` "200 for a token without a permission (global lookup read)" | implemented |
+| AB2 | Read without a permission | An active account without a key reads the rates | 200 by decision; the BR1 fields only (no actor or internal field) | S01 (global lookup read) | `route.test.ts` "200 for a token without a permission (global lookup read)" | implemented |
 | AB3 | Refresh without a permission | An active account without the key calls `POST /refresh` | 403; no fetch, no row | S01 | `route.test.ts` "403 without permission" | implemented |
 | AB4 | Refresh flood | One account sends many refreshes | The 6th inside 60 s gets 429 | S15, S22 | `route.test.ts` "429 on the 6th refresh by one account inside 60 s" | implemented |
 | AB5 | Hostile or stalled upstream | Bank Indonesia stalls or sends a huge body | Abort after 15 s; reject past 256 KiB; fallback to the stored row | S23, C04 | `worker.test.ts` timeout and size cap tests; `service.test.ts` "returns stale data from DB when fetchFn throws" | implemented |
