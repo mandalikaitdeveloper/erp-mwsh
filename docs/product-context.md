@@ -26,8 +26,10 @@ middleware, dan test yang relevan tersedia.
 | ERP | Platform produk operasional bisnis yang didefinisikan dokumen ini. |
 | Deployment / organization | Instalasi atau organisasi yang menggunakan ERP; bukan brand atau tenant bawaan aplikasi. |
 | Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
-| FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. |
-| RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. |
+| FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. Setelah item master (planned, `docs/modules/inventory/item-master/`): peran FG dari sebuah item. |
+| RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. Setelah item master (planned): peran RM dari sebuah item. |
+| Item | (planned, `docs/modules/inventory/item-master/`) Satu barang fisik di master data. Item punya peran FG, peran RM, atau keduanya; stoknya satu saldo. |
+| Peran (role) | (planned) Penggunaan item: peran FG (dijual, di-forecast) atau peran RM (dibeli, dipakai di resep, direkomendasikan). |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
 | Supplier | Pihak pemasok yang digunakan oleh proses purchase. |
