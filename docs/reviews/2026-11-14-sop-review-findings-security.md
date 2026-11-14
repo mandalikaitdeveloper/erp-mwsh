@@ -63,5 +63,5 @@ None.
 
 Findings: 🟡 1 — exchange-rate.worker.ts:63 BI fetch without a timeout (S23, C04)
 Remediation: none in this branch yet; disposition pending the user's go-ahead
-Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` before this file: 0 findings, 1 evidence error (this file missing)
+Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (23 changed files, 1 security scope(s))`
 Status: PASS
