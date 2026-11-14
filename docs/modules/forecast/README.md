@@ -25,6 +25,11 @@ write one subfolder here (`module-documentation` → split rule).
 
 ## Decisions
 
+- RM run period range (2026-11-14, SOP review): `POST /forecast/rm/run` refuses a run whose last
+  period passes year 2100, with 422 `FORECAST_PERIOD_RANGE_ERROR`, like the FG run. The RM run also
+  asserts the range, and `rm_forecasts` has `rm_forecasts_month_check` and `rm_forecasts_year_check`
+  (migration `20261114102523_rm_forecast_period_check`). Plan:
+  [`2026-11-14-sop-review-findings`](../../plans/2026-11-14-sop-review-findings.md).
 - FG eligibility (user, 2026-11-05): Forecast FG, BOM, and RM planning count `ACTIVE` and
   `FAVOURITE` FG (`FORECAST_ELIGIBLE_FG_STATUSES`). `NEW_LAUNCHING` FG stay outside Forecast and RM
   planning until the Prodev module plans them with their own forecast. Purchasing keeps one PO
