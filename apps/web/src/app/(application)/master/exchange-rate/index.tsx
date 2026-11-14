@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(application)/master/exchange-rate/")({
         // Cold start: GET answers 503 while no rate is stored. The page shows an empty state
         // instead. A loader never refreshes: hover preload would fire the POST (finding 1).
         try {
-            return await queryClient.ensureQueryData({ ...exchangeRateQueries.rates(), retry: skipRetryWhenNoRate });
+            return await queryClient.query({ ...exchangeRateQueries.rates(), retry: skipRetryWhenNoRate, staleTime: "static" });
         } catch (err) {
             if (err instanceof ApiClientError && err.status === 503) return null;
             throw err;
