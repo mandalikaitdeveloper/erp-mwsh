@@ -79,6 +79,10 @@ No new list screen. The lists keep their current mode.
 | FG list | paged (`use.fg.ts:367`, `take` default 25) | 25 | 2026-11-14, user (Q6: keep the menus) |
 | RM list | paged, current default <!-- verify in the plan --> | current | 2026-11-14, user (Q6) |
 
+## FG stock view
+
+The FG stock table (`/inventory/fg/stock`) gains a "HOLD" column next to "GOOD" and "REJECT" for dual-role items held in QC (AC13). Physical = GOOD + HOLD + REJECT.
+
 ## Status badges elsewhere
 
 Only `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`: `features/outlet/safety-stock/format.ts`, `components/columns.tsx`,

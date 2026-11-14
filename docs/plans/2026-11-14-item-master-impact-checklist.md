@@ -48,6 +48,7 @@ Open decisions that block a phase:
 Migration preconditions (the backfill stops with an error when one fails):
 - [ ] IM-MIG-P01 — No two active FG and RM rows share a code unless they are a pair (Q2)
 - [ ] IM-MIG-P02 — No pair has a nonzero FG and RM balance at the same location, condition, and period, except the 4 keys of Q3. Those 4 keys take the FG balance. Any other overlap stops the backfill (Q3)
+- [ ] IM-MIG-P05 — BF-P8 (role invariants after mapping) and BF-P9 (slug versus legacy slug) pass
 - [ ] IM-MIG-P03 — FG `KA-0.4MM` is soft-deleted before the backfill. The backfill skips this one record and its issuances (Q2). Other soft-deleted FG and RM rows migrate as soft-deleted items, because child rows still reference them
 - [ ] IM-MIG-P04 — FG `KA-0.4MM` has no child row other than `fg_issuances` (recipe, forecast, param, safety stock, prodev, QC handover); otherwise stop and ask
 
@@ -85,7 +86,7 @@ Phase gate (run from the repo root, output seen in the session):
 Check:
 - [ ] IM-DB-C01 — List every model with an FK to `FinishGood` or `RawMaterial` (27 models today) and confirm each one in §4
 - [ ] IM-DB-C02 — List every CHECK constraint on `fg_stocks`, `rm_stocks`, `fg_issuances`, `stock_movements`, `stock_condition_documents` from the migrations
-- [ ] IM-DB-C03 — List the FK columns without an FK today: `prodev_forecasts.fg_id`, `prodev_sales_copies.fg_id`, `qc_incoming_items.rm_id`, `qc_lots.rm_id`, `fg_sheet_sync_failures.fg_id`, `raw_material_sheet_sync_failures.raw_material_id`. Decide per column: add an FK or keep as a snapshot
+- [ ] IM-DB-C03 — Confirm the FK graph of `docs/modules/inventory/item-master/data.md#fk-graph`: the composite chains (`qc_incoming_items`, `qc_lots` via `purchase_order_items`; `prodev_forecasts`, `prodev_sales_copies` via the Prodev member) and the two sync-log columns without an FK
 - [ ] IM-DB-C04 — Grep each new invariant column in `scripts/`, seeds, and test fixtures (L137)
 
 Work:
@@ -246,7 +247,7 @@ Check:
 Work:
 - [ ] IM-ISS-W01 — Reads and writes on `item_issuances`
 - [ ] IM-ISS-W02 — Remove the `PENDING` branches (K4)
-- [ ] IM-ISS-W03 — FG quantity whole-number check for a sellable-only item (K3)
+- [ ] IM-ISS-W03 — Whole-number check for every item with an active FG role, in every issuance writer and import, after the item lock (K3, IM9)
 
 ### 4.6 `inventory/stock-condition` (P2)
 
@@ -377,7 +378,7 @@ Tests: 2 + 5 files and `qc.fixture.ts`.
 
 Work:
 - [ ] IM-QC-W01 — `qc_handover_items.fg_id` → `finish_good_details`
-- [ ] IM-QC-W02 — `qc_incoming_items.rm_id`, `qc_lots.rm_id`: apply IM-DB-C03
+- [ ] IM-QC-W02 — `qc_incoming_items.rm_id`, `qc_lots.rm_id`: remap with the composite chain in the retarget order (data.md#fk-graph)
 - [ ] IM-QC-W03 — HOLD postings follow K6
 
 ### 4.18 `outlet` (P4)
@@ -399,7 +400,8 @@ Check:
 
 Work:
 - [ ] IM-INT-W01 — Apply Q4. The post-release response of each endpoint has the shape of the IM-INT-C01 fixture; each value equals the baseline or the approved value map (`PENDING`, `FAVOURITE` → `ACTIVE`). Check at the release (AC8)
-- [ ] IM-INT-W03 — FG role removal sends a tombstone in the incremental catalog (AC11)
+- [ ] IM-INT-W03 — FG role removal, clean Trash, retention, and FG `KA-0.4MM` send a tombstone in the incremental catalog (AC11, IM22)
+- [ ] IM-SHEET-W01 — Sheet jobs per role before and after a mutation; one-time rekey of both sheets at the release (IM20)
 - [ ] IM-INT-W02 — Stock documents post to `item_stocks`; negative rule per K7
 
 ### 4.20 Lock order documentation (P2)
@@ -440,10 +442,12 @@ Check:
 
 Work:
 - [ ] IM-FE-W01 — Screens per Q6; load `frontend-design` before `frontend-ui`
-- [ ] IM-FE-W02 — Create and edit item form with role selection (sellable, purchasable)
+- [ ] IM-FE-W02 — Create dialog unchanged (one role); "Tambah peran RM/FG" and "Hapus peran RM/FG" row actions and dialogs
 - [ ] IM-FE-W03 — Remove the paired RM UI and the paired-stock flag (P5)
 - [ ] IM-FE-W04 — Status badges: `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` only (`outlet/safety-stock/format.ts`, `columns.tsx`, `scope-panel.tsx`, `forecast/rm/components/rm-filter-row.tsx`)
-- [ ] IM-FE-W05 — Category screens on `item_categories`
+- [ ] IM-FE-W05 — Category lookups (FG and RM category selects) read the one `item_categories` list; no category editor screen
+- [ ] IM-FE-W08 — FG stock view shows a `HOLD` column (AC13)
+- [ ] IM-FE-W09 — Invalidate both FG and RM query roots after every item mutation (IM20)
 - [ ] IM-FE-W06 — Every DTO from `@erp/shared`; no local mirror
 - [ ] IM-FE-W07 — UIT document and visual evidence per changed screen
 
