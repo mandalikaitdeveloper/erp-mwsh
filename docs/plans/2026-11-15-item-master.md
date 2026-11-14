@@ -157,7 +157,7 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. The N8 
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `2` (step-by-step: the orchestrator stops before each worker launch and each migration; user, 2026-11-15)
 - Transport: `cli`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
@@ -187,3 +187,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6.1-sol high | 05e48c7ce | PLAN review r3 | REVISE, 0 high, 6 medium | `docs/reviews/2026-11-15-item-master-plan-r3.md` |
 | review-PLAN-r4 | – | codex:gpt-6.1-sol high | c20b74054 | PLAN review r4 | REVISE, 0 high, 1 medium, 1 low | `docs/reviews/2026-11-15-item-master-plan-r4.md` |
 | review-PLAN-r5 | – | codex:gpt-6.1-sol high | 974ac7042 | PLAN review r5 (first launch failed: usage limit; rerun after an account switch) | REVISE, 0 high, 2 medium | `docs/reviews/2026-11-15-item-master-plan-r5.md` |
+| review-PLAN-r6 | – | codex:gpt-6.1-sol high | 41c34a4cf | PLAN review r6 (fix-only) | REVISE, 1 medium, 1 low; loop closed at the cap | `docs/reviews/2026-11-15-item-master-plan-r6.md` |
+| post-loop | – | claude:claude-opus-5-5 (orchestrator) | 41c34a4cf → 8b84763ba | fixture schedule (r6 F1), T3/T4 text (r6 F25), Mermaid semicolons (L167) | not reviewed; accepted risk by the user's approval | `docs/reviews/2026-11-15-item-master-plan-r6.md` → Author fixes after the loop |
+| approval | – | user | 8b84763ba | plan approved, mode 2 | approved | this commit |

@@ -1,6 +1,6 @@
 # Inventory — Item master
 
-Status: planned (plan `docs/plans/2026-11-14-item-master.md`, not written yet)
+Status: planned ([2026-11-15-item-master](../../../plans/2026-11-15-item-master.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/` (FG, RM, stock, issuance), `apps/api/src/lib/stock-ledger.ts`; contract `packages/shared/src/inventory/`; frontend `apps/web/src/features/inventory/`
 Base paths: `/api/app/inventory/fg`, `/api/app/inventory/rm`, `/api/app/master/fg-category`, `/api/app/master/rm-category` (all kept)
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md) · ADR [0006](../../../architecture/0006-item-master.md) · coverage: [impact checklist](../../../plans/2026-11-14-item-master-impact-checklist.md) · reviews: `docs/reviews/2026-11-14-item-master-design-r*.md`
