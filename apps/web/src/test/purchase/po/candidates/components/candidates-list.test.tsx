@@ -30,6 +30,10 @@ function StaticPanel({ local = false, detailPerm, row, rows }: { local?: boolean
     return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} viewKey="test" title="RM Perlu Diorder" subtitle="Daftar kandidat" data={rows ?? [row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
 }
 beforeEach(() => { apiFetchMock.mockReset(); permissionMock.has.mockReset(); permissionMock.has.mockReturnValue(true); });
+// The shared selection column (wo-single-approval AC24) doubles the jsdom render of this table (about 350 ms alone).
+// In the full parallel test:ui run, the first async render then passes the 1 s default (2026-11-14, 3 of 3 runs).
+const FIRST_RENDER_TIMEOUT_MS = 3_000;
+
 describe("RmCandidatesList", () => {
     test("local-read-only user sees the scoped Detail", () => { permissionMock.has.mockImplementation((perm) => perm === PERMISSIONS.purchase.localRead); render(<StaticPanel local detailPerm={PERMISSIONS.purchase.localRead} />, { wrapper: Wrapper }); expect(screen.getByText("RM A")).toBeDefined(); expect(screen.getByRole("button", { name: "Detail RM A" })).toBeDefined(); });
     test("another category cannot see a local candidate list", () => { permissionMock.has.mockImplementation((perm) => perm === PERMISSIONS.purchase.importRead); render(<StaticPanel local detailPerm={PERMISSIONS.purchase.localRead} />, { wrapper: Wrapper }); expect(screen.queryByText("RM A")).toBeNull(); });
@@ -84,7 +88,7 @@ describe("RmCandidatesList", () => {
             return Promise.reject(new Error(`unexpected ${String(path)}`));
         });
         render(<Panel />, { wrapper: Wrapper });
-        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 31\/8\/2026/)).toBeDefined();
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 31\/8\/2026/, undefined, { timeout: FIRST_RENDER_TIMEOUT_MS })).toBeDefined();
         expect(screen.getAllByText("Rp180.000").length).toBe(2);
         expect(screen.getAllByText("$25,00 USD").length).toBe(2);
         expect(screen.getByText("Total IDR")).toBeDefined();
@@ -101,7 +105,7 @@ describe("RmCandidatesList", () => {
             return Promise.reject(new Error("rates down"));
         });
         render(<Panel />, { wrapper: Wrapper });
-        expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
+        expect(await screen.findByText(/Kurs USD belum tersedia/, undefined, { timeout: FIRST_RENDER_TIMEOUT_MS })).toBeDefined();
         expect(screen.queryByText(/≈ Rp/)).toBeNull();
     });
     test("Detail sheet of a DRAFT foreign-currency Work Order fetches the rate and converts the estimate", async () => {
@@ -139,14 +143,14 @@ describe("RmCandidatesList", () => {
             ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<StaticPanel row={unlockedRow} />, { wrapper: Wrapper });
-        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 11\/10\/2026/)).toBeDefined();
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live \(belum terkunci\) 11\/10\/2026/, undefined, { timeout: FIRST_RENDER_TIMEOUT_MS })).toBeDefined();
     });
     test("APPROVED foreign row without a snapshot and without a live rate still says belum terkunci", async () => {
         const unlockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const, locked_rate: null };
         apiFetchMock.mockImplementation(() => Promise.reject(new Error("rates down")));
         render(<StaticPanel row={unlockedRow} />, { wrapper: Wrapper });
         expect(await screen.findByText("belum terkunci")).toBeDefined();
-        expect(await screen.findByText(/Kurs USD belum tersedia/)).toBeDefined();
+        expect(await screen.findByText(/Kurs USD belum tersedia/, undefined, { timeout: FIRST_RENDER_TIMEOUT_MS })).toBeDefined();
     });
     test("totals block keeps the locked rate source visible when another row lacks a rate", async () => {
         const lockedRow = { ...candidate, rm_slug: "rm-b", rm_name: "RM B", work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const,
@@ -163,7 +167,7 @@ describe("RmCandidatesList", () => {
             ? Promise.resolve({ id: "9b0f6c2e-1f6a-4c3e-9f0e-2b5f4a7d8c11", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-10-11T00:00:00.000Z", stale: false })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<StaticPanel row={usdDraft} />, { wrapper: Wrapper });
-        expect(await screen.findByText(/≈ Rp400\.000 · kurs live 11\/10\/2026/)).toBeDefined();
+        expect(await screen.findByText(/≈ Rp400\.000 · kurs live 11\/10\/2026/, undefined, { timeout: FIRST_RENDER_TIMEOUT_MS })).toBeDefined();
         expect(screen.getByText(/USD 1 = Rp16\.000 · kurs live 11\/10\/2026/)).toBeDefined();
     });
     test("Detail sheet of an APPROVED foreign Work Order shows the locked rate even though the compare table loads the live rate", async () => {
