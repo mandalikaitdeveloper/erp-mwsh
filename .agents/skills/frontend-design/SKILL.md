@@ -9,8 +9,7 @@ This skill decides **which pattern** a screen uses. `frontend-ui` decides **how 
 components and tokens. Load this skill first, then `frontend-ui`.
 
 The conventions come from the SAP Fiori for Web design guidelines (v1.154), rewritten for this
-stack. Apply the ERP rules in this skill for implementation. When asked to check a SAP guideline,
-use the local copy in `docs/sap-fiori/` if available.
+stack. Apply the ERP rules in this skill for implementation.
 
 **Authority.** `docs/DESIGN.md` holds the binding rules (`DS-xxx`); `docs/design.rules.json` is
 their machine-readable form. This skill explains how to apply them. When the two differ,
