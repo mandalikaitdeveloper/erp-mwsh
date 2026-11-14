@@ -91,3 +91,8 @@ Files: `apps/web/src/lib/utils/print-host.ts`, `apps/web/public/print-host.html`
 Findings: none. Only fixed Indonesian strings changed; no new value reaches the DOM, no channel, origin, or timer changed (FS03, FS06).
 - Scan after `e6894d7f`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` →
   `security-quality: PASS (93 changed files, 2 security scope(s))`. Status: PASS.
+
+## Re-review 2026-11-14 — test timing (`540ee6dd`)
+
+Test-only change (`candidates-list.test.tsx`: first-render waits 3 s). No product code changed. Findings: none.
+- Scan after `98308c86`: `security-quality: PASS (95 changed files, 2 security scope(s))`. Status: PASS.
