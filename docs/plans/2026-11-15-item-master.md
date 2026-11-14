@@ -177,7 +177,7 @@ No permission key is added, so `fe` does not own `permission-scopes.ts`. The N8 
 
 | Owner | Development database | Test database | `REDIS_DB` dev / test | Scope |
 |---|---|---|---|---|
-| be | `flamboyan_item_master_be` | `flamboyan_item_master_be_test` | 8 / 9 (both 0 keys at assignment, L105) | `apps/api` tests, migrations; T0 also reads the copy of production read-only (user approval 2026-11-15) |
+| be | `flamboyan_item_master_be` (since T0: a restore of the copy of production, migrated to `20261114102523`; used to test the T1 backfill) | `flamboyan_item_master_be_test` | 8 / 9 (both 0 keys at assignment, L105) | `apps/api` tests, migrations; T0 also reads the copy of production read-only (user approval 2026-11-15) |
 | fe | none | none | none | Vitest only |
 | orchestrator O7 | reuses the `be` slot after the `be` track settles | same | same | baseline and final verify |
 
@@ -198,3 +198,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | approval | – | user | 8b84763ba | plan approved, mode 2 | approved | `56cf3460c` |
 | O3 | – | claude:opus (Claude Code 2.1.325) | 56cf3460c | worker smoke probe on throwaway branch `probe/claude-worker` in the `be` worktree, `--max-budget-usd 2` | pass: both commits, Bun 1.3.14, Postgres and Redis reachable, no file left, no prompt; branch deleted | `/tmp/item-master/probe.out` |
 | O3 | – | orchestrator | 56cf3460c | `createdb` x2, `REDIS_DB` 8/9 checked empty, `bun install` (lockfile restored), `migrate deploy` x2, `prisma generate`, API build | ok | Environment per track |
+| execute | T0 | claude:opus (Claude Code 2.1.325), $30 cap | 56cf3460c → 3123d875b | seed + capture on `flamboyan_item_master_be_test`, 2 seeds and 4 captures, `diff -r` | succeeded; byte-identical runs; 12 files committed, no credential in them (orchestrator check) | `/tmp/item-master/T0.out`; sha256 per file in the two baseline README folders |
+| T0 (b) | T0 | orchestrator | 3123d875b | read-only capture on the copy of production (`default_transaction_read_only=on`); RM Recommendation failed there with P2022 (the copy is 19 migrations behind), so `pg_dump` of the copy → restore into `flamboyan_item_master_be` → `migrate deploy` → capture again; second capture identical; integration outputs identical between the direct copy and the migrated local copy | ok; the copy of production unchanged; outputs only under `/tmp/item-master/baseline-prod*/` (never committed) | `/tmp/item-master/baseline-prod-local/SHA256SUMS` (e.g. rm-recommendation 163ca8bd9099…, catalog-finished-goods-full 0307e1f3d9ad…) |
