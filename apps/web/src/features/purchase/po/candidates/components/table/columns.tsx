@@ -1,10 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
-import { candidateBulkCandidate, type BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
-import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { candidateRowSourceLabel } from "../../candidates.source";
 import {
@@ -23,11 +20,10 @@ interface Props {
     showDetail: boolean;
     /** By Work Order id: one RM can have a General, a Prodev, and a Discontinue bucket in the same month. */
     onDetail: (workOrderId: number) => void;
-    scope: PurchaseOrderCategoryDTO;
     /** RM that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
     sourcedRms: ReadonlySet<string>;
-    /** Bulk Work Order approve (AC24, AC25). Omit it and the table has no checkbox column. */
-    bulk?: BulkApproveColumnState;
+    /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown under Status WO. */
+    approvalFailures?: ReadonlyMap<number, string>;
 }
 
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
@@ -39,19 +35,7 @@ const rowName = (row: Row, sourcedRms: ReadonlySet<string>): string => {
     return source === null ? row.rm_name : `${row.rm_name} · ${source}`;
 };
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, sourcedRms, bulk }: Props): ColumnDef<Row>[] => [
-    ...(bulk
-        ? [{
-            // Not "select": DataTable reserves that id for its own row-selection column.
-            id: "bulk_approve",
-            meta: { label: "Pilih Approve" },
-            header: () => <BulkApproveSelectAll state={bulk} />,
-            enableHiding: false,
-            cell: ({ row }) => (
-                <BulkApproveRowCheckbox candidate={candidateBulkCandidate(row.original, scope)} rowLabel={rowName(row.original, sourcedRms)} state={bulk} />
-            ),
-        } satisfies ColumnDef<Row>]
-        : []),
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedRms, approvalFailures }: Props): ColumnDef<Row>[] => [
     {
         id: "rm",
         header: header("Bahan Baku / Barcode"),
@@ -144,18 +128,24 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
         id: "work_order_status",
         meta: { label: "Status WO" },
         header: header("Status WO"),
-        cell: ({ row }) => (
-            <span
-                className={cn(
-                    "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                    row.original.work_order_status === "APPROVED"
-                        ? "border-success/25 bg-success/10 text-success"
-                        : "border-warning/25 bg-warning/10 text-warning",
-                )}
-            >
-                {row.original.work_order_status}
-            </span>
-        ),
+        cell: ({ row }) => {
+            const failure = approvalFailures?.get(row.original.work_order_id);
+            return (
+                <div className="flex flex-col items-start gap-1">
+                    <span
+                        className={cn(
+                            "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+                            row.original.work_order_status === "APPROVED"
+                                ? "border-success/25 bg-success/10 text-success"
+                                : "border-warning/25 bg-warning/10 text-warning",
+                        )}
+                    >
+                        {row.original.work_order_status}
+                    </span>
+                    {failure !== undefined && <p role="alert" className="max-w-40 whitespace-normal text-[9px] text-destructive">{failure}</p>}
+                </div>
+            );
+        },
     },
     ...(showDetail
         ? [{

@@ -189,4 +189,14 @@ describe("forecastRmQueries.recommendationSettings", () => {
         expect(recommendationSettingsService.list).toHaveBeenCalledTimes(1);
         client.clear();
     });
+
+    // rm-category-filter AC5: Bulk horizon, hide, and show pick materials from the filtered scope.
+    it("bulk materials pass the category filter to the planning report", async () => {
+        const params = { group: "FFO" as const, start_month: 10, start_year: 2026, category_slugs: "botol" };
+        vi.mocked(planningService.report).mockResolvedValue([]);
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await client.fetchQuery(forecastRmQueries.bulkMaterials(params));
+        expect(planningService.report).toHaveBeenCalledWith(expect.objectContaining({ category_slugs: "botol" }));
+        client.clear();
+    });
 });

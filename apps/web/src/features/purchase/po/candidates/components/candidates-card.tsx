@@ -13,6 +13,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poPermission } from "../../po-permissions";
+import { printFailureMessage } from "@/lib/utils/print-host";
 
 export function PurchaseOrderCandidatesCard({
     category,
@@ -27,7 +28,7 @@ export function PurchaseOrderCandidatesCard({
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
     const user = useAtomValue(currentUserAtom);
-    const [printBlocked, setPrintBlocked] = useState(false);
+    const [printError, setPrintError] = useState<string | null>(null);
     const rows = query.data ?? [];
     // Same query key as the list's IDR approximation, so the print shares the cached snapshot.
     // Locked rows print with their own snapshot; fetch (and wait for) the live rate only when an unlocked foreign row needs it.
@@ -41,8 +42,12 @@ export function PurchaseOrderCandidatesCard({
     const preparedBy = user
         ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? user.role, division: user.division?.name ?? "" }
         : undefined;
-    const handlePrint = () => {
-        setPrintBlocked(!printCandidates({ category, period: printPeriod, rows, rateSnapshot: rateQuery.data, preparedBy }));
+    // Starts the print in the click task; a print that cannot start shows its message under the title (AC47).
+    // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
+    const handlePrint = (printRows: typeof rows) => {
+        setPrintError(null);
+        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy })
+            .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };
 
     return (
@@ -50,7 +55,7 @@ export function PurchaseOrderCandidatesCard({
             scope={category}
             viewKey={`${category}:${period?.year ?? ""}-${period?.month ?? ""}`}
             title="Kebutuhan dari WO"
-            subtitle={printBlocked ? "Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan." : "Bahan baku dengan WO disetujui pada periode terpilih yang dapat ditambahkan ke draf kategori ini."}
+            subtitle={printError ?? "Bahan baku dengan WO disetujui pada periode terpilih yang dapat ditambahkan ke draf kategori ini."}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">
                     <MonthPicker
@@ -65,7 +70,7 @@ export function PurchaseOrderCandidatesCard({
                         size="sm"
                         className="font-bold shadow-none"
                         disabled={query.isLoading || query.isError || rows.length === 0 || (needsLiveRate && rateQuery.isLoading)}
-                        onClick={handlePrint}
+                        onClick={() => handlePrint(rows)}
                     >
                         <Printer className="mr-2 size-4" aria-hidden /> Cetak / PDF
                     </Button>
@@ -78,6 +83,7 @@ export function PurchaseOrderCandidatesCard({
             readPerm={readPermission}
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
+            onPrintSelected={handlePrint}
         />
     );
 }

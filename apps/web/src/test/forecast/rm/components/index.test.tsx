@@ -23,6 +23,9 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+vi.mock("@/features/master/rm-category/rm-category.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [{ slug: "botol", name: "Botol", created_at: new Date(), updated_at: new Date() }, { slug: "kemasan", name: "Kemasan", created_at: new Date(), updated_at: new Date() }], total: 2, page: 1, take: 500 }),
+}));
 vi.mock("@/features/forecast/rm/buffer.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),
     active: vi.fn().mockResolvedValue(null),
@@ -126,7 +129,8 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
     });
-    test("keeps the left selection column and offers Work Order approval only from row review", async () => {
+    // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
+    test("offers Work Order approval from the selection toolbar and from row review", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["rm_name", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
         localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["rm_name", "moq", "bulk_approve"], right: [] }));
@@ -138,8 +142,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
         const toolbar = within(screen.getByLabelText("Aksi RM terpilih"));
         expect(toolbar.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
-        expect(toolbar.queryByRole("button", { name: /Approve .* WO|Review approval WO/ })).toBeNull();
-        expect(toolbar.queryByRole("group", { name: "Kelayakan approval WO" })).toBeNull();
+        expect(toolbar.getByRole("button", { name: "Setujui 1 WO" })).toBeTruthy();
         expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
         fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
         const dialog = screen.getByRole("dialog", { name: "Review Work Order Kain Katun" });
@@ -383,3 +386,50 @@ describe("ForecastRmList", () => {
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
 });
+
+// rm-category-filter AC4, BR5: the filter row writes the URL; the list reads the filter from it.
+describe("Forecast RM category filter", () => {
+    test("choosing a category writes category_slugs and page 1 to the URL", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026, page: 3 };
+        // The command list measures itself; jsdom has no ResizeObserver or scrollIntoView.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        renderList();
+        const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
+        await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(trigger);
+        fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update(planningMocks.search)).toMatchObject({ category_slugs: "botol", page: 1, group: "FFO" });
+    });
+
+    // UIT C-01 (2026-11-14): a second tick before the first navigation commits kept only the second category.
+    test("a second tick while the first navigation is pending keeps both categories", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        renderList();
+        const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
+        await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(trigger);
+        // The URL mock does not change between the clicks, as during a pending navigation.
+        fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Kemasan" }));
+        const updates = planningMocks.navigate.mock.calls.slice(-2).map((call) => call[0].search as (prev: Record<string, unknown>) => Record<string, unknown>);
+        // The router passes the pending location to the next updater.
+        const pending = updates[0]!(planningMocks.search);
+        expect(updates[1]!(pending)).toMatchObject({ category_slugs: "botol,kemasan", page: 1, group: "FFO" });
+    });
+
+    test("the list request and the Reset action follow the URL filter", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026, category_slugs: "botol" };
+        vi.mocked(rmService.list).mockClear();
+        renderList();
+        await screen.findByText("RM-001");
+        expect(vi.mocked(rmService.list).mock.calls.at(-1)?.[0]).toMatchObject({ category_slugs: "botol" });
+        fireEvent.click(within(screen.getByRole("group", { name: "Filter Forecast RM" })).getByRole("button", { name: "Reset" }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update(planningMocks.search)).toMatchObject({ category_slugs: undefined, page: 1 });
+    });
+});
+

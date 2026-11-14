@@ -40,6 +40,8 @@ import {
     fetchPlanningGroupMap,
     bufferedNeedProduceSql,
     fetchRmPlanningScope,
+    rmCategorySql,
+    splitRmCategorySlugs,
 } from "./rm-planning.scope.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLastOperationalRmStock, loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
@@ -203,6 +205,9 @@ export const buildRMSearchWhere = (
             },
         ],
     }),
+    ...(query.category_slugs && {
+        raw_mat_category: { slug: { in: splitRmCategorySlugs(query.category_slugs) } },
+    }),
 });
 
 type PreferredSupplierInfo = { leadTime: number | null; moq: number };
@@ -353,6 +358,8 @@ export const getForecastRm = async (
     );
     const page = Number(query.page ?? 1);
     const rmWhere = buildRMSearchWhere(query);
+    const categorySlugs = splitRmCategorySlugs(query.category_slugs);
+    const categorySql = rmCategorySql(categorySlugs);
     const selectedSql = report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...report.selected]}::text[])` : Prisma.empty;
     const validateCount = (count: number) => { if (report?.selected && count !== report.selected.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang."); if (report && count > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris."); };
     const pagination = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
@@ -371,7 +378,7 @@ export const getForecastRm = async (
         const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
         const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
         const status = query.status ? Prisma.sql`AND f.status = ${query.status}::"ForecastStatus"` : Prisma.empty;
-        const predicate = Prisma.sql`WHERE rm.deleted_at IS NULL AND rm.is_others = TRUE ${search} ${status} ${selectedSql}`;
+        const predicate = Prisma.sql`WHERE rm.deleted_at IS NULL AND rm.is_others = TRUE ${search} ${categorySql} ${status} ${selectedSql}`;
         const counts = await db.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM raw_materials rm ${forecastJoin} ${predicate}`;
         total = counts[0]?.total ?? 0;
         validateCount(total);
@@ -392,6 +399,7 @@ export const getForecastRm = async (
     } else if (!useDirectIssuance) {
         const scope = await fetchRmPlanningScope(db, {
             search: query.search,
+            categorySlugs,
             group: query.group,
             visibility: query.visibility ?? "ALL",
             status: query.status,
@@ -446,7 +454,7 @@ export const getForecastRm = async (
                 SELECT COUNT(*)::int AS total
                 FROM raw_materials rm
                 ${statusJoin}
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${selectedSql}
+                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
             `);
             total = countRows[0]?.total ?? 0;
             validateCount(total);
@@ -461,7 +469,7 @@ export const getForecastRm = async (
                     WHERE year = ${latest.year} AND month = ${latest.month}
                     GROUP BY rm_id
                 ) iss ON iss.rm_id = rm.id
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${selectedSql}
+                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
                 ORDER BY COALESCE(iss.latest_qty, 0) DESC, rm.id ASC
                 ${pagination}
             `);

@@ -5,7 +5,7 @@ describe("planning selection scope", () => {
   test("changes with every data scope including source mode", () => {
     const base = { start_month: 12, start_year: 2026, page: 1 };
     const key = planningSelectionKey(base, true);
-    for (const change of [{ group: "FFO" as const }, { visibility: "HIDDEN" as const }, { search: "oil" }, { page: 2 }, { horizon: 2 }, { sortOrder: "desc" as const }, { work_order_review: "CORRECTION" as const }]) {
+    for (const change of [{ group: "FFO" as const }, { visibility: "HIDDEN" as const }, { search: "oil" }, { page: 2 }, { horizon: 2 }, { sortOrder: "desc" as const }, { work_order_review: "CORRECTION" as const }, { category_slugs: "botol" }]) {
       expect(planningSelectionKey({ ...base, ...change }, true)).not.toBe(key);
     }
     expect(planningSelectionKey(base, false)).not.toBe(key);

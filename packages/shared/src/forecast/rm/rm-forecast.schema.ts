@@ -312,6 +312,7 @@ const rmReportQuery = z.object({
   group: QueryForecastRmSchema.shape.group,
   visibility: QueryForecastRmSchema.shape.visibility,
   work_order_review: QueryForecastRmSchema.shape.work_order_review,
+  category_slugs: QueryForecastRmSchema.shape.category_slugs,
   export_mode: QueryForecastRmSchema.shape.export_mode,
   horizon: z.number().int().min(1).max(12).optional(),
   sales_history_view: z.number().int().min(1).max(12).optional(),

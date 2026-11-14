@@ -547,3 +547,19 @@ describe("Forecast RM stock_last_balance (rm-stock BR9, H06)", () => {
     expect(field.safeParse({ period_month: "10-2026", qty: 1 }).success).toBe(false);
   });
 });
+
+describe("Forecast RM category filter (rm-category-filter BR4, AC3)", () => {
+  test("the list query and the report body take the same comma-separated string", async () => {
+    const { RequestForecastRmReportSchema } = await import("./rm-forecast.schema.ts");
+    expect(QueryForecastRmSchema.parse({ category_slugs: "botol,kemasan" }).category_slugs).toBe("botol,kemasan");
+    expect(RequestForecastRmReportSchema.parse({ scope: "ALL", query: { category_slugs: "botol,kemasan" } }).query?.category_slugs).toBe("botol,kemasan");
+  });
+
+  test("the report body rejects an array, a duplicate, and more than 50 slugs", async () => {
+    const { RequestForecastRmReportSchema } = await import("./rm-forecast.schema.ts");
+    const tooMany = Array.from({ length: 51 }, (_, i) => `cat-${i}`).join(",");
+    for (const value of [["botol"], "botol,botol", tooMany]) {
+      expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", query: { category_slugs: value } }).success).toBe(false);
+    }
+  });
+});

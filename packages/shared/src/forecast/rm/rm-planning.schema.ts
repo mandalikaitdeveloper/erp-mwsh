@@ -56,6 +56,13 @@ const exportColumns = z.string().max(2000).refine((value) => {
 const selectedSlugs = z.string().max(75500).refine((value) =>
   slugs.safeParse(value.split(",")).success, "Pilihan RM tidak valid");
 
+// rm-category-filter BR4: RM category slugs, one comma-separated string in the URL and in the report body.
+const categorySlug = z.string().min(1).max(255);
+const categorySlugList = z.array(categorySlug).min(1).max(50)
+  .refine((values) => new Set(values).size === values.length);
+const RmCategorySlugsQuerySchema = z.string().max(12850).refine((value) =>
+  categorySlugList.safeParse(value.split(",")).success, "Pilihan kategori RM tidak valid");
+
 // Shared query fields: single source mixed into the RM base query and the
 // standalone planning query. Plain field map keeps both schemas base (no
 // .extend()/.merge() derivative in the schema file) — Iron Law preserved.
@@ -68,6 +75,7 @@ export const RmPlanningQueryFields = {
   export_mode: z.literal("table").optional(),
   export_columns: exportColumns.optional(),
   selected_rm_slugs: selectedSlugs.optional(),
+  category_slugs: RmCategorySlugsQuerySchema.optional(),
 } as const;
 
 export const QueryRmPlanningSchema = z.object({ ...RmPlanningQueryFields });

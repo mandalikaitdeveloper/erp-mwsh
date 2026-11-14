@@ -4,6 +4,8 @@ import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
+import { printHtmlInHost } from "@/lib/utils/print-host";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
@@ -23,11 +25,6 @@ export type CandidatesPrintOptions = {
     preparedBy?: PrintReportIdentity;
 };
 
-const CATEGORY_LABEL: Record<PurchaseOrderCategoryDTO, string> = {
-    FRAGRANCE: "Fragrance",
-    LOCAL: "Lokal",
-    IMPORT: "Impor",
-};
 
 function escapeHtml(value: string | number | null | undefined): string {
     if (value == null) return "";
@@ -51,7 +48,7 @@ export const formatCandidatePeriod = ({ month, year }: { month: number; year: nu
  * IDR equivalent use the master exchange-rate snapshot, never a fixed rate.
  */
 export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy }: CandidatesPrintOptions): string {
-    const title = `Kebutuhan dari WO - ${CATEGORY_LABEL[category]}`;
+    const title = `Kebutuhan dari WO - ${PURCHASE_ORDER_CATEGORY_LABELS[category]}`;
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
     const totals = summarizeCandidateTotals(rows, rateSnapshot);
@@ -229,16 +226,9 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
 }
 
 /**
- * Open the candidate list in a print popup. Returns false when the browser
- * blocked the popup so the caller can show feedback. Uses a popup instead of
- * window.print() on the main page, which would also print the app shell.
+ * Print the candidate list in the noopener print host: a new tab whose print dialog opens by itself (AC47, L057).
+ * Rejects when the print cannot start, for example a blocked popup. Call it in the click task, before any await.
  */
-export function printCandidates(options: CandidatesPrintOptions): boolean {
-    const popup = window.open("", "_blank", "width=1200,height=800");
-    if (!popup) return false;
-    popup.opener = null;
-    popup.document.write(renderCandidatesPrintHtml(options));
-    popup.document.close();
-    popup.focus();
-    return true;
+export function printCandidates(options: CandidatesPrintOptions): Promise<void> {
+    return printHtmlInHost(async () => renderCandidatesPrintHtml(options));
 }

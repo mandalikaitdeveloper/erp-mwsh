@@ -1,9 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
+import { printCandidates, renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
+const host = vi.hoisted(() => ({ printHtmlInHost: vi.fn(async (_load: () => Promise<string>) => undefined) }));
+vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: host.printHtmlInHost }));
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
@@ -142,5 +144,20 @@ describe("renderCandidatesPrintHtml", () => {
         const html = render([]);
         expect(html).toContain("Tidak ada kebutuhan dari WO untuk dicetak");
         expect(html).not.toContain("Grand Total Estimasi");
+    });
+});
+
+describe("printCandidates (wo-single-approval AC47)", () => {
+    test("sends the rendered list to the noopener print host, never a sized popup", async () => {
+        host.printHtmlInHost.mockClear();
+        const options = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], rateSnapshot: rates };
+        await printCandidates(options);
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        expect(await host.printHtmlInHost.mock.lastCall?.[0]()).toBe(renderCandidatesPrintHtml(options));
+    });
+
+    test("rejects with the print host error", async () => {
+        host.printHtmlInHost.mockRejectedValueOnce(new Error("Pop-up diblokir browser."));
+        await expect(printCandidates({ category: "LOCAL", period: { month: 10, year: 2026 }, rows: [] })).rejects.toThrow("Pop-up diblokir browser.");
     });
 });

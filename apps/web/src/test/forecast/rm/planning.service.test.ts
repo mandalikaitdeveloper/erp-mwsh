@@ -65,4 +65,11 @@ describe("RM planning transport", () => {
         await expect(planning.saveOverride({ rm_slug: "a", month: 1, year: 2027, quantity: 0 })).rejects.toBe(error);
         await expect(planning.report({})).rejects.toBe(error);
     });
+
+    // rm-category-filter AC5: the bulk material list follows the screen filter.
+    it("sends category_slugs to /forecast/rm/planning/report", async () => {
+        fetchMock.mockResolvedValue([]);
+        await planning.report({ group: "FFO", category_slugs: "botol,kemasan" });
+        expect(fetchMock).toHaveBeenCalledWith("/forecast/rm/planning/report", { searchParams: expect.objectContaining({ category_slugs: "botol,kemasan" }) });
+    });
 });

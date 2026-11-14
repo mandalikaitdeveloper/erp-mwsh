@@ -63,9 +63,9 @@ const prodevRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) =>
 // A Discontinue Work Order (33) beside the General one: no General correction either (BR11).
 const discontinueRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 33, work_order_version: 5, work_order_quantity: 60, work_order_source: DISCONTINUE, correction: null, ...patch });
 
-function Screen({ rows, enableBulkApprove }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; enableBulkApprove?: boolean }) {
+function Screen({ rows }: { rows: ResponsePurchaseRmCandidateBucketDTO[] }) {
     return <RmCandidatesList scope="LOCAL" viewKey="2026-8" title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
-        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} enableBulkApprove={enableBulkApprove} />;
+        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} />;
 }
 
 const rowOf = (label: string) => screen.getByText(label).closest("tr") as HTMLElement;
@@ -107,13 +107,15 @@ describe("PO Candidate bucket source", () => {
 
 describe("PO Candidate rows keyed by Work Order", () => {
     test("ticking the Prodev row does not tick the General row of the same RM", () => {
-        render(<Screen rows={[generalRow(), prodevRow()]} enableBulkApprove />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), prodevRow()]} />, { wrapper: Wrapper });
+        const prodevBox = () => within(rowOf(PRODEV_LABEL)).getByRole("checkbox", { name: "Select row" });
+        const generalBox = () => within(rowOf(GENERAL_LABEL)).getByRole("checkbox", { name: "Select row" });
 
-        fireEvent.click(screen.getByRole("checkbox", { name: `Pilih RM A · ${PRODEV_LABEL} untuk approve` }));
+        fireEvent.click(prodevBox());
 
-        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
-        expect(screen.getByRole("checkbox", { name: `Pilih RM A · ${PRODEV_LABEL} untuk approve` }).getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByRole("checkbox", { name: `Pilih RM A · ${GENERAL_LABEL} untuk approve` }).getAttribute("aria-checked")).toBe("false");
+        expect(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: "Setujui 1 WO" })).toBeDefined();
+        expect(prodevBox().getAttribute("aria-checked")).toBe("true");
+        expect(generalBox().getAttribute("aria-checked")).toBe("false");
     });
 
     test("Detail of the Prodev row opens that Work Order, not the General one of the same RM", () => {

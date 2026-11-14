@@ -170,6 +170,50 @@ describe("useForecastRmTableState", () => {
   });
 });
 
+describe("useForecastRmTableState category filter (rm-category-filter BR5, AC4)", () => {
+  type Navigate = { search: (p: Record<string, unknown>) => Record<string, unknown> };
+  beforeEach(() => {
+    navigateMock.mockReset();
+    searchState = {};
+  });
+
+  test("reads the URL list into categorySlugs and queryParams", () => {
+    searchState = { category_slugs: "botol,kemasan" };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.categorySlugs).toEqual(["botol", "kemasan"]);
+    expect(result.current.queryParams.category_slugs).toBe("botol,kemasan");
+  });
+
+  test("setCategorySlugs writes one comma-separated value and resets page to 1", () => {
+    searchState = { page: 3 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.setCategorySlugs(["botol", "kemasan"]);
+    expect((navigateMock.mock.calls.at(-1)![0] as Navigate).search({ page: 3 })).toMatchObject({ category_slugs: "botol,kemasan", page: 1 });
+    result.current.setCategorySlugs([]);
+    expect((navigateMock.mock.calls.at(-1)![0] as Navigate).search({ category_slugs: "botol" })).toMatchObject({ category_slugs: undefined, page: 1 });
+  });
+
+  test("toggleCategorySlug adds and removes one slug against the search the router passes", () => {
+    searchState = { page: 3 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.toggleCategorySlug("kemasan");
+    const toggle = navigateMock.mock.calls.at(-1)![0] as Navigate;
+    // A pending location that already holds an earlier tick (UIT C-01).
+    expect(toggle.search({ page: 3, category_slugs: "botol" })).toMatchObject({ category_slugs: "botol,kemasan", page: 1 });
+    expect(toggle.search({ category_slugs: "botol,kemasan" })).toMatchObject({ category_slugs: "botol", page: 1 });
+    expect(toggle.search({ category_slugs: "kemasan" })).toMatchObject({ category_slugs: undefined, page: 1 });
+  });
+
+  test("reset clears the filter; a group switch keeps it", () => {
+    searchState = { category_slugs: "botol", group: "FFO" };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.resetFilters();
+    expect((navigateMock.mock.calls.at(-1)![0] as Navigate).search(searchState)).toMatchObject({ category_slugs: undefined });
+    result.current.setGroup("FP_LOCAL");
+    expect((navigateMock.mock.calls.at(-1)![0] as Navigate).search(searchState)).toMatchObject({ category_slugs: "botol", group: "FP_LOCAL" });
+  });
+});
+
 describe("useForecastRmWorkOrderHistory", () => {
   beforeEach(() => getWorkOrderHistoryMock.mockReset());
 

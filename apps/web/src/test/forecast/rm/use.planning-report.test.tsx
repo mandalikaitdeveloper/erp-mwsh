@@ -58,7 +58,7 @@ describe("RM report actions", () => {
   let promise: Promise<void> = Promise.resolve();
   act(() => { promise = result.current.printPdf(options); });
   await act(async () => { await vi.advanceTimersByTimeAsync(1_500); await promise; });
-  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi." });
   expect(result.current.isPending).toBe(false);
  });
  it("sends fail to the host and shows the request error", async () => {
@@ -95,5 +95,14 @@ describe("RM report actions", () => {
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
   await act(async () => { await result.current.exportCsv({ ...options, scope: "SELECTED", selectedSlugs: ["rm-a"] }); });
   expect(mocks.csv.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "SELECTED", selected_ids: ["rm-a"] })); expect(revoke).toHaveBeenCalledWith("blob:csv"); vi.unstubAllGlobals();
+ });
+
+ // rm-category-filter AC5: CSV and print with scope ALL carry the same string as the URL.
+ it("carries category_slugs in the report body for ALL and SELECTED", () => {
+  for (const scope of ["ALL", "SELECTED"] as const) {
+   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedSlugs: ["a"], query: { ...options.query, category_slugs: "botol,kemasan" } });
+   expect(request.query?.category_slugs).toBe("botol,kemasan");
+  }
+  expect(buildRmPlanningTableReportRequest(options).query?.category_slugs).toBeUndefined();
  });
 });

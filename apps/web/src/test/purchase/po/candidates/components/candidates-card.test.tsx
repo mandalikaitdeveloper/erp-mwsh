@@ -1,14 +1,22 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "user-1" } }) }));
+const host = vi.hoisted(() => ({ printHtmlInHost: vi.fn(async (_load: () => Promise<string>) => undefined) }));
+vi.mock("@/lib/utils/print-host", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/utils/print-host")>()),
+    printHtmlInHost: host.printHtmlInHost,
+}));
 
 import { apiFetch } from "@/lib/api";
 import { PurchaseOrderCandidatesCard } from "@/features/purchase/po/candidates/components/candidates-card";
+import { renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
+import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
 let client: QueryClient;
@@ -19,6 +27,8 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
     apiFetchMock.mockReset();
+    host.printHtmlInHost.mockReset();
+    host.printHtmlInHost.mockResolvedValue(undefined);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
@@ -28,7 +38,7 @@ afterEach(() => {
 });
 
 describe("PurchaseOrderCandidatesCard", () => {
-    test("Cetak / PDF opens the popup synchronously and writes the candidate report", async () => {
+    test("Cetak / PDF sends the candidate report to the print host in the click task (AC47)", async () => {
         apiFetchMock.mockResolvedValueOnce([
             {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
@@ -39,8 +49,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
         ]);
-        const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
-        const openSpy = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+        const openSpy = vi.spyOn(window, "open");
         render(
             <PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />,
             { wrapper },
@@ -49,11 +58,12 @@ describe("PurchaseOrderCandidatesCard", () => {
         const button = screen.getByRole("button", { name: /cetak \/ pdf/i });
         expect(button).not.toHaveProperty("disabled", true);
         fireEvent.click(button);
-        expect(openSpy).toHaveBeenCalledTimes(1);
-        expect(popup.opener).toBeNull();
-        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Kebutuhan dari WO - Lokal"));
-        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("RM A"));
-        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Agustus 2026"));
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        expect(openSpy).not.toHaveBeenCalled();
+        const html = await host.printHtmlInHost.mock.calls[0]![0]();
+        expect(html).toContain("Kebutuhan dari WO - Lokal");
+        expect(html).toContain("RM A");
+        expect(html).toContain("Agustus 2026");
         openSpy.mockRestore();
     });
 
@@ -66,17 +76,27 @@ describe("PurchaseOrderCandidatesCard", () => {
                 locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
             }])
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
-        const popup = { document: { write: vi.fn(), close: vi.fn() }, focus: vi.fn(), close: vi.fn(), closed: false, opener: {} };
-        const openSpy = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
         render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
         await screen.findByText("RM B");
         const button = screen.getByRole("button", { name: /cetak \/ pdf/i });
         expect(button).not.toHaveProperty("disabled", true);
         fireEvent.click(button);
-        expect(popup.document.write).toHaveBeenCalledTimes(1);
-        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("kurs terkunci 9/10/2026"));
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        expect(await host.printHtmlInHost.mock.calls[0]![0]()).toContain("kurs terkunci 9/10/2026");
         expect(apiFetchMock).not.toHaveBeenCalledWith("/master/exchange-rates");
-        openSpy.mockRestore();
+    });
+
+    test("shows the print host error under the title when the print cannot start (AC47)", async () => {
+        apiFetchMock.mockResolvedValueOnce([{
+            rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
+            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
+        }]);
+        host.printHtmlInHost.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."));
+        render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+        await screen.findByText("RM A");
+        fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
+        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi.")).toBeDefined();
     });
 
     test("Cetak / PDF is disabled while the list is empty", async () => {
@@ -178,5 +198,25 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(screen.getByRole("button", { name: /pilih bulan/i }));
         fireEvent.click(screen.getByRole("button", { name: /^agu$/i }));
         expect(onPeriodChange).toHaveBeenCalledWith(8, now.getFullYear());
+    });
+
+    test("Cetak terpilih prints exactly the selected rows, with their totals only (AC46)", async () => {
+        const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
+            rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
+            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
+        });
+        const rows = [row("a", 10), row("b", 20), row("c", 40)];
+        apiFetchMock.mockResolvedValueOnce(rows);
+        render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+        await screen.findByText("RM A");
+        for (const name of ["RM A", "RM B"]) fireEvent.click(within(screen.getByText(name).closest("tr")!).getByRole("checkbox"));
+        fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        const html = await host.printHtmlInHost.mock.calls[0]![0]();
+        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined }));
+        expect(html).not.toContain("RM C");
+        expect(html).toContain("Rp30.000");
+        expect(html).not.toContain("Rp70.000");
     });
 });

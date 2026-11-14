@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { getDefaultStore } from "jotai";
+import { createStore, Provider } from "jotai";
 import { notificationAtom } from "@/shared/store";
 import * as candidatesService from "@/features/purchase/po/candidates/candidates.service";
 import { RmCandidatesList } from "@/features/purchase/po/candidates/components/candidates-list";
@@ -12,16 +12,18 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
-// Integration through the real hook (s3-F2): only the service below it is mocked (FQ03). Path and body live in candidates.bulk.service.test.ts.
+// wo-single-approval AC24, AC25, AC46 through the real hooks and the shared dialog; only the service below them is mocked (FQ03).
 vi.mock("@/features/purchase/po/candidates/candidates.service");
+vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "user-1" } }) }));
 const permissionMock = vi.hoisted(() => ({ has: vi.fn<(perm: PermissionKey) => boolean>(() => true) }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: permissionMock.has, hasAny: (keys: PermissionKey[]) => keys.some(permissionMock.has), hasAll: (keys: PermissionKey[]) => keys.every(permissionMock.has) }),
 }));
 const apiFetchMock = vi.mocked(candidatesService.approveCandidateWorkOrderBulk);
 
+let jotai = createStore();
 function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{children}</QueryClientProvider>;
+    return <Provider store={jotai}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{children}</QueryClientProvider></Provider>;
 }
 
 const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}): ResponsePurchaseRmCandidateBucketDTO => ({
@@ -34,96 +36,105 @@ const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketD
     ...patch,
 });
 
+const onPrintSelected = vi.fn();
 function Screen({ rows, viewKey = "2026-8" }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; viewKey?: string }) {
     return <RmCandidatesList scope="LOCAL" viewKey={viewKey} title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
-        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} enableBulkApprove />;
+        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} onPrintSelected={onPrintSelected} />;
 }
 
-const checkbox = (name: string) => screen.getByRole("checkbox", { name });
+const rowOf = (name: string): HTMLElement => {
+    const row = screen.getByText(name, { exact: true }).closest("tr");
+    if (!row) throw new Error(`row ${name} missing`);
+    return row;
+};
+const rowCheckbox = (name: string) => within(rowOf(name)).getByRole("checkbox");
+const toolbar = () => within(screen.getByRole("group", { name: "Aksi kandidat terpilih" }));
+const dialog = () => screen.getByRole("dialog", { name: "Konfirmasi persetujuan Work Order" });
+const nextPage = () => {
+    const button = document.querySelector(".lucide-chevron-right")?.closest("button");
+    if (!button) throw new Error("next page button missing");
+    fireEvent.click(button);
+};
 
 beforeEach(() => {
+    jotai = createStore();
     apiFetchMock.mockReset();
+    onPrintSelected.mockReset();
     permissionMock.has.mockReset();
     permissionMock.has.mockReturnValue(true);
 });
 
-describe("Purchase Draft bulk Work Order approve (AC24, AC25)", () => {
-    test("only DRAFT rows without a correction get a checkbox", () => {
-        const correction = { quantity: 5, reason: null, version: 1, updated_by: null, updated_at: null };
-        render(<Screen rows={[candidate(1), candidate(2, { work_order_status: "APPROVED" }), candidate(3, { correction })]} />, { wrapper: Wrapper });
-        expect(screen.getByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeDefined();
-        expect(screen.queryByRole("checkbox", { name: "Pilih RM 2 untuk approve" })).toBeNull();
-        expect(screen.queryByRole("checkbox", { name: "Pilih RM 3 untuk approve" })).toBeNull();
+describe("Purchase Draft shared selection (AC24, AC25, AC46)", () => {
+    test("one selection column on every row, no separate Pilih Approve column", () => {
+        render(<Screen rows={[candidate(1), candidate(2, { work_order_status: "APPROVED" })]} />, { wrapper: Wrapper });
+        expect(screen.getAllByRole("checkbox", { name: "Select row" })).toHaveLength(2);
+        expect(screen.queryByRole("columnheader", { name: /Pilih Approve/ })).toBeNull();
+        expect(screen.queryByRole("group", { name: "Aksi kandidat terpilih" })).toBeNull();
     });
 
-    test("a user without candidate-approve sees no checkbox and no approve button", () => {
+    test("the toolbar shows the count, Cetak terpilih, Setujui n WO, and Batal pilih", () => {
+        render(<Screen rows={[candidate(1), candidate(2), candidate(3, { work_order_status: "APPROVED" })]} />, { wrapper: Wrapper });
+        fireEvent.click(rowCheckbox("RM 1"));
+        fireEvent.click(rowCheckbox("RM 2"));
+        fireEvent.click(rowCheckbox("RM 3"));
+        expect(toolbar().getByText("3 dipilih")).toBeDefined();
+        expect(toolbar().getByRole("button", { name: /Cetak terpilih/ })).toBeDefined();
+        expect(toolbar().getByRole("button", { name: "Setujui 2 WO" })).toBeDefined();
+        fireEvent.click(toolbar().getByRole("button", { name: "Batal pilih" }));
+        expect(screen.queryByRole("group", { name: "Aksi kandidat terpilih" })).toBeNull();
+    });
+
+    test("Cetak terpilih passes exactly the selected rows (AC46)", () => {
+        const rows = [candidate(1), candidate(2), candidate(3), candidate(4)];
+        render(<Screen rows={rows} />, { wrapper: Wrapper });
+        for (const name of ["RM 1", "RM 2", "RM 4"]) fireEvent.click(rowCheckbox(name));
+        fireEvent.click(toolbar().getByRole("button", { name: /Cetak terpilih/ }));
+        expect(onPrintSelected).toHaveBeenCalledWith([rows[0], rows[1], rows[3]]);
+    });
+
+    test("a user without candidate-approve keeps print and selection but gets no Setujui action", () => {
         permissionMock.has.mockImplementation((perm) => perm !== PERMISSIONS.purchase.localCandidateApprove);
         render(<Screen rows={[candidate(1)]} />, { wrapper: Wrapper });
-        expect(screen.queryByRole("checkbox")).toBeNull();
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        fireEvent.click(rowCheckbox("RM 1"));
+        expect(toolbar().getByRole("button", { name: /Cetak terpilih/ })).toBeDefined();
+        expect(toolbar().queryByRole("button", { name: /Setujui|Tinjau/ })).toBeNull();
     });
 
-    test("ticking rows shows 'Approve terpilih (n)' and sends one bulk call with every id and version", async () => {
-        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true), bulkApproveResult(2, true)]));
-        render(<Screen rows={[candidate(1), candidate(2, { work_order_version: 4 })]} />, { wrapper: Wrapper });
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
-        fireEvent.click(checkbox("Pilih RM 1 untuk approve"));
-        fireEvent.click(checkbox("Pilih RM 2 untuk approve"));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (2)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([["LOCAL", { rows: [{ work_order_id: 1, expected_version: 1 }, { work_order_id: 2, expected_version: 4 }] }]]));
-        await waitFor(() => expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull());
+    test("the selection stays across pages and counts in the toolbar", () => {
+        const rows = Array.from({ length: 30 }, (_, i) => candidate(i + 1));
+        render(<Screen rows={rows} />, { wrapper: Wrapper });
+        fireEvent.click(rowCheckbox("RM 1"));
+        nextPage();
+        fireEvent.click(rowCheckbox("RM 26"));
+        expect(toolbar().getByText("2 dipilih")).toBeDefined();
+        expect(toolbar().getByRole("button", { name: "Setujui 2 WO" })).toBeDefined();
     });
 
-    test("a partial result keeps the failed row ticked with its message and drops the approved one (AC25)", async () => {
-        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true), bulkApproveResult(2, false)]));
+    test("a search or status change clears the selection", () => {
         render(<Screen rows={[candidate(1), candidate(2)]} />, { wrapper: Wrapper });
-        fireEvent.click(checkbox("Pilih RM 1 untuk approve"));
-        fireEvent.click(checkbox("Pilih RM 2 untuk approve"));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (2)" }));
-        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Muat ulang sebelum approve");
-        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
-        expect(checkbox("Pilih RM 2 untuk approve").getAttribute("aria-checked")).toBe("true");
-        expect(checkbox("Pilih RM 1 untuk approve").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(rowCheckbox("RM 1"));
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari kebutuhan dari WO" }), { target: { value: "RM" } });
+        expect(screen.queryByRole("group", { name: "Aksi kandidat terpilih" })).toBeNull();
     });
 
+    test("a period change (viewKey) clears the selection", () => {
+        const { rerender } = render(<Screen rows={[candidate(1)]} />, { wrapper: Wrapper });
+        fireEvent.click(rowCheckbox("RM 1"));
+        rerender(<Screen rows={[candidate(1)]} viewKey="2026-9" />);
+        expect(screen.queryByRole("group", { name: "Aksi kandidat terpilih" })).toBeNull();
+    });
 
-    test("2 approved + 1 failed: toast, status after refetch, and the failed-row message (s3-F2)", async () => {
+    test("2 approved + 1 failed: toast, approved rows leave the selection, the failed row keeps its note", async () => {
         apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true), bulkApproveResult(2, true), bulkApproveResult(3, false)]));
-        const { rerender } = render(<Screen rows={[candidate(1), candidate(2), candidate(3)]} />, { wrapper: Wrapper });
-        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (3)" }));
-        await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
-        // Refetch: 1 and 2 are APPROVED, 3 is DRAFT at a newer version. Row 3 leaves the selection with a note:
-        // the new version may carry another quantity, so the user ticks it again (fe r2 F1).
-        rerender(<Screen rows={[candidate(1, { work_order_status: "APPROVED" }), candidate(2, { work_order_status: "APPROVED" }), candidate(3, { work_order_version: 6 })]} />);
-        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Pilih lagi untuk approve");
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
-        expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
-        expect(checkbox("Pilih RM 3 untuk approve").getAttribute("aria-checked")).toBe("false");
-        fireEvent.click(checkbox("Pilih RM 3 untuk approve"));
-        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(3, true)]));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls[1]).toEqual(["LOCAL", { rows: [{ work_order_id: 3, expected_version: 6 }] }]));
-    });
-
-    test("a period change drops the selection: the same rm_slug with another Work Order id is not approved (s2-F1)", () => {
-        const { rerender } = render(<Screen rows={[candidate(1)]} viewKey="2026-8" />, { wrapper: Wrapper });
-        fireEvent.click(checkbox("Pilih RM 1 untuk approve"));
-        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
-        rerender(<Screen rows={[{ ...candidate(1), work_order_id: 99, month: 9 }]} viewKey="2026-9" />);
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
-        expect(checkbox("Pilih RM 1 untuk approve").getAttribute("aria-checked")).toBe("false");
-        expect(apiFetchMock).not.toHaveBeenCalled();
-    });
-
-    test("'Pilih semua' ticks the eligible rows of the page and a second click clears them", () => {
-        render(<Screen rows={[candidate(1), candidate(2), candidate(3, { work_order_status: "APPROVED" })]} />, { wrapper: Wrapper });
-        const selectAll = () => screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" });
-        fireEvent.click(selectAll());
-        expect(screen.getByRole("button", { name: "Approve terpilih (2)" })).toBeDefined();
-        // The columns rebuild with the selection, so the header checkbox is a new node; query it again.
-        expect(selectAll().getAttribute("aria-checked")).toBe("true");
-        fireEvent.click(selectAll());
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        render(<Screen rows={[candidate(1), candidate(2), candidate(3)]} />, { wrapper: Wrapper });
+        for (const name of ["RM 1", "RM 2", "RM 3"]) fireEvent.click(rowCheckbox(name));
+        fireEvent.click(toolbar().getByRole("button", { name: "Setujui 3 WO" }));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Setujui 3 WO" }));
+        await waitFor(() => expect(jotai.get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
+        expect(apiFetchMock.mock.calls).toEqual([["LOCAL", { rows: [1, 2, 3].map((id) => ({ work_order_id: id, expected_version: 1 })) }]]);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(toolbar().getByText("1 dipilih")).toBeDefined();
+        expect(rowCheckbox("RM 3").getAttribute("aria-checked")).toBe("true");
+        expect(within(rowOf("RM 3")).getByRole("alert").textContent).toBe(bulkApproveResult(3, false).message);
     });
 });

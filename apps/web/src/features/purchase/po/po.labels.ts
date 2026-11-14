@@ -1,4 +1,10 @@
-import type { PurchaseOrderStatusDTO } from "@erp/shared";
+import type { PurchaseOrderCategoryDTO, PurchaseOrderStatusDTO } from "@erp/shared";
+
+export const PURCHASE_ORDER_CATEGORY_LABELS: Record<PurchaseOrderCategoryDTO, string> = {
+    FRAGRANCE: "Fragrance",
+    LOCAL: "Lokal",
+    IMPORT: "Impor",
+};
 
 export const PURCHASE_ORDER_STATUS_LABELS: Record<PurchaseOrderStatusDTO, string> = {
     DRAFT: "Draf",

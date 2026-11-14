@@ -7190,6 +7190,53 @@
                       ]
                     }
                   }
+                },
+                {
+                  "name": "Master RM filtered by RM category",
+                  "request": {
+                    "method": "GET",
+                    "description": "rm-category-filter: category_slugs is one comma-separated list of 1-50 RM category slugs. The same field filters /export, /planning/report, and the report POST bodies. 400 for a malformed list.",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm?category_slugs=botol,kemasan&start_month=10&start_year=2026&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm"
+                      ],
+                      "query": [
+                        {
+                          "key": "category_slugs",
+                          "value": "botol,kemasan"
+                        },
+                        {
+                          "key": "start_month",
+                          "value": "10"
+                        },
+                        {
+                          "key": "start_year",
+                          "value": "2026"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    }
+                  }
                 }
               ]
             },
