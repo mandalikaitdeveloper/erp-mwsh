@@ -193,3 +193,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L164 | 2026-11-14 | process | A diff-only gate never fails old code; audit the whole repo with a full scan before you trust it. | check:security, verify-greps, BSEC001, FA02, DS-N01, diff, full scan, audit | active |
 | L165 | 2026-11-14 | frontend | Never set retry in a shared queryOptions factory; pass a screen-only rule where that screen uses the query. | queryOptions, retry, QueryClient, default, shared query, exchange-rate, purchase, L074 | active |
 | L166 | 2026-11-14 | process | Before you tell the user what a flag does, read every reader of it; a setter name is no evidence. | flag, claim, is_others, others, forecast, setter, reader, domain | active |
+| L167 | 2026-11-14 | docs | Never write a semicolon inside a Mermaid statement; use a comma, because Mermaid ends the statement there. | mermaid, semicolon, sequenceDiagram, syntax, design-board, flow.md | active |

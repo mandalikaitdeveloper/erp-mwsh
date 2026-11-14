@@ -44,11 +44,11 @@ sequenceDiagram
     participant API as API + worker
     participant DB as Postgres
     Op->>API: stop the API (no new request, no new enqueue)
-    Op->>API: let the old worker drain every queue; discard a job that fails during the drain
-    Op->>API: stop the old worker; delete the import preview keys in Redis; obliterate the remaining old jobs
+    Op->>API: let the old worker drain every queue, discard a job that fails during the drain
+    Op->>API: stop the old worker, delete the import preview keys in Redis, obliterate the remaining old jobs
     Op->>DB: back up the database
     Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..BF-P11), backfill, FK retarget
-    Op->>DB: run the reconciliation queries (RC1..RC8); stop and restore on a mismatch
+    Op->>DB: run the reconciliation queries (RC1..RC8), stop and restore on a mismatch
     Op->>API: start the new API and worker build
 ```
 
@@ -64,12 +64,12 @@ sequenceDiagram
     participant A as apps/api
     U->>A: POST /inventory/fg/:slug/rm-role (or /inventory/rm/:slug/fg-role)
     A->>A: requirePerm write key of the added role
-    A->>A: transaction: lock the item (IM4); read the roles; refuse a trashed item
-    A->>A: guards (table below); insert the role row, or clear removed_at
-    A->>A: logActivity; refresh both views (IM20)
+    A->>A: transaction: lock the item (IM4), read the roles, refuse a trashed item
+    A->>A: guards (table below), insert the role row, or clear removed_at
+    A->>A: logActivity, refresh both views (IM20)
     U->>A: DELETE /inventory/fg/:slug/rm-role
-    A->>A: requirePerm delete key of the removed role; lock the item; read the roles
-    A->>A: guards; set removed_at
+    A->>A: requirePerm delete key of the removed role, lock the item, read the roles
+    A->>A: guards, set removed_at
 ```
 
 | Operation | Refused when | Rule |
