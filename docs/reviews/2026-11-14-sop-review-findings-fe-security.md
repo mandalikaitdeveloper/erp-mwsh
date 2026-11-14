@@ -50,5 +50,5 @@ None.
 
 Findings: none (CODE review fe r1 F1 — a failed refresh showed no message — is an error-handling gap, not a security finding; fixed)
 Remediation: not needed for security; the refresh hook now shows the backend error through `errorAtom`
-Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (47 changed files, 2 security scope(s))`
+Re-review: `bun run check:security -- --base 7e7720745 --head HEAD` → `security-quality: PASS (57 changed files, 2 security scope(s))` (after the CODE review fe r1 fix)
 Status: PASS
