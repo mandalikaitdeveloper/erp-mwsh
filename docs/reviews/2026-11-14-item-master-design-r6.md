@@ -31,3 +31,12 @@ Limitations: Verifikasi desain statis untuk commit `185b530dd`. Tidak menjalanka
 ## Outcome
 
 The fix-only round closes the loop (review-loop step 7). F36 and F37 (medium) stay open and go to the user for a decision.
+
+## Dispositions (author, after the user decisions)
+
+| ID | Sev | Disposition | Fix |
+|---|---|---|---|
+| F36 | medium | accepted (user: fix the text) | api.md: outlet stock lists active FG roles; stock documents accept every item of IM23 (`c3fb8d09d`) |
+| F37 | medium | resolved by user decision: keep today's behavior | IM23 no longer accepts a cleaned FG. A stock document for a cleaned SKU answers 422, as today (`stock-document.service.ts:118-126`); clean Trash removes only items without posted history (`fg.service.ts:715-759`); the SKU registry keeps the SKU reserved. AC16 updated |
+
+Loop closed at the cap. No high or medium finding stays open. The user approves the design next.
