@@ -1,0 +1,141 @@
+# Plan: fix the verified findings of the repo-wide SOP review
+
+Date: 2026-11-14 · Status: draft · Branch: `bugfix/sop-review-findings` (flow §2.0) · Tier: Full (L143: both apps, several modules, RBAC)
+Modules: master/exchange-rate (no folder in `docs/modules/` yet; T11 adds it), [forecast](../modules/forecast/README.md) (RM run), [qc/handover-to-fg](../modules/qc/handover-to-fg/), [inventory/fg](../modules/inventory/fg/) (import worker), user (FE only).
+
+## Change brief
+
+A repo-wide review on 2026-11-14 found SOP violations that no gate caught, because
+`check:security` and `verify-greps` scan only changed lines. Four Claude verifiers and one Codex
+verifier (`gpt-6-luna`, high) confirmed them. This branch fixes every confirmed finding. The user
+skipped `feature-design` for this branch (2026-11-14): no new module, only fixes. Module docs change
+in T11.
+
+Design note:
+
+- **Exchange rate read (finding 2).** Owner decision 2026-11-14: `GET /master/exchange-rates` joins
+  the S01 **global lookup read** exception. Purchase screens read the latest rates, like unit and
+  category lists. The S01 text says "holds only reference names"; T1 widens it to "reference data"
+  and names the exchange rate list. No new permission key. `POST /refresh` keeps
+  `master:exchange_rate:refresh` and gets a rate limit (N2).
+- **Exchange rate screen (finding 1).** The route loader stops calling `POST /refresh`. A 503 shows
+  an empty state on the page. A user with `master:exchange_rate:refresh` sees a refresh action
+  there (`<Can>`), wired to the existing unused mutation hook (N3).
+- **RM forecast run (finding 5).** The RM run route and the RM run service check
+  `isForecastPeriodRangeValid` like the FG run. Inspected model: `RmForecast` has no year CHECK
+  constraint; no migration (the range check stops bad rows before the insert).
+- **N+1 (finding 4, minor b).** The handover receive loop and the FG import worker loops become one
+  batched statement each (L145, D09).
+- **FE layer rules (findings 3, 7).** Delete the dead RM picker query and hook. Split
+  `features/user/user.role.ts` into the service, queries, and hook files, with one query key.
+- **Gate and doc drift (findings 6, 8, 9, 10, minor c, d).** CI runs `verify-greps` on the PR diff;
+  its `title=` pattern also catches `<Button title=`. Doc and script copies are made to agree.
+- Data change: none. Contract change: none (`@erp/shared` unchanged; permission registry unchanged).
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+
+- `exchange-rate.route.ts:7` registers `GET /` with no `requirePerm`; `app.routes.ts:19` adds
+  `authenticate` and `requireActive`. `GLOBAL_LOOKUP_READ_ROUTES` is `scripts/check-security-quality.ts:28-33`.
+- The four lookup names appear in `AGENTS.md:255`, `backend-auth/SKILL.md:36`,
+  `backend-dev-flow/references/rules/security.md:41`, `frontend-auth/SKILL.md:114`. Other copies
+  only name the exception.
+- `apps/web/src/app/(application)/master/exchange-rate/index.tsx:13-28` heals a 503 with
+  `refreshRates()`. `router.tsx:36-37` sets `defaultPreload: 'intent'`. `useRefreshExchangeRates`
+  (`use.exchange-rate.ts:29`) has no caller and breaks the `useForm*`/`useAction*` naming rule.
+- `forecast/rm/run/run.route.ts:14-16` and `rm/internal/rm-forecast.run.shared.ts` have no range
+  check; the FG run checks in `forecast/run/run.route.ts:15-20` and `internal/forecast.run.shared.ts:996`.
+- `qc/handover/handover.service.ts:730-734` updates items one by one; lines 735-742 already batch
+  `qc_lots` with `UPDATE ... FROM (VALUES ...)`. Items cap: 100 (`handover.schema.ts:52`).
+- `inventory/fg/import/queue/import.worker.ts:66-103` upserts category, size, and unit per distinct
+  value inside one transaction; the count has no cap beyond the 10 MB file limit.
+- `features/inventory/rm/rm-picker.queries.ts` and `use.rm-picker.ts` have no caller; `/master/rm` does
+  not exist. `test/arch/naming.arch.test.ts:14` names the file as an exception.
+- `features/user/user.role.ts` holds `apiFetch`, queries, and a hook; its key equals
+  `features/rbac/rbac-keys.ts:12` (`["user.role-options"]`), pinned by `test/rbac/use.rbac.test.tsx`
+  and `test/user/user.role.test.ts:57`.
+- `verify-greps.ts:90` matches `title=` only on lowercase tags; nothing in CI runs the script.
+- `docs/ai-development-flow.md:391` points to a `check:bun` step that `branch-finish` §5 lacks.
+- `AGENTS.md:333` runs `check:parity` without `--strict`; CI (`sop-gate.yml:72`) uses `--strict`.
+- `sop-gate.yml:4` says "Four required jobs"; the file has five. The CI heap 4096 is intended
+  (`docs/testing/ci.md:28`); L067 covers the local gate only. No change.
+- `apps/api/package.json:29` hardcodes the CI database role in `test:setup`, which overrides
+  `.env.test` (L091 explains the target, not the role).
+- `.agents/prompt-review.md:40` says "default 5" without the Standard and hotfix cap 2 (flow §7).
+
+Non-goals: no renumbering of flow §2.3 to §2.2 (other docs cite §2.3; T10 adds a note instead). No
+cleanup of the DS-N Known Deviations themselves (DESIGN rule: fix when the file is touched). No change
+to the FG run's duplicate range check. No new permission key.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | docs | `AGENTS.md` (S01 line), `.agents/skills/backend-auth/SKILL.md`, `.agents/skills/backend-dev-flow/references/rules/security.md`, `.agents/skills/frontend-auth/SKILL.md` | `backend-auth`, `lessons-learned` | S01 | `grep -rn -i "rm.category\|RM category" AGENTS.md .agents/skills` : every list of global lookups names the exchange rate list; the definition says "reference data" (N1); sentence length per the writing standard | – |
+| T2 | be | auth | `scripts/check-security-quality.ts`, `scripts/__tests__/check-security-quality.test.ts` | `backend-auth`, `backend-testing` | S01 (BSEC001) | `bun test scripts/__tests__/check-security-quality.test.ts` (fails first: `GET /` in `exchange-rate.route.ts` passes; `POST /refresh` without a permission in the same file still fails) | T1 |
+| T3 | be | endpoint | `apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts`, `apps/api/src/test/master/exchange-rate/` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, A01, T02, H05 | `bun run --cwd apps/api test src/test/master/exchange-rate/` (fails first: a non-system token without a permission gets 200 on `GET /`; the refresh rate limit returns 429 on the request after the limit, N2; 401 without a token on both routes; 403 stays on `POST /refresh`) | T2 |
+| T4 | be | endpoint | `apps/api/src/modules/application/forecast/rm/run/run.route.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts`, `apps/api/src/test/forecast/rm/` | `backend-endpoint`, `backend-testing` | H01, D06 | `bun run --cwd apps/api test src/test/forecast/rm/` (fails first: `POST /forecast/rm/run` with 2100-12, horizon 12 → 400 `FORECAST_PERIOD_RANGE_ERROR`; the shared run function throws the same error for a direct call) | – |
+| T5 | be | service | `apps/api/src/modules/application/qc/handover/handover.service.ts`, `apps/api/src/test/qc/handover/` | `backend-database`, `backend-testing` | D09, L145, D03 | `bun run --cwd apps/api test src/test/qc/handover/` (new test first: receive of an FG handover with 3 items sets `fg_id` on every item; existing receive tests stay green) | – |
+| T6 | be | jobs | `apps/api/src/modules/application/inventory/fg/import/queue/import.worker.ts`, `apps/api/src/test/inventory/fg/import/` | `backend-jobs`, `backend-database`, `backend-testing`, `import-pipeline` | D09, L145, D03 | `bun run --cwd apps/api test src/test/inventory/fg/import/` (new test first: an import with several new categories, sizes, and units creates each master row once and links every FG; existing import tests stay green) | – |
+| T7 | fe | route, ui | `apps/web/src/app/(application)/master/exchange-rate/index.tsx`, `apps/web/src/features/master/exchange-rate/use.exchange-rate.ts`, `apps/web/src/features/master/exchange-rate/components/` (new empty state, only if the route file passes 400 lines), `apps/web/src/test/master/exchange-rate/` | `frontend-design`, `frontend-route`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FR01, FA03, FH01, DS-M, DS-W | `bun run --cwd apps/web test:logic src/test/master/exchange-rate` (fails first: the renamed `useActionRefreshExchangeRates` writes the response into the rates query); `bun run --cwd apps/web test:ui src/test/master/exchange-rate` (fails first: a 503 shows the empty state and no POST; the refresh action renders only with `master:exchange_rate:refresh`); `visual: /master/exchange-rate` empty and filled | T3 |
+| T8 | fe | api-client | delete `apps/web/src/features/inventory/rm/rm-picker.queries.ts` and `use.rm-picker.ts`; `apps/web/src/test/arch/naming.arch.test.ts` (comment); `apps/web/src/features/user/user.role.ts` → `user.service.ts`, `user.queries.ts`, `use.user.ts`; callers in `apps/web/src/features/user/components/`; `apps/web/src/features/rbac/rbac-keys.ts`; `apps/web/src/test/user/user.role.test.ts`, `apps/web/src/test/rbac/use.rbac.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FL1, FH01 | `bun run --cwd apps/web test:logic src/test/user src/test/rbac` (moved tests first, red until the split); `grep -rn "apiFetch" apps/web/src/features --include=*.ts --include=*.tsx \| grep -v "\.service\.ts"` empty; one definition of `["user.role-options"]` (N4); `bun run check:parity -- --strict` | T7 |
+| T9 | chore | ci | `.github/workflows/sop-gate.yml`, `.agents/skills/frontend-verify/scripts/verify-greps.ts`, `.agents/skills/frontend-verify/scripts/verify-greps.test.ts`, `apps/api/package.json` (`test:setup`), `docs/testing/ci.md` | `frontend-verify`, `backend-testing` | DS-N01, L010, L091 | `bun run check:workflow`; verify-greps test (fails first: `<Button title="x">` on an added line is a hit); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base origin/main` exit 0 on this branch; `bun run --cwd apps/api test:setup` migrates the `.env.test` database locally (N5); YAML header lists five jobs | T8 |
+| T10 | docs | docs | `docs/ai-development-flow.md` (§8.2 `check:bun` pointer, §2.3 numbering note), `.agents/skills/branch-finish/SKILL.md` (verify step runs `check:bun`), `AGENTS.md` (DoD `check:parity --strict`), `.agents/prompt-review.md` (cap per tier), `docs/DESIGN.md` (Known Deviations: raw `<table>` and `title=` tooltips found 2026-11-14) | `lessons-learned` | – | `bun run check:workflow`; `grep -n "check:bun" .agents/skills/branch-finish/SKILL.md docs/ai-development-flow.md` agree; `grep -n "check:parity" AGENTS.md` shows `--strict`; sentence length per the writing standard | T9 |
+| T11 | docs | docs | `docs/modules/master/exchange-rate/README.md`, `api.md`, `ui.md` (new), `docs/modules/README.md` (index), `docs/modules/forecast/README.md` (RM run range rule), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (exchange-rate folder), `docs/lessons/` (lesson: diff-only scans let old violations stay), this plan (ledger) | `module-documentation`, `lessons-learned` | – | README has a `SOP decisions` row for S01 global lookup read and an `Abuse cases` table that names the T3 tests; links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; runs before the last CODE review | T10 |
+
+No contract lock: the change has no Prisma, enum, shared schema, or permission key change
+(inspected models `ExchangeRateHistory`, `RmForecast`, `QCHandoverItem`; flow §6.2 step 1).
+
+Notes:
+
+- N1: S01 global lookup read text: "the `GET /` list route of a master lookup that holds only
+  reference data (names, or the latest exchange rates) has no `requirePerm`". Allowlist adds
+  `apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts`.
+- N2: Refresh rate limit uses `rateLimiter` from `src/middleware/rate.limit.ts` on `POST /refresh`
+  only, namespace `exchange-rate-refresh`, a small per-account limit (for example 5 per 60 s), no
+  temporary block. The worker cron path does not go through HTTP and is not affected.
+- N3: Empty state follows `docs/DESIGN.md` DS-M (message channel) and DS-W (Indonesian wording);
+  `frontend-design` picks the exact wording. The loader keeps `ensureQueryData`, catches 503 only,
+  and returns `null`; any other error still reaches the error component.
+- N4: The query key lives in `user.queries.ts`. `rbac-keys.ts` re-exports it instead of a second
+  literal, if FL rules allow the cross-feature key import; otherwise the key moves to `rbac-keys.ts`
+  and `user.queries.ts` imports it. The executor records the choice in the ledger.
+- N5: `test:setup` takes `DATABASE_URL` from `apps/api/.env.test` when the file exists, and keeps the
+  CI URL as the fallback, so the CI job `backend-integration` behaves as before.
+
+## Ownership
+
+Inline run: this session owns every track on one branch, in task order. Two tracks never run at
+the same time, so no worktree is needed.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `claude:opus-5.5` (this session) | `bugfix/sop-review-findings` | `scripts/check-security-quality.ts`, `scripts/__tests__/`, `apps/api/src/modules/application/{master/exchange-rate,forecast/rm,qc/handover,inventory/fg/import}/`, `apps/api/src/test/{master/exchange-rate,forecast/rm,qc/handover,inventory/fg/import}/` | `apps/web/`, `packages/` |
+| fe | `claude:opus-5.5` (this session) | `bugfix/sop-review-findings` | `apps/web/src/app/(application)/master/exchange-rate/`, `apps/web/src/features/{master/exchange-rate,inventory/rm,user,rbac}/`, `apps/web/src/test/{master/exchange-rate,user,rbac,arch}/` | `apps/api/`, `packages/` |
+| chore | `claude:opus-5.5` (this session) | `bugfix/sop-review-findings` | `.github/workflows/sop-gate.yml`, `.agents/skills/frontend-verify/scripts/`, `apps/api/package.json`, `docs/testing/ci.md` | `apps/*/src/` |
+| docs | `claude:opus-5.5` (this session) | `bugfix/sop-review-findings` | `AGENTS.md`, `.agents/skills/` (T1, T10 files), `.agents/prompt-review.md`, `docs/ai-development-flow.md`, `docs/DESIGN.md`, `docs/modules/`, `docs/lessons/`, Postman collection, this plan | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5.5`
+- Doc reviewer: `codex:gpt-6-luna` (effort high)
+- Main executor (contract + be): `claude:opus-5.5` (this session)
+- Parallel executors (fe, be-<module>, or `none`): `none` (fe and chore also this session)
+- Code reviewer: `codex:gpt-6-luna` (effort high); CODE review per track (be, fe) and a workflow-docs review (stage DESIGN) on the T1, T9, T10 diff
+- Review cap: 5
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Contract SHA: `n/a`
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
