@@ -24,8 +24,11 @@ both tables. Users see two records for one good.
    (`fg_id`, `rm_id`); their targets move to the role tables, so a PO line can only reference an item
    with the RM role, and a recipe header only an item with the FG role.
 5. `ItemStatus` = `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`, on the item.
-6. The old tables are not dropped or renamed. After the cutover of each phase they are frozen history:
-   no code writes them, and an arch test enforces it.
+6. The old tables are not dropped or renamed. After the release they are frozen history: no code writes
+   them, and an arch test enforces it. `item_legacy_refs` maps every old FG and RM id and slug to its item.
+7a. A role is removed softly (`removed_at`), so the integration catalog can send a tombstone.
+7b. The change ships as one atomic release: API and worker stopped, backfill with preconditions,
+   reconciliation, then the new build. The implementation phases are branch slices, not deployments.
 7. The FG and RM endpoints, menus, and permission keys stay as role views of `items`. The Integration
    API keeps its response shape through an adapter.
 

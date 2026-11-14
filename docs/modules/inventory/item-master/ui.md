@@ -4,23 +4,26 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/inventory/f
 Routes: `apps/web/src/app/(application)/inventory/fg/`, `.../inventory/rm/`. UIT document: `docs/testing/item-master-fe-uit.md` (planned).
 
 Two menus stay (user decision Q6). Each menu is a role filter on `items`. A dual-role item is one row in both
-menus; an edit in one menu shows in the other.
+menus; a change in one menu shows in the other (IM20, [flow.md#refresh-both-views-im20](flow.md#refresh-both-views-im20)).
 
 ## Screens
 
-| Route | Purpose | Read permission | Actions (permission) | Status |
-|---|---|---|---|---|
-| `/inventory/fg` (`index.tsx`) | Items with the FG role | `inventory:fg:read` | create (`inventory:fg:write`), edit, status, bulk status, add RM role (`inventory:rm:write`), remove RM role (`inventory:rm:delete`), Trash (`inventory:fg:delete`) | planned (changed) |
-| `/inventory/rm` (`index.tsx`) | Items with the RM role | `inventory:rm:read` | create (`inventory:rm:write`), edit, status, add FG role (`inventory:fg:write`), remove FG role (`inventory:fg:delete`), Trash (`inventory:rm:delete`) | planned (changed) |
-| `/inventory/fg/builder`, `/import`, `/stock`; `/inventory/rm/import`, `/stock` | Existing flows on `items` | existing | existing | planned (changed) |
+| Route | Floorplan (DS-F01) | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|---|
+| `/inventory/fg` ("Daftar Produk") | list report | Items with an active FG role | `inventory:fg:read` | Tambah Produk (`fg:write`); row: Ubah, Ubah status, Tambah peran RM (`rm:write`), Hapus peran RM (`rm:delete`), Pindahkan ke Sampah (matrix, api.md) | planned (changed) |
+| `/inventory/rm` ("Daftar RM") | list report | Items with an active RM role | `inventory:rm:read` | Tambah RM (`rm:write`); row: Ubah, Ubah status, Tambah peran FG (`fg:write`), Hapus peran FG (`fg:delete`), Pindahkan ke Sampah | planned (changed) |
+| `/inventory/fg/builder`, `/import`, `/stock`; `/inventory/rm/import`, `/stock` | unchanged | Existing flows on `items` | existing | existing | planned (changed) |
+
+Keys are written without the `inventory:` prefix in the actions column. A row action is hidden when the user lacks
+every key it needs; the server stays the authority.
 
 ## Wireframes
 
 ### FG list `/inventory/fg`
 
 ```wireframe
-Sidebar @sidebar | Daftar Produk @primary
-Cari | Status: Aktif, New Launching, Discontinue | Kategori | + Tambah FG @primary
+Sidebar @sidebar | Daftar Produk @primary                     + Tambah Produk @primary
+Cari | Status: Aktif, New Launching, Discontinue | Kategori
 Table @table: Kode | Nama | Kategori | Status | Peran: "FG" / "FG + RM" @muted | Aksi
 < 1 2 3 > @muted
 ```
@@ -30,61 +33,65 @@ Table @table: Kode | Nama | Kategori | Status | Peran: "FG" / "FG + RM" @muted |
 ```wireframe
 Ubah
 Ubah status
-Tambah peran RM        (hidden when the item has the RM role or the user lacks inventory:rm:write)
-Hapus peran RM         (shown only for a dual-role item and inventory:rm:delete)
+Tambah peran RM        (hidden when the RM role is active or the user lacks rm:write)
+Hapus peran RM         (shown for an active RM role and rm:delete)
 Pindahkan ke Sampah @destructive
 ```
 
 The RM list mirrors this with "Tambah peran FG" and "Hapus peran FG".
 
-### Create FG dialog
+### Create dialog
+
+The create dialog keeps its current fields and one role (user decision on review r1 F23, DS-F04). A second role
+comes from the row action after the item exists.
+
+### "Tambah peran RM" dialog
 
 ```wireframe
-Kode | Nama | Kategori | Satuan | Ukuran | Gender
-Status
-[ ] Juga dibeli sebagai RM        (shown only with inventory:rm:write)
-    Stok minimum                  (shown when ticked)
-Batal | Simpan @primary
+Tambah peran RM — {nama}
+Stok minimum
+Batal | Tambah @primary
 ```
 
-The "Tambah peran RM" dialog replaces the paired RM dialog (`components/form/paired-rm-section.tsx`,
-`create-paired-rm-fields.tsx`). The paired FG stock setting field (`rm-recommendation-fields.tsx`) is removed (IM8, IM13).
+"Tambah peran FG" asks the FG role fields: Ukuran, Gender. It replaces the paired RM dialog
+(`components/form/paired-rm-section.tsx`, `create-paired-rm-fields.tsx`). The paired FG stock setting
+(`rm-recommendation-fields.tsx`) is removed.
 
 ## Wording (Indonesian UI)
 
 | Situation | Text |
 |---|---|
 | Role badge | "FG", "RM", "FG + RM" |
-| Status labels | "Aktif", "New Launching", "Discontinue" |
+| Status labels | "Aktif", "New Launching", "Discontinue" (`fg.labels.ts`; "Pending" and "Favorit" removed) |
 | Add role success (toast) | "Peran RM ditambahkan." / "Peran FG ditambahkan." |
 | Remove role confirm (ConfirmDialog) | "Hapus peran RM dari {nama}? Barang tetap ada di Daftar Produk." |
 | Last role (409) | "Peran terakhir tidak bisa dihapus. Pindahkan barang ke Sampah." |
-| Role still used (409) | "Peran RM masih dipakai di PO, resep, atau rekomendasi. Peran tidak bisa dihapus." |
+| Role still used (409) | "Peran RM masih dipakai di PO, Work Order, resep, atau QC. Peran tidak bisa dihapus." |
 | Trash a dual-role item (ConfirmDialog) | "Barang ini juga ada di Daftar RM. Pindahkan ke Sampah dari kedua menu?" |
+| Missing key of the other role (403) | "Anda tidak punya akses untuk mengubah barang ini di kedua menu." |
 
 ## List loading mode (FD04)
 
-No new list screen. The FG and RM lists keep their current mode.
+No new list screen. The lists keep their current mode.
 
-| Screen | Mode | Decided |
-|---|---|---|
-| FG list | current mode, unchanged | 2026-11-14, user (Q6: keep the menus) |
-| RM list | current mode, unchanged | 2026-11-14, user (Q6: keep the menus) |
+| Screen | Mode | Page size | Decided |
+|---|---|---|---|
+| FG list | paged (`use.fg.ts:367`, `take` default 25) | 25 | 2026-11-14, user (Q6: keep the menus) |
+| RM list | paged, current default <!-- verify in the plan --> | current | 2026-11-14, user (Q6) |
 
 ## Status badges elsewhere
 
 Only `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`: `features/outlet/safety-stock/format.ts`, `components/columns.tsx`,
-`components/scope-panel.tsx`, `features/forecast/rm/components/rm-filter-row.tsx`. The `FAVOURITE` and `PENDING`
-badges are removed.
+`components/scope-panel.tsx`, `features/forecast/rm/components/rm-filter-row.tsx`.
 
 ## Forms
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Create FG / Create RM | item fields + role fields; the second role block | 409 code → `code`; 403 second role → form alert | planned |
-| Add role | fields of the added role | 409 → toast; 404 → toast and list refresh | planned |
+| Create FG / Create RM | current fields; status values from `ItemStatus` | 409 code → `code` | planned |
+| Add role | fields of the added role | 409 → toast; 404 → toast and list refresh; 403 → toast | planned |
 
 ## States
 
-Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). A user with only one read key sees only
-that menu; the role badge still shows "FG + RM".
+Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). A user with one read key sees one
+menu; the role badge still shows "FG + RM".

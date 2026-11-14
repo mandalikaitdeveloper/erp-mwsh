@@ -11,16 +11,17 @@ erDiagram
     UNIT ||--o{ ITEM : measures
     ITEM ||--o| FINISH_GOOD_DETAIL : "FG role"
     ITEM ||--o| RAW_MATERIAL_DETAIL : "RM role"
+    ITEM ||--o{ ITEM_LEGACY_REF : "old ids"
     ITEM ||--o{ ITEM_STOCK : balances
     ITEM ||--o{ ITEM_ISSUANCE : issues
     ITEM ||--o{ STOCK_MOVEMENT : moves
     FINISH_GOOD_SIZE ||--o{ FINISH_GOOD_DETAIL : sizes
     FINISH_GOOD_DETAIL ||--o| FG_RECIPE : "recipe header"
     FG_RECIPE ||--o{ FG_RECIPE_ITEM : lines
-    RAW_MATERIAL_DETAIL ||--o{ FG_RECIPE_ITEM : "component"
+    RAW_MATERIAL_DETAIL ||--o{ FG_RECIPE_ITEM : component
     RAW_MATERIAL_DETAIL ||--o{ PURCHASE_ORDER_ITEM : "bought as"
-    RAW_MATERIAL_DETAIL ||--o{ SUPPLIER_MATERIAL : "supplied by"
-    FINISH_GOOD_DETAIL ||--o{ FORECAST : "forecast"
+    PURCHASE_ORDER_ITEM ||--o{ QC_INCOMING_ITEM : "composite (po_item_id, po_id, rm_id)"
+    QC_INCOMING_ITEM ||--o{ QC_LOT : "composite (..., rm_id)"
     ITEM {
         uuid id PK "reused FG or RM id"
         string code "unique among live items"
@@ -31,20 +32,18 @@ erDiagram
     }
     FINISH_GOOD_DETAIL {
         uuid item_id PK "FK items"
-        enum gender
-        int size_id
+        datetime removed_at "soft role removal"
     }
     RAW_MATERIAL_DETAIL {
         uuid item_id PK "FK items"
-        decimal min_stock
+        datetime removed_at "soft role removal"
     }
-    ITEM_STOCK {
-        int id PK
-        uuid item_id
-        string location_id
-        enum stock_condition
-        date period_month
-        decimal qty
+    ITEM_LEGACY_REF {
+        string source "FG or RM"
+        uuid source_id PK
+        string source_slug
+        string source_code
+        uuid item_id "FK items"
     }
 ```
 
@@ -52,89 +51,132 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Item` (`items`) | One physical good; fields shared by every role | PK `id`; `slug` unique; partial unique `code` where `deleted_at IS NULL` | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
-| `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description | PK = FK `item_id` → `items` (`Restrict`) | `size_id`; `gender` | planned |
-| `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock | PK = FK `item_id` → `items` (`Restrict`) | — (PK covers the FK) | planned |
-| `ItemCategory` (`item_categories`) | One category list for every item | `slug` unique | `name` | planned |
-| `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK quantity rule (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
+| `Item` (`items`) | One physical good; shared fields | `slug` unique; partial unique `code` where `deleted_at IS NULL` | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
+| `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
+| `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
+| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)` | `item_id` | planned |
+| `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
+| `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
-| `ItemArchive` (`items_archive`) | Retention target for old Trash rows (D11 rule 6) | PK `id` | `archived_at` | planned |
-| `StockMovement` (`stock_movements`) | Adds `item_id` FK → `items` (`Restrict`); `entity_type` and `entity_id` stay as history (K1) | — | `(item_id, created_at)`, `(item_id, period_month)` | planned |
+| `ItemArchive` (`items_archive`) | Retention target: the item row and its role rows as one snapshot | PK `id` | `archived_at` | planned |
+| `StockMovement` (`stock_movements`) | Adds `item_id` FK → `items`; `entity_type`, `entity_id` stay as posted history | — | `(item_id, created_at)`, `(item_id, period_month)` | planned |
+| `StockConditionDocument` (`stock_condition_documents`) | Adds `item_id` FK → `items`; `entity_id` stays as posted history | — | `item_id` | planned |
 
-Child FK targets move; the column names stay (K5):
+## FK graph
 
-| Column | Old target | New target |
-|---|---|---|
-| `fg_recipes.fg_id`, `forecasts.fg_id`, `fg_safety_stocks.fg_id`, `finish_good_forecast_params.fg_id`, `prodev_projection_members.fg_id`, `prodev_projection_members.reference_fg_id`, `discontinue_anchors.fg_id`, `qc_handover_items.fg_id` | `finish_goods` | `finish_good_details.item_id` |
-| `fg_recipe_items.rm_id`, `purchase_order_items.rm_id`, `purchase_approval_corrections.anchor_rm_id`, `supplier_materials.raw_material_id`, `discontinue_anchors.anchor_rm_id`, `rm_forecasts.rm_id`, `rm_safety_stocks.rm_id`, `raw_material_forecast_params.rm_id`, `rm_need_overrides.rm_id`, `rm_planning_visibilities.rm_id`, `rm_work_orders.rm_id`, `rm_work_order_changes.rm_id`, `rm_recommendation_corrections.rm_id`, `prodev_recommendation_corrections.rm_id`, `rm_planning_notes.rm_id`, `rm_planning_note_revisions.rm_id`, `rm_anchor_group_items.rm_id` | `raw_materials` | `raw_material_details.item_id` |
+Every incoming FK of `finish_goods` and `raw_materials`, with today's `onDelete`, its new target, and its new `onDelete`.
+Column names stay (K5). Role rows are never hard-deleted outside clean Trash and retention, so `onDelete` acts only there.
 
-Columns without an FK today stay without one unless the plan proves the rows are live references: `prodev_forecasts.fg_id`, `prodev_sales_copies.fg_id`, `qc_incoming_items.rm_id`, `qc_lots.rm_id`, `fg_sheet_sync_failures.fg_id`, `raw_material_sheet_sync_failures.raw_material_id` (impact checklist IM-DB-C03).
+| Child column | Today | New target | New `onDelete` | Kind |
+|---|---|---|---|---|
+| `finish_good_forecast_params.fg_id`, `raw_material_forecast_params.rm_id` | Cascade | role table | Cascade | configuration, created with the role |
+| `fg_safety_stocks.fg_id`, `rm_safety_stocks.rm_id`, `rm_planning_visibilities.rm_id`, `rm_need_overrides.rm_id` | Cascade | role table | Cascade | planning configuration |
+| `supplier_materials.raw_material_id` | Cascade | `raw_material_details` | Cascade | configuration |
+| `forecasts.fg_id`, `rm_forecasts.rm_id`, `fg_recipes.fg_id`, `prodev_recommendation_corrections.rm_id` | Cascade | role table | Restrict | history: blocks clean Trash and retention |
+| `fg_recipe_items.rm_id`, `rm_work_orders.rm_id`, `rm_work_order_changes.rm_id`, `rm_recommendation_corrections.rm_id`, `rm_planning_notes.rm_id`, `rm_planning_note_revisions.rm_id`, `rm_anchor_group_items.rm_id`, `discontinue_anchors.anchor_rm_id`, `purchase_order_items.rm_id`, `purchase_approval_corrections.anchor_rm_id` | Restrict | `raw_material_details` | Restrict | history |
+| `prodev_projection_members.fg_id`, `prodev_projection_members.reference_fg_id`, `discontinue_anchors.fg_id`, `qc_handover_items.fg_id` | Restrict | `finish_good_details` | Restrict | history |
+| `qc_incoming_items (po_item_id, po_id, rm_id)` → `purchase_order_items` | composite | unchanged chain | Restrict | follows `purchase_order_items.rm_id` |
+| `qc_lots (incoming_item_id, incoming_id, po_item_id, rm_id)` → `qc_incoming_items` | composite | unchanged chain | Restrict | follows the chain |
+| `prodev_forecasts.fg_id`, `prodev_sales_copies.fg_id` → `prodev_projection_members.fg_id` | Cascade | unchanged chain | Cascade | follows the member |
+| `fg_stocks`, `rm_stocks`, `fg_issuances`, `rm_issuances` | Cascade | stay on the old tables | unchanged | frozen (K1, K9) |
+| `raw_materials.paired_fg_id` | SetNull | stays | unchanged | frozen |
+
+Remap order for a merged pair (the RM id becomes the FG id), in one migration: drop the chain FKs (`qc_lots`, `qc_incoming_items`) → update `purchase_order_items.rm_id`, `qc_incoming_items.rm_id`, `qc_lots.rm_id`, and every other RM child → add the FKs back on the role tables. The FK name and the composite columns stay.
+
+Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_material_sheet_sync_failures.raw_material_id` (sync logs).
 
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
 | `ItemStatus` | `ITEM_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` | planned |
-| `FGStatus` | `FG_STATUS` (kept for the frozen `finish_goods` table only) | unchanged | implemented |
-| `MovementEntityType` | kept for the frozen `stock_movements.entity_type` column | unchanged | implemented |
+| `ItemLegacySource` | internal (not on the wire) | `FG`, `RM` | planned |
+| `FGStatus`, `MovementEntityType` | kept for the frozen columns | unchanged | implemented |
 
 ## Normalization
 
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
-| `Item` (`items`) | `id`, `slug`, live `code` | Every column describes the good, not a role. No role flag: a role is the existence of a role row (schema-design §1.4) | BCNF |
-| `FinishGoodDetail` | `item_id` | Columns describe the FG role only | BCNF |
-| `RawMaterialDetail` | `item_id` | Columns describe the RM role only | BCNF |
+| `Item` | `id`, `slug`, live `code` | Columns describe the good, not a role. No role flag: a role is an active role row (schema-design §1.4) | BCNF |
+| `FinishGoodDetail`, `RawMaterialDetail` | `item_id` | Columns describe one role. `removed_at` is the role lifecycle | BCNF |
+| `ItemLegacyRef` | `source_id`; `(source, source_slug)` | Immutable mapping, written once by the backfill | BCNF |
 | `ItemCategory` | `id`, `slug` | `name` depends on the key | BCNF |
-| `ItemStock` | `id`, `(item_id, location_id, stock_condition, period_month)` | `qty` and `qty_before` are atomic counters (allowed denormalization, D08) | BCNF |
-| `ItemIssuance` | `id`, `(item_id, channel_id, year, month)` | Lock columns depend on the key | BCNF |
-
-The 1:1 split into role tables follows schema-design §1: each role has its own permission keys and its own read path (forecast reads the FG role, purchase and RM planning read the RM role).
+| `ItemStock` | `id`, natural key | `qty`, `qty_before` are atomic counters (D08) | BCNF |
+| `ItemIssuance` | `id`, natural key | lock columns depend on the key | BCNF |
 
 ## Delete strategy (D11)
 
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
-| `Item` | soft delete (`deleted_at`), restore, clean Trash | `items_archive` after 90 days unless an FK references the row; purge the archive after 365 days | New soft-delete table (D11 rules 5–7) |
-| `FinishGoodDetail`, `RawMaterialDetail` | hard delete (role removal) | none | A role row has no restore need; FK `Restrict` keeps history safe (IM7) |
+| `Item` | soft delete, restore, clean Trash | `items_archive` after 90 days when no Restrict reference exists; purge after 365 days | New soft-delete table (D11 rules 5–7) |
+| Role rows | soft removal (`removed_at`); hard delete only together with their item in clean Trash and retention, after the configuration children (Cascade) | archived inside the item snapshot | Tombstones for the integration catalog (review r1 F17) |
+| `ItemLegacyRef` | never delete | none | Old documents need it (IM18) |
 | `ItemCategory` | hard delete; P2003 → 409 | none | Same as the old category tables |
-| `ItemStock`, `StockMovement` | never delete | none | Posted records |
-| `ItemIssuance` | same as `fg_issuances` and `rm_issuances` today <!-- verify in the plan --> | none | Keep current behavior |
-| Old tables (K1) | never delete, never write after the cutover (K9) | none | User constraint |
+| `ItemStock`, `StockMovement`, `StockConditionDocument` | never delete | none | Posted records |
+| `ItemIssuance` | same delete behavior as `fg_issuances` and `rm_issuances` today <!-- verify in the plan --> | none | Keep current behavior |
+| Old tables | never delete, never write (K1, K9) | none | User constraint |
+
+Clean Trash and retention run in one transaction per item: check Restrict references → copy the item and its role rows to `items_archive` (retention only) → delete the configuration children → delete the role rows → delete the item.
 
 ## Data rules
 
 - `items.code` and `items.name` refuse blank text (`~ '[^[:space:]]'`, L131).
-- `item_stocks`: CHECK `qty >= 0 OR stock_condition = 'GOOD'`. The ledger allows the negative GOOD case only for integration stock documents (IM11).
+- `item_stocks`: CHECK `qty >= 0 OR stock_condition = 'GOOD'`. Only integration stock documents use the negative case (IM11).
 - `item_issuances`: CHECK `qty >= 0`.
-- The HOLD rule (IM10) and the whole-number rule (IM9) depend on a role row, so the ledger enforces them under the item lock (D13 limit).
-- The old CHECKs and the pair trigger stay on the old tables (K1). They see no new writes (K9).
+- HOLD (IM10), whole numbers (IM9), and role guards (IM7) depend on role rows, so services enforce them after the item lock (D13 limit).
+- The old CHECKs and the pair trigger stay on the old tables.
 
 ## Backfill
 
-One migration per phase (D01). Each backfill runs on a copy of production first. Each has a migration test on the real tables (L021).
+One release (flow.md#release). The backfill is a set of `--create-only` migrations with data SQL, one logical change each (D01), tested on the real tables (L021) and run on a copy of production first.
 
 Preconditions (the migration raises an error and applies nothing when one fails):
 
 | ID | Precondition | Source |
 |---|---|---|
 | BF-P1 | No live FG and live RM share a code unless they are a pair | Q2 |
-| BF-P2 | No pair has a nonzero FG and RM balance at the same location, condition, and period, except the 4 keys of Q3 | Q3 |
-| BF-P3 | FG `KA-0.4MM` is in Trash, and it has no child row other than `fg_issuances` | Q2 |
-| BF-P4 | Every FG and RM row has a non-blank code and name | IM1 |
+| BF-P2 | For every pair: no key (location, condition, period) where the FG and RM balances are both nonzero, except the 4 keys of Q3 | Q3 |
+| BF-P3 | For every pair: no issuance key (channel, year, month) where the FG and RM quantities are both nonzero | review r1 F4 |
+| BF-P4 | FG `KA-0.4MM` is in Trash and has no child row other than `fg_issuances` | Q2 |
+| BF-P5 | Every FG and RM row has a non-blank code and name | IM1 |
+| BF-P6 | No two rows that become separate items share a slug | review r1 F5 |
+| BF-P7 | Every `stock_movements` and `stock_condition_documents` row resolves to an existing FG or RM id, or is listed in the run log with a decision | review r1 F14 |
 
-Mapping:
+Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
+
+| Field | Value |
+|---|---|
+| `id`, `slug`, `code`, `name`, `category`, `unit`, `is_others` | from F (the pair rules already force one unit and `is_others = false`) |
+| `status` | from F, mapped (`PENDING`, `FAVOURITE` → `ACTIVE`) |
+| `deleted_at` | null when F or R is live; else the later of the two |
+| `finish_good_details` | from F; `removed_at` = F's `deleted_at` when only R is live |
+| `raw_material_details` | from R; `removed_at` = R's `deleted_at` when only F is live |
+| `item_legacy_refs` | one row for F, one row for R (R's slug and barcode stay resolvable) |
+
+Other mappings:
 
 | Source | Target |
 |---|---|
-| FG row | `items` (id = FG id, code = FG code) + `finish_good_details` |
-| RM row without a pair | `items` (id = RM id, code = barcode) + `raw_material_details` |
-| Pair (FG + RM) and `A10M-GOR`, `A10M-HOL` | one `items` row with the FG id; `raw_material_details` with the same id; every RM child row moves from the RM id to the FG id |
-| FG `KA-0.4MM` (in Trash) | not migrated; its 28 `fg_issuances` rows stay only in the old table (Q2) |
-| Soft-deleted FG or RM (other) | migrated as soft-deleted items; child rows still reference them |
-| `FGStatus` | `PENDING` → `ACTIVE`, `FAVOURITE` → `ACTIVE`, others unchanged. RM-only items → `ACTIVE` |
-| FG and RM categories | `item_categories` with new ids; a name in both lists becomes one category |
-| `fg_stocks`, `rm_stocks` | `item_stocks`; a pair key in both tables takes the FG balance (Q3) |
-| `fg_issuances`, `rm_issuances` | `item_issuances` |
-| `stock_movements.entity_id` | `stock_movements.item_id`; a paired RM id maps to the FG id |
-| 1:1 recipes of a pair | rows stay; the engine ignores a recipe item that equals its own FG item (IM14) |
+| FG row (not a pair) | `items` + `finish_good_details` + a legacy row |
+| RM row (not a pair) | `items` (code = barcode) + `raw_material_details` + a legacy row; status `ACTIVE` |
+| FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows stay in the old table only |
+| Soft-deleted FG or RM | migrated as soft-deleted items |
+| Categories | `item_categories` with new ids; a name in both lists becomes one category |
+| `fg_stocks`, `rm_stocks` | `item_stocks`. One side only → copy it. Both sides at one key → the nonzero side; for the 4 Q3 keys, the FG row (`qty` and `qty_before`) |
+| `fg_issuances`, `rm_issuances` | `item_issuances`. Both sides at one key → the nonzero side (BF-P3); `locked_at`, `locked_by` from the locked side, or the later lock when both are locked |
+| `stock_movements`, `stock_condition_documents` | `item_id` from `item_legacy_refs`; `entity_type`, `entity_id` stay |
+
+## Reconciliation
+
+Let E = the excluded rows: FG `KA-0.4MM` and its 28 issuance rows, and the RM rows of the 4 Q3 keys.
+
+| ID | Formula |
+|---|---|
+| RC1 | count(`items`) = count(FG) + count(RM) − count(pairs) − 1 (`KA-0.4MM`) |
+| RC2 | count(active `finish_good_details`) = live FG − 1; count(active `raw_material_details`) = live RM |
+| RC3 | Σ `item_stocks.qty` per location, condition, period = Σ FG + Σ RM − Σ RM rows of the 4 Q3 keys |
+| RC4 | Σ `item_issuances.qty` per channel and month = Σ FG + Σ RM − Σ `KA-0.4MM` issuance |
+| RC5 | count(`item_legacy_refs`) = count(FG) + count(RM) − 1 |
+| RC6 | `stock_movements` and `stock_condition_documents` with a null `item_id` = the rows listed under BF-P7 |
+| RC7 | every child FK row points to an existing role row |
+| RC8 | the old tables keep their row counts (K1) |

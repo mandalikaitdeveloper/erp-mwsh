@@ -16,7 +16,7 @@ owns the coverage.
 3. A module is done only when all its boxes are ticked and its **Done when** line passes.
 4. A box that does not apply gets `n/a` and one sentence with the reason. Never delete a box.
 5. A new finding during the work becomes a new box in the same module. Do not fix it silently.
-6. Each phase ends with the phase gate in §2. The next phase starts only after a green gate.
+6. Each phase (implementation slice) ends with the phase gate in §2. The next slice starts only after a green gate. Production gets one release (K10).
 
 ## 1. Scope and fixed constraints
 
@@ -30,7 +30,9 @@ owns the coverage.
 | K6 | `HOLD` only for an item with the purchasable role. The ledger checks it under the item row lock | D4 |
 | K7 | Negative balance by location (integration outlet), not by role | D7 |
 | K8 | `items` is a new soft-delete table: partial active indexes, `items_archive`, retention job | D8, D11 rule 5–7 |
-| K9 | After the cutover of each phase, the old tables of that phase are frozen read-only history. No code writes them. `items` and the new tables are the only source of truth. No dual write, no sync | Q1 = A, user, 2026-11-14 |
+| K9 | After the release, the old tables are frozen read-only history. No code writes them. `items` and the new tables are the only source of truth. No dual write, no sync | Q1 = A, user, 2026-11-14 |
+| K10 | P1–P4 are implementation and review slices on the branch. Production gets one atomic release: API and worker stopped, backfill, reconciliation, new build started | User, review r1 F1, 2026-11-14 |
+| K11 | Role removal is soft (`removed_at`); `item_legacy_refs` maps every old FG and RM id and slug | User, review r1 F17; review r1 F14 |
 
 Open decisions that block a phase:
 
@@ -127,7 +129,7 @@ Check:
 - [ ] IM-RB-C01 — List the 23 keys `inventory:fg*` and `inventory:rm*` and the roles that hold them in the seed
 
 Work:
-- [ ] IM-RB-W01 — Apply Q5. A merge maps each old key to a new key in a data migration for existing roles
+- [ ] IM-RB-W01 — Keys stay per role (Q5). Check that the permission registry and every role assignment are unchanged after the release; no key remap
 - [ ] IM-RB-W02 — 401 and 403 tests for every new or changed endpoint
 
 ### 3.4 Shared libraries (`apps/api/src/lib/`)
@@ -396,7 +398,8 @@ Check:
 - [ ] IM-INT-C01 — Save the current response of each integration endpoint as a fixture (contract baseline)
 
 Work:
-- [ ] IM-INT-W01 — Apply Q4. With an adapter, the fixture of IM-INT-C01 must match byte for byte
+- [ ] IM-INT-W01 — Apply Q4. The post-release response of each endpoint has the shape of the IM-INT-C01 fixture; each value equals the baseline or the approved value map (`PENDING`, `FAVOURITE` → `ACTIVE`). Check at the release (AC8)
+- [ ] IM-INT-W03 — FG role removal sends a tombstone in the incremental catalog (AC11)
 - [ ] IM-INT-W02 — Stock documents post to `item_stocks`; negative rule per K7
 
 ### 4.20 Lock order documentation (P2)
@@ -453,12 +456,12 @@ Check before the backfill:
 - [ ] IM-MIG-C02 — Confirm Q2 and Q3 answers are in the design
 - [ ] IM-MIG-C03 — Count rows per status: `PENDING`, `FAVOURITE` must map per K4
 
-Reconciliation after each backfill (expected value in brackets):
-- [ ] IM-MIG-R01 — `items` count [= FG + RM − merged pairs]
-- [ ] IM-MIG-R02 — `finish_good_details` count [= FG count]; `raw_material_details` count [= RM count − pairs whose RM was merged into the FG id, plus those pairs as RM roles]
-- [ ] IM-MIG-R03 — Sum of `item_stocks.qty` per location and condition [= old FG + RM sums, adjusted per Q3]
-- [ ] IM-MIG-R04 — Sum of `item_issuances.qty` per channel and month [= old FG + RM sums]
-- [ ] IM-MIG-R05 — `stock_movements` rows with a null `item_id` [= 0]
+Reconciliation after the backfill: the formulas RC1–RC8 of `docs/modules/inventory/item-master/data.md#reconciliation` are the source; the rows below track them.
+- [ ] IM-MIG-R01 — RC1 `items` count, with the `KA-0.4MM` exclusion
+- [ ] IM-MIG-R02 — RC2 role counts
+- [ ] IM-MIG-R03 — RC3 stock sums minus the RM rows of the 4 Q3 keys
+- [ ] IM-MIG-R04 — RC4 issuance sums minus the `KA-0.4MM` issuance
+- [ ] IM-MIG-R05 — RC5 legacy refs; RC6 movements and condition documents with a null `item_id` = the BF-P7 list
 - [ ] IM-MIG-R06 — Every child FK row points to an existing role row [0 orphans]
 - [ ] IM-MIG-R07 — The old tables still exist with their row counts unchanged (K1)
 
