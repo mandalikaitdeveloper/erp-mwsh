@@ -1,13 +1,15 @@
 name: SOP Gate
 
 # Enforces the monorepo gate automatically on every push / PR to main
-# (trunk-based — see docs/ai-development-flow.md). Four required jobs:
+# (trunk-based — see docs/ai-development-flow.md). Five required jobs:
 #   sop-gate:            workflow check, script tests, then `turbo run gate`. The repo
 #                         installs no Git hooks (docs/ai-development-flow.md §8.2).
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
 #                           FE (apps/web):    conventions + arch + typecheck + logic tests
 #                           shared (packages/shared): typecheck + test
+#                         Then BE-FE parity and the frontend canonical greps on added lines.
+#   security-quality:     check:security on the changed files, plus the evidence file check.
 #   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
@@ -70,6 +72,10 @@ jobs:
 
       - name: BE-FE parity gate
         run: bun scripts/check-parity.ts --strict
+
+      # Legacy deviations stay (docs/DESIGN.md -> Known Deviations); added lines must be clean.
+      - name: Frontend canonical greps on added lines (frontend-verify 6a-6i)
+        run: bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base "${{ github.event.pull_request.base.sha || github.event.before }}"
 
   security-quality:
     name: SECURITY QUALITY
