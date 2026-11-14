@@ -146,8 +146,8 @@ the same time, so no worktree is needed.
 - Team mode: solo
 - Contract SHA: `PENDING` (T0 commit)
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `911e3600c` (baseline: api gate exit 0, web gate exit 0, 2026-11-14)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): all tracks in this checkout; dev `flamboyan_sop_review` (local, passed with `env DATABASE_URL` on every Prisma command; `.env` points at a remote database and is not used), test `flamboyan_test`, `REDIS_DB` 1, API 3000, Vite 3001
 
 ## Ledger
 
