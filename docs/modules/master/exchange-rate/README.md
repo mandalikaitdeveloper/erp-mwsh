@@ -39,7 +39,7 @@ A system position passes every permission check.
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Any active account reads the latest rates. The response holds rates, `fetched_at`, and `stale` only. | route (no `requirePerm`), `ResponseExchangeRateSchema` | implemented |
+| BR1 | Any active account reads the latest rates. The response holds `id`, `base`, the rates, `fetched_at`, and `stale`. | route (no `requirePerm`), `ResponseExchangeRateSchema` | implemented |
 | BR2 | One account starts at most 5 refreshes in 60 s. The 6th answers 429 `RATE_LIMIT_EXCEEDED`. | route `rateLimiter` (`exchange-rate-refresh`) | implemented |
 | BR3 | A Bank Indonesia request ends after 15 s, and a response body over 256 KiB is rejected. The refresh then returns the latest stored row, or 503 when none exists. | `exchange-rate.worker.ts` (`BI_FETCH_TIMEOUT_MS`, `BI_MAX_RESPONSE_BYTES`), `exchange-rate.service.ts` | implemented |
 | BR4 | Navigation never refreshes. A 503 on the screen shows the empty state; only a refresher sees **Perbarui kurs**. | route loader, `ExchangeRateUnavailable` | implemented |
@@ -59,7 +59,7 @@ A system position passes every permission check.
 | AB2 | Read without a permission | An active account without a key reads the rates | 200 by decision; rates only | S01 (global lookup read) | `route.test.ts` "200 for a token without a permission (global lookup read)" | implemented |
 | AB3 | Refresh without a permission | An active account without the key calls `POST /refresh` | 403; no fetch, no row | S01 | `route.test.ts` "403 without permission" | implemented |
 | AB4 | Refresh flood | One account sends many refreshes | The 6th inside 60 s gets 429 | S15, S22 | `route.test.ts` "429 on the 6th refresh by one account inside 60 s" | implemented |
-| AB5 | Hostile or stalled upstream | Bank Indonesia stalls or sends a huge body | Abort after 15 s; reject past 256 KiB; fallback to the stored row | S23, C04 | `worker.test.ts` timeout and size cap tests | implemented |
+| AB5 | Hostile or stalled upstream | Bank Indonesia stalls or sends a huge body | Abort after 15 s; reject past 256 KiB; fallback to the stored row | S23, C04 | `worker.test.ts` timeout and size cap tests; `service.test.ts` "returns stale data from DB when fetchFn throws" | implemented |
 
 The model has no scope (warehouse, outlet, client), so no cross-scope row applies (S09).
 

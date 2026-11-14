@@ -42,7 +42,7 @@ Run the full gate for each touched track on the final commit:
 - Both when the contract changed (`apps/api/prisma/`, `packages/shared/src/`, route types in
   `apps/api/src/rpc.ts`).
 
-Then run the two repo checks that CI also runs, on the final commit:
+Then run the three repo checks below on the final commit; CI also runs the first two:
 
 1. Fetch `origin/main`. Scan its merge base with `HEAD` when the branch changes production source under
    `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
