@@ -30,7 +30,7 @@ describe("user Role options", () => {
     it("GETs /users/role-options and parses the options", async () => {
         apiFetchMock.mockResolvedValueOnce([option] as never);
         await expect(listRoleOptions()).resolves.toEqual([option]);
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/role-options");
+        expect(apiFetchMock.mock.calls).toEqual([["/users/role-options"]]);
     });
 
     it("rejects a response in the old Position shape", async () => {

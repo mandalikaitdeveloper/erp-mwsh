@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { exchangeRateQueries } from "./exchange-rate.queries";
 import * as exchangeRateService from "./exchange-rate.service";
@@ -29,10 +31,14 @@ export function useConvertToIdr(amount: number, currency: string | null | undefi
 /** ACTION: fetch Bank Indonesia rates now (`master:exchange_rate:refresh`, 5 per minute per account). */
 export function useActionRefreshExchangeRates() {
     const queryClient = useQueryClient();
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     return useMutation<ResponseExchangeRateDTO, ApiClientError, void>({
         mutationFn: () => exchangeRateService.refreshRates(),
         onSuccess: (data) => {
             queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
+            setNotif({ title: "Kurs Valuta", message: "Kurs diperbarui dari Bank Indonesia" });
         },
+        onError: (err) => setError({ message: err.message || "Kurs gagal diperbarui. Coba lagi beberapa saat lagi." }),
     });
 }
