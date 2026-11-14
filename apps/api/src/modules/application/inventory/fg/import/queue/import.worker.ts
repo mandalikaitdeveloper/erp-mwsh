@@ -13,6 +13,74 @@ import { FGImportJobPayloadSchema, type FGImportJobPayload, type FGImportJobResu
 
 const PREFIX = "fg:import";
 
+/** Distinct values per INSERT ... ON CONFLICT statement (D09, L145); one parameter per column per chunk. */
+export const MASTER_UPSERT_CHUNK = 1000;
+
+export type FGImportMasterInput = {
+    categoryNames: Set<string>;
+    sizes: Set<number>;
+    uomNames: Set<string>;
+};
+
+export type FGImportMasterMaps = {
+    categoryMap: Map<string, number>;
+    sizeMap: Map<number, number>;
+    unitMap: Map<string, number>;
+};
+
+/** Names that share a slug map to one row; the last name wins, like the former per-row upsert. */
+const namesBySlug = (names: Set<string>): Map<string, string> => {
+    const bySlug = new Map<string, string>();
+    for (const name of names) bySlug.set(normalizeSlug(name), name);
+    return bySlug;
+};
+
+/** Upserts the FG categories, sizes, and units of an import with one statement per chunk and kind. */
+export async function upsertFGImportMasters(
+    tx: Prisma.TransactionClient,
+    input: FGImportMasterInput,
+    chunkSize: number = MASTER_UPSERT_CHUNK,
+): Promise<FGImportMasterMaps> {
+    const categoryIdBySlug = new Map<string, number>();
+    for (const chunk of chunkArray([...namesBySlug(input.categoryNames)], chunkSize)) {
+        const rows = await tx.$queryRaw<Array<{ id: number; slug: string }>>`
+            INSERT INTO finish_good_categories (slug, name)
+            SELECT * FROM unnest(${chunk.map(([slug]) => slug)}::varchar[], ${chunk.map(([, name]) => name)}::varchar[])
+            ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+            RETURNING id, slug
+        `;
+        for (const row of rows) categoryIdBySlug.set(row.slug, row.id);
+    }
+
+    const sizeIdBySize = new Map<number, number>();
+    for (const chunk of chunkArray([...input.sizes], chunkSize)) {
+        const rows = await tx.$queryRaw<Array<{ id: number; size: number }>>`
+            INSERT INTO finish_good_sizes (size)
+            SELECT unnest(${chunk}::int[])
+            ON CONFLICT (size) DO UPDATE SET size = EXCLUDED.size
+            RETURNING id, size
+        `;
+        for (const row of rows) sizeIdBySize.set(row.size, row.id);
+    }
+
+    const unitIdBySlug = new Map<string, number>();
+    for (const chunk of chunkArray([...namesBySlug(input.uomNames)], chunkSize)) {
+        const rows = await tx.$queryRaw<Array<{ id: number; slug: string }>>`
+            INSERT INTO units (slug, name)
+            SELECT * FROM unnest(${chunk.map(([slug]) => slug)}::varchar[], ${chunk.map(([, name]) => name)}::varchar[])
+            ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+            RETURNING id, slug
+        `;
+        for (const row of rows) unitIdBySlug.set(row.slug, row.id);
+    }
+
+    return {
+        categoryMap: new Map([...input.categoryNames].map((name) => [name, categoryIdBySlug.get(normalizeSlug(name))!])),
+        sizeMap: new Map([...input.sizes].map((size) => [size, sizeIdBySize.get(size)!])),
+        unitMap: new Map([...input.uomNames].map((name) => [name, unitIdBySlug.get(normalizeSlug(name))!])),
+    };
+}
+
 export async function processFGImportJob(
     job: Job<FGImportJobPayload>,
 ): Promise<FGImportJobResult> {
@@ -63,44 +131,10 @@ export async function processFGImportJob(
     }
 
     // Execute master data upsert in transaction
-    const { categoryMap, sizeMap, unitMap } = await prisma.$transaction(async (tx) => {
-        const categoryMap = new Map<string, number>();
-        for (const catName of categoryNames) {
-            const slug = normalizeSlug(catName);
-            const cat = await tx.finishGoodCategory.upsert({
-                where: { slug },
-                update: { name: catName },
-                create: { name: catName, slug },
-            });
-            categoryMap.set(catName, cat.id);
-        }
-
-        const sizeMap = new Map<number, number>();
-        for (const s of sizes) {
-            const size = await tx.finishGoodSize.upsert({
-                where: { size: s },
-                update: {},
-                create: { size: s },
-            });
-            sizeMap.set(s, size.id);
-        }
-
-        const unitMap = new Map<string, number>();
-        for (const uName of uomNames) {
-            const slug = normalizeSlug(uName);
-            const unit = await tx.unit.upsert({
-                where: { slug },
-                update: { name: uName },
-                create: { name: uName, slug },
-            });
-            unitMap.set(uName, unit.id);
-        }
-
-        return { categoryMap, sizeMap, unitMap };
-    }, {
-        maxWait: 10000,
-        timeout: 60000,
-    });
+    const { categoryMap, sizeMap, unitMap } = await prisma.$transaction(
+        (tx) => upsertFGImportMasters(tx, { categoryNames, sizes, uomNames }),
+        { maxWait: 10000, timeout: 60000 },
+    );
 
     const bulkRows: BulkFGRow[] = rowsToProcess.map((r) => ({
         slug:                    r.slug ?? null,
