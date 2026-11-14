@@ -89,3 +89,5 @@ Range: `ca28bf31..` the fix commit. Files: `use.rm.ts` (`toggleCategorySlug`), `
 
 Files: `apps/web/src/lib/utils/print-host.ts`, `apps/web/public/print-host.html` (two text constants and one status text), tests.
 Findings: none. Only fixed Indonesian strings changed; no new value reaches the DOM, no channel, origin, or timer changed (FS03, FS06).
+- Scan after `e6894d7f`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` →
+  `security-quality: PASS (93 changed files, 2 security scope(s))`. Status: PASS.
