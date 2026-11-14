@@ -24,7 +24,7 @@ The route checks the key of its menu. The service checks the other keys after th
 |---|---|---|---|
 | Read in a menu | menu read key | menu read key | menu read key |
 | Edit shared fields (name, category, unit, `is_others`) | `fg:write` | `rm:write` | `fg:write` and `rm:write` |
-| Edit `code` | refused (IM1a) | `rm:write`, only while the item never had the FG role | refused (IM1a) |
+| Edit `sku` | refused (IM1a) | `rm:write`, only while the item never had the FG role | refused (IM1a) |
 | Edit role fields | `fg:write` | `rm:write` | the key of that role |
 | Status, bulk status (IM5) | `fg:write` | `rm:write` | `fg:write` and `rm:write` |
 | Add a role | — | `fg:write` (adds FG) | — |
@@ -62,15 +62,16 @@ serialization failure (409, retry).
 - FG status values `PENDING` and `FAVOURITE` are gone.
 - Pair fields and `count_fg_stock_in_rm_planning` are gone.
 - RM responses gain `status`; both gain `roles`.
+- FG `code` and RM `barcode` become `sku` in requests, responses, query filters, sort keys, CSV, and print (IM1b). Import accepts the old headers as aliases.
 - Quantity fields keep the DTO convention of each endpoint <!-- verify in the contract lock -->.
 
 ## Integration API (`/api/integration/v1`)
 
 The wire shape does not change (Q4). The adapter maps:
-- An item with an active FG role → the catalog FG shape. Status values are a subset of the old ones.
+- An item with an active FG role → the catalog FG shape; the wire `code` = `items.sku`. Status values are a subset of the old ones.
 - An item whose FG role has `removed_at`, or a trashed item → a tombstone with `deleted_at` = the later of `items.deleted_at` and `finish_good_details.removed_at` (`src/lib/integration-catalog.ts:38`). Re-adding the role sends the FG again.
 - A cleaned or archived FG item, and FG `KA-0.4MM` (written by the backfill) → a tombstone built from the stored catalog snapshot in `item_catalog_tombstones` (IM22), with the same fields, filters, and pagination as a live row. The reader applies the `codes` and `search` filters to the typed tombstone columns, merges live rows and tombstones in keyset order, and then applies the page limit.
-- Stock documents resolve `fg_code` to the item that holds that code; codes are never reused (IM1), so an FG in Trash still resolves (AC14). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
+- Stock documents resolve `fg_code` to the item whose `sku` equals it; codes are never reused (IM1), so an FG in Trash still resolves (AC14). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
 - The incremental-sync timestamp = the latest of `items.updated_at`, `finish_good_details.updated_at`, and `removed_at`.
 - Outlet stock and stock documents read and post `item_stocks` for items with an active FG role.
 

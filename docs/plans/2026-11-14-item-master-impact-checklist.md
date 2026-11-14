@@ -97,7 +97,7 @@ Work:
 - [ ] IM-DB-W05 — Models `ItemStock`, `ItemIssuance`; `stock_movements.item_id` with an FK (P2)
 - [ ] IM-DB-W06 — Stock and issuance backfill per Q3 (P2)
 - [ ] IM-DB-W07 — Move each child FK target to the role table, column names unchanged (K5) (P3, P4)
-- [ ] IM-DB-W08 — Named CHECK constraints: `item_stocks` quantity rule (K7), `item_issuances.qty >= 0`, non-blank `items.code` and `items.name` (L131)
+- [ ] IM-DB-W08 — Named CHECK constraints: `item_stocks` quantity rule (K7), `item_issuances.qty >= 0`, non-blank `items.sku` and `items.name` (L131)
 - [ ] IM-DB-W09 — Read every generated `migration.sql`; remove unintended drops (D01, L014). Confirm no statement drops an old table (K1)
 - [ ] IM-DB-W10 — One migration test per data migration in `src/test/migration/`, on the real tables (L021)
 - [ ] IM-DB-W11 — Add each new RESTRICT child table to `src/test/setup.ts` cleanup before its parent (L144)
@@ -200,7 +200,7 @@ Check:
 
 Work:
 - [ ] IM-INV-RM-W01 — CRUD writes `items` + `raw_material_details` in one transaction
-- [ ] IM-INV-RM-W02 — `barcode` maps to `items.code`; a missing code is refused (0 nulls today)
+- [ ] IM-INV-RM-W02 — RM `barcode` and FG `code` map to `items.sku`; a missing SKU is refused (0 nulls today); old import headers accepted as aliases (IM1b)
 - [ ] IM-INV-RM-W03 — Import and sheet sync on the new tables, chunks of 500
 - [ ] IM-INV-RM-W04 — Stock read and stock import through the ledger on `item_stocks` (P2)
 - [ ] IM-INV-RM-W05 — Trash, restore, clean trash on `items`; clean trash refuses an item with references (D11)

@@ -24,7 +24,7 @@ every key it needs; the server stays the authority.
 ```wireframe
 Sidebar @sidebar | Daftar Produk @primary                     + Tambah Produk @primary
 Cari | Status: Aktif, New Launching, Discontinue | Kategori
-Table @table: Kode | Nama | Kategori | Status | Peran: "FG" / "FG + RM" @muted | Aksi
+Table @table: SKU | Nama | Kategori | Status | Peran: "FG" / "FG + RM" @muted | Aksi
 < 1 2 3 > @muted
 ```
 
@@ -61,6 +61,7 @@ Batal | Tambah @primary
 
 | Situation | Text |
 |---|---|
+| Identity label | "SKU" in both menus: table column, forms, filters, import and export headers (IM1b). Replaces "Kode" (FG) and "Barcode" (RM) |
 | Role badge | "FG", "RM", "FG + RM" |
 | Status labels | "Aktif", "New Launching", "Discontinue" (`fg.labels.ts`; "Pending" and "Favorit" removed) |
 | Add role success (toast) | "Peran RM ditambahkan." / "Peran FG ditambahkan." |
@@ -92,7 +93,7 @@ Only `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`: `features/outlet/safety-stock/for
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Create FG / Create RM | current fields; status values from `ItemStatus` | 409 code → `code` | planned |
+| Create FG / Create RM | current fields; status values from `ItemStatus` | 409 SKU → `sku` | planned |
 | Add role | fields of the added role | 409 → toast; 404 → toast and list refresh; 403 → toast | planned |
 
 ## States

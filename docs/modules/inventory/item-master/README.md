@@ -68,8 +68,9 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| IM1 | One item = one physical good. `items.code` is unique among all items, Trash included, as `finish_goods.code` and `raw_materials.barcode` are today. A code is never reused. | DB unique | planned |
-| IM1a | `items.code` cannot change once the item has a `finish_good_details` row, active or removed: it is the integration SKU (`docs/integration/README.md:73`; FG update ignores `code` today, `inventory/fg/fg.service.ts:373`). An item that never had the FG role keeps today's RM barcode edit. | service | planned |
+| IM1 | One item = one physical good. Its identity is the **SKU** (`items.sku`); it replaces `finish_goods.code` and `raw_materials.barcode`. The SKU is unique among all items, Trash included, as both old columns are today. A SKU is never reused. | DB unique | planned |
+| IM1a | `items.sku` cannot change once the item has a `finish_good_details` row, active or removed: it is the integration SKU (`docs/integration/README.md:73`; FG update ignores `code` today, `inventory/fg/fg.service.ts:373`). An item that never had the FG role keeps today's RM barcode edit, as a SKU edit. |
+| IM1b | One term everywhere: column `sku`, wire field `sku` in the FG and RM app API, UI label "SKU" in both menus, import and export header "SKU". Import accepts the old headers (FG code, RM barcode) as aliases. The Integration API keeps `code` and `fg_code` on the wire (Q4); the adapter maps them to `sku`. | service | planned |
 | IM2 | An item has a role while its role row exists with `removed_at IS NULL`. A live item has at least one active role. | service under the item lock | planned |
 | IM3 | `items.status` is `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE`. Effects and transitions: [flow.md#status](flow.md#status). | Prisma enum + service | planned |
 | IM4 | Every write that reads roles or permissions locks the item rows first, in item id order, then reads the roles and checks permissions and guards ([flow.md#locks](flow.md#locks)). | service | planned |
@@ -119,7 +120,7 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC10 | Given a handover received before the release for an old pair, when it is reversed after the release, then the reverse posts the item mapped from the stored `fg_id`. | service test |
 | AC11 | Given an FG role removed from a dual-role item, or an FG item cleaned from Trash, when the integration client runs an incremental sync from an old watermark, then it receives a tombstone for that FG. | route test |
 | AC12 | Given pair F/R with slugs `bar`/`foo` and pair G/S with slugs `foo`/`baz`, then the backfill stops at BF-P9 and names both items. | migration test |
-| AC14 | Given FG A with code X in Trash, when a user creates an item with code X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
+| AC14 | Given FG A with SKU X in Trash, when a user creates an item with SKU X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
 | AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
 
@@ -128,11 +129,11 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Role escalation by body | An RM editor sends FG fields in an RM body | 422 `VALIDATION_ERROR` (strict schema) | S10, IM6 | route test | planned |
-| AB2 | Double submit | The same create sent twice or in parallel | One item; the second gets 409 on the code | D13, S11 | race test | planned |
+| AB2 | Double submit | The same create sent twice or in parallel | One item; the second gets 409 on the SKU | D13, S11 | race test | planned |
 | AB3 | HOLD after role removal | Parallel role removal and `HOLD` posting | One waits; no `HOLD` without the RM role | D14, IM10 | race test (T07) | planned |
 | AB4 | Cross-scope read | n/a: items are global master data with no scope (S05) | — | S09 | n/a | — |
 | AB5 | Write to a frozen table | New code writes an old table | The arch test fails | IM16 | arch test | planned |
-| AB6 | Role added by import | An FG import row matches an RM-only item by code | Row error unless the actor has `inventory:fg:write`; other rows continue | IM6 | import test | planned |
+| AB6 | Role added by import | An FG import row matches an RM-only item by SKU | Row error unless the actor has `inventory:fg:write`; other rows continue | IM6 | import test | planned |
 | AB7 | Status change by one role | An RM editor sets `DISCONTINUE` on a dual-role item | 403 | IM5 | route test | planned |
 | AB8 | Fractional FG quantity | A stock or issuance import sends 2.5 for an FG item | Row error | IM9 | import test | planned |
 | AB9 | Stale role check | An FG editor changes status while another user adds the RM role | The status write sees the new role after the lock and returns 403 | IM4, IM5 | race test (T07) | planned |

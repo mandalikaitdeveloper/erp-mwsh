@@ -13,7 +13,7 @@ both tables. Users see two records for one good.
 
 ## Decision
 
-1. One `items` table holds every good. Columns shared by every use live there: code, name, unit,
+1. One `items` table holds every good. Columns shared by every use live there: SKU (replaces FG code and RM barcode), name, unit,
    category, status, Trash.
 2. A role is a row in a role table: `finish_good_details` (FG role) and `raw_material_details` (RM role).
    An item has one or two roles. No role flag column on `items`.

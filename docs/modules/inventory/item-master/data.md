@@ -24,7 +24,7 @@ erDiagram
     QC_INCOMING_ITEM ||--o{ QC_LOT : "composite (..., rm_id)"
     ITEM {
         uuid id PK "reused FG or RM id"
-        string code "unique, never reused"
+        string sku "unique, never reused (old FG code / RM barcode)"
         string slug UK
         string name
         enum status "ItemStatus"
@@ -51,11 +51,11 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Item` (`items`) | One physical good; shared fields | `slug` unique; `code` unique (Trash included, IM1) | partial active `updated_at`; GIN trigram `name`, `code`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
+| `Item` (`items`) | One physical good; shared fields | `slug` unique; `sku` unique (Trash included, IM1) | partial active `updated_at`; GIN trigram `name`, `sku`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
 | `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
 | `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
-| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
-| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `code`, `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `code`; GIN trigram `code`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | planned |
+| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and old FG code or RM barcode to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
+| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `sku` (served as the wire `code`), `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `sku`; GIN trigram `sku`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | planned |
 | `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
 | `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
@@ -103,7 +103,7 @@ Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_materi
 
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
-| `Item` | `id`, `slug`, live `code` | Columns describe the good, not a role. No role flag: a role is an active role row (schema-design §1.4) | BCNF |
+| `Item` | `id`, `slug`, `sku` | Columns describe the good, not a role. No role flag: a role is an active role row (schema-design §1.4) | BCNF |
 | `FinishGoodDetail`, `RawMaterialDetail` | `item_id` | Columns describe one role. `removed_at` is the role lifecycle | BCNF |
 | `ItemLegacyRef` | `source_id`; `(source, source_slug)` | Immutable mapping, written once by the backfill | BCNF |
 | `ItemCategory` | `id`, `slug` | `name` depends on the key | BCNF |
@@ -127,7 +127,7 @@ Clean Trash and retention run in one transaction per item: check Restrict refere
 
 ## Data rules
 
-- `items.code` and `items.name` refuse blank text (`~ '[^[:space:]]'`, L131).
+- `items.sku` and `items.name` refuse blank text (`~ '[^[:space:]]'`, L131).
 - `item_stocks`: CHECK `qty >= 0 OR stock_condition = 'GOOD'`. Only integration stock documents use the negative case (IM11).
 - `item_issuances`: CHECK `qty >= 0`.
 - HOLD (IM10), whole numbers (IM9), and role guards (IM7) depend on role rows, so services enforce them after the item lock (D13 limit).
@@ -145,7 +145,7 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P2 | For every pair: no key (location, condition, period) where the FG and RM balances are both nonzero, except the 4 keys of Q3 | Q3 |
 | BF-P3 | For every pair: no issuance key (channel, year, month) where the FG and RM quantities are both nonzero | review r1 F4 |
 | BF-P4 | FG `KA-0.4MM` is in Trash and has no child row other than `fg_issuances` | Q2 |
-| BF-P5 | Every FG and RM row has a non-blank code and name | IM1 |
+| BF-P5 | Every FG and RM row has a non-blank FG code or RM barcode, and a non-blank name | IM1 |
 | BF-P6 | No two rows that become separate items share a slug | review r1 F5 |
 | BF-P7 | Every `stock_movements` and `stock_condition_documents` row resolves to an existing FG or RM id, or is listed in the run log with a decision | review r1 F14 |
 | BF-P8 | After the mapping: every item with an active FG role has whole quantities in `item_stocks` and `item_issuances`; every `HOLD` balance belongs to an item with an active RM role. No rounding | review r2 F27 |
@@ -157,7 +157,7 @@ Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 
 | Field | Value |
 |---|---|
-| `id`, `slug`, `code`, `name`, `category`, `unit`, `is_others` | from F (the pair rules already force one unit and `is_others = false`) |
+| `id`, `slug`, `sku` (= F's code), `name`, `category`, `unit`, `is_others` | from F (the pair rules already force one unit and `is_others = false`) |
 | `status` | from F, mapped (`PENDING`, `FAVOURITE` → `ACTIVE`) |
 | `deleted_at` | null when F or R is live; else the later of the two |
 | `finish_good_details` | from F; `removed_at` = F's `deleted_at` when only R is live |
@@ -169,8 +169,8 @@ Other mappings:
 
 | Source | Target |
 |---|---|
-| FG row (not a pair) | `items` + `finish_good_details` + a legacy row |
-| RM row (not a pair) | `items` (code = barcode) + `raw_material_details` + a legacy row; status `ACTIVE` |
+| FG row (not a pair) | `items` (sku = FG code) + `finish_good_details` + a legacy row |
+| RM row (not a pair) | `items` (sku = RM barcode) + `raw_material_details` + a legacy row; status `ACTIVE` |
 | FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows stay in the old table only |
 | Soft-deleted FG or RM | migrated as soft-deleted items |
 | Categories | `item_categories` with new ids; a name in both lists becomes one category |
