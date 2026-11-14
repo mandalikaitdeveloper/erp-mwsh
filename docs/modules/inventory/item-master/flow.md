@@ -22,7 +22,7 @@ Create and transitions:
 | Create RM item (form, import) | `ACTIVE` | `inventory:rm:write` | — | planned |
 | Status change, bulk status | any → any `ItemStatus` (today's FG endpoints accept every value) | write key of every active role (IM5) | Prodev BR12 (IM12), after the item lock (IM4) | planned |
 | Prodev projection create | `NEW_LAUNCHING` | Prodev keys | Prodev rules | planned |
-| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5. It is safe because a Prodev member stays FG-only (IM12): adoption takes only items without an active RM role, and adding the RM role to an open member is refused | Prodev rules | planned |
+| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5. It is safe because a Prodev member stays FG-only (IM12): the backfill checks it (BF-P10), adoption takes only items without an active RM role, adding the RM role to an open member is refused, and finish re-checks under the item lock that no RM role is active (409 otherwise) | Prodev rules | planned |
 
 Effects (user decision D12):
 
@@ -45,7 +45,7 @@ sequenceDiagram
     participant DB as Postgres
     Op->>API: stop the API and the worker (no writer runs)
     Op->>DB: back up the database
-    Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..P7), backfill, FK retarget
+    Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..BF-P11), backfill, FK retarget
     Op->>DB: run the reconciliation queries (RC1..RC8); stop and restore on a mismatch
     Op->>API: start the new API and worker build
 ```
@@ -70,10 +70,10 @@ sequenceDiagram
 
 | Operation | Refused when | Rule |
 |---|---|---|
-| Add FG role | the item has a fractional `item_stocks` or `item_issuances` quantity | IM9 |
-| Add RM role | the item is an open Prodev member (members stay FG-only) | IM12 |
+| Add FG role | the item has a fractional `item_stocks` or `item_issuances` quantity, an open PO line with a fractional remainder, an open QC lot, or an open QC issue with a fractional quantity | IM9 |
+| Add RM role | the item is an open Prodev member (members stay FG-only); the actor lacks fragrance access and the item has a stored fragrance supplier link (re-activation) | IM12, IM19 |
 | Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection; an open PO line has an FG warehouse destination; an open QC incoming lot or handover of the item has `destination_kind = FG` | IM6, IM12 |
-| Remove RM role | it is the last active role; a `HOLD` balance is nonzero; a QC lot of the item is open; an open PO line or an open Work Order uses it; a live FG recipe uses it as a component | IM6, IM10 |
+| Remove RM role | it is the last active role; a `HOLD` balance is nonzero; a QC lot of the item is open; an open PO line or an open Work Order uses it; a live FG recipe uses it as a component; the actor lacks fragrance access and the item has a stored fragrance supplier link | IM6, IM10, IM19 |
 
 A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. PO and QC document creation lock the item (IM4) and require the active role, so a removal and a new document cannot both pass.
 

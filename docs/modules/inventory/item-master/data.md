@@ -55,7 +55,7 @@ erDiagram
 | `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
 | `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
 | `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and code to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
-| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22): FG id, code, `deleted_at` | PK FG id; no FK | `deleted_at` | planned |
+| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22): FG id, `deleted_at`, and a `Json` snapshot of the catalog FG fields (code, slug, name, gender, status, and the other fields of `packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `deleted_at` | planned |
 | `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
 | `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
 | `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
@@ -117,13 +117,13 @@ Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_materi
 | `Item` | soft delete, restore, clean Trash | `items_archive` after 90 days when no Restrict reference exists; purge after 365 days | New soft-delete table (D11 rules 5–7) |
 | Role rows | soft removal (`removed_at`); hard delete only together with their item in clean Trash and retention, after the configuration children (Cascade) | archived inside the item snapshot | Tombstones for the integration catalog (review r1 F17) |
 | `ItemLegacyRef` | deleted with its item (Cascade) | none | An item with posted history keeps Restrict references (movements, condition documents), so its item and refs are never deleted; an item without history needs no old reference |
-| `ItemCatalogTombstone` | never delete | none | A client may sync from any old watermark (`catalog.schema.ts:59-73` has no age limit) |
+| `ItemCatalogTombstone` | never delete; the snapshot is immutable (allowed `Json` snapshot, D07) | none | A client may sync from any old watermark (`catalog.schema.ts:59-73` has no age limit) |
 | `ItemCategory` | hard delete; P2003 → 409 | none | Same as the old category tables |
 | `ItemStock`, `StockMovement`, `StockConditionDocument` | never delete | none | Posted records |
 | `ItemIssuance` | same delete behavior as `fg_issuances` and `rm_issuances` today <!-- verify in the plan --> | none | Keep current behavior |
 | Old tables | never delete, never write (K1, K9) | none | User constraint |
 
-Clean Trash and retention run in one transaction per item: check Restrict references → copy the item, its role rows, and its legacy refs to `items_archive` (retention only) → write an `item_catalog_tombstones` row when the item ever had the FG role → delete the configuration children → delete the role rows → delete the item (legacy refs cascade).
+Clean Trash and retention run in one transaction per item: check Restrict references → copy the item, its role rows, and its legacy refs to `items_archive` (retention only) → write an `item_catalog_tombstones` row with the catalog snapshot when the item ever had the FG role → delete the configuration children → delete the role rows → delete the item (legacy refs cascade).
 
 ## Data rules
 
@@ -150,6 +150,8 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P7 | Every `stock_movements` and `stock_condition_documents` row resolves to an existing FG or RM id, or is listed in the run log with a decision | review r1 F14 |
 | BF-P8 | After the mapping: every item with an active FG role has whole quantities in `item_stocks` and `item_issuances`; every `HOLD` balance belongs to an item with an active RM role. No rounding | review r2 F27 |
 | BF-P9 | No canonical item slug equals a legacy slug (`item_legacy_refs.source_slug`) of another item | review r2 F5, IM21 |
+| BF-P10 | After the mapping: every member of an `OPEN` Prodev projection is FG-only (no active RM role). Legacy adoption did not refuse a paired RM (`prodev/projection/projection.service.ts:367-393`) | review r3 F22, IM12 |
+| BF-P11 | After the mapping: no item with an active FG role has a fractional open PO line remainder, open QC lot quantity, or open QC issue quantity | review r3 F30, IM9 |
 
 Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 
@@ -161,6 +163,7 @@ Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 | `finish_good_details` | from F; `removed_at` = F's `deleted_at` when only R is live |
 | `raw_material_details` | from R; `removed_at` = R's `deleted_at` when only F is live |
 | `item_legacy_refs` | one row for F, one row for R (R's slug and barcode stay resolvable) |
+| `item_catalog_tombstones` | FG `KA-0.4MM`: one row with its catalog snapshot from `finish_goods` |
 
 Other mappings:
 

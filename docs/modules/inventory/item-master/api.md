@@ -68,7 +68,7 @@ serialization failure (409, retry).
 The wire shape does not change (Q4). The adapter maps:
 - An item with an active FG role → the catalog FG shape. Status values are a subset of the old ones.
 - An item whose FG role has `removed_at`, or a trashed item → a tombstone with `deleted_at` = the later of `items.deleted_at` and `finish_good_details.removed_at` (`src/lib/integration-catalog.ts:38`). Re-adding the role sends the FG again.
-- A cleaned or archived FG item, and FG `KA-0.4MM` (written by the backfill) → a tombstone from `item_catalog_tombstones` (IM22). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
+- A cleaned or archived FG item, and FG `KA-0.4MM` (written by the backfill) → a tombstone built from the stored catalog snapshot in `item_catalog_tombstones` (IM22), with the same fields, filters, and incremental pagination as a live row. Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
 - The incremental-sync timestamp = the latest of `items.updated_at`, `finish_good_details.updated_at`, and `removed_at`.
 - Outlet stock and stock documents read and post `item_stocks` for items with an active FG role.
 

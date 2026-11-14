@@ -48,7 +48,7 @@ Open decisions that block a phase:
 Migration preconditions (the backfill stops with an error when one fails):
 - [ ] IM-MIG-P01 — No two active FG and RM rows share a code unless they are a pair (Q2)
 - [ ] IM-MIG-P02 — No pair has a nonzero FG and RM balance at the same location, condition, and period, except the 4 keys of Q3. Those 4 keys take the FG balance. Any other overlap stops the backfill (Q3)
-- [ ] IM-MIG-P05 — BF-P8 (role invariants after mapping) and BF-P9 (slug versus legacy slug) pass
+- [ ] IM-MIG-P05 — BF-P8 (role invariants), BF-P9 (slug versus legacy slug), BF-P10 (open Prodev members FG-only), and BF-P11 (no fractional open PO or QC obligation on an FG-role item) pass
 - [ ] IM-MIG-P03 — FG `KA-0.4MM` is soft-deleted before the backfill. The backfill skips this one record and its issuances (Q2). Other soft-deleted FG and RM rows migrate as soft-deleted items, because child rows still reference them
 - [ ] IM-MIG-P04 — FG `KA-0.4MM` has no child row other than `fg_issuances` (recipe, forecast, param, safety stock, prodev, QC handover); otherwise stop and ask
 
@@ -370,6 +370,7 @@ Work:
 - [ ] IM-PO-W01 — `purchase_order_items.rm_id`, `purchase_approval_corrections.anchor_rm_id` → `raw_material_details`
 - [ ] IM-PO-W02 — A new PO refuses a `DISCONTINUE` item; an open PO is not changed (D12)
 - [ ] IM-PO-W03 — Receipt posts to `item_stocks` through the ledger
+- [ ] IM-PO-W04 — A new PO line of an item with an active FG role takes a whole quantity (IM9)
 
 ### 4.17 `qc` (P4)
 
@@ -380,6 +381,7 @@ Work:
 - [ ] IM-QC-W01 — `qc_handover_items.fg_id` → `finish_good_details`
 - [ ] IM-QC-W02 — `qc_incoming_items.rm_id`, `qc_lots.rm_id`: remap with the composite chain in the retarget order (data.md#fk-graph)
 - [ ] IM-QC-W03 — HOLD postings follow K6
+- [ ] IM-QC-W04 — QC count, issue, return, and handover quantities of an item with an active FG role are whole (IM9)
 
 ### 4.18 `outlet` (P4)
 
