@@ -78,7 +78,7 @@ Kebutuhan dari WO                          [ Mei 2026 ] [ Cetak / PDF ]
 
 - "Cetak / PDF" and "Cetak terpilih" of the candidate panel, and the print buttons of the PO detail (object page),
   open `print-host.html` in a new tab. The print dialog opens there by itself. The ERP tab stays usable.
-- A blocked popup shows "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
+- A blocked popup shows "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."
   in the place where each screen shows its print warning today.
 - A browser without `BroadcastChannel` or `crypto.randomUUID` gets no popup. The same place shows
   "Browser tidak mendukung cetak. Perbarui browser lalu coba lagi."

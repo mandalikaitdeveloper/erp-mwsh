@@ -23,6 +23,8 @@ Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md`. Lesson: L057.
 | RM-PH-07 | Click "Print PDF", the print tab loads slowly, go back to the ERP tab within 1.5 s | No "Pop-up diblokir" text; the print dialog comes when the print tab is ready (up to 15 s) | Pass, dev app, 2026-10-28 (print tab held about 11 s by CDP; ERP hidden, then visible again; no toast) |
 | RM-PH-08 | Shift+click "Print PDF" (Chrome opens a print window), the window loads slowly | No "Pop-up diblokir" text; the print dialog comes when the window is ready | Pass, dev app, 2026-10-28 (real Shift+click by CDP mouse events; window held 3 s; ERP stayed visible, lost the focus; dialog at 3.2 s; no toast) |
 
+Wording change 2026-11-14 (UIT-F1, `feature/wo-bulk-approve-selection`): the RM-PH-05, RM-PH-06, and host-tab expiry texts now end "lalu klik tombol cetak lagi". Before, they said "klik Print PDF lagi", but Purchase prints use "Cetak PDF". The rows above keep the text of their run.
+
 Dev app setup: worktree API on port 3010 with the restored production dump and dummy S3 values
 (L058), web on port 3002 (L053), headed Chrome driven by CDP, login by the user.
 

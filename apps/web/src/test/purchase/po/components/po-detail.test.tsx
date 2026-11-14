@@ -582,13 +582,13 @@ describe("PurchaseOrderDetail", () => {
     });
 
     test("shows the print host error inline when the print cannot start (AC47)", async () => {
-        printMock.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."));
+        printMock.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."));
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
         await openMoreMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Cetak PDF" }));
 
-        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi.")).toBeDefined();
+        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi.")).toBeDefined();
     });
 
     test("shows the print host error on a CANCELLED PO too", async () => {

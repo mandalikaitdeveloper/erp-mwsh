@@ -104,7 +104,7 @@ describe("print host page", () => {
         await vi.advanceTimersByTimeAsync(14_999);
         expect(host.status()).toBe("Menyiapkan laporan…");
         await vi.advanceTimersByTimeAsync(1);
-        expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini, kembali ke ERP, lalu klik Print PDF lagi.");
+        expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini, kembali ke ERP, lalu klik tombol cetak lagi.");
         expect(received).toEqual([{ type: "ready" }, { type: "expired" }]);
         peer.postMessage({ type: "ack" });
         peer.postMessage({ type: "report", html: "<p>Late</p>" });

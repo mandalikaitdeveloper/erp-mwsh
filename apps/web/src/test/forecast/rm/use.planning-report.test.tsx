@@ -58,7 +58,7 @@ describe("RM report actions", () => {
   let promise: Promise<void> = Promise.resolve();
   act(() => { promise = result.current.printPdf(options); });
   await act(async () => { await vi.advanceTimersByTimeAsync(1_500); await promise; });
-  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi." });
   expect(result.current.isPending).toBe(false);
  });
  it("sends fail to the host and shows the request error", async () => {

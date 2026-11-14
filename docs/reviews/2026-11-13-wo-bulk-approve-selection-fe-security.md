@@ -84,3 +84,8 @@ Range: `ca28bf31..` the fix commit. Files: `use.rm.ts` (`toggleCategorySlug`), `
 - Coverage: no new request; one list request per committed search, as before (no N+1).
 - Scan after the fix commit `489e64d2`: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` →
   `security-quality: PASS (90 changed files, 2 security scope(s))`. Status: PASS.
+
+## Re-review 2026-11-14 — UIT-F1 wording (print host)
+
+Files: `apps/web/src/lib/utils/print-host.ts`, `apps/web/public/print-host.html` (two text constants and one status text), tests.
+Findings: none. Only fixed Indonesian strings changed; no new value reaches the DOM, no channel, origin, or timer changed (FS03, FS06).

@@ -8,8 +8,8 @@ const HOST_PATH = "/print-host.html";
 const READY_TIMEOUT_MS = 15_000;
 const BLOCKED_CHECK_MS = 1_500;
 const RECEIPT_TIMEOUT_MS = 10_000;
-const BLOCKED_MESSAGE = "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi.";
-const UNRESPONSIVE_MESSAGE = "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin.";
+const BLOCKED_MESSAGE = "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi.";
+const UNRESPONSIVE_MESSAGE = "Tab cetak tidak merespons. Tutup tab cetak, lalu klik tombol cetak lagi. Jika berulang, hubungi admin.";
 const HOST_TIMEOUT_MESSAGE = "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi.";
 const UNSUPPORTED_MESSAGE = "Browser tidak mendukung cetak. Perbarui browser lalu coba lagi.";
 

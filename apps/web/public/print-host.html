@@ -61,7 +61,7 @@
             };
             timer = setTimeout(function () {
                 channel.postMessage({ type: "expired" });
-                finish("expired", "Tab ERP tidak merespons. Tutup tab ini, kembali ke ERP, lalu klik Print PDF lagi.");
+                finish("expired", "Tab ERP tidak merespons. Tutup tab ini, kembali ke ERP, lalu klik tombol cetak lagi.");
             }, ACK_TIMEOUT_MS);
             channel.postMessage({ type: "ready" });
         })();

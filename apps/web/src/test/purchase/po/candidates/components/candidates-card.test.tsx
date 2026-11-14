@@ -92,11 +92,11 @@ describe("PurchaseOrderCandidatesCard", () => {
             work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         }]);
-        host.printHtmlInHost.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."));
+        host.printHtmlInHost.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."));
         render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
         await screen.findByText("RM A");
         fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
-        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi.")).toBeDefined();
+        expect(await screen.findByText("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi.")).toBeDefined();
     });
 
     test("Cetak / PDF is disabled while the list is empty", async () => {

@@ -116,7 +116,7 @@ describe("printTableReportInHost", () => {
         await vi.advanceTimersByTimeAsync(1_499);
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
-        expect(await settled).toMatchObject({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
+        expect(await settled).toMatchObject({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi." });
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
     });
 
@@ -166,7 +166,7 @@ describe("printTableReportInHost", () => {
         const result = printTableReportInHost(async () => report, undefined, render);
         const settled = result.catch((error: unknown) => error);
         await vi.advanceTimersByTimeAsync(15_000);
-        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." });
+        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik tombol cetak lagi. Jika berulang, hubungi admin." });
     });
 
     it("reports an unresponsive print tab after 15 s without ready and does not ack a later ready", async () => {
@@ -176,7 +176,7 @@ describe("printTableReportInHost", () => {
         await vi.advanceTimersByTimeAsync(14_999);
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
         await vi.advanceTimersByTimeAsync(1);
-        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." });
+        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik tombol cetak lagi. Jika berulang, hubungi admin." });
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
         await vi.advanceTimersByTimeAsync(1_000);
         const host = hostTab();
