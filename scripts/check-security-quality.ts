@@ -30,6 +30,7 @@ const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
     "apps/api/src/modules/application/master/size/size.route.ts",
     "apps/api/src/modules/application/master/fg-category/fg-category.route.ts",
     "apps/api/src/modules/application/master/rm-category/rm-category.route.ts",
+    "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
 ]);
 const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
 
