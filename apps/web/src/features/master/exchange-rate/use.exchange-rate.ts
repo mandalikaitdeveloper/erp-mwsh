@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { exchangeRateQueries } from "./exchange-rate.queries";
+import { exchangeRateQueries, skipRetryWhenNoRate } from "./exchange-rate.queries";
 import * as exchangeRateService from "./exchange-rate.service";
 import type { ResponseExchangeRateDTO } from "./exchange-rate.schema";
 
-export function useExchangeRates() {
-    const q = useQuery(exchangeRateQueries.rates());
+/** READ. `onScreen` is the exchange rate screen: a 503 shows its empty state without retries. */
+export function useExchangeRates(options?: { onScreen?: boolean }) {
+    const q = useQuery(options?.onScreen ? { ...exchangeRateQueries.rates(), retry: skipRetryWhenNoRate } : exchangeRateQueries.rates());
     return {
         rates: q.data,
         isLoading: q.isLoading,
@@ -26,12 +29,17 @@ export function useConvertToIdr(amount: number, currency: string | null | undefi
     return { idr: amount * rate, rate, fetched_at: rates.fetched_at, stale: rates.stale };
 }
 
-export function useRefreshExchangeRates() {
+/** ACTION: fetch Bank Indonesia rates now (`master:exchange_rate:refresh`, 5 per minute per account). */
+export function useActionRefreshExchangeRates() {
     const queryClient = useQueryClient();
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     return useMutation<ResponseExchangeRateDTO, ApiClientError, void>({
         mutationFn: () => exchangeRateService.refreshRates(),
         onSuccess: (data) => {
             queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
+            setNotif({ title: "Kurs Valuta", message: "Kurs diperbarui dari Bank Indonesia" });
         },
+        onError: (err) => setError({ message: err.message || "Kurs gagal diperbarui. Coba lagi beberapa saat lagi." }),
     });
 }

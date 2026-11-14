@@ -151,6 +151,17 @@ test("keeps BSEC001 on every other route of a global lookup read file", async ()
     ]);
 });
 
+test("allows the exchange rate list but keeps BSEC001 on its refresh route", async () => {
+    const root = await fixture({
+        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts":
+            'exchangeRateRoute.get("/", getLatestHandler);\n' +
+            'exchangeRateRoute.post("/refresh", refreshHandler);\n',
+    });
+    expect(scanChangedFiles(root, [
+        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
+    ])).toEqual([expect.objectContaining({ rule: "BSEC001", line: 2 })]);
+});
+
 test("does not extend the global lookup read exemption to a route file off the list", async () => {
     const root = await fixture({
         "apps/api/src/modules/application/master/charge-category/charge-category.route.ts":

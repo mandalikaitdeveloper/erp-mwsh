@@ -33,8 +33,8 @@ folder. It reads or writes only rows of the token's account, and another account
 scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
 
 **S01 exception, global lookup read.** The `GET /` list route of a master lookup that holds
-only reference names (unit, size, FG category, RM category) has no `requirePerm`, because many
-screens read it. `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` lists the
+only reference data (unit, size, FG category, RM category, the latest exchange rates) has no
+`requirePerm`, because many screens read it. `GLOBAL_LOOKUP_READ_ROUTES` in `scripts/check-security-quality.ts` lists the
 route files; BSEC001 exempts only their `.get("/", ...)`. `GET /:id` and every write keep their
 key. A new entry needs an owner decision in a plan. Tests: 401 without a token, and 200 for a
 token without a permission (`is_system: false`). No 403 test for the list.

@@ -37,7 +37,7 @@ Rules:
    review records, only adds rows to the plan's ledger table, or a merge from `main` that leaves
    the PR diff unchanged, keeps it valid
    (`POLICY.md` → Manual merge rule, item 3).
-5. Stop after the review cap per stage (default 5). If findings remain, report them to the user instead of
+5. Stop after the review cap per stage: Full 5, Standard and hotfix 2 in total (flow §7). If findings remain, report them to the user instead of
    forcing agreement. One scope-limited round on the fix diff may close the loop
    (`orchestrator/references/review-loop.md` step 7).
 6. Never run two agents that write in the same working tree. Run them in turns, or use

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ApiClientError } from "@/lib/api";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
-import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
-import * as exchangeRateService from "@/features/master/exchange-rate/exchange-rate.service";
+import { exchangeRateQueries, skipRetryWhenNoRate } from "@/features/master/exchange-rate/exchange-rate.queries";
+import { ExchangeRateUnavailable } from "@/features/master/exchange-rate/components/exchange-rate-unavailable";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,17 +12,12 @@ import { AlertTriangle, RefreshCw, TrendingUp } from "lucide-react";
 export const Route = createFileRoute("/(application)/master/exchange-rate/")({
     loader: async ({ context }) => {
         const queryClient = context.queryClient;
-        // Cold start: getLatest 503s when the exchangeRateHistory table is empty
-        // (worker bootstrap or a prior refresh hasn't populated it yet). Heal by
-        // triggering a refresh once so the page renders instead of erroring.
+        // Cold start: GET answers 503 while no rate is stored. The page shows an empty state
+        // instead. A loader never refreshes: hover preload would fire the POST (finding 1).
         try {
-            return await queryClient.ensureQueryData(exchangeRateQueries.rates());
+            return await queryClient.query({ ...exchangeRateQueries.rates(), retry: skipRetryWhenNoRate, staleTime: "static" });
         } catch (err) {
-            if (err instanceof ApiClientError && err.status === 503) {
-                const data = await exchangeRateService.refreshRates();
-                queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
-                return data;
-            }
+            if (err instanceof ApiClientError && err.status === 503) return null;
             throw err;
         }
     },
@@ -51,7 +46,8 @@ const fmtDate = (d: Date) =>
 
 function ExchangeRatePage() {
     usePageTitle("Kurs Valuta Asing");
-    const { rates, isLoading } = useExchangeRates();
+    const { rates, isLoading, error } = useExchangeRates({ onScreen: true });
+    const unavailable = !rates && error instanceof ApiClientError && error.status === 503;
 
     return (
         <div className="flex flex-col gap-6">
@@ -80,6 +76,8 @@ function ExchangeRatePage() {
                 )}
             </div>
 
+            {unavailable && <ExchangeRateUnavailable />}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {CURRENCIES.map((c) => (
                     <RateCard
@@ -87,6 +85,7 @@ function ExchangeRatePage() {
                         currency={c}
                         rate={rates?.rates[c.key]}
                         isLoading={isLoading}
+                        unavailable={unavailable}
                     />
                 ))}
             </div>
@@ -116,10 +115,12 @@ function RateCard({
     currency,
     rate,
     isLoading,
+    unavailable,
 }: {
     currency: (typeof CURRENCIES)[number];
     rate: number | undefined;
     isLoading: boolean;
+    unavailable: boolean;
 }) {
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -142,7 +143,9 @@ function RateCard({
                     <p className="text-[10px] uppercase font-extrabold text-muted-foreground tracking-wide mb-0.5">
                         1 {currency.key} =
                     </p>
-                    {isLoading || rate === undefined ? (
+                    {unavailable ? (
+                        <p className="text-2xl font-bold tracking-tight text-muted-foreground font-mono">—</p>
+                    ) : isLoading || rate === undefined ? (
                         <Skeleton className="h-7 w-32" />
                     ) : (
                         <p className="text-2xl font-bold tracking-tight text-foreground font-mono">

@@ -1,3 +1,4 @@
+import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import { Prisma } from "@prisma/client";
 import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
 import app from "../../../app.js";
@@ -464,6 +465,16 @@ describe("POST /api/app/forecast/rm/run", () => {
         const enqueueBody = await enqueueRes.json();
         const enqueueParsed = z.object({ status: z.literal("success"), data: ResponseForecastRmRunEnqueueSchema }).safeParse(enqueueBody);
         expect(enqueueParsed.success).toBe(true);
+    });
+
+    test("422 when the run period passes year 2100 (FORECAST_PERIOD_RANGE_ERROR), like the FG run", async () => {
+        const res = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ start_month: 12, start_year: 2100, horizon: 12 }),
+        });
+        expect(res.status).toBe(422);
+        expect(JSON.stringify(await res.json())).toContain(FORECAST_PERIOD_RANGE_ERROR);
     });
 });
 

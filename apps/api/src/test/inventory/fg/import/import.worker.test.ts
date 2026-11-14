@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach, afterEach, afterAll, spyOn, vi } from "bun:test";
-import { createFGImportWorker, processFGImportJob } from "../../../../modules/application/inventory/fg/import/queue/import.worker.js";
+import { createFGImportWorker, processFGImportJob, upsertFGImportMasters } from "../../../../modules/application/inventory/fg/import/queue/import.worker.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { prisma } from "../../../../config/prisma.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
@@ -13,9 +13,15 @@ async function cleanupIWK() {
     await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rm-iwk-" } } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "IWK-" } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "IWK-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "IWK-" } } });
-    await prisma.unit.deleteMany({ where: { slug: "iwk-other-unit" } });
+    await prisma.finishGoodCategory.deleteMany({ where: { OR: [{ name: { startsWith: "IWK-" } }, { slug: { startsWith: "iwk-batch-" } }] } });
+    await prisma.unit.deleteMany({ where: { slug: { in: ["iwk-other-unit", ...IWK_UNITS.map((name) => normalizeSlug(name))] } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: { in: IWK_SIZES } } });
 }
+
+// Master values that only the batched master upsert tests create (D09, L145; plan N6).
+const IWK_CATEGORIES = ["IWK-Batch A", "IWK-Batch B", "IWK-Batch C", "IWK-Batch D", "IWK-Batch E"];
+const IWK_SIZES = [91001, 91002, 91003, 91004, 91005];
+const IWK_UNITS = ["IWK-U1", "IWK-U2", "IWK-U3", "IWK-U4", "IWK-U5"];
 
 async function createTestFG(opts: { code: string; slug?: string; deleted_at?: Date | null }) {
     return prisma.finishGood.create({
@@ -129,6 +135,53 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         });
         expect(created?.forecast_param?.distribution_percentage.toNumber()).toBe(50);
         expect(created?.forecast_param?.safety_percentage.toNumber()).toBe(10);
+    });
+
+    test("creates each new category, size, and unit once and links every FG (D09)", async () => {
+        const rows = IWK_CATEGORIES.map((category, index) => row({
+            code: `IWK-MASTER-${index}`, category, size: IWK_SIZES[index]!, uom: IWK_UNITS[index]!,
+        }));
+        // Two names with one slug map to one category, as the per-row upsert did.
+        rows.push(row({ code: "IWK-MASTER-DUP", category: "iwk-batch a", size: IWK_SIZES[0]!, uom: IWK_UNITS[0]! }));
+        seedCache(rows);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+
+        expect(result.created).toBe(6);
+        const fgs = await prisma.finishGood.findMany({
+            where: { code: { startsWith: "IWK-MASTER-" } },
+            select: { code: true, category: { select: { slug: true } }, size: { select: { size: true } }, unit: { select: { slug: true } } },
+            orderBy: { code: "asc" },
+        });
+        expect(fgs.map((fg) => [fg.code, fg.category?.slug, fg.size?.size, fg.unit?.slug])).toEqual([
+            ["IWK-MASTER-0", "iwk-batch-a", 91001, "iwk-u1"],
+            ["IWK-MASTER-1", "iwk-batch-b", 91002, "iwk-u2"],
+            ["IWK-MASTER-2", "iwk-batch-c", 91003, "iwk-u3"],
+            ["IWK-MASTER-3", "iwk-batch-d", 91004, "iwk-u4"],
+            ["IWK-MASTER-4", "iwk-batch-e", 91005, "iwk-u5"],
+            ["IWK-MASTER-DUP", "iwk-batch-a", 91001, "iwk-u1"],
+        ]);
+        expect(await prisma.finishGoodCategory.count({ where: { slug: { startsWith: "iwk-batch-" } } })).toBe(5);
+        expect(await prisma.finishGoodSize.count({ where: { size: { in: IWK_SIZES } } })).toBe(5);
+    });
+
+    test("upserts masters in chunks: 5 values with chunk size 2 run 3 chunks per kind (plan N6)", async () => {
+        const existing = await prisma.finishGoodCategory.create({ data: { slug: normalizeSlug(IWK_CATEGORIES[0]!), name: "IWK-old name" } });
+
+        const maps = await prisma.$transaction((tx) => upsertFGImportMasters(tx, {
+            categoryNames: new Set(IWK_CATEGORIES),
+            sizes: new Set(IWK_SIZES),
+            uomNames: new Set(IWK_UNITS),
+        }, 2));
+
+        expect([...maps.categoryMap.keys()]).toEqual(IWK_CATEGORIES);
+        expect([...maps.sizeMap.keys()]).toEqual(IWK_SIZES);
+        expect([...maps.unitMap.keys()]).toEqual(IWK_UNITS);
+        expect(maps.categoryMap.get(IWK_CATEGORIES[0]!)).toBe(existing.id);
+        // The update branch keeps the per-row behavior: the import name replaces the old name.
+        expect((await prisma.finishGoodCategory.findUniqueOrThrow({ where: { id: existing.id } })).name).toBe(IWK_CATEGORIES[0]!);
+        const units = await prisma.unit.findMany({ where: { id: { in: [...maps.unitMap.values()] } }, select: { name: true } });
+        expect(units.map((unit) => unit.name).sort()).toEqual(IWK_UNITS);
     });
 
     test.each(["skip", "update"] as const)("blank cached slugs create distinct CODE rows in mode=%s", async (mode) => {

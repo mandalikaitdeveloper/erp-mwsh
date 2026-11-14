@@ -10,8 +10,8 @@ import { join } from "node:path";
 // immediate parent directory name: legitimate exceptions exist —
 // `features/suppliers/supplier.schema.ts` (plural folder, singular file,
 // matching the backend module name per frontend-dev-flow's plural/singular
-// rule) and auxiliary widget-specific files like
-// `features/inventory/rm/rm-picker.queries.ts` (not a sub-module at all).
+// rule) and auxiliary widget-specific files, such as a picker's own
+// queries file (not a sub-module at all).
 test("FN1: schema/service/queries files don't use a dotted-compound name repeating an ancestor folder", () => {
     const offenders: string[] = [];
     const root = join(process.cwd(), "src/features");

@@ -111,7 +111,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
       under `(application)/me/` has only the shell guard and no `requirePermission`. It calls only
       `/api/app/me/*`, which scopes each call to the token's account.
       Exception, global lookup read (backend S01): a select, filter, or combobox that reads a
-      global lookup list (unit, size, FG category, RM category) has no permission gate of its own.
+      global lookup list (unit, size, FG category, RM category, exchange rates) has no permission
+      gate of its own.
       The screen's own key gates it. The management screen of that lookup keeps all three layers.
 - [ ] Write controls (create, edit, delete, row actions, bulk bar) inside
       `<Can perm={PERMISSIONS.<module>.<write>}>`. A read-only user must not see a button that

@@ -1268,7 +1268,7 @@
       "item": [
         {
           "name": "Exchange Rate",
-          "description": "Kurs USD/CNY/EUR dari BI SOAP. Base: /api/app/master/exchange-rates. Docs: docs/application/master/exchange-rate/README.md",
+          "description": "Kurs USD/CNY/EUR/JPY dari BI SOAP. Base: /api/app/master/exchange-rates. GET tanpa permission (S01 global lookup read). Docs: docs/modules/master/exchange-rate/README.md",
           "item": [
             {
               "name": "Get Latest Rate",
@@ -1297,7 +1297,7 @@
             },
             {
               "name": "Force Refresh Rate",
-              "description": "Perlu permission `master:exchange_rate:refresh`.",
+              "description": "Perlu permission `master:exchange_rate:refresh`. Maksimal 5 request per 60 detik per akun; request ke-6 mendapat 429 RATE_LIMIT_EXCEEDED.",
               "request": {
                 "method": "POST",
                 "header": [

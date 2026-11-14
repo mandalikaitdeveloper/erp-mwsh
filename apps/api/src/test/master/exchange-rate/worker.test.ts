@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  BI_MAX_RESPONSE_BYTES,
   buildRateUrl,
+  fetchBiRates,
   parseLatestSellRate,
 } from "../../../modules/application/master/exchange-rate/exchange-rate.worker.js";
 
@@ -55,5 +57,53 @@ describe("BI exchange-rate worker", () => {
     </DataSet>`;
 
     expect(parseLatestSellRate(xml, "JPY")).toBeCloseTo(112.7795);
+  });
+});
+
+describe("BI exchange-rate fetch timeout (S23, C04)", () => {
+  test("aborts a BI request that does not answer within the timeout", async () => {
+    const originalFetch = globalThis.fetch;
+    const signals: AbortSignal[] = [];
+    // A BI endpoint that never answers: the request ends only when its signal aborts.
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) {
+          setTimeout(() => reject(new Error("fetch called without an abort signal")), 100);
+          return;
+        }
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+      })) as typeof fetch;
+    try {
+      await expect(fetchBiRates(50)).rejects.not.toThrow("fetch called without an abort signal");
+      expect(signals).toHaveLength(4);
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }, 2000);
+});
+
+describe("BI exchange-rate response size cap (S23, API10)", () => {
+  test("rejects a BI response larger than the cap without buffering it all", async () => {
+    const originalFetch = globalThis.fetch;
+    const chunk = new Uint8Array(64 * 1024).fill(0x20);
+    let pulled = 0;
+    // A body that never ends: the reader must stop once the cap is passed.
+    globalThis.fetch = (async () =>
+      new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(chunk);
+        },
+      }), { status: 200 })) as unknown as typeof fetch;
+    try {
+      await expect(fetchBiRates()).rejects.toThrow(/exceeds/);
+      // Four currencies run in parallel; each may read the cap plus the stream's prefetched chunks.
+      expect(pulled * chunk.byteLength).toBeLessThanOrEqual(4 * (BI_MAX_RESPONSE_BYTES + 2 * chunk.byteLength));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

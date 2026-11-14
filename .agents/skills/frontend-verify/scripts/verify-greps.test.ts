@@ -40,6 +40,7 @@ test.each([
     ["6c", `<input type="date" />`],
     ["6c", `if (window.confirm("Hapus?")) remove();`],
     ["6c", `<span title="Info">i</span>`],
+    ["6c", `<Button variant="ghost" title="Hapus baris" onClick={remove}>x</Button>`],
     ["6d", `loader: ({ context }) => context.queryClient.ensureQueryData(q.list())`],
     ["6e", `const data = await apiFetch<X>("/x");`],
     ["6e", `fetch("/api/app/x")`],
@@ -72,6 +73,7 @@ test("allowed shapes pass", () => {
                 `<div className="rounded-[calc(var(--radius)-5px)] rounded-[inherit] rounded-full bg-primary/10" />`,
                 `void q.refetch();`,
                 `<input type="file" className="hidden" />`,
+                `<CardHeader title="Ringkasan" />`,
             ].join("\n"),
         ),
     );

@@ -42,7 +42,7 @@ Run the full gate for each touched track on the final commit:
 - Both when the contract changed (`apps/api/prisma/`, `packages/shared/src/`, route types in
   `apps/api/src/rpc.ts`).
 
-Then run the two repo checks that CI also runs, on the final commit:
+Then run the three repo checks below on the final commit; CI also runs the first two:
 
 1. Fetch `origin/main`. Scan its merge base with `HEAD` when the branch changes production source under
    `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
@@ -57,6 +57,8 @@ Then run the two repo checks that CI also runs, on the final commit:
 2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
    Every frontend feature folder and route folder must match a backend module that has a
    `*.route.ts`.
+3. `bun run check:bun` — the local Bun matches the `packageManager` pin. A frontend-only branch
+   runs no `backend-verify`, so this is its only Bun pin check.
 
 While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
 

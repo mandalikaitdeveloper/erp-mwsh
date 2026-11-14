@@ -728,9 +728,14 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             ];
         }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover receive" });
         if (handover.destination_kind === "FG") {
-            for (const item of items) {
-                await tx.qCHandoverItem.update({ where: { id: item.id }, data: { fg_id: fgByRm.get(lots.get(item.lot_id)!.rm_id)! } });
-            }
+            // One statement for every item (D09, L145); items are capped at 100 by the shared schema.
+            const fgRows = items.map((item) => Prisma.sql`(${item.id}::uuid, ${fgByRm.get(lots.get(item.lot_id)!.rm_id)!})`);
+            await tx.$executeRaw`
+                UPDATE qc_handover_items AS item
+                SET fg_id = paired.fg_id, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(fgRows)}) AS paired(id, fg_id)
+                WHERE item.id = paired.id
+            `;
         }
         const changes = items.map((item) => Prisma.sql`(${item.lot_id}::uuid, ${item.qty.toFixed(2)}::numeric)`);
         await tx.$executeRaw`
