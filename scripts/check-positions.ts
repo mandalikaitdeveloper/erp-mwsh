@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 // Position guard (docs/team.md → Position guard).
-//   bun scripts/check-positions.ts --base <sha> --head <sha> --pr-author <login> --actor <login>
-//       CI, the authority. CI runs this file from the BASE checkout, never from the PR.
+//   bun scripts/check-positions.ts --base <sha> --head <sha> --head-ref <branch> --pr-author <login>
+//       CI, the authority. CI runs this file from the BASE checkout, never from the PR. With
+//       GITHUB_TOKEN and GITHUB_REPOSITORY the pusher of the head SHA comes from the GitHub
+//       activity API (resolvePusher), never from the event that started the run.
 //   bun scripts/check-positions.ts --base <sha> [--head <sha>]   local advisory per commit email
 //   bun scripts/check-positions.ts --whoami                      positions of this session
 // The policy (Mode, holders, path ownership) never comes from the working tree. With --base it is
@@ -30,17 +32,25 @@ export interface CommitChange {
     merge?: boolean;
 }
 
+/** How a commit is tied to an authenticated GitHub login. */
+export interface Attributed {
+    login: string;
+    /** `track PR`: the author of the merged PR into the integration branch that brought the commit.
+     *  `signed commit`: a GitHub-verified signature whose author and committer are this login. */
+    via: "track PR" | "signed commit";
+}
+
 /**
- * The GitHub login that brought each commit in: the author of the merged track PR that GitHub
- * associates with the commit. `undefined` means no merged PR brought it in (a direct push or a
- * local merge). CI builds it from the GitHub API (`attributeByApi`); tests pass a map.
+ * The login that brought each commit in. `undefined` means neither a merged track PR into the
+ * integration branch nor a verified signature ties the commit to a login (a direct unsigned push
+ * or a local merge). CI builds it from the GitHub API (`attributeByApi`); tests pass a map.
  */
-export type Attribution = Map<string, string | undefined>;
+export type Attribution = Map<string, Attributed | undefined>;
 
 export interface PrCheck {
     /** The authenticated PR author login (`github.event.pull_request.user.login`). */
     prAuthor: string;
-    /** The login that started this run, the pusher on `synchronize` (`github.actor`). */
+    /** The pusher of the head SHA (`resolvePusher`). A metadata event never replaces it. */
     actor: string;
     /** Changed paths of the PR, `base...head`. */
     files: string[];
@@ -131,12 +141,13 @@ export function checkPr(config: TeamConfig, check: PrCheck): { errors: string[];
 }
 
 /**
- * Integration PR opened by QA. Only paths of the PR diff count: a merge from main brings paths
- * that are already in the base, and those are not in the diff. Every commit is checked on its
- * own; a path is never skipped because another commit covered it.
- * - A commit that a merged track PR brought in is attributed to that PR author login.
- * - A commit without such a PR (a direct push, a local merge) is attributed to the PR author
- *   and to the actor. Both must own each of its paths, so an evil merge fails.
+ * Integration PR opened by QA. Only paths of the PR diff count. Each commit is checked on its
+ * own; another commit never covers a path for it.
+ * - A merged track PR into the integration branch ties a commit to that PR author login.
+ * - Otherwise a GitHub-verified signature ties it to the signer (for example ARC contract work).
+ * - Otherwise the PR author and the pusher must both own each path of the commit.
+ * - A merge commit counts only the paths where it differs from the automatic merge of its
+ *   parents (mergeResolutionFiles). A clean merge from main adds no path; an evil merge does.
  * - A changed path that no commit changed fails.
  * Without an attribution map the check falls back to the commit email, as an advisory.
  */
@@ -152,9 +163,10 @@ export function checkIntegration(config: TeamConfig, check: PrCheck): { errors: 
         for (const f of files) touched.add(f);
         const owners: { who: string; held: Position[] }[] = [];
         if (check.attribution) {
-            const login = check.attribution.get(commit.sha);
-            if (login) {
-                owners.push({ who: `track PR author ${login}`, held: positionsOfLogin(config, login) });
+            const attributed = check.attribution.get(commit.sha);
+            if (attributed) {
+                const who = attributed.via === "track PR" ? `track PR author ${attributed.login}` : `signed commit by ${attributed.login}`;
+                owners.push({ who, held: positionsOfLogin(config, attributed.login) });
             } else {
                 owners.push({ who: `PR author ${check.prAuthor}`, held: positionsOfLogin(config, check.prAuthor) });
                 if (check.actor.trim().toLowerCase() !== check.prAuthor.trim().toLowerCase()) {
@@ -179,25 +191,102 @@ export function checkIntegration(config: TeamConfig, check: PrCheck): { errors: 
     return { errors, notes };
 }
 
-/** Repository API lookup: the author of the first merged PR that GitHub associates with `sha`. */
+type Get = (url: string, token: string) => Promise<unknown>;
+
+interface PullSummary {
+    merged_at: string;
+    user: { login: string };
+    base: { ref: string };
+}
+
+interface CommitSummary {
+    author?: { login?: string } | null;
+    committer?: { login?: string } | null;
+    commit?: { verification?: { verified?: boolean } };
+}
+
+/**
+ * Ties each commit to an authenticated login (Attributed). First a merged PR into `headRef`
+ * (the integration branch); PRs into other branches do not count. Then a verified signature
+ * whose author and committer logins agree. GitHub's own `web-flow` signer is not a person.
+ */
 export async function attributeByApi(
     commits: CommitChange[],
     repo: string,
     token: string,
-    get: (url: string, token: string) => Promise<unknown> = githubGet,
+    headRef: string,
+    get: Get = githubGet,
 ): Promise<Attribution> {
     const attribution: Attribution = new Map();
     for (const commit of commits) {
         const pulls = await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
         if (!Array.isArray(pulls)) throw new Error(`GitHub API: no PR list for ${commit.sha}`);
         const merged = pulls
-            .filter((p): p is { merged_at: string; user: { login: string } } =>
-                typeof p === "object" && p !== null && typeof p.merged_at === "string" && typeof p.user?.login === "string",
+            .filter(
+                (p): p is PullSummary =>
+                    typeof p === "object" &&
+                    p !== null &&
+                    typeof p.merged_at === "string" &&
+                    typeof p.user?.login === "string" &&
+                    p.base?.ref === headRef,
             )
             .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
-        attribution.set(commit.sha, merged[0]?.user.login.toLowerCase());
+        const track = merged[0]?.user.login.toLowerCase();
+        if (track) {
+            attribution.set(commit.sha, { login: track, via: "track PR" });
+            continue;
+        }
+        const detail = (await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}`, token)) as CommitSummary;
+        const author = detail?.author?.login?.toLowerCase();
+        const committer = detail?.committer?.login?.toLowerCase();
+        const verified = detail?.commit?.verification?.verified === true;
+        if (verified && author && author === committer && author !== "web-flow") {
+            attribution.set(commit.sha, { login: author, via: "signed commit" });
+        } else {
+            attribution.set(commit.sha, undefined);
+        }
     }
     return attribution;
+}
+
+interface ActivityItem {
+    after?: string;
+    activity_type?: string;
+    actor?: { login?: string } | null;
+}
+
+/**
+ * The login that pushed `headSha` to `headRef`, from the repository activity API. An `edited`
+ * or `ready_for_review` run reuses this pusher, so a metadata event cannot replace it. No
+ * push record for the head SHA fails closed (for example a PR from a fork).
+ */
+export async function resolvePusher(repo: string, headRef: string, headSha: string, token: string, get: Get = githubGet): Promise<string> {
+    const ref = encodeURIComponent(`refs/heads/${headRef}`);
+    const items = await get(`https://api.github.com/repos/${repo}/activity?ref=${ref}&per_page=100`, token);
+    if (!Array.isArray(items)) throw new Error(`GitHub API: no activity list for ${headRef}`);
+    const push = (items as ActivityItem[]).find(
+        (a) => a.after === headSha && ["push", "force_push", "branch_creation"].includes(a.activity_type ?? "") && typeof a.actor?.login === "string",
+    );
+    if (!push?.actor?.login) throw new Error(`no push record for ${headSha.slice(0, 9)} on ${headRef}; the check fails closed`);
+    return push.actor.login.toLowerCase();
+}
+
+/**
+ * Paths where a merge commit differs from the automatic merge of its parents: the conflict
+ * resolution and any extra change. A clean merge returns no path. More than two parents
+ * fall back to the diff against the first parent (fail safe).
+ */
+export function mergeResolutionFiles(sha: string, cwd?: string): string[] {
+    const parents = git(["rev-list", "--parents", "-n", "1", sha], cwd).trim().split(" ").slice(1);
+    if (parents.length !== 2) {
+        return splitNul(git(["diff-tree", "-m", "--first-parent", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", sha], cwd));
+    }
+    const result = Bun.spawnSync(["git", "merge-tree", "--write-tree", "--no-messages", parents[0] ?? "", parents[1] ?? ""], { cwd });
+    // Exit 1 means conflicts; the tree is still written, with conflict markers.
+    if (result.exitCode !== 0 && result.exitCode !== 1) throw new Error(`git merge-tree failed for ${sha}`);
+    const auto = result.stdout.toString().split("\n")[0]?.trim() ?? "";
+    if (!/^[0-9a-f]{40,64}$/.test(auto)) throw new Error(`git merge-tree gave no tree for ${sha}`);
+    return splitNul(git(["diff-tree", "-r", "--name-only", "-z", "--no-renames", auto, `${sha}^{tree}`], cwd));
 }
 
 async function githubGet(url: string, token: string): Promise<unknown> {
@@ -284,8 +373,7 @@ export function whoami(policy: MainPolicy, email: string): Whoami {
 }
 
 // -z everywhere: raw paths, never quoted (a quoted path would match no ownership row).
-// Merge commits are included: their diff against the first parent shows what the merge brought
-// or changed, so an evil merge cannot hide a path (checkIntegration).
+// Merge commits are included with their resolution paths only (mergeResolutionFiles).
 function commitsInRange(base: string, head: string): CommitChange[] {
     const log = git(["log", "--format=%H%x00%ae%x00%P", `${base}..${head}`]).trim();
     if (!log) return [];
@@ -293,7 +381,7 @@ function commitsInRange(base: string, head: string): CommitChange[] {
         const [sha = "", email = "", parents = ""] = line.split("\0");
         const merge = parents.trim().split(" ").length > 1;
         const files = merge
-            ? splitNul(git(["diff-tree", "-m", "--first-parent", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", sha]))
+            ? mergeResolutionFiles(sha)
             : splitNul(git(["diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", "--root", sha]));
         return { sha, email: email.toLowerCase(), files, merge };
     });
@@ -312,7 +400,8 @@ export function argValue(argv: string[], name: string): string | undefined | Err
     return value;
 }
 
-const USAGE = "usage: check-positions.ts --base <sha> [--head <sha>] [--pr-author <login> [--actor <login>]] | --whoami";
+const USAGE =
+    "usage: check-positions.ts --base <sha> [--head <sha>] [--pr-author <login> [--head-ref <branch>] [--actor <login>]] | --whoami";
 
 function arg(name: string): string | undefined {
     const value = argValue(process.argv, name);
@@ -332,7 +421,8 @@ if (import.meta.main) {
     const base = arg("--base");
     const head = arg("--head") ?? "HEAD";
     const prAuthor = arg("--pr-author");
-    const actor = arg("--actor") ?? prAuthor;
+    const headRef = arg("--head-ref");
+    let actor = arg("--actor") ?? prAuthor;
     if (!base) {
         console.error(USAGE);
         process.exit(2);
@@ -350,11 +440,18 @@ if (import.meta.main) {
         const token = process.env.GITHUB_TOKEN;
         const repo = process.env.GITHUB_REPOSITORY;
         let attribution: Attribution | undefined;
-        if (token && repo && config.mode === "team") {
+        const needsIdentity = config.mode === "team" || files.includes("docs/team.md");
+        if (token && repo && needsIdentity) {
+            if (!headRef) {
+                console.error(`✗ --head-ref is required with GITHUB_TOKEN\n${USAGE}`);
+                process.exit(2);
+            }
             try {
-                attribution = await attributeByApi(commits, repo, token);
+                // The pusher of the head SHA, never the login of the event that started the run.
+                actor = await resolvePusher(repo, headRef, head, token);
+                if (config.mode === "team") attribution = await attributeByApi(commits, repo, token, headRef);
             } catch (error) {
-                console.error(`✗ cannot attribute commits: ${(error as Error).message}; the check fails closed`);
+                console.error(`✗ cannot read the GitHub identity: ${(error as Error).message}; the check fails closed`);
                 process.exit(1);
             }
         }

@@ -1,6 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { argValue, attributeByApi, checkCommits, checkIntegration, checkPr, checkTeamFile, policyAt, whoami } from "../check-positions.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+    type Attribution,
+    argValue,
+    attributeByApi,
+    checkCommits,
+    checkIntegration,
+    checkPr,
+    checkTeamFile,
+    mergeResolutionFiles,
+    policyAt,
+    resolvePusher,
+    whoami,
+} from "../check-positions.ts";
 import { type TeamConfig, ownersOf, parseMode, parseTeam, policyFromMain, positionsOf, splitNul } from "../team-config.ts";
 
 const team = (mode: "solo" | "team") => `# Team
@@ -38,8 +53,16 @@ Mode: ${mode}
 const config = parseTeam(team("team"));
 
 /** Errors of a PR check; the actor defaults to the PR author. */
-const pr = (c: TeamConfig, prAuthor: string, files: string[], extra: { actor?: string; commits?: Parameters<typeof checkPr>[1]["commits"]; attribution?: Map<string, string | undefined> } = {}) =>
-    checkPr(c, { prAuthor, actor: extra.actor ?? prAuthor, files, commits: extra.commits ?? [], attribution: extra.attribution }).errors;
+/** A track-PR attribution map from plain logins (`undefined` = not attributed). */
+const viaTrack = (m: Map<string, string | undefined>): Attribution =>
+    new Map([...m].map(([sha, login]) => [sha, login ? { login, via: "track PR" as const } : undefined]));
+
+/** Errors of a PR check; the actor (the pusher) defaults to the PR author. */
+const pr = (c: TeamConfig, prAuthor: string, files: string[], extra: { actor?: string; commits?: Parameters<typeof checkPr>[1]["commits"]; attribution?: Map<string, string | undefined> | Attribution } = {}) => {
+    const a = extra.attribution;
+    const attribution = a && [...a.values()].some((v) => typeof v === "string") ? viaTrack(a as Map<string, string | undefined>) : (a as Attribution | undefined);
+    return checkPr(c, { prAuthor, actor: extra.actor ?? prAuthor, files, commits: extra.commits ?? [], attribution }).errors;
+};
 
 describe("team config", () => {
     test("reads the mode, the holders, and several emails per holder", () => {
@@ -359,13 +382,39 @@ describe("integration PR opened by QA", () => {
             actor: "dewi-qa",
             files: ["apps/api/src/a.ts", "apps/web/src/ghost.tsx"],
             commits: [{ sha: sha("1"), email: "budi@example.test", files: ["apps/api/src/a.ts"] }],
-            attribution: byApi,
+            attribution: viaTrack(byApi),
         });
         expect(result.errors).toEqual(["apps/web/src/ghost.tsx: not attributable to any commit"]);
     });
 
     test("a non-QA author of a multi-position PR fails without the integration path", () => {
         expect(pr(withQa, "budi-dev", ["apps/api/src/a.ts", "apps/web/src/a.tsx"])).toHaveLength(1);
+    });
+
+    test("an ARC commit on the integration branch with a verified signature passes", () => {
+        const arc = [{ sha: sha("a"), email: "budi@example.test", files: ["packages/shared/x.ts"] }];
+        const attribution: Attribution = new Map([[sha("a"), { login: "budi-dev", via: "signed commit" as const }]]);
+        expect(pr(withQa, "dewi-qa", ["packages/shared/x.ts"], { commits: arc, attribution })).toEqual([]);
+    });
+
+    test("an unsigned ARC commit without a track PR falls back to the QA author and fails", () => {
+        const arc = [{ sha: sha("b"), email: "budi@example.test", files: ["packages/shared/x.ts"] }];
+        const errors = pr(withQa, "dewi-qa", ["packages/shared/x.ts"], { commits: arc, attribution: new Map([[sha("b"), undefined]]) });
+        expect(errors.some((e) => e.includes("PR author dewi-qa"))).toBe(true);
+    });
+
+    test("a clean merge from main on a shared path adds no resolution path, so it passes", () => {
+        // The feature and main both changed apps/api/src/a.ts; the merge commit's resolution paths
+        // (mergeResolutionFiles) are empty for a clean merge.
+        const commitsShared = [
+            { sha: sha("c"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
+            { sha: sha("d"), email: "dewi@example.test", files: [], merge: true },
+        ];
+        const attribution = new Map<string, string | undefined>([[sha("c"), "budi-dev"], [sha("d"), undefined]]);
+        expect(pr(withQa, "dewi-qa", ["apps/api/src/a.ts", "apps/web/src/a.tsx"], {
+            commits: [...commitsShared, { sha: sha("e"), email: "citra@example.test", files: ["apps/web/src/a.tsx"] }],
+            attribution: new Map([...attribution, [sha("e"), "citra-fe"]]),
+        })).toEqual([]);
     });
 
     test("without attribution the integration check is labelled advisory", () => {
@@ -375,18 +424,22 @@ describe("integration PR opened by QA", () => {
 });
 
 describe("attributeByApi", () => {
-    test("takes the first merged PR author, lower case, and leaves unmerged commits undefined", async () => {
+    const pulls = (base: string, login: string, mergedAt: string | null = "2026-11-15T01:00:00Z") => ({ merged_at: mergedAt, user: { login }, base: { ref: base } });
+
+    test("counts only a merged PR into the integration branch, lower case, earliest first", async () => {
         const calls: string[] = [];
         const get = async (url: string) => {
             calls.push(url);
             if (url.endsWith("/aaa/pulls")) {
                 return [
-                    { merged_at: null, user: { login: "Open" } },
-                    { merged_at: "2026-11-15T02:00:00Z", user: { login: "Later" } },
-                    { merged_at: "2026-11-15T01:00:00Z", user: { login: "Citra-FE" } },
+                    pulls("feature/x", "Open", null),
+                    pulls("main", "MainAuthor", "2026-11-14T00:00:00Z"),
+                    pulls("feature/x", "Later", "2026-11-15T02:00:00Z"),
+                    pulls("feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
                 ];
             }
-            return [];
+            if (url.endsWith("/pulls")) return [];
+            return { author: null, committer: null, commit: { verification: { verified: false } } };
         };
         const map = await attributeByApi(
             [
@@ -395,16 +448,115 @@ describe("attributeByApi", () => {
             ],
             "org/repo",
             "token",
+            "feature/x",
             get,
         );
-        expect(map.get("aaa")).toBe("citra-fe");
+        expect(map.get("aaa")).toEqual({ login: "citra-fe", via: "track PR" });
         expect(map.get("bbb")).toBeUndefined();
         expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls");
     });
 
-    test("an API answer that is not a list fails closed", async () => {
-        await expect(attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", async () => ({ message: "Not Found" }))).rejects.toThrow(
-            "no PR list",
+    test("a PR merged into another branch does not attribute the commit", async () => {
+        const get = async (url: string) =>
+            url.endsWith("/pulls") ? [pulls("feature/other", "budi-dev")] : { commit: { verification: { verified: false } } };
+        const map = await attributeByApi([{ sha: "c1", email: "x", files: [] }], "o/r", "t", "feature/x", get);
+        expect(map.get("c1")).toBeUndefined();
+    });
+
+    test("a verified signature with matching author and committer attributes the signer", async () => {
+        const get = async (url: string) =>
+            url.endsWith("/pulls")
+                ? []
+                : { author: { login: "Budi-Dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: true } } };
+        const map = await attributeByApi([{ sha: "c2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
+        expect(map.get("c2")).toEqual({ login: "budi-dev", via: "signed commit" });
+    });
+
+    test("an unverified commit, a web-flow signer, or mismatched logins attribute nobody", async () => {
+        const answers: Record<string, unknown> = {
+            u1: { author: { login: "budi-dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: false } } },
+            u2: { author: { login: "web-flow" }, committer: { login: "web-flow" }, commit: { verification: { verified: true } } },
+            u3: { author: { login: "budi-dev" }, committer: { login: "citra-fe" }, commit: { verification: { verified: true } } },
+        };
+        const get = async (url: string) => (url.endsWith("/pulls") ? [] : answers[url.split("/").pop() ?? ""]);
+        const map = await attributeByApi(
+            ["u1", "u2", "u3"].map((sha) => ({ sha, email: "x", files: [] })),
+            "o/r",
+            "t",
+            "feature/x",
+            get,
         );
+        expect([...map.values()]).toEqual([undefined, undefined, undefined]);
+    });
+
+    test("an API answer that is not a list fails closed", async () => {
+        await expect(
+            attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", "feature/x", async () => ({ message: "Not Found" })),
+        ).rejects.toThrow("no PR list");
+    });
+});
+
+describe("resolvePusher (the pusher of the head SHA)", () => {
+    const activity = [
+        { after: "h2", activity_type: "push", actor: { login: "Citra-FE" } },
+        { after: "h1", activity_type: "push", actor: { login: "budi-dev" } },
+    ];
+
+    test("returns the login that pushed the head SHA, whatever event started the run", async () => {
+        const urls: string[] = [];
+        const get = async (url: string) => {
+            urls.push(url);
+            return activity;
+        };
+        // An `edited` run by budi-dev on head h2 still resolves to the pusher citra-fe.
+        expect(await resolvePusher("o/r", "feature/x", "h2", "t", get)).toBe("citra-fe");
+        expect(urls[0]).toBe("https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100");
+    });
+
+    test("no push record for the head SHA fails closed", async () => {
+        await expect(resolvePusher("o/r", "feature/x", "h9", "t", async () => activity)).rejects.toThrow("no push record");
+    });
+
+    test("an answer that is not a list fails closed", async () => {
+        await expect(resolvePusher("o/r", "feature/x", "h1", "t", async () => ({}))).rejects.toThrow("no activity list");
+    });
+});
+
+describe("mergeResolutionFiles (real git)", () => {
+    const run = (cwd: string, ...args: string[]) => {
+        const r = Bun.spawnSync(["git", ...args], { cwd, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t.test" } });
+        if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+        return r.stdout.toString().trim();
+    };
+
+    test("a clean merge on a shared file has no resolution path; an extra change in the merge has one", () => {
+        const dir = mkdtempSync(join(tmpdir(), "positions-merge-"));
+        try {
+            run(dir, "init", "-q", "-b", "main");
+            writeFileSync(join(dir, "shared.ts"), "a\nb\nc\nd\ne\nf\n");
+            run(dir, "add", ".");
+            run(dir, "commit", "-q", "-m", "base");
+            run(dir, "switch", "-q", "-c", "feature");
+            writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nf\n");
+            run(dir, "commit", "-q", "-am", "feature edit");
+            run(dir, "switch", "-q", "main");
+            writeFileSync(join(dir, "shared.ts"), "a\nb\nc\nd\ne\nF\n");
+            run(dir, "commit", "-q", "-am", "main edit");
+            run(dir, "switch", "-q", "feature");
+            run(dir, "merge", "-q", "--no-edit", "main");
+            const clean = run(dir, "rev-parse", "HEAD");
+            expect(mergeResolutionFiles(clean, dir)).toEqual([]);
+
+            // An evil merge: the same merge plus a change no parent has.
+            run(dir, "reset", "-q", "--hard", "HEAD~1");
+            run(dir, "merge", "-q", "--no-commit", "main");
+            writeFileSync(join(dir, "evil.ts"), "x\n");
+            run(dir, "add", "evil.ts");
+            run(dir, "commit", "-q", "--no-edit");
+            const evil = run(dir, "rev-parse", "HEAD");
+            expect(mergeResolutionFiles(evil, dir)).toEqual(["evil.ts"]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

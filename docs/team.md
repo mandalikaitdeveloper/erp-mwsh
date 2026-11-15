@@ -209,16 +209,21 @@ closed. Paths are read with `git -z`, so quoting cannot move a path to another o
 paths of the PR diff (`base...head`) count: a merge from `main` brings paths that the base
 already has.
 
+**Pusher.** The pusher is the login that pushed the head SHA to the PR branch. CI reads it from
+the GitHub activity API, so an `edited` or `ready_for_review` run keeps the real pusher. No
+push record for the head SHA fails closed, for example a PR from a fork. Team members push
+their branches to this repository.
+
 **`docs/team.md` guard, in both modes.** A PR that changes `docs/team.md` passes only when the
-PR author and the actor are a login registered for `ARC` at the base. Nobody else can change a
+PR author and the pusher are a login registered for `ARC` at the base. Nobody else can change a
 holder or the mode, also in `solo` mode. Bootstrap: when the base has no `ARC` login and the
 base mode is `solo`, the change passes once with a note. In `team` mode a base without an
 `ARC` login fails closed. In `solo` mode no other path is checked.
 
 | Run | Identity | Rule |
 |---|---|---|
-| CI: `--pr-author <login> --actor <login>` | The authenticated PR author login (`github.event.pull_request.user.login`) and the actor that started the run (`github.actor`, the pusher) | Every changed path belongs to a position that both logins hold. An unknown login fails. This is the authority |
-| CI, integration PR | The PR author holds `QA`; each commit is attributed through the GitHub API | The final PR from `<branch>` to `main` holds the work of several positions. Each commit is checked on its own. A commit that a merged track PR brought in counts for the login of that PR author. A commit without such a PR (a direct push, a local merge) counts for the PR author and the actor; both must own each of its paths, so an evil merge fails. A changed path that no commit changed fails. An API error fails closed |
+| CI: `--pr-author <login> --head-ref <branch>` | The authenticated PR author login (`github.event.pull_request.user.login`) and the pusher of the head SHA (GitHub activity API) | Every changed path belongs to a position that both logins hold. An unknown login fails. This is the authority |
+| CI, integration PR | The PR author holds `QA`. Each commit gets a login through the GitHub API | The final PR from `<branch>` to `main` holds the work of several positions. Each commit is checked on its own. A merged track PR into `<branch>` gives the login of that PR author. Otherwise a verified signature gives the signer, for example an `ARC` contract commit. Otherwise the PR author and the pusher must own each path of the commit. A merge commit counts only the paths where it differs from the automatic merge of its parents. A clean merge from `main` adds no path. An evil merge adds its extra paths. A changed path that no commit changed fails. An API error fails closed |
 | Local: no `--pr-author` | Each non-merge commit's author email | Advisory. `git commit --author` can set any email, so this run only warns the developer early. `branch-finish` §1 runs it in team mode |
 
 **CI:** the `positions` job of `.github/workflows/sop-gate.yml` runs on every non-draft PR. It
@@ -228,12 +233,17 @@ it, and it installs nothing from the PR. `ci-ok` fails when `positions` fails. B
 the base has no `scripts/check-positions.ts`, the job prints a note and passes once. The local
 run in `branch-finish` §1 warns earlier.
 
-**Residual limit.** GitHub Free on a private repository cannot enforce CODEOWNERS required
-reviews or required checks. The CI check and `POLICY.md` → Manual merge rule are the guard.
-Anyone with a copy of the repo can commit locally; only the server side can refuse a push or a
-merge. Give members **Read** access, let them work in forks, and keep merge rights with the
-`ARC` holder: then a member cannot push to this repository at all. While GitHub Actions does
-not run (for example a billing block), no CI check runs, and the merge rule is the only guard.
+**Residual limit.** The team is trusted (user decision, 2026-11-15). GitHub Free on a private
+repository cannot enforce CODEOWNERS required reviews or required checks. The guards are the
+agent refusal, the CI check, and `POLICY.md` → Manual merge rule.
+
+- A PR can edit `.github/workflows/**`, so it can also change the `positions` job. `ARC` owns
+  those paths. At merge, `ARC` reads every workflow diff. The CI check is a signal, not a lock.
+- Anyone with a copy of the repo can commit locally. Only the person who merges stops a change.
+- `ARC` contract and records commits on `<branch>` need a verified signature, or a track PR into
+  `<branch>`. Otherwise the integration PR fails when `QA` and `ARC` have different holders.
+- While GitHub Actions does not run (for example a billing block), no CI check runs. Then the
+  merge rule is the only guard.
 
 ### Path ownership
 

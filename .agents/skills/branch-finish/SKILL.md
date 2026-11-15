@@ -38,7 +38,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)"` exits 0.
 - [ ] Team mode: `bun run check:positions -- --base "$(git merge-base origin/main HEAD)" --head HEAD`
       exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
-      and the actor (`docs/team.md` → Position guard). Solo mode passes; CI still guards
+      and the pusher of the head SHA (`docs/team.md` → Position guard). Solo mode passes; CI still guards
       `docs/team.md`.
 - [ ] Every commit subject is Conventional Commits:
       `bun scripts/check-commit-msg.ts --range origin/main..HEAD` exits 0. The repo has no

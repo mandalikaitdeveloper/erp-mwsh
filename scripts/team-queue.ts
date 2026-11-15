@@ -150,18 +150,41 @@ function readOnMain(path: string): string | undefined {
     }
 }
 
+/** The `Head commit:` SHA that a QA report signs. */
+export function headCommitOf(report: string): string | undefined {
+    return report.match(/^Head commit:\s*`?([0-9a-f]{7,40})`?/m)?.[1];
+}
+
+/** True when `sha` is an ancestor of origin/main (it is merged). */
+function onMain(sha: string): boolean {
+    return Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, "origin/main"]).exitCode === 0;
+}
+
 /**
  * Nobody writes `qa-passed`. A `qa` row whose plan's QA report has a final PASS and the sign-off
- * becomes `qa-passed` with `Next: USER`. The row shows as `implemented` only when the report at
- * origin/main itself has the final PASS and the sign-off. Each QA report is per branch and is
- * merged with the code it signs, so that report on origin/main proves the release.
+ * becomes `qa-passed` with `Next: USER`. The row shows as `implemented` only when all of these
+ * hold:
+ * - The report at origin/main has the final PASS and the sign-off.
+ * - It signs the same `Head commit:` as the report in the checkout.
+ * - That commit is an ancestor of origin/main.
+ * An old PASS report for another commit never proves the release.
  */
-export function deriveQaPassed(rows: FeatureRow[], read = readText, readMain: (path: string) => string | undefined = readOnMain): FeatureRow[] {
+export function deriveQaPassed(
+    rows: FeatureRow[],
+    read = readText,
+    readMain: (path: string) => string | undefined = readOnMain,
+    merged: (sha: string) => boolean = onMain,
+): FeatureRow[] {
     return rows.map((row) => {
         if (row.status !== "qa" || !row.plan) return row;
         const report = qaReportOf(read(row.plan));
-        if (!report || !qaPassedWithSignOff(read(report) ?? "")) return row;
-        if (qaPassedWithSignOff(readMain(report) ?? "")) return { ...row, status: "implemented", next: [] };
+        const local = report ? read(report) : undefined;
+        if (!report || !local || !qaPassedWithSignOff(local)) return row;
+        const main = readMain(report);
+        const head = headCommitOf(local);
+        if (main && qaPassedWithSignOff(main) && head && headCommitOf(main) === head && merged(head)) {
+            return { ...row, status: "implemented", next: [] };
+        }
         return { ...row, status: "qa-passed", next: ["USER"] };
     });
 }

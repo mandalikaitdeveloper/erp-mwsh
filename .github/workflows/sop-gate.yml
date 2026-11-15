@@ -117,12 +117,14 @@ jobs:
             echo "check-positions not on base yet — skipped"
             exit 0
           fi
-          bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --pr-author "$PR_AUTHOR" --actor "$ACTOR"
+          # The checker resolves the pusher of HEAD_SHA through the GitHub API. It never uses
+          # github.actor: on `edited` or `ready_for_review` that is not the pusher.
+          bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --head-ref "$HEAD_REF" --pr-author "$PR_AUTHOR"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
 

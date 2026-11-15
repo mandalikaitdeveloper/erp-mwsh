@@ -43,7 +43,7 @@ const files: Record<string, string> = {
     "docs/plans/2026-11-20-invoice.md":
         "## Tasks\n\n| T19 | qa | QA | hand-off | – |\n\n## Ledger\n\n| Stage | Commit |\n|---|---|\n| hand-off ARC → BE, FE | abc1234 |\n",
     "docs/plans/2026-11-21-return.md": "- QA report: `docs/qa/2026-11-25-return.md`\n",
-    "docs/qa/2026-11-25-return.md": "# QA\n\nResult: PASS · Sign-off: Dewi, 2026-11-25\n",
+    "docs/qa/2026-11-25-return.md": "# QA\n\nHead commit: `abc1234` · Team mode: team · QA holder: Dewi\nResult: PASS · Sign-off: Dewi, 2026-11-25\n",
 };
 const read = (path: string) => files[path];
 
@@ -87,7 +87,7 @@ describe("team queue", () => {
     });
 
     test("a qa row with a PASS QA report becomes qa-passed and waits for the user", () => {
-        const rows = deriveQaPassed(parseFeatures(prd), read, () => undefined);
+        const rows = deriveQaPassed(parseFeatures(prd), read, () => undefined, () => false);
         expect(rows[3]).toMatchObject({ module: "return", status: "qa-passed", next: ["USER"] });
         expect(queueFor(rows, "QA")).toEqual([]);
         expect(queueFor(rows, "USER").map((r) => r.module)).toEqual(["return"]);
@@ -95,18 +95,35 @@ describe("team queue", () => {
 
     test("a qa row without a PASS report stays with QA", () => {
         const pending = (path: string) => (path.endsWith("return.md") && path.startsWith("docs/qa") ? "Result: PENDING\n" : read(path));
-        expect(deriveQaPassed(parseFeatures(prd), pending, () => undefined)[3]?.status).toBe("qa");
+        expect(deriveQaPassed(parseFeatures(prd), pending, () => undefined, () => false)[3]?.status).toBe("qa");
     });
 
-    test("a qa-passed row whose QA report is on origin/main shows as implemented", () => {
-        const rows = deriveQaPassed(parseFeatures(prd), read, (path) => (path === "docs/qa/2026-11-25-return.md" ? read(path) : undefined));
+    const sameOnMain = (path: string) => (path === "docs/qa/2026-11-25-return.md" ? read(path) : undefined);
+
+    test("a qa-passed row whose signed head commit is merged into origin/main shows as implemented", () => {
+        const merged: string[] = [];
+        const rows = deriveQaPassed(parseFeatures(prd), read, sameOnMain, (sha) => {
+            merged.push(sha);
+            return sha === "abc1234";
+        });
         expect(rows[3]).toMatchObject({ module: "return", status: "implemented", next: [] });
+        expect(merged).toEqual(["abc1234"]);
         expect(queueFor(rows, "USER")).toEqual([]);
+    });
+
+    test("a PASS report whose head commit is not merged stays qa-passed", () => {
+        expect(deriveQaPassed(parseFeatures(prd), read, sameOnMain, () => false)[3]).toMatchObject({ status: "qa-passed", next: ["USER"] });
+    });
+
+    test("an old PASS report on origin/main for another head commit does not count as released", () => {
+        const oldPass = (path: string) =>
+            path === "docs/qa/2026-11-25-return.md" ? "Head commit: `0dd0000` · Team mode: team\nResult: PASS · Sign-off: Dewi, 2026-11-20\n" : undefined;
+        expect(deriveQaPassed(parseFeatures(prd), read, oldPass, () => true)[3]).toMatchObject({ status: "qa-passed", next: ["USER"] });
     });
 
     test("an older or pending report on origin/main does not count as released", () => {
         const onMain = (path: string) => (path === "docs/qa/2026-11-25-return.md" ? "Result: PENDING · Sign-off: pending\n" : undefined);
-        expect(deriveQaPassed(parseFeatures(prd), read, onMain)[3]).toMatchObject({ status: "qa-passed", next: ["USER"] });
+        expect(deriveQaPassed(parseFeatures(prd), read, onMain, () => true)[3]).toMatchObject({ status: "qa-passed", next: ["USER"] });
     });
 
     test("only a final PASS with a named, dated sign-off counts", () => {
