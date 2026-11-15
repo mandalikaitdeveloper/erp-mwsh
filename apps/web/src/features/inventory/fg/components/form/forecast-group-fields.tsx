@@ -57,7 +57,7 @@ export function ForecastGroupFields({ value, onChange, errors = {}, eligible = t
     return (
         <fieldset disabled={creating} className="flex min-w-0 flex-col gap-3">
             <p className="text-xs text-muted-foreground">Opsional. Pilih grup forecast atau pilih Tanpa grup.</p>
-            {!eligible && <p role="status" className="text-xs text-warning">Grouping hanya tersedia untuk status Active atau Favourite.</p>}
+            {!eligible && <p role="status" className="text-xs text-warning">Grouping hanya tersedia untuk status Aktif.</p>}
             <div className="flex items-center justify-between gap-3">
                 <Label className={labelClass} htmlFor={`${id}-group`}>Grup forecast</Label>
                 {allowCreate && <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>

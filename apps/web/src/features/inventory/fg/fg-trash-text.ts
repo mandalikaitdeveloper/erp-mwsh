@@ -1,16 +1,11 @@
 import type { ResponseFGDTO } from "./fg.schema";
 
-// The paired RM moves to trash and back with its FG (plan N7). Name it in the confirm dialogs.
-// README TD1, TD2: with the option off the paired RM stays live and the pair is released.
-export const deleteDescription = ({ name, paired_rm }: ResponseFGDTO, trashPairedRm = true): string => {
-    const base = `Pindahkan produk "${name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`;
-    if (!paired_rm || paired_rm.is_deleted) return base;
-    if (!trashPairedRm) return `${base} RM pasangan "${paired_rm.name}" tetap aktif dan dilepas dari produk ini.`;
-    const barcode = paired_rm.barcode === null ? "" : ` (${paired_rm.barcode})`;
-    return `${base} RM pasangan "${paired_rm.name}"${barcode} juga dipindah ke trash.`;
-};
+// IM5: Trash moves the item out of every menu. A dual-role item also sits in Daftar RM, so the dialog asks
+// about both menus (ui.md "Wording").
+export const deleteDescription = ({ name, roles }: Pick<ResponseFGDTO, "name" | "roles">): string =>
+    roles.includes("RM")
+        ? "Barang ini juga ada di Daftar RM. Pindahkan ke Sampah dari kedua menu?"
+        : `Pindahkan produk "${name}" ke Sampah? Data masih bisa dipulihkan dari Sampah.`;
 
-export const restoreDescription = ({ name, paired_rm }: ResponseFGDTO): string => {
-    const base = `Pulihkan produk "${name}" dari trash kembali ke daftar aktif?`;
-    return paired_rm?.is_deleted ? `${base} RM pasangan "${paired_rm.name}" juga dipulihkan.` : base;
-};
+export const restoreDescription = ({ name }: Pick<ResponseFGDTO, "name">): string =>
+    `Pulihkan produk "${name}" dari Sampah kembali ke daftar aktif?`;

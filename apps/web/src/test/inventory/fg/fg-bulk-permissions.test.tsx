@@ -22,6 +22,7 @@ const bulkForecast = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false 
 const clean = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
 const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false, isError: false, isEmpty: false, mixedOthers: false, total: undefined as number | undefined }));
 const listRefetch = vi.hoisted(() => vi.fn());
+const columnProps = vi.hoisted(() => ({ last: {} as Record<string, unknown> }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -65,7 +66,12 @@ vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
     EditFGDialog: () => null,
 }));
 vi.mock("@/features/inventory/fg/components/fg-filters", () => ({ FGFilters: () => null }));
-vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
+vi.mock("@/features/inventory/fg/components/table/columns", () => ({
+    FGColumns: (props: Record<string, unknown>) => {
+        columnProps.last = props;
+        return [];
+    },
+}));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
@@ -91,11 +97,15 @@ vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
         setPageSize: vi.fn(),
         patch: vi.fn(),
     }),
+    useActionFGRole: () => ({
+        addRmRole: { mutateAsync: vi.fn(), isPending: false },
+        removeRmRole: { mutateAsync: vi.fn(), isPending: false },
+    }),
     useActionInventoryFG: () => ({
         changeStatus: { mutate: vi.fn(), isPending: false },
         changeBulkStatus: bulkStatus,
         remove: { mutate: vi.fn(), isPending: false },
-        restore: { mutate: vi.fn(), isPending: false },
+        restore: { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false },
         clean,
         exportCsv: {},
         printAll: {},
@@ -121,9 +131,9 @@ function openStatusDialog() {
     return screen.getByRole("dialog", { name: "Ubah Status Produk" });
 }
 
-function chooseFavourite(dialog: HTMLElement) {
+function chooseNewLaunching(dialog: HTMLElement) {
     fireEvent.click(within(dialog).getByRole("combobox", { name: /Status baru/ }));
-    fireEvent.click(screen.getByRole("option", { name: "Favorit" }));
+    fireEvent.click(screen.getByRole("option", { name: "New Launching" }));
 }
 
 function confirm(dialog: HTMLElement) {
@@ -326,13 +336,13 @@ describe("FG list bulk-write permission gate", () => {
         bulkStatus.mutateAsync.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
         const dialog = openStatusDialog();
         expect(within(dialog).getByText(/2 produk terpilih/)).toBeTruthy();
-        chooseFavourite(dialog);
+        chooseNewLaunching(dialog);
         const submit = within(dialog).getByRole("button", { name: "Ubah Status" });
         fireEvent.click(submit);
         fireEvent.click(submit);
 
         await waitFor(() => expect(bulkStatus.mutateAsync.mock.calls).toEqual([[
-            { slugs: ["fg-1", "fg-2"], status: "FAVOURITE" },
+            { slugs: ["fg-1", "fg-2"], status: "NEW_LAUNCHING" },
         ]]));
         await act(async () => { complete({ changed_count: 2 }); });
         expect(screen.queryByRole("dialog")).toBeNull();
@@ -367,11 +377,11 @@ describe("FG list bulk-write permission gate", () => {
         selectRow();
         bulkStatus.mutateAsync.mockRejectedValueOnce(new ApiClientError(409, "Status produk terpilih tidak dapat diubah", {
             code: FG_BULK_STATUS_BLOCKED,
-            details: { blocked: [{ slug: "fg-2", code: "FG-02", reason: "PRODEV_OPEN_MEMBER" }] },
+            details: { blocked: [{ slug: "fg-2", sku: "FG-02", reason: "PRODEV_OPEN_MEMBER" }] },
         }));
 
         const dialog = openStatusDialog();
-        chooseFavourite(dialog);
+        chooseNewLaunching(dialog);
         confirm(dialog);
 
         expect(await within(dialog).findByText("FG-02")).toBeTruthy();
@@ -383,10 +393,10 @@ describe("FG list bulk-write permission gate", () => {
 
         bulkStatus.mutateAsync.mockResolvedValueOnce({ changed_count: 1 });
         const retry = openStatusDialog();
-        chooseFavourite(retry);
+        chooseNewLaunching(retry);
         confirm(retry);
         await waitFor(() => expect(bulkStatus.mutateAsync).toHaveBeenLastCalledWith({
-            slugs: ["fg-1"], status: "FAVOURITE",
+            slugs: ["fg-1"], status: "NEW_LAUNCHING",
         }));
     });
 
@@ -397,7 +407,7 @@ describe("FG list bulk-write permission gate", () => {
             details: [{ path: ["status"], message: "Status tidak valid" }],
         }));
         const dialog = openStatusDialog();
-        chooseFavourite(dialog);
+        chooseNewLaunching(dialog);
         confirm(dialog);
 
         expect(await within(dialog).findByText("Status tidak valid")).toBeTruthy();
@@ -408,7 +418,7 @@ describe("FG list bulk-write permission gate", () => {
         selectRow();
         bulkStatus.mutateAsync.mockRejectedValueOnce(new ApiClientError(500, "Internal Server Error"));
         const dialog = openStatusDialog();
-        chooseFavourite(dialog);
+        chooseNewLaunching(dialog);
         confirm(dialog);
 
         await waitFor(() => expect(store.get(errorAtom)).toMatchObject({
@@ -494,5 +504,59 @@ describe("FG list loading state", () => {
         expect(screen.getByRole("alert").textContent).toContain("Daftar Produk Gagal Dimuat");
         expect(screen.getByRole("button", { name: "Muat Ulang Daftar" })).toBeTruthy();
         expect(screen.queryByRole("heading", { name: "Belum Ada Produk" })).toBeNull();
+    });
+});
+
+describe("FG list role and row action permission gate (ui.md Screens)", () => {
+    beforeEach(() => {
+        permissionState.permissions = new Set();
+        columnProps.last = {};
+        tableState.trash = false;
+        queryState.isLoading = false;
+        queryState.isError = false;
+        queryState.isEmpty = false;
+    });
+
+    const actions = () => ({
+        edit: typeof columnProps.last.onEdit,
+        status: typeof columnProps.last.onStatus,
+        addRole: typeof columnProps.last.onAddRmRole,
+        removeRole: typeof columnProps.last.onRemoveRmRole,
+        trash: typeof columnProps.last.onDelete,
+        restore: typeof columnProps.last.onRestore,
+    });
+
+    test("a read-only user gets no row action", () => {
+        permissionState.permissions = new Set(["inventory:fg:read"]);
+        render(<FGList />);
+        expect(actions()).toEqual({ edit: "undefined", status: "undefined", addRole: "undefined", removeRole: "undefined", trash: "undefined", restore: "undefined" });
+    });
+
+    test("fg:write alone edits but cannot add or remove the RM role", () => {
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:write"]);
+        render(<FGList />);
+        expect(actions()).toMatchObject({ edit: "function", status: "function", addRole: "undefined", removeRole: "undefined" });
+    });
+
+    test("rm:write adds the RM role; rm:delete removes it; each key is separate", () => {
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:rm:write"]);
+        const first = render(<FGList />);
+        expect(actions()).toMatchObject({ addRole: "function", removeRole: "undefined" });
+        first.unmount();
+
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:rm:delete"]);
+        render(<FGList />);
+        expect(actions()).toMatchObject({ addRole: "undefined", removeRole: "function" });
+    });
+
+    test("Trash and restore need fg:delete (api.md: restore moved from write to delete)", () => {
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:write"]);
+        const first = render(<FGList />);
+        expect(actions()).toMatchObject({ trash: "undefined", restore: "undefined" });
+        first.unmount();
+
+        permissionState.permissions = new Set(["inventory:fg:read", "inventory:fg:delete"]);
+        render(<FGList />);
+        expect(actions()).toMatchObject({ trash: "function", restore: "function" });
     });
 });

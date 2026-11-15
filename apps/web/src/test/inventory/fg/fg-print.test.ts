@@ -6,19 +6,19 @@ const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 describe("fg-print (Finished Goods canonical print)", () => {
     const mockColumns = [
-        { key: "code", label: "KODE" },
+        { key: "sku", label: "SKU" },
         { key: "name", label: "NAMA" },
         { key: "size", label: "SIZE" },
     ];
     const mockRows = [
-        { code: "FG-001", name: "Parfum EDP Rose 50ml", size: 50 },
+        { sku: "FG-001", name: "Parfum EDP Rose 50ml", size: 50 },
     ];
 
-    test("rowsFromResponseFG transforms items cleanly into columns and rows", () => {
+    test("rowsFromResponseFG transforms items cleanly into columns and rows (IM1b: SKU, not Kode)", () => {
         const { columns, rows } = rowsFromResponseFG([
             {
                 id: 1,
-                code: "FG-100",
+                sku: "FG-100",
                 name: "Test FG",
                 gender: "UNISEX",
                 size: 100,
@@ -27,8 +27,10 @@ describe("fg-print (Finished Goods canonical print)", () => {
                 updated_at: "2026-07-17",
             } as any,
         ]);
-        expect(columns.length).toBeGreaterThan(0);
-        expect(rows[0].code).toBe("FG-100");
+        expect(columns[0]).toEqual({ key: "sku", label: "SKU" });
+        expect(columns.map(({ key }) => key)).not.toContain("code");
+        expect(rows[0].sku).toBe("FG-100");
+        expect(rows[0]).not.toHaveProperty("code");
         expect(rows[0].size).toBe("100 ml");
     });
 

@@ -9,14 +9,12 @@ import type { ResponseFGDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { ResponseForecastGroupDTO, ResponseForecastGroupMemberDTO, ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
 
 const state = vi.hoisted(() => {
-    const fg: ResponseFGDTO = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null, forecast_group: null, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
+    const fg: ResponseFGDTO = { slug: "fg-a", sku: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, roles: ["FG"], forecast_group: null, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
     return {
     first: "11111111-1111-4111-8111-111111111111", second: "22222222-2222-4222-8222-222222222222",
     fg, groups: {} as Record<string, ResponseForecastGroupDTO & Pick<ResponseForecastGroupSummaryDTO, "member_count">>, read: vi.fn(), update: vi.fn(), refreshFG: vi.fn(), refreshGroup: vi.fn(), error: false,
 }; });
 vi.mock("@tanstack/react-query", async importOriginal => ({ ...await importOriginal<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({ fetchQuery: ({ queryKey }: { queryKey: string[] }) => state.refreshGroup(queryKey[3]).then((result: { data: ResponseForecastGroupDTO }) => result.data) }) }));
-// The RM pasangan section has its own tests (paired-rm-section.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useInventoryFG: () => ({ fg: state.fg, isLoading: false, refetch: state.refreshFG }),
     useFormInventoryFG: () => ({ update: { mutateAsync: state.update, isPending: false } }),
@@ -57,7 +55,7 @@ beforeEach(() => {
     vi.clearAllMocks(); state.error = false;
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     HTMLElement.prototype.scrollIntoView = vi.fn(); HTMLElement.prototype.hasPointerCapture = () => false; HTMLElement.prototype.releasePointerCapture = vi.fn();
-    state.fg = { slug: "fg-a", code: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null, forecast_group: { id: state.first, name: "Group One", role: "MAIN_BOTTLE" }, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
+    state.fg = { slug: "fg-a", sku: "FG-A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100, category: "EDP", unit: "PCS", forecast_param: null, roles: ["FG"], forecast_group: { id: state.first, name: "Group One", role: "MAIN_BOTTLE" }, description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null };
     state.groups = {
         [state.first]: { id: state.first, name: "Group One", version: 2, member_count: 2, members: [member("fg-a", "FG-A", "Product"), member("source", "SRC", "Source")], totals: { edar: 20, acuan: 20 }, created_at: new Date(), updated_at: new Date(), diagnostics: [] },
         [state.second]: { id: state.second, name: "Group Two", version: 7, member_count: 1, members: [member("other", "OTHER", "Other")], totals: { edar: 20, acuan: 20 }, created_at: new Date(), updated_at: new Date(), diagnostics: [] },

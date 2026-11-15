@@ -1,9 +1,7 @@
 import { useRef, useState } from "react";
-import { ChevronDown, ListChecks, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
+import { ChevronDown, ListChecks, PackagePlus, PackageMinus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ITEM_STATUS, type ItemStatusEnumDTO } from "@erp/shared";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
     DropdownMenu,
@@ -19,61 +17,87 @@ import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { deleteDescription } from "../../fg-trash-text";
 
+// Each callback exists only when the user holds the key of its action (ui.md "Screens"). The server stays the authority.
 export interface FGRowActionsProps {
     product: ResponseFGDTO;
     onEdit?: (slug: string, triggerId: string) => void;
-    onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
+    onStatus?: (slug: string, status: ItemStatusEnumDTO) => void;
+    /** `inventory:rm:write`. Shown only while the item has no RM role. */
+    onAddRmRole?: (product: ResponseFGDTO, triggerId: string) => void;
+    /** `inventory:rm:delete`. Shown only while the item has the RM role. */
+    onRemoveRmRole?: (slug: string) => Promise<void>;
     onResync?: (slug: string) => void;
-    /** `trashPairedRm` is set only when the FG has a live paired RM (README TD1). */
-    onDelete?: (slug: string, trashPairedRm?: boolean) => Promise<void>;
+    onDelete?: (slug: string) => Promise<void>;
     isResyncing?: boolean;
 }
 
-export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, isResyncing }: FGRowActionsProps) {
-    const [deleteOpen, setDeleteOpen] = useState(false);
-    const [trashPairedRm, setTrashPairedRm] = useState(true);
+type PendingDialog = "remove-role" | "trash" | null;
+
+export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveRmRole, onResync, onDelete, isResyncing }: FGRowActionsProps) {
+    const [dialog, setDialog] = useState<PendingDialog>(null);
     const actionTrigger = useRef<HTMLButtonElement>(null);
     const openAfterMenuClose = useRef<(() => void) | null>(null);
-    const { slug, code, status } = product;
+    const { slug, sku, name, status, roles } = product;
     const triggerId = `fg-row-action-${slug}`;
-    const hasLivePairedRm = product.paired_rm !== null && !product.paired_rm.is_deleted;
+    const hasRmRole = roles.includes("RM");
+    const addRole = onAddRmRole && !hasRmRole ? onAddRmRole : undefined;
+    const removeRole = onRemoveRmRole && hasRmRole ? onRemoveRmRole : undefined;
+    const closeDialog = (open: boolean) => { if (!open) setDialog(null); };
+    const restoreFocus = (event: Event) => {
+        event.preventDefault();
+        actionTrigger.current?.focus();
+    };
 
     return (
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button id={triggerId} ref={actionTrigger} type="button" variant="outline" size="xs" className="gap-1" aria-label={`Pilih Aksi untuk ${code}`}>
+                    <Button id={triggerId} ref={actionTrigger} type="button" variant="outline" size="xs" className="gap-1" aria-label={`Pilih Aksi untuk ${sku}`}>
                         Pilih Aksi <ChevronDown aria-hidden="true" className="size-3.5" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
-                    const openDialog = openAfterMenuClose.current;
-                    if (!openDialog) return;
+                    const openNext = openAfterMenuClose.current;
+                    if (!openNext) return;
                     event.preventDefault();
                     openAfterMenuClose.current = null;
-                    openDialog();
+                    openNext();
                 }}>
                     {onEdit && (
                         <DropdownMenuItem onSelect={() => {
                             openAfterMenuClose.current = () => onEdit(slug, triggerId);
                         }}>
-                            <Pencil aria-hidden="true" /> Edit Produk
+                            <Pencil aria-hidden="true" /> Ubah
                         </DropdownMenuItem>
                     )}
                     {onStatus && (
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger>
                                 <ListChecks aria-hidden="true" />
-                                Ubah Status
+                                Ubah status
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>
-                                {FG_STATUS.filter((option) => option !== status).map((option) => (
+                                {ITEM_STATUS.filter((option) => option !== status).map((option) => (
                                     <DropdownMenuItem key={option} onSelect={() => onStatus(slug, option)}>
                                         {FG_STATUS_LABEL[option]}
                                     </DropdownMenuItem>
                                 ))}
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
+                    )}
+                    {addRole && (
+                        <DropdownMenuItem onSelect={() => {
+                            openAfterMenuClose.current = () => addRole(product, triggerId);
+                        }}>
+                            <PackagePlus aria-hidden="true" /> Tambah peran RM
+                        </DropdownMenuItem>
+                    )}
+                    {removeRole && (
+                        <DropdownMenuItem onSelect={() => {
+                            openAfterMenuClose.current = () => setDialog("remove-role");
+                        }}>
+                            <PackageMinus aria-hidden="true" /> Hapus peran RM
+                        </DropdownMenuItem>
                     )}
                     {onResync && (
                         <DropdownMenuItem disabled={isResyncing} onSelect={() => onResync(slug)}>
@@ -82,45 +106,39 @@ export function FGRowActions({ product, onEdit, onStatus, onResync, onDelete, is
                     )}
                     {onDelete && (
                         <>
-                            {(onEdit || onStatus || onResync) && <DropdownMenuSeparator />}
+                            {(onEdit || onStatus || addRole || removeRole || onResync) && <DropdownMenuSeparator />}
                             <DropdownMenuItem variant="destructive" onSelect={() => {
-                                openAfterMenuClose.current = () => {
-                                    // Each open starts with the default: the paired RM goes to trash too.
-                                    setTrashPairedRm(true);
-                                    setDeleteOpen(true);
-                                };
+                                openAfterMenuClose.current = () => setDialog("trash");
                             }}>
-                                <Trash2 aria-hidden="true" /> Hapus Produk
+                                <Trash2 aria-hidden="true" /> Pindahkan ke Sampah
                             </DropdownMenuItem>
                         </>
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>
-            {onDelete && (
+            {removeRole && (
                 <ConfirmDialog
-                    open={deleteOpen}
-                    onOpenChange={setDeleteOpen}
-                    onCloseAutoFocus={(event) => {
-                        event.preventDefault();
-                        actionTrigger.current?.focus();
-                    }}
-                    title={`Hapus Produk ${code}?`}
-                    description={deleteDescription(product, trashPairedRm)}
+                    open={dialog === "remove-role"}
+                    onOpenChange={closeDialog}
+                    onCloseAutoFocus={restoreFocus}
+                    title="Hapus peran RM?"
+                    description={`Hapus peran RM dari ${name}? Barang tetap ada di Daftar Produk.`}
                     confirmLabel="Hapus"
                     variant="destructive"
-                    onConfirm={() => (hasLivePairedRm ? onDelete(slug, trashPairedRm) : onDelete(slug))}
-                >
-                    {hasLivePairedRm && (
-                        <div className="flex items-center gap-2">
-                            <Checkbox
-                                id={`${triggerId}-trash-paired-rm`}
-                                checked={trashPairedRm}
-                                onCheckedChange={(checked) => setTrashPairedRm(checked === true)}
-                            />
-                            <Label htmlFor={`${triggerId}-trash-paired-rm`} className="text-sm">Hapus RM pasangan juga</Label>
-                        </div>
-                    )}
-                </ConfirmDialog>
+                    onConfirm={() => removeRole(slug)}
+                />
+            )}
+            {onDelete && (
+                <ConfirmDialog
+                    open={dialog === "trash"}
+                    onOpenChange={closeDialog}
+                    onCloseAutoFocus={restoreFocus}
+                    title={`Pindahkan ${sku} ke Sampah?`}
+                    description={deleteDescription(product)}
+                    confirmLabel="Pindahkan ke Sampah"
+                    variant="destructive"
+                    onConfirm={() => onDelete(slug)}
+                />
             )}
         </>
     );

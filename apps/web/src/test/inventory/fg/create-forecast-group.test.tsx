@@ -24,8 +24,8 @@ const created: ResponseForecastGroupDTO = {
     members: [], totals: { edar: 0, acuan: 0 }, diagnostics: [], created_at: new Date(), updated_at: new Date(),
 };
 const fg: ResponseFGDTO = {
-    slug: "fg-a", code: "FG_A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100,
-    category: "EDP", unit: "PCS", forecast_param: null, paired_rm: null,
+    slug: "fg-a", sku: "FG_A", name: "Product", gender: "UNISEX", status: "ACTIVE", size: 100,
+    category: "EDP", unit: "PCS", forecast_param: null, roles: ["FG"],
     forecast_group: { id: existing.id, name: existing.name, role: "MAIN_BOTTLE" },
     description: null, is_others: false, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
@@ -37,10 +37,6 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
         return { data: id ? qc.getQueryData<ResponseForecastGroupDTO>(settingsKeys.group(id)) : undefined, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() };
     },
 }));
-// The RM pasangan section has its own tests (paired-rm-section.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
-// The RM Pasangan block of Tambah Produk has its own tests (create-paired-rm.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () => ({ CreatePairedRmFields: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({ create: { isPending: false, mutateAsync: state.createFG }, update: { isPending: false, mutateAsync: state.updateFG } }),
     useInventoryFG: () => ({ fg, isLoading: false, refetch: async () => fg }),
@@ -66,7 +62,7 @@ function mount(mode: "create" | "edit", perms?: string[]) {
     const { store, qc } = context(perms);
     const view = render(<Provider store={store}><QueryClientProvider client={qc}>{mode === "create" ? <CreateFGBody /> : <EditFGBody slug="fg-a" />}</QueryClientProvider></Provider>);
     if (mode === "create") {
-        fireEvent.change(screen.getByLabelText(/KODE PRODUK/), { target: { value: "FG_NEW" } });
+        fireEvent.change(screen.getByLabelText(/^SKU/), { target: { value: "FG_NEW" } });
         fireEvent.change(screen.getByLabelText("Ukuran fixture"), { target: { value: "100" } });
     }
     fireEvent.change(screen.getByLabelText(/NAMA PRODUK/), { target: { value: "Unsaved product" } });
@@ -152,9 +148,9 @@ test.each([["inventory:fg:write", "forecast:read"], ["forecast:read", "forecast:
     mount("create", perms); expect(screen.queryByRole("button", { name: "Buat Grup" })).toBeNull(); expect(state.mutationRead).not.toHaveBeenCalled();
 });
 
-test("PENDING product cannot create groups", () => {
+test.each(["Discontinue", "New Launching"])("a %s product cannot create groups (flow.md: only ACTIVE is forecast eligible)", name => {
     mount("create"); const status = screen.getByLabelText("STATUS"); fireEvent.click(status);
-    fireEvent.click(screen.getByRole("option", { name: "PENDING" }));
+    fireEvent.click(screen.getByRole("option", { name }));
     expect(screen.getByRole("button", { name: "Buat Grup" }).hasAttribute("disabled")).toBe(true);
 });
 
@@ -172,16 +168,16 @@ test("shared picker keeps creation opt-in for other callers", () => {
     expect(screen.queryByRole("button", { name: "Buat Grup" })).toBeNull(); expect(state.mutationRead).not.toHaveBeenCalled();
 });
 
-test("changing to PENDING after opening creation blocks the new group request", () => {
+test("changing to Discontinue after opening creation blocks the new group request", () => {
     mount("create"); open();
-    fireEvent.click(screen.getByLabelText("STATUS")); fireEvent.click(screen.getByRole("option", { name: "PENDING" }));
+    fireEvent.click(screen.getByLabelText("STATUS")); fireEvent.click(screen.getByRole("option", { name: "Discontinue" }));
     submitGroup(); expect(state.createGroup).not.toHaveBeenCalled();
 });
 
-test("status changed to PENDING during creation does not attach the late created group", async () => {
+test("status changed to Discontinue during creation does not attach the late created group", async () => {
     const pending = deferred(); state.createGroup.mockReturnValue(pending.promise);
     mount("create"); open(); submitGroup();
-    fireEvent.click(screen.getByLabelText("STATUS")); fireEvent.click(screen.getByRole("option", { name: "PENDING" }));
+    fireEvent.click(screen.getByLabelText("STATUS")); fireEvent.click(screen.getByRole("option", { name: "Discontinue" }));
     await act(async () => { pending.resolve(created); });
     expect(screen.getByRole("combobox", { name: "Grup forecast" }).textContent).toContain("Tanpa grup");
     fireEvent.click(screen.getByRole("button", { name: "Simpan Produk" }));

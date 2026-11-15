@@ -1,17 +1,18 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { History, Star, CircleDot, Clock, CircleOff, Sparkles } from "lucide-react";
+import { History, CircleDot, CircleOff, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ParseDate, cn } from "@/lib/utils";
-import type { FGStatusEnumDTO } from "@erp/shared";
+import type { ItemStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
 import { restoreDescription } from "../../fg-trash-text";
 import { ForecastGroupLabel } from "./forecast-group-label";
+import { RoleBadge } from "./role-badge";
 import { FGRowActions, type FGRowActionsProps } from "./row-actions";
 
 interface Props extends Omit<FGRowActionsProps, "product"> {
@@ -88,20 +89,12 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
 ];
 
 const STATUS_META: Record<
-    FGStatusEnumDTO,
-    { className: string; icon: typeof Star }
+    ItemStatusEnumDTO,
+    { className: string; icon: typeof CircleDot }
 > = {
-    PENDING: {
-        className: "bg-warning/10 text-warning border-warning/25",
-        icon: Clock,
-    },
     ACTIVE: {
         className: "bg-success/10 text-success border-success/25",
         icon: CircleDot,
-    },
-    FAVOURITE: {
-        className: "bg-warning/10 text-warning border-warning/25",
-        icon: Star,
     },
     DISCONTINUE: {
         className: "bg-destructive/10 text-destructive border-destructive/25",
@@ -119,6 +112,8 @@ export const FGColumns = ({
     onSort,
     onEdit,
     onStatus,
+    onAddRmRole,
+    onRemoveRmRole,
     onDelete,
     onRestore,
     onResync,
@@ -128,14 +123,14 @@ export const FGColumns = ({
     canViewForecast,
 }: Props): ColumnDef<ResponseFGDTO>[] => [
     {
-        id: "code",
-        accessorKey: "code",
+        id: "sku",
+        accessorKey: "sku",
         enableHiding: false,
-        meta: { label: "Kode" },
+        meta: { label: "SKU" },
         header: () => (
             <SortableHeader
-                label="Kode"
-                sortKey="code"
+                label="SKU"
+                sortKey="sku"
                 activeSortBy={sortBy}
                 activeSortOrder={sortOrder}
                 onSort={onSort}
@@ -143,7 +138,7 @@ export const FGColumns = ({
         ),
         cell: ({ row }) => (
             <span className="font-mono text-xs font-bold text-foreground">
-                {row.original.code}
+                {row.original.sku}
             </span>
         ),
     },
@@ -223,6 +218,12 @@ export const FGColumns = ({
     },
     ...(canViewForecast ? forecastColumns : []),
     {
+        id: "roles",
+        meta: { label: "Peran" },
+        header: () => <span className="text-[9px] font-black uppercase">Peran</span>,
+        cell: ({ row }) => <RoleBadge roles={row.original.roles} />,
+    },
+    {
         id: "status",
         meta: { label: "STATUS" },
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
@@ -269,7 +270,7 @@ export const FGColumns = ({
             </Tooltip>
         ),
     },
-    ...((isTrashMode ? onRestore : onEdit || onStatus || onResync || onDelete)
+    ...((isTrashMode ? onRestore : onEdit || onStatus || onAddRmRole || onRemoveRmRole || onResync || onDelete)
         ? [{
             id: "actions",
             header: "Aksi",
@@ -296,6 +297,8 @@ export const FGColumns = ({
                         product={product}
                         onEdit={onEdit}
                         onStatus={onStatus}
+                        onAddRmRole={onAddRmRole}
+                        onRemoveRmRole={onRemoveRmRole}
                         onResync={onResync}
                         onDelete={onDelete}
                         isResyncing={isResyncing}

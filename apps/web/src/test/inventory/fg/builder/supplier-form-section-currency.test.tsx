@@ -31,9 +31,9 @@ function setup(perms: string[]) {
   const store = createStore();
   store.set(currentUserAtom, { id: "staff", email: "staff@example.test", status: "ACTIVE", role: "staff", is_system: false, permissions: perms, profile: { first_name: "Staff", last_name: null, photo: null } });
   function Wrapper() {
-    const form = useForm<FGBuilderFormValues>({ defaultValues: { fg: { code: "FG_X", name: "X", size: 100, unit: "PCS" }, create_paired_rm: true, has_recipe: false, recipe: null, paired_rm_suppliers: [] } });
+    const form = useForm<FGBuilderFormValues>({ defaultValues: { fg: { sku: "FG_X", name: "X", size: 100, unit: "PCS" }, has_recipe: true, recipe: { items: [{ mode: "NEW", rm: { sku: "RM_X", name: "RM X", unit: "PCS", suppliers: [] }, quantity: 1, use_size_calc: false }] } } });
     latestForm = form;
-    return <FormProvider {...form}><SupplierFormSection name="paired_rm_suppliers" label="Suppliers" /></FormProvider>;
+    return <FormProvider {...form}><SupplierFormSection name="recipe.items.0.rm.suppliers" label="Suppliers" /></FormProvider>;
   }
   render(<Provider store={store}><Wrapper /></Provider>);
 }
@@ -45,17 +45,17 @@ describe("builder supplier row currency (BR11)", () => {
   test("picking an existing supplier sets the row currency to the supplier default, and the user can change it", async () => {
     setup(["supplier:read"]);
     fireEvent.click(screen.getByRole("button", { name: "Supplier tersedia" }));
-    expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBeUndefined();
+    expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBeUndefined();
 
     fireEvent.click(screen.getByLabelText(/SUPPLIER TERSEDIA/));
     fireEvent.click(await screen.findByText("PT Aroma (Indonesia)"));
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("USD"));
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("USD"));
     expect(screen.getByLabelText(/MATA UANG HARGA/).textContent).toContain("USD");
 
     fireEvent.click(screen.getByLabelText(/MATA UANG HARGA/));
     fireEvent.click(await screen.findByText("IDR"));
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("IDR"));
-    expect(latestForm?.getValues("paired_rm_suppliers.0.supplier_slug")).toBe("pt-aroma");
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("IDR"));
+    expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.supplier_slug")).toBe("pt-aroma");
   });
 
   test("picking the same existing supplier again keeps the row currency (F1)", async () => {
@@ -63,28 +63,28 @@ describe("builder supplier row currency (BR11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Supplier tersedia" }));
     fireEvent.click(screen.getByLabelText(/SUPPLIER TERSEDIA/));
     fireEvent.click(await screen.findByText("PT Aroma (Indonesia)"));
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("USD"));
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("USD"));
 
     fireEvent.click(screen.getByLabelText(/MATA UANG HARGA/));
     fireEvent.click(await screen.findByText("IDR"));
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("IDR"));
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("IDR"));
 
     fireEvent.click(screen.getByLabelText(/SUPPLIER TERSEDIA/));
     const options = await screen.findAllByText("PT Aroma (Indonesia)");
     fireEvent.click(options[options.length - 1]!);
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.supplier_slug")).toBe("pt-aroma"));
-    expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("IDR");
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.supplier_slug")).toBe("pt-aroma"));
+    expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("IDR");
   });
 
   test("a new inline supplier row starts in IDR and follows the currency of the new supplier", async () => {
     setup(["supplier:create"]);
     fireEvent.click(screen.getByRole("button", { name: "Supplier baru" }));
-    expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("IDR");
+    expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("IDR");
     expect(screen.getByLabelText(/MATA UANG HARGA/).textContent).toContain("IDR");
 
     fireEvent.click(screen.getByLabelText("MATA UANG"));
     fireEvent.click(await screen.findByText("EUR"));
-    await waitFor(() => expect(latestForm?.getValues("paired_rm_suppliers.0.currency")).toBe("EUR"));
-    expect(latestForm?.getValues("paired_rm_suppliers.0.supplier.currency")).toBe("EUR");
+    await waitFor(() => expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.currency")).toBe("EUR"));
+    expect(latestForm?.getValues("recipe.items.0.rm.suppliers.0.supplier.currency")).toBe("EUR");
   });
 });

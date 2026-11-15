@@ -2,9 +2,8 @@ import { useState } from "react";
 import { FGFormActions } from "./fg-form-actions";
 import { FGProductFields, FGPlanningFields } from "./fg-form-fields";
 import { ForecastGroupFields } from "./forecast-group-fields";
-import { RmRecommendationFields } from "./rm-recommendation-fields";
-import { CreatePairedRmFields } from "./create-paired-rm-fields";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { FGFormSection } from "./fg-form-section";
@@ -12,7 +11,7 @@ import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { Form } from "@/components/ui/form/main";
-import { handleApiFormError } from "@/lib/utils/error";
+import { handleApiFormError, itemErrorMessage } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -41,7 +40,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const form = useForm({
         resolver: zodResolver(RequestFGSchema),
         defaultValues: {
-            code: "",
+            sku: "",
             name: "",
             gender: "UNISEX",
             status: "ACTIVE",
@@ -62,13 +61,13 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
             const res = await create.mutateAsync(withFGForecastAccess(data, canEditForecast));
             onSuccess?.(res);
         } catch (error) {
-            if (error instanceof ApiClientError && error.status === 409 && data.forecast_group) {
+            if (apiErrorCode(error) === ITEM_ERROR_CODE.ITEM_SKU_TAKEN) {
+                // ui.md "Forms": a taken SKU (409) shows at the sku field.
+                form.setError("sku", { type: "server", message: itemErrorMessage(error) ?? "SKU sudah dipakai barang lain." });
+            } else if (error instanceof ApiClientError && error.status === 409 && data.forecast_group) {
                 form.setError("forecast_group.version", { message: error.message });
             } else if (handleApiFormError(error, form.setError)) {
                 return;
-            } else if (data.paired_rm && error instanceof ApiClientError && [404, 409, 422].includes(error.status)) {
-                // README PC1: a refused pair creates no FG; show the server message at the RM Pasangan block.
-                form.setError("paired_rm", { type: "server", message: error.message });
             } else {
                 setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyimpan produk" });
             }
@@ -83,21 +82,17 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                     <FGProductFields />
                     <div className="flex min-w-0 flex-col gap-4">
                         <FGPlanningFields />
-                        {/* The hint shows only for "Tanpa RM pasangan": CreatePairedRmFields clears paired_rm for it (FG ui.md item 3). */}
-                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint={!form.watch("paired_rm")} />
                     </div>
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
                     <FGFormSection title="Forecast Grouping" description="Pilih grup dan peran produk. Bagian ini opsional.">
-                        <ForecastGroupFields allowCreate onCreatingChange={setGroupCreating} value={form.watch("forecast_group")} eligible={form.watch("status") !== "PENDING"} onChange={value => {
+                        <ForecastGroupFields allowCreate onCreatingChange={setGroupCreating} value={form.watch("forecast_group")} eligible={form.watch("status") === "ACTIVE"} onChange={value => {
                             form.setValue("forecast_group", value, { shouldDirty: true });
                             form.clearErrors("forecast_group");
                         }} errors={{ id: form.formState.errors.forecast_group?.id?.message, version: form.formState.errors.forecast_group?.version?.message, role: form.formState.errors.forecast_group?.role?.message }} />
                     </FGFormSection>
                 </Can>
-
-                <CreatePairedRmFields />
             </div>
             <FGFormActions onCancel={onCancel} pending={create.isPending} disabled={create.isPending || groupCreating} label="Simpan Produk" />
         </Form>

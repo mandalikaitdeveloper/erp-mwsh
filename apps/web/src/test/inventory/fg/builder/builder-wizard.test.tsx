@@ -20,8 +20,8 @@ vi.mock("@/features/inventory/fg/builder/components/step-product", () => ({
   StepProduct: () => {
     const form = useFormContext<FGBuilderFormValues>();
     return <div>
-      <button type="button" onClick={() => form.setValue("fg", { code: "FG_X", name: "Produk X", size: 100, unit: "PCS" })}>Isi produk</button>
-      <p role="alert">{form.formState.errors.fg?.code?.message}</p>
+      <button type="button" onClick={() => form.setValue("fg", { sku: "FG_X", name: "Produk X", size: 100, unit: "PCS" })}>Isi produk</button>
+      <p role="alert">{form.formState.errors.fg?.sku?.message}</p>
     </div>;
   },
 }));
@@ -43,7 +43,7 @@ describe("builder submit", () => {
   });
 
   test("plain FG can submit without visiting Recipe and redirects after success", async () => {
-    vi.mocked(builderService.create).mockResolvedValueOnce({ fg: {} as never, paired_rm_slug: null, recipe_item_count: 0, created_rm_slugs: [], created_supplier_slugs: [] });
+    vi.mocked(builderService.create).mockResolvedValueOnce({ fg: {} as never, recipe_item_count: 0, created_rm_slugs: [], created_supplier_slugs: [] });
     setup();
     fireEvent.click(screen.getByText("Selanjutnya"));
     await screen.findByText("Simpan Produk");
@@ -53,13 +53,13 @@ describe("builder submit", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/inventory/fg" }));
   });
 
-  test("duplicate code returns to Product and exposes the field error", async () => {
-    vi.mocked(builderService.create).mockRejectedValueOnce(new ApiClientError(400, "Kode FG sudah digunakan", { details: [{ path: ["fg", "code"], message: "Kode FG sudah digunakan" }] }));
+  test("duplicate SKU returns to Product and exposes the field error", async () => {
+    vi.mocked(builderService.create).mockRejectedValueOnce(new ApiClientError(400, "SKU sudah digunakan", { details: [{ path: ["fg", "sku"], message: "SKU sudah digunakan" }] }));
     setup();
     fireEvent.click(screen.getByText("Selanjutnya"));
     await screen.findByText("Simpan Produk");
     fireEvent.click(screen.getByText("Simpan Produk"));
-    await screen.findByText("Kode FG sudah digunakan");
+    await screen.findByText("SKU sudah digunakan");
     expect(screen.getByText("Isi produk")).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
   });

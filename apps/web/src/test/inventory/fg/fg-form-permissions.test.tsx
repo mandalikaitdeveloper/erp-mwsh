@@ -12,7 +12,8 @@ const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const inventoryDetailState = vi.hoisted(() => ({
     fg: {
         slug: "fg-a",
-        code: "FG-A",
+        sku: "FG-A",
+        roles: ["FG"] as const,
         name: "Finish Good A",
         gender: "UNISEX" as const,
         status: "ACTIVE" as const,
@@ -37,10 +38,6 @@ vi.mock("@/features/auth/use.permissions", () => ({
         hasAll: (permissions: string[]) => permissions.every((permission) => permissionState.permissions.has(permission)),
     }),
 }));
-// The RM pasangan section has its own tests (paired-rm-section.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/paired-rm-section", () => ({ PairedRmSection: () => null }));
-// The RM Pasangan block of Tambah Produk has its own tests (create-paired-rm.test.tsx).
-vi.mock("@/features/inventory/fg/components/form/create-paired-rm-fields", () => ({ CreatePairedRmFields: () => null }));
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useFormInventoryFG: () => ({
         create: { mutateAsync: vi.fn(), isPending: false },

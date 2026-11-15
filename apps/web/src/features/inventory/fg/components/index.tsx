@@ -18,9 +18,10 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG, useActionFGReport } from "../use.fg";
+import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG, useActionFGReport, useActionFGRole } from "../use.fg";
 import { FGColumns } from "./table/columns";
 import { CreateFGDialog, EditFGDialog } from "./fg-form-dialog";
+import { AddRmRoleDialog, type AddRmRoleItem } from "./fg-add-rm-role-dialog";
 import { CreateFGBody } from "./form/create";
 import { EditFGBody } from "./form/edit";
 import { FGFilters } from "./fg-filters";
@@ -38,8 +39,8 @@ const FG_VIEWS = [
     { value: "trash", label: "Sampah" },
 ] as const;
 
-// Kode and Nama identify the row: they stay in view when the table scrolls sideways.
-const FG_DEFAULT_PINNING = { left: ["code", "name"], right: [] };
+// SKU and Nama identify the row: they stay in view when the table scrolls sideways.
+const FG_DEFAULT_PINNING = { left: ["sku", "name"], right: [] };
 
 export function FGList() {
     usePageTitle("Daftar Produk");
@@ -57,16 +58,22 @@ export function FGList() {
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const editTriggerId = useRef<string | null>(null);
+    const [roleItem, setRoleItem] = useState<AddRmRoleItem | null>(null);
+    const roleTriggerId = useRef<string | null>(null);
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
     const [isManuallyRefreshing, setIsManuallyRefreshing] = useState(false);
 
     const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryFGQuery(table.queryParams);
     const { changeStatus, changeBulkStatus, remove, restore, clean, exportCsv, printAll, bulkForecast } = useActionInventoryFG();
+    const { removeRmRole } = useActionFGRole();
     const sheetSync = useFGSheetSync();
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.inventory.fgWrite);
     const canDelete = has(PERMISSIONS.inventory.fgDelete);
+    // ui.md: the role actions need the RM keys. The server checks the other keys of a dual-role item.
+    const canAddRmRole = has(PERMISSIONS.inventory.rmWrite);
+    const canRemoveRmRole = has(PERMISSIONS.inventory.rmDelete);
     const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
 
     async function refreshList() {
@@ -88,15 +95,21 @@ export function FGList() {
                 setEditSlug(slug);
             } : undefined,
             onStatus: canWrite ? (slug, status) => changeStatus.mutate({ slug, status }) : undefined,
-            onDelete: canDelete ? async (slug: string, trashPairedRm?: boolean) => { await remove.mutateAsync({ slug, trashPairedRm }); } : undefined,
-            onRestore: canWrite ? restore.mutateAsync : undefined,
+            onAddRmRole: canAddRmRole ? ({ slug, sku, name }, triggerId) => {
+                roleTriggerId.current = triggerId;
+                setRoleItem({ slug, sku, name });
+            } : undefined,
+            onRemoveRmRole: canRemoveRmRole ? async (slug: string) => { await removeRmRole.mutateAsync(slug); } : undefined,
+            onDelete: canDelete ? async (slug: string) => { await remove.mutateAsync({ slug }); } : undefined,
+            // api.md: FG restore needs the delete key, like Trash.
+            onRestore: canDelete ? restore.mutateAsync : undefined,
             onResync: canWrite && !sheetSync.disabled ? (slug) => sheetSync.resyncOne.mutate(slug) : undefined,
             isTrashMode: table.isTrashMode,
             isRestoring: restore.isPending,
             isResyncing: sheetSync.resyncOne.isPending,
             canViewForecast,
         })
-    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
+    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, canAddRmRole, canRemoveRmRole, changeStatus, remove, restore, removeRmRole, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
 
     const selectedProducts = data.filter((row) => rowSelection[row.slug]);
     const hasProducts = data.length > 0 || (meta?.total ?? 0) > 0;
@@ -226,8 +239,8 @@ export function FGList() {
                                 <Search aria-hidden="true" className="size-4 text-muted-foreground" />
                             </InputGroupAddon>
                             <InputGroupInput
-                                placeholder="Cari kode atau nama produk"
-                                aria-label="Cari kode atau nama produk"
+                                placeholder="Cari SKU atau nama produk"
+                                aria-label="Cari SKU atau nama produk"
                                 value={table.search}
                                 className="h-9 text-sm"
                                 onChange={(event) => table.setSearch(event.target.value)}
@@ -324,6 +337,18 @@ export function FGList() {
                     />
                 )}
             </EditFGDialog>
+
+            <AddRmRoleDialog
+                item={roleItem}
+                onOpenChange={(open) => !open && setRoleItem(null)}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (roleTriggerId.current) {
+                        document.getElementById(roleTriggerId.current)?.focus({ preventScroll: true });
+                        roleTriggerId.current = null;
+                    }
+                }}
+            />
 
             <FGSheetSyncDrawer open={syncDrawerOpen} onOpenChange={setSyncDrawerOpen} />
         </div>

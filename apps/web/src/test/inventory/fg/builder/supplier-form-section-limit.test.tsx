@@ -26,8 +26,8 @@ function setup(rowCount: number) {
   const store = createStore();
   store.set(currentUserAtom, { id: "staff", email: "staff@example.test", status: "ACTIVE", role: "staff", is_system: false, permissions: ["supplier:read", "supplier:create"], profile: { first_name: "Staff", last_name: null, photo: null } });
   function Wrapper() {
-    const form = useForm<FGBuilderFormValues>({ defaultValues: { fg: { code: "FG_X", name: "X", size: 100, unit: "PCS" }, create_paired_rm: true, has_recipe: false, recipe: null, paired_rm_suppliers: rows(rowCount) } });
-    return <FormProvider {...form}><SupplierFormSection name="paired_rm_suppliers" label="Suppliers" /></FormProvider>;
+    const form = useForm<FGBuilderFormValues>({ defaultValues: { fg: { sku: "FG_X", name: "X", size: 100, unit: "PCS" }, has_recipe: true, recipe: { items: [{ mode: "NEW", rm: { sku: "RM_X", name: "RM X", unit: "PCS", suppliers: rows(rowCount) }, quantity: 1, use_size_calc: false }] } } });
+    return <FormProvider {...form}><SupplierFormSection name="recipe.items.0.rm.suppliers" label="Suppliers" /></FormProvider>;
   }
   render(<Provider store={store}><Wrapper /></Provider>);
 }

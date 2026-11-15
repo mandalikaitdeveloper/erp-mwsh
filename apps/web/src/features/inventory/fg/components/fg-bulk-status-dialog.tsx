@@ -3,7 +3,7 @@ import type { RowSelectionState } from "@tanstack/react-table";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { useSetAtom } from "jotai";
-import { FG_STATUS } from "@erp/shared";
+import { ITEM_STATUS } from "@erp/shared";
 import {
     FG_BULK_STATUS_MAX_SELECTION,
     RequestFGBulkStatusSchema,
@@ -20,7 +20,7 @@ import { errorAtom } from "@/shared/store";
 import { FG_STATUS_LABEL } from "../fg.labels";
 import { readFGBulkStatusBlockedDetails } from "../use.fg";
 
-const STATUS_OPTIONS = FG_STATUS.map((value) => ({ value, label: FG_STATUS_LABEL[value] }));
+const STATUS_OPTIONS = ITEM_STATUS.map((value) => ({ value, label: FG_STATUS_LABEL[value] }));
 
 interface Props {
     selection: RowSelectionState;
@@ -136,9 +136,9 @@ export function FGBulkStatusDialog({ selection, slugs, isPending, onApply, onApp
                         <div className="space-y-2 rounded-md border border-border p-3 text-sm">
                             <p role="alert" className="font-medium text-destructive">Status produk terpilih belum diubah.</p>
                             <ul className="max-h-40 space-y-1 overflow-y-auto">
-                                {blocked.blocked.map(({ slug, code, reason }) => (
+                                {blocked.blocked.map(({ slug, sku, reason }) => (
                                     <li key={slug} className="break-words">
-                                        <span className="font-medium">{code ?? slug}</span>
+                                        <span className="font-medium">{sku ?? slug}</span>
                                         <span className="block text-xs text-muted-foreground">
                                             {reason === "UNAVAILABLE" ? "Produk tidak tersedia" : "Status produk terkunci"}
                                         </span>

@@ -4,21 +4,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { ImportMode } from "../../import.schema";
-
-interface PreviewRow {
-    code: string;
-    name: string;
-    gender: string | null;
-    category: string | null;
-    size: string | number;
-    uom: string | null;
-    errors: string[];
-    warnings: string[];
-}
+import type { FGImportPreviewRow, ImportMode } from "../../import.schema";
 
 interface PreviewSectionProps {
-    data: { total: number; valid: number; invalid: number; rows: PreviewRow[] } | undefined;
+    data: { total: number; valid: number; invalid: number; rows: FGImportPreviewRow[] } | undefined;
     isLoading: boolean;
     mode: ImportMode;
     isPending: boolean;
@@ -83,7 +72,7 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                             <thead className="sticky top-0 bg-muted z-10 border-b border-border">
                                 <tr>
                                     <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Status</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Kode</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">SKU</th>
                                     <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Nama</th>
                                     <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Gender</th>
                                     <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Kategori</th>
@@ -105,7 +94,7 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                                                 <CheckCircle2 className="w-4 h-4 text-success" />
                                             )}
                                         </td>
-                                        <td className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">{row.code}</td>
+                                        <td className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">{row.sku}</td>
                                         <td className="p-3 text-sm font-bold text-foreground tracking-tight">{row.name}</td>
                                         <td className="p-3 text-xs text-muted-foreground uppercase whitespace-nowrap">{row.gender || "—"}</td>
                                         <td className="p-3 text-xs text-muted-foreground capitalize">{row.category ?? "—"}</td>

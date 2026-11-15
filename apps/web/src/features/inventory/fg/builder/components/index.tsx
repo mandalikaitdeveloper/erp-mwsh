@@ -47,10 +47,9 @@ export function FGBuilderShell() {
     resolver: fgBuilderResolver,
     defaultValues: {
       has_recipe: false,
-      create_paired_rm: false,
       recipe: null,
       fg: {
-        code: "",
+        sku: "",
         name: "",
         gender: "UNISEX",
         status: "ACTIVE",
@@ -69,13 +68,11 @@ export function FGBuilderShell() {
   const { create } = useFormFGBuilder();
 
   const watchHasRecipe = form.watch("has_recipe");
-  const watchCreatePairedRM = form.watch("create_paired_rm");
   const watchItems = form.watch("recipe.items") || [];
 
   const steps = visibleSteps({
     can_forecast: canForecast,
     has_recipe: watchHasRecipe ?? false,
-    create_paired_rm: watchCreatePairedRM ?? false,
     items: watchItems,
   });
 
@@ -87,16 +84,15 @@ export function FGBuilderShell() {
     let fieldsToValidate: FieldPath<FGBuilderFormValues>[] = [];
     if (currentStep === "product") {
       fieldsToValidate = [
-        "fg.code", "fg.name", "fg.size", "fg.gender", "fg.category",
+        "fg.sku", "fg.name", "fg.size", "fg.gender", "fg.category",
         "fg.unit", "fg.status", "fg.description", "fg.is_others",
         "fg.z_value", "fg.lead_time", "fg.distribution_percentage", "fg.safety_percentage"
       ];
     } else if (currentStep === "forecast") {
       fieldsToValidate = ["fg.forecast_group"];
     } else if (currentStep === "recipe") {
-      fieldsToValidate = ["recipe.items", "paired_rm_quantity"];
+      fieldsToValidate = ["recipe.items"];
     } else if (currentStep === "materials") {
-      fieldsToValidate = ["paired_rm_suppliers"];
       watchItems.forEach((item, index) => {
         if (item.mode === "NEW") fieldsToValidate.push(`recipe.items.${index}.rm.suppliers`);
       });
@@ -164,7 +160,7 @@ export function FGBuilderShell() {
           <Link to="/inventory/fg"><ArrowLeft className="size-4" />Kembali ke daftar</Link>
         </Button>
         <h1 className="text-2xl font-bold tracking-tight">Buat Produk Lengkap</h1>
-        <p className="text-sm text-muted-foreground">Buat Finished Good beserta Raw Material pasangan, resep, dan supplier dalam satu aksi.</p>
+        <p className="text-sm text-muted-foreground">Buat Finished Good beserta resep dan supplier bahan baru dalam satu aksi.</p>
       </div>
 
       <ol aria-label="Langkah pembuatan produk" className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -188,8 +184,7 @@ export function FGBuilderShell() {
 
       <Form methods={form} className="flex w-full min-w-0 flex-col gap-5" onSubmit={form.handleSubmit(onSubmit, (errors) => {
         if (errors.fg?.forecast_group) jumpToError("fg.forecast_group");
-        else if (errors.fg || errors.create_paired_rm) jumpToError("fg");
-        else if (errors.paired_rm_suppliers) jumpToError("paired_rm_suppliers");
+        else if (errors.fg) jumpToError("fg");
         else jumpToError("recipe");
       })}>
         {currentStep === "product" && <StepProduct />}

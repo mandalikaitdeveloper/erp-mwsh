@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Form } from "@/components/ui/form/main";
-import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
+import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -17,8 +17,6 @@ import { EditForecastGroupFields, type EditGroupingHandle } from "./edit-forecas
 import { RequestFGGroupingChangeSchema } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ApiClientError } from "@/lib/api";
 import { withFGForecastAccess } from "../../../forecast-parameter-payload";
-import { PairedRmSection } from "./paired-rm-section";
-import { RmRecommendationFields } from "./rm-recommendation-fields";
 
 interface Props {
     slug: string;
@@ -40,7 +38,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const form = useForm({
         resolver: zodResolver(RequestFGSchema),
         defaultValues: {
-            code: "",
+            sku: "",
             name: "",
             gender: "UNISEX",
             status: "ACTIVE",
@@ -67,10 +65,10 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
         try {
             // Masked or unauthorized planning defaults must not overwrite
             // stored parameters during an ordinary Master edit.
+            // IM1a: the SKU is read-only once the FG role exists, so it never goes into the update body.
             const {
-                code: _immutableCode,
+                sku: _immutableSku,
                 forecast_group: _createOnlyGroup,
-                paired_rm: _createOnlyPair,
                 ...rest
             } = data;
             const body = withFGForecastAccess(rest, canEditForecast);
@@ -83,11 +81,6 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             const res = await update.mutateAsync({ slug, body: { ...body, ...(parsed?.success ? { forecast_group_change: parsed.data } : {}) } });
             onSuccess?.(res);
         } catch (error) {
-            // FG paired RM link P12: a paired FG keeps the unit of its paired RM.
-            if (isPairUnitLocked(error)) {
-                form.setError("unit", { type: "server", message: error.message });
-                return;
-            }
             if (error instanceof ApiClientError && error.status === 409) {
                 form.setError("forecast_group.version", { message: error.message });
                 return;
@@ -120,22 +113,19 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
                 <p className="text-xs text-muted-foreground">Kolom bertanda <span className="font-semibold text-destructive">*</span> wajib diisi.</p>
                 <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                    <FGProductFields codeReadOnly />
+                    <FGProductFields skuReadOnly />
                     <div className="flex min-w-0 flex-col gap-4">
                         <FGPlanningFields canEdit={canEditForecast} />
-                        <RmRecommendationFields name="count_fg_stock_in_rm_planning" showPairHint={fg.paired_rm === null} />
                     </div>
                 </div>
 
                 <Can allOf={[PERMISSIONS.inventory.fgWrite, PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage]}>
-                    {fg && <EditForecastGroupFields key={slug} ref={groupingRef} fg={fg} refetchFG={refetch} onReloadingChange={setGroupingReloading} onCreatingChange={setGroupCreating} onReloaded={() => form.clearErrors("forecast_group")} eligible={["ACTIVE", "FAVOURITE"].includes(form.watch("status") ?? fg.status)} errors={{
+                    {fg && <EditForecastGroupFields key={slug} ref={groupingRef} fg={fg} refetchFG={refetch} onReloadingChange={setGroupingReloading} onCreatingChange={setGroupCreating} onReloaded={() => form.clearErrors("forecast_group")} eligible={(form.watch("status") ?? fg.status) === "ACTIVE"} errors={{
                         id: form.formState.errors.forecast_group?.id?.message,
                         version: form.formState.errors.forecast_group?.version?.message,
                         role: form.formState.errors.forecast_group?.role?.message,
                     }} />}
                 </Can>
-
-                <PairedRmSection fg={fg} />
             </div>
             <FGFormActions onCancel={onCancel} pending={update.isPending} disabled={update.isPending || groupingReloading || groupCreating} label="Update Produk" />
         </Form>

@@ -1,4 +1,4 @@
-import { GENDER, FG_STATUS } from "@erp/shared";
+import { GENDER, ITEM_STATUS } from "@erp/shared";
 import type { QueryFGDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { Button } from "@/components/ui/button";
 import { SelectFilter } from "@/components/ui/form/select";
@@ -20,7 +20,7 @@ interface Props extends FilterValues {
     onChange: (filters: FilterValues) => void;
 }
 
-const STATUS_OPTIONS = FG_STATUS.map((status) => ({ value: status, label: FG_STATUS_LABEL[status] }));
+const STATUS_OPTIONS = ITEM_STATUS.map((status) => ({ value: status, label: FG_STATUS_LABEL[status] }));
 const GENDER_OPTIONS = GENDER.map((gender) => ({ value: gender, label: gender }));
 
 function retainSelected(options: Option[], selected?: string | number, label = String(selected)): Option[] {
@@ -75,7 +75,7 @@ export function FGFilters({ gender, status, category_slug, size, showStatus, isT
                     placeholder="Semua Status"
                     value={status ?? null}
                     options={isTrashMode ? STATUS_OPTIONS : STATUS_OPTIONS.filter(({ value }) => value !== "DISCONTINUE")}
-                    onChange={(value) => onChange({ status: FG_STATUS.find((option) => option === value) })}
+                    onChange={(value) => onChange({ status: ITEM_STATUS.find((option) => option === value) })}
                     onReset={() => onChange({ status: undefined })}
                 />
             )}

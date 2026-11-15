@@ -18,7 +18,7 @@ const CURRENCY_OPTIONS = SupplierCurrency.map((currency) => ({ value: currency, 
 // A slug link needs the read key of that supplier's master (general or fragrance).
 const SUPPLIER_READ_KEYS = [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead];
 
-type SupplierArrayPath = "paired_rm_suppliers" | `recipe.items.${number}.rm.suppliers`;
+type SupplierArrayPath = `recipe.items.${number}.rm.suppliers`;
 type SupplierRowPath = `${SupplierArrayPath}.${number}`;
 
 interface Props {

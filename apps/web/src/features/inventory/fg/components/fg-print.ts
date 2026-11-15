@@ -9,7 +9,7 @@ import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
 // already-fetched list rows (ResponseFGDTO), not the export/print endpoint — so
 // it can only offer the subset of export columns that actually exist on that
 // shape (no forecast fields, no `slug`-only-visible variants).
-const BULK_PRINT_KEYS = ["code", "name", "category", "gender", "size", "uom", "status"] as const;
+const BULK_PRINT_KEYS = ["sku", "name", "category", "gender", "size", "uom", "status"] as const;
 
 export function rowsFromResponseFG(
     items: ResponseFGDTO[],
@@ -17,7 +17,7 @@ export function rowsFromResponseFG(
     return {
         columns: BULK_PRINT_KEYS.map((key) => ({ key, label: FG_EXPORT_COLUMN_LABELS[key] })),
         rows: items.map((fg) => ({
-            code: fg.code,
+            sku: fg.sku,
             name: fg.name,
             category: fg.category ?? "—",
             gender: fg.gender,

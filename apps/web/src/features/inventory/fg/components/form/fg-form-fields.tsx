@@ -8,14 +8,15 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { Checkbox } from "@/components/ui/checkbox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { GENDER, FG_STATUS } from "@erp/shared";
+import { GENDER, ITEM_STATUS } from "@erp/shared";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 import type { RequestFGDTO } from "../../fg.schema";
+import { FG_STATUS_LABEL } from "../../fg.labels";
 import { FGFormSection } from "./fg-form-section";
 
-export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boolean }) {
+export function FGProductFields({ skuReadOnly = false }: { skuReadOnly?: boolean }) {
     const form = useFormContext<RequestFGDTO>();
     const othersId = useId();
     const [unitSearch, setUnitSearch] = useState("");
@@ -34,14 +35,14 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
                     <InputForm
                         required
                         control={form.control}
-                        name="code"
-                        label="KODE PRODUK"
+                        name="sku"
+                        label="SKU"
                         placeholder="Contoh: FG_PERFUME_01"
-                        readOnly={codeReadOnly}
-                        error={form.formState.errors.code}
+                        readOnly={skuReadOnly}
+                        error={form.formState.errors.sku}
                     />
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                        {codeReadOnly ? "Kode produk tidak dapat diubah." : "Gunakan underscore (_) sebagai pengganti spasi pada kode."}
+                        {skuReadOnly ? "SKU tidak dapat diubah." : "Gunakan underscore (_) sebagai pengganti spasi pada SKU."}
                     </p>
                 </div>
                 <InputForm
@@ -99,7 +100,7 @@ export function FGProductFields({ codeReadOnly = false }: { codeReadOnly?: boole
                 control={form.control}
                 name="status"
                 label="STATUS"
-                options={FG_STATUS.map((s) => ({ value: s, label: s }))}
+                options={ITEM_STATUS.map((s) => ({ value: s, label: FG_STATUS_LABEL[s] }))}
                 error={form.formState.errors.status}
             />
             <TextareaForm

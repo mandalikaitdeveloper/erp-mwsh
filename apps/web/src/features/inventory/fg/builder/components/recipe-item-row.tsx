@@ -61,7 +61,7 @@ export function RecipeItemRow({ index, onRemove }: Props) {
           <RmPicker
             value={item?.mode === "EXISTING" ? item.rm_slug : ""}
             onChange={(slug) => form.setValue(`recipe.items.${index}.rm_slug`, slug, { shouldValidate: true })}
-            placeholder="Cari barcode / nama RM..."
+            placeholder="Cari SKU / nama RM..."
           />
           </Can>
           {form.getFieldState(`recipe.items.${index}.rm_slug`, form.formState).error?.message && (
@@ -70,6 +70,14 @@ export function RecipeItemRow({ index, onRemove }: Props) {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <InputForm
+            required
+            control={form.control}
+            name={`recipe.items.${index}.rm.sku`}
+            label="SKU"
+            placeholder="Contoh: RM_BOTOL_01"
+            error={form.getFieldState(`recipe.items.${index}.rm.sku`, form.formState).error}
+          />
           <InputForm
             required
             control={form.control}

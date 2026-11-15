@@ -7,7 +7,7 @@ export function StepForecast() {
     const form = useFormContext<FGBuilderFormValues>();
     const errors = form.formState.errors.fg?.forecast_group;
     return <FGFormSection title="Forecast Grouping" description="Hubungkan produk ke grup forecast dan tentukan perannya.">
-        <ForecastGroupFields value={form.watch("fg.forecast_group")} eligible={form.watch("fg.status") !== "PENDING"} onChange={value => {
+        <ForecastGroupFields value={form.watch("fg.forecast_group")} eligible={form.watch("fg.status") === "ACTIVE"} onChange={value => {
             form.setValue("fg.forecast_group", value, { shouldDirty: true });
             form.clearErrors("fg.forecast_group");
         }} errors={{ id: errors?.id?.message, version: errors?.version?.message, role: errors?.role?.message }} />
