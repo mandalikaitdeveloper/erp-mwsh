@@ -1,9 +1,13 @@
 name: SOP Gate
 
-# Enforces the monorepo gate automatically on every push / PR to main
-# (trunk-based — see docs/ai-development-flow.md). Five required jobs:
-#   sop-gate:            workflow check, script tests, then `turbo run gate`. The repo
-#                         installs no Git hooks (docs/ai-development-flow.md §8.2).
+# Enforces the monorepo gate on every push to main and every ready PR into main (trunk-based,
+# docs/ai-development-flow.md). A draft PR runs no job; marking it ready starts the run.
+# `changes` (scripts/ci-changes.ts) decides which heavy jobs a PR needs; a push to main runs
+# all of them. `ci-ok` is the one check to read before a merge (docs/testing/ci.md, POLICY.md).
+#   changes:             path filter, outputs gate / api / web / migration.
+#   workflow:            always: workflow check, script and skill tests, script typecheck. The
+#                         repo installs no Git hooks (docs/ai-development-flow.md §8.2).
+#   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
 #                           FE (apps/web):    conventions + arch + typecheck + logic tests
@@ -21,13 +25,67 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
+  changes:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      gate: ${{ steps.filter.outputs.gate }}
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      migration: ${{ steps.filter.outputs.migration }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Decide the jobs this change needs
+        id: filter
+        run: bun scripts/ci-changes.ts
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.sha }}
+
+  workflow:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Workflow and skill consistency
+        run: bun run check:workflow
+
+      - name: Root tooling and skill script tests
+        run: bun run test:scripts
+
+      - name: Root tooling typecheck
+        run: bun run typecheck:scripts
+
   sop-gate:
+    needs: changes
+    if: needs.changes.outputs.gate == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -56,15 +114,6 @@ jobs:
         run: bunx prisma generate
         working-directory: apps/api
 
-      - name: Workflow and skill consistency
-        run: bun run check:workflow
-
-      - name: Root tooling tests
-        run: bun run test:scripts
-
-      - name: Root tooling typecheck
-        run: bun run typecheck:scripts
-
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
         run: bunx turbo run gate
         env:
@@ -79,6 +128,7 @@ jobs:
 
   security-quality:
     name: SECURITY QUALITY
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -100,6 +150,8 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
 
   backend-integration:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -158,6 +210,8 @@ jobs:
         working-directory: apps/api
 
   frontend-ui:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -175,6 +229,8 @@ jobs:
         working-directory: apps/web
 
   backend-migration:
+    needs: changes
+    if: needs.changes.outputs.migration == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -216,3 +272,37 @@ jobs:
       - name: Migration contracts and query plans
         run: bun run test:migration
         working-directory: apps/api
+
+  # The one check to read before a merge. Each job passed, or was skipped only because the
+  # filter said it was not needed. A draft PR has no ci-ok; mark the PR ready first.
+  ci-ok:
+    needs: [changes, workflow, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
+    if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every needed job passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WORKFLOW: ${{ needs.workflow.result }}
+          SECURITY: ${{ needs.security-quality.result }}
+          GATE: ${{ needs.sop-gate.result }}
+          API: ${{ needs.backend-integration.result }}
+          WEB: ${{ needs.frontend-ui.result }}
+          MIGRATION: ${{ needs.backend-migration.result }}
+          RUN_GATE: ${{ needs.changes.outputs.gate }}
+          RUN_API: ${{ needs.changes.outputs.api }}
+          RUN_WEB: ${{ needs.changes.outputs.web }}
+          RUN_MIGRATION: ${{ needs.changes.outputs.migration }}
+        run: |
+          echo "changes=$CHANGES workflow=$WORKFLOW security=$SECURITY"
+          echo "sop-gate=$RUN_GATE/$GATE backend-integration=$RUN_API/$API frontend-ui=$RUN_WEB/$WEB backend-migration=$RUN_MIGRATION/$MIGRATION"
+          test "$CHANGES" = "success"
+          test "$WORKFLOW" = "success"
+          test "$SECURITY" = "success"
+          # A job passes, or is skipped only when the filter output for it is exactly "false".
+          passed_or_not_needed() { test "$1" = "success" || { test "$1" = "skipped" && test "$2" = "false"; }; }
+          passed_or_not_needed "$GATE" "$RUN_GATE"
+          passed_or_not_needed "$API" "$RUN_API"
+          passed_or_not_needed "$WEB" "$RUN_WEB"
+          passed_or_not_needed "$MIGRATION" "$RUN_MIGRATION"
