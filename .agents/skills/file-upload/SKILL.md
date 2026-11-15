@@ -113,7 +113,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T4 | fe | FE | api-client | `features/<module>/<scope>/{attachment.service,use.attachment,<x>-files}.ts`, `apps/web/src/test/<module>/<scope>/` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD05, FS10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T2 |
 | T5 | fe | FE | form | `features/<module>/<scope>/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx` | `file-upload`, `frontend-forms`, `frontend-ui`, `frontend-auth` | FF01, FF06, FF08, FS01, FS03 | `visual: upload idle/invalid/uploading/error` | T4 |
 | T6 | docs | ARC | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
-| T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `docs/qa/README.md` | – | BB cases: upload idle, invalid type, too large, error, delete, no permission; WB row per BR; every row PASS | T6 |
+| T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: upload idle, invalid type, too large, error, delete, no permission; WB row per BR; every row PASS | T6 |
 
 Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
 template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a

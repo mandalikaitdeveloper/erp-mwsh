@@ -58,6 +58,8 @@ that proves it, PASS or FAIL, and a note.
 - A finding has an ID `Q<n>`, a severity (high, medium, low), and a status (open, fixed in
   `<sha>`, accepted by the user).
 - Result PASS: every BB and WB row is PASS, and no high or medium finding is open.
+- Result PENDING (solo mode only): every row is PASS except the black box sign-off, which the
+  user gives in the end stop. Write PASS and the sign-off after the answer, before `Ready for PR`.
 - QA sign-off: the QA holder writes the name and date. In `solo` mode the user signs the black
   box part.
 - A FAIL goes back to the position that owns the failing output (`docs/team.md` → Hand-offs).

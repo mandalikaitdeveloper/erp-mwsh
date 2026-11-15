@@ -32,7 +32,8 @@ Stop before any code when one of these fails:
 - [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
       (`.agents/prompt-review.md` rule 1).
 - [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
-      A `hand-off` row has `none (hand-off)` and loads no skill (`feature-plan` → Task rules).
+      A `hand-off` row has `none (hand-off)`, and the `QA` self-review row has
+      `none (QA checklist: docs/qa/README.md)`. Both load no skill (`feature-plan` → Task rules).
 - [ ] You are on the plan's branch or worktree, not `main`.
 - [ ] `Transport` is recorded. Who checks it:
       - **Controlling session** (the user opened it): `inline` → continue. `cli` or `orca` → use
@@ -145,15 +146,16 @@ After the last task of a track:
    slip, becomes a lesson (`lessons-learned`).
 3. Last track only, plan owner: run the plan's `docs` tasks now. Without a `docs` task, make the
    status edits (`branch-finish` §3: module docs items `implemented`, `docs/prd/README.md`
-   rows). Commit them. The last CODE review must see them (flow §7). Team mode: the records
-   task belongs to `ARC`; a builder session hands off to the `ARC` holder instead.
+   rows). Commit them. The last CODE review must see them (flow §7). Team mode: skip this step.
+   The records task belongs to `ARC` and runs after the track hand-offs below. The CODE branch
+   review that sees the records runs after them, under `QA` (`docs/team.md` → Hand-offs).
 4. Run the code review gate. **Full tier:** after each track. **Standard tier:** once, after the
    last track, on `git diff <base>..HEAD` (flow §7, cap 2 rounds); skip it for earlier tracks.
    The gate is the CODE review by the plan's `Code reviewer`
    (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
-   review gate on its own code. Record the findings. Do not stop for the user. Team mode: the
-   peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
+   review gate on its own code. Record the findings. Do not stop for the user. Team mode, every
+   tier: this step is the per-track peer review. The peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
    another model family under it. When the peer position is `n/a`, or its holder built the
    track, the agent reviewer is the CODE reviewer alone (`docs/team.md` → Review rules).
    Before you request it, reconcile the security evidence summaries with the latest code.
@@ -167,9 +169,11 @@ The gates do not wait for the user in either mode; they stop only for a blocker 
 example a review cap reached with high or medium findings open). Never skip a gate because the
 track was small.
 
-**Hand-off (team mode).** After the track's CODE review is `APPROVED`, commit, open or update
-the track PR, and report the hand-off to the next position: `ARC` for the records task, then
-`QA` (`docs/team.md` → Hand-offs). Then stop. The
+**Hand-off (team mode).** After the track's peer CODE review is `APPROVED`, commit, open or
+update the track PR, and report the hand-off to `ARC` for the records task
+(`docs/team.md` → Hand-offs). Then stop. Order: track peer reviews → track PRs merged → `ARC`
+records → `QA` runs the full gate once and the CODE branch review on `git diff <base>..HEAD` →
+QA report. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation
 of a builder session that does not hold `QA`.
 
@@ -226,4 +230,5 @@ plan records `QA report: n/a — <reason>` where `docs/qa/README.md` → When a 
 allows it (Fast, Bug). Otherwise end with the hand-off.
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
-verify is `branch-finish` §2. It reuses the O7 output only when no commit followed the baseline.
+verify is `branch-finish` §2. It reuses the O7 output only when every later commit is a
+metadata commit (flow §1 principle 8).

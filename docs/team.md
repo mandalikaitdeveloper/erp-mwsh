@@ -55,8 +55,8 @@ sequenceDiagram
     ARC->>ARC: api.md, data.md, flow.md, ADR, plan
     ARC->>U: start bundle (docs + plan + execution mode)
     ARC->>ARC: contract lock commit (Prisma, @erp/shared, permission keys)
-    ARC-->>BE: contract SHA
-    ARC-->>FE: contract SHA
+    ARC-->>BE: hand-off SHA (contract or plan commit)
+    ARC-->>FE: hand-off SHA (contract or plan commit)
     par
         BE->>BE: service, controller, route, jobs, tests, affected tests + type check
         FE->>FE: services, queries, hooks, routes, forms, tests, affected tests + type check
@@ -67,7 +67,7 @@ sequenceDiagram
     FE-->>ARC: hand-off (track checks green, track PR merged into <branch>)
     ARC->>ARC: records: module docs status, PRD row, Postman
     ARC-->>QA: hand-off (records commit)
-    QA->>QA: full verify, final security review, black box, white box, QA report
+    QA->>QA: full verify once, CODE branch review, final security review, black box, white box, QA report
     QA->>U: end stop with QA sign-off
     U->>U: merge <branch> to main
 ```
@@ -122,7 +122,7 @@ could.
 | `SA` | `ARC` | Ready stop passed |
 | `ARC` | `BE`, `FE` | Start bundle approved, hand-off SHA (the contract commit, or the plan commit without contract tasks) |
 | `BE`, `FE` | `ARC` (records) | Affected tests and type check green, track PR merged into `<branch>` |
-| `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. QA runs the full gate once on the final commit |
+| `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `main` | The user merges (`POLICY.md` → Manual merge rule) |
 
@@ -140,8 +140,8 @@ tracks build against the same types.
 | Roster (`start-feature` step 4) | Agents per role | A holder per position; agents under each holder. One executor per track, asked as a choice |
 | Discovery and design | One author | `SA` writes discovery, README, and `ui.md` Screen flow and Elements. `ARC` writes `api.md`, `data.md`, `flow.md`, and ADRs |
 | Plan | One author | `ARC`. Every task row names its owner position |
-| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the contract SHA |
-| Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be`, `FE` uses `<branch>-fe`, both from the contract SHA (§6.2). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
+| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA |
+| Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be`, `FE` uses `<branch>-fe`, both from the hand-off SHA: the contract SHA, or the Fork SHA (the approved plan commit) when the plan has no contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
 | Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `main` |
 | Code review gate | Another model family | Peer developer, with an agent reviewer of another model family under them. QA final review last |
 | QA report | Required on Standard and Full when an endpoint, screen, or form changes. The agent fills white box; the user signs black box | Required on Standard and Full. `QA` fills both parts and signs off |

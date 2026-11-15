@@ -65,8 +65,8 @@ Rules:
    session across rounds.
 4. Bind each review to a commit. A review covers only the commit it names. A later change to
    the module docs, the plan, or the code makes it invalid. A later commit that only adds
-   review records, only adds rows to the plan's ledger table, or a merge from `main` that leaves
-   the PR diff unchanged, keeps it valid
+   review records, only adds or edits the QA report in `docs/qa/`, only adds rows to the plan's
+   ledger table, or a merge from `main` that leaves the PR diff unchanged, keeps it valid
    (`POLICY.md` → Manual merge rule, item 3).
 5. Stop after the review cap per stage: Full 5, Standard and hotfix 2 in total (flow §7). If findings remain, report them to the user instead of
    forcing agreement. One scope-limited round on the fix diff may close the loop

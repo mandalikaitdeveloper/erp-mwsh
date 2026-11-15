@@ -47,8 +47,10 @@ Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topi
    and later check only the delta and the open findings.
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) runs once on the final code: `branch-finish` §2, or O7 under the
-   `orchestrator`. `branch-finish` reuses the O7 output when no commit followed it. Never run the
-   same full gate twice on one commit.
+   `orchestrator`. `branch-finish` reuses the O7 output when every later commit is a metadata
+   commit: it only adds or edits the QA report (`docs/qa/`), review records (`docs/reviews/`), or
+   ledger rows (`POLICY.md` → Manual merge rule, item 3). Any other change runs the gate again.
+   Never run the same full gate twice on one commit.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).
 10. **One position, one output** (team mode, `docs/team.md`). Each position self-reviews its
@@ -154,7 +156,7 @@ stay in `docs/superpowers/` as read-only history.
 | 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
 | 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | One commit per task | Each task's `Verification` passes |
 | 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | Findings with dispositions | Every finding has a disposition; CODE review `APPROVED` (§5: no user stop unless a blocker) |
-| 6.5 | QA final review (team mode; solo when `docs/qa/README.md` requires it) | `QA` position, `docs/qa/README.md`; `orchestrator` O7b | `docs/qa/<YYYY-MM-DD>-<topic>.md`: black box and white box rows, findings, sign-off | Result PASS, no high or medium finding open |
+| 6.5 | QA final review (team mode; solo when `docs/qa/README.md` requires it) | `QA` position, `docs/qa/README.md`; `orchestrator` O7b | `docs/qa/<YYYY-MM-DD>-<topic>.md`: black box and white box rows, findings, sign-off | Result PASS, no high or medium finding open. Solo: `PENDING (user black box sign-off)` is allowed until the end stop (`docs/qa/README.md`) |
 | 7 | Verify | `backend-verify` / `frontend-verify` | Verification report | All steps green |
 | 8 | Finish | `branch-finish` | Commit, PR, end report | Push and PR as `Finish` says; the user merges (the end stop) |
 | — | Bug | `bug-fix` | Plan mini with the bug report → failing test → fix | Test passes, verify green |
@@ -420,8 +422,9 @@ reply does not mean that a worker failed: check its status before you launch it 
   the "Author response contract" in `.agents/prompt-review.md`.
 - Status edits (`docs/modules/<module>/` items to `implemented`, `docs/prd/README.md` rows) land
   before the last CODE review round, so the reviewer sees them. After the approved commit,
-  only review records in `docs/reviews/` and new ledger rows may follow (`POLICY.md` → Manual
-  merge rule, item 3).
+  only metadata commits may follow: review records in `docs/reviews/`, the QA report in
+  `docs/qa/`, and new ledger rows (`POLICY.md` → Manual merge rule, item 3). A code fix from QA
+  gets a CODE review round on its delta.
 - Keep one ledger at the end of the plan. Every task, launch, and review round adds one row:
 
   | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
@@ -429,7 +432,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 
   `Stage` is `task`, `launch`, `security`, `self-review <code>`, `review-<STAGE>`, `qa`,
   `verify`, or `cleanup`. A review row covers one round: the round number in `Task`, the
-  verdict and the reviewed SHA in `Exit`, and the review file in `Evidence`
+  verdict, the reviewed SHA, and the open high/medium count in `Exit`, and the review file in `Evidence`
   (`orchestrator/references/review-loop.md`). A `qa` row names the QA report and its result.
 - Only the plan's owner writes the ledger: the agent that runs `feature-execute` inline, or the
   orchestrator. A worker or subagent reports its rows in its final report. The owner copies

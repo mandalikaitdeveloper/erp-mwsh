@@ -25,7 +25,8 @@ the expected result with its source (doc, test, or the user's confirmation), the
 
 - Plan approved: <PENDING | user, YYYY-MM-DD (Plan stop, flow §5)>
 - Execution mode: 1 (after the Plan stop; flow §5)
-- Transport: inline (`cli` when the Main executor is not this session; flow §5 → Executor rule)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: <PENDING | agent:model, chosen by the user at the Plan stop>
 - Code reviewer: <agent:model effort | none>
 - Review cap: <from the roster rule; Bug: 5, hotfix: 2>

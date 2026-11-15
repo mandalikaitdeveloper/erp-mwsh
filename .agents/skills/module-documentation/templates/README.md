@@ -56,6 +56,9 @@ one exists.
 | AC1 | BR1 | Given <state>, when <action>, then <result> | `/<module>/<feature>` or `-` | <test name, "visual", or "QA black box"> |
 | AC2 | BR1 | Given <state>, when <invalid action>, then <rejection and message> | `/<module>/<feature>` or `-` | <test name> |
 
+QA scope: <report needed: black box AC1–ACn, white box BR1–BRn | `QA report: n/a — <reason>` where
+`docs/qa/README.md` allows it>. `feature-plan` copies this line into `Execution Context`.
+
 ## Abuse cases
 
 Required when the module touches money, stock, permissions, imports, exports, or scoped data

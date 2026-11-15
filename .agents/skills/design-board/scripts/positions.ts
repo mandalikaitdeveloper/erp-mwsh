@@ -1,4 +1,4 @@
-// Team positions (docs/team.md → Positions) in hand-off order: SA → ARC → BE / FE → QA.
+// Team positions (docs/team.md → Positions) in hand-off order: SA → ARC → BE / FE → ARC (records) → QA. ARC appears once; its records tasks sit in the ARC group.
 // plan-graph.ts reads them from a plan's Owner column and Execution Context; render-board.ts
 // labels each module doc with the position that owns it (module-documentation → Owners).
 

@@ -120,7 +120,7 @@ Copy and adjust. `Files` lists exact paths.
 | T3 | fe | FE | api-client | `features/<module>/<scope>.service.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `print-report`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T1 |
 | T4 | fe | FE | ui | `features/<module>/components/<x>-print.ts`, `components/index.tsx` | `print-report`, `frontend-ui`, `frontend-auth` | FS01, FS03, FU01, DS-P01 | renderer test (fails first); `visual: print preview A4 landscape` | T3 |
 | T5 | docs | ARC | docs | `docs/modules/table-reports.md`, `docs/modules/<module>/api.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T2, T4 |
-| T6 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `docs/qa/README.md` | – | BB cases: print preview, over cap, no permission; WB row per BR; every row PASS | T5 |
+| T6 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: print preview, over cap, no permission; WB row per BR; every row PASS | T5 |
 
 Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
 template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a

@@ -95,6 +95,6 @@ The full list is in `.agents/prompt-review.md`. In short:
 
 ## Ledger row per round
 
-One row in the plan's ledger (`docs/ai-development-flow.md` §7): `Stage` = `review-<STAGE>-r<n>`,
-`Agent:model` = the reviewer, `Exit` = the verdict and the open high/medium count, `Evidence` =
-the review file.
+One row in the plan's ledger (`docs/ai-development-flow.md` §7): `Stage` = `review-<STAGE>`,
+`Task` = the round number (`r<n>`), `Agent:model` = the reviewer, `Exit` = the verdict, the
+reviewed SHA, and the open high/medium count, `Evidence` = the review file.

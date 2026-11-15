@@ -42,13 +42,15 @@ developer holds `ARC`.
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
 - `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
-  folder on Full, the delta in the touched files on Standard. The user approves the docs
-  together with the plan in the start bundle (flow §5), not before.
+  folder on Full, the delta in the touched files on Standard. A platform change has no module
+  folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the
+  plan (`feature-design` → platform row). The user approves the docs together with the plan in
+  the start bundle (flow §5), not before.
 
 ## Steps
 
 1. **Read** the module docs that `feature-design` wrote (Full: the folder; Standard: the delta;
-   the user approves them in the start bundle), the affected code (`docs/conventions/discovery.md`), the rules of each track (`backend-dev-flow/references/rules.md`,
+   platform: the ADR and the plan's `## Discovery`; the user approves them in the start bundle), the affected code (`docs/conventions/discovery.md`), the rules of each track (`backend-dev-flow/references/rules.md`,
    `frontend-dev-flow/references/rules.md`), and the layer → skill maps in
    `backend-dev-flow` and `frontend-dev-flow`.
 2. **Write the change brief** (5–10 lines): what changes, why, links to the module doc sections,
@@ -100,7 +102,7 @@ developer holds `ARC`.
 | `Owner` | Exact header `Owner` (`design-board` reads it). One position code: `SA`, `ARC`, `BE`, `FE`, or `QA` (`docs/team.md` → Positions). `ARC` for `contract`, `BE` for `be` and `be-<module>`, `FE` for `fe`, `SA` for discovery docs and `ARC` for the records task in `docs`, `QA` for `qa`. An executor session runs only the tasks whose owner position its holder holds (`docs/team.md` → Position boundary) |
 | `Layer` | The layer name from the dev-flow map: migration, shared contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
-| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
+| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs; the `QA` self-review row writes `none (QA checklist: docs/qa/README.md)`, because no skill owns that checklist. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
 | `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
@@ -201,6 +203,8 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] Rows are grouped in hand-off order; each group ends with a `self-review` and a `hand-off`
       row; the `QA` group has black box, white box, and sign-off rows.
 - [ ] `## Per position` lists every position with its holder, tasks, done when, and hand-off.
+- [ ] `QA report` in `Execution Context` copies the QA scope of the module README
+      (`## Acceptance criteria`), or records `n/a — <reason>` where `docs/qa/README.md` allows it.
 - [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
       (team mode).
 - [ ] No `fe` task can start before the contract SHA (Full with a frontend track).

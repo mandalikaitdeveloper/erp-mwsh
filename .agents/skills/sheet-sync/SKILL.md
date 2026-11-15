@@ -126,7 +126,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T5 | fe | FE | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T2 |
 | T6 | fe | FE | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
 | T7 | docs | ARC | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
-| T8 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `docs/qa/README.md` | – | BB cases: drawer idle, running, failed, disabled, no permission; WB row per BR; every row PASS | T7 |
+| T8 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: drawer idle, running, failed, disabled, no permission; WB row per BR; every row PASS | T7 |
 
 Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
 template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a

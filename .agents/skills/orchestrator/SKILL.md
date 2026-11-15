@@ -137,8 +137,8 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
 
 A migration that the `be` track adds after the lock uses the same two phases in the `be`
 worktree, with the `be` databases. In team mode a schema or contract change after the lock is
-`ARC` work: pause `fe` and `be`, dispatch it to the `ARC` holder's executor in the feature
-worktree, record the new contract SHA, and let each track rebase on it.
+`ARC` work. Pause `fe` and `be`. Dispatch the change to the `ARC` holder's executor in the
+feature worktree. Record the new contract SHA. Then let each track rebase on it.
 
 A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
@@ -196,7 +196,9 @@ such as `merge: be track` is not a Conventional Commits type and fails `branch-f
 merge conflict means the ownership failed: stop and report. Run the plan's `docs` tasks on
 `<branch>` (solo: the orchestrator owns them; team: the `ARC` holder's records task, after the
 `BE` and `FE` hand-offs) and commit them: the status edits must be in the approved commit
-(flow §7). Then verify in two steps (flow §1 principle 8):
+(flow §7). Then verify in two steps (flow §1 principle 8). Team mode: steps 1 and 2 belong to
+the `QA` holder's session after the `ARC` records hand-off. `QA` runs the baseline once and
+coordinates the CODE branch review; no builder session runs them (`docs/team.md` → Hand-offs).
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
    `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
    of `origin/main` and `HEAD`. Record the last security output in the ledger and compare it
@@ -220,7 +222,8 @@ commit gets a CODE review round on its delta (`references/review-loop.md`), then
 affected cases and the QA final review round on the new head. O8 starts only when the CODE
 review covers the head code and the QA final review is `APPROVED` (`POLICY.md` → Manual merge
 rule, item 3). A `solo` run without an endpoint, screen, or form change
-records `QA report: n/a — <reason>`. In `solo` mode the user signs the black box part in the end
+records `QA report: n/a — <reason>`, skips O7b, and goes from O7 to O8 when the CODE review is
+`APPROVED`. In `solo` mode the user signs the black box part in the end
 stop. When the QA holder built a track, its final review goes to another holder or the agent
 reviewer (`docs/team.md` → Review rules).
 

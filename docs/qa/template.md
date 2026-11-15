@@ -3,7 +3,7 @@
 Date: YYYY-MM-DD · Branch: `<prefix>/<name>` · Plan: [<plan>](../plans/<plan>.md)
 Modules: [<module>](../modules/<module>/README.md)
 Head commit: `<sha>` · Team mode: solo | team · QA holder: <name>
-Result: PASS | FAIL · Sign-off: <name, YYYY-MM-DD | pending>
+Result: PASS | FAIL | PENDING (user black box sign-off; solo only) · Sign-off: <name, YYYY-MM-DD | pending>
 
 ## Environment
 

@@ -185,8 +185,8 @@ Do not ask the user to approve the design alone. The user approves the design an
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
 the question batch that changes the design is folded in before the review. After the commit
 (and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
-in `docs/prd/README.md` to `designed`: the docs are written and reviewed, and the start bundle
-is still open. `feature-discovery` added the row; add it now only if it is
+in `docs/prd/README.md` to `designed`: the docs are written and committed (on Full, the DESIGN
+review is closed), and the start bundle is still open. `feature-discovery` added the row; add it now only if it is
 missing. Then continue with `feature-plan`.
 
 ## Anti-patterns

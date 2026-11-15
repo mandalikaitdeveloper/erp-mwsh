@@ -82,7 +82,7 @@
   .wf .wf-box.table { min-height: 96px; background: repeating-linear-gradient(var(--card) 0 23px, var(--muted) 23px 24px); }
   .wf .wf-box.sidebar { flex: 0 0 160px; background: var(--sidebar); color: var(--sidebar-foreground); border-color: var(--sidebar); min-height: 200px; }
   .wf .wf-box.danger { border-color: var(--destructive); color: var(--destructive); }
-  /* Positions (docs/team.md): one color per position, hand-off order SA → ARC → BE / FE → QA. */
+  /* Positions (docs/team.md): one color per position, hand-off order SA → ARC → BE / FE → ARC (records) → QA. */
   .pos { display: inline-block; font: 700 10px/1 var(--mono); padding: 3px 6px; border-radius: 4px; margin-right: 8px; border: 1px solid; }
   .pos-SA { background: #DBEAFE; color: #1D4ED8; border-color: #1D4ED8; }
   .pos-ARC { background: #EDE9FE; color: #6D28D9; border-color: #6D28D9; }
@@ -291,7 +291,7 @@
           return ids.length ? `  class ${ids.join(",")} c${p}` : "";
         }).filter(Boolean);
         body = [...groups, ...edges, ...classes, ...assign].join("\n");
-        sec.append($("p", { class: "lead" }, [`Urutan task dari kolom Depends, dikelompokkan per posisi (kolom Owner). Serah terima: SA → ARC → BE / FE → QA.${graph.mode ? ` Mode tim: ${graph.mode}.` : ""}`]));
+        sec.append($("p", { class: "lead" }, [`Urutan task dari kolom Depends, dikelompokkan per posisi (kolom Owner). Serah terima: SA → ARC → BE / FE → ARC (records) → QA.${graph.mode ? ` Mode tim: ${graph.mode}.` : ""}`]));
       } else {
         body = [...graph.nodes.map(node), ...edges].join("\n");
         sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));

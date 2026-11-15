@@ -72,9 +72,12 @@ then the agent under them:
 - Line 2 (doc author): `SA` writes discovery, README, and `ui.md`; `ARC` writes `api.md`,
   `data.md`, `flow.md`, and the plan. Example: `SA = <name> (claude:opus)`,
   `ARC = <name> (claude:opus)`.
-- Line 4 (main executor): the contract lock only, `contract = <ARC holder> (agent:model)`.
-- Line 5: `be = <BE holder> (agent:model)` and `fe = <FE holder> (agent:model)`. Ask `be` as its
-  own question, also when one holder holds `ARC` and `BE` (flow §5 → Executor rule).
+- Line 4 (main executor): with a contract track, the contract lock only,
+  `contract = <ARC holder> (agent:model)`. Without a contract track (Standard, one track), the
+  executor of the only track, owned by its position (flow §5 → Executor rule).
+- Line 5: `be = <BE holder> (agent:model)` and `fe = <FE holder> (agent:model)`, only for the
+  tracks the plan has. With a contract track, ask `be` as its own question, also when one holder
+  holds `ARC` and `BE`.
 - Line 6 (code reviewer): the peer developer (`BE` ↔ `FE`) with an agent of another model family
   under them. When the peer position is `n/a`, or its holder built the track, the agent
   reviewer is the code reviewer alone (`docs/team.md` → Review rules). `QA` runs the final
