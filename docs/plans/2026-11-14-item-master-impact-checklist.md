@@ -47,7 +47,7 @@ Open decisions that block a phase:
 
 Migration preconditions (the backfill stops with an error when one fails):
 - [ ] IM-MIG-P01 — No two active FG and RM rows share a code unless they are a pair (Q2)
-- [ ] IM-MIG-P02 — No pair has a nonzero FG and RM balance at the same location, condition, and period, except the 4 keys of Q3. Those keys take the FG balance; `A10M-HOL` (Pusat SBY, GOOD, 2026-08, FG 816 versus RM 2500) is a fifth key, user decision 2026-11-15. Any other overlap stops the backfill (Q3)
+- [ ] IM-MIG-P02 — Pair stock overlaps: the 5 Q3 keys take the FG balance; any other overlap is summed and listed in the run log (BF-P2, user decision 2026-11-15)
 - [ ] IM-MIG-P06 — `A10M-GOR` and `A10M-HOL` are paired in the app before the release (BF-P1)
 - [ ] IM-MIG-P05 — BF-P8 (role invariants), BF-P9 (slug versus legacy slug), BF-P10 (open Prodev members FG-only), and BF-P11 (no fractional open PO or QC obligation on an FG-role item) pass
 - [ ] IM-MIG-P03 — FG `KA-0.4MM` is soft-deleted before the backfill. The backfill skips this one record and its issuances (Q2). Other soft-deleted FG and RM rows migrate as soft-deleted items, because child rows still reference them
