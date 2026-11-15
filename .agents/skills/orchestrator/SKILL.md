@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
+description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives discovery → design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
 ---
 
 # Orchestrator
@@ -14,7 +14,8 @@ did not ask for multiple agents.
 
 Job types (`docs/ai-development-flow.md` §2.0):
 - `feature` (Standard, Full) and any job escalated to Standard or Full: the phases of its tier.
-  A Standard tier skips O1 and O4; a Full tier runs all of them.
+  A Standard tier runs O1 with the module docs delta and no separate DESIGN review (its one
+  combined DESIGN+PLAN review runs in O2), and skips O4. A Full tier runs all of them.
 - `bugfix` and `hotfix` on the Bug tier (not escalated): never use the orchestrator. Run
   `bug-fix`; its §7 sends the fix to the other-family reviewer. A bug that escalates gets a
   plan (`feature-plan`) and then follows its new tier here.
@@ -33,9 +34,12 @@ Job types (`docs/ai-development-flow.md` §2.0):
 
 ```
 SESSION 1 — with the user
-  O0  start-feature (step 0 job type); detect transport and agents; ask the roster (one message)
-  O1  feature-design (Full) → DESIGN review loop → user approves docs
-  O2  feature-plan → PLAN review loop → user approves plan, chooses mode
+  O0  start-feature (step 0 job type); detect transport and agents; ask the roster (one message;
+      team mode: positions too)
+  O1  feature-discovery → Ready stop; feature-design → DESIGN review loop (Standard: the delta,
+      no DESIGN loop here)
+  O2  feature-plan → PLAN review loop (Standard: one combined DESIGN+PLAN loop) → start bundle
+      (docs + plan + mode + executors)
   O3  readiness: smoke test for every roster row not yet verified; test slots
 
 UNATTENDED — mode 1 (mode 2 stops before each launch)
@@ -46,6 +50,8 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
   O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
       check:parity --strict (verify skills scan); whole-branch CODE review loop
       (the final verify is branch-finish §2 in O8)
+  O7b QA final review: security evidence, black box, white box, QA report (docs/qa/), QA final
+      review round on the report commit
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
 
 SESSION 2 — with the user
@@ -59,13 +65,15 @@ SESSION 2 — with the user
 options. Record the answers in the plan's `Execution Context` when the plan exists; until then,
 keep them in the session and write them in O2. An empty field stops the pipeline.
 
-**O1, O2 — documents.** The doc author writes, the doc reviewer reviews (cap from the roster).
-After the user approves the docs, the orchestrator sets the PRD rows to `designed`; after the
-plan approval, to `planned`, and with `GitHub tracking: yes` it runs `github-tracking` → Plan
+**O1, O2 — documents.** `feature-discovery` runs first and ends at the Ready stop. The doc
+author writes, the doc reviewer reviews (cap from the roster). The review loops close without a
+user stop; the user approves docs, plan, mode, and executors once, in the start bundle (flow §5).
+After the start bundle, the orchestrator sets the PRD rows to `planned`, and with `GitHub tracking: yes` it runs `github-tracking` → Plan
 approved (milestone, one issue per track) and records the numbers in the plan.
-If the doc author is not the orchestrator, launch it with the worker spec in docs mode. The
-user approves once per document set. Ask the execution mode only after the plan approval:
-`Execution mode? 1 = Full execution, 2 = Step-by-step.`
+If the doc author is not the orchestrator, launch it with the worker spec in docs mode. Ask the
+execution mode in the start bundle: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+In team mode the `SA` holder writes discovery, README, and `ui.md`; the `ARC` holder writes
+`api.md`, `data.md`, `flow.md`, and the plan (`docs/team.md`).
 
 **O3 — readiness.** Every roster row needs a passing smoke test in `references/transports.md`
 for the same agent, transport, model, and CLI version. Run the missing probes now. A failed
@@ -93,7 +101,8 @@ Also in O3, while the user is present:
    approves them for this session now, or answers each prompt when it appears. A pending prompt
    is not a pipeline failure.
 
-**O4 — contract lock.** Only on Full with a frontend track. The main executor runs the
+**O4 — contract lock.** Only on Full with a frontend track. In team mode the `ARC` holder's
+executor commits it (`docs/team.md` → Rules that change from `solo`). The main executor runs the
 `contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration when the schema changes,
 `@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
 SHA in the plan.
@@ -127,7 +136,9 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    It commits the schema and the migration in one task commit.
 
 A migration that the `be` track adds after the lock uses the same two phases in the `be`
-worktree, with the `be` databases.
+worktree, with the `be` databases. In team mode a schema or contract change after the lock is
+`ARC` work. Pause `fe` and `be`. Dispatch the change to the `ARC` holder's executor in the
+feature worktree. Record the new contract SHA. Then let each track rebase on it.
 
 A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
@@ -171,7 +182,8 @@ Disposition each finding (accept or reject with evidence), then dispatch the con
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at
 `Outcome: succeeded`. Full tier: then run its CODE review loop. Standard tier: skip the per-track
-CODE review; the whole-branch CODE review in O7 is the code review gate (cap 2 rounds, flow §7). With `GitHub tracking: yes`, the
+CODE review; the whole-branch CODE review in O7 is the code review gate (cap 2 rounds, flow §7).
+In team mode the peer position runs that O7 review. With `GitHub tracking: yes`, the
 orchestrator ticks each task of the report (`issue tick`) when it writes the ledger rows;
 workers never call GitHub.
 
@@ -183,8 +195,11 @@ checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 20
 `Merge branch '<track-branch>'`, which `scripts/check-commit-msg.ts:27` skips. A custom subject
 such as `merge: be track` is not a Conventional Commits type and fails `branch-finish` §1. A
 merge conflict means the ownership failed: stop and report. Run the plan's `docs` tasks on
-`<branch>` (the orchestrator is their owner) and commit them: the status edits must be in the
-approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
+`<branch>` (solo: the orchestrator owns them; team: the `ARC` holder's records task, after the
+`BE` and `FE` hand-offs) and commit them: the status edits must be in the approved commit
+(flow §7). Then verify in two steps (flow §1 principle 8). Team mode: steps 1 and 2 belong to
+the `QA` holder's session after the `ARC` records hand-off. `QA` runs the baseline once and
+coordinates the CODE branch review; no builder session runs them (`docs/team.md` → Hand-offs).
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
    `bun scripts/check-parity.ts --strict`. Both verify skills scan from the fetched merge base
    of `origin/main` and `HEAD`. Record the last security output in the ledger and compare it
@@ -194,8 +209,24 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
    for one line (Rules, L087).
 2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
    owner runs only the affected tests and tsc (L033).
-3. **Final.** The final verify is `branch-finish` §2 in O8, on the approved commit. Do not run
-   it twice. A scope that no fix touched keeps its baseline evidence (testing policy).
+3. **Final.** The final verify is `branch-finish` §2 in O8, on the final commit. It reuses this
+   baseline when every later commit only adds the QA report, review records, or ledger rows
+   (`branch-finish` §2). A scope that no fix touched keeps its baseline evidence (testing policy).
+
+**O7b — QA final review.** After O7 is APPROVED, the `QA` holder's session (a new session,
+read-only on code) writes `docs/qa/<YYYY-MM-DD>-<topic>.md` from `docs/qa/template.md`: black box
+cases per AC, white box rows per BR, the security evidence check, and the sign-off. It writes
+only `docs/qa/`, its review records in `docs/reviews/`, and the plan ledger. Then QA runs the QA
+final review round on the report commit (`.agents/prompt-review.md` → Team mode) with the agent
+reviewer of another model family. A FAIL goes as a fix dispatch to the owner position. Each fix
+commit gets a CODE review round on its delta (`references/review-loop.md`), then QA reruns the
+affected cases and the QA final review round on the new head. O8 starts only when the CODE
+review covers the head code and the QA final review is `APPROVED` (`POLICY.md` → Manual merge
+rule, item 3). A `solo` run without an endpoint, screen, or form change
+records `QA report: n/a — <reason>`, skips O7b, and goes from O7 to O8 when the CODE review is
+`APPROVED`. In `solo` mode the user signs the black box part in the end
+stop. When the QA holder built a track, its final review goes to another holder or the agent
+reviewer (`docs/team.md` → Review rules).
 
 **O8 — finish.** Run the finish the roster chose (`branch-finish` §5). Without
 "push + draft PR", stop with the branch ready and report.
@@ -222,12 +253,17 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
   not a stall.
 - Before you stop a runner, stop its child processes and confirm that they exited.
 - Never infer a model or a transport from the last run.
+- **Position boundary** (team mode; flow §5, `docs/team.md`). Each worker spec names the
+  positions its holder holds. A worker runs only tasks whose `Owner` is one of them. At a
+  hand-off row it stops and reports the next position and holder. The orchestrator never runs
+  a task of a position whose holder it is not, unless the roster gives it that position.
 
 ## Stop rules
 
 Stop and report in the session-2 format when:
 
-- a roster field is empty, or a reviewer shares the author's model family;
+- a roster field is empty, a needed position is `PENDING`, or a reviewer shares the author's
+  model family;
 - a roster row has no passing smoke test;
 - `docs/ai-development-flow.md` §5 stops apply: material ambiguity, failed baseline, destructive
   action, missing authority, open decision from `AGENTS.md`, external blocker;
@@ -247,6 +283,8 @@ Stop and report in the session-2 format when:
 - Tier / mode / transport: <Standard|Full> / <1|2> / <orca|cli>
 - Roster: doc author <a:m>, doc reviewer <a:m>, main <a:m>, parallel <track a:m, ...>, code reviewer <a:m>
 - Contract SHA: <sha or "n/a">; Fork SHA: <sha>; HEAD: <sha>
+- Positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>
+- QA report: docs/qa/<file>.md (<PASS|FAIL>) or n/a — <reason>
 
 ### Ledger
 <copy of the plan's ledger; review rows included>

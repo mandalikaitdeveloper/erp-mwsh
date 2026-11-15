@@ -4,8 +4,8 @@ Use this template to design and plan a Standard or Full tier change with one age
 (Claude Code, Codex CLI, OpenCode, AGY CLI). Replace the bracketed values. Delete reference lines
 you do not use.
 
-For several agents, use `.agents/prompt-pipeline.md` instead. For a Fast-tier change, edit
-directly (`AGENTS.md` → Workflow → Fast path).
+For several agents, use `.agents/prompt-pipeline.md` instead. For a Fast-tier change, write the
+plan mini and get the Plan stop (`AGENTS.md` → Workflow → Fast path).
 
 ```text
 I want to design [feature / module / change] with this scope: [short scope].
@@ -32,22 +32,22 @@ Follow docs/ai-development-flow.md. Required:
 1. Read AGENTS.md and docs/product-context.md. Then run discovery (docs/conventions/discovery.md).
    Lead with the recommendation that the findings support.
 2. State the tier (Fast, Standard, Full) and the reason in one line. If Fast, run
-   `start-feature` steps 0–3 for the branch, then edit directly. Otherwise run `start-feature`: step 0 states the job type and branch, and
-   step 4 asks the run shape (pipeline or inline) and the roster before the design.
-3. Full tier: run `feature-design`. Load context first, then ask me the open questions in ONE
-   message (at most 5, each with a recommended default). Write the module docs in
-   docs/modules/<module>/ in one pass with `module-documentation`. Commit. I approve them as a
-   whole.
-4. Standard tier: skip step 3. The plan starts with a short design note.
+   `start-feature` steps 0–3 for the branch, write the plan mini (`feature-plan`), and ask the
+   Plan stop. Otherwise run `start-feature`: step 0 states the job type, branch, and team mode,
+   and step 4 asks the run shape, the roster, the executor per track, and the positions.
+3. Run `feature-discovery`: sourced research, BR and AC rows, question rounds of at most 5
+   with a recommended default each, then the Ready stop.
+4. Run `feature-design`. Write the module docs in docs/modules/<module>/ with
+   `module-documentation` (`ui.md` first when the change has screens; the delta on Standard).
+   Commit. The doc reviewer reviews them (Standard: together with the plan).
 5. Run `feature-plan`. Write docs/plans/YYYY-MM-DD-<topic>.md with the task table
-   (REQUIRED SKILL, rule IDs, Verification, depends-on), the ownership table, and
-   `## Execution Context`. Copy the roster answers from `start-feature` step 4; keep `PENDING`
-   only for what is not decided yet (always `Execution mode`). No pasted code. Commit. I approve
-   it once.
-6. After I approve the plan, ask:
+   (owner position, REQUIRED SKILL, rule IDs, Verification, depends-on), the ownership table,
+   and `## Execution Context`. Copy the roster answers from `start-feature` step 4; keep
+   `PENDING` only for what is not decided yet (always `Execution mode`). No pasted code. Commit.
+6. Start bundle: in one message I approve the module docs and the plan as one set and answer:
 
    Execution mode?
-   1 = Full execution — run to the end. Stop only for a real blocker and at the fixed gates.
+   1 = Full execution — run to the end. Stop only for a blocker of flow §5.
    2 = Step-by-step — stop before every layer.
 
    Record my answer in the plan. Then continue with .agents/prompt-execution.md.
@@ -59,7 +59,7 @@ Follow docs/ai-development-flow.md. Required:
 - Ask questions in one batch, each with a default. Never one question per message.
 - Ask each question as a choice of 2–4 options, recommended first. Use the CLI choice tool when
   it exists (Claude Code `AskUserQuestion`); otherwise number the options (L052).
-- Do not invent requirements. Mark each assumption `ASSUMPTION` under Open questions.
+- Do not invent requirements. Mark each assumption as an `ASSUMPTION` row in `Clarifications`.
 - If the scope touches an open decision in `AGENTS.md` → Open decisions (organization or tenant
   isolation, list loading mode, dark mode), put it in the batch; do not choose silently.
-- No implementation before the plan is approved and the mode is chosen.
+- No edit outside the planning paths before the start bundle (flow §5 → Plan gate).

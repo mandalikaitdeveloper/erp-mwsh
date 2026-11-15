@@ -53,11 +53,12 @@ Check every item before you click **Merge** on a pull request into `main`:
    the cause first. Fix the workflow in its own PR.
 3. The reviewed change is the change you merge. One of these is true:
    - The PR head is the commit the reviewer approved.
-   - Every later commit only adds review records under `docs/reviews/`, only adds rows to the
-     plan's ledger table, or is a merge from `main`. Check both:
-     1. The PR diff without `docs/reviews/` and the plan is unchanged:
-        `git diff origin/main...<head> -- . ':!docs/reviews' ':!<plan>'` equals
-        `git diff <approved-base>...<approved> -- . ':!docs/reviews' ':!<plan>'`. Compare them
+   - Every later commit only adds review records under `docs/reviews/`, only adds or edits the
+     QA report under `docs/qa/`, only adds rows to the plan's ledger table, or is a merge from
+     `main`. Check both:
+     1. The PR diff without `docs/reviews/`, `docs/qa/`, and the plan is unchanged:
+        `git diff origin/main...<head> -- . ':!docs/reviews' ':!docs/qa' ':!<plan>'` equals
+        `git diff <approved-base>...<approved> -- . ':!docs/reviews' ':!docs/qa' ':!<plan>'`. Compare them
         with `git patch-id --verbatim`: the two IDs must be equal. Never use `--stable` or the
         default mode: they ignore whitespace, so `"a b"` and `"ab"` get the same ID.
      2. The plan changed only by new rows in its `## Ledger` table, the last section:
@@ -68,12 +69,16 @@ Check every item before you click **Merge** on a pull request into `main`:
         `<plan>` is the plan path (`docs/plans/YYYY-MM-DD-<topic>.md`). A job without a plan
         skips this check.
      A merge that resolves a conflict or changes code, docs, or a plan text fails this test: send
-     the new head to the reviewer (`.agents/prompt-review.md` rule 4).
+     the new head to the reviewer (`.agents/prompt-review.md` rule 4). The QA report is written
+     after the CODE review is `APPROVED`, so it is exempt here. When QA finds a defect, its fix is
+     a new commit that fails this test: it gets a CODE review delta round, then QA checks it again.
    - The job has no reviewer: `chore` or `docs` with reviewer `none` (`docs/ai-development-flow.md`
      §2.0), or a Bug fix with `Review: none (user decision)` in its bug report. The PR body says
      which, and the user approves the PR in the conversation or on GitHub.
 4. No high or medium review finding is open. Low findings are listed in the PR as accepted risks.
-   A Bug fix without a plan uses its bug report and `docs/reviews/` file as the evidence.
+   A Bug fix uses its plan mini (bug report) and `docs/reviews/` file as the evidence.
+   When `docs/qa/README.md` requires a QA report (team mode, Standard and Full), its result is
+   PASS and it carries the QA sign-off.
 5. Use a merge commit (not squash or rebase), so the reviewed SHAs in `docs/reviews/` stay in
    `main`.
 

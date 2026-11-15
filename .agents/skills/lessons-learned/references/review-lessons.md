@@ -9,14 +9,14 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   the reviewer reported only the first or the most severe one.
 - Propose effort `high` for DESIGN, PLAN, and workflow-docs reviewers. The user decides (L020).
   Ask for every finding in one reply (`.agents/prompt-review.md` rule 7).
-- Fix all accepted findings in one batch. Then send only the fix diff for a scope-limited
-  verification (`orchestrator/references/review-loop.md` step 7).
+- Fix all accepted findings in one batch. Then send only the delta since the last reviewed SHA
+  (`orchestrator/references/review-loop.md` step 2). The loop ends at the first `APPROVED`.
 
 ## Slices and reads (L002)
 
 - A reviewer reads files through a shell whose output is cut after about 150 lines. A change of
   100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated".
-- Split the change into slices of at most 30 files, grouped by layer (backend module, backend
+- Split the change into slices of at most 10 files, grouped by layer (backend module, backend
   shared, backend tests and migrations, frontend features, docs and skills).
 - Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
   files before the context files. A truncated read does not count as read.

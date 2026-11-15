@@ -45,8 +45,9 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
 1. Transport: <proposal> (orca | cli)
 2. Doc author (module docs + plan): <proposal: the orchestrator>
 3. Doc reviewer (DESIGN, PLAN): <agent:model> effort high — family must differ from line 2
-4. Main executor (contract lock + backend track): <agent:model>
-5. Parallel executors: fe = <agent:model>[, be-<module> = <agent:model>]
+4. Main executor (contract lock, or the only track; solo: may also run the backend track): <agent:model>
+5. Parallel executors: be = <agent:model> (team mode, or solo when line 4 does not run it);
+   fe = <agent:model>[, be-<module> = <agent:model>]
 6. Code reviewer (CODE; Full: per track and whole branch; Standard: whole branch only): <agent:model> — family must differ from
    lines 4 and 5
 7. Review cap per stage: 5 (Full); Standard: PLAN 2, whole-branch CODE 2, no DESIGN or per-track CODE review (flow §7)
@@ -56,9 +57,34 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
    selesai? ya / tidak (`github-tracking`)
 ```
 
-In team mode `split` (`docs/team.md`), lines 4 and 5 name the developer first, then the agent
-under them: `be = <name> (claude:opus)`, `fe = <name> (codex:gpt-5)`. The backend developer
-owns line 4.
+Lines 4 and 5 have no default (flow §5 → Executor rule). Ask them as choices, one per track,
+with the agent's choice tool when it has one. Show a proposal only as a recommendation. Each
+needs its own answer; a blanket "ok" leaves them `PENDING`, and a `PENDING` one blocks O4.
+
+In `team` mode (`docs/team.md`), add line 10 and name the holder first on lines 2, 4, and 5,
+then the agent under them:
+
+```text
+10. Positions: SA = <holder>; ARC = <holder>; BE = <holder>; FE = <holder>; QA = <holder>
+    (holder or n/a; default from docs/team.md → Positions; a needed PENDING blocks O1)
+```
+
+- Line 2 (doc author): `SA` writes discovery, README, and `ui.md`; `ARC` writes `api.md`,
+  `data.md`, `flow.md`, and the plan. Example: `SA = <name> (claude:opus)`,
+  `ARC = <name> (claude:opus)`.
+- Line 4 (main executor): with a contract track, the contract lock only,
+  `contract = <ARC holder> (agent:model)`. Without a contract track (Standard, one track), the
+  executor of the only track, owned by its position (flow §5 → Executor rule).
+- Line 5: `be = <BE holder> (agent:model)` and `fe = <FE holder> (agent:model)`, only for the
+  tracks the plan has. With a contract track, ask `be` as its own question, also when one holder
+  holds `ARC` and `BE`.
+- Line 6 (code reviewer): the peer developer (`BE` ↔ `FE`) with an agent of another model family
+  under them. When the peer position is `n/a`, or its holder built the track, the agent
+  reviewer is the code reviewer alone (`docs/team.md` → Review rules). `QA` runs the final
+  review in O7b.
+- Position boundary (flow §5): each worker spec names the positions its holder holds. A worker
+  that reaches a task of another position stops with `Outcome: checkpoint` and reports the
+  hand-off.
 
 Show the model list per CLI under the question, shortened to the listed models.
 
@@ -120,5 +146,6 @@ family `anthropic`. That review is not independent.
 ## 6. Record
 
 Write the answers into the plan's `## Execution Context`, one line per role, as
-`<agent>:<model>` plus the effort if the user named one. Record the transport and the CLI
+`<agent>:<model>` plus the effort if the user named one. Team mode also writes
+`Positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>`. Record the transport and the CLI
 versions in the first ledger row.

@@ -118,6 +118,6 @@ Lessons: none — no incident in this session (lessons.ts check ✅)
 If any step failed or could not run (Postgres or Redis down, no `.env.test`, no install), put
 that in the first line and do not call the work done.
 
-The `Lessons:` line is the close-out of the execution (`lessons-learned` → Close-out). Run it
-after the gate, every time, also for docs-only work. Add `Fold due: N active lessons` when the
-check warns.
+The `Lessons:` line reports lessons written during this gate run. The close-out runs once per
+job, in `branch-finish` §3 or `bug-fix` §8 (`lessons-learned` → Close-out), not after each gate
+run. Add `Fold due: N active lessons` when the check warns.

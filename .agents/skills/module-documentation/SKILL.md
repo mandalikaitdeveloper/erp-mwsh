@@ -1,6 +1,6 @@
 ---
 name: module-documentation
-description: 'Templates and rules for the permanent module docs in docs/modules/ — README (PRD-lite: purpose, actors, permissions, scope, business rules, abuse cases, acceptance), data.md (ERD, delete strategy), flow.md (flows, state transitions, jobs), api.md (endpoints and permissions), ui.md (screens, routes, forms) — plus the ERP records that go with them: the Postman collection, the frontend UIT document, and the global API docs. Covers backend and frontend in one place. Use when feature-design writes or changes a module design, when a change alters a module''s behavior, data, API, or screens, when the user says "dokumentasi modul", "bikin PRD", "ERD", "flow modul", "update docs modul", "postman", "UIT", or when module docs and code disagree.'
+description: 'Templates and rules for docs/modules/<module>/ (README with BR/AC, data, flow, api, ui with screen flow and elements), the Postman collection, and the QA report. Use when a design or change alters a module, for "dokumentasi modul", "PRD", "ERD", "postman", "UIT", or when docs and code disagree.'
 ---
 
 # Module Documentation
@@ -18,17 +18,27 @@ A module with several features (for example `qc` with `incoming`, `issue`, `hand
 `attachment`) keeps one folder. Each file has one section per feature. When the README grows
 over 200 lines, split it: `docs/modules/<module>/<feature>/` with the same file set.
 
+## Owners in `team` mode
+
+`docs/team.md` sets the positions. The System Analyst (`SA`) owns the requirement sections of
+`README.md` (Problem and impact, Business rules, Acceptance criteria, Abuse cases, Coverage,
+Clarifications, Ready) and the requirement sections of `ui.md` (Screen flow, Elements,
+Permission matrix). The System Architect (`ARC`) owns `api.md`, `data.md`, `flow.md`, and
+`SOP decisions`. QA Security (`QA`) reads the `ACn` and `Abuse cases` rows as the source of
+its black-box cases. Each owner self-reviews with the checklist below before the commit. In
+`solo` mode, one session owns every file.
+
 ## Files
 
 Write only the files that the module needs. An empty template is noise.
 
 | File | Required when | Template |
 |---|---|---|
-| `README.md` | Always. Include `Abuse cases` when the module touches money, stock, permissions, imports, exports, or scoped data (outlet, warehouse, integration client) | `templates/README.md` |
+| `README.md` | Always. `feature-discovery` writes its requirement sections (problem, `BRn`, `ACn`, coverage, clarifications, Ready). Include `Abuse cases` when the module touches money, stock, permissions, imports, exports, or scoped data (outlet, warehouse, integration client) | `templates/README.md` |
 | `data.md` | The module owns Prisma models | `templates/data.md` |
 | `flow.md` | A multi-step flow, a status lifecycle, a BullMQ job, or a cross-module call exists | `templates/flow.md` |
 | `api.md` | The module has endpoints | `templates/api.md` |
-| `ui.md` | The module has screens in `apps/web` | `templates/ui.md` |
+| `ui.md` | The module has screens in `apps/web`. Written first on such a change (`feature-design` step 3): Screen flow, Elements per screen, Permission matrix. **Transition:** these three sections are required for a new module and for every screen a change touches. An untouched screen of an existing `ui.md` keeps its old sections | `templates/ui.md` |
 
 `docs/modules/README.md` is the index: one line per module with its status. Add the line when you
 create a module folder.
@@ -40,7 +50,12 @@ create a module folder.
    is `@erp/shared` (`packages/shared/src/<module>/`) and the route files. `api.md` names
    endpoints, permissions, and error cases. It never copies Zod fields. `schema.prisma` and
    `apps/api/prisma/migrations/` are the schema source. `data.md` shows the model and the
-   decisions, not every column type.
+   decisions, not every column type. `ui.md` → `Elements` names data and endpoints; it copies
+   no DTO shape.
+   **Consumer rule** (this rule's owner). It applies to a module with screens. Every endpoint
+   in `api.md` has a consumer. A consumer is an `Elements` row, a job in `flow.md`, or an
+   external caller (for example the integration API). Name an external caller in the
+   endpoint's `Purpose` cell. A module without screens is exempt.
 3. **Mark the status of each item:** `implemented`, `planned (<plan path>)`, or `removed`. An
    agent must see what exists today. The `Status` column of `docs/modules/README.md` uses the
    product vocabulary of `docs/prd/README.md` (`idea` … `implemented`).
@@ -87,7 +102,8 @@ These records exist outside `docs/modules/` and stay current with every change:
 | Record | Path | Rule |
 |---|---|---|
 | Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file keeps its `\uXXXX` escape style; the diff only adds lines (L044) |
-| Frontend UIT document | `docs/testing/<scope>-fe-uit.md` (kebab-case) | Required for a scope with a user-facing route, form, table, upload, permission gate, or visual state. Template: `templates/fe-uit.md`. A backend-only scope records `N/A — no user-facing UI` in the plan instead |
+| QA report | `docs/qa/<YYYY-MM-DD>-<topic>.md` | Replaces the frontend UIT document for new work. Required when `docs/qa/README.md` says so: black box per AC, white box per BR, QA sign-off. Template: `docs/qa/template.md`. Otherwise the plan records `QA report: n/a — <reason>` |
+| Frontend UIT document (legacy) | `docs/testing/<scope>-fe-uit.md` | History. Existing UIT documents stay; update one only when the plan of a running scope already names it |
 | Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates with `zDate`, pagination `page` and `take` (max 100), the error envelope, the PASETO and refresh-cookie flow, the ERD. Link to them; never copy them into a module folder |
 | Legacy module docs | `apps/api/docs/application/<module>/<feature>/README.md`, `frontend-integration.md`, `docs/App/<module>/` | History. Read them as input when a module has no `docs/modules/` folder yet. Do not add new content there |
 
@@ -101,18 +117,18 @@ An endpoint is ready for the frontend when all of these are true:
    (`ResponseSchema.safeParse(...)`).
 3. `api.md` lists the endpoint, its permission, its success code, and its error cases.
 4. The Postman collection has the endpoint.
-5. A scope with UI has its UIT document, or the plan records the N/A decision.
+5. A scope with UI has its QA report planned, or the plan records `QA report: n/a — <reason>`.
 
 ## When to update
 
 | Change | Update |
 |---|---|
 | New module | Create the folder and the index line (`feature-design`) |
-| New or changed business rule | `README.md` → Business rules, and `flow.md` if it changes a flow |
+| New or changed business rule | `README.md` → Business rules and its `ACn` rows, and `flow.md` if it changes a flow |
 | New attack path found in review or production | `README.md` → Abuse cases, and a test (T11) |
 | Prisma migration | `data.md` |
 | Endpoint added, changed, or removed | `api.md`, the Postman collection |
-| Screen, route, form, or list filter | `ui.md`, the UIT document |
+| Screen, route, form, or list filter | `ui.md` (Screen flow, Elements, Permission matrix of that screen), the QA report black box cases |
 | Plan finished | Change `planned (...)` to `implemented` in the same branch |
 
 The last task of every plan that changes a module updates its docs. The code review gate checks
@@ -126,9 +142,20 @@ that docs and code agree.
 - [ ] Every permission key in `api.md` and `ui.md` exists in, or is planned for,
       `packages/shared/src/rbac/permissions.ts`, with the form `<module>:<action>` or
       `<module>:<feature>:<action>`.
+- [ ] Every `BRn` has at least one `ACn`, and every `ACn` names its `BRn`.
+- [ ] With screens: `ui.md` has a Screen flow and an `Elements` table per new or touched
+      screen (the Transition note above).
+- [ ] With screens: the Permission matrix has no empty cell. The Consumer rule (rule 2)
+      holds.
+- [ ] With screens: every new or touched `ACn` in `README.md` names its screen or `-`.
 - [ ] `SOP decisions` lists each choice with its rule ID.
 - [ ] A module that touches money, stock, permissions, imports, exports, or scoped data has an
       `Abuse cases` table, and each row names its rule ID and test (T11).
-- [ ] The Postman collection and the UIT document match the change, or the plan records N/A.
+- [ ] Design: the README `## Acceptance criteria` section records the QA scope. Either a report
+      is needed (ACs for black box, BRs for white box), or `QA report: n/a — <reason>` where
+      `docs/qa/README.md` allows it. `feature-plan` copies the scope into `Execution Context`.
+- [ ] Finish (`branch-finish`): the Postman collection matches the change. A required QA report
+      has a result for every planned case and the QA sign-off. Otherwise the plan records
+      `QA report: n/a — <reason>`.
 - [ ] A module with new models has the `Normalization` table in `data.md`, and a `Reference check` when it used another schema.
 - [ ] Links between files resolve.
