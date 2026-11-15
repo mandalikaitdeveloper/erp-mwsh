@@ -120,7 +120,7 @@ State exactly one level, with the evidence:
 |---|---|
 | Implementation complete | Tasks done; some verification missing — name it |
 | Ready for PR | Full verify green on the final commit; security and parity checks green; gates closed; QA report PASS when required; docs current |
-| Ready to merge | Ready for PR + every `SOP Gate` job green on the PR head + no open blocking review |
+| Ready to merge | Ready for PR + `ci-ok` green on the PR head (`POLICY.md` → Manual merge rule, item 2) + no open blocking review |
 | Ready to deploy | Ready to merge + migration, rollback, configuration, and observability checks |
 
 Never claim a higher level than the evidence shows. A build does not prove UI behavior.
@@ -146,9 +146,9 @@ bun .agents/skills/github-tracking/scripts/gh.ts pr checks --sha <head sha>   # 
 ```
 
 Right after a push `pr checks` often prints `no check runs` or `in_progress`. Report that as
-"CI pending", never as green. The `Ready to merge` level needs a completed `success` for every
-job of `.github/workflows/sop-gate.yml`: `sop-gate`, `SECURITY QUALITY`,
-`backend-integration`, `frontend-ui`, and `backend-migration`.
+"CI pending", never as green. The `Ready to merge` level needs a completed `success` for the
+`ci-ok` job of `.github/workflows/sop-gate.yml`. A draft PR runs no CI: mark it ready for
+review once the readiness is `Ready for PR`, then read `ci-ok` (`docs/testing/ci.md`).
 When `no check runs` lasts, check the PR for a merge conflict first. GitHub runs no
 `pull_request` workflow for a PR that cannot merge (L095).
 
@@ -182,11 +182,13 @@ End the body with the attribution line that the session's commit and PR instruct
 
 ## 6. Merge
 
-The user merges. GitHub does not enforce the `SOP Gate` jobs on `main`, so before you tell the
-user a PR is ready to merge, check the `POLICY.md` → Manual merge rule items and report each
-one with its evidence: the result of every `SOP Gate` job on the head commit; the approved
-review file and SHA, and the diff comparison when the head moved after the approval (or the
-reviewer-`none` reason); open findings.
+The user merges. GitHub does not enforce `ci-ok` on `main`. Before you call a PR ready to
+merge, check each `POLICY.md` → Manual merge rule item and report its evidence:
+
+- the `ci-ok` result on the head commit, with each skipped job named;
+- the approved review file and SHA, and the diff comparison when the head moved after the
+  approval (or the reviewer-`none` reason);
+- the open findings.
 
 With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
 ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a
