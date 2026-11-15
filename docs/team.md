@@ -213,9 +213,9 @@ another owner.
 | CI, integration PR | The PR author login holds `QA`; each commit's author email | The final PR from `<branch>` to `main` holds the work of several positions. It passes when the author holds `QA` and every changed path is attributable. A path is attributable when a commit of an owning position changed it. A path that only a merge commit changes needs a merge author who owns it. Any other path fails, so an evil merge fails |
 | Local: no `--pr-author` | Each non-merge commit's author email | Advisory. `git commit --author` can set any email, so this run only warns the developer early. `branch-finish` §1 runs it in team mode |
 
-**Target, not active yet:** CI runs the `--pr-author` form in the always-on `workflow` job of
-`.github/workflows/sop-gate.yml`, with the full history (`fetch-depth: 0`). Until that wiring
-lands, only the local advisory run in `branch-finish` exists.
+**CI:** the always-on `workflow` job of `.github/workflows/sop-gate.yml` runs the `--pr-author`
+form on every PR, with the full history (`fetch-depth: 0`). `ci-ok` fails when it fails. The
+local run in `branch-finish` §1 warns earlier.
 
 **Residual limit.** GitHub Free on a private repository cannot enforce CODEOWNERS required
 reviews or required checks. The CI check and `POLICY.md` → Manual merge rule are the guard.

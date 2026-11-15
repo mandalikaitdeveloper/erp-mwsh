@@ -66,6 +66,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -82,6 +84,16 @@ jobs:
 
       - name: Root tooling typecheck
         run: bun run typecheck:scripts
+
+      # Team mode: every changed path must belong to a position the PR author holds
+      # (docs/team.md, read at the base revision). Solo mode at the base exits 0.
+      - name: Team positions
+        if: github.event_name == 'pull_request'
+        run: bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --pr-author "$PR_AUTHOR"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
 
   sop-gate:
     needs: changes
