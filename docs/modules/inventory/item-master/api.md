@@ -87,6 +87,17 @@ Add the four role endpoints under `inventory` → `item-master`; mark `paired-rm
 
 General receipt endpoints: see [flow.md#po-receipt-by-item-kind-im25](flow.md#po-receipt-by-item-kind-im25).
 
+Supplier prices of FG-only and general items (IM26). The body reuses `RequestSupplierMaterialsSchema` (at most one preferred); reads apply the IM19 supplier and price filters; writes apply the fragrance guard after the item lock.
+
+| Method + path | Permission | Success | Status |
+|---|---|---|---|
+| `GET /api/app/inventory/fg/:slug/suppliers` | `inventory:fg:read` | 200 | planned |
+| `PUT /api/app/inventory/fg/:slug/suppliers` | `inventory:fg:write` | 200 | planned |
+| `GET /api/app/purchase/general-items/:slug/suppliers` | `inventory:item:read` | 200 | planned |
+| `PUT /api/app/purchase/general-items/:slug/suppliers` | `inventory:item:write` | 200 | planned |
+
+RM items keep their supplier rows in the RM create and edit body, as today.
+
 | Method + path | Permission | Success | Status |
 |---|---|---|---|
 | `GET /api/app/purchase/general-items` | `inventory:item:read` | 200 (paged) | planned |

@@ -120,7 +120,7 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC3 | Given a dual-role item with a forecast of 100 and a stock of 40 in `FG_BOM` mode, then its RM need uses 100 and its stock is 40, counted once. | service test |
 | AC4 | Given a dual-role item bought through a PO to an FG warehouse, when the QC handover is received, then the item balance moves from the QC warehouse to the FG warehouse. | service test |
 | AC5 | Given an FG-only item outside a QC warehouse, when a posting sends `HOLD` or 2.5, then 422 and nothing is posted. Given the same item in a QC warehouse after a PO receipt, `HOLD` is accepted (IM10). | service test |
-| AC6 | Given a role removal and a `HOLD` posting for the same item at the same time, then one waits on the item lock, and no `HOLD` balance exists on an item without the RM role. | race test (T07) |
+| AC6 | Given a role removal and a `HOLD` posting for the same item at the same time, then one waits on the item lock, and no `HOLD` balance exists on an item without the RM role outside a `QC_INCOMING` warehouse (IM10). | race test (T07) |
 | AC7 | Given the backfill on a copy of production, then the reconciliation formulas of [data.md#reconciliation](data.md#reconciliation) hold, and the old tables keep their row counts. | migration test + run log |
 | AC8 | Given an integration client after the release, then each catalog response matches the saved baseline shape, and each value equals the baseline or the approved value map. | route test |
 | AC9 | Given a `DISCONTINUE` item, when a user adds it to a new PO, then 422; an open PO is unchanged. | route test |
@@ -134,8 +134,8 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC20 | Given a general item, when an editor tries to add an FG or RM role, then 409. | route test |
 | AC21 | Given a general item, then it is absent from the FG and RM lists, FG forecast, RM planning, recipe pickers, Prodev, and the integration catalog. | service test |
 | AC22 | Given a general item with a PO line or a supplier price, when Trash then clean runs, then clean refuses it (Restrict); restore works; after a clean of an unreferenced general item its SKU stays in the registry. | route test |
-| AC23 | Given a PO with one RM line and one general line, when the general line is received twice with the same idempotency key and once in parallel with another receipt, then it is received once, the RM line still waits for QC, and the PO status counts both lines. Reversing the general receipt changes no stock. | route + race test |
-| AC24 | Given an FG-only item, when an FG editor saves a supplier price with a fragrance supplier and no fragrance access, then 403; two parallel preferred-supplier saves leave one preferred row. | route + race test |
+| AC23 | Given a PO with one RM line and one general line: a partial general receipt of 3 of 10, then a second of 7, receives the line in full; a replay with the same idempotency key returns the first result; a parallel receipt over the remaining quantity is refused; the RM line still waits for QC; the PO status counts both lines. Reversing a general receipt needs a reason, changes no stock, and a replayed reversal returns the first result; a second reversal of the same receipt answers 409. | route + race test |
+| AC24 | Given an FG-only item and a general item: an editor without fragrance access who saves a fragrance supplier gets 403; a reader without supplier or fragrance access gets the price rows filtered as on RM (IM19); two parallel preferred-supplier saves on each kind leave one preferred row. | route + race test |
 | AC17 | Given a pending RM stock import job created before the release, when the release runs, then the job is drained by the old worker before the backup, or discarded; no old job runs on the new build. | release runbook check on the copy of production |
 | AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
@@ -146,7 +146,7 @@ Rules that this design replaces in other modules (their docs change in the plan)
 |---|---|---|---|---|---|---|
 | AB1 | Role escalation by body | An RM editor sends FG fields in an RM body | 422 `VALIDATION_ERROR` (strict schema) | S10, IM6 | route test | planned |
 | AB2 | Double submit | The same create sent twice or in parallel | One item; the second gets 409 on the SKU | D13, S11 | race test | planned |
-| AB3 | HOLD after role removal | Parallel role removal and `HOLD` posting | One waits; no `HOLD` without the RM role | D14, IM10 | race test (T07) | planned |
+| AB3 | HOLD after role removal | Parallel role removal and `HOLD` posting | One waits; no `HOLD` outside a QC warehouse for an item without the RM role | D14, IM10 | race test (T07) | planned |
 | AB4 | Cross-scope read | n/a: items are global master data with no scope (S05) | — | S09 | n/a | — |
 | AB5 | Write to a frozen table | New code writes an old table | The arch test fails | IM16 | arch test | planned |
 | AB6 | Role added by import | An FG import row matches an RM-only item by SKU | Row error unless the actor has `inventory:fg:write`; other rows continue | IM6 | import test | planned |

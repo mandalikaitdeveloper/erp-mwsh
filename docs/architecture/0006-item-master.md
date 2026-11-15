@@ -19,7 +19,7 @@ both tables. Users see two records for one good.
    A role item has one or two roles; a general item has none (machines, tools, office supplies). No role flag column on `items`.
 3. Stock, issuance, and movements belong to the item: `item_stocks`, `item_issuances`,
    `stock_movements.item_id`. Every quantity is `Decimal(18,2)`. The ledger enforces the role rules
-   (whole quantities for the FG role, `HOLD` for the RM role) under the item row lock.
+   (whole quantities for the FG role; `HOLD` for the RM role, and for any role item in a QC warehouse) under the item row lock.
 4. `items.id` reuses the old FG or RM UUID. A pair keeps the FG id. Child FK columns keep their names
    (`fg_id`, `rm_id`); their targets move to the role tables, so a recipe header can only reference an item with the FG role
    and a recipe line an item with the RM role. PO lines and supplier prices reference `items` (any kind).
