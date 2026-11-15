@@ -19,7 +19,8 @@ erDiagram
     FINISH_GOOD_DETAIL ||--o| FG_RECIPE : "recipe header"
     FG_RECIPE ||--o{ FG_RECIPE_ITEM : lines
     RAW_MATERIAL_DETAIL ||--o{ FG_RECIPE_ITEM : component
-    RAW_MATERIAL_DETAIL ||--o{ PURCHASE_ORDER_ITEM : "bought as"
+    ITEM ||--o{ PURCHASE_ORDER_ITEM : "bought as"
+    ITEM ||--o{ SUPPLIER_MATERIAL : "supplied by"
     PURCHASE_ORDER_ITEM ||--o{ QC_INCOMING_ITEM : "composite (po_item_id, po_id, rm_id)"
     QC_INCOMING_ITEM ||--o{ QC_LOT : "composite (..., rm_id)"
     ITEM {
@@ -73,9 +74,10 @@ Column names stay (K5). Role rows are never hard-deleted outside clean Trash and
 |---|---|---|---|---|
 | `finish_good_forecast_params.fg_id`, `raw_material_forecast_params.rm_id` | Cascade | role table | Cascade | configuration, created with the role |
 | `fg_safety_stocks.fg_id`, `rm_safety_stocks.rm_id`, `rm_planning_visibilities.rm_id`, `rm_need_overrides.rm_id` | Cascade | role table | Cascade | planning configuration |
-| `supplier_materials.raw_material_id` | Cascade | `raw_material_details` | Cascade | configuration |
+| `supplier_materials.raw_material_id` | Cascade | `items` (IM26) | Restrict | supplier price per item; Restrict because a price is history for POs |
 | `forecasts.fg_id`, `rm_forecasts.rm_id`, `fg_recipes.fg_id`, `prodev_recommendation_corrections.rm_id` | Cascade | role table | Restrict | history: blocks clean Trash and retention |
-| `fg_recipe_items.rm_id`, `rm_work_orders.rm_id`, `rm_work_order_changes.rm_id`, `rm_recommendation_corrections.rm_id`, `rm_planning_notes.rm_id`, `rm_planning_note_revisions.rm_id`, `rm_anchor_group_items.rm_id`, `discontinue_anchors.anchor_rm_id`, `purchase_order_items.rm_id`, `purchase_approval_corrections.anchor_rm_id` | Restrict | `raw_material_details` | Restrict | history |
+| `fg_recipe_items.rm_id`, `rm_work_orders.rm_id`, `rm_work_order_changes.rm_id`, `rm_recommendation_corrections.rm_id`, `rm_planning_notes.rm_id`, `rm_planning_note_revisions.rm_id`, `rm_anchor_group_items.rm_id`, `discontinue_anchors.anchor_rm_id`, `purchase_approval_corrections.anchor_rm_id` | Restrict | `raw_material_details` | Restrict | history |
+| `purchase_order_items.rm_id` | Restrict | `items` (IM15: RM, FG, or general item) | Restrict | history; the column name stays (K5) |
 | `prodev_projection_members.fg_id`, `prodev_projection_members.reference_fg_id`, `discontinue_anchors.fg_id`, `qc_handover_items.fg_id` | Restrict | `finish_good_details` | Restrict | history |
 | `qc_incoming_items (po_item_id, po_id, rm_id)` → `purchase_order_items` | composite | unchanged chain | Restrict | follows `purchase_order_items.rm_id` |
 | `qc_lots (incoming_item_id, incoming_id, po_item_id, rm_id)` → `qc_incoming_items` | composite | unchanged chain | Restrict | follows the chain |

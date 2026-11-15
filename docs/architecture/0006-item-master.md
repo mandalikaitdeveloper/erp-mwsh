@@ -52,4 +52,4 @@ both tables. Users see two records for one good.
 
 ## Extension point
 
-Purchases outside production (machines, office supplies, services) and a Purchase Request module are out of scope. The "Others" group (`is_others`) is no workaround: its items are still forecast. A later design can add a third role table (for example a general item role) without a change to `items` or the SKU. User decision, 2026-11-15.
+A Purchase Request module is out of scope. General items (machines, tools, office supplies) are in scope as items without a role, managed in the Purchase menu, bought through a PO, and received without QC or stock (user decision 2026-11-15). The "Others" group (`is_others`) is no workaround: its items are still forecast. A later design can add a third role table (for example a general item role) without a change to `items` or the SKU. User decision, 2026-11-15.

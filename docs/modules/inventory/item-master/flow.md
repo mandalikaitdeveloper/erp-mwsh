@@ -146,3 +146,12 @@ At the release, a one-time rekey job rewrites both sheets from `items`, so the r
 | FG sheet sync, RM sheet sync | existing queues | IM20 | existing locks | existing | planned |
 | FG stock import, RM stock import | existing queues | upload | existing locks; ledger | existing | planned |
 | Issuance import FG, RM | existing queues | upload | existing locks + item lock (IM9) | existing | planned |
+
+## PO receipt by item kind (IM25)
+
+| Item kind | Receipt path |
+|---|---|
+| Role item (RM, FG, or both) | QC Incoming → lots → QC decision → handover → `item_stocks` (unchanged path, FG warehouse destination when the item has the FG role) |
+| General item | The receipt marks the line received. No QC Incoming, no lot, no `item_stocks` posting, no movement |
+
+The receipt service reads the item kind under the item lock (IM4), never from the request (AB16).

@@ -100,3 +100,13 @@ Only `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`: `features/outlet/safety-stock/for
 
 Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). A user with one read key sees one
 menu; the role badge still shows "FG + RM".
+
+## Barang Umum (Purchase menu)
+
+General items (IM24). Floorplan: list report (DS-F01). Route under the Purchase menu, for example `/purchase/general-items` (final path in the plan). Read `inventory:item:read`; actions Tambah, Ubah, Ubah status, Pindahkan ke Sampah with `inventory:item:write` and `inventory:item:delete`. No role badge, no stock column. Create dialog: SKU, Nama, Satuan, Kategori, Status, Deskripsi (one group, DS-F04).
+
+| Screen | Mode | Page size | Decided |
+|---|---|---|---|
+| Barang Umum | paged | 25 | 2026-11-15, user |
+
+The PO line picker lists role items with the RM or FG role and general items. A general item line shows "Tanpa QC" and has no warehouse stock effect (IM25).

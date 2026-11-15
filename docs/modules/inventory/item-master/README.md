@@ -9,7 +9,7 @@ Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md) · ADR
 
 One physical good can be sold as an FG and bought as an RM. Kertas Tester, atomizers, and the gift card are examples. Today ERP stores such a good twice: one `finish_goods` row, one `raw_materials` row, a `paired_fg_id` link, a 1:1 recipe, and a stock setting that adds the two balances. Users see two records with one name.
 
-This design stores each good once as an **item**. An item has the **FG role**, the **RM role**, or both. Stock, issuance, and movements belong to the item, so one good has one balance.
+This design stores each good once as an **item**. An item has the **FG role**, the **RM role**, or both. A **general item** has no role: a machine, a tool, or office supplies that purchase buys but nobody forecasts, produces, or sells (user decision 2026-11-15). Stock, issuance, and movements belong to the item, so one good has one balance.
 
 ## Codebase findings
 
@@ -38,7 +38,7 @@ This design stores each good once as an **item**. An item has the **FG role**, t
 
 ## Actors and permissions
 
-The keys stay per role (user decision Q5). No new key. The full matrix per operation is in [api.md#permission-matrix](api.md#permission-matrix).
+The keys stay per role (user decision Q5). General items get the new keys `inventory:item:*` (user decision 2026-11-15). The full matrix per operation is in [api.md#permission-matrix](api.md#permission-matrix).
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
@@ -46,6 +46,7 @@ The keys stay per role (user decision Q5). No new key. The full matrix per opera
 | RM editor | Create an RM item; edit RM fields; add the RM role to an FG item | `inventory:rm:write` | master data, all | planned |
 | FG / RM deleter | Remove a role; Trash, restore, clean Trash (every role of the item) | `inventory:fg:delete`, `inventory:rm:delete` | master data, all | planned |
 | FG / RM reader | Read the FG list or the RM list | `inventory:fg:read`, `inventory:rm:read` | master data, all | planned |
+| Purchase staff | Create, edit, read, and Trash general items in the Purchase menu | `inventory:item:read`, `inventory:item:write`, `inventory:item:delete` (new keys) | master data, all | planned |
 | Any signed-in user | List item categories (global lookup, BSEC001 allowlist) | none | master data, all | planned |
 
 Categories have no editor screen. Create and import make a category by name (`apps/api/src/lib/get-or-create.ts:10,34`); after the release both make an `item_categories` row.
@@ -63,7 +64,7 @@ Out of scope:
 - A drop or rename of any old table or column (K1). The old tables become frozen history (K9).
 - A staged deployment per phase. P1–P4 are implementation slices only (user decision, review r1 F1).
 - A new Integration API version; one combined "Item" screen (Q6); a unit conversion between roles; an organization boundary.
-- Purchases outside production (machines, office supplies, services) and a Purchase Request module: a later design that adds a third role table ([ADR 0006](../../../architecture/0006-item-master.md#extension-point)). The `is_others` group is still forecast, so it is no workaround.
+- A Purchase Request module. General items (IM24) are in scope; a request and approval flow before the PO is not.
 
 ## Business rules
 
@@ -72,7 +73,7 @@ Out of scope:
 | IM1 | One item = one physical good. Its identity is the **SKU** (`items.sku`); it replaces `finish_goods.code` and `raw_materials.barcode`. Every SKU ever used is reserved in `item_sku_registry` (PK `sku`), also after clean Trash and retention, so a SKU is never reused. Create, import, and SKU edit insert the registry row in the same transaction; a PK violation answers 409. | DB primary key + unique | planned |
 | IM1a | `items.sku` cannot change once the item has a `finish_good_details` row, active or removed: it is the integration SKU (`docs/integration/README.md:73`; FG update ignores `code` today, `inventory/fg/fg.service.ts:373`). An item that never had the FG role keeps today's RM barcode edit, as a SKU edit. |
 | IM1b | One term everywhere: column `sku`, wire field `sku` in the FG and RM app API, UI label "SKU" in both menus, import and export header "SKU". Import accepts the old headers (FG code, RM barcode) as aliases. The Integration API keeps `code` and `fg_code` on the wire (Q4); the adapter maps them to `sku`. | service | planned |
-| IM2 | An item has a role while its role row exists with `removed_at IS NULL`. A live item has at least one active role. | service under the item lock | planned |
+| IM2 | An item has a role while its role row exists with `removed_at IS NULL`. An item is either a **role item** (at least one active role) or a **general item** (no role row ever). A general item never gets a role, and a role item never becomes general (user decision 2026-11-15). | service under the item lock (IM4) | planned |
 | IM3 | `items.status` is `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE`. Effects and transitions: [flow.md#status](flow.md#status). | Prisma enum + service | planned |
 | IM4 | Every write that reads roles or permissions locks the item rows first, in item id order, then reads the roles and checks permissions and guards ([flow.md#locks](flow.md#locks)). | service | planned |
 | IM5 | Status change, Trash, restore, clean Trash, and import revival need the key of every active role of the item ([api.md#permission-matrix](api.md#permission-matrix)). | service after IM4 | planned |
@@ -85,7 +86,7 @@ Out of scope:
 | IM12 | Prodev BR12 protects a member item on every writer of a protected field: FG and RM edit, status, bulk status, Others bulk action, Trash, imports, role removal. A Prodev member stays FG-only: adding the RM role to an open member is refused, and Prodev adopts only items without an active RM role. | service after IM4 | planned |
 | IM13 | Demand and stock of a dual-role item: [flow.md#rm-planning](flow.md#rm-planning). Its stock counts once. | forecast RM planning | planned |
 | IM14 | A recipe item cannot be the recipe's own FG item. | service | planned |
-| IM15 | A new PO line refuses a `DISCONTINUE` item. An open PO keeps its lines. | service | planned |
+| IM15 | A PO line references `items` directly: a role item (RM, FG, or both) or a general item. A new PO line refuses a `DISCONTINUE` item. An open PO keeps its lines. RM Recommendation, Work Orders, and anchor groups stay on the RM role. | DB FK + service | planned |
 | IM16 | After the release, no code writes the old tables (K9). | arch test + grep gate | planned |
 | IM17 | The backfill stops with an error when a precondition fails ([data.md#backfill](data.md#backfill)). | migration SQL | planned |
 | IM18 | Every old FG or RM id and slug resolves to its item through `item_legacy_refs`. Old documents keep their posted identity. | DB + service | planned |
@@ -94,6 +95,9 @@ Out of scope:
 | IM21 | A canonical item slug never equals a legacy slug of another item. Slug lookup tries the canonical slug first, then the legacy slug of the menu's source (`FG` or `RM`). | backfill precondition + create and edit service | planned |
 | IM22 | The integration catalog keeps a tombstone for every FG that leaves the catalog, also after clean Trash, retention, and for FG `KA-0.4MM`. The tombstone stores the full catalog snapshot of the FG at that moment, so the response keeps the wire shape ([api.md#integration-api-apiintegrationv1](api.md#integration-api-apiintegrationv1)). | `item_catalog_tombstones` | planned |
 | IM23 | An integration stock document accepts an item that still exists and ever had the FG role: an active or removed `finish_good_details` row, or a trashed item. Catalog eligibility (active FG role) is separate. A SKU of an item removed by clean Trash is refused with 422, as today (`stock-document.service.ts:118-126`); clean Trash removes only items without posted history (`inventory/fg/fg.service.ts:715-759`). User decision on review r6 F37. | integration stock document service | planned |
+| IM24 | A general item is created, edited, and trashed only in the Purchase menu screen "Barang Umum", with `inventory:item:*`. It has a SKU, name, unit, category, and status. It never enters FG forecast, RM planning, recipes, Prodev, sales, or the integration catalog. | route + service | planned |
+| IM25 | A PO line of a general item is received without QC Incoming and without a stock posting: the receipt marks the line received. A PO line of a role item keeps the QC Incoming path (`QC_RECEIPT_REQUIRED`) and posts `item_stocks`. | purchase receipt service | planned |
+| IM26 | Supplier prices (`supplier_materials`) belong to the item: an RM, FG, or general item can have suppliers and prices for a PO. RM-only rules (fragrance guard IM19, preferred supplier per RM) apply per item. | DB FK + service | planned |
 
 Rules that this design replaces in other modules (their docs change in the plan):
 
@@ -124,6 +128,9 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC12 | Given pair F/R with slugs `bar`/`foo` and pair G/S with slugs `foo`/`baz`, then the backfill stops at BF-P9 and names both items. | migration test |
 | AC14 | Given FG A with SKU X in Trash, when a user creates an item with SKU X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
 | AC16 | Given FG A with SKU X cleaned from Trash, when a user creates an item with SKU X, then 409 (registry); when a stock document with `fg_code = X` arrives, then 422 "FG code tidak dikenal", as today. Given a dual-role item whose FG role was removed, when an offline sale with its SKU arrives, then the document posts to that item. | route test |
+| AC18 | Given a purchase staff member with `inventory:item:write`, when they create a general item and add it to a PO, then the PO line saves; when the PO is received, then the line is received without a QC Incoming and no `item_stocks` row changes. | route test |
+| AC19 | Given an FG-only item, when purchase adds it to a PO with an FG warehouse destination, then the line saves and its receipt goes through QC Incoming to `item_stocks`. | route test |
+| AC20 | Given a general item, when an editor tries to add an FG or RM role, then 409. | route test |
 | AC17 | Given a pending RM stock import job created before the release, when the release runs, then the job is drained by the old worker before the backup, or discarded; no old job runs on the new build. | release runbook check on the copy of production |
 | AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
@@ -146,6 +153,7 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AB12 | RM field leak through FG | An FG reader requests a dual-role item | No supplier, price, or RM-only field in the response | IM19 | route test | planned |
 | AB13 | Fragrance guard bypass through FG | An actor with both write keys but no fragrance access renames a fragrance item through FG edit, bulk action, or import | 403, or a row error | IM19 | route + import test | planned |
 | AB15 | Fragrance guard bypass through role removal | An actor with FG write, RM write, and RM delete but no fragrance access removes the RM role, renames the item through FG, and re-activates the RM role | 403 at the removal (IM19) | IM19 | route test | planned |
+| AB16 | Stock-free receipt abuse | A user adds a role item to a PO as if it were general to skip QC | The receipt follows the item's kind, read under the item lock, not a client flag | IM25, S10 | route test | planned |
 | AB14 | Prodev finish on a dual-role item | An RM role is added to an open Prodev member, then finish changes its status | The RM add is refused (409 Prodev guard) | IM12 | route test | planned |
 
 ## SOP decisions

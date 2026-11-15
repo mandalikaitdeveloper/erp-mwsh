@@ -81,3 +81,16 @@ Check (AC8): a saved baseline per endpoint; the post-release response has the sa
 ## Postman
 
 Add the four role endpoints under `inventory` → `item-master`; mark `paired-rm` removed.
+
+## General items (IM24)
+
+| Method + path | Permission | Success | Status |
+|---|---|---|---|
+| `GET /api/app/purchase/general-items` | `inventory:item:read` | 200 (paged) | planned |
+| `GET /api/app/purchase/general-items/:slug` | `inventory:item:read` | 200 | planned |
+| `POST /api/app/purchase/general-items` | `inventory:item:write` | 201 | planned |
+| `PATCH /api/app/purchase/general-items/:slug` | `inventory:item:write` | 200 | planned |
+| `PATCH /api/app/purchase/general-items/status/:slug` | `inventory:item:write` | 200 | planned |
+| `DELETE /api/app/purchase/general-items/:slug`, restore, clean Trash | `inventory:item:delete` | 200 | planned |
+
+Role endpoints refuse a general item (409, AC20). The PO line contract references an item id or slug of any kind (IM15). The PO detail returns `item_kind` (`ROLE` or `GENERAL`) and `fg_role`.
