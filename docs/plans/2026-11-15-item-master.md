@@ -21,7 +21,7 @@ The FK retarget changes the Prisma client for every module at once. No backend m
 
 1. One serial backend track `be` (T0–T20) in one worktree. Tasks T2–T19 may leave `bun run --cwd apps/api typecheck` red in modules that a later task moves. Each of these tasks proves its own scope with its tests (N1).
 2. The **contract SHA** is the commit of T20, the first commit where every flow §6.2 step 4 command is green. It is recorded in Execution Context.
-3. The `fe` track (T21–T24) forks from the contract SHA.
+3. The `fe` track (T21–T24) forks from the contract SHA. **Exception (user, 2026-11-15 19:42):** `fe` forks from the T1 commit instead (`8b75bf7d2`, worktree `feature/item-master-fe`) and runs in parallel with T2–T20 on the T1 `@erp/shared` contract, with Vitest as its proof. The orchestrator merges each later `be` contract change into `fe`, and the `fe` worker adapts. The full web typecheck, `check:parity --strict`, and the merge wait for T20 (flow §6.2 deviation, accepted risk: rework when the contract changes).
 4. The `be` security checkpoint and CODE review run after T20, on a green API.
 
 ## Tasks
@@ -67,7 +67,7 @@ Notes (only decisions a skill template cannot show):
 - **N4 — test infrastructure.** T1 owns `setup.ts`, `setup.reset.test.ts`, and the migration tests. A shared fixture under `apps/api/src/test/fixtures/` migrates in the earliest task that runs a test using it: `fg-issuance-contract.ts` in T1 (it mirrors the issuance contract), `pair-unit.ts` in T3 (first user `inventory/fg/fg.routes.test.ts`). `rbac.ts` holds no item data and does not change. T20 owns any fixture that no earlier task needs.
 - **N5 — task size.** T1, T3, and T13 are large. A worker at the cost cap ends with `Outcome: checkpoint`; the orchestrator dispatches a continuation on the same task. Still one commit per task.
 - **N6 — N+1 and query plans (D02, D09, T09).** Each list, detail, or report query that T3, T4, T7, T8, T11, T13, T16, T19, and T26 change gets a batch-read review in the task report and an `EXPLAIN ANALYZE` of the new join on the test database (T19: the live catalog and tombstone merge with its filter and keyset). If no statement-count helper exists for that query, the report says "T09 helper missing" and names the query (`rules/testing.md`).
-- **N8 — web compile fixes in the contract lock (L115).** `bunx turbo run typecheck --filter=@erp/web` must be green at the contract SHA, but T1 renames `code`/`barcode` to `sku` and removes status values and pair fields. T20 makes only the mechanical web edits that the web typecheck lists: field renames, removed enum values (`fg.labels.ts`, `outlet/safety-stock/format.ts`, `forecast/rm/components/rm-filter-row.tsx`), and removed pair fields left as `undefined`-safe reads. No new UI, no new behavior. The T20 report lists every web file it touched; `fe` owns those files from the contract SHA on.
+- **N8 — web compile fixes in the contract lock (L115).** With the parallel `fe` track (exception above), `fe` owns these web fixes from the start; T20 makes no web edit. `bunx turbo run typecheck --filter=@erp/web` must be green at the contract SHA, but T1 renames `code`/`barcode` to `sku` and removes status values and pair fields. T20 makes only the mechanical web edits that the web typecheck lists: field renames, removed enum values (`fg.labels.ts`, `outlet/safety-stock/format.ts`, `forecast/rm/components/rm-filter-row.tsx`), and removed pair fields left as `undefined`-safe reads. No new UI, no new behavior. The T20 report lists every web file it touched; `fe` owns those files from the contract SHA on.
 - **N9 — test file per task (PLAN review r1–r5 F1).** A test file runs in the latest task among the code it reaches: direct imports, test helpers and fixtures followed recursively (`prodev.seed.ts`, `qc-flow.fixture.ts`), and subprocess runs of `prisma/seed.ts` or `apps/api/scripts/`. A transitive import audit of all 435 files (it misses a file read through `Bun.file`; `purchase-index-plans` was found this way and moved to T16, L168) under `apps/api/src/test/` on 2026-11-15 found no file below that reaches a later task. `setup.ts` and `src/app.ts` do not count: T1 owns the first, and the second only loads modules (see N1). Paths are under `apps/api/src/test/`. Each task also runs the new tests it writes. Every file still runs, with every assertion, at T20.
 
 | Task | Test files |
@@ -185,7 +185,7 @@ T1 adds the `inventory:item:*` keys, so `fe` owns `permission-scopes.ts` (T28). 
 - GitHub tracking: no
 - Team mode: solo
 - Contract SHA: `PENDING` (the T20 commit)
-- Fork SHA (track worktrees start here): `be` = `56cf3460c` (worktree `../ERP-FLAMBOYAN-item-master-be`, branch `feature/item-master-be`); `fe` = `PENDING` (the contract SHA)
+- Fork SHA (track worktrees start here): `be` = `56cf3460c` (worktree `../ERP-FLAMBOYAN-item-master-be`, branch `feature/item-master-be`); `fe` = `8b75bf7d2` (T1 + fix, worktree `../ERP-FLAMBOYAN-item-master-fe`, branch `feature/item-master-fe`; exception, Track shape §3)
 - Base commit: `56cf3460c` (plan approval)
 - Environment per track (O3, 2026-11-15):
 
