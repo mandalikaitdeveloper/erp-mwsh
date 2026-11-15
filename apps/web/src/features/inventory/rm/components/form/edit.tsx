@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { DialogFooter } from "@/components/ui/dialog";
 import { errorAtom } from "@/shared/store";
-import { handleApiFormError, isPairUnitLocked } from "@/lib/utils/error";
-import type { ApiClientError } from "@/lib/api";
+import { showRMFormError } from "./item-error";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { RMFormSchema, toRMRequest, toRMSupplierFormRow, type RMFormValues } from "../../rm.schema";
@@ -48,7 +47,7 @@ export function EditRMBody({
         resolver: zodResolver(RMFormSchema) as never,
         defaultValues: {
             name: "",
-            barcode: null,
+            sku: "",
             min_stock: null,
             unit: "",
             raw_mat_category: "",
@@ -62,7 +61,7 @@ export function EditRMBody({
         if (rm) {
             form.reset({
                 name: rm.name,
-                barcode: rm.barcode,
+                sku: rm.sku,
                 min_stock: rm.min_stock ?? null,
                 unit: rm.unit ?? "",
                 raw_mat_category: rm.raw_mat_category?.name ?? "",
@@ -84,14 +83,7 @@ export function EditRMBody({
             await update.mutateAsync({ slug, body: withRMForecastAccess(converted.body, canEditForecast) });
             onSuccess?.();
         } catch (e) {
-            // FG paired RM link P12: the message names the refused change; Others when the user just turned it on.
-            if (isPairUnitLocked(e)) {
-                form.setError(values.is_others && !rm?.is_others ? "is_others" : "unit", { type: "server", message: e.message });
-                return;
-            }
-            if (!handleApiFormError(e, form.setError)) {
-                setError({ message: (e as ApiClientError).message || "Gagal memperbarui RM" });
-            }
+            showRMFormError(e, form.setError, setError, "Gagal memperbarui RM");
         }
     };
 
@@ -99,7 +91,7 @@ export function EditRMBody({
 
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex min-w-0 flex-col gap-4">
-            <RMFormFields idPrefix="rm-edit" fallbackSuppliers={supplierFallbacks} canEditForecast={canEditForecast} />
+            <RMFormFields idPrefix="rm-edit" fallbackSuppliers={supplierFallbacks} canEditForecast={canEditForecast} skuLocked={rm?.roles.includes("FG") ?? false} />
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={onCancel}>
                     Batal

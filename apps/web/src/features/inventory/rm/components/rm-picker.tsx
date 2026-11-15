@@ -17,7 +17,7 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
-type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name" | "barcode"> & Partial<Pick<ResponseRMDTO, "unit">>;
+type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name" | "sku"> & Partial<Pick<ResponseRMDTO, "unit">>;
 type PickerResult = Pick<PaginatedResponse<PickerMaterial>, "items" | "total">;
 type PickerQueryKey = readonly [string, object];
 export type RmPickerQueryParams = {
@@ -56,8 +56,8 @@ interface PickedRm {
     label: string;
 }
 
-function formatRmLabel(rm: { barcode: string | null; name: string }): string {
-    return rm.barcode ? `${rm.barcode} — ${rm.name}` : rm.name;
+function formatRmLabel(rm: { sku: string; name: string }): string {
+    return `${rm.sku} — ${rm.name}`;
 }
 
 export function RmPicker({
@@ -121,7 +121,7 @@ export function RmPicker({
             <PopoverContent className="w-80 p-0" align="start">
                 <Command shouldFilter={false}>
                     <CommandInput
-                        placeholder="Cari barcode atau nama..."
+                        placeholder="Cari SKU atau nama..."
                         value={searchInput}
                         onValueChange={setSearchInput}
                     />

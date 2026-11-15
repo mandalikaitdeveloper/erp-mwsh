@@ -10,11 +10,11 @@ export function RMStockSummaryColumns(
 
     return [
         {
-            accessorKey: "barcode",
-            header: "Code",
+            accessorKey: "sku",
+            header: "SKU",
             cell: ({ row }) => (
                 <div className="flex flex-col">
-                    <span className="text-sm font-bold text-foreground">{row.original.barcode ?? "—"}</span>
+                    <span className="text-sm font-bold text-foreground">{row.original.sku}</span>
                     <span className="text-[11px] text-muted-foreground">{row.original.name}</span>
                 </div>
             ),

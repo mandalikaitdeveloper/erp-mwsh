@@ -15,12 +15,12 @@ beforeAll(() => {
     Element.prototype.scrollIntoView = () => {};
 });
 
-type Item = { slug: string; name: string; barcode: string | null };
+type Item = { slug: string; name: string; sku: string };
 type ListParams = { search?: string };
 
 const DEFAULT_ITEMS: Item[] = [
-    { slug: "rm-a", name: "RM A", barcode: "BC-A" },
-    { slug: "rm-b", name: "RM B", barcode: "BC-B" },
+    { slug: "rm-a", name: "RM A", sku: "BC-A" },
+    { slug: "rm-b", name: "RM B", sku: "BC-B" },
 ];
 
 // Configurable per test: page items (optionally by search), reported total, and error.
@@ -126,7 +126,7 @@ describe("RmPicker", () => {
 
     it("keeps the picked label after searching for something that excludes it", async () => {
         pageItems = (params) =>
-            params.search ? [{ slug: "rm-c", name: "RM C", barcode: "BC-C" }] : DEFAULT_ITEMS;
+            params.search ? [{ slug: "rm-c", name: "RM C", sku: "BC-C" }] : DEFAULT_ITEMS;
         renderWithClient(<ControlledPicker />);
 
         fireEvent.click(screen.getByRole("button"));
@@ -134,7 +134,7 @@ describe("RmPicker", () => {
         fireEvent.click(screen.getByText(/BC-A — RM A/));
 
         fireEvent.click(screen.getByRole("button"));
-        fireEvent.change(screen.getByPlaceholderText("Cari barcode atau nama..."), { target: { value: "zzz" } });
+        fireEvent.change(screen.getByPlaceholderText("Cari SKU atau nama..."), { target: { value: "zzz" } });
         await waitFor(() => expect(screen.getByText(/BC-C — RM C/)).toBeDefined());
 
         expect(screen.getByText("BC-A — RM A")).toBeDefined();

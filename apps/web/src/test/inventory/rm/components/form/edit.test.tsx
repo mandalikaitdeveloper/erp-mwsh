@@ -48,7 +48,7 @@ describe("EditRMBody — z_value field", () => {
         updateMock.mockReset();
         detailMock.mockReset();
         setAtomMock.mockReset();
-        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8 });
+        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8 });
     });
 
     test.each(["inventory:rm-forecast:read", "inventory:rm-forecast:write"])("ordinary Master edits omit Z-value when %s is missing", async (missing) => {
@@ -68,7 +68,7 @@ describe("EditRMBody — z_value field", () => {
         expect(input).toBeTruthy();
     });
     test("blocks the edit form when backend denies material edit", async () => {
-        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8, can_edit: false });
+        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: 1.8, can_edit: false });
         renderDialog();
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
@@ -76,7 +76,7 @@ describe("EditRMBody — z_value field", () => {
     });
 
     test("renders the default z_value when the RM has no value", async () => {
-        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: null });
+        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: null });
 
         renderDialog();
 
@@ -105,7 +105,7 @@ describe("EditRMBody — z_value field", () => {
             supplier_currency: "IDR", min_buy: 25, lead_time: 14, is_preferred: true,
         };
         detailMock.mockResolvedValue({
-            name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null,
+            name: "Kain Katun", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null,
             suppliers: [
                 { ...link, currency: "USD", unit_price: 12.5 },
                 { ...link, supplier_slug: "cv-wangi", supplier_name: "CV Wangi", currency: "IDR", unit_price: 185000, is_preferred: false },
@@ -143,7 +143,9 @@ describe("EditRMBody — z_value field", () => {
     });
 });
 
-describe("EditRMBody — pair unit lock (FG paired RM link P12, AC14)", () => {
+describe("EditRMBody — item error codes (N7, IM1, IM1a)", () => {
+    const detail = { name: "Kertas Tester", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: false, z_value: null };
+
     beforeEach(() => {
         permissionState.permissions = new Set(["inventory:rm:write"]);
         updateMock.mockReset();
@@ -151,29 +153,54 @@ describe("EditRMBody — pair unit lock (FG paired RM link P12, AC14)", () => {
         setAtomMock.mockReset();
     });
 
-    test("shows 422 PAIR_UNIT_LOCKED on the unit field for a unit change", async () => {
-        detailMock.mockResolvedValue({ name: "Kertas Tester", slug: "kain-katun", barcode: "FG-001", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: false, z_value: null });
+    test("shows ITEM_SKU_TAKEN (409) on the SKU field", async () => {
+        detailMock.mockResolvedValue(detail);
         const { ApiClientError } = await import("@/lib/api");
-        updateMock.mockRejectedValue(new ApiClientError(422, "Unit tidak bisa diubah: produk ini punya pasangan FG/RM", { code: "PAIR_UNIT_LOCKED" }));
+        updateMock.mockRejectedValue(new ApiClientError(409, "SKU taken", { code: "ITEM_SKU_TAKEN" }));
         renderDialog();
         await screen.findByDisplayValue("Kertas Tester");
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        expect(await screen.findByText("Unit tidak bisa diubah: produk ini punya pasangan FG/RM")).toBeTruthy();
-        expect(setAtomMock).not.toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Unit tidak bisa") }));
+        expect(await screen.findByText("SKU sudah dipakai barang lain.")).toBeTruthy();
+        expect(setAtomMock).not.toHaveBeenCalled();
     });
 
-    test("shows 422 PAIR_UNIT_LOCKED under Others when the user turned Others on", async () => {
-        detailMock.mockResolvedValue({ name: "Kertas Tester", slug: "kain-katun", barcode: "FG-001", min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: false, z_value: null });
+    test("shows ITEM_SKU_LOCKED (422) on the SKU field", async () => {
+        detailMock.mockResolvedValue(detail);
         const { ApiClientError } = await import("@/lib/api");
-        updateMock.mockRejectedValue(new ApiClientError(422, "RM pasangan FG tidak bisa dijadikan Others", { code: "PAIR_UNIT_LOCKED" }));
+        updateMock.mockRejectedValue(new ApiClientError(422, "SKU locked", { code: "ITEM_SKU_LOCKED" }));
         renderDialog();
         await screen.findByDisplayValue("Kertas Tester");
 
-        fireEvent.click(screen.getByRole("checkbox"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        expect(await screen.findByText("RM pasangan FG tidak bisa dijadikan Others")).toBeTruthy();
+        expect(await screen.findByText("SKU tidak bisa diubah karena barang pernah menjadi FG.")).toBeTruthy();
+    });
+
+    test("sends another item error as a toast with the Indonesian text", async () => {
+        detailMock.mockResolvedValue(detail);
+        const { ApiClientError } = await import("@/lib/api");
+        updateMock.mockRejectedValue(new ApiClientError(403, "forbidden", { code: "ITEM_ROLE_FORBIDDEN" }));
+        renderDialog();
+        await screen.findByDisplayValue("Kertas Tester");
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Anda tidak punya akses untuk mengubah barang ini di kedua menu." }));
+    });
+
+    test("locks the SKU input when the item has the FG role (IM1a)", async () => {
+        detailMock.mockResolvedValue({ ...detail, roles: ["FG", "RM"] });
+        renderDialog();
+        await screen.findByDisplayValue("Kertas Tester");
+        expect((screen.getByLabelText("SKU") as HTMLInputElement).readOnly).toBe(true);
+    });
+
+    test("keeps the SKU input editable for an item without the FG role", async () => {
+        detailMock.mockResolvedValue(detail);
+        renderDialog();
+        await screen.findByDisplayValue("Kertas Tester");
+        expect((screen.getByLabelText("SKU") as HTMLInputElement).readOnly).toBe(false);
     });
 });

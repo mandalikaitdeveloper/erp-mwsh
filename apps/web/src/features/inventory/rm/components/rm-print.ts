@@ -7,7 +7,7 @@ import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 // Bulk row-selection print (toolbar's "N terpilih" banner) works off the
 // already-fetched list rows (ResponseRMDTO), not the export/print endpoint.
-const BULK_PRINT_KEYS = ["barcode", "name", "category", "unit", "minStock"] as const;
+const BULK_PRINT_KEYS = ["sku", "name", "category", "unit", "minStock"] as const;
 
 export function rowsFromResponseRM(
     items: ResponseRMDTO[],
@@ -15,7 +15,7 @@ export function rowsFromResponseRM(
     return {
         columns: BULK_PRINT_KEYS.map((key) => ({ key, label: RM_EXPORT_COLUMN_LABELS[key as keyof typeof RM_EXPORT_COLUMN_LABELS] })),
         rows: items.map((rm) => ({
-            barcode: rm.barcode ?? "—",
+            sku: rm.sku,
             name: rm.name,
             category: rm.raw_mat_category?.name ?? "—",
             unit: rm.unit ?? "—",

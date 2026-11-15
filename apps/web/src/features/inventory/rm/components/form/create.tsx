@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { DialogFooter } from "@/components/ui/dialog";
 import { errorAtom } from "@/shared/store";
-import { handleApiFormError } from "@/lib/utils/error";
-import type { ApiClientError } from "@/lib/api";
+import { showRMFormError } from "./item-error";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
 import { RMFormSchema, toRMRequest, type RMFormValues } from "../../rm.schema";
@@ -30,7 +29,7 @@ export function CreateRMBody({
         resolver: zodResolver(RMFormSchema) as never,
         defaultValues: {
             name: "",
-            barcode: null,
+            sku: "",
             min_stock: null,
             unit: "",
             raw_mat_category: "",
@@ -50,11 +49,8 @@ export function CreateRMBody({
             await create.mutateAsync(withRMForecastAccess(converted.body, canEditForecast));
             onSuccess?.();
         } catch (e) {
-            // 400-with-field-details → form fields; everything else (422/500/
-            // network) → toast so the failure is never silent.
-            if (!handleApiFormError(e, form.setError)) {
-                setError({ message: (e as ApiClientError).message || "Gagal menambah RM" });
-            }
+            // Field details and SKU codes → form fields; everything else → toast so the failure is never silent.
+            showRMFormError(e, form.setError, setError, "Gagal menambah RM");
         }
     };
 

@@ -54,7 +54,7 @@ describe("EditRMBody — supplier rows with empty optional fields", () => {
         detailMock.mockReset();
         updateMock.mockResolvedValue({ slug: "kain-katun" });
         detailMock.mockResolvedValue({
-            name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null,
+            name: "Kain Katun", slug: "kain-katun", sku: "RM-001", roles: ["RM"], status: "ACTIVE", min_stock: null, unit: "Meter", raw_mat_category: null,
             suppliers: [link], is_others: true, z_value: 1.8,
         });
     });

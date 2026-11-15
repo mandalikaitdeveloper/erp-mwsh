@@ -1,18 +1,30 @@
 import { useRef, useState, type ComponentProps } from "react";
-import { Ellipsis, History, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Ellipsis, History, ListChecks, PackageMinus, PackagePlus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ITEM_STATUS, type ItemStatusEnumDTO } from "@erp/shared";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
-    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
+    DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FG_STATUS_LABEL } from "../../../fg/fg.labels";
+import { deleteDescription } from "../rm-trash-text";
 
 type RowAction = (slug: string) => Promise<unknown>;
 
+type RowMaterial = Pick<ResponseRMDTO, "slug" | "sku" | "name" | "status" | "roles" | "can_edit">;
+
+// Each callback exists only when the user holds the key of its action (ui.md "Screens"). The server stays the authority.
 export interface RMRowActionsProps {
-    material: Pick<ResponseRMDTO, "slug" | "name" | "can_edit">;
+    material: RowMaterial;
     onEdit?: (slug: string, triggerId: string) => void;
+    onStatus?: (slug: string, status: ItemStatusEnumDTO) => void;
+    /** `inventory:fg:write`. Shown only while the item has no FG role. */
+    onAddFgRole?: (material: RowMaterial, triggerId: string) => void;
+    /** `inventory:fg:delete`. Shown only while the item has the FG role. */
+    onRemoveFgRole?: RowAction;
     onDelete?: RowAction;
     onRestore?: RowAction;
     onHardDelete?: RowAction;
@@ -22,18 +34,24 @@ export interface RMRowActionsProps {
 
 type Confirmation = Pick<ComponentProps<typeof ConfirmDialog>, "title" | "description" | "confirmLabel" | "variant" | "onConfirm">;
 
-export function RMRowActions({ material, onEdit, onDelete, onRestore, onHardDelete, onResync, isTrashMode }: RMRowActionsProps) {
+export function RMRowActions({
+    material, onEdit, onStatus, onAddFgRole, onRemoveFgRole, onDelete, onRestore, onHardDelete, onResync, isTrashMode,
+}: RMRowActionsProps) {
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const afterMenuClose = useRef<(() => void) | null>(null);
     const trigger = useRef<HTMLButtonElement>(null);
-    const { slug, name, can_edit: canEdit } = material;
+    const { slug, sku, name, status, roles, can_edit: canEdit } = material;
     const triggerId = `rm-row-action-${slug}`;
-    const edit = !isTrashMode && canEdit !== false ? onEdit : undefined;
-    const resync = isTrashMode ? undefined : onResync;
+    const live = !isTrashMode;
+    const hasFgRole = roles.includes("FG");
+    const edit = live && canEdit !== false ? onEdit : undefined;
+    const changeStatus = live && canEdit !== false ? onStatus : undefined;
+    const addRole = live && !hasFgRole ? onAddFgRole : undefined;
+    const removeRole = live && hasFgRole ? onRemoveFgRole : undefined;
+    const resync = live ? onResync : undefined;
     const restore = isTrashMode ? onRestore : undefined;
     const remove = isTrashMode ? onHardDelete : onDelete;
-    const removeLabel = isTrashMode ? "Hapus Permanen" : "Hapus Bahan Baku";
 
     function scheduleConfirmation(action: RowAction, details: Omit<Confirmation, "onConfirm">) {
         afterMenuClose.current = () => {
@@ -42,7 +60,7 @@ export function RMRowActions({ material, onEdit, onDelete, onRestore, onHardDele
         };
     }
 
-    if (!edit && !resync && !restore && !remove) return null;
+    if (!edit && !changeStatus && !addRole && !removeRole && !resync && !restore && !remove) return null;
 
     return (
         <>
@@ -66,7 +84,36 @@ export function RMRowActions({ material, onEdit, onDelete, onRestore, onHardDele
                 }}>
                     {edit && (
                         <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => edit(slug, triggerId); }}>
-                            <Pencil aria-hidden="true" /> Edit Bahan Baku
+                            <Pencil aria-hidden="true" /> Ubah
+                        </DropdownMenuItem>
+                    )}
+                    {changeStatus && (
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
+                                <ListChecks aria-hidden="true" /> Ubah status
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                {ITEM_STATUS.filter((option) => option !== status).map((option) => (
+                                    <DropdownMenuItem key={option} onSelect={() => changeStatus(slug, option)}>
+                                        {FG_STATUS_LABEL[option]}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                    )}
+                    {addRole && (
+                        <DropdownMenuItem onSelect={() => { afterMenuClose.current = () => addRole(material, triggerId); }}>
+                            <PackagePlus aria-hidden="true" /> Tambah peran FG
+                        </DropdownMenuItem>
+                    )}
+                    {removeRole && (
+                        <DropdownMenuItem onSelect={() => scheduleConfirmation(removeRole, {
+                            title: "Hapus peran FG?",
+                            description: `Hapus peran FG dari ${name}? Barang tetap ada di Daftar RM.`,
+                            confirmLabel: "Hapus",
+                            variant: "destructive",
+                        })}>
+                            <PackageMinus aria-hidden="true" /> Hapus peran FG
                         </DropdownMenuItem>
                     )}
                     {resync && (
@@ -89,16 +136,21 @@ export function RMRowActions({ material, onEdit, onDelete, onRestore, onHardDele
                     )}
                     {remove && (
                         <>
-                            {(edit || resync || restore) && <DropdownMenuSeparator />}
-                            <DropdownMenuItem variant="destructive" onSelect={() => scheduleConfirmation(remove, {
-                                title: isTrashMode ? `Hapus Permanen ${name}?` : `Hapus ${name}?`,
-                                description: isTrashMode
-                                    ? "Bahan baku ini akan dihapus permanen."
-                                    : "Bahan baku ini akan dipindahkan ke Sampah.",
-                                confirmLabel: isTrashMode ? "Hapus Permanen" : "Hapus",
-                                variant: "destructive",
-                            })}>
-                                <Trash2 aria-hidden="true" /> {removeLabel}
+                            {(edit || changeStatus || addRole || removeRole || resync || restore) && <DropdownMenuSeparator />}
+                            <DropdownMenuItem variant="destructive" onSelect={() => scheduleConfirmation(remove, isTrashMode
+                                ? {
+                                    title: `Hapus Permanen ${name}?`,
+                                    description: "Bahan baku ini akan dihapus permanen.",
+                                    confirmLabel: "Hapus Permanen",
+                                    variant: "destructive",
+                                }
+                                : {
+                                    title: `Pindahkan ${sku} ke Sampah?`,
+                                    description: deleteDescription(material),
+                                    confirmLabel: "Pindahkan ke Sampah",
+                                    variant: "destructive",
+                                })}>
+                                <Trash2 aria-hidden="true" /> {isTrashMode ? "Hapus Permanen" : "Pindahkan ke Sampah"}
                             </DropdownMenuItem>
                         </>
                     )}

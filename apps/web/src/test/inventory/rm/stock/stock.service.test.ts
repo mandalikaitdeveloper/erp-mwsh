@@ -23,7 +23,7 @@ afterEach(() => {
 
 const mockRMStockItem: ResponseRMStockDTO = {
     slug: "rm-1",
-    barcode: "RM001",
+    sku: "RM001",
     name: "Raw Material A",
     total: 100,
     good_qty: 80,
@@ -48,7 +48,7 @@ const mockRMStockItem: ResponseRMStockDTO = {
 
 const mockRMStockSummaryItem: ResponseRMStockSummaryDTO = {
     slug: "rm-1",
-    barcode: "RM001",
+    sku: "RM001",
     name: "Raw Material A",
     months: [
         {
@@ -141,7 +141,7 @@ describe("RM stockService", () => {
             period_month_to: "2026-11",
             page: 1,
             take: 25,
-            sortBy: "barcode",
+            sortBy: "sku",
             sortOrder: "asc",
         };
         apiFetchMock.mockResolvedValueOnce({
@@ -155,7 +155,7 @@ describe("RM stockService", () => {
                 period_month_to: "2026-11",
                 page: 1,
                 take: 25,
-                sortBy: "barcode",
+                sortBy: "sku",
                 sortOrder: "asc",
             },
         } as never);
@@ -172,7 +172,7 @@ describe("RM stockService", () => {
                         period_month_to: "2026-11",
                         page: "1",
                         take: "25",
-                        sortBy: "barcode",
+                        sortBy: "sku",
                         sortOrder: "asc",
                     },
                 },
@@ -223,7 +223,7 @@ describe("RM stockService", () => {
         apiFetchMock.mockResolvedValueOnce({ items: "x" } as never);
 
         await expect(
-            stockService.summary({ page: 1, take: 25, sortBy: "barcode", sortOrder: "asc" }),
+            stockService.summary({ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" }),
         ).rejects.toMatchObject({
             status: 502,
         });

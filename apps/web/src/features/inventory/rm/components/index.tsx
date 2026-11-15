@@ -18,12 +18,13 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { RMBulkOthersFormSchema, RM_EXPORT_COLUMN_KEYS } from "../rm.schema";
-import { useActionInventoryRM, useActionRMReport, useInventoryRMQuery, useInventoryRMTableState } from "../use.rm";
+import { useActionInventoryRM, useActionRMReport, useActionRMRole, useInventoryRMQuery, useInventoryRMTableState } from "../use.rm";
 import { useRMSheetSync } from "../sheet/use.sheet";
 import { RMColumns } from "./table/columns";
 import { RMSheetSyncDrawer } from "./rm-sheet-sync-drawer";
 import { RMToolbar } from "./rm-toolbar";
 import { RMFilters } from "./rm-filters";
+import { AddFgRoleDialog, type AddFgRoleItem } from "./rm-add-fg-role-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
@@ -34,7 +35,7 @@ const RM_VIEWS = [
 ] as const;
 
 export function RMList() {
-    usePageTitle("Raw Materials");
+    usePageTitle("Daftar RM");
     const table = useInventoryRMTableState();
     const user = useAtomValue(currentUserAtom);
     const selection = useTableReportSelection({ actor: user?.id ?? null, dataset: "inventory.rm", query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")) });
@@ -48,14 +49,20 @@ export function RMList() {
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.inventory.rmWrite);
     const canDelete = has(PERMISSIONS.inventory.rmDelete);
+    // IM6: the other role's keys gate the role actions. The server stays the authority.
+    const canAddFgRole = has(PERMISSIONS.inventory.fgWrite);
+    const canRemoveFgRole = has(PERMISSIONS.inventory.fgDelete);
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const editTriggerId = useRef<string | null>(null);
+    const [roleItem, setRoleItem] = useState<AddFgRoleItem | null>(null);
+    const roleTriggerId = useRef<string | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
     const { rowSelection, onRowSelectionChange: setRowSelection } = selection;
 
     const { data, meta, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(table.queryParams);
-    const { softDelete, restore, hardDelete, clean, exportCsv, printAll, bulkForecast } = useActionInventoryRM();
+    const { changeStatus, softDelete, restore, hardDelete, clean, exportCsv, printAll, bulkForecast } = useActionInventoryRM();
+    const { removeFgRole } = useActionRMRole();
     const sheetSync = useRMSheetSync();
     const setError = useSetAtom(errorAtom);
 
@@ -67,14 +74,20 @@ export function RMList() {
             editTriggerId.current = triggerId;
             setEditSlug(slug);
         } : undefined,
+        onStatus: canWrite ? (slug, status) => changeStatus.mutate({ slug, status }) : undefined,
+        onAddFgRole: canAddFgRole ? ({ slug, sku, name }, triggerId) => {
+            roleTriggerId.current = triggerId;
+            setRoleItem({ slug, sku, name });
+        } : undefined,
+        onRemoveFgRole: canRemoveFgRole ? removeFgRole.mutateAsync : undefined,
         onDelete: canDelete ? softDelete.mutateAsync : undefined,
         onRestore: canDelete ? restore.mutateAsync : undefined,
         onHardDelete: canDelete ? hardDelete.mutateAsync : undefined,
         onResync: canWrite && !sheetSync.disabled ? sheetSync.resyncOne.mutateAsync : undefined,
         isTrashMode: table.isTrashMode,
     }), [
-        table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete,
-        softDelete.mutateAsync, restore.mutateAsync, hardDelete.mutateAsync,
+        table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, canWrite, canDelete, canAddFgRole, canRemoveFgRole,
+        changeStatus, removeFgRole.mutateAsync, softDelete.mutateAsync, restore.mutateAsync, hardDelete.mutateAsync,
         sheetSync.resyncOne.mutateAsync, sheetSync.disabled,
     ]);
 
@@ -150,7 +163,7 @@ export function RMList() {
         <div className="flex w-full min-w-0 flex-col gap-5">
             <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Raw Materials</h1>
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Daftar RM</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Kelola master bahan baku (RM) dan relasi multi-supplier.</p>
                 </div>
                 {canWrite && !table.isTrashMode && (
@@ -175,7 +188,7 @@ export function RMList() {
                         className="grid grid-cols-2 items-start gap-2 border-b border-border p-3 sm:p-4 xl:grid-cols-[minmax(12rem,2fr)_repeat(3,minmax(7rem,1fr))_auto]">
                         <InputGroup className="col-span-2 min-w-0 rounded-md bg-card shadow-none xl:col-span-1">
                             <InputGroupAddon><Search aria-hidden="true" className="size-4 text-muted-foreground" /></InputGroupAddon>
-                            <InputGroupInput placeholder="Cari nama atau barcode bahan baku" aria-label="Cari nama atau barcode bahan baku"
+                            <InputGroupInput placeholder="Cari nama atau SKU bahan baku" aria-label="Cari nama atau SKU bahan baku"
                                 value={table.search} className="h-9 text-sm" onChange={(event) => table.setSearch(event.target.value)} />
                             {table.search && (
                                 <InputGroupAddon align="inline-end">
@@ -247,6 +260,17 @@ export function RMList() {
                 }}>
                 {editSlug && <EditRMBody slug={editSlug} onSuccess={() => setEditSlug(null)} onCancel={() => setEditSlug(null)} />}
             </EditRMDialog>
+            <AddFgRoleDialog
+                item={roleItem}
+                onOpenChange={(open) => !open && setRoleItem(null)}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    if (roleTriggerId.current) {
+                        document.getElementById(roleTriggerId.current)?.focus({ preventScroll: true });
+                        roleTriggerId.current = null;
+                    }
+                }}
+            />
             <RMSheetSyncDrawer open={sheetOpen} onOpenChange={setSheetOpen} />
         </div>
     );

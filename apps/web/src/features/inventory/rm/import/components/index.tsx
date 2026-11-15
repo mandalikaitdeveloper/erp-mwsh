@@ -155,7 +155,7 @@ export function RMImportWizard() {
                             </Button>
                             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Format: CSV (Max 10MB)</p>
                             <p className="text-[10px] font-medium text-muted-foreground/70 max-w-md text-center">Kolom SUPPLIER diisi <span className="font-mono font-bold">kode supplier</span> yang sudah terdaftar (bukan nama).</p>
-                            <p className="max-w-2xl text-center text-xs text-muted-foreground">Header CSV: {Object.values(RM_IMPORT_HEADERS).join(", ")}. Wajib: BARCODE, MATERIAL NAME, CATEGORY, UOM.</p>
+                            <p className="max-w-2xl text-center text-xs text-muted-foreground">Header CSV: {Object.values(RM_IMPORT_HEADERS).join(", ")}. Wajib: SKU, MATERIAL NAME, CATEGORY, UOM.</p>
                         </div>
                     </CardContent>
                 </Card>
@@ -194,7 +194,7 @@ export function RMImportWizard() {
                                             {[
                                                 "Status",
                                                 "Slug",
-                                                "Barcode",
+                                                "SKU",
                                                 "Category",
                                                 "Material Name",
                                                 "UOM",
@@ -224,7 +224,7 @@ export function RMImportWizard() {
                                                             <span className="text-success italic text-[10px]">baru</span>
                                                         )}
                                                     </td>
-                                                    <td className="p-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{row.barcode || "-"}</td>
+                                                    <td className="p-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{row.sku || "-"}</td>
                                                     <td className="p-2 text-muted-foreground whitespace-nowrap">{row.category || "-"}</td>
                                                     <td className="p-2 font-bold text-foreground">{row.name || "-"}</td>
                                                     <td className="p-2 text-muted-foreground uppercase whitespace-nowrap">{row.unit || "-"}</td>

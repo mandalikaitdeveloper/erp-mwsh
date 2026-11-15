@@ -3,7 +3,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ParseDate, cn } from "@/lib/utils";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import type { ItemStatusEnumDTO } from "@erp/shared";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { StatusPill } from "@/components/ui/status-pill";
+import { FG_STATUS_LABEL } from "../../../fg/fg.labels";
+import { RoleBadge } from "../../../fg/components/table/role-badge";
 
 import { RMRowActions, type RMRowActionsProps } from "./row-actions";
 
@@ -13,11 +17,21 @@ interface Props extends Omit<RMRowActionsProps, "material"> {
     onSort: (key: string) => void;
 }
 
+// Same item status as the FG list (IM3): one label map, one colour per status; the text carries the meaning.
+const STATUS_CLASS: Record<ItemStatusEnumDTO, string> = {
+    ACTIVE: "bg-success/10 text-success border-success/25",
+    DISCONTINUE: "bg-destructive/10 text-destructive border-destructive/25",
+    NEW_LAUNCHING: "bg-info/10 text-info border-info/25",
+};
+
 export const RMColumns = ({
     sortBy,
     sortOrder,
     onSort,
     onEdit,
+    onStatus,
+    onAddFgRole,
+    onRemoveFgRole,
     onDelete,
     onRestore,
     onHardDelete,
@@ -25,25 +39,21 @@ export const RMColumns = ({
     isTrashMode,
 }: Props): ColumnDef<ResponseRMDTO>[] => [
     {
-        id: "barcode",
-        meta: { label: "BARCODE" },
+        id: "sku",
+        enableHiding: false,
+        meta: { label: "SKU" },
         header: () => (
             <SortableHeader
-                label="BARCODE"
-                sortKey="barcode"
+                label="SKU"
+                sortKey="sku"
                 activeSortBy={sortBy}
                 activeSortOrder={sortOrder}
                 onSort={onSort}
             />
         ),
-        cell: ({ row }) =>
-            row.original.barcode ? (
-                <span className="font-mono text-[10px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-sm border border-border">
-                    {row.original.barcode}
-                </span>
-            ) : (
-                <span className="text-[10px] text-muted-foreground/50">—</span>
-            ),
+        cell: ({ row }) => (
+            <span className="font-mono text-xs font-bold text-foreground">{row.original.sku}</span>
+        ),
     },
     {
         id: "name",
@@ -146,6 +156,20 @@ export const RMColumns = ({
         },
     },
     {
+        id: "roles",
+        meta: { label: "Peran" },
+        header: () => <span className="text-[9px] font-black uppercase">Peran</span>,
+        cell: ({ row }) => <RoleBadge roles={row.original.roles} />,
+    },
+    {
+        id: "status",
+        meta: { label: "STATUS" },
+        header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
+        cell: ({ row }) => (
+            <StatusPill className={STATUS_CLASS[row.original.status]}>{FG_STATUS_LABEL[row.original.status]}</StatusPill>
+        ),
+    },
+    {
         id: "updated_at",
         meta: { label: "DIPERBARUI" },
         header: () => (
@@ -163,12 +187,13 @@ export const RMColumns = ({
             </span>
         ),
     },
-    ...((isTrashMode ? onRestore || onHardDelete : onEdit || onResync || onDelete)
+    ...((isTrashMode ? onRestore || onHardDelete : onEdit || onStatus || onAddFgRole || onRemoveFgRole || onResync || onDelete)
         ? [{
             id: "actions",
             header: "Aksi",
             cell: ({ row }) => (
-                <RMRowActions material={row.original} onEdit={onEdit} onDelete={onDelete}
+                <RMRowActions material={row.original} onEdit={onEdit} onStatus={onStatus}
+                    onAddFgRole={onAddFgRole} onRemoveFgRole={onRemoveFgRole} onDelete={onDelete}
                     onRestore={onRestore} onHardDelete={onHardDelete} onResync={onResync}
                     isTrashMode={isTrashMode} />
             ),

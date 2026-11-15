@@ -28,13 +28,13 @@ describe("RMStockSummaryPage", () => {
         vi.clearAllMocks();
 
         const mockState = {
-            queryParams: { page: 1, take: 25, sortBy: "barcode" as const, sortOrder: "asc" as const },
+            queryParams: { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as const },
             search: "",
             setSearch: vi.fn(),
             setPage: vi.fn(),
             setPageSize: vi.fn(),
             onSort: vi.fn(),
-            sortBy: "barcode",
+            sortBy: "sku",
             sortOrder: "asc",
         };
         vi.mocked(stockHooks.useRMStockSummaryTableState).mockReturnValue(
@@ -51,7 +51,7 @@ describe("RMStockSummaryPage", () => {
 
     it("renders table with data", async () => {
         const mockData: ResponseRMStockSummaryDTO = {
-            barcode: "RM-01",
+            sku: "RM-01",
             name: "Bahan B",
             slug: "rm-01",
             months: [
@@ -83,7 +83,7 @@ describe("RMStockSummaryPage", () => {
 
     it("renders exactly two month headers from data with months 2026-06, 2026-07 (ascending)", async () => {
         const mockData: ResponseRMStockSummaryDTO = {
-            barcode: "RM-01",
+            sku: "RM-01",
             name: "Bahan B",
             slug: "rm-01",
             months: [
@@ -110,13 +110,13 @@ describe("RMStockSummaryPage", () => {
 
         const headers = screen.getAllByRole("columnheader");
         const headerTexts = headers.map((h) => h.textContent?.trim());
-        expect(headerTexts).toEqual(["Code", "Jun 2026", "Jul 2026"]);
+        expect(headerTexts).toEqual(["SKU", "Jun 2026", "Jul 2026"]);
     });
 
     it("renders empty cell when a row has no entry for a period month", async () => {
         const mockRows: ResponseRMStockSummaryDTO[] = [
             {
-                barcode: "RM-01",
+                sku: "RM-01",
                 name: "Bahan B",
                 slug: "rm-01",
                 months: [
@@ -125,7 +125,7 @@ describe("RMStockSummaryPage", () => {
                 ],
             },
             {
-                barcode: "RM-02",
+                sku: "RM-02",
                 name: "Bahan C",
                 slug: "rm-02",
                 months: [

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { printRMList } from "@/features/inventory/rm/components/rm-print";
+import { printRMList, rowsFromResponseRM } from "@/features/inventory/rm/components/rm-print";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
@@ -47,5 +47,18 @@ describe("printRMList (Raw Material canonical print)", () => {
         expect(writtenHtml).toContain("( Direktur / COO )");
 
         if (originalOpen) globalThis.window.open = originalOpen;
+    });
+});
+
+describe("rowsFromResponseRM (selected-row print, IM1b)", () => {
+    test("prints the SKU column with the item sku and no barcode", () => {
+        const { columns, rows } = rowsFromResponseRM([{
+            slug: "rm-1", sku: "RM-001", name: "Rose Oil", status: "ACTIVE", roles: ["RM"], min_stock: 3, unit: "KG",
+            raw_mat_category: { slug: "oil", name: "Oil" }, suppliers: [], updated_by: null, created_at: new Date("2026-11-01"),
+            updated_at: null, deleted_at: null, is_others: false, z_value: null,
+        }]);
+        expect(columns[0]).toEqual({ key: "sku", label: "SKU" });
+        expect(columns.map(({ key }) => key)).not.toContain("barcode");
+        expect(rows[0]).toEqual({ sku: "RM-001", name: "Rose Oil", category: "Oil", unit: "KG", minStock: 3 });
     });
 });

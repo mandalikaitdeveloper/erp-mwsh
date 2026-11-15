@@ -13,7 +13,8 @@ import type { SupplierOption } from "../supplier-picker";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean }) {
+// `skuLocked`: IM1a, the SKU of an item with an FG role is the integration SKU and cannot change.
+export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = true, skuLocked = false }: { idPrefix: string; fallbackSuppliers?: readonly SupplierOption[]; canEditForecast?: boolean; skuLocked?: boolean }) {
     const form = useFormContext<RMFormValues>();
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
@@ -27,8 +28,8 @@ export function RMFormFields({ idPrefix, fallbackSuppliers, canEditForecast = tr
                     <Field id={`${idPrefix}-name`} label="Nama Material" error={form.formState.errors.name?.message}>
                         <Input id={`${idPrefix}-name`} {...form.register("name")} placeholder="Fragrance Oil Rose" />
                     </Field>
-                    <Field id={`${idPrefix}-barcode`} label="Barcode (opsional)">
-                        <Input id={`${idPrefix}-barcode`} {...form.register("barcode")} placeholder="RM-0001" />
+                    <Field id={`${idPrefix}-sku`} label="SKU" error={form.formState.errors.sku?.message}>
+                        <Input id={`${idPrefix}-sku`} {...form.register("sku")} readOnly={skuLocked} placeholder="RM-0001" />
                     </Field>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
