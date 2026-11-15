@@ -34,11 +34,13 @@ import { findFrozenMonths, lockForecastMonthsShared } from "./forecast.period-lo
 import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
-    FG_SELECT,
-    FORECAST_ELIGIBLE_FG_STATUSES,
+    eligibleFgItemWhere,
+    findFgItems,
+    isEligibleForecastItem,
     type ForecastPeriod,
     type SelectedFG,
 } from "./forecast.types.shared.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import type { ForecastRunDb } from "./forecast.db.shared.js";
 
 export type RunForecastRequest = Pick<
@@ -317,34 +319,15 @@ export const processRunChunk = async ({
     percentageSafety,
 }: ProcessRunChunkArgs): Promise<ProcessRunChunkResult> => {
     // Writers take the shared per-month lock first (lock order: advisory →
-    // finish_goods → forecasts) so a concurrent finalize cannot commit between
+    // items → forecasts) so a concurrent finalize cannot commit between
     // the frozen check and the insert.
     await lockForecastMonthsShared(tx, monthsRange);
     const frozenMonths = await findFrozenMonths(tx, monthsRange, false);
 
-    const lockedFgs = await tx.$queryRaw<
-        Array<{
-            id: string;
-            status: "PENDING" | "ACTIVE" | "FAVOURITE";
-            deleted_at: Date | null;
-        }>
-    >`
-            SELECT id, status, deleted_at
-            FROM "finish_goods"
-            WHERE id IN (${Prisma.join(chunkFgIds)})
-            ORDER BY id ASC
-            FOR UPDATE
-        `;
+    // IM4: the item lock comes before any role or status read; eligibility is IM3.
+    const lockedFgs = await lockItems(tx, chunkFgIds);
     const eligibleFgIds = new Set(
-        lockedFgs
-            .filter(
-                (fg) =>
-                    fg.deleted_at === null &&
-                    FORECAST_ELIGIBLE_FG_STATUSES.some(
-                        (status) => status === fg.status,
-                    ),
-            )
-            .map((fg) => fg.id),
+        [...lockedFgs.values()].filter(isEligibleForecastItem).map((item) => item.id),
     );
     const concurrentlySkippedFgIds = chunkFgIds.filter(
         (id) => !eligibleFgIds.has(id),
@@ -666,15 +649,15 @@ type SalesPeriod = { year: number; month: number };
  * so real sales replace the copy month by month. Two statements for any number of FG.
  */
 export const loadFgSalesHistory = async (
-    db: Pick<ForecastRunDb, "fGIssuance" | "$queryRaw">,
+    db: Pick<ForecastRunDb, "itemIssuance" | "$queryRaw">,
     fgIds: string[],
     periods: SalesPeriod[],
 ): Promise<Map<string, number>> => {
     const [issuanceRows, copies] = await Promise.all([
-        db.fGIssuance.groupBy({
-            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+        db.itemIssuance.groupBy({
+            by: ["item_id", "year", "month"],
             _sum: { qty: true },
-            where: { fg_id: { in: fgIds }, OR: periods.map((p) => ({ year: p.year, month: p.month })) },
+            where: { item_id: { in: fgIds }, OR: periods.map((p) => ({ year: p.year, month: p.month })) },
         }),
         db.$queryRaw<Array<{ fg_id: string; year: number; month: number; qty: number }>>`
             SELECT c.fg_id, c.year::int AS year, c.month::int AS month, c.qty::int AS qty
@@ -686,7 +669,7 @@ export const loadFgSalesHistory = async (
     ]);
     const sales = new Map<string, number>();
     for (const copy of copies) sales.set(`${copy.fg_id}|${copy.year}|${copy.month}`, copy.qty);
-    for (const row of issuanceRows) sales.set(`${row.fg_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    for (const row of issuanceRows) sales.set(`${row.item_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
     return sales;
 };
 
@@ -733,18 +716,15 @@ const runPercentageForecastSnapshot = async (
         shiftMonth(anchor.year, anchor.month, -(historyMonths - 1) + i),
     );
 
-    const eligibleWhere: Prisma.FinishGoodWhereInput = {
-        deleted_at: null,
+    const eligibleWhere: Prisma.ItemWhereInput = {
+        ...eligibleFgItemWhere(),
         is_others: false,
-        status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
     };
 
-    const seedFgs: SelectedFG[] = fg_slug
-        ? await db.finishGood.findMany({
-              where: { ...eligibleWhere, slug: fg_slug },
-              select: FG_SELECT,
-          })
-        : await db.finishGood.findMany({ where: eligibleWhere, select: FG_SELECT });
+    const seedFgs: SelectedFG[] = await findFgItems(
+        db,
+        fg_slug ? { ...eligibleWhere, slug: fg_slug } : eligibleWhere,
+    );
     if (seedFgs.length === 0)
         throw new NotFoundError("FG tidak ditemukan / tidak aktif");
 
@@ -769,7 +749,8 @@ const runPercentageForecastSnapshot = async (
         ? Prisma.sql`p.forecast_group_id IN (${Prisma.join([...groupIds])}) OR`
         : Prisma.empty;
     await db.$queryRaw`
-        SELECT fg.id FROM "finish_goods" fg
+        SELECT fg.id FROM "items" fg
+        JOIN "finish_good_details" fd ON fd.item_id = fg.id
         LEFT JOIN "finish_good_forecast_params" p ON p.fg_id = fg.id
         WHERE ${membershipScope} fg.id IN (${Prisma.join(seedFgs.map((fg) => fg.id))})
         ORDER BY fg.id FOR UPDATE OF fg
@@ -781,17 +762,14 @@ const runPercentageForecastSnapshot = async (
     `;
 
     // A targeted run recalculates the whole group so members stay consistent.
-    const members: SelectedFG[] = await db.finishGood.findMany({
-        where: {
-            ...eligibleWhere,
-            OR: [
-                ...(groupIds.size
-                    ? [{ forecast_param: { is: { forecast_group_id: { in: [...groupIds] } } } }]
-                    : []),
-                ...(ungroupedIds.size ? [{ id: { in: [...ungroupedIds] } }] : []),
-            ],
-        },
-        select: FG_SELECT,
+    const members: SelectedFG[] = await findFgItems(db, {
+        ...eligibleWhere,
+        OR: [
+            ...(groupIds.size
+                ? [{ fg_detail: { is: { forecast_param: { is: { forecast_group_id: { in: [...groupIds] } } } } } }]
+                : []),
+            ...(ungroupedIds.size ? [{ id: { in: [...ungroupedIds] } }] : []),
+        ],
     });
     if (members.length === 0)
         throw new NotFoundError("FG tidak ditemukan / tidak aktif");
@@ -1013,24 +991,11 @@ export const runForecast = async (
             ? { ...result, message: `FG forecast tidak aktif; forecast menggunakan MODEL. ${result.message}` }
             : result;
 
-    const fgs: SelectedFG[] = fg_slug
-        ? await db.finishGood.findMany({
-              where: {
-                  slug: fg_slug,
-                  deleted_at: null,
-                  is_others: false,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          })
-        : await db.finishGood.findMany({
-              where: {
-                  deleted_at: null,
-                  is_others: false,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          });
+    const fgs: SelectedFG[] = await findFgItems(db, {
+        ...eligibleFgItemWhere(),
+        is_others: false,
+        ...(fg_slug ? { slug: fg_slug } : {}),
+    });
 
     if (fgs.length === 0)
         throw new NotFoundError("FG tidak ditemukan / tidak aktif");

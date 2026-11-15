@@ -22,7 +22,8 @@ import type {
     ForecastConfigSnapshotDTO,
     ResponseForecastSettingDTO,
 } from "./settings.schema.js";
-import type { FGStatus } from "@prisma/client";
+import { lockItems } from "../../../../lib/item-lock.js";
+import { isEligibleForecastItem } from "../internal/forecast.types.shared.js";
 import type { ResponseForecastCountDTO } from "../forecast.schema.js";
 import { ForecastConfigSnapshotSchema, RequestForecastPercentageSchema, RequestForecastSettingSchema } from "./settings.schema.js";
 import prisma from "../../../../config/prisma.js";
@@ -63,7 +64,13 @@ type Tx = Prisma.TransactionClient;
 const asNumber = (value: Prisma.Decimal | number | null): number | null =>
     value === null ? null : Number(value);
 const round2 = (value: number): number => Math.round(value * 100) / 100;
-const eligible = { in: ["ACTIVE", "FAVOURITE"] as FGStatus[] };
+// IM3: an FG is forecast-eligible while its item is out of Trash, its FG role is active, and the status is ACTIVE.
+const eligibleDetailWhere = {
+    removed_at: null,
+    item: { deleted_at: null, status: "ACTIVE" },
+} satisfies Prisma.FinishGoodDetailWhereInput;
+const eligibleFromRow = (row: { fg: { removed_at: Date | null; item: { deleted_at: Date | null; status: string } } }): boolean =>
+    row.fg.removed_at === null && row.fg.item.deleted_at === null && row.fg.item.status === "ACTIVE";
 const normalizeMembers = (
     members: RequestForecastGroupDTO["members"],
 ): GroupMemberInput[] =>
@@ -248,16 +255,14 @@ export async function updateGlobalSettings(
     }
 }
 
+// `fg` is the FG role row of the item (finish_good_details); the item holds the shared fields.
 type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{
-    include: { fg: true };
-}>;
-type GroupParamRow = Prisma.FinishGoodForecastParamGetPayload<{
-    include: { fg: { include: { category: true } } };
+    include: { fg: { include: { item: true } } };
 }>;
 type GroupRow = Prisma.ForecastGroupGetPayload<{
     include: {
         members: {
-            include: { fg: { include: { category: true } } };
+            include: { fg: { include: { item: { include: { category: true } } } } };
         };
     };
 }>;
@@ -278,18 +283,16 @@ type GroupSummaryAggregateRow = {
 };
 function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
     return {
-        fg_slug: param.fg.slug,
-        fg_code: param.fg.code,
-        fg_name: param.fg.name,
+        fg_slug: param.fg.item.slug,
+        fg_code: param.fg.item.sku,
+        fg_name: param.fg.item.name,
         role: param.forecast_role,
         reference_distribution_percentage: asNumber(
             param.reference_distribution_percentage,
         ),
         distribution_percentage: Number(param.distribution_percentage),
         safety_percentage: Number(param.safety_percentage),
-        is_forecast_eligible:
-            param.fg.deleted_at === null &&
-            (param.fg.status === "ACTIVE" || param.fg.status === "FAVOURITE"),
+        is_forecast_eligible: eligibleFromRow(param),
     };
 }
 
@@ -299,7 +302,7 @@ function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
         name: group.name,
         members: members.map((member, index) => ({
             ...member,
-            category_slug: group.members[index]!.fg.category?.slug ?? null,
+            category_slug: group.members[index]!.fg.item.category?.slug ?? null,
         })),
     });
     return {
@@ -349,9 +352,9 @@ function responseGroupSummary(
 
 function inputMembers(group: GroupRow): GroupMemberInput[] {
     return group.members.map((member) => ({
-        fg_slug: member.fg.slug,
-        fg_code: member.fg.code,
-        fg_name: member.fg.name,
+        fg_slug: member.fg.item.slug,
+        fg_code: member.fg.item.sku,
+        fg_name: member.fg.item.name,
         role: member.forecast_role,
         reference_distribution_percentage: asNumber(
             member.reference_distribution_percentage,
@@ -389,7 +392,7 @@ function hasStructureDiff(
 }
 
 const groupInclude = {
-    members: { include: { fg: { include: { category: true } } } },
+    members: { include: { fg: { include: { item: { include: { category: true } } } } } },
 } as const;
 /**
  * BR12: the group of an `OPEN` Prodev Projection belongs to Prodev. Settings refuse it with 409. The projection
@@ -457,12 +460,14 @@ export async function listGroups(
                     p.forecast_role,
                     p.reference_distribution_percentage,
                     p.distribution_percentage,
-                    fg.status,
+                    -- IM3: a removed FG role counts like a Trash row (ineligible), so the status is folded in here
+                    CASE WHEN fd.removed_at IS NULL THEN fg.status::text ELSE 'ROLE_REMOVED' END AS status,
                     fg.deleted_at,
                     LOWER(category.slug) AS category_slug
                 FROM finish_good_forecast_params p
-                JOIN finish_goods fg ON fg.id = p.fg_id
-                LEFT JOIN finish_good_categories category ON category.id = fg.category_id
+                JOIN finish_good_details fd ON fd.item_id = p.fg_id
+                JOIN items fg ON fg.id = fd.item_id
+                LEFT JOIN item_categories category ON category.id = fg.category_id
                 WHERE p.forecast_group_id IN (${Prisma.join(groupIds)})
             ), grouped AS (
                 SELECT
@@ -471,24 +476,24 @@ export async function listGroups(
                     COALESCE(SUM(distribution_percentage), 0) AS edar_total,
                     COALESCE(SUM(distribution_percentage) FILTER (
                         WHERE forecast_role = 'MAIN_BOTTLE'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                          AND deleted_at IS NULL AND status = 'ACTIVE'
                     ), 0) AS edar_main_bottle,
                     COUNT(*) FILTER (
                         WHERE forecast_role = 'MAIN_BOTTLE'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                          AND deleted_at IS NULL AND status = 'ACTIVE'
                     )::int AS eligible_main_bottle_count,
                     COALESCE(SUM(distribution_percentage) FILTER (
                         WHERE forecast_role = 'VIAL'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                          AND deleted_at IS NULL AND status = 'ACTIVE'
                     ), 0) AS edar_vial,
                     COUNT(*) FILTER (
                         WHERE forecast_role = 'VIAL'
-                          AND deleted_at IS NULL AND status IN ('ACTIVE', 'FAVOURITE')
+                          AND deleted_at IS NULL AND status = 'ACTIVE'
                     )::int AS eligible_vial_count,
                     COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
                     COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
                     COUNT(*) FILTER (
-                        WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
+                        WHERE deleted_at IS NOT NULL OR status <> 'ACTIVE'
                     )::int AS ineligible_count,
                     COUNT(*) FILTER (WHERE forecast_role = 'MAIN_BOTTLE')::int AS anchor_count
                 FROM member_flags
@@ -545,21 +550,21 @@ async function validateMembers(
             throw new NotFoundError("Finish Good tidak ditemukan");
     } else {
         const rows = await tx.finishGoodForecastParam.findMany({
-            where: { fg: { slug: { in: slugs } } },
-            include: { fg: true },
+            where: { fg: { item: { slug: { in: slugs } } } },
+            include: { fg: { include: { item: true } } },
         });
         if (rows.length !== slugs.length)
             throw new NotFoundError("Finish Good tidak ditemukan");
-        bySlug = new Map(rows.map((row) => [row.fg.slug, row]));
+        bySlug = new Map(rows.map((row) => [row.fg.item.slug, row]));
     }
     const rows = slugs.map((slug) => bySlug.get(slug)!);
+    // IM4: lock the item rows before the role and status read; eligibility is judged under the lock.
+    const lockedItems = await lockItems(tx, rows.map((row) => row.fg_id));
     for (const member of members) {
         const row = bySlug.get(member.fg_slug)!;
         const isExistingMember = groupId !== null && row.forecast_group_id === groupId;
-        if (
-            !isExistingMember &&
-            (row.fg.deleted_at !== null || !eligible.in.includes(row.fg.status))
-        )
+        const locked = lockedItems.get(row.fg_id);
+        if (!isExistingMember && (!locked || !isEligibleForecastItem(locked)))
             throw new BadRequestError("Finish Good tidak eligible");
         if (row.forecast_group_id !== null && row.forecast_group_id !== groupId)
             throw new ConflictError("Finish Good sudah berada di group lain");
@@ -670,7 +675,7 @@ async function persistGroup(
     // per-row expected-value predicates preserve the optimistic-concurrency
     // guard (a concurrent FG edit drops that row from RETURNING).
     const memberWrites = data.members.map((member) => {
-        const row = rows.find((item) => item.fg.slug === member.fg_slug)!;
+        const row = rows.find((item) => item.fg.item.slug === member.fg_slug)!;
         return {
             fgId: row.fg_id,
             role: member.role,
@@ -859,45 +864,47 @@ export async function listFgOptions(
 > {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 25));
-    const where: Prisma.FinishGoodWhereInput = {
+    // IM3: only items with an active FG role and status ACTIVE (a general item has no FG role row).
+    const where: Prisma.ItemWhereInput = {
         deleted_at: null,
-        status: eligible,
+        status: "ACTIVE",
+        fg_detail: { is: { removed_at: null } },
         ...(query.search
             ? {
                   OR: [
-                      { code: { contains: query.search, mode: "insensitive" } },
+                      { sku: { contains: query.search, mode: "insensitive" } },
                       { name: { contains: query.search, mode: "insensitive" } },
                   ],
               }
             : {}),
     };
     const [items, total] = await Promise.all([
-        prisma.finishGood.findMany({
+        prisma.item.findMany({
             where,
             skip,
             take,
-            orderBy: [{ code: "asc" }, { slug: "asc" }],
-            include: { forecast_param: true },
+            orderBy: [{ sku: "asc" }, { slug: "asc" }],
+            include: { fg_detail: { include: { forecast_param: true } } },
         }),
-        prisma.finishGood.count({ where }),
+        prisma.item.count({ where }),
     ]);
     return {
         items: items.map((item) => ({
             fg_slug: item.slug,
-            fg_code: item.code,
+            fg_code: item.sku,
             fg_name: item.name,
             status: item.status,
             reference_distribution_percentage:
-                item.forecast_param?.reference_distribution_percentage == null
+                item.fg_detail?.forecast_param?.reference_distribution_percentage == null
                     ? null
                     : Number(
-                          item.forecast_param.reference_distribution_percentage,
+                          item.fg_detail.forecast_param.reference_distribution_percentage,
                       ),
             distribution_percentage: Number(
-                item.forecast_param?.distribution_percentage ?? 0,
+                item.fg_detail?.forecast_param?.distribution_percentage ?? 0,
             ),
             safety_percentage: Number(
-                item.forecast_param?.safety_percentage ?? 0,
+                item.fg_detail?.forecast_param?.safety_percentage ?? 0,
             ),
         })),
         total,
@@ -913,38 +920,40 @@ export async function previewBootstrap(
         where: {
             forecast_group_id: null,
             fg: {
-                deleted_at: null,
-                status: eligible,
-                ...(data.search
-                    ? {
-                          OR: [
-                              {
-                                  code: {
-                                      contains: data.search,
-                                      mode: "insensitive",
+                ...eligibleDetailWhere,
+                item: {
+                    ...eligibleDetailWhere.item,
+                    ...(data.search
+                        ? {
+                              OR: [
+                                  {
+                                      sku: {
+                                          contains: data.search,
+                                          mode: "insensitive",
+                                      },
                                   },
-                              },
-                              {
-                                  name: {
-                                      contains: data.search,
-                                      mode: "insensitive",
+                                  {
+                                      name: {
+                                          contains: data.search,
+                                          mode: "insensitive",
+                                      },
                                   },
-                              },
-                          ],
-                      }
-                    : {}),
+                              ],
+                          }
+                        : {}),
+                },
             },
         },
-        include: { fg: { include: { category: true, size: true } } },
-        orderBy: { fg: { code: "asc" } },
+        include: { fg: { include: { item: { include: { category: true } }, size: true } } },
+        orderBy: { fg: { item: { sku: "asc" } } },
     });
     return suggestForecastGroups(
         rows.map((row) => ({
-            fg_slug: row.fg.slug,
-            fg_code: row.fg.code,
-            fg_name: row.fg.name,
-            category_slug: row.fg.category?.slug ?? null,
-            category_name: row.fg.category?.name ?? "",
+            fg_slug: row.fg.item.slug,
+            fg_code: row.fg.item.sku,
+            fg_name: row.fg.item.name,
+            category_slug: row.fg.item.category?.slug ?? null,
+            category_name: row.fg.item.category?.name ?? "",
             size: row.fg.size?.size ?? 0,
             distribution_percentage: Number(row.distribution_percentage),
             reference_distribution_percentage: asNumber(
@@ -975,20 +984,20 @@ export async function confirmBootstrap(
         if (new Set(candidates.map((candidate) => candidate.nameKey)).size !== candidates.length)
             throw new BadRequestError("Nama group sudah digunakan");
         const rows = await tx.finishGoodForecastParam.findMany({
-            where: { fg: { slug: { in: slugs } } },
-            include: { fg: true },
+            where: { fg: { item: { slug: { in: slugs } } } },
+            include: { fg: { include: { item: true } } },
         });
+        // IM4: lock the items, then judge the role and status under the lock.
+        const lockedItems = await lockItems(tx, rows.map((row) => row.fg_id));
         if (
             rows.length !== slugs.length ||
-            rows.some(
-                (row) =>
-                    row.forecast_group_id !== null ||
-                    row.fg.deleted_at !== null ||
-                    !eligible.in.includes(row.fg.status),
-            )
+            rows.some((row) => {
+                const locked = lockedItems.get(row.fg_id);
+                return row.forecast_group_id !== null || !locked || !isEligibleForecastItem(locked);
+            })
         )
             throw new ConflictError("Bootstrap sudah tidak berlaku");
-        const bySlug = new Map(rows.map((row) => [row.fg.slug, row]));
+        const bySlug = new Map(rows.map((row) => [row.fg.item.slug, row]));
         await Promise.all(
             candidates.map((candidate) =>
                 validateMembers(

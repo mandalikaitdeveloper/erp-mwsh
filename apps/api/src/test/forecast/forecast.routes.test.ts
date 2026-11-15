@@ -17,6 +17,7 @@ import { z } from "zod";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
 import { run as runForecast } from "../../modules/application/forecast/forecast.service.js";
+import { deleteFgItems, fx } from "./forecast.fixture.js";
 
 let superToken: string;
 let noPermToken: string;
@@ -66,14 +67,9 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
+    await deleteFgItems(FG_PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-member-order-" } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fc-route-filter-" } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-ROUTE-GROUP-SALES-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
@@ -113,13 +109,13 @@ beforeAll(async () => {
 });
 
 async function seedFgWithHistory(suffix: string) {
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `Forecast RT ${suffix}`, updated_by: ROUTE_ACTOR_EMAIL },
     });
     await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+        await fx.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
     }
     return fg;
 }
@@ -187,7 +183,7 @@ describe("forecast route group sales ordering", () => {
                 data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
             });
         }
-        await prisma.fGIssuance.updateMany({
+        await fx.fGIssuance.updateMany({
             where: { fg_id: b.id, year: 2025, month: 12 }, data: { qty: 500 },
         });
         for (const [page, expectedFg] of [[1, b], [2, a]] as const) {
@@ -235,7 +231,7 @@ describe("forecast route group sales ordering", () => {
         const expected = [];
         for (const [index, spec] of specs.entries()) {
             const fg = await seedFgWithHistory(spec.suffix);
-            const category = await prisma.finishGoodCategory.create({
+            const category = await prisma.itemCategory.create({
                 data: {
                     slug: `fc-route-member-order-${index}`,
                     name: spec.category,
@@ -246,7 +242,7 @@ describe("forecast route group sales ordering", () => {
                 create: { size: spec.size },
                 update: {},
             });
-            await prisma.finishGood.update({
+            await fx.finishGood.update({
                 where: { id: fg.id },
                 data: { category_id: category.id, size_id: size.id },
             });
@@ -318,7 +314,7 @@ describe("GET /api/app/forecast", () => {
     test("accepts is_others=true from the URL and retains regular-list default", async () => {
         const regularFg = await seedFgWithHistory("FILTER-REGULAR");
         const othersFg = await seedFgWithHistory("FILTER-OTHERS");
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: othersFg.id },
             data: { is_others: true },
         });
@@ -536,7 +532,7 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
     test("updates only an Others FG, validates response and logs activity", async () => {
         const others = await seedFgWithHistory("SAFETY-OTHERS");
         const regular = await seedFgWithHistory("SAFETY-REGULAR");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await fx.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
 
         const response = await app.request("/api/app/forecast/others/safety-percentage", {
             method: "PATCH",
@@ -572,9 +568,9 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
 
     test("rejects a PENDING Others FG", async () => {
         const pendingOthers = await seedFgWithHistory("SAFETY-PENDING-OTHERS");
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: pendingOthers.id },
-            data: { is_others: true, status: "PENDING" },
+            data: { is_others: true, status: "DISCONTINUE" },
         });
 
         const response = await app.request("/api/app/forecast/others/safety-percentage", {
@@ -595,13 +591,13 @@ describe("PATCH /api/app/forecast/others/finalize", () => {
         const others = await seedFgWithHistory("FINALIZE-OTHERS");
         const regular = await seedFgWithHistory("FINALIZE-REGULAR");
         const pendingOthers = await seedFgWithHistory("FINALIZE-PENDING");
-        await prisma.finishGood.updateMany({
+        await fx.finishGood.updateMany({
             where: { id: { in: [others.id, pendingOthers.id] } },
             data: { is_others: true },
         });
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: pendingOthers.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
         await prisma.forecast.createMany({
             data: [
@@ -770,9 +766,9 @@ describe("PATCH /api/app/forecast/manual-update", () => {
 
     test("rejects manual update for a PENDING Others FG", async () => {
         const pendingOthers = await seedFgWithHistory("MANUAL-PENDING-OTHERS");
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: pendingOthers.id },
-            data: { is_others: true, status: "PENDING" },
+            data: { is_others: true, status: "DISCONTINUE" },
         });
 
         const res = await app.request("/api/app/forecast/manual-update", {
@@ -857,7 +853,7 @@ describe("PATCH /api/app/forecast/safety-ratio", () => {
     test("404 for an FG outside ACTIVE/FAVOURITE, like the manual edit", async () => {
         const fg = await seedFgWithHistory("SRD");
         await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+        await fx.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
         const res = await app.request("/api/app/forecast/safety-ratio", {
             method: "PATCH", headers: json(adjustToken),
             body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 7 }),
@@ -1016,8 +1012,8 @@ describe("PATCH /api/app/forecast/others/unfinalize", () => {
         const others = await seedFgWithHistory("UNFIN-OTHERS");
         const regular = await seedFgWithHistory("UNFIN-REGULAR");
         const deleted = await seedFgWithHistory("UNFIN-DELETED");
-        await prisma.finishGood.update({ where: { id: deleted.id }, data: { is_others: true, deleted_at: new Date() } });
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await fx.finishGood.update({ where: { id: deleted.id }, data: { is_others: true, deleted_at: new Date() } });
+        await fx.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
         const row = (fgId: string) => ({
             fg_id: fgId, month: 9, year: 2026, status: "FINALIZED" as const, base_forecast: 10, final_forecast: 10,
             forecast_for: new Date("2026-09-01T00:00:00.000Z"), generated_in: new Date("2026-08-01T00:00:00.000Z"),
@@ -1155,7 +1151,7 @@ describe("PATCH /api/app/forecast/others/bulk-reset", () => {
     test("200 resets only Others rows and logs the scoped action", async () => {
         const others = await seedFgWithHistory("BULK-OTHERS");
         const regular = await seedFgWithHistory("BULK-REGULAR");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await fx.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
         await prisma.forecast.createMany({
             data: [others, regular].map((fg) => ({
                 fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
@@ -1208,7 +1204,7 @@ describe("forecast generated-period validation", () => {
     });
     test("Others propagation range returns domain 400 while General December manual edits remain valid", async () => {
         const others = await seedFgWithHistory("BOUNDARY-OTHERS");
-        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await fx.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
         const invalid = await app.request("/api/app/forecast/manual-update", { method: "PATCH", headers: json(adjustToken), body: JSON.stringify({ fg_slug: others.slug, year: 2100, month: 2, final_forecast: 10 }) });
         expect(invalid.status).toBe(400);
         expect(await invalid.text()).toContain("Periode forecast");
@@ -1221,7 +1217,7 @@ describe("forecast generated-period validation", () => {
 });
 
 test("Forecast CSV over-cap returns a domain 400", async () => {
-    await prisma.finishGood.createMany({ data: Array.from({ length: 4167 }, (_, index) => ({ code: `${FG_PREFIX}CAP-${index}`, slug: `${FG_PREFIX}cap-${index}`.toLowerCase(), name: "Export cap fixture" })) });
+    await fx.finishGood.createMany({ data: Array.from({ length: 4167 }, (_, index) => ({ code: `${FG_PREFIX}CAP-${index}`, slug: `${FG_PREFIX}cap-${index}`.toLowerCase(), name: "Export cap fixture" })) });
     const response = await app.request(`/api/app/forecast/export?search=${FG_PREFIX}CAP-&start_year=2026&start_month=1&horizon=12`, { headers: auth(readToken) });
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("50.000 baris bulanan");
@@ -1235,8 +1231,8 @@ test("CSV export rejects unknown modes through query validation", async () => {
 
 describe("GET /api/app/forecast product filters", () => {
     test("filters by category_slug, size and gender, and the same filters scope reports", async () => {
-        const edp = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edp", name: "EDP" } });
-        const edt = await prisma.finishGoodCategory.create({ data: { slug: "fc-route-filter-edt", name: "EDT" } });
+        const edp = await prisma.itemCategory.create({ data: { slug: "fc-route-filter-edp", name: "EDP" } });
+        const edt = await prisma.itemCategory.create({ data: { slug: "fc-route-filter-edt", name: "EDT" } });
         const size50 = await prisma.finishGoodSize.upsert({ where: { size: 9750 }, create: { size: 9750 }, update: {} });
         const size100 = await prisma.finishGoodSize.upsert({ where: { size: 9751 }, create: { size: 9751 }, update: {} });
         const specs = [
@@ -1246,7 +1242,7 @@ describe("GET /api/app/forecast product filters", () => {
         ];
         for (const spec of specs) {
             const fg = await seedFgWithHistory(spec.suffix);
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { category_id: spec.category, size_id: spec.size, gender: spec.gender } });
+            await fx.finishGood.update({ where: { id: fg.id }, data: { category_id: spec.category, size_id: spec.size, gender: spec.gender } });
         }
         const codes = async (filters: string) => {
             const res = await app.request(`/api/app/forecast?search=${FG_PREFIX}FILTER-&start_month=1&start_year=2026&horizon=1&sortBy=code&sortOrder=asc${filters}`, { headers: auth(readToken) });
@@ -1271,6 +1267,8 @@ describe("GET /api/app/forecast product filters", () => {
         expect(csv).toContain(`${FG_PREFIX}FILTER-B`);
         expect(csv).not.toContain(`${FG_PREFIX}FILTER-A`);
         expect(csv).not.toContain(`${FG_PREFIX}FILTER-C`);
+        // The FG role rows point at the sizes (Restrict): the items go first.
+        await deleteFgItems(FG_PREFIX);
         await prisma.finishGoodSize.deleteMany({ where: { size: { in: [9750, 9751] } } });
     });
 });

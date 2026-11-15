@@ -4,6 +4,7 @@ import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
 import { reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
+import { deleteFgItems, fx } from "./forecast.fixture.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
 const ACTOR = "fg.safety.addition@test.local";
@@ -18,7 +19,7 @@ const pinSetting = (values: PinnedSetting) =>
     prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...values }, update: values });
 
 async function cleanup() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await deleteFgItems(FG_PREFIX);
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
 }
 
@@ -39,7 +40,7 @@ afterEach(async () => {
 /** One FG with PERCENTAGE forecasts for November and December 2026, opening stock, and October sales. */
 async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED"; isOthers?: boolean }) {
     const code = `${FG_PREFIX}${suffix}`;
-    const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", is_others: options.isOthers ?? false, updated_by: ACTOR } });
+    const fg = await fx.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", is_others: options.isOthers ?? false, updated_by: ACTOR } });
     for (const [month, base] of [[11, options.m1], [12, options.m2]] as const) {
         await prisma.forecast.create({
             data: {
@@ -50,26 +51,31 @@ async function createFixture(suffix: string, options: { m1: number; m2: number; 
             },
         });
     }
-    if (options.stock > 0) await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `FGSA-LOC-${suffix}`, period_month: monthDate(11, 2026), qty: options.stock } });
+    if (options.stock > 0) await fx.fGStock.create({ data: { fg_id: fg.id, location_id: `FGSA-LOC-${suffix}`, period_month: monthDate(11, 2026), qty: options.stock } });
     if (options.salesOctober > 0) {
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}${suffix.replaceAll("-", "_")}`, name: "FG safety addition", created_by: ACTOR } });
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: options.salesOctober, created_by: ACTOR } });
+        await fx.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: options.salesOctober, created_by: ACTOR } });
     }
     return fg;
 }
 
-/** The real database, with `forecast.count` answering a fixed number: a 50,001-row period needs no 50,001 rows. */
+/**
+ * The real database, with the candidate count of the forecast list answering a fixed number: a 50,001-row
+ * period needs no 50,001 rows. The count is the one raw `SELECT COUNT(*)::int AS count` over the item
+ * membership (items joined to their FG role row).
+ */
 const withForecastCount = (count: number): { db: typeof prisma; rawQueries: () => number } => {
     let rawQueries = 0;
-    const forecast = new Proxy(prisma.forecast, {
-        get: (target, property) => property === "count" ? async () => count : Reflect.get(target, property),
-    });
     const db = new Proxy(prisma, {
         get: (target, property) => {
-            if (property === "forecast") return forecast;
             const value: unknown = Reflect.get(target, property);
             if (property !== "$queryRaw" || typeof value !== "function") return value;
-            return (...args: unknown[]) => { rawQueries += 1; return Reflect.apply(value, target, args); };
+            return (...args: unknown[]) => {
+                rawQueries += 1;
+                const strings: unknown = args[0];
+                if (Array.isArray(strings) && strings.join("?").startsWith("SELECT COUNT(*)::int AS count")) return Promise.resolve([{ count }]);
+                return Reflect.apply(value, target, args);
+            };
         },
     });
     return { db, rawQueries: () => rawQueries };
@@ -113,7 +119,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
 
     test("a January period reads Sales of December of the previous year for Gudang", async () => {
         const code = `${FG_PREFIX}JANUARY`;
-        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition January", status: "ACTIVE", updated_by: ACTOR } });
+        const fg = await fx.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition January", status: "ACTIVE", updated_by: ACTOR } });
         await prisma.forecast.create({
             data: {
                 fg_id: fg.id, month: 1, year: 2027, model_used: "PERCENTAGE", status: "DRAFT",
@@ -123,7 +129,7 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}JANUARY`, name: "FG safety addition", created_by: ACTOR } });
         // December 2026 is M−1. January 2026 and November 2026 must not be read as M−1.
-        await prisma.fGIssuance.createMany({ data: [
+        await fx.fGIssuance.createMany({ data: [
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 805, created_by: ACTOR },
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty: 300, created_by: ACTOR },
             { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 9000, created_by: ACTOR },

@@ -16,8 +16,8 @@ import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.j
 import { loadForecastOutletSafetyStock } from "./forecast.outlet-safety-stock.shared.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
-    FG_SELECT,
-    FORECAST_ELIGIBLE_FG_STATUSES,
+    eligibleFgItemWhere,
+    findFgItems,
     makeZeroSalesHistory,
     type ForecastPeriod,
     type SalesHistory,
@@ -42,25 +42,31 @@ const groupSalesJoin = (period: ForecastPeriod): Prisma.Sql => Prisma.sql`
     LEFT JOIN (
         SELECT "sales_param"."forecast_group_id" AS "group_id",
                SUM("sales"."qty") AS "total_sales"
-        FROM "fg_issuances" AS "sales"
-        JOIN "finish_goods" AS "sales_fg" ON "sales_fg"."id" = "sales"."fg_id"
+        FROM "item_issuances" AS "sales"
+        JOIN "items" AS "sales_fg" ON "sales_fg"."id" = "sales"."item_id"
+        JOIN "finish_good_details" AS "sales_fd"
+          ON "sales_fd"."item_id" = "sales_fg"."id" AND "sales_fd"."removed_at" IS NULL
         JOIN "finish_good_forecast_params" AS "sales_param"
           ON "sales_param"."fg_id" = "sales_fg"."id"
         WHERE "sales"."year" = ${period.year}
           AND "sales"."month" = ${period.month}
           AND "sales_fg"."deleted_at" IS NULL
           AND "sales_fg"."is_others" = FALSE
-          AND "sales_fg"."status" IN ('ACTIVE', 'FAVOURITE')
+          AND "sales_fg"."status" = 'ACTIVE'
           AND "sales_param"."forecast_group_id" IS NOT NULL
         GROUP BY "sales_param"."forecast_group_id"
     ) AS "group_sales" ON "group_sales"."group_id" = "fg_group"."id"
 `;
 
+// Every FG query aliases `items` as "fg" and its FG role row as "fd" (the role row exists for every
+// forecast row, also after a soft role removal; the live membership checks removed_at).
+const fgDetailJoin = Prisma.sql`JOIN "finish_good_details" AS "fd" ON "fd"."item_id" = "fg"."id"`;
+
 const productMetadataJoin = Prisma.sql`
-    LEFT JOIN "finish_good_categories" AS "fg_category"
+    LEFT JOIN "item_categories" AS "fg_category"
       ON "fg_category"."id" = "fg"."category_id"
     LEFT JOIN "finish_good_sizes" AS "fg_size"
-      ON "fg_size"."id" = "fg"."size_id"
+      ON "fg_size"."id" = "fd"."size_id"
 `;
 
 const groupedOrder = (
@@ -93,7 +99,7 @@ const groupedOrder = (
             ELSE 2
         END ASC,
         ${innerSort} ${direction},
-        "fg"."code" ASC,
+        "fg"."sku" ASC,
         "fg"."id" ASC
     `;
 };
@@ -102,16 +108,16 @@ const forecastSearchSql = (query: QueryForecastDTO): Prisma.Sql => Prisma.sql`
     ${query.search
         ? Prisma.sql`AND (
             "fg"."name" ILIKE ${`%${query.search}%`}
-            OR "fg"."code" ILIKE ${`${query.search}%`}
+            OR "fg"."sku" ILIKE ${`${query.search}%`}
         )`
         : Prisma.empty}
     ${query.category_slug
-        ? Prisma.sql`AND "fg"."category_id" IN (SELECT "id" FROM "finish_good_categories" WHERE "slug" = ${query.category_slug})`
+        ? Prisma.sql`AND "fg"."category_id" IN (SELECT "id" FROM "item_categories" WHERE "slug" = ${query.category_slug})`
         : Prisma.empty}
     ${query.size !== undefined
-        ? Prisma.sql`AND "fg"."size_id" IN (SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size})`
+        ? Prisma.sql`AND "fd"."size_id" IN (SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size})`
         : Prisma.empty}
-    ${query.gender ? Prisma.sql`AND "fg"."gender" = CAST(${query.gender} AS "GENDER")` : Prisma.empty}
+    ${query.gender ? Prisma.sql`AND "fd"."gender" = CAST(${query.gender} AS "GENDER")` : Prisma.empty}
 `;
 
 const forecastStatusSql = (query: QueryForecastDTO): Prisma.Sql =>
@@ -129,33 +135,6 @@ const fetchReadSettings = async (db: ForecastReadDb): Promise<{ salesHistoryMont
         warehousePercentage: setting?.warehouse_safety_stock_percentage ?? 0,
     };
 };
-
-// Search plus the product filters (category, size, gender); mirrored in forecastSearchSql.
-const searchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
-    ...(query.search
-        ? {
-              OR: [
-                  { name: { contains: query.search, mode: "insensitive" as const } },
-                  { code: { startsWith: query.search, mode: "insensitive" as const } },
-              ],
-          }
-        : {}),
-    ...(query.category_slug ? { category: { slug: query.category_slug } } : {}),
-    ...(query.size !== undefined ? { size: { size: query.size } } : {}),
-    ...(query.gender ? { gender: query.gender } : {}),
-});
-
-const buildFGSearchWhere = (
-    query: QueryForecastDTO,
-    month: number,
-    year: number,
-): Prisma.FinishGoodWhereInput => ({
-    deleted_at: null,
-    is_others: query.is_others ?? false,
-    status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-    forecasts: { none: { month, year, status: "FINALIZED", is_others_snapshot: !(query.is_others ?? false) } },
-    ...searchWhere(query),
-});
 
 /**
  * FGs frozen into this anchor month for the tab. A FINALIZED period keeps the
@@ -179,7 +158,7 @@ const loadFrozenFgIds = async (
 const membershipSql = (frozenFgIds: string[], isOthers: boolean, month: number, year: number): Prisma.Sql =>
     frozenFgIds.length > 0
         ? Prisma.sql`"fg"."id" = ANY(${frozenFgIds}::text[])`
-        : Prisma.sql`"fg"."deleted_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" IN ('ACTIVE', 'FAVOURITE')
+        : Prisma.sql`"fg"."deleted_at" IS NULL AND "fd"."removed_at" IS NULL AND "fg"."is_others" = ${isOthers} AND "fg"."status" = 'ACTIVE'
             AND NOT EXISTS (
                 SELECT 1 FROM "forecasts" AS captured
                 WHERE captured.fg_id = "fg"."id" AND captured.month = ${month} AND captured.year = ${year}
@@ -198,18 +177,23 @@ const fetchSalesHistory = async (
         (_, i) => shiftMonth(startYear, startMonth, -(months - i)),
     );
     if (fgIds.length === 0) return new Map();
-    const rows = await db.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+    const rows = await db.itemIssuance.groupBy({
+        by: ["item_id", "year", "month"],
         _sum: { qty: true },
         where: {
-            fg_id: { in: fgIds },
+            item_id: { in: fgIds },
             OR: periods.map((period) => ({
                 year: period.year,
                 month: period.month,
             })),
         },
     });
-    return buildSalesHistoryMap(fgIds, periods, rows);
+    return buildSalesHistoryMap(fgIds, periods, rows.map((row) => ({
+        fg_id: row.item_id,
+        year: row.year,
+        month: row.month,
+        _sum: { qty: row._sum.qty === null ? null : Number(row._sum.qty) },
+    })));
 };
 
 /**
@@ -226,7 +210,7 @@ const loadShownNeedProduce = async (
     warehousePercentage: number,
 ): Promise<{ fgIds: string[]; needProduce: number[] }> => {
     const candidates = await db.$queryRaw<Array<{ fg_id: string; fg_code: string | null; gross: number }>>`
-        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code",
+        SELECT "fg"."id" AS "fg_id", "fg"."sku" AS "fg_code",
                (CASE WHEN "f"."model_used" = 'PERCENTAGE' THEN "f"."base_forecast" ELSE "f"."final_forecast" END)::float8 AS "gross"
         ${sourceSql}
     `;
@@ -279,9 +263,6 @@ export const getForecast = async (
     const selectedSql = report?.selectedSlugs ? Prisma.sql`AND "fg"."slug" = ANY(${[...report.selectedSlugs]}::text[])` : Prisma.empty;
     const membership = Prisma.sql`${membershipSql(frozenFgIds, isOthers, anchorMonth, anchorYear)} ${selectedSql}`;
     const paginationSql = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
-    const fgWhere: Prisma.FinishGoodWhereInput = frozenFgIds.length > 0
-        ? { id: { in: frozenFgIds }, ...searchWhere(query) }
-        : buildFGSearchWhere(query, anchorMonth, anchorYear);
     // Whole-period state follows finalization scope, never pagination/search.
     // FINALIZED rows count by their captured classification so an FG that left
     // the tab after finalization cannot re-open the period.
@@ -289,18 +270,22 @@ export const getForecast = async (
         SELECT COUNT(*)::integer AS total,
                COUNT(*) FILTER (WHERE f.status IN ('DRAFT', 'ADJUSTED'))::integer AS pending
         FROM "forecasts" AS f
-        INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+        INNER JOIN "items" AS fg ON fg.id = f.fg_id
+        INNER JOIN "finish_good_details" AS fd ON fd.item_id = fg.id
         WHERE f.month = ${anchorMonth} AND f.year = ${anchorYear}
           AND (${isOthers} = FALSE OR (
                 (f.status = 'FINALIZED' AND COALESCE(f.is_others_snapshot, fg.is_others) = TRUE)
-                OR (f.status <> 'FINALIZED' AND fg.is_others = TRUE AND fg.deleted_at IS NULL AND fg.status IN ('ACTIVE', 'FAVOURITE'))))
+                OR (f.status <> 'FINALIZED' AND fg.is_others = TRUE AND fg.deleted_at IS NULL AND fd.removed_at IS NULL AND fg.status = 'ACTIVE')))
     ` : [];
     const period_finalized = (periodState[0]?.total ?? 0) > 0 && periodState[0]?.pending === 0;
 
+    // One membership rule for the page, the count, and the report: the same SQL fragment (D09).
     const sourceSql = query.status || query.sortBy === "need_produce"
-        ? Prisma.sql`FROM "forecasts" AS "f" JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id" WHERE "f"."year" = ${anchorYear} AND "f"."month" = ${anchorMonth} AND ${membership} ${forecastStatusSql(query)} ${forecastSearchSql(query)}`
-        : Prisma.sql`FROM "finish_goods" AS "fg" WHERE ${membership} ${forecastSearchSql(query)}`;
-    const scopedCount = report ? (await db.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count ${sourceSql}`)[0]?.count ?? 0 : undefined;
+        ? Prisma.sql`FROM "forecasts" AS "f" JOIN "items" AS "fg" ON "fg"."id" = "f"."fg_id" ${fgDetailJoin} WHERE "f"."year" = ${anchorYear} AND "f"."month" = ${anchorMonth} AND ${membership} ${forecastStatusSql(query)} ${forecastSearchSql(query)}`
+        : Prisma.sql`FROM "items" AS "fg" ${fgDetailJoin} WHERE ${membership} ${forecastSearchSql(query)}`;
+    const countSource = async (): Promise<number> =>
+        (await db.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count ${sourceSql}`)[0]?.count ?? 0;
+    const scopedCount = report ? await countSource() : undefined;
     if (report && scopedCount !== undefined) {
         if (report.selectedSlugs && scopedCount !== report.selectedSlugs.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
         if (scopedCount > report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
@@ -318,13 +303,7 @@ export const getForecast = async (
     }))();
 
     if (query.sortBy === "need_produce") {
-        const forecastWhere: Prisma.ForecastWhereInput = {
-            year: anchorYear,
-            month: anchorMonth,
-            ...(query.status && { status: query.status }),
-            fg: fgWhere,
-        };
-        total = scopedCount ?? await db.forecast.count({ where: forecastWhere });
+        total = scopedCount ?? await countSource();
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         if (total > NEED_PRODUCE_SORT_MAX_ROWS) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
@@ -334,7 +313,8 @@ export const getForecast = async (
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
-            JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
+            JOIN "items" AS "fg" ON "fg"."id" = "f"."fg_id"
+            ${fgDetailJoin}
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             LEFT JOIN unnest(${shown.fgIds}::text[], ${shown.needProduce}::float8[]) AS "shown"("fg_id", "need_produce")
@@ -351,19 +331,14 @@ export const getForecast = async (
         `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else if (query.status) {
-        const forecastWhere: Prisma.ForecastWhereInput = {
-            year: anchorYear,
-            month: anchorMonth,
-            status: query.status,
-            fg: fgWhere,
-        };
-        total = scopedCount ?? await db.forecast.count({ where: forecastWhere });
+        total = scopedCount ?? await countSource();
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
-            JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
+            JOIN "items" AS "fg" ON "fg"."id" = "f"."fg_id"
+            ${fgDetailJoin}
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             ${productMetadataJoin}
@@ -373,24 +348,25 @@ export const getForecast = async (
               AND ${membership}
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
-            ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
+            ORDER BY ${groupedOrder(Prisma.sql`"fg"."sku"`, query.sortOrder)}
             ${paginationSql}
         `;
         fgIds = forecastPage.map((p) => p.fg_id);
     } else {
-        total = scopedCount ?? await db.finishGood.count({ where: fgWhere });
+        total = scopedCount ?? await countSource();
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
         const fgPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
-            FROM "finish_goods" AS "fg"
+            FROM "items" AS "fg"
+            ${fgDetailJoin}
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
             ${productMetadataJoin}
             ${salesJoin}
             WHERE ${membership}
               ${forecastSearchSql(query)}
-            ORDER BY ${groupedOrder(Prisma.sql`"fg"."code"`, query.sortOrder)}
+            ORDER BY ${groupedOrder(Prisma.sql`"fg"."sku"`, query.sortOrder)}
             ${paginationSql}
         `;
         fgIds = fgPage.map((p) => p.fg_id);
@@ -406,10 +382,7 @@ export const getForecast = async (
     const items: ResponseForecastDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
         const fgIds = orderedIds.slice(offset, offset + 1000);
-    const fgs = await db.finishGood.findMany({
-        where: { id: { in: fgIds } },
-        select: { ...FG_SELECT },
-    });
+    const fgs = await findFgItems(db, { id: { in: fgIds } });
     const fgById = new Map(fgs.map((f) => [f.id, f]));
     const orderedFgs = fgIds
         .map((id) => fgById.get(id))
@@ -489,20 +462,12 @@ export const getForecastDetail = async (
     // A frozen anchor keeps its detail even if the FG later left eligibility or
     // was soft-deleted; otherwise the normal live rule applies.
     const frozenRow = await db.forecast.findFirst({
-        where: { month, year, status: "FINALIZED", is_others_snapshot: false, fg: { slug: fgSlug } },
+        where: { month, year, status: "FINALIZED", is_others_snapshot: false, fg: { item: { slug: fgSlug } } },
         select: { fg_id: true },
     });
-    const fg = await db.finishGood.findFirst({
-        where: frozenRow
-            ? { id: frozenRow.fg_id }
-            : {
-                  slug: fgSlug,
-                  deleted_at: null,
-                  is_others: false,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-        select: { ...FG_SELECT },
-    });
+    const [fg] = await findFgItems(db, frozenRow
+        ? { id: frozenRow.fg_id }
+        : { slug: fgSlug, is_others: false, ...eligibleFgItemWhere() });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / tidak aktif");
 
     const fg_id = fg.id;
