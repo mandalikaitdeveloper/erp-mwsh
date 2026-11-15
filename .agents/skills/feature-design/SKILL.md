@@ -5,6 +5,9 @@ description: 'Standard and Full design after the Ready stop of feature-discovery
 
 # Feature Design
 
+**Team mode position:** `SA` (README, `ui.md`) and `ARC` (`api.md`, `data.md`, `flow.md`, ADRs). Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 Turn the Ready requirements into module docs. The output is the folder `docs/modules/<module>/`
 (`module-documentation`), not a separate spec file. `feature-discovery` owns the **what** and
 the **why** (problem, rules, examples, coverage). The design says **how the system meets
@@ -30,6 +33,11 @@ plan does not exist yet at the `SA` hand-off, so `SA` writes its self-review res
 hand-off note, and `ARC` copies it into the plan ledger as the row `self-review SA` when
 `feature-plan` creates the plan. In `solo` mode, one session writes all files and runs both
 parts.
+
+**SA hand-off (team mode).** After part A passes, `SA` writes the hand-off note in the README
+`## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
+sets the PRD row to `Next: ARC` (status stays `ready`). Then `SA` stops. `ARC` finds the module
+with `bun run team:queue --position ARC`.
 
 ## Steps
 
@@ -183,11 +191,12 @@ folder: pass `--doc <ADR path>` instead.
 
 Do not ask the user to approve the design alone. The user approves the design and the plan
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
-the question batch that changes the design is folded in before the review. After the commit
-(and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
-in `docs/prd/README.md` to `designed`: the docs are written and committed (on Full, the DESIGN
-review is closed), and the start bundle is still open. `feature-discovery` added the row; add it now only if it is
-missing. Then continue with `feature-plan`.
+the question batch that changes the design is folded in before the review. Commit the docs. On Full,
+close the DESIGN review first. Then set the module's row in `docs/prd/README.md` to `designed`
+with `Next: ARC`. The inline session or the orchestrator writes it. The docs are written and committed, and
+on Full the DESIGN review is closed. The plan is still open, and `ARC` writes it.
+`feature-plan` sets `Next: USER` when it asks the start bundle. `feature-discovery` added the
+row; add it now only if it is missing. Then continue with `feature-plan`.
 
 ## Anti-patterns
 
