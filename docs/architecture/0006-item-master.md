@@ -16,13 +16,13 @@ both tables. Users see two records for one good.
 1. One `items` table holds every good. Columns shared by every use live there: SKU (replaces FG code and RM barcode), name, unit,
    category, status, Trash.
 2. A role is a row in a role table: `finish_good_details` (FG role) and `raw_material_details` (RM role).
-   An item has one or two roles. No role flag column on `items`.
+   A role item has one or two roles; a general item has none (machines, tools, office supplies). No role flag column on `items`.
 3. Stock, issuance, and movements belong to the item: `item_stocks`, `item_issuances`,
    `stock_movements.item_id`. Every quantity is `Decimal(18,2)`. The ledger enforces the role rules
    (whole quantities for the FG role, `HOLD` for the RM role) under the item row lock.
 4. `items.id` reuses the old FG or RM UUID. A pair keeps the FG id. Child FK columns keep their names
-   (`fg_id`, `rm_id`); their targets move to the role tables, so a PO line can only reference an item
-   with the RM role, and a recipe header only an item with the FG role.
+   (`fg_id`, `rm_id`); their targets move to the role tables, so a recipe header can only reference an item with the FG role
+   and a recipe line an item with the RM role. PO lines and supplier prices reference `items` (any kind).
 5. `ItemStatus` = `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`, on the item.
 6. The old tables are not dropped or renamed. After the release they are frozen history: no code writes
    them, and an arch test enforces it. `item_legacy_refs` maps every old FG and RM id and slug to its item.

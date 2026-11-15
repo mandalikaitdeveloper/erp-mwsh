@@ -34,7 +34,7 @@ This design stores each good once as an **item**. An item has the **FG role**, t
 - Data (copy of production as of 2026-10-26 and local `erp_v1`, read-only): 43 live FG, 75 live RM, 24 pairs, 27 FG codes equal to an RM barcode, 21 duplicated goods with stock in both tables, 4 pair keys with a nonzero FG and RM balance. A dump of 2026-11-12 had 77 pairs ([paired FG stock findings](../../forecast/paired-fg-stock/README.md#codebase-findings)). Recount before the release.
 - Not found: a good that needs a unit conversion between its roles (FG P2 already forces one unit per pair).
 - ASSUMPTION (not verified with a source in this session): large ERPs keep one material master with views per use (SAP material master, Odoo product "can be sold" / "can be purchased").
-- Recommendation: one `items` table, two role tables with soft removal, a legacy identity table, reused UUIDs, kept child column names, and one atomic release. Reason: one balance per good removes the pair, the dummy recipe, and the stock setting; role tables keep the DB guarantee that a PO line is an RM and a recipe header is an FG; the legacy table keeps every old reference resolvable.
+- Recommendation: one `items` table, two role tables with soft removal, a legacy identity table, reused UUIDs, kept child column names, and one atomic release. Reason: one balance per good removes the pair, the dummy recipe, and the stock setting; role tables keep the DB guarantee that a recipe header is an FG and planning rows are RM; the legacy table keeps every old reference resolvable.
 
 ## Actors and permissions
 
@@ -76,12 +76,12 @@ Out of scope:
 | IM2 | An item has a role while its role row exists with `removed_at IS NULL`. An item is either a **role item** (at least one active role) or a **general item** (no role row ever). A general item never gets a role, and a role item never becomes general (user decision 2026-11-15). | service under the item lock (IM4) | planned |
 | IM3 | `items.status` is `ACTIVE`, `NEW_LAUNCHING`, or `DISCONTINUE`. Effects and transitions: [flow.md#status](flow.md#status). | Prisma enum + service | planned |
 | IM4 | Every write that reads roles or permissions locks the item rows first, in item id order, then reads the roles and checks permissions and guards ([flow.md#locks](flow.md#locks)). | service | planned |
-| IM5 | Status change, Trash, restore, clean Trash, and import revival need the key of every active role of the item ([api.md#permission-matrix](api.md#permission-matrix)). | service after IM4 | planned |
+| IM5 | Status change, Trash, restore, clean Trash, and import revival need the key of every active role of the item; for a general item, the `inventory:item:*` key of the operation ([api.md#permission-matrix](api.md#permission-matrix)). | service after IM4 | planned |
 | IM6 | Adding a role needs that role's write key; removing a role needs that role's delete key. The last active role cannot be removed; use Trash. | route + service after IM4 | planned |
 | IM7 | Role removal is soft (`removed_at`). Re-adding the role clears `removed_at`. Guards: [flow.md#roles](flow.md#roles). | service after IM4 | planned |
 | IM8 | One balance per item, location, condition, and period. Every quantity is `Decimal(18,2)`. | DB unique | planned |
 | IM9 | An item with the FG role takes whole quantities in every stock posting, issuance write, PO line write (create, amend, cancel), and QC quantity. Adding the FG role is refused while the item has a fractional obligation ([flow.md#fractional-obligation](flow.md#fractional-obligation)). | ledger, issuance, PO, and QC writers after IM4 | planned |
-| IM10 | Only an item with the RM role takes `HOLD`. Removing the RM role is refused while a `HOLD` balance or an open QC lot exists. | ledger and role service after IM4 | planned |
+| IM10 | `HOLD` is allowed for an item with the RM role, and for any role item while it is in a `QC_INCOMING` warehouse (an FG-only item bought through a PO waits in QC). Outside a QC warehouse an item without the RM role refuses `HOLD`. Removing the RM role is refused while a `HOLD` balance or an open QC lot exists; removing the FG role is refused while an open QC lot exists. | ledger and role service after IM4 | planned |
 | IM11 | A negative GOOD balance is allowed only for an integration stock document posting. | ledger + DB CHECK | planned |
 | IM12 | Prodev BR12 protects a member item on every writer of a protected field: FG and RM edit, status, bulk status, Others bulk action, Trash, imports, role removal. A Prodev member stays FG-only: adding the RM role to an open member is refused, and Prodev adopts only items without an active RM role. | service after IM4 | planned |
 | IM13 | Demand and stock of a dual-role item: [flow.md#rm-planning](flow.md#rm-planning). Its stock counts once. | forecast RM planning | planned |
@@ -97,7 +97,8 @@ Out of scope:
 | IM23 | An integration stock document accepts an item that still exists and ever had the FG role: an active or removed `finish_good_details` row, or a trashed item. Catalog eligibility (active FG role) is separate. A SKU of an item removed by clean Trash is refused with 422, as today (`stock-document.service.ts:118-126`); clean Trash removes only items without posted history (`inventory/fg/fg.service.ts:715-759`). User decision on review r6 F37. | integration stock document service | planned |
 | IM24 | A general item is created, edited, and trashed only in the Purchase menu screen "Barang Umum", with `inventory:item:*`. It has a SKU, name, unit, category, and status. It never enters FG forecast, RM planning, recipes, Prodev, sales, or the integration catalog. | route + service | planned |
 | IM25 | A PO line of a general item is received without QC Incoming and without a stock posting: the receipt marks the line received. A PO line of a role item keeps the QC Incoming path (`QC_RECEIPT_REQUIRED`) and posts `item_stocks`. | purchase receipt service | planned |
-| IM26 | Supplier prices (`supplier_materials`) belong to the item: an RM, FG, or general item can have suppliers and prices for a PO. RM-only rules (fragrance guard IM19, preferred supplier per RM) apply per item. | DB FK + service | planned |
+| IM26 | Supplier prices (`supplier_materials`) belong to the item: an RM, FG, or general item can have suppliers and prices for a PO. RM items keep the supplier section of the RM form. FG-only items and general items get a "Supplier & Harga" row action in their screen, with the write key of that screen. The fragrance guard (IM19) and the partial unique `supplier_materials_one_preferred_per_rm` apply per item, on the same column. | DB FK + service | planned |
+| IM27 | A general item has status `ACTIVE` or `DISCONTINUE` (default `ACTIVE`), never `NEW_LAUNCHING`. General endpoints accept only general items, and role endpoints only role items; the other kind answers 404. FG and RM imports refuse a row whose SKU belongs to a general item. | route + service | planned |
 
 Rules that this design replaces in other modules (their docs change in the plan):
 
@@ -118,7 +119,7 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC2 | Given a user with `inventory:rm:write` only, when they add the FG role, then 403 and nothing changes. | route test |
 | AC3 | Given a dual-role item with a forecast of 100 and a stock of 40 in `FG_BOM` mode, then its RM need uses 100 and its stock is 40, counted once. | service test |
 | AC4 | Given a dual-role item bought through a PO to an FG warehouse, when the QC handover is received, then the item balance moves from the QC warehouse to the FG warehouse. | service test |
-| AC5 | Given an FG-only item, when a posting sends `HOLD` or 2.5, then 422 and nothing is posted. | service test |
+| AC5 | Given an FG-only item outside a QC warehouse, when a posting sends `HOLD` or 2.5, then 422 and nothing is posted. Given the same item in a QC warehouse after a PO receipt, `HOLD` is accepted (IM10). | service test |
 | AC6 | Given a role removal and a `HOLD` posting for the same item at the same time, then one waits on the item lock, and no `HOLD` balance exists on an item without the RM role. | race test (T07) |
 | AC7 | Given the backfill on a copy of production, then the reconciliation formulas of [data.md#reconciliation](data.md#reconciliation) hold, and the old tables keep their row counts. | migration test + run log |
 | AC8 | Given an integration client after the release, then each catalog response matches the saved baseline shape, and each value equals the baseline or the approved value map. | route test |
@@ -129,8 +130,12 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AC14 | Given FG A with SKU X in Trash, when a user creates an item with SKU X, then 409; when an offline stock document arrives with `fg_code = X`, then it posts to A. | route test |
 | AC16 | Given FG A with SKU X cleaned from Trash, when a user creates an item with SKU X, then 409 (registry); when a stock document with `fg_code = X` arrives, then 422 "FG code tidak dikenal", as today. Given a dual-role item whose FG role was removed, when an offline sale with its SKU arrives, then the document posts to that item. | route test |
 | AC18 | Given a purchase staff member with `inventory:item:write`, when they create a general item and add it to a PO, then the PO line saves; when the PO is received, then the line is received without a QC Incoming and no `item_stocks` row changes. | route test |
-| AC19 | Given an FG-only item, when purchase adds it to a PO with an FG warehouse destination, then the line saves and its receipt goes through QC Incoming to `item_stocks`. | route test |
+| AC19 | Given an FG-only item, when purchase adds it to a PO with an FG warehouse destination, then the line saves, QC Incoming receives it as `HOLD` in the QC warehouse, the decision sets `GOOD`, and the handover posts it to the FG warehouse in `item_stocks`. | route + service test |
 | AC20 | Given a general item, when an editor tries to add an FG or RM role, then 409. | route test |
+| AC21 | Given a general item, then it is absent from the FG and RM lists, FG forecast, RM planning, recipe pickers, Prodev, and the integration catalog. | service test |
+| AC22 | Given a general item with a PO line or a supplier price, when Trash then clean runs, then clean refuses it (Restrict); restore works; after a clean of an unreferenced general item its SKU stays in the registry. | route test |
+| AC23 | Given a PO with one RM line and one general line, when the general line is received twice with the same idempotency key and once in parallel with another receipt, then it is received once, the RM line still waits for QC, and the PO status counts both lines. Reversing the general receipt changes no stock. | route + race test |
+| AC24 | Given an FG-only item, when an FG editor saves a supplier price with a fragrance supplier and no fragrance access, then 403; two parallel preferred-supplier saves leave one preferred row. | route + race test |
 | AC17 | Given a pending RM stock import job created before the release, when the release runs, then the job is drained by the old worker before the backup, or discarded; no old job runs on the new build. | release runbook check on the copy of production |
 | AC15 | Given an RM-only item with an open QC lot of 10, when an editor adds the FG role, then the role is added; with an open lot of 2.5, then 409. | service test |
 | AC13 | Given a dual-role item with a `HOLD` balance, when the FG stock view opens, then `HOLD` shows in its own column and not as REJECT. | service test + UI test |
@@ -154,6 +159,8 @@ Rules that this design replaces in other modules (their docs change in the plan)
 | AB13 | Fragrance guard bypass through FG | An actor with both write keys but no fragrance access renames a fragrance item through FG edit, bulk action, or import | 403, or a row error | IM19 | route + import test | planned |
 | AB15 | Fragrance guard bypass through role removal | An actor with FG write, RM write, and RM delete but no fragrance access removes the RM role, renames the item through FG, and re-activates the RM role | 403 at the removal (IM19) | IM19 | route test | planned |
 | AB16 | Stock-free receipt abuse | A user adds a role item to a PO as if it were general to skip QC | The receipt follows the item's kind, read under the item lock, not a client flag | IM25, S10 | route test | planned |
+| AB17 | Wrong item kind on an endpoint | A token with `inventory:item:*` calls a general endpoint with a role item slug, or an FG token calls an FG endpoint with a general slug | 404; no change | IM27, S05 | route test | planned |
+| AB18 | Import converts a general item | An FG or RM import row uses the SKU of a general item | Row error; the general item keeps no role | IM2, IM27 | import test | planned |
 | AB14 | Prodev finish on a dual-role item | An RM role is added to an open Prodev member, then finish changes its status | The RM add is refused (409 Prodev guard) | IM12 | route test | planned |
 
 ## SOP decisions

@@ -90,7 +90,7 @@ Retarget order, in one migration after the role tables are filled:
 2. Drop every incoming FK of the table above that targets `finish_goods` or `raw_materials`, and the chain FKs (`qc_lots` → `qc_incoming_items`, `qc_incoming_items` → `purchase_order_items`).
 3. Remap the RM id of each merged pair to the FG id in every RM child, chain columns included.
 4. Add each FK on its new target with its new `onDelete`, then the chain FKs. FK names and composite columns stay.
-5. Validate: every child row joins its role row (RC7).
+5. Validate: every child row joins the row of its new FK target, a role row or `items` (RC7).
 
 Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_material_sheet_sync_failures.raw_material_id` (sync logs).
 
@@ -195,5 +195,5 @@ Let E = the excluded rows: FG `KA-0.4MM` and its 28 issuance rows, and the RM ro
 | RC4 | Σ `item_issuances.qty` per channel and month = Σ FG + Σ RM − Σ `KA-0.4MM` issuance |
 | RC5 | count(`item_legacy_refs`) = count(FG) + count(RM) − 1 |
 | RC6 | `stock_movements` and `stock_condition_documents` with a null `item_id` = the rows listed under BF-P7 |
-| RC7 | every child FK row points to an existing role row |
+| RC7 | every child FK row points to an existing row of its new target (role table or `items`, as the FK graph lists); the QC chain rows match their PO item |
 | RC8 | the old tables keep their row counts (K1) |

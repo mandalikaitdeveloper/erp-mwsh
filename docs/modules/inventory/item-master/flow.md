@@ -89,7 +89,7 @@ One predicate for Add FG (IM9), BF-P11, and AC15. An item has a fractional oblig
 
 A whole quantity in an open document does not block Add FG. After the FG role is active, PO amend and cancel, and every QC write, refuse a fractional quantity under the item lock (IM9).
 
-A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. PO and QC document creation lock the item (IM4) and require the active role, so a removal and a new document cannot both pass.
+A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. QC document creation locks the item (IM4) and requires a role item, so a role removal and a new QC document cannot both pass. PO line creation locks the item and refuses only a trashed or `DISCONTINUE` item (IM15); any item kind is valid.
 
 ## Locks
 
@@ -155,3 +155,10 @@ At the release, a one-time rekey job rewrites both sheets from `items`, so the r
 | General item | The receipt marks the line received. No QC Incoming, no lot, no `item_stocks` posting, no movement |
 
 The receipt service reads the item kind under the item lock (IM4), never from the request (AB16).
+
+General line receipt (IM25):
+- Entry: `POST /api/app/purchase/po/:id/general-receipts` with the lines and quantities and an `idempotency_key` (S11). Only lines of general items are accepted.
+- Locks: the PO row first, then the items (IM4).
+- It writes a purchase receipt and its receipt items with no lot and no movement. A quantity above the remaining quantity is refused. Partial receipts are allowed.
+- The PO status counts general lines by their receipt items and role lines by their QC path (mixed PO).
+- Reversal: `POST /api/app/purchase/po/:id/general-receipts/:receiptId/reverse` marks the receipt reversed and reopens the remaining quantity. It posts no stock, unlike the legacy reversal (`purchase/po/receipt/receipt.service.ts:363-408`).
