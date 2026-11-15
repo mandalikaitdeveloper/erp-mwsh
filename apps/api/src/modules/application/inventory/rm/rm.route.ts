@@ -6,10 +6,10 @@ import { reportPrintHandler, reportCsvHandler } from "./rm.controller.js";
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestRMSchema, RequestRMSupplierRowsSchema, QueryRMSchema, ParamRMSchema, RequestRMBulkForecastSchema } from "./rm.schema.js";
+import { RequestRMSchema, RequestRMSupplierRowsSchema, QueryRMSchema, ParamRMSchema, RequestRMBulkForecastSchema, RequestRMStatusSchema } from "./rm.schema.js";
 import { rmWriteBodyLimit } from "../shared/write-body-limit.shared.js";
 import {
-    listHandler, detailHandler, createHandler, updateHandler,
+    listHandler, detailHandler, createHandler, updateHandler, changeStatusHandler,
     softDeleteHandler, restoreHandler, forceDeleteHandler, cleanHandler,
     exportCsvHandler, exportRowsHandler, setForecastEligibilityHandler,
 } from "./rm.controller.js";
@@ -68,6 +68,14 @@ rmRoute.delete("/force/:slug",
     requirePerm("inventory:rm:delete"),
     validate("param", ParamRMSchema),
     forceDeleteHandler,
+);
+
+// IM3, IM5: the service also checks the write key of every other active role after the item lock.
+rmRoute.patch("/status/:slug",
+    requirePerm("inventory:rm:write"),
+    validate("param", ParamRMSchema),
+    validate("json", RequestRMStatusSchema),
+    changeStatusHandler,
 );
 
 rmRoute.patch("/forecast-eligibility",
