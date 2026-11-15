@@ -73,7 +73,9 @@ Check every item before you click **Merge** on a pull request into `main`:
      §2.0), or a Bug fix with `Review: none (user decision)` in its bug report. The PR body says
      which, and the user approves the PR in the conversation or on GitHub.
 4. No high or medium review finding is open. Low findings are listed in the PR as accepted risks.
-   A Bug fix without a plan uses its bug report and `docs/reviews/` file as the evidence.
+   A Bug fix uses its plan mini (bug report) and `docs/reviews/` file as the evidence.
+   When `docs/qa/README.md` requires a QA report (team mode, Standard and Full), its result is
+   PASS and it carries the QA sign-off.
 5. Use a merge commit (not squash or rebase), so the reviewed SHAs in `docs/reviews/` stay in
    `main`.
 

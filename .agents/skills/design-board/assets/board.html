@@ -82,6 +82,23 @@
   .wf .wf-box.table { min-height: 96px; background: repeating-linear-gradient(var(--card) 0 23px, var(--muted) 23px 24px); }
   .wf .wf-box.sidebar { flex: 0 0 160px; background: var(--sidebar); color: var(--sidebar-foreground); border-color: var(--sidebar); min-height: 200px; }
   .wf .wf-box.danger { border-color: var(--destructive); color: var(--destructive); }
+  /* Positions (docs/team.md): one color per position, hand-off order SA → ARC → BE / FE → QA. */
+  .pos { display: inline-block; font: 700 10px/1 var(--mono); padding: 3px 6px; border-radius: 4px; margin-right: 8px; border: 1px solid; }
+  .pos-SA { background: #DBEAFE; color: #1D4ED8; border-color: #1D4ED8; }
+  .pos-ARC { background: #EDE9FE; color: #6D28D9; border-color: #6D28D9; }
+  .pos-BE { background: #E3EFE3; color: #344832; border-color: #344832; }
+  .pos-FE { background: #FEF3C7; color: #8A5900; border-color: #8A5900; }
+  .pos-QA { background: #FEE2E2; color: #B91C1C; border-color: #B91C1C; }
+  .pos-none { background: var(--muted); color: var(--muted-foreground); border-color: var(--border); }
+  .pos-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0 8px; }
+  .pos-filter button { font: 600 12px/1 var(--font); padding: 6px 10px; border-radius: var(--radius); cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
+  .pos-filter button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .pos-tasks { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .pos-tasks h3 { margin: 0 0 8px; font-size: 14px; }
+  .pos-tasks table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .pos-tasks td, .pos-tasks th { padding: 4px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .pos-tasks th { background: var(--muted); color: var(--muted-foreground); font-size: 12px; }
   footer { color: var(--muted-foreground); font-size: 12px; text-align: center; padding: 24px; }
   @media print { header { position: static; } nav { display: none; } }
 </style>
@@ -237,7 +254,8 @@
     ]);
     for (const d of data.docs) {
       const id = `doc-${d.name.replace(/\W/g, "-")}`;
-      sec.append($("article", { class: "doc", id }, [$("h3", { class: "file" }, [d.name]), md(d.text)]));
+      const owner = d.owner ? [$("span", { class: `pos pos-${d.owner}` }, [d.owner])] : [];
+      sec.append($("article", { class: "doc", id }, [$("h3", { class: "file" }, [...owner, d.name]), md(d.text)]));
       addNav(id, d.name.replace(/\.md$/, ""));
     }
     main.append(sec);
@@ -251,13 +269,62 @@
     // Task dependency graph, parsed by scripts/plan-graph.ts at render time (ranges expanded, bad tokens as warnings).
     const graph = data.plan.graph;
     if (graph && graph.nodes.length) {
-      const nodes = graph.nodes.map((n) => `  ${n.id}["${n.id} ${n.layer}<br/><i>${n.track}</i>"]`);
+      const POSITIONS = ["SA", "ARC", "BE", "FE", "QA"];
+      const NAMES = { SA: "System Analyst", ARC: "System Architect", BE: "Backend", FE: "Frontend", QA: "QA Security" };
+      const COLORS = { SA: ["#DBEAFE", "#1D4ED8"], ARC: ["#EDE9FE", "#6D28D9"], BE: ["#E3EFE3", "#344832"], FE: ["#FEF3C7", "#8A5900"], QA: ["#FEE2E2", "#B91C1C"] };
+      const holder = (p) => (graph.positions && graph.positions[p]) || "PENDING";
+      const owned = graph.nodes.some((n) => n.owner);
+      const node = (n) => `    ${n.id}["${n.id} ${n.layer}<br/><i>${n.track}</i>"]`;
       const edges = graph.edges.map(([from, to]) => `  ${from} --> ${to}`);
-      sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));
+      let body;
+      if (owned) {
+        // One subgraph per position, in hand-off order; a task without an owner goes last.
+        const groups = [...POSITIONS, ""].map((p) => {
+          const members = graph.nodes.filter((n) => n.owner === p);
+          if (!members.length) return "";
+          const title = p ? `${p} — ${NAMES[p]} (${holder(p)})` : "tanpa posisi";
+          return `  subgraph pos_${p || "none"}["${title}"]\n${members.map(node).join("\n")}\n  end`;
+        }).filter(Boolean);
+        const classes = POSITIONS.map((p) => `  classDef c${p} fill:${COLORS[p][0]},stroke:${COLORS[p][1]},color:#030712`);
+        const assign = POSITIONS.map((p) => {
+          const ids = graph.nodes.filter((n) => n.owner === p).map((n) => n.id);
+          return ids.length ? `  class ${ids.join(",")} c${p}` : "";
+        }).filter(Boolean);
+        body = [...groups, ...edges, ...classes, ...assign].join("\n");
+        sec.append($("p", { class: "lead" }, [`Urutan task dari kolom Depends, dikelompokkan per posisi (kolom Owner). Serah terima: SA → ARC → BE / FE → QA.${graph.mode ? ` Mode tim: ${graph.mode}.` : ""}`]));
+      } else {
+        body = [...graph.nodes.map(node), ...edges].join("\n");
+        sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));
+      }
       if (graph.warnings.length) {
         sec.append($("ul", { class: "mermaid-error" }, graph.warnings.map((w) => $("li", {}, [w]))));
       }
-      sec.append($("pre", { class: "mermaid" }, [`flowchart LR\n${nodes.join("\n")}\n${edges.join("\n")}`]));
+      sec.append($("pre", { class: "mermaid" }, [`flowchart LR\n${body}`]));
+
+      if (owned) {
+        // "My tasks" view: one table per position; the buttons show one position or all.
+        const dependsOf = (id) => graph.edges.filter(([, to]) => to === id).map(([from]) => from).join(", ") || "–";
+        const lists = POSITIONS.map((p) => {
+          const members = graph.nodes.filter((n) => n.owner === p);
+          const rows = members.length
+            ? members.map((n) => $("tr", {}, [$("td", {}, [n.id]), $("td", {}, [n.layer.replace(/#quot;/g, '"')]), $("td", {}, [n.track]), $("td", {}, [dependsOf(n.id)])]))
+            : [$("tr", {}, [$("td", { colspan: "4" }, ["Tidak ada task untuk posisi ini."])])];
+          return $("div", { class: "pos-tasks", "data-pos": p }, [
+            $("h3", {}, [$("span", { class: `pos pos-${p}` }, [p]), `${NAMES[p]} — ${holder(p)}`]),
+            $("table", {}, [$("tr", {}, ["Task", "Layer", "Track", "Depends"].map((h) => $("th", {}, [h]))), ...rows]),
+          ]);
+        });
+        const buttons = ["Semua", ...POSITIONS].map((p) => $("button", { type: "button", "data-pos": p, "aria-pressed": p === "Semua" ? "true" : "false" }, [p === "Semua" ? "Semua posisi" : `Task ${p}`]));
+        const filter = $("div", { class: "pos-filter", role: "group", "aria-label": "Filter task per posisi" }, buttons);
+        filter.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          const pick = button.dataset.pos;
+          buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+          lists.forEach((l) => { l.hidden = pick !== "Semua" && l.dataset.pos !== pick; });
+        });
+        sec.append($("h3", { id: "plan-positions" }, ["Task per posisi"]), filter, ...lists);
+      }
     }
     sec.append($("article", { class: "doc" }, [$("h3", { class: "file" }, [data.plan.name]), md(data.plan.text)]));
     main.append(sec);

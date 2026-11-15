@@ -101,8 +101,8 @@ List: `references/tests.md`. Minimum: shared request schema rejects (mixed scope
 ids, paging fields); BE ALL and SELECTED rows, cap 400 before reading rows, 409 stale
 selection, 403, 413, BOM + CRLF + formula escaping, round trip into `<X>ImportRowSchema`;
 FE service exact call (FQ07), request builder, hook single-flight and error path.
-UIT doc: `docs/testing/<scope>-export-fe-uit.md`, or add rows to
-`docs/testing/table-export-print-fe-uit.md` for one more dataset.
+QA black box cases go in the QA report (`docs/qa/`). The legacy
+`docs/testing/table-export-print-fe-uit.md` stays as history.
 
 ## 6. Plan task rows
 

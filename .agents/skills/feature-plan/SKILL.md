@@ -1,16 +1,47 @@
 ---
 name: feature-plan
-description: Plan phase for Standard and Full tier changes — writes one compact plan in docs/plans/ with a change brief, the contract-lock tasks first, a task table (track, layer, files, REQUIRED SKILL, rule IDs, Verification, depends-on), the file ownership per track for parallel agents, the Execution Context, and an evidence ledger. No pasted code. Use after feature-design is approved, for any Standard-tier change, when the orchestrator reaches the plan phase, or when the user says "bikin plan", "pecah jadi task", "rencana implementasi", "siapkan untuk paralel".
+description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). Standard and Full get one plan in docs/plans/ with the contract lock first, a task table (track, owner position, files, REQUIRED SKILL, rules, Verification), ownership per track, Execution Context with positions, and a ledger. Use after feature-design, or for "bikin plan", "pecah jadi task", "rencana implementasi".
 ---
 
 # Feature Plan
 
 A plan says **who does what, in which order, checked how**. The layer skills say how to write
-the code, so the plan does not repeat it. Template: `templates/plan.md`.
+the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standard, Full) and
+`templates/plan-mini.md` (Fast, Bug).
+
+Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `docs/modules/`,
+`docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
+other path waits, on every tier. "Skip the plan" from the user counts as the approval.
+
+Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one
+developer holds `ARC`.
+
+## Plan mini (Fast, Bug)
+
+1. Copy `templates/plan-mini.md` to `docs/plans/YYYY-MM-DD-<topic>.md`.
+2. Fill `## Brief` and `## Design` (at most 10 lines). Bug: the `bug-fix` capture, the failing
+   test that T1 writes, the expected result with its source, and the root cause with
+   `path:line`. Fast: the approach, the files, and the reason.
+3. Write 1–3 tasks in the same table shape as the full plan, with the `Owner` column, so the
+   board draws them. No per-position groups and no `## Per position` table: the last task names
+   the hand-off. A fourth task, a second track, or a Standard trigger means a wrong tier:
+   escalate (flow §2.0 rule 4).
+4. Fill `## Execution Context`: mode `1`, `Main executor: PENDING`, the reviewer from the step 0
+   line, the cap, `Team mode`, and `Positions`. `Finish` is `stop before push` unless the user
+   named another.
+5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
+   Commit the plan mini with the first task, or alone as `docs(plan): <topic>`.
+6. Ask the Plan stop in one message (flow §5): the plan path, the board path, `Setujui plan?
+   ya / revisi <apa>`, and `Main executor?` as a choice of the detected `agent:model` values
+   (flow §5 → Executor rule). Never pre-fill the executor. Record both answers in
+   `## Execution Context`. Then start in mode 1. No doc review.
+
+## Full plan (Standard, Full)
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
-- Full tier: the module docs are approved (`feature-design`).
+- Full tier: the module docs exist (`feature-design`). The user approves them together with the
+  plan in the start bundle (flow §5).
 - Standard tier: no module docs needed before the plan. The plan starts with a short design
   note. If the change alters module behavior, the last task updates `docs/modules/<module>/`.
 
@@ -32,18 +63,26 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 4. **Write the ownership table** for every track (rules below).
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
-   cap, finish, `GitHub tracking`, `Team mode`). Keep `PENDING`
-   for every field not decided yet. `Execution mode` is always `PENDING` here: it is asked after
-   the plan approval.
+   cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Keep `PENDING`
+   for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
+   asks it. Every executor field follows the Executor rule (flow §5 →
+   Executor rule): never pre-filled, and a `PENDING` executor blocks execution.
 6. **Check** the plan against the checklist. Commit it (`docs(plan): <topic>`).
 7. **Approval:** load the `design-board` skill and run its render script with `--plan <plan>`
    (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
    each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the
    task graph. In a pipeline, the orchestrator runs the PLAN review loop first;
    inline, when `Doc reviewer` is not `none`, run `.agents/prompt-review.md` stage PLAN first.
-   Then the user approves the plan once and chooses the execution mode. Record the mode in the
-   plan.
-8. **After the approval:** set the module rows in `docs/prd/README.md` to `planned` with the
+   On Standard, that stage is one combined DESIGN+PLAN review of the module docs delta and the
+   plan (flow §7).
+   Then ask the start bundle in one message (flow §5): the module docs, the plan, the execution
+   mode, and every `PENDING` executor, each as a choice. Record the answers in the plan.
+8. **Self-review and hand-off.** Before the start bundle, `ARC` checks the plan against the
+   checklist and adds the ledger row `self-review ARC`. After the approval, `ARC` commits the
+   contract lock task (team mode) and hands the contract SHA to `BE` and `FE` with their holders'
+   names. Then `ARC` stops, unless the same holder also holds the next position
+   (`docs/team.md` → Position boundary).
+9. **After the approval:** set the module rows in `docs/prd/README.md` to `planned` with the
    plan link (only rows that exist; a Standard change without a row skips this). When
    `Execution Context` says `GitHub tracking: yes`, run `github-tracking` → Plan approved and
    add the `## GitHub` section with the milestone and issue numbers. Commit with the mode
@@ -55,7 +94,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 | Column | Rule |
 |---|---|
 | `#` | `T1`, `T2`, … Numbers are labels, not order. `Depends` sets the order |
-| `Track` | `contract`, `be`, `fe`, `be-<module>` (a second backend module), or `docs` |
+| `Track` | `contract`, `be`, `fe`, `be-<module>` (a second backend module), `docs`, or `qa` |
+| `Owner` | Exact header `Owner` (`design-board` reads it). One position code: `SA`, `ARC`, `BE`, `FE`, or `QA` (`docs/team.md` → Positions). `ARC` for `contract`, `BE` for `be` and `be-<module>`, `FE` for `fe`, `SA` or `ARC` for `docs`, `QA` for `qa`. An executor session runs only the tasks whose owner position its holder holds (`docs/team.md` → Position boundary) |
 | `Layer` | The layer name from the dev-flow map: migration, shared contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
@@ -63,7 +103,21 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 | `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
-1. **One task = one commit** in one layer and one track. Split a task that needs two skills
+0. **Group by position.** Write one table. Order the rows by position in hand-off order:
+   `SA` → `ARC` → `BE` / `FE` → `QA`. Leave out the group of an `n/a` position. Each group ends
+   with two rows:
+   - a `self-review` row (Layer `self-review`): the checklist the position runs, recorded as
+     the ledger row `self-review <code>`;
+   - a `hand-off` row (Layer `hand-off`): the commit or PR, the next position and its holder,
+     and the stop (`docs/team.md` → Position boundary).
+   The `QA` group always has the QA report tasks: black box, white box, self-review, and the
+   hand-off row with the sign-off (`docs/qa/README.md`). Exception: a `solo` Standard or Full
+   change with no endpoint, screen, or form change records `QA report: n/a — <reason>` in
+   `Execution Context` and keeps only the QA self-review and hand-off rows.
+   Above the table, write the `## Per position` table: position, holder, tasks, done when,
+   hand-off to.
+1. **One task = one commit** in one layer and one track. Self-review and hand-off rows add no
+   code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
    On Full with a frontend track, the `contract` task comes first:
@@ -94,7 +148,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
    that adds or changes endpoints also updates the Postman collection and, for UI scope, the
    UIT document (`module-documentation` → ERP records).
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
-   gate runs per track on Full, and once for the whole branch on Standard (flow §7). Do not list them as tasks. The `orchestrator` calls this point the track's "security
+   gate runs per track on Full, and once for the whole branch on Standard (flow §7). Do not list them as tasks. The QA final
+   review is the exception: it is the `QA` group of tasks (rule 0). The `orchestrator` calls this point the track's "security
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 
@@ -108,7 +163,9 @@ One row per track. A worker writes only its `May write` paths.
 - `contract` owns `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`,
   `packages/shared/src/<module>/`, `packages/shared/src/enums.ts`, the permission registry
   (`packages/shared/src/rbac/permissions.ts`) until the contract SHA exists. After that, `be` owns
-  them. A contract change after the lock goes through `be` and pauses `fe`.
+  them. A contract change after the lock goes through `be` and pauses `fe`. In `team` mode `ARC`
+  owns the contract files also after the lock: a contract change goes through `ARC` and pauses
+  `fe` (`docs/team.md` → Rules that change from `solo`).
 - `be` owns `apps/api/src/modules/application/<module>/` (the route registration in
   `<module>.route.ts` included), `apps/api/src/modules/application/app.routes.ts`, and
   `apps/api/src/test/<module>/`. The contract track never writes a route (flow §6.2).
@@ -118,6 +175,8 @@ One row per track. A worker writes only its `May write` paths.
   `apps/web/src/features/rbac/permission/permission-scopes.ts`: each new key needs a scope
   there, or `apps/web/src/test/rbac/permission-scopes.test.ts` fails (`frontend-auth`
   Checklist A).
+- `docs/qa/<date>-<topic>.md` belongs to `QA` on `<branch>`, after the tracks merge. No other
+  track writes it.
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
@@ -130,7 +189,12 @@ One row per track. A worker writes only its `May write` paths.
 
 ## Checklist
 
-- [ ] Every task has `REQUIRED SKILL`, `Rules`, and `Verification`.
+- [ ] Every task has `Owner`, `REQUIRED SKILL`, `Rules`, and `Verification`.
+- [ ] Rows are grouped in hand-off order; each group ends with a `self-review` and a `hand-off`
+      row; the `QA` group has black box, white box, and sign-off rows.
+- [ ] `## Per position` lists every position with its holder, tasks, done when, and hand-off.
+- [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
+      (team mode).
 - [ ] No `fe` task can start before the contract SHA (Full with a frontend track).
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
@@ -148,5 +212,6 @@ One row per track. A worker writes only its `May write` paths.
 | One task per file | One task per commit-sized layer change |
 | "Write tests" as a final task | Tests go with the task they verify |
 | Shared files in two tracks | One owner; merge the tasks |
-| Ask for the mode while planning | Ask after the plan is approved |
+| Ask for the mode while planning | Ask it in the start bundle, with the plan approval |
+| Let one session run tasks of a position its holder does not hold | Stop at the hand-off; the next holder starts its own session |
 | Save the plan in `docs/superpowers/plans/` | That folder is history; new plans go in `docs/plans/` |

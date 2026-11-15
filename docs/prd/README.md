@@ -17,6 +17,7 @@ row (`docs/ai-development-flow.md` §6.3).
 | Status | Meaning | Set by |
 |---|---|---|
 | `idea` | Named, no module docs yet | the user, or `feature-design` step 6 (row added with the approval) |
+| `ready` | Discovery passed the Ready stop (BR and AC rows), no approved docs yet | `feature-discovery`, at the Ready stop |
 | `designed` | Module docs approved, no plan | `feature-design` step 6, after the approval |
 | `planned` | Plan approved (`docs/plans/`) | `feature-plan` step 8, with the plan link |
 | `in progress` | Plan running | `feature-execute` preflight step 0 |

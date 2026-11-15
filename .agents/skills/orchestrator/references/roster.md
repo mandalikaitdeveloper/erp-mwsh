@@ -56,9 +56,30 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
    selesai? ya / tidak (`github-tracking`)
 ```
 
-In team mode `split` (`docs/team.md`), lines 4 and 5 name the developer first, then the agent
-under them: `be = <name> (claude:opus)`, `fe = <name> (codex:gpt-5)`. The backend developer
-owns line 4.
+Lines 4 and 5 have no default (flow §5 → Executor rule). Ask them as choices, one per track,
+with the agent's choice tool when it has one. Show a proposal only as a recommendation. Each
+needs its own answer; a blanket "ok" leaves them `PENDING`, and a `PENDING` one blocks O4.
+
+In `team` mode (`docs/team.md`), add line 10 and name the holder first on lines 2, 4, and 5,
+then the agent under them:
+
+```text
+10. Positions: SA = <holder>; ARC = <holder>; BE = <holder>; FE = <holder>; QA = <holder>
+    (holder or n/a; default from docs/team.md → Positions; a needed PENDING blocks O1)
+```
+
+- Line 2 (doc author): `SA` writes discovery, README, and `ui.md`; `ARC` writes `api.md`,
+  `data.md`, `flow.md`, and the plan. Example: `SA = <name> (claude:opus)`,
+  `ARC = <name> (claude:opus)`.
+- Line 4 (main executor): the contract lock belongs to `ARC`, the backend track to `BE`. When
+  two holders differ, split line 4: `contract = <ARC holder> (agent:model)`,
+  `be = <BE holder> (agent:model)`.
+- Line 5: `fe = <FE holder> (agent:model)`.
+- Line 6 (code reviewer): the peer developer (`BE` ↔ `FE`) with an agent of another model family
+  under them. `QA` runs the final review in O7b.
+- Position boundary (flow §5): each worker spec names the positions its holder holds. A worker
+  that reaches a task of another position stops with `Outcome: checkpoint` and reports the
+  hand-off.
 
 Show the model list per CLI under the question, shortened to the listed models.
 
@@ -120,5 +141,6 @@ family `anthropic`. That review is not independent.
 ## 6. Record
 
 Write the answers into the plan's `## Execution Context`, one line per role, as
-`<agent>:<model>` plus the effort if the user named one. Record the transport and the CLI
+`<agent>:<model>` plus the effort if the user named one. Team mode also writes
+`Positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>`. Record the transport and the CLI
 versions in the first ledger row.

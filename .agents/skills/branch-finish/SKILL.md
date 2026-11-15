@@ -1,6 +1,6 @@
 ---
 name: branch-finish
-description: 'Closes a branch when every plan task and gate is done, or after bug-fix: fresh backend-verify and frontend-verify, the security and parity checks, docs and ledger check, an honest readiness level, then push and a PR through the github-tracking script only on the user''s go-ahead. Use for "tutup branch", "bikin PR", "siap merge", "finish the branch". Not for progress in the middle of a plan.'
+description: 'Closes a branch: one full verify on the final commit, security and parity checks, docs, ledger, self-review rows, the QA report, a readiness level, the end stop, then push and a PR only on the go-ahead. Use for "tutup branch", "bikin PR", "siap merge", "finish the branch".'
 ---
 
 # Branch Finish
@@ -12,7 +12,13 @@ description: 'Closes a branch when every plan task and gate is done, or after bu
 - [ ] Every plan task has a ledger row with a commit (or the bug report exists).
 - [ ] The security and code review gates of every touched track are closed, with
       dispositions recorded.
-- Fast tier (no plan): skip the two items above. The verify output goes in the PR body. A
+- [ ] Every position in the plan's `Positions` line has its `self-review <code>` ledger row
+      (`docs/team.md` → Review rules).
+- [ ] The QA report `docs/qa/<YYYY-MM-DD>-<topic>.md` exists with `Result: PASS`, no open high
+      or medium finding, and the QA sign-off, when `docs/qa/README.md` → When a report is
+      required says so. Otherwise the plan records `QA report: n/a — <reason>`. In `solo` mode the
+      user signs the black box part in the end stop (§5).
+- Fast tier (plan mini): skip the gate, self-review, and QA items above. The verify output goes in the PR body. A
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
@@ -31,11 +37,13 @@ description: 'Closes a branch when every plan task and gate is done, or after bu
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
-## 2. Verify fresh
+## 2. Verify once on the final commit
 
 After merging main, run typecheck and affected tests for every file changed by both branches (L151).
 
-Run the full gate for each touched track on the final commit:
+Run the full gate for each touched track once, on the final commit. Reuse the `orchestrator` O7
+integration output when no commit followed it, and cite its ledger row. Never run the same gate
+twice on one commit:
 
 - `apps/api`, `packages/shared` → `backend-verify`
 - `apps/web` → `frontend-verify`
@@ -62,7 +70,8 @@ Then run the three repo checks below on the final commit; CI also runs the first
 
 While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
 
-Earlier output does not count once the code changed after it. A step that cannot run
+Earlier output does not count once the code changed after it (the O7 reuse above is the one
+exception, and only for the same commit). A step that cannot run
 (Postgres or Redis down, no `apps/api/.env.test`) makes the readiness
 `Implementation complete` at most; say which step.
 
@@ -79,9 +88,11 @@ Check these. The status edits were made before the last CODE review round (`feat
 - `docs/prd/README.md`: the module rows are `implemented` (only rows that exist).
 - The Postman collection (`apps/api/docs/postman/erp-flamboyan.postman_collection.json`) has
   the new or changed endpoints: `bun run --cwd apps/api postman:validate` exits 0.
-- A change with UI scope has its UIT document in `docs/testing/<scope>-fe-uit.md`, or the plan
-  records `N/A — no user-facing UI`.
+- A change with UI scope has its black box cases in the QA report (`docs/qa/`), or the plan
+  records `QA report: n/a — <reason>`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
+- The QA report is linked from the plan's `Execution Context` (`QA report:`), or the plan says
+  `n/a — <reason>`.
 - When a merge of `main` conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
   After the approval this is a change: send the new head to the reviewer, as the end of this section says.
 - Before merging main, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
@@ -103,7 +114,7 @@ State exactly one level, with the evidence:
 | Level | Needs |
 |---|---|
 | Implementation complete | Tasks done; some verification missing — name it |
-| Ready for PR | Fresh full verify green; security and parity checks green; gates closed; docs current |
+| Ready for PR | Full verify green on the final commit; security and parity checks green; gates closed; QA report PASS when required; docs current |
 | Ready to merge | Ready for PR + every `SOP Gate` job green on the PR head + no open blocking review |
 | Ready to deploy | Ready to merge + migration, rollback, configuration, and observability checks |
 
@@ -113,6 +124,11 @@ Never claim a higher level than the evidence shows. A build does not prove UI be
 
 List user-authorized skipped gates under "Not done" in the PR; close them on a follow-up branch (L150).
 
+The end stop is the user's last stop (flow §5). Show in one message: the readiness level, the
+QA report path and its result, and the open items. In `team` mode the `QA` holder sends it with
+the QA sign-off. In `solo` mode ask the black box sign-off here: `Black box OK? ya / revisi
+<apa>`.
+
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
 
@@ -120,7 +136,7 @@ orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
 git push -u origin <branch>
 bun .agents/skills/github-tracking/scripts/gh.ts pr create --draft --head <branch> \
   --title "<type>(<module>): <summary>" --body-file <file>      # prints the PR url
-# split mode, track PR: add --base <feature branch>
+# team mode, track PR: add --base <feature branch>
 bun .agents/skills/github-tracking/scripts/gh.ts pr checks --sha <head sha>   # once; no loop
 ```
 
@@ -143,7 +159,8 @@ PR body:
 
 ## Scope
 - Tier: <Standard | Full | Bug>
-- Team mode: <solo | split> (`docs/team.md`)
+- Team mode: <solo | team> (`docs/team.md`); positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>
+- QA report: docs/qa/<file>.md (<PASS>), or n/a — <reason>
 - Module docs: docs/modules/<module>/
 - Plan: docs/plans/<file>.md
 - Reviews: docs/reviews/<files>
@@ -181,8 +198,10 @@ instead. Run `git push origin --delete <branch>` only on `ya`; that answer is th
 that the Never list requires. When tracking is on, close the track issues still open and the
 milestone when every issue is closed (`github-tracking` → PR merged).
 
-Split mode (`docs/team.md`): a track PR targets `<branch>`, not `main`, and the other
-developer reviews it. Only the final PR from `<branch>` to `main` runs this section in full.
+Team mode (`docs/team.md`): a track PR targets `<branch>`, not `main`, and the peer developer
+reviews it (`BE` ↔ `FE`). After its track PR, a `BE` or `FE` session stops and hands off to `QA`
+(`docs/team.md` → Position boundary). Only the final PR from `<branch>` to `main` runs this
+section in full, after the QA sign-off.
 
 ## Never
 

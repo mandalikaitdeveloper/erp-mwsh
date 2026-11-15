@@ -106,8 +106,7 @@ Test-first per `docs/conventions/testing-policy.md`:
   `page`, `take`, `visibleColumns`), and the renderer (escaping, `—` for null). Mock
   `window.open` in a renderer or popup test.
 - **Presentation:** layout and page breaks get visual review, not unit tests.
-- **UIT:** a print is a user-facing state. Add or update `docs/testing/<scope>-fe-uit.md`
-  (example: `docs/testing/table-export-print-fe-uit.md`).
+- **QA black box:** a print is a user-facing state. Add its cases to the QA report (`docs/qa/`).
 
 ## 6. Plan task rows
 
@@ -119,7 +118,7 @@ Copy and adjust. `Files` lists exact paths.
 | T2 | be | endpoint | `<module>.service.ts` (`reportRows`), `<module>.controller.ts`, `<module>.route.ts`, `apps/api/src/test/<module>/` | `print-report`, `backend-endpoint`, `backend-testing` | S01, S02, S06, S18, D04, H05 | `bun run --cwd apps/api test src/test/<module>/` (fails first) | T1 |
 | T3 | fe | api-client | `features/<module>/<scope>.service.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `print-report`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T1 |
 | T4 | fe | ui | `features/<module>/components/<x>-print.ts`, `components/index.tsx` | `print-report`, `frontend-ui`, `frontend-auth` | FS01, FS03, FU01, DS-P01 | renderer test (fails first); `visual: print preview A4 landscape` | T3 |
-| T5 | docs | docs | `docs/modules/table-reports.md`, `docs/modules/<module>/api.md`, Postman, `docs/testing/<scope>-fe-uit.md` | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T2, T4 |
+| T5 | docs | docs | `docs/modules/table-reports.md`, `docs/modules/<module>/api.md`, Postman, QA report cases | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T2, T4 |
 
 ## 7. Checklist
 
@@ -135,7 +134,7 @@ Copy and adjust. `Files` lists exact paths.
 - [ ] Print CSS is grayscale; screen tokens are not used in print (DS-P01).
 - [ ] Keep each quantity on one line when a wide print table gets a larger font (L097).
 - [ ] Global actions send ALL; selected actions send SELECTED with the selected ids.
-- [ ] The UIT document and `docs/modules/table-reports.md` list the new dataset.
+- [ ] The QA report and `docs/modules/table-reports.md` list the new dataset.
 
 ## 8. Anti-patterns
 

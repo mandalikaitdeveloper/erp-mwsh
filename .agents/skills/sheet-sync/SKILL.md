@@ -112,8 +112,8 @@ Test-first per `docs/conventions/testing-policy.md`.
   409 → polling, 404 → no toast, other errors → toast, polling stops at a terminal state.
 - **Component:** only for behavior risk: drawer button states and the link button without a URL
   (FQ02).
-- **UIT:** the drawer is a user-facing state. Add `docs/testing/<scope>-fe-uit.md`, or extend the
-  module's existing UIT document.
+- **QA black box:** the drawer is a user-facing state. Add its cases to the QA report
+  (`docs/qa/`).
 
 ## 6. Plan task rows
 
@@ -125,7 +125,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T4 | be | endpoint | `<module>/sheet/{sheet.controller,sheet.route}.ts`, `<module>.route.ts`, `<module>.service.ts` (enqueue hooks) | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T3 |
 | T5 | fe | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T2 |
 | T6 | fe | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
-| T7 | docs | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman, UIT document | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
+| T7 | docs | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman, QA report cases | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
 
 ## 7. Checklist
 

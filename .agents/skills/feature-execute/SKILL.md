@@ -1,6 +1,6 @@
 ---
 name: feature-execute
-description: 'Build phase — executes an approved plan from docs/plans/ task by task: checks the gate (plan approved, mode recorded, branch), runs a baseline, loads feature-context-load per track, then for each task loads its REQUIRED SKILL, writes the failing test where TDD applies, implements, runs the task''s Verification, commits, and adds a ledger row; runs the security and code review gates per track; supports inline execution or parallel subagents per track. Use when the user says "eksekusi plan", "jalankan plan", "mulai implementasi", "lanjut task berikutnya", after the mode is chosen, or when a pipeline worker runs its assigned tasks.'
+description: 'Build phase — executes an approved plan from docs/plans/ task by task: checks the gate (start bundle or Plan stop approved, mode recorded, branch), runs a baseline, loads feature-context-load per track, then for each task loads its REQUIRED SKILL, writes the failing test where TDD applies, implements, runs the task''s Verification, commits, and adds a ledger row; runs the security and code review gates per track; supports inline execution or parallel subagents per track. Use when the user says "eksekusi plan", "jalankan plan", "mulai implementasi", "lanjut task berikutnya", after the start bundle, or when a pipeline worker runs its assigned tasks.'
 ---
 
 # Feature Execute
@@ -12,14 +12,21 @@ The layer skills say how to write the code. This skill is the loop around them.
 
 Stop before any code when one of these fails:
 
-- [ ] The plan exists in `docs/plans/` and the user approved it.
-- [ ] `Execution mode` is `1` or `2`. If `PENDING`, ask the question in
-      `docs/ai-development-flow.md` §5. Never infer it.
+- [ ] The plan exists in `docs/plans/` and the user approved it: the start bundle (Standard,
+      Full) or the Plan stop (plan mini). Before that, only planning paths may change
+      (`docs/ai-development-flow.md` §5 → Plan gate).
+- [ ] `Execution mode` is `1` or `2`; the user chose it in the start bundle (a plan mini runs
+      in mode 1). If `PENDING`, ask the question of `docs/ai-development-flow.md` §5 with the
+      start bundle. Never infer it.
 - [ ] The roster in `Execution Context` is filled: `Main executor`, `Parallel executors`
-      (`none` is a valid answer), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`, and
-      `GitHub tracking` (`yes` or `no`).
+      (`none` is a valid answer), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`,
+      `GitHub tracking` (`yes` or `no`), `Positions` (`SA=..; ARC=..; BE=..; FE=..; QA=..`), and
+      `QA report` (`docs/qa/<file>.md` or `n/a — <reason>`).
       If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
       Never fill a role from detection, an earlier run, or silence.
+- [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
+      No task runs while any track executor is `PENDING`. If this session's `agent:model` is not
+      the executor of the track it builds, stop and ask.
 - [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
       (`.agents/prompt-review.md` rule 1).
 - [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
@@ -32,6 +39,12 @@ Stop before any code when one of these fails:
         do not route again. Check that the spec names this plan, these tasks, this worktree and
         branch, the mode, and your `May write` paths. Stop on a mismatch. The orchestrator owns
         the transport and the roster; a worker never asks the roster.
+
+**Position check (team mode, before each task).** Read the task's `Owner` position and the
+plan's `Positions:` line. This session acts only for the positions its holder has. When the
+owner position belongs to another holder, stop and report the hand-off: the next position and
+its holder (`docs/team.md` → Position boundary). A holder of several positions continues only
+into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `QA`. Solo mode skips this check.
 
 ## 2. Preflight (once per track)
 
@@ -76,8 +89,8 @@ Before you stop a runner, stop its child processes too, and confirm that they ex
 
 Take tasks in `Depends` order. For each task:
 
-1. Announce: `Invoking <skill> for <T#> <layer>.` Mode 2: wait for the go-ahead before each
-   layer.
+1. Team mode: run the position check (§1). Announce: `Invoking <skill> for <T#> <layer>.`
+   Mode 2: wait for the go-ahead before each layer.
 2. Load every `REQUIRED SKILL` of the task in full. A skill loaded earlier in this context does
    not need a reload unless it changed.
 3. **RED** — where `docs/conventions/testing-policy.md` requires TDD, write the test and run it.
@@ -108,8 +121,10 @@ A file outside the task's `Files` (the plan's ledger excepted) → stop. Either 
 After the last task of a track:
 
 1. Run `backend-security-review` or `frontend-security-review`. Write the findings to the
-   security evidence file and add a `security` ledger row that points to it. Show the findings.
-   Stop for the user's go-ahead (under `orchestrator`: end with `Outcome: checkpoint`).
+   security evidence file and add a `security` ledger row that points to it. Do not stop for the
+   user: give each finding its disposition and go to step 2. Stop only for a blocker of
+   `docs/ai-development-flow.md` §5. Team mode: this run is also the position's self-review;
+   add the `self-review <BE|FE>` ledger row.
 
    The security evidence file is the file that `bun run check:security`
    (`scripts/check-security-quality.ts`) reads:
@@ -132,14 +147,24 @@ After the last task of a track:
    The gate is the CODE review by the plan's `Code reviewer`
    (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
-   review gate on its own code. Show the findings. Stop for the go-ahead.
+   review gate on its own code. Record the findings. Do not stop for the user. Team mode: the
+   peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
+   another model family under it (`docs/team.md` → Review rules).
    Before you request it, reconcile the UIT and security evidence summaries with the latest code.
    Label old rows superseded, and keep pending rows inside their table (L077).
 5. Fix the accepted findings test-first. Rerun the affected checks. Send the next round to the
    reviewer in a new session, up to the `Review cap` (Standard: 2 rounds in total, the fix check
-   included).
+   included). Round 2 and later review only the diff since the last reviewed SHA and the open
+   findings. The loop ends at the first `APPROVED`.
 
-Both gates stop in both modes. Never skip a gate because the track was small.
+The gates do not wait for the user in either mode; they stop only for a blocker of flow §5 (for
+example a review cap reached with high or medium findings open). Never skip a gate because the
+track was small.
+
+**Hand-off (team mode).** After the track's CODE review is `APPROVED`, commit, open or update
+the track PR, and report the hand-off to `QA` (`docs/team.md` → Hand-offs). Then stop. The
+QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation
+of a builder session that does not hold `QA`.
 
 **Whole-branch CODE review (two tracks).** When the plan has a `be` and an `fe` track, run one
 more CODE review after both tracks passed their gates (inline) or merged (§5 step 5): same
@@ -188,7 +213,9 @@ before you dispatch again or take over its work.
 
 ## 7. End
 
-When every task and both gates are closed, report the ledger and go to `branch-finish`.
+When every task and both gates are closed, report the ledger and go to `branch-finish`. Team
+mode: go to `branch-finish` only when this session holds `QA` and the QA report is PASS;
+otherwise end with the hand-off.
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
 verify is `branch-finish` §2. It reuses the O7 output only when no commit followed the baseline.

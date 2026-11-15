@@ -14,9 +14,14 @@ If this file and `AGENTS.md` disagree, `AGENTS.md` wins. Update `AGENTS.md` firs
 ## 2. Workflow entry
 
 1. Use `start-feature` for the branch gate before any design or plan.
-2. Use `feature-context-load` at the start of each track.
-3. Before a design or plan, run discovery with the CodeGraph CLI (`docs/conventions/discovery.md`).
-4. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/shared`. Use
+2. On Standard and Full, use `feature-discovery` before `feature-design`. Fast and Bug write a
+   plan mini (`feature-plan`). Before the plan is approved, edit only planning paths
+   (`docs/ai-development-flow.md` §5 → Plan gate).
+3. In team mode (`docs/team.md`), act only for the positions of this session's holder. Stop at a
+   hand-off to another position.
+4. Use `feature-context-load` at the start of each track.
+5. Before a design or plan, run discovery with the CodeGraph CLI (`docs/conventions/discovery.md`).
+6. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/shared`. Use
    `frontend-dev-flow` for `apps/web`.
 
 Skills live in `.agents/skills/` (`.gemini/settings.json` → `skills.paths`). Load the full

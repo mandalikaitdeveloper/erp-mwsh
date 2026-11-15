@@ -1,7 +1,8 @@
 # Review loop
 
 One procedure for every stage: DESIGN (O1), PLAN (O2), CODE per track (O6), CODE whole branch
-(O7). The reviewer runs read-only with a `cli` reviewer row from `transports.md`.
+(O7). Inline runs use it too. The reviewer runs read-only with a `cli` reviewer row from
+`transports.md`.
 
 Effort: propose effort `high` for the DESIGN and PLAN reviewers; the roster records the user's choice (Codex
 `-c model_reasoning_effort=high`, AGY `--effort high`; `roster.md` §2). In the 2026-10-20 flow
@@ -10,7 +11,7 @@ The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, 
 
 | Stage | Reviewer | Target | Saved as |
 |---|---|---|---|
-| DESIGN | doc reviewer | `docs/modules/<module>/` at the commit | `docs/reviews/<date>-<topic>-design-r<n>.md` |
+| DESIGN | doc reviewer | `docs/modules/<module>/` at the commit; for a workflow-docs job (flow §2.0) the saved `git diff <base>..<head>`, scripts included | `docs/reviews/<date>-<topic>-design-r<n>.md` |
 | PLAN | doc reviewer | the plan + module docs at the commit | `docs/reviews/<date>-<topic>-plan-r<n>.md` |
 | CODE track (Full only) | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
 | CODE branch (Standard: the only CODE review, cap 2) | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
@@ -21,12 +22,22 @@ A track worktree that merged another track for module parity (an `fe` branch tha
 
 ## Procedure
 
-1. **Bind.** Commit the target. Record the SHA. A review covers only that SHA.
+1. **Bind.** Start only when the target is complete: all module docs, the whole plan, a settled
+   track, the merged branch, or the whole workflow-docs diff. Never send a partial doc, one
+   task, or one layer. Commit the target. Record the SHA. A review covers only that SHA.
 2. **Send.** Fill `.agents/prompt-review.md` (stage, SHA, author, module docs path, plan path,
    saved diff file path, round, previous review file). Launch the reviewer. Save the full reply
-   with the reviewed SHA, the reviewer agent, and the model at the top.
+   with the reviewed SHA, the reviewer agent, the model, and the effort at the top.
+   - Round 1 sends the whole target.
+   - Round 2 and later send the **delta**: `git diff <last reviewed SHA>..<new SHA>`, saved to
+     `/tmp/<topic>/review-<sha>.diff`, plus the previous review file with the dispositions.
+   - In a delta round, the reviewer checks that each accepted finding is fixed. It also checks
+     that the delta adds no defect. It does not re-read the whole target.
+   - A new finding outside the delta is valid only at high severity. The reviewer marks it
+     `outside delta`.
 3. **Read the verdict.** The `Verdict:` line decides.
-   - `APPROVED` → leave the loop.
+   - `APPROVED` → leave the loop at once. Never send another round on an approved SHA. A later
+     edit to the target starts a delta round on the new SHA.
    - `BLOCKED` → stop and report to the user. Agents cannot create missing evidence.
    - `REVISE` → step 4.
    - No verdict, empty reply, or non-zero exit → not an approval. Retry the round once. If it
@@ -40,38 +51,35 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    - DESIGN or PLAN: the doc author fixes. If the doc author is the orchestrator, it edits.
    - CODE: send a fix dispatch (`worker-spec.md`) to the track owner. The orchestrator never
      edits worker code. The owner reruns its track checks and commits.
-6. **Next round** starts at step 1 with the new SHA and the previous review file. DESIGN and
-   PLAN rounds may reuse the reviewer session. CODE rounds always use a new session.
-7. **Cap** (roster line 7, default 5):
-   - any open high or medium finding → stop and list them for the user;
+6. **Next round** starts at step 1 with the new SHA and the previous review file. Start it only
+   after every accepted finding of the round is fixed. Send one round per batch of fixes, never
+   one round per finding. DESIGN and PLAN rounds may reuse the reviewer session. CODE rounds
+   always use a new session; the delta and the previous review file give it the context.
+   Low findings never start a new round. Fix the cheap ones with the next batch, or record
+   them under "Accepted risks". A round with only low findings open counts as `APPROVED`.
+7. **Cap** (roster line 7, default 5 on Full; Standard and hotfix 2, flow §7). At the cap:
+   - any open high or medium finding → stop and list them for the user (a flow §5 blocker);
    - only low findings open → leave the loop and record them under "Accepted risks".
 
-   **Scope-limited final verification (Full tier only).** On Standard, round 2 is the last
-   round, so this step does not apply. When the last round at the cap returned `REVISE` and
-   the author fixed every accepted finding, run one more round on the fix only:
-   - Target: `git diff <last reviewed SHA>..<fix SHA>`, saved to
-     `/tmp/<topic>/review-<sha>.diff`, plus the previous review file.
-   - Ask: does each fix close its finding, and does the fix diff add a high or medium issue?
-     The reviewer does not review code outside the fix diff.
-   - Save it as round `r<cap+1>` with `scope: fix-only` at the top of the file.
-   - All fixes confirmed, no new high or medium finding → leave the loop. Otherwise stop and
-     list the open findings for the user.
+   On Full, when the round at the cap returned `REVISE` and the author fixed every accepted
+   finding, one more delta round may close the loop. Save it as round `r<cap+1>` with
+   `scope: fix-only` at the top. A high or medium finding in that round goes to the user, not
+   to another round. On Standard, round 2 is the last round.
 
-   This round closes the loop. It is not a new full round: a finding outside the fix diff goes
-   to the user, not to another round.
+## What a passing loop closes
 
-## What a passing loop authorizes
+Inline and in a pipeline, the gates do not wait for the user (`docs/ai-development-flow.md` §5):
 
-In a pipeline run, these replace a human go-ahead:
-
-| Event | Authorizes |
+| Event | Closes |
 |---|---|
-| Accepted or rejected disposition of a security finding | Closing the track's security gate |
-| `APPROVED` CODE track verdict (or only low findings at the cap) | Closing the track's code review gate |
-| `APPROVED` CODE branch verdict | Moving to O8 |
+| Accepted or rejected disposition of every security finding, fixes committed | The track's security gate |
+| `APPROVED` CODE track verdict (or only low findings at the cap) | The track's code review gate |
+| `APPROVED` CODE branch verdict | Integration; move to O8 |
 
-DESIGN and PLAN loops never replace the user's approval. The user still approves the docs and
-the plan.
+DESIGN and PLAN loops never replace the user's approval. The user approves the docs and the
+plan in the start bundle, after the doc loop is `APPROVED`. In team mode, the `QA` final
+review comes after the CODE branch loop. Its sign-off is a user stop
+(`docs/team.md` → Team mode, `.agents/prompt-review.md` → Team mode).
 
 ## What the reviewer checks
 
@@ -79,7 +87,7 @@ The full list is in `.agents/prompt-review.md`. In short:
 
 - DESIGN and PLAN: gaps against the intent, an unclear BE ↔ FE contract, steps that cannot be
   checked, wrong dependency order, missing edge cases and security risks, rule violations, a
-  task without `REQUIRED SKILL`.
+  task without `REQUIRED SKILL`, an endpoint with no consumer, and a screen field with no source.
 - CODE: bugs, regressions, plan and rule violations, permission gaps, tests that only confirm
   the implementation, missed files, and the checklists of `backend-code-review`,
   `frontend-code-review`, `backend-security-review`, and `frontend-security-review` for the

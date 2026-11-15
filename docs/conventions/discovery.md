@@ -1,17 +1,18 @@
 # Discovery
 
 Every design or plan starts from the real codebase and from known practice, not from memory or
-guesses. This file owns the discovery step. `feature-design` step 1, `feature-plan` step 1, and
-`.agents/prompt-brainstorming.md` link here. `bug-fix` §4 uses the same tools to trace a cause.
+guesses. This file owns the discovery step. `feature-discovery` step 2, `feature-design` step 1,
+`feature-plan` step 1, and `.agents/prompt-brainstorming.md` link here. `bug-fix` §4 uses the
+same tools to trace a cause.
 
 ## When
 
 | Job | Discovery |
 |---|---|
-| Full tier (`feature-design`) | All of it, before the question batch |
-| Standard tier (`feature-plan`) | Codebase only; research when the change adds a business rule or a new library |
+| Standard and Full (`feature-discovery`) | All of it, before the first question round |
+| Standard and Full (`feature-design`, `feature-plan`) | Codebase only, for the design choices; the research is done |
 | Bug tier (`bug-fix` §4) | Codebase only, along the failing path |
-| Fast tier, `chore`, `docs` | None beyond reading the files you edit |
+| Fast tier, `chore`, `docs` | The files you edit; one line of findings in the plan mini's `## Design` |
 
 ## 1. Codebase
 
@@ -61,7 +62,8 @@ Tools, in this order:
 | Text search | No index, or to confirm a hit | `rg`, `git ls-files` |
 
 The index is local and gitignored. The main checkout has one. Create or refresh it from the
-repo root: `codegraph init` (first time) or `codegraph sync` (after a pull or a branch switch).
+repo root: `codegraph init` (first time). Run `codegraph sync` after every pull or branch switch,
+before the first query: a stale index returns symbols that no longer exist.
 Each worktree has its own index; run `codegraph init` there before you query it.
 
 Permissions: `.claude/settings.json` allows the read commands and `init` / `sync`. The worker
@@ -71,21 +73,27 @@ text search and say so in the findings. Do not widen a permission to get past it
 Read-only reviewers (Claude with `Read,Grep,Glob`, AGY in plan mode) have no shell. They check
 reuse with Grep and Read, against the findings the author wrote.
 
-A schema or code from another repo is evidence, not a spec. Test each element against the
-feature, keep only what it needs, and record each decision (`backend-database/references/schema-design.md` §7).
-
 ## 2. Research
 
-When the change adds a business rule, a workflow, or a new library, find known practice first:
+Research is required in `feature-discovery`, and in any job that adds a business rule, a
+workflow, or a new library. Find known practice first:
 
 - the business norm (for example purchase order approval, stock FIFO, goods receipt and QC
   incoming, document numbering);
 - the official docs of the library at the version in `AGENTS.md` → Stack;
+- the law and regulation that apply (for example personal data, tax invoices, document
+  retention);
 - a known failure or abuse case for this kind of feature.
 
 Use a web search tool when one is available. Cite each source (title and URL) in the findings.
 Mark a claim without a source `[Guessing]`. A source never overrides `docs/product-context.md`
 or a user decision: list the conflict as a question instead.
+
+Use the source order in `feature-discovery/references/sources.md`. Every default that a
+question proposes has a source, or the question marks it `[Guessing]`.
+
+A schema or code from another repo is evidence, not a spec. Test each element against the
+feature, keep only what it needs, and record each decision (`backend-database/references/schema-design.md` §7).
 
 ## 3. Memory
 
@@ -119,8 +127,10 @@ even when two features have the same lines.
 
 Write the findings once, where the reviewer will see them:
 
-- Full tier: the `## Codebase findings` section of `docs/modules/<module>/README.md`.
-- Standard tier: the design note in the plan's change brief.
+- Standard and Full: the `## Codebase findings` section of `docs/modules/<module>/README.md`
+  (`feature-discovery` step 2).
+- A change without a module folder (a platform change): the `## Discovery` section of the plan.
+- Fast, `chore`, `docs`: one line in the plan mini's `## Design`.
 
 Format:
 

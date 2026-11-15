@@ -100,7 +100,7 @@ Test-first per `docs/conventions/testing-policy.md`.
   rejected).
 - **Component:** only for behavior risk (FQ02): the dropzone rejects a bad file; the dialog keeps
   the submit disabled while uploading.
-- **UIT:** an upload is user-facing. Add or extend `docs/testing/<scope>-fe-uit.md`.
+- **QA black box:** an upload is user-facing. Add its cases to the QA report (`docs/qa/`).
 
 ## 6. Plan task rows
 
@@ -111,7 +111,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 | T3 | be | endpoint | `<module>/<scope>/attachment.{route,controller,service}.ts`, `apps/api/src/test/<module>/<scope>/attachment.*.test.ts` | `file-upload`, `backend-endpoint`, `backend-testing` | S05, S06, S11, S19, D03, D14, T08 | `bun run --cwd apps/api test src/test/<module>/<scope>/` (fails first) | T2 |
 | T4 | fe | api-client | `features/<module>/<scope>/{attachment.service,use.attachment,<x>-files}.ts`, `apps/web/src/test/<module>/<scope>/` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD05, FS10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T2 |
 | T5 | fe | form | `features/<module>/<scope>/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx` | `file-upload`, `frontend-forms`, `frontend-ui`, `frontend-auth` | FF01, FF06, FF08, FS01, FS03 | `visual: upload idle/invalid/uploading/error` | T4 |
-| T6 | docs | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman, UIT document | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
+| T6 | docs | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman, QA report cases | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
 
 ## 7. Checklist
 

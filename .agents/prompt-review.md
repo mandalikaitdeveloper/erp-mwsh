@@ -10,9 +10,40 @@ gates; it never replaces them.
 | Stage | Author | Reviewer | Target |
 |---|---|---|---|
 | Design review | Agent A | Agent B, new session | Module docs at a commit, before the user approves them |
-| Plan review | Agent A | Agent B, new session | Approved module docs + plan, before the execution mode is chosen |
+| Plan review | Agent A | Agent B, new session | Module docs + plan, before the start bundle (flow §5) |
 | Code review | Builder agent | The other agent, new session | `git diff <base>..HEAD` after the security gate passes, before the branch is finished. This review is the code review gate (flow §7) |
-| Workflow docs | Agent A | Agent B, new session | A `docs` job that touches skills, agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (flow §2.0), or a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`: the diff `<base>..<head>`, scripts included; stage DESIGN, no module docs, no plan |
+| Workflow docs | Agent A | Agent B, new session | A `docs` job that touches skills, agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (flow §2.0), or a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`: the diff `<base>..<head>`, scripts included, and its plan mini when one exists; stage DESIGN, no module docs |
+| QA final review (team mode) | `QA` position, with an agent of another model family under it | The integrated branch after the CODE branch loop is `APPROVED` | The self-review ledger rows, the review files, the QA report in `docs/qa/`, and the diff `<base>..HEAD` (§Team mode) |
+
+## When the review starts
+
+Send a review only when its target is complete (`orchestrator/references/review-loop.md`
+step 1). DESIGN: every module doc file. PLAN: the whole plan. CODE: the settled track after its
+security gate, or the merged branch. Never send a partial doc, one task, or one layer.
+
+- Fix every accepted finding of a round before you send the next round.
+- Send one round per batch of fixes, never one round per finding.
+- Round 2 and later send only the delta since the last reviewed SHA, plus the previous review
+  file (`review-loop.md` step 2).
+- The loop ends at the first `APPROVED`.
+
+## Ask the reviewer first
+
+Before the first round of every review, ask the user three questions in one message (L020). Do
+not pick the reviewer silently, and do not reuse the choice of an earlier review.
+
+1. CLI: Codex CLI, Claude Code, or AGY CLI.
+2. Model: it must be of another family than the author (rule 0,
+   `orchestrator/references/roster.md` §4).
+3. Effort: for example `low`, `medium`, or `high`. Codex takes
+   `-c model_reasoning_effort=<level>`, AGY takes `--effort <level>`
+   (`orchestrator/references/transports.md` §2).
+
+Give a recommended option with its reason (rule 7 for effort); the user decides. A roster
+answer of the same run (`start-feature` step 4, `orchestrator` O0) is the answer when it names
+the CLI, the model, and the effort. Ask for each missing part before the reviewer starts. Later
+rounds of the same review keep the answer. Ask again when the user wants another reviewer.
+Record the answer in the review file.
 
 Rules:
 
@@ -45,14 +76,21 @@ Rules:
 7. The reviewer reports every finding it sees in one reply, not only the first or the most
    severe. Propose effort `high` for the DESIGN and PLAN reviewers (rule 9). In the 2026-10-20 flow trial, a
    PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
-8. Build the prompt from the review lessons (`lessons-learned/references/review-lessons.md`).
-   Use slices of at most 30 files. Tell the reviewer to read one file per command, 150 lines at
-   a time. List deleted files apart. Name only records that exist. Fix a `BLOCKED` reply on the
-   author side and run again. Bind each approval to its commit. After every round, write the
-   lessons the round taught.
-9. Before you launch a reviewer, ask the user for its CLI (provider), model, and effort.
-   Propose a default for each one (rule 7 for effort). Use the user's choice and record it in
-   the review file. Never launch on your own choice (L020).
+8. Build the prompt from the review lessons (`lessons-learned/references/review-lessons.md`):
+   - Split the change into slices of at most 10 files.
+   - Name only the two or three reference files that the slice needs.
+   - Name every source file that a reviewed claim must match. For a docs review, these are the
+     code, config, and migrations that the document describes.
+   - Tell the reviewer to read one file per command, 150 lines at a time.
+   - List deleted files apart from the files to open.
+   - Name only records and diffs that exist at the reviewed commit.
+   - Treat a `BLOCKED` reply as unread. Fix the cause on the author side and run the slice again.
+   - Bind each approval to its commit. A later change to its files needs a new round.
+   - Build each prompt from a quoted heredoc template (`<<'EOF'`), then fill in the SHA. Never
+     derive a prompt with `sed` from the prompt of the last round.
+   - After every round, note the candidate lessons in the review record. Write them at the
+     close-out of the job (`lessons-learned` → When to write one).
+9. Never launch a reviewer on your own choice. Ask first (§Ask the reviewer first, L020).
 
 ## Prompt
 
@@ -68,18 +106,24 @@ Author or builder: [Claude Code | Codex CLI | OpenCode | AGY CLI]
 
 Target:
 - Module docs: [docs/modules/<module>/, or "-" for a Standard-tier change or a Bug]
-- Plan: [path; "-" at the DESIGN stage, or for a Bug-tier fix with no plan]
+- Plan: [path (a plan mini for Fast and Bug); "-" at the DESIGN stage]
 - Bug report (Bug tier only): [the `bug-fix` §8 report: symptom, repro, root cause, the failing
   test, and the `Security:` section; "-" otherwise]
 - Diff (CODE, or DESIGN for a workflow-docs review): [path of the saved
   `git diff [base SHA]..[commit SHA]` output, for example /tmp/<topic>/review-<sha>.diff]
 - Round: [1–5]; earlier findings and their dispositions: [path or "-"]
+- Delta (round 2 and later): [path of the saved `git diff [last reviewed SHA]..[commit SHA]`, or "-"]
+
+Round 2 and later: review the delta only. Check that each accepted finding of the previous
+round is fixed and that the delta adds no defect. Do not re-read the whole target. Report a new
+finding outside the delta only at high severity, and mark it `outside delta`.
 
 Required:
 1. Read `AGENTS.md`, `CLAUDE.md`, and `docs/product-context.md`.
 2. Read the module docs. At the PLAN and CODE stages, read the full plan too (the DESIGN stage
-   has no plan; do not answer BLOCKED for that reason). A Bug-tier CODE review has no plan:
-   read the bug report instead, and check that the failing test reproduces the symptom, the
+   has no plan; do not answer BLOCKED for that reason). A Fast or Bug plan is a plan mini
+   (`feature-plan/templates/plan-mini.md`). A Bug-tier CODE review reads the plan mini and the
+   bug report, and checks that the failing test reproduces the symptom, the
    fix is at the root cause, and the `Security:` section covers the diff. Then read the relevant code. At the CODE
    stage, open every changed or new file, including tests.
 3. Apply the rule catalogs for the layers that the change touches:
@@ -99,7 +143,13 @@ Required:
    DESIGN: look for unclear goals, requirements that can be read two ways, unclear scope
    limits, decisions that conflict between module doc files, missing statuses, acceptance
    criteria that cannot be tested, invented domain terms, and SOP decisions that are missing
-   or wrong.
+   or wrong. With screens (`ui.md`), also flag these items:
+   - An endpoint in `api.md` that no screen, job, or integration consumes (the Consumer rule,
+     `module-documentation`).
+   - A screen field or data name with no source in `data.md` or `api.md`.
+   - An empty cell in the permission matrix.
+   - A new or changed acceptance criterion (`ACn`) without a screen, or without `-` for a
+     non-UI criterion.
    DESIGN for a workflow-docs review (no module docs): look for contradictions between files,
    references to a section, skill, file, or field that does not exist, steps that need an input
    nothing produces, loops with no exit, and commands the agent permissions would block.
@@ -126,7 +176,7 @@ Required:
 5. Every finding needs concrete evidence: `path:line`, a quote, or a scenario
    (input → result). Do not invent findings. Zero findings is a valid result.
    Report ALL findings in this reply. Do not stop at the first finding, and do not keep a
-   finding for a later round. Each extra round costs a full review cycle.
+   finding for a later round. Each extra round costs a review cycle.
 6. Do not run tests or gates. The author runs the verification and supplies the evidence.
 
 Reply in exactly this format:
@@ -149,11 +199,47 @@ Answer APPROVED only when no high or medium finding is open.
 Answer BLOCKED when evidence you need is not available.
 ```
 
+## Team mode
+
+In team mode (`docs/team.md` → Team mode), each position self-reviews its own output before the
+hand-off (`docs/team.md` → Review rules). That self-review never replaces a review stage above.
+
+| Stage | Reviewer in team mode |
+|---|---|
+| DESIGN, PLAN | The doc reviewer agent of another model family |
+| CODE track | `BE` and `FE` review each other's track PR. An agent reviewer of another model family reviews under them |
+| CODE branch | Started and tracked by `QA`, run by an agent reviewer of another model family |
+| QA final review | The `QA` position, with an agent reviewer of another model family under it |
+
+The QA final review uses stage `CODE` in the prompt, with these additions:
+
+- Target: the integrated branch diff `<base>..HEAD`, the QA report in `docs/qa/`, and every
+  review file of the branch.
+- Check that each position has its `self-review <code>` ledger row at a named commit.
+- Check that the QA report has a black box case for every `AC` row and a white box row for
+  every `BR` row (`docs/qa/README.md`).
+- Save it as `docs/reviews/YYYY-MM-DD-<topic>-qa-final-r<round>.md`.
+
+The QA sign-off is a user stop (the end stop). When the `QA` holder also built a track, the
+final review of that track goes to another holder or to the agent reviewer.
+
+## Workflow docs self-check
+
+Before each DESIGN round of a workflow-docs job, run two checks on the diff. Fix every hit first.
+
+1. Sentence length: list each added sentence over 20 words (procedural) or 25 words
+   (descriptive). This command is a rough first pass, because it counts per diff line:
+   `git diff <base>..HEAD -U0 | grep '^+' | tr -s ' ' | awk -F'[.!?] ' '{for(i=1;i<=NF;i++) if (split($i,w," ")>20) print}'`.
+   Read every added sentence yourself and split the long ones.
+2. Twin files: for each rule you changed, grep its key phrase in `.agents`, `AGENTS.md`,
+   `docs/conventions`, and `docs/ai-development-flow.md`. Every hit must say the same thing.
+   One file owns the rule; the others cite it.
+
 ## Author response contract
 
 - Save the reviewer's full reply to
   `docs/reviews/YYYY-MM-DD-<topic>-<design|plan|code-<track>|code-branch>-r<round>.md`.
-  Put the reviewed commit, the reviewer CLI, and the model at the top.
+  Put the reviewed commit, the reviewer CLI, the model, and the effort at the top.
 - Decide on each finding after you check it against the code: accept it (fix it) or
   reject it (give the evidence-based reason). Write each disposition under its finding in the
   same file.

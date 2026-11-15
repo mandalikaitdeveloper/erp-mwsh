@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
+description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives discovery → design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
 ---
 
 # Orchestrator
@@ -33,9 +33,10 @@ Job types (`docs/ai-development-flow.md` §2.0):
 
 ```
 SESSION 1 — with the user
-  O0  start-feature (step 0 job type); detect transport and agents; ask the roster (one message)
-  O1  feature-design (Full) → DESIGN review loop → user approves docs
-  O2  feature-plan → PLAN review loop → user approves plan, chooses mode
+  O0  start-feature (step 0 job type); detect transport and agents; ask the roster (one message;
+      team mode: positions too)
+  O1  feature-discovery → Ready stop; feature-design → DESIGN review loop
+  O2  feature-plan → PLAN review loop → start bundle (docs + plan + mode + executors)
   O3  readiness: smoke test for every roster row not yet verified; test slots
 
 UNATTENDED — mode 1 (mode 2 stops before each launch)
@@ -46,6 +47,7 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
   O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
       check:parity --strict (verify skills scan); whole-branch CODE review loop
       (the final verify is branch-finish §2 in O8)
+  O7b QA final review: security evidence, black box, white box, QA report (docs/qa/)
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
 
 SESSION 2 — with the user
@@ -59,13 +61,15 @@ SESSION 2 — with the user
 options. Record the answers in the plan's `Execution Context` when the plan exists; until then,
 keep them in the session and write them in O2. An empty field stops the pipeline.
 
-**O1, O2 — documents.** The doc author writes, the doc reviewer reviews (cap from the roster).
-After the user approves the docs, the orchestrator sets the PRD rows to `designed`; after the
-plan approval, to `planned`, and with `GitHub tracking: yes` it runs `github-tracking` → Plan
+**O1, O2 — documents.** `feature-discovery` runs first and ends at the Ready stop. The doc
+author writes, the doc reviewer reviews (cap from the roster). The review loops close without a
+user stop; the user approves docs, plan, mode, and executors once, in the start bundle (flow §5).
+After the start bundle, the orchestrator sets the PRD rows to `planned`, and with `GitHub tracking: yes` it runs `github-tracking` → Plan
 approved (milestone, one issue per track) and records the numbers in the plan.
-If the doc author is not the orchestrator, launch it with the worker spec in docs mode. The
-user approves once per document set. Ask the execution mode only after the plan approval:
-`Execution mode? 1 = Full execution, 2 = Step-by-step.`
+If the doc author is not the orchestrator, launch it with the worker spec in docs mode. Ask the
+execution mode in the start bundle: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+In team mode the `SA` holder writes discovery, README, and `ui.md`; the `ARC` holder writes
+`api.md`, `data.md`, `flow.md`, and the plan (`docs/team.md`).
 
 **O3 — readiness.** Every roster row needs a passing smoke test in `references/transports.md`
 for the same agent, transport, model, and CLI version. Run the missing probes now. A failed
@@ -93,7 +97,8 @@ Also in O3, while the user is present:
    approves them for this session now, or answers each prompt when it appears. A pending prompt
    is not a pipeline failure.
 
-**O4 — contract lock.** Only on Full with a frontend track. The main executor runs the
+**O4 — contract lock.** Only on Full with a frontend track. In team mode the `ARC` holder's
+executor commits it (`docs/team.md` → Rules that change from `solo`). The main executor runs the
 `contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration when the schema changes,
 `@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
 SHA in the plan.
@@ -197,6 +202,15 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
 3. **Final.** The final verify is `branch-finish` §2 in O8, on the approved commit. Do not run
    it twice. A scope that no fix touched keeps its baseline evidence (testing policy).
 
+**O7b — QA final review.** After O7 is APPROVED, the `QA` holder's session (a new session,
+read-only on code) writes `docs/qa/<YYYY-MM-DD>-<topic>.md` from `docs/qa/template.md`: black box
+cases per AC, white box rows per BR, the security evidence check, and the sign-off. It writes
+only `docs/qa/` and the plan ledger. A FAIL goes as a fix dispatch to the owner position, then
+QA reruns only the affected cases. A `solo` run without an endpoint, screen, or form change
+records `QA report: n/a — <reason>`. In `solo` mode the user signs the black box part in the end
+stop. When the QA holder built a track, its final review goes to another holder or the agent
+reviewer (`docs/team.md` → Review rules).
+
 **O8 — finish.** Run the finish the roster chose (`branch-finish` §5). Without
 "push + draft PR", stop with the branch ready and report.
 
@@ -222,12 +236,17 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
   not a stall.
 - Before you stop a runner, stop its child processes and confirm that they exited.
 - Never infer a model or a transport from the last run.
+- **Position boundary** (team mode; flow §5, `docs/team.md`). Each worker spec names the
+  positions its holder holds. A worker runs only tasks whose `Owner` is one of them. At a
+  hand-off row it stops and reports the next position and holder. The orchestrator never runs
+  a task of a position whose holder it is not, unless the roster gives it that position.
 
 ## Stop rules
 
 Stop and report in the session-2 format when:
 
-- a roster field is empty, or a reviewer shares the author's model family;
+- a roster field is empty, a needed position is `PENDING`, or a reviewer shares the author's
+  model family;
 - a roster row has no passing smoke test;
 - `docs/ai-development-flow.md` §5 stops apply: material ambiguity, failed baseline, destructive
   action, missing authority, open decision from `AGENTS.md`, external blocker;
@@ -247,6 +266,8 @@ Stop and report in the session-2 format when:
 - Tier / mode / transport: <Standard|Full> / <1|2> / <orca|cli>
 - Roster: doc author <a:m>, doc reviewer <a:m>, main <a:m>, parallel <track a:m, ...>, code reviewer <a:m>
 - Contract SHA: <sha or "n/a">; Fork SHA: <sha>; HEAD: <sha>
+- Positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>
+- QA report: docs/qa/<file>.md (<PASS|FAIL>) or n/a — <reason>
 
 ### Ledger
 <copy of the plan's ledger; review rows included>

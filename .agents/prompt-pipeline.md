@@ -38,8 +38,10 @@ Required:
 2. Phase O0: run start-feature. Detect the transport, the installed agent CLIs, and their
    models. Ask me the full roster in ONE message (references/roster.md). Reject a reviewer
    from the same model family as the author.
-3. Phases O1–O2: feature-design (Full tier) and feature-plan, each with its review loop.
-   I approve the module docs and the plan, then choose the execution mode.
+3. Phases O1–O2: feature-discovery to the Ready stop, then feature-design and feature-plan,
+   each with its review loop. Before the start bundle, write only planning paths (flow §5 →
+   Plan gate). In the start bundle I approve the module docs and the plan as one set and
+   choose the execution mode.
 4. Phase O3: smoke-test every roster row that has no passing probe for this CLI version.
 5. Phases O4–O8 as the skill says: contract lock, one worktree per track, security
    checkpoints, CODE review loops, integration with backend-verify and frontend-verify, then
@@ -56,9 +58,11 @@ roster question.
 - Every roster line is asked every run. Detection proposes; I decide.
 - The orchestrator never edits worker code and never reviews its own documents.
 - The frontend track never starts before the contract SHA exists.
-- Review results replace my go-ahead only at the security and code review gates
-  (`orchestrator/references/review-loop.md`). I always approve the module docs, the plan, and
-  the mode.
+- The gates do not wait for me. They fix and loop until `APPROVED`
+  (`orchestrator/references/review-loop.md`) and stop only for a blocker of flow §5. My stops
+  are Ready, the start bundle (docs, plan, mode), and the end.
+- Team mode: every worker acts only for the positions of its holder in the plan's `Positions:`
+  line, and stops at a hand-off (`docs/team.md` → Position boundary).
 - The report names, per launch and per review round: the agent and model, the commit, the
   command, the exit code, and the evidence path. An unverified transport or a check that could
   not run is reported as such, never as success.

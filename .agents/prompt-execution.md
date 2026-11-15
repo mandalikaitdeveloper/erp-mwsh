@@ -1,7 +1,7 @@
 # Execution Prompt
 
 Use this template with any agent CLI (Claude Code, Codex CLI, OpenCode, AGY CLI) after an
-approved plan exists (and approved module docs for a Full-tier change). Replace the bracketed values. Execution must not start with
+approved plan exists (the start bundle, or the Plan stop for a plan mini). Replace the bracketed values. Execution must not start with
 missing context or a missing mode.
 
 ```text
@@ -29,20 +29,27 @@ Follow the repository execution workflow. Required:
    - `inline`: this session builds; continue.
    - empty or `PENDING`: STOP and ask the run-shape question (`start-feature` step 4). Do not
      choose `inline` yourself.
-4. If `Execution mode` is empty or `PENDING`, STOP and ask:
+4. The mode belongs to the start bundle (flow §5): I approve the docs and the plan and choose
+   the mode in one message. If `Execution mode` is empty or `PENDING`, STOP and ask it as part
+   of the start bundle:
 
    Execution mode?
-   1 = Full execution — run to the end. Stop only for a real blocker and at the fixed gates.
+   1 = Full execution — run to the end. Stop only for a blocker of flow §5.
    2 = Step-by-step — stop before every layer.
 
    Do not infer the mode from the CLI, the model, the executor, an earlier session, or
    silence. Record my choice in the plan's `Execution Context`.
    If a roster field (`Main executor`, `Parallel executors`, `Doc reviewer`, `Code reviewer`,
-   `Review cap`, `Finish`, `GitHub tracking`) is `PENDING`, ask it in the same message (`start-feature` step 4).
+   `Review cap`, `Finish`, `GitHub tracking`, `Positions`, `QA report`) is `PENDING`, ask it in the same
+   message (`start-feature` step 4). Ask each track executor as a choice with no default; a
+   `PENDING` executor blocks every task (flow §5 → Executor rule). If this session's
+   `agent:model` is not the executor of the track it builds, stop and ask.
 5. Every task row must have `REQUIRED SKILL` and `Verification`. If one is missing, STOP, fix the plan, and do not infer the skill from
    file names or from this conversation.
 6. Mode and executor are different. The mode sets the checkpoints. The executor sets how the
-   work is orchestrated.
+   work is orchestrated. Team mode: act only for the positions this session's holder has in the
+   `Positions:` line. A task whose `Owner` position you do not hold is out of scope: stop and
+   report the hand-off (next position and its holder; `docs/team.md` → Position boundary).
 7. Load the skill that the plan requires before you start its task.
 8. Do not change the scope, the module docs, or the plan to cover a gap. If a gap is material, stop
    and ask.
@@ -53,17 +60,18 @@ Follow the repository execution workflow. Required:
     functions, loaders, mutations, schemas, and helpers (`frontend-testing`). Presentation-only UI
     needs visual evidence (`docs/testing/browser-ui.md`). Ask before any browser or E2E run (FQ06).
 12. After each task, run its `Verification` and show the output.
-13. Fixed gates stop in both modes. The security gates (`backend-security-review`,
+13. The gates do not wait for me (flow §5). The security gates (`backend-security-review`,
     `frontend-security-review`) run in this session. The code review gate is the CODE review by
     the plan's `Code reviewer` (`.agents/prompt-review.md`) with the `backend-code-review` /
-    `frontend-code-review` checklists; never review your own code. Show the findings and wait
-    for my go-ahead before you fix or continue.
+    `frontend-code-review` checklists; never review your own code. Fix the accepted findings and
+    loop until `APPROVED`. Stop only for a blocker of flow §5. Team mode: record your
+    `self-review <code>` ledger row before the hand-off.
 14. Full execution: continue without routine approval after each task passes its verification.
 15. Step-by-step: before each task, write `Invoking <skill> for <T#> <layer>.` and wait. After the
     task, report the scope done, the commands and results, review findings, open issues,
     and manual checks. Wait for my explicit approval.
-16. Then run `branch-finish`. It runs `backend-verify` and/or `frontend-verify` in full on the
-    final code. Report each step as it came out.
+16. Then run `branch-finish`. It runs `backend-verify` and/or `frontend-verify` once in full on
+    the final commit. Report each step as it came out.
 
 Start with:
 - current branch and `git status`
@@ -84,6 +92,7 @@ Start with:
 - Toolchain or service missing (Bun version, Postgres, Redis, `apps/api/.env.test`): report which step cannot run
   and why. Do not call the work done.
 - Step-by-step: never continue without approval.
-- Full execution: still stop for a material ambiguity, a destructive action, missing
-  authority, an open decision from `AGENTS.md`, or an unresolved external blocker.
+- Full execution: still stop for a blocker of flow §5 (material ambiguity, a destructive
+  action, missing authority, an open decision from `AGENTS.md`, an external blocker, or a
+  hand-off to a position this session does not hold).
 - Never claim the work is done without fresh command output from this session.
