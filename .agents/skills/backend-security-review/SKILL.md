@@ -5,8 +5,11 @@ description: Security gate for backend changes (apps/api, packages/shared) after
 
 # Backend Security Review (Gate)
 
-On the Standard and Full tiers this is a **fixed gate**: run it, report the findings to the user, and wait for their go-ahead (under the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead, flow §5)
-before you continue to the next layer or apply fixes.
+On the Standard and Full tiers this is a **fixed gate**: run it, record the findings, give each
+finding its disposition, and fix the accepted ones. The gate does not wait for the user. It stops
+only for a blocker of `docs/ai-development-flow.md` §5, for example a high finding the fix cannot
+close. Team mode: the builder of each position reviews its own work first, and the QA position runs
+the final review of the whole branch (`docs/team.md`).
 Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
 finding.
 
@@ -251,5 +254,8 @@ output in the ledger. If it differs from `Re-review:`, the orchestrator sends a 
 the evidence owner, who updates and commits the file before the scan runs again.
 `Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high
 or medium finding, continue without a stop.
-Standard and Full: then stop and wait for the user, or, under the
-`orchestrator`, end with `Outcome: checkpoint`.
+Standard and Full: then continue to the code review gate without a user stop. Under the
+`orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes
+nothing (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a worker hand-back
+to the orchestrator, not a user stop. The continuation launch applies the accepted fixes, runs
+the final track checks, and ends with `Outcome: succeeded`.

@@ -5,9 +5,13 @@ description: 'Review React 19 and TanStack Start code in apps/web against the fr
 
 # Frontend Code Review (Gate)
 
-On the Standard, Full, and Bug tiers this is a **fixed gate** at the end of a frontend feature: run it, report, and wait for the
-user's go-ahead before applying fixes or finishing the branch. Under the `orchestrator`, an
-`APPROVED` CODE review verdict closes the gate instead (flow §5).
+On the Standard, Full, and Bug tiers this is a **fixed gate** at the end of a frontend feature. The
+reviewer is another model family than the builder. The loop runs until the first `APPROVED`
+verdict closes the gate: the author fixes the accepted findings and sends the next round. The gate
+does not wait for the user. It stops only for a blocker of `docs/ai-development-flow.md` §5 (a
+review cap reached with high or medium findings open, `BLOCKED`, a reviewer failure twice).
+Team mode: the builder of each position reviews its own work first, a peer position runs this
+CODE review, and the QA position runs the final review of the whole branch (`docs/team.md`).
 The Fast tier has no code review gate (flow §2.1); use this skill there only when the user asks.
 
 ## Modes

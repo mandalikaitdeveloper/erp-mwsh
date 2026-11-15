@@ -21,7 +21,10 @@ is needed for the presentation workflow below.
 | Frontend form schemas and pure helpers | RED → GREEN: valid input, limits, form-boundary conversion (no `z.coerce`), formatter edge cases |
 | Frontend presentation components | No mandatory TDD or component unit tests for colors, layout, typography, markup, labels, prop forwarding, or standard dialog and button wiring. Use visual or browser review |
 
-When a test comes after the code, break the code once and see the test fail (L009).
+A test written after its code needs a mutation check (L009). Copy the file to `/tmp/<topic>/`
+first. Break the code once. See the test fail. Restore the code from that copy, never with
+`git checkout`: it restores uncommitted work to the old version. Note the mutation in the
+ledger. A test that never failed may test nothing.
 
 Keep business decisions in the backend and data shaping in services, query options, schemas, or
 pure helpers. Test them there. Do not extract trivial presentation code only to create a test.
@@ -52,6 +55,13 @@ partition, do not drop colocated tests or JSX hook tests.
 
 Not used. The repo has no k6 scenarios. Do not claim latency or throughput from a local run or
 a CI run.
+
+## Manual QA: black box and white box
+
+The `QA` position tests manually after the automated suites pass (`docs/team.md` → Team mode).
+Black box cases come from the `AC` rows; white box rows come from the `BR` rows and the changed
+code paths. The format, the required cases, and when a report is required are in
+`docs/qa/README.md`. Manual QA adds evidence. It never replaces a required automated test.
 
 ## UI verification
 
