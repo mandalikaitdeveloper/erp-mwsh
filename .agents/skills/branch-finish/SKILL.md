@@ -182,11 +182,13 @@ End the body with the attribution line that the session's commit and PR instruct
 
 ## 6. Merge
 
-The user merges. GitHub does not enforce `ci-ok` on `main`, so before you tell the
-user a PR is ready to merge, check the `POLICY.md` → Manual merge rule items and report each
-one with its evidence: the `ci-ok` result on the head commit, with each skipped job named; the approved
-review file and SHA, and the diff comparison when the head moved after the approval (or the
-reviewer-`none` reason); open findings.
+The user merges. GitHub does not enforce `ci-ok` on `main`. Before you call a PR ready to
+merge, check each `POLICY.md` → Manual merge rule item and report its evidence:
+
+- the `ci-ok` result on the head commit, with each skipped job named;
+- the approved review file and SHA, and the diff comparison when the head moved after the
+  approval (or the reviewer-`none` reason);
+- the open findings.
 
 With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
 ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a

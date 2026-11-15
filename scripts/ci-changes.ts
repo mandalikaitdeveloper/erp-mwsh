@@ -37,13 +37,9 @@ const DOCS_ONLY: RegExp[] = [
     /^(?!apps\/|packages\/)[^/]+\.md$/,
 ];
 
-// The migration job runs only for the schema, the migrations, and their contract tests.
-const MIGRATION: RegExp[] = [
-    /^apps\/api\/prisma\//,
-    /^apps\/api\/prisma\.config\.ts$/,
-    /^apps\/api\/src\/test\/migration\//,
-    /^apps\/api\/package\.json$/,
-];
+// The migration job runs for every apps/api change: the migration tests also read and import
+// service source (for example the query-plan tests of purchase services).
+const MIGRATION: RegExp[] = [/^apps\/api\//];
 
 const matches = (path: string, rules: RegExp[]) => rules.some((rule) => rule.test(path));
 
@@ -69,12 +65,19 @@ export function decideForEvent(eventName: string, base: string | undefined, chan
     return decideJobs(changedFiles());
 }
 
+/** Splits `git diff --name-only -z` output into paths. */
+export function parseNameList(output: string): string[] {
+    return output.split("\0").filter(Boolean);
+}
+
 function gitChangedFiles(base: string, head: string): string[] {
-    const result = Bun.spawnSync(["git", "diff", "--name-only", "--no-renames", `${base}...${head}`]);
+    // -z: raw NUL-separated paths. Without it git quotes a path with special characters,
+    // and a quoted path would match no rule.
+    const result = Bun.spawnSync(["git", "diff", "--name-only", "--no-renames", "-z", `${base}...${head}`]);
     if (result.exitCode !== 0) {
         throw new Error(`git diff ${base}...${head} failed: ${result.stderr.toString()}`);
     }
-    return result.stdout.toString().split("\n");
+    return parseNameList(result.stdout.toString());
 }
 
 if (import.meta.main) {

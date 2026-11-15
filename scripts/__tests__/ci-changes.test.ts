@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decideForEvent, decideJobs } from "../ci-changes.ts";
+import { decideForEvent, decideJobs, parseNameList } from "../ci-changes.ts";
 
 const all = { gate: true, api: true, web: true, migration: true };
 const none = { gate: false, api: false, web: false, migration: false };
@@ -40,13 +40,21 @@ describe("CI path filter", () => {
         });
     });
 
-    test("an api-only change skips the frontend UI job and the migration job", () => {
+    test("an api-only change skips the frontend UI job and runs the migration job", () => {
+        // Migration tests read service source (query-plan tests), so every apps/api change runs them.
         expect(decideJobs(["apps/api/src/modules/application/po/po.service.ts"])).toEqual({
             gate: true,
             api: true,
             web: false,
-            migration: false,
+            migration: true,
         });
+    });
+
+    test("NUL-separated git output keeps paths with special characters unquoted", () => {
+        const output = "apps/api/prisma/migrations/20261115000000_caf\u00e9/migration.sql\0docs/a b.md\0";
+        const files = parseNameList(output);
+        expect(files).toEqual(["apps/api/prisma/migrations/20261115000000_caf\u00e9/migration.sql", "docs/a b.md"]);
+        expect(decideJobs(files).migration).toBe(true);
     });
 
     test("a migration change runs the migration job", () => {

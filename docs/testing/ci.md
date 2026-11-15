@@ -38,21 +38,30 @@ only. A new path anywhere else runs the jobs, so no change skips CI by mistake.
 | `.github/workflows/**`, root `package.json`, `bun.lock`, `tsconfig.base.json`, `turbo.json`, `packages/shared/**`, `scripts/ci-changes.ts` (fail-safe) | run | run | run | run |
 | `docs/**/*.md`, `.agents/**`, `.claude/**`, `.gemini/**`, root `*.md` | skip | skip | skip | skip |
 | `apps/web/**` | run | skip | run | skip |
-| `apps/api/prisma/**`, `apps/api/prisma.config.ts`, `apps/api/src/test/migration/**`, `apps/api/package.json` | run | run | skip | run |
-| Other `apps/api/**` | run | run | skip | skip |
+| `apps/api/**` | run | run | skip | run |
 | Any other path (for example `scripts/**` or a new root config) | run | run | run | skip |
 
 Only Markdown under `docs/` is exempt: code and tests read other `docs/` files (for example
 `docs/integration/openapi.v1.json`), so they fall to "Any other path". Markdown under `apps/` or
-`packages/` follows its app row. `scripts/ci-changes.ts` lists files with `--no-renames`, so a
-rename counts both the old and the new path.
+`packages/` follows its app row. `scripts/ci-changes.ts` lists files with `--no-renames -z`. A
+rename counts both the old and the new path. A path with special characters stays unquoted.
+
+Every `apps/api/**` change runs `backend-migration`: the migration tests also read and import
+service source, for example the query-plan tests of the purchase services.
+
+A ready PR also runs when its base branch changes (`edited` with a base change), for example a
+retarget from a feature branch to `main`. A title or body edit starts no run. Every action is
+pinned to a full commit SHA, with its tag in a comment.
 
 Docs, skills, and agent config still get the `workflow` job: `check:workflow` and the skill
 script tests (`test:scripts` covers `.agents/skills`). `SECURITY QUALITY` runs for every PR.
 
-To add a job: give it `needs: changes` and an `if:` on a new output of `scripts/ci-changes.ts`,
-add the output and its test cases, add the job to `ci-ok` → `needs` and to its
-`passed_or_not_needed` lines, then update the table above.
+To add a job:
+
+1. Give the job `needs: changes` and an `if:` on a new output of `scripts/ci-changes.ts`.
+2. Add the output and its test cases.
+3. Add the job to `ci-ok` → `needs` and to its `passed_or_not_needed` lines.
+4. Update the table above.
 
 ## Jobs
 
