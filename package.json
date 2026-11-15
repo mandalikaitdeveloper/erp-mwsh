@@ -32,6 +32,9 @@
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
     "check:security": "bun scripts/check-security-quality.ts",
+    "check:positions": "bun scripts/check-positions.ts",
+    "team:whoami": "bun scripts/check-positions.ts --whoami",
+    "team:queue": "bun scripts/team-queue.ts",
     "test:scripts": "bun test scripts/__tests__ ./.agents/skills",
     "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
     "prepare": "bun run check:bun"

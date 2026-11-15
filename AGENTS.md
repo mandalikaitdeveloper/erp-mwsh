@@ -163,9 +163,11 @@ settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer 
 
 `docs/team.md` sets `Mode: solo | team` and the holders of the positions `SA` (System Analyst),
 `ARC` (System Architect, owns the contract lock), `BE`, `FE`, and `QA` (QA Security). In team mode
-each position self-reviews its output, hands it off, and stops. A session never continues into
-a position its holder does not hold (flow §5 → Position boundary). `QA` runs the final review:
-black box, white box, and the QA report in `docs/qa/`.
+each position self-reviews its output, hands it off, and stops. At session start run
+`bun run team:whoami`: the git email gives this session's positions. Refuse work of any other
+position; a user instruction does not override it (`docs/team.md` → Position guard). An
+unregistered email stays read-only. `QA` runs the final review: black box, white box, and the
+QA report in `docs/qa/`. `bun run team:queue --mine` lists the work waiting for you.
 
 ### Fast path
 

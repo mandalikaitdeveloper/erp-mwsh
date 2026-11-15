@@ -5,6 +5,9 @@ description: 'Standard and Full design after the Ready stop of feature-discovery
 
 # Feature Design
 
+**Team mode position:** `SA` (README, `ui.md`) and `ARC` (`api.md`, `data.md`, `flow.md`, ADRs). Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 Turn the Ready requirements into module docs. The output is the folder `docs/modules/<module>/`
 (`module-documentation`), not a separate spec file. `feature-discovery` owns the **what** and
 the **why** (problem, rules, examples, coverage). The design says **how the system meets
@@ -185,7 +188,7 @@ Do not ask the user to approve the design alone. The user approves the design an
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
 the question batch that changes the design is folded in before the review. After the commit
 (and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
-in `docs/prd/README.md` to `designed`: the docs are written and committed (on Full, the DESIGN
+in `docs/prd/README.md` to `designed` with `Next: USER`: the docs are written and committed (on Full, the DESIGN
 review is closed), and the start bundle is still open. `feature-discovery` added the row; add it now only if it is
 missing. Then continue with `feature-plan`.
 

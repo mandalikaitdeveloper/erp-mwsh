@@ -5,6 +5,9 @@ description: 'Entry point and architecture rules for ALL frontend work in apps/w
 
 # TanStack Start Frontend — Entry Point
 
+**Team mode position:** `FE`. Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 `apps/web` is a TanStack Start app (React 19) on Vite 8. The browser calls the Hono API
 directly through `apiFetch` (`@/lib/api`) with a PASETO Bearer token. In dev, the Vite proxy
 forwards `/api` to `:3000`, so the refresh cookie stays same-origin. Feature code lives in

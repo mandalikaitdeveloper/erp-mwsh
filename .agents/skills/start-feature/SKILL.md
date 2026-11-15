@@ -51,7 +51,18 @@ current branch prefix wins. State one line and let the user correct it:
 
 ```
 Job: <type> · Branch: <prefix>/<short-name> · Entry: <skill> · Reviewer: <agent:model | none> · Team: <solo | team (SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>)>
+You: <git email> → <positions | solo | belum terdaftar>
 ```
+
+Before the line, run `bun run team:whoami` (`docs/team.md` → Position guard). In team mode:
+
+- `user.email belum diatur` → ask the user to set it. Edit nothing.
+- `posisi belum terdaftar` → ask the position question of `docs/team.md` → Position guard
+  (multi-select SA/ARC/BE/FE/QA, plus the holder name and the GitHub login). Write the
+  registration request for `ARC` with that wording. Do not commit the rows yourself. Stay
+  read-only until the rows are on `main`.
+- A job whose entry or tasks belong to a position this email does not hold → refuse with the
+  wording of `docs/team.md` → Position guard. Do not create the branch.
 
 `Team` comes from the `Mode:` line and the Positions table in `docs/team.md`. In `team` mode
 the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until

@@ -5,6 +5,9 @@ description: Entry point and architecture rules for ALL backend work in apps/api
 
 # Backend — Entry Point
 
+**Team mode position:** `BE` (contract files: `ARC`). Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 `apps/api` is a **modular monolith organized by feature**. Each business feature lives in
 `src/modules/application/<feature>/` (auth and infra in `src/modules/auth/` and
 `src/modules/integration/`). A feature has its own schema re-export, service, controller, and

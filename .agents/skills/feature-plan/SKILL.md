@@ -5,6 +5,9 @@ description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). St
 
 # Feature Plan
 
+**Team mode position:** `ARC`. Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 A plan says **who does what, in which order, checked how**. The layer skills say how to write
 the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standard, Full) and
 `templates/plan-mini.md` (Fast, Bug).
@@ -87,7 +90,7 @@ developer holds `ARC`.
    names. Then `ARC` stops, unless the same holder also holds the next position
    (`docs/team.md` → Position boundary).
 9. **After the approval:** set the module rows in `docs/prd/README.md` to `planned` with the
-   plan link (only rows that exist; a Standard change without a row skips this). When
+   plan link and `Next: ARC` (with contract tasks) or the track positions (without them) (only rows that exist; a Standard change without a row skips this). When
    `Execution Context` says `GitHub tracking: yes`, run `github-tracking` → Plan approved and
    add the `## GitHub` section with the milestone and issue numbers. Commit with the mode
    (`docs(plan): <topic> approved`). In the same commit, replace each `planned (<plan path>)`
@@ -150,7 +153,7 @@ developer holds `ARC`.
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
 5. **Docs last.** The records task (`ARC`) updates `docs/modules/<module>/` (status
-   `implemented`), the PRD row, and, when endpoints change, the Postman collection
+   `implemented`), the PRD row (team mode: `qa` with `Next: QA`; solo: `implemented`), and, when endpoints change, the Postman collection
    (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
