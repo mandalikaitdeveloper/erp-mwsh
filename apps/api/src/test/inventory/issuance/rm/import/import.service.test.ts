@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { redisClient } from "../../../../../config/redis.js";
 import prisma from "../../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createRmItem } from "../../issuance-item.fixture.js";
 import * as importService from "../../../../../modules/application/inventory/issuance/rm/import/import.service.js";
 import { enqueueRMIssuanceImport } from "../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js";
 
@@ -14,38 +15,22 @@ mock.module("../../../../../modules/application/inventory/issuance/rm/import/que
 }));
 
 const ACTOR = "import-svc@test.local";
-const HEADERS = "BARCODE,QTY\n";
+const HEADERS = "SKU,QTY\n";
 
 async function createRM(suffix: string) {
-    const cat = await prisma.rawMatCategories.upsert({
-        where: { slug: "imp-svc-cat" }, update: {}, create: { slug: "imp-svc-cat", name: "Imp Svc Cat" },
-    });
     const unit = await prisma.unit.upsert({
         where: { slug: "imp-svc-unit" }, update: {}, create: { slug: "imp-svc-unit", name: "Imp Svc Unit" },
     });
-    return prisma.rawMaterial.create({
-        data: {
-            slug: `imp-svc-rm-${suffix}`, barcode: `IMP-RM-${suffix}`,
-            name: `Import RM ${suffix}`, is_others: true,
-            raw_mat_categories_id: cat.id, unit_id: unit.id, updated_by: ACTOR,
-        },
-    });
+    return createRmItem(`IMP-RM-${suffix}`, { name: `Import RM ${suffix}`, unit_id: unit.id });
 }
 
-beforeEach(async () => {
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
-});
+const cleanup = () => cleanupIssuanceFixtures("IMP-RM-", "IMP-");
 
-afterEach(async () => {
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
-});
+beforeEach(cleanup);
+afterEach(cleanup);
 
 describe("rmIssuanceImport.preview", () => {
-    test("returns 201 payload with parsed BARCODE,QTY rows", async () => {
+    test("returns 201 payload with parsed SKU,QTY rows", async () => {
         await createRM("Prev");
         const csv = Buffer.from(`${HEADERS}IMP-RM-Prev,1.25`, "utf8");
         const result = await importService.preview(csv, ACTOR);
@@ -53,7 +38,7 @@ describe("rmIssuanceImport.preview", () => {
         expect(result.valid).toBe(1);
         expect(result.invalid).toBe(0);
         expect(result.import_id).toBeTruthy();
-        expect(result.rows[0]?.barcode).toBe("IMP-RM-Prev");
+        expect(result.rows[0]?.sku).toBe("IMP-RM-Prev");
         expect(result.rows[0]?.qty).toBe(1.25);
     });
 
@@ -62,10 +47,10 @@ describe("rmIssuanceImport.preview", () => {
         await createRM("Full");
         const result = await importService.preview(Buffer.from(`${HEADERS}IMP-RM-Empty,\nIMP-RM-Full,2`, "utf8"), ACTOR);
         expect(result.total).toBe(1);
-        expect(result.rows[0]).toMatchObject({ barcode: "IMP-RM-Full", qty: 2, errors: [] });
+        expect(result.rows[0]).toMatchObject({ sku: "IMP-RM-Full", qty: 2, errors: [] });
     });
 
-    test("rejects invalid barcodes and missing headers", async () => {
+    test("rejects invalid SKUs; the old BARCODE header still reads as SKU (IM1b)", async () => {
         const csvNoBarcode = Buffer.from("BARCODE,QTY\n,1", "utf8");
         const noBarcode = await importService.preview(csvNoBarcode, ACTOR);
         expect(noBarcode.invalid).toBe(1);
@@ -92,7 +77,7 @@ describe("rmIssuanceImport.preview", () => {
     });
 
     test("rejects empty file", async () => {
-        const csv = Buffer.from("BARCODE,QTY", "utf8");
+        const csv = Buffer.from("SKU,QTY", "utf8");
         await expect(importService.preview(csv, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
     });
 

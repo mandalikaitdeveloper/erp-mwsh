@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, spyOn } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
-import { GENDER } from "@prisma/client";
+import { cleanupIssuanceFixtures, createFgItem } from "../issuance-item.fixture.js";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -52,13 +52,7 @@ async function token(claims: TokenClaims): Promise<string> {
     });
 }
 
-async function cleanup(): Promise<void> {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: "fg-issuance-rbac-fixture" } } });
-    await prisma.finishGood.deleteMany({ where: { slug: "fg-issuance-rbac-fixture" } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RBAC_ISS_" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: "fg-issuance-rbac-category" } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: 7878 } });
-}
+const cleanup = (): Promise<void> => cleanupIssuanceFixtures("FG-ISSUANCE-RBAC", "RBAC_ISS_");
 
 beforeAll(async () => {
     await cleanup();
@@ -70,23 +64,10 @@ beforeAll(async () => {
         data: { code: "RBAC_ISS_ONLINE", name: "RBAC Online", created_by: ACTOR, updated_by: ACTOR },
     });
     channelId = channel.id;
-    const size = await prisma.finishGoodSize.create({ data: { size: 7878 } });
-    const category = await prisma.finishGoodCategory.create({
-        data: { slug: "fg-issuance-rbac-category", name: "FG Issuance RBAC" },
-    });
-    const unit = await prisma.unit.upsert({
-        where: { slug: "pcs" }, update: {}, create: { slug: "pcs", name: "PCS" },
-    });
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: "FG-ISSUANCE-RBAC", name: "FG Issuance RBAC", slug: "fg-issuance-rbac-fixture",
-            size: { connect: { id: size.id } }, category: { connect: { id: category.id } },
-            unit: { connect: { id: unit.id } }, gender: GENDER.MEN, updated_by: ACTOR,
-        },
-    });
+    const fg = await createFgItem("FG-ISSUANCE-RBAC", { name: "FG Issuance RBAC" });
     fgSlug = fg.slug;
-    await prisma.fGIssuance.create({
-        data: { fg_id: fg.id, channel_id: channel.id, year, month, qty: 12, created_by: ACTOR, updated_by: ACTOR },
+    await prisma.itemIssuance.create({
+        data: { item_id: fg.id, channel_id: channel.id, year, month, qty: 12, created_by: ACTOR, updated_by: ACTOR },
     });
 
     getPreviewSpy = spyOn(importService, "getPreview").mockResolvedValue({
@@ -95,7 +76,7 @@ beforeAll(async () => {
         valid: 1,
         invalid: 0,
         created_at: Date.now(),
-        rows: [{ code: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
+        rows: [{ sku: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
     });
     executeSpy = spyOn(importService, "execute").mockResolvedValue({
         import_id: crypto.randomUUID(),
@@ -141,7 +122,7 @@ const prepareImport = async (ownerEmail: string): Promise<string> => {
         valid: 1,
         invalid: 0,
         created_at: Date.now(),
-        rows: [{ code: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
+        rows: [{ sku: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
     };
     await ImportCacheService.save(IMPORT_PREFIX, importId, preview, ownerEmail);
     return importId;
@@ -179,7 +160,7 @@ const endpoints = (): Endpoint[] => [
     } },
     { name: "POST /import/preview", permission: "inventory:fg-issuance:import", successStatus: 201, request: async (token, successCase = false) => {
         const form = new FormData();
-        form.append("file", new File([`CODE,QTY\n${successCase ? "FG-ISSUANCE-RBAC" : "UNKNOWN"},12`], "issuance.csv", { type: "text/csv" }));
+        form.append("file", new File([`SKU,QTY\n${successCase ? "FG-ISSUANCE-RBAC" : "UNKNOWN"},12`], "issuance.csv", { type: "text/csv" }));
         return request(`${BASE}/import/preview`, { method: "POST", headers: auth(token), body: form });
     } },
     { name: "GET /import/preview/:id", permission: "inventory:fg-issuance:import", request: async (token, successCase = false) => {

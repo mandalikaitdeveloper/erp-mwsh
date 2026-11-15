@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, test, expect } from "bun:test";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createRmItem } from "../issuance-item.fixture.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 
@@ -33,9 +34,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "rbac-rm-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rbac-rm-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RBAC-RM-" } } });
+    await cleanupIssuanceFixtures("RBAC-RM-", "RBAC-RM-");
 });
 
 describe("RM Issuance RBAC matrix", () => {
@@ -51,13 +50,7 @@ describe("RM Issuance RBAC matrix", () => {
 
     test("PUT /: exact write → success", async () => {
         const suffix = crypto.randomUUID().slice(0, 8);
-        const cat = await prisma.rawMatCategories.upsert({
-            where: { slug: "rbac-rm-cat" }, update: {}, create: { slug: "rbac-rm-cat", name: "RBAC RM Cat" },
-        });
-        const rm = await prisma.rawMaterial.create({
-            data: { slug: `rbac-rm-${suffix}`, barcode: `RBAC-RM-${suffix}`, name: `RBAC RM ${suffix}`, is_others: true,
-                raw_mat_categories_id: cat.id, updated_by: "test" },
-        });
+        const rm = await createRmItem(`RBAC-RM-${suffix}`, { name: `RBAC RM ${suffix}` });
         const ch = await prisma.issuanceChannel.create({
             data: { code: `RBAC-RM-CH-${suffix}`, name: `RBAC RM Ch ${suffix}`, created_by: "test", updated_by: "test" },
         });
@@ -78,18 +71,12 @@ describe("RM Issuance RBAC matrix", () => {
 
     test("POST /lock: lock-only → success", async () => {
         const suffix = crypto.randomUUID().slice(0, 8);
-        const cat = await prisma.rawMatCategories.upsert({
-            where: { slug: "rbac-rm-cat" }, update: {}, create: { slug: "rbac-rm-cat", name: "RBAC RM Cat" },
-        });
-        const rm = await prisma.rawMaterial.create({
-            data: { slug: `rbac-rm-lock-${suffix}`, barcode: `RBAC-RM-LOCK-${suffix}`, name: "RBAC RM Lock", is_others: true,
-                raw_mat_categories_id: cat.id, updated_by: "test" },
-        });
+        const rm = await createRmItem(`RBAC-RM-LOCK-${suffix}`, { name: "RBAC RM Lock" });
         const ch = await prisma.issuanceChannel.create({
             data: { code: `RBAC-RM-LOCK-${suffix}`, name: "RBAC RM Lock Ch", created_by: "test", updated_by: "test" },
         });
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: ch.id, year: 2026, month: 7, qty: 5, created_by: "test" },
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: ch.id, year: 2026, month: 7, qty: 5, created_by: "test" },
         });
         const res = await app.request(`${BASE}/lock`, {
             method: "POST", headers: json(lockToken),

@@ -5,6 +5,8 @@ import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } f
 import { assertIssuancePeriodClosed } from "../../internal/issuance-period.shared.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
+import { SKU_HEADER_ALIASES } from "@erp/shared/inventory/item/item.fields";
+import { normalizeSkuHeader } from "../../../shared/item-import.shared.js";
 import {
     FG_ISSUANCE_IMPORT_HEADERS,
     FGIssuanceImportJobPayloadSchema,
@@ -25,6 +27,15 @@ export const IMPORT_MAX_ENTRIES = 50_000;
 const IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const normalizeHeader = (code: string): string => code.trim().toUpperCase();
 
+// The SKUs that are items with an active FG role and not in Trash (IM2); any ItemStatus is allowed (D12).
+const readFgSkus = async (skus: readonly string[]): Promise<Set<string>> => {
+    const items = await prisma.item.findMany({
+        where: { sku: { in: [...new Set(skus)] }, deleted_at: null, fg_detail: { is: { removed_at: null } } },
+        select: { sku: true },
+    });
+    return new Set(items.map((item) => item.sku));
+};
+
 const parseCache = (cache: unknown, importId: string): ResponseFGIssuanceImportPreviewDTO => {
     const parsed = ResponseFGIssuanceImportPreviewSchema.safeParse(cache);
     if (!parsed.success || parsed.data.import_id !== importId) {
@@ -40,14 +51,20 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         throw new BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT");
     }
     if (rawRows.length <= 1) throw new BadRequestError("File kosong atau hanya berisi header");
-    const headers = rawRows[0]!.cells.map(normalizeHeader);
-    if (headers.some((header) => !header) || new Set(headers).size !== headers.length) {
+    const rawHeaders = rawRows[0]!.cells.map(normalizeHeader);
+    if (rawHeaders.some((header) => !header) || new Set(rawHeaders).size !== rawHeaders.length) {
         throw new BadRequestError("Header CSV kosong atau duplikat", "INVALID_CSV_FORMAT");
     }
-    const multi = headers.includes("SKU");
-    if (multi ? headers.length < 2 || headers.includes("CODE") || headers.includes("QTY")
-        : !headers.includes("CODE") || !headers.includes("QTY")) {
-        throw new BadRequestError("Header CSV harus CODE,QTY atau SKU diikuti kode channel", "INVALID_CSV_FORMAT");
+    const aliases: readonly string[] = SKU_HEADER_ALIASES;
+    if (rawHeaders.includes("SKU") && rawHeaders.some((header) => aliases.includes(header))) {
+        throw new BadRequestError("Header CSV ambigu: pakai SKU saja, bukan SKU bersama CODE/BARCODE", "INVALID_CSV_FORMAT");
+    }
+    // IM1b: a file with a QTY column is a single-channel file (SKU,QTY; the old CODE,QTY still reads as SKU);
+    // a file without one is a multi-channel file: SKU followed by channel codes.
+    const multi = !rawHeaders.includes("QTY");
+    const headers = multi ? rawHeaders : normalizeSkuHeader(rawHeaders);
+    if (!headers.includes(FG_ISSUANCE_IMPORT_HEADERS.sku) || (multi && headers.length < 2)) {
+        throw new BadRequestError("Header CSV harus SKU,QTY (CODE,QTY lama tetap dibaca) atau SKU diikuti kode channel", "INVALID_CSV_FORMAT");
     }
     const dataRows = rawRows.slice(1)
         .filter(({ cells }) => cells.some((cell) => cell.trim()));
@@ -55,7 +72,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     if (dataRows.some(({ cells }) => cells.length !== headers.length)) {
         throw new BadRequestError("Jumlah kolom data berbeda dari header", "INVALID_CSV_FORMAT");
     }
-    const codeIndex = headers.indexOf(multi ? "SKU" : FG_ISSUANCE_IMPORT_HEADERS.code);
+    const skuIndex = headers.indexOf(FG_ISSUANCE_IMPORT_HEADERS.sku);
     const channelColumns: Array<{ index: number; code: string; name: string }> = [];
     if (multi) {
         const masters = await prisma.issuanceChannel.findMany({ select: { code: true, name: true, is_active: true } });
@@ -67,7 +84,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             masterMap.set(key, master);
         }
         for (const [index, header] of headers.entries()) {
-            if (index === codeIndex) continue;
+            if (index === skuIndex) continue;
             if (header === "ALL") throw new BadRequestError("Channel ALL tidak boleh digunakan pada import multi", "INVALID_CSV_FORMAT");
             if (ambiguous.has(header)) throw new BadRequestError(`Kode channel '${header}' ambigu`, "INVALID_CSV_FORMAT");
             const master = masterMap.get(header);
@@ -82,34 +99,31 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         }
     }
     const singleQtyIndex = headers.indexOf("QTY");
-    const codeCounts = new Map<string, number>();
+    const skuCounts = new Map<string, number>();
     for (const { cells } of dataRows) {
         if (!multi && !cells[singleQtyIndex]!.trim()) continue;
-        const code = cells[codeIndex]!.replace(/^'/, "").trim();
-        codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
+        const sku = cells[skuIndex]!.replace(/^'/, "").trim();
+        skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
     }
     const rows: ResponseFGIssuanceImportRowDTO[] = [];
     let emptyCells = 0;
     for (const { cells, sourceRow } of dataRows) {
-        const code = cells[codeIndex]!.replace(/^'/, "").trim();
+        const sku = cells[skuIndex]!.replace(/^'/, "").trim();
         const columns = multi ? channelColumns : [{ index: singleQtyIndex, code: "", name: "" }];
         for (const column of columns) {
             const qty = cells[column.index]!;
             if (!qty.trim()) { emptyCells++; continue; }
-            const parsed = FGIssuanceImportRowSchema.safeParse({ CODE: code, QTY: qty });
+            const parsed = FGIssuanceImportRowSchema.safeParse({ SKU: sku, QTY: qty });
             const errors = parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
-            if ((codeCounts.get(code) ?? 0) > 1) errors.push(`CODE '${code}' duplikat dalam file import`);
-            rows.push({ code: parsed.success ? parsed.data.CODE : code, qty: parsed.success ? parsed.data.QTY : 0,
+            if ((skuCounts.get(sku) ?? 0) > 1) errors.push(`SKU '${sku}' duplikat dalam file import`);
+            rows.push({ sku: parsed.success ? parsed.data.SKU : sku, qty: parsed.success ? parsed.data.QTY : 0,
                 errors, source_row: sourceRow, ...(multi && { channel_code: column.code }) });
         }
     }
-    const codes = [...new Set(rows.map((row) => row.code).filter(Boolean))];
-    const finishGoods = await prisma.finishGood.findMany({
-        where: { code: { in: codes }, deleted_at: null, status: { not: "PENDING" } }, select: { code: true },
-    });
-    const availableCodes = new Set(finishGoods.map((fg) => fg.code));
-    for (const row of rows) if (!availableCodes.has(row.code)) {
-        row.errors.push(`FG dengan CODE '${row.code}' tidak ditemukan atau berstatus PENDING`);
+    // One read for every SKU of the file (D09). The worker decides again under the item lock (IM4).
+    const availableSkus = await readFgSkus(rows.map((row) => row.sku).filter(Boolean));
+    for (const row of rows) if (!availableSkus.has(row.sku)) {
+        row.errors.push(`FG dengan SKU '${row.sku}' tidak ditemukan`);
     }
     const valid = rows.filter((row) => row.errors.length === 0).length;
     const importId = crypto.randomUUID();
@@ -163,12 +177,8 @@ export const execute = async (
             if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
             if (!channel.is_active) throw new BadRequestError("Channel pengeluaran sedang tidak aktif", "CHANNEL_INACTIVE");
         }
-        const eligibleCodes = await prisma.finishGood.findMany({
-            where: { code: { in: [...new Set(cache.rows.filter((row) => row.errors.length === 0).map((row) => row.code))] },
-                deleted_at: null, status: { not: "PENDING" } },
-            select: { code: true },
-        });
-        if (eligibleCodes.length === 0) throw new BadRequestError("Tidak ada FG yang masih eligible untuk import");
+        const eligibleSkus = await readFgSkus(cache.rows.filter((row) => row.errors.length === 0).map((row) => row.sku));
+        if (eligibleSkus.size === 0) throw new BadRequestError("Tidak ada FG yang masih eligible untuk import");
 
         const staleJob = await fgIssuanceImportQueue.getJob(importId);
         if (staleJob) {
