@@ -5,6 +5,9 @@ description: 'Discovery before a Standard or Full design: frame the problem, res
 
 # Feature Discovery
 
+**Team mode position:** `SA`. Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 The user owns the **what** and the **why**. The agent finds facts, proposes defaults with
 sources, and asks. It never decides a business rule alone. The output is the requirement that
 `feature-design` turns into a design, and that QA later tests as black-box cases
@@ -106,8 +109,15 @@ ya / ubah <apa>
 ```
 
 This is the first user stop on Standard and Full (`docs/ai-development-flow.md` §5). On `ya`,
-write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section, set the PRD row to `ready`,
-and commit (`docs(<module>): discovery <topic>`). Then load `feature-design`. On `ubah`, go back
+write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section. Set the PRD row to `ready`
+(`docs/prd/README.md` → Status values), and commit (`docs(<module>): discovery <topic>`).
+
+- With screens: set `Next: SA`. `SA` still writes the `ui.md` requirements (`feature-design`
+  step 6 part A). The SA hand-off comes after that.
+- Without screens: write the SA hand-off note now (self-review result, open questions for
+  `ARC`), and set `Next: ARC`.
+
+Then load `feature-design`. On `ubah`, go back
 to the step that the change touches.
 
 ## Anti-patterns

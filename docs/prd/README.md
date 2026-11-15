@@ -10,18 +10,35 @@ or updates every row it touches, in the same commit as the module docs.
 
 ## Status values
 
-One writer: the session that talks to the user (the inline session, or the orchestrator in a
-pipeline). Workers and track subagents never write this file; it is outside every ownership
-row (`docs/ai-development-flow.md` §6.3).
+One writer per hand-off: the session that talks to the user (the inline session, or the
+orchestrator in a pipeline). In team mode, that is the session of the position that hands off,
+except `BE` and `FE`: `ARC` writes their hand-offs on `<branch>`. Workers, track subagents, and
+track branches never write this file; it is outside every track ownership row
+(`docs/ai-development-flow.md` §6.3).
 
-| Status | Meaning | Set by |
-|---|---|---|
-| `idea` | Named, no module docs yet | the user, or `feature-discovery` when it creates the module folder |
-| `ready` | Discovery passed the Ready stop (BR and AC rows), no approved docs yet | `feature-discovery`, at the Ready stop |
-| `designed` | Module docs written and committed (Full: DESIGN review closed); not approved yet, the start bundle approves them with the plan | `feature-design` step 7 |
-| `planned` | Design and plan approved in the start bundle (`docs/plans/`) | `feature-plan` step 9, with the plan link |
-| `in progress` | Plan running | `feature-execute` preflight step 0 |
-| `implemented` | Plan finished; module docs say `implemented` | `branch-finish` step 3 |
+| Status | Meaning | Next | Set by |
+|---|---|---|---|
+| `idea` | Named, no module docs yet | `SA` | the user, or `feature-discovery` when it creates the module folder |
+| `ready` | Discovery passed the Ready stop (BR and AC rows). With screens, `SA` still writes `ui.md` (`feature-design` step 6 part A). The SA hand-off note is in the module README `## Ready` | `SA` while `ui.md` is open; `ARC` after the SA hand-off | `SA`: `feature-discovery` at the Ready stop, then the SA hand-off |
+| `designed` | Module docs written and committed (Full: DESIGN review closed); the plan is not ready yet | `ARC` (writes the plan); `USER` when the start bundle is asked | `ARC`: `feature-design` step 7, then `feature-plan` when it asks the start bundle |
+| `planned` | Design and plan approved in the start bundle (`docs/plans/`), committed before any contract task | `ARC` with contract tasks; otherwise the track positions | `ARC`, `feature-plan` (start bundle approval commit), with the plan link |
+| `contract-locked` | The hand-off SHA exists: the contract commit, or the approved plan commit without contract tasks | `BE`, `FE` (the tracks of the plan) | `ARC`, in the commit of the hand-off SHA (`feature-execute`, `orchestrator` O4) |
+| `in progress` | Solo mode only: track tasks running | The track positions | `feature-execute` preflight step 0 (solo). In team mode the track branches never edit this file |
+| `built` | Every track PR is merged into `<branch>`; the records step waits | `ARC` | `ARC` on `<branch>`, in the commit that records the last track hand-off |
+| `qa` | Records done: module docs status, PRD row, Postman | `QA` | `ARC`, the records task |
+| `qa-passed` | QA report with a final `Result: PASS` and a named, dated QA sign-off; the merge waits | `USER` | Nobody writes it. `team:queue` derives it from a `qa` row and its plan's QA report. A PRD edit after the CODE approval would break `POLICY.md` → Manual merge rule, item 3 |
+| `implemented` | Merged to `main`: released | `-` | Derived by `team:queue` when the QA report at `origin/main` has the final PASS and the sign-off. The next branch that touches the row may also write it. Solo mode: `branch-finish` step 3 |
+
+`Next` names who acts on the row now: a position code, `USER` for an approval or a merge, or
+`-` when nothing waits. Two positions are written `BE, FE`. `bun run team:queue` reads this
+column (`docs/team.md` → Work queue). In solo mode the one developer holds every position, and
+`branch-finish` step 3 sets `implemented` before the merge, as before.
+
+One writer per row at a time. In team mode the track branches (`<branch>-be`, `<branch>-fe`)
+never edit this file. From `contract-locked` to `qa`, only `ARC` edits the row, on `<branch>`.
+
+A `qa` row is released when its QA report at `origin/main` has the final PASS and the sign-off. `team:queue` shows it as
+`implemented` with no next position, so a merged module never waits in a queue.
 
 ## Features
 
@@ -29,44 +46,44 @@ The `implemented` rows below were built before this flow. Their plans and specs 
 `docs/superpowers/plans/` and `docs/superpowers/specs/` (history). The next change to such a
 module creates `docs/modules/<module>/` and moves the row link there.
 
-| Area | Feature | Module | Status | Plan |
-|---|---|---|---|---|
-| Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | — (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
-| Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | [`docs/modules/rbac/`](../modules/rbac/README.md) (legacy: `apps/api/docs/application/rbac/`) |
-| Platform | User management | `user` | implemented | — (legacy: `apps/api/docs/application/user/`) |
-| Platform | Own profile, address, signature | `me` | implemented | — (legacy: `apps/api/docs/application/me/`) |
-| Platform | Activity log | `activity-log` | implemented | — (legacy: `apps/api/docs/application/activity-log/`) |
-| Platform | Integration API v1 (server-to-server) | `integration` | implemented | — (legacy: `docs/integration/README.md`) |
-| Platform | Integration clients and keys | `integration-client` | implemented | — (legacy: `docs/integration/README.md`) |
-| Platform | Stock documents from integration clients (POS first): FG movements at outlets | `integration` | implemented | [`2026-10-24-pos-stock-documents`](../plans/2026-10-24-pos-stock-documents.md) (plan 1 implemented on branch `feature/pos-stock-documents`); plan 2: [`2026-10-26-pos-stock-documents-plan2`](../plans/2026-10-26-pos-stock-documents-plan2.md) (implemented on branch `feature/pos-stock-documents-plan2`) ([`docs/modules/integration/stock-document/`](../modules/integration/stock-document/README.md)) |
-| Platform | Purchase orders for integration clients (QC app first): read-only PO endpoints with a scope per PO category | `integration` | implemented | [`2026-11-05-integration-purchase-order`](../plans/2026-11-05-integration-purchase-order.md) (implemented on branch `feature/integration-purchase-order`) ([`docs/modules/integration/purchase-order/`](../modules/integration/purchase-order/README.md)) |
-| Platform | Table reports: CSV and print for list screens | cross-module | implemented | — ([`docs/modules/table-reports.md`](../modules/table-reports.md)) |
-| Master data | Units, sizes, FG and RM categories, charge categories, exchange rates | `master` | implemented | — (legacy: `docs/App/master/`, `apps/api/docs/application/master/`) |
-| Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | — (legacy: `apps/api/docs/application/inventory/`) |
-| Inventory | Bulk lifecycle status for checked FG in Daftar Produk | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-10-fg-bulk-status.md) |
-| Inventory | FG soft delete, restore, and import revive move the paired RM | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-11-fg-trash-paired-rm.md); import revive: [plan](../plans/2026-11-12-fg-import-revive-paired-rm.md) |
-| Inventory | Pair an existing FG with an RM from Edit FG, and keep every pair on one unit | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-11-fg-paired-rm-link.md) |
-| Inventory | Pair at create in Tambah Produk; FG delete option to keep the paired RM | `inventory/fg` | implemented | [Implementation plan](../plans/2026-11-12-fg-pair-create-delete-option.md) |
-| Planning | Paired FG stock in RM planning: a per-FG setting counts the paired FG stock in the RM Recommendation | `forecast`, `inventory/fg` | implemented | [`2026-11-12-rm-paired-fg-stock`](../plans/2026-11-12-rm-paired-fg-stock.md) ([`docs/modules/forecast/paired-fg-stock/`](../modules/forecast/paired-fg-stock/README.md)) |
-| Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | implemented | [`2026-11-11-rm-supplier-currency`](../plans/2026-11-11-rm-supplier-currency.md) ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
-| Inventory | Limit of supplier rows per RM and per FG builder request | `inventory/rm` | implemented | [`2026-11-13-rm-supplier-array-limit`](../plans/2026-11-13-rm-supplier-array-limit.md) ([`docs/modules/inventory/rm-supplier-limit/`](../modules/inventory/rm-supplier-limit/README.md)) |
-| Inventory | Item master: one item with FG and RM roles, one SKU, one stock balance; old FG and RM tables frozen | `inventory/item-master` | planned | [`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md) · [plan](../plans/2026-11-15-item-master.md) |
-| Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
-| Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |
-| Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | — (legacy: `apps/api/docs/application/forecast/`) |
-| Planning | Anchor groups: Kertas Tester and Kertas Absorb in Recommendation | `forecast` | implemented | [`2026-10-21-rm-anchor-group`](../plans/2026-10-21-rm-anchor-group.md) ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md)) |
-| Planning | Kertas Tester Final Rekomendasi: member recommendation rounded up to whole anchor units, Base and Final shown (anchor BR19) | `forecast` | implemented | [`2026-11-13-tester-recommendation-rounding`](../plans/2026-11-13-tester-recommendation-rounding.md) ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md); design reviews `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r1..r3`) |
-| Planning | RM forecast buffer: named buffers, one active (CRUD; forecast effect later) | `forecast` | implemented | [`2026-11-03-forecast-buffer`](../plans/2026-11-03-forecast-buffer.md) ([`docs/modules/forecast/buffer/`](../modules/forecast/buffer/README.md)) |
-| Planning | Prodev: New Launching FG planning (Projection, own forecast, separate RM Recommendation, Prodev Work Orders); Purchasing keeps one PO flow | `prodev` | implemented | [`2026-11-05-prodev-new-launching`](../plans/2026-11-05-prodev-new-launching.md) ([`docs/modules/prodev/`](../modules/prodev/README.md); design reviews `docs/reviews/2026-11-05-prodev-new-launching-design-r1..r9`) |
-| Planning | Prodev: new FG created from the reference group, adoption of a `NEW_LAUNCHING` group, soft delete of a created FG (BR23–BR27) | `prodev` | implemented | [`2026-11-06-prodev-fg-from-reference`](../plans/2026-11-06-prodev-fg-from-reference.md) ([`docs/modules/prodev/`](../modules/prodev/README.md); design reviews `docs/reviews/2026-11-06-prodev-fg-from-reference-design-r1..r6`) |
-| Planning | RM forecast buffer applied to Forecast RM M1–Mn while FG Forecast is inactive | `forecast` | implemented | [`2026-11-04-forecast-buffer-apply`](../plans/2026-11-04-forecast-buffer-apply.md) ([`apply.md`](../modules/forecast/buffer/apply.md)) |
-| Planning | RM notes per month: "Catatan" per RM and month on Master RM, Recommendation, and Discontinue material, with revision history | `forecast` | implemented | [`2026-11-11-rm-notes`](../plans/2026-11-11-rm-notes.md) ([`docs/modules/forecast/rm-notes/`](../modules/forecast/rm-notes/README.md)) |
-| Planning | RM category filter on Forecast RM (Master RM and Recommendation), reports and bulk follow it | `forecast` | implemented ([plan](../plans/2026-11-13-wo-bulk-approve-selection.md)) | [`rm-category-filter/`](../modules/forecast/rm-category-filter/README.md) |
-| Planning | FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1, RM safety from FC Safety, Sales History display filter and MoM | `forecast` | implemented | — (inline build, no plan; [`docs/modules/forecast/fg-safety-stock/`](../modules/forecast/fg-safety-stock/README.md)) |
-| Planning | Forecast Discontinue: anchor per Discontinue FG, loss check, material view, Discontinue Work Order as the third Work Order source, CSV export | `forecast/discontinue` | implemented | [`2026-11-11-forecast-discontinue`](../plans/2026-11-11-forecast-discontinue.md) |
-| Procurement | Suppliers, fragrance suppliers, import, sheet sync | `suppliers` | implemented | — (legacy: `apps/api/docs/application/suppliers/`) |
-| Procurement | Purchase orders | `purchase` | implemented; simplify: implemented ([plan](../plans/2026-10-27-purchase-simplify.md)); wo-single-approval: implemented ([plan](../plans/2026-10-28-wo-single-approval.md)); PO header: implemented ([plan](../plans/2026-11-03-po-header-navigation.md)); PO below WO + gap marker: implemented ([plan](../plans/2026-11-06-po-wo-qty-gap.md)); PO discount as a deduction: implemented ([plan](../plans/2026-11-10-po-discount-deduction.md)); manual PO draft idempotency: implemented ([plan](../plans/2026-11-12-po-draft-idempotency.md)); bulk WO approval from the selection toolbar + Purchase print host: implemented ([plan](../plans/2026-11-13-wo-bulk-approve-selection.md)) | [`docs/modules/purchase/`](../modules/purchase/README.md), [`simplify/`](../modules/purchase/simplify/README.md), [`wo-single-approval/`](../modules/purchase/wo-single-approval/README.md), [`po-draft-idempotency/`](../modules/purchase/po-draft-idempotency/README.md) (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
-| Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented | — (legacy: `apps/api/docs/application/qc/`) |
+| Area | Feature | Module | Status | Next | Plan |
+|---|---|---|---|---|---|
+| Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | - | — (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
+| Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | - | [`docs/modules/rbac/`](../modules/rbac/README.md) (legacy: `apps/api/docs/application/rbac/`) |
+| Platform | User management | `user` | implemented | - | — (legacy: `apps/api/docs/application/user/`) |
+| Platform | Own profile, address, signature | `me` | implemented | - | — (legacy: `apps/api/docs/application/me/`) |
+| Platform | Activity log | `activity-log` | implemented | - | — (legacy: `apps/api/docs/application/activity-log/`) |
+| Platform | Integration API v1 (server-to-server) | `integration` | implemented | - | — (legacy: `docs/integration/README.md`) |
+| Platform | Integration clients and keys | `integration-client` | implemented | - | — (legacy: `docs/integration/README.md`) |
+| Platform | Stock documents from integration clients (POS first): FG movements at outlets | `integration` | implemented | - | [`2026-10-24-pos-stock-documents`](../plans/2026-10-24-pos-stock-documents.md) (plan 1 implemented on branch `feature/pos-stock-documents`); plan 2: [`2026-10-26-pos-stock-documents-plan2`](../plans/2026-10-26-pos-stock-documents-plan2.md) (implemented on branch `feature/pos-stock-documents-plan2`) ([`docs/modules/integration/stock-document/`](../modules/integration/stock-document/README.md)) |
+| Platform | Purchase orders for integration clients (QC app first): read-only PO endpoints with a scope per PO category | `integration` | implemented | - | [`2026-11-05-integration-purchase-order`](../plans/2026-11-05-integration-purchase-order.md) (implemented on branch `feature/integration-purchase-order`) ([`docs/modules/integration/purchase-order/`](../modules/integration/purchase-order/README.md)) |
+| Platform | Table reports: CSV and print for list screens | cross-module | implemented | - | — ([`docs/modules/table-reports.md`](../modules/table-reports.md)) |
+| Master data | Units, sizes, FG and RM categories, charge categories, exchange rates | `master` | implemented | - | — (legacy: `docs/App/master/`, `apps/api/docs/application/master/`) |
+| Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | - | — (legacy: `apps/api/docs/application/inventory/`) |
+| Inventory | Bulk lifecycle status for checked FG in Daftar Produk | `inventory/fg` | implemented | - | [Implementation plan](../plans/2026-11-10-fg-bulk-status.md) |
+| Inventory | FG soft delete, restore, and import revive move the paired RM | `inventory/fg` | implemented | - | [Implementation plan](../plans/2026-11-11-fg-trash-paired-rm.md); import revive: [plan](../plans/2026-11-12-fg-import-revive-paired-rm.md) |
+| Inventory | Pair an existing FG with an RM from Edit FG, and keep every pair on one unit | `inventory/fg` | implemented | - | [Implementation plan](../plans/2026-11-11-fg-paired-rm-link.md) |
+| Inventory | Pair at create in Tambah Produk; FG delete option to keep the paired RM | `inventory/fg` | implemented | - | [Implementation plan](../plans/2026-11-12-fg-pair-create-delete-option.md) |
+| Planning | Paired FG stock in RM planning: a per-FG setting counts the paired FG stock in the RM Recommendation | `forecast`, `inventory/fg` | implemented | - | [`2026-11-12-rm-paired-fg-stock`](../plans/2026-11-12-rm-paired-fg-stock.md) ([`docs/modules/forecast/paired-fg-stock/`](../modules/forecast/paired-fg-stock/README.md)) |
+| Inventory | Currency per RM–supplier price; PO split per currency; master price sync writes the currency | `inventory/rm` | implemented | - | [`2026-11-11-rm-supplier-currency`](../plans/2026-11-11-rm-supplier-currency.md) ([`docs/modules/inventory/rm-supplier-currency/`](../modules/inventory/rm-supplier-currency/README.md)) |
+| Inventory | Limit of supplier rows per RM and per FG builder request | `inventory/rm` | implemented | - | [`2026-11-13-rm-supplier-array-limit`](../plans/2026-11-13-rm-supplier-array-limit.md) ([`docs/modules/inventory/rm-supplier-limit/`](../modules/inventory/rm-supplier-limit/README.md)) |
+| Inventory | Item master: one item with FG and RM roles, one SKU, one stock balance; general items in the Purchase menu; old FG and RM tables frozen | `inventory/item-master` | in progress | BE, FE | [`2026-11-15-item-master`](../plans/2026-11-15-item-master.md) ([`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md)) |
+| Inventory | Warehouses | `warehouse` | implemented | - | — (legacy: `apps/api/docs/application/warehouse/`) |
+| Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | - | — (legacy: `apps/api/docs/application/outlet/`) |
+| Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | - | — (legacy: `apps/api/docs/application/forecast/`) |
+| Planning | Anchor groups: Kertas Tester and Kertas Absorb in Recommendation | `forecast` | implemented | - | [`2026-10-21-rm-anchor-group`](../plans/2026-10-21-rm-anchor-group.md) ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md)) |
+| Planning | Kertas Tester Final Rekomendasi: member recommendation rounded up to whole anchor units, Base and Final shown (anchor BR19) | `forecast` | implemented | - | [`2026-11-13-tester-recommendation-rounding`](../plans/2026-11-13-tester-recommendation-rounding.md) ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md); design reviews `docs/reviews/2026-11-13-tester-recommendation-rounding-design-r1..r3`) |
+| Planning | RM forecast buffer: named buffers, one active (CRUD; forecast effect later) | `forecast` | implemented | - | [`2026-11-03-forecast-buffer`](../plans/2026-11-03-forecast-buffer.md) ([`docs/modules/forecast/buffer/`](../modules/forecast/buffer/README.md)) |
+| Planning | Prodev: New Launching FG planning (Projection, own forecast, separate RM Recommendation, Prodev Work Orders); Purchasing keeps one PO flow | `prodev` | implemented | - | [`2026-11-05-prodev-new-launching`](../plans/2026-11-05-prodev-new-launching.md) ([`docs/modules/prodev/`](../modules/prodev/README.md); design reviews `docs/reviews/2026-11-05-prodev-new-launching-design-r1..r9`) |
+| Planning | Prodev: new FG created from the reference group, adoption of a `NEW_LAUNCHING` group, soft delete of a created FG (BR23–BR27) | `prodev` | implemented | - | [`2026-11-06-prodev-fg-from-reference`](../plans/2026-11-06-prodev-fg-from-reference.md) ([`docs/modules/prodev/`](../modules/prodev/README.md); design reviews `docs/reviews/2026-11-06-prodev-fg-from-reference-design-r1..r6`) |
+| Planning | RM forecast buffer applied to Forecast RM M1–Mn while FG Forecast is inactive | `forecast` | implemented | - | [`2026-11-04-forecast-buffer-apply`](../plans/2026-11-04-forecast-buffer-apply.md) ([`apply.md`](../modules/forecast/buffer/apply.md)) |
+| Planning | RM notes per month: "Catatan" per RM and month on Master RM, Recommendation, and Discontinue material, with revision history | `forecast` | implemented | - | [`2026-11-11-rm-notes`](../plans/2026-11-11-rm-notes.md) ([`docs/modules/forecast/rm-notes/`](../modules/forecast/rm-notes/README.md)) |
+| Planning | RM category filter on Forecast RM (Master RM and Recommendation), reports and bulk follow it | `forecast` | implemented ([plan](../plans/2026-11-13-wo-bulk-approve-selection.md)) | - | [`rm-category-filter/`](../modules/forecast/rm-category-filter/README.md) |
+| Planning | FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1, RM safety from FC Safety, Sales History display filter and MoM | `forecast` | implemented | - | — (inline build, no plan; [`docs/modules/forecast/fg-safety-stock/`](../modules/forecast/fg-safety-stock/README.md)) |
+| Planning | Forecast Discontinue: anchor per Discontinue FG, loss check, material view, Discontinue Work Order as the third Work Order source, CSV export | `forecast/discontinue` | implemented | - | [`2026-11-11-forecast-discontinue`](../plans/2026-11-11-forecast-discontinue.md) |
+| Procurement | Suppliers, fragrance suppliers, import, sheet sync | `suppliers` | implemented | - | — (legacy: `apps/api/docs/application/suppliers/`) |
+| Procurement | Purchase orders | `purchase` | implemented; simplify: implemented ([plan](../plans/2026-10-27-purchase-simplify.md)); wo-single-approval: implemented ([plan](../plans/2026-10-28-wo-single-approval.md)); PO header: implemented ([plan](../plans/2026-11-03-po-header-navigation.md)); PO below WO + gap marker: implemented ([plan](../plans/2026-11-06-po-wo-qty-gap.md)); PO discount as a deduction: implemented ([plan](../plans/2026-11-10-po-discount-deduction.md)); manual PO draft idempotency: implemented ([plan](../plans/2026-11-12-po-draft-idempotency.md)); bulk WO approval from the selection toolbar + Purchase print host: implemented ([plan](../plans/2026-11-13-wo-bulk-approve-selection.md)) | - | [`docs/modules/purchase/`](../modules/purchase/README.md), [`simplify/`](../modules/purchase/simplify/README.md), [`wo-single-approval/`](../modules/purchase/wo-single-approval/README.md), [`po-draft-idempotency/`](../modules/purchase/po-draft-idempotency/README.md) (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
+| Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented | - | — (legacy: `apps/api/docs/application/qc/`) |
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
 module name is the key.

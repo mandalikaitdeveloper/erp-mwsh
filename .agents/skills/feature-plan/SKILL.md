@@ -5,6 +5,9 @@ description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). St
 
 # Feature Plan
 
+**Team mode position:** `ARC`. Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 A plan says **who does what, in which order, checked how**. The layer skills say how to write
 the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standard, Full) and
 `templates/plan-mini.md` (Fast, Bug).
@@ -78,20 +81,28 @@ developer holds `ARC`.
    inline, when `Doc reviewer` is not `none`, run `.agents/prompt-review.md` stage PLAN first
    (Full; its DESIGN review ran in `feature-design`). On Standard, that stage is one combined
    DESIGN+PLAN review of the module docs delta and the plan (flow §7).
+   When you ask the start bundle, set the PRD rows to `Next: USER` (status stays `designed`).
    Then ask the start bundle in one message (flow §5): the module docs, the plan, the execution
    mode, and every `PENDING` executor, each as a choice. Record the answers in the plan.
-8. **Self-review and hand-off.** When `ARC` writes the plan, it copies the SA self-review from
-   the SA hand-off note as the first ledger row `self-review SA`. Before the start bundle, `ARC`
-   checks the plan against the checklist and adds the ledger row `self-review ARC`. After the approval, `ARC` commits the
-   contract lock task (team mode) and hands the contract SHA to `BE` and `FE` with their holders'
-   names. Then `ARC` stops, unless the same holder also holds the next position
-   (`docs/team.md` → Position boundary).
-9. **After the approval:** set the module rows in `docs/prd/README.md` to `planned` with the
-   plan link (only rows that exist; a Standard change without a row skips this). When
-   `Execution Context` says `GitHub tracking: yes`, run `github-tracking` → Plan approved and
-   add the `## GitHub` section with the milestone and issue numbers. Commit with the mode
-   (`docs(plan): <topic> approved`). In the same commit, replace each `planned (<plan path>)`
-   placeholder in `docs/modules/<module>/` with the plan path.
+8. **Self-review.** When `ARC` writes the plan, it copies the SA self-review from the SA
+   hand-off note as the first ledger row `self-review SA`. Before the start bundle, `ARC` checks
+   the plan against the checklist and adds the ledger row `self-review ARC`.
+9. **After the approval, before any contract task:** commit the approval first
+   (`docs(plan): <topic> approved`). In that commit:
+   - Set the module rows in `docs/prd/README.md` to `planned` with the plan link. Change only
+     rows that exist. A Standard change without a row skips this.
+   - Set `Next: ARC` when the plan has contract tasks. Otherwise set the track positions.
+   - Record the execution mode.
+   - Replace each `planned (<plan path>)` placeholder in `docs/modules/<module>/` with the plan
+     path.
+   - With `GitHub tracking: yes`, run `github-tracking` → Plan approved, and add the `## GitHub`
+     section with the milestone and issue numbers.
+10. **Hand-off (team mode).** `ARC` then commits the contract lock task. That commit is the
+    hand-off SHA, and it sets the rows to `contract-locked` with `Next: BE, FE` (the plan's
+    tracks). Without contract tasks, the approval commit is the hand-off SHA, and it sets
+    `contract-locked` itself. `ARC` hands the SHA to `BE` and `FE` with their holders' names.
+    Then `ARC` stops, unless the same holder also holds the next position
+    (`docs/team.md` → Position boundary).
 
 ## Task rules
 
@@ -150,7 +161,7 @@ developer holds `ARC`.
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
 5. **Docs last.** The records task (`ARC`) updates `docs/modules/<module>/` (status
-   `implemented`), the PRD row, and, when endpoints change, the Postman collection
+   `implemented`), the PRD row (team mode: `qa` with `Next: QA`; solo: `implemented`), and, when endpoints change, the Postman collection
    (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
@@ -193,7 +204,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
-- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings. Put each web fix in the contract-lock task (L115).
+- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
 - When you map tests to tasks by their imports, also grep the tests for `Bun.file` or `readFileSync` of a source file (L168).
