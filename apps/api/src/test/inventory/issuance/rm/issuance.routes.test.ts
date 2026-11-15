@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, test, expect } from "bun:test";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createRmItem } from "../issuance-item.fixture.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
@@ -13,31 +14,15 @@ let noPermToken: string;
 let readToken: string;
 let writeToken: string;
 
-async function cleanup() {
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "rt-rm-iss-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rt-rm-iss-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RT-RM-ISS-" } } });
-}
+const cleanup = () => cleanupIssuanceFixtures("RT-RM-ISS-", "RT-RM-ISS-");
 
 async function createFixtures() {
-    const cat = await prisma.rawMatCategories.upsert({
-        where: { slug: "rt-rm-iss-cat" },
-        update: {},
-        create: { slug: "rt-rm-iss-cat", name: "RT RM Iss Cat" },
-    });
     const unit = await prisma.unit.upsert({
         where: { slug: "pcs" },
         update: {},
         create: { slug: "pcs", name: "PCS" },
     });
-    const rm = await prisma.rawMaterial.create({
-        data: {
-            slug: "rt-rm-iss-01", barcode: "RT-RM-ISS-01",
-            name: "RT RM Issuance", is_others: true,
-            raw_mat_categories_id: cat.id, unit_id: unit.id,
-            updated_by: "test",
-        },
-    });
+    const rm = await createRmItem("RT-RM-ISS-01", { name: "RT RM Issuance", unit_id: unit.id });
     const ch = await prisma.issuanceChannel.create({
         data: { code: "RT-RM-ISS-CH", name: "RT RM Iss Ch", created_by: "test", updated_by: "test" },
     });
@@ -119,10 +104,10 @@ describe("RM Issuance routes", () => {
 
     test("PUT / locked period → 409", async () => {
         const { rm, ch } = await createFixtures();
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: ch.id, ...current, qty: 5, locked_at: new Date(), locked_by: "test", created_by: "test" },
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: ch.id, ...current, qty: 5, locked_at: new Date(), locked_by: "test", created_by: "test" },
         });
-        await prisma.rMIssuance.updateMany({ where: { rm_id: rm.id }, data: { locked_at: new Date(), locked_by: "test" } });
+        await prisma.itemIssuance.updateMany({ where: { item_id: rm.id }, data: { locked_at: new Date(), locked_by: "test" } });
         const res = await app.request(BASE, {
             method: "PUT", headers: json(superToken),
             body: JSON.stringify(body(ch)),
@@ -133,8 +118,8 @@ describe("RM Issuance routes", () => {
 
     test("GET /rekap returns data → 200", async () => {
         const { rm, ch } = await createFixtures();
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: ch.id, ...current, qty: 12.5, created_by: "test" },
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: ch.id, ...current, qty: 12.5, created_by: "test" },
         });
         const res = await app.request(`${BASE}/rekap?year=${current.year}&month=${current.month}`, {
             headers: json(superToken),

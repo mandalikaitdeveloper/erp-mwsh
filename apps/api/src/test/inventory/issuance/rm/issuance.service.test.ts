@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../../fg/fg-item.fixture.js";
 import * as rmIssuanceService from "../../../../modules/application/inventory/issuance/rm/issuance.service.js";
 import { RMIssuanceQtySchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import type { RequestRMIssuanceDTO } from "@erp/shared/inventory/issuance/rm/issuance.schema";
@@ -11,27 +12,19 @@ const CHANNEL_PREFIX = "ri-svc-ch-";
 
 async function createEligibleRM(suffix: string, overrides: Partial<{ slug: string; deleted_at: Date | null; is_others: boolean }> = {}) {
     const slug = overrides.slug ?? `${RM_PREFIX}${suffix}`;
-    const cat = await prisma.rawMatCategories.upsert({
-        where: { slug: "ri-svc-cat" },
-        update: {},
-        create: { slug: "ri-svc-cat", name: "RI Svc Cat" },
-    });
     const unit = await prisma.unit.upsert({
         where: { slug: "ri-svc-unit" },
         update: {},
         create: { slug: "ri-svc-unit", name: "RI Svc Unit" },
     });
-    return prisma.rawMaterial.create({
-        data: {
-            slug,
-            barcode: `BARCODE-${suffix}`,
-            name: `RM Service ${suffix}`,
-            raw_mat_categories_id: cat.id,
-            unit_id: unit.id,
-            is_others: overrides.is_others ?? true,
-            deleted_at: overrides.deleted_at ?? null,
-            updated_by: ACTOR,
-        },
+    return seedItem({
+        sku: `BARCODE-${suffix}`,
+        slug,
+        name: `RM Service ${suffix}`,
+        roles: ["RM"],
+        unit_id: unit.id,
+        is_others: overrides.is_others ?? true,
+        deleted_at: overrides.deleted_at ?? null,
     });
 }
 
@@ -49,10 +42,9 @@ const period = (offsetMonths: number) => {
 };
 
 async function cleanup() {
-    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
+    await deleteItems({ slug: { startsWith: RM_PREFIX } });
+    await deleteItemLeftovers("BARCODE-");
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
-    await prisma.rawMatCategories.deleteMany({ where: { slug: "ri-svc-cat" } });
     await prisma.unit.deleteMany({ where: { slug: "ri-svc-unit" } });
 }
 
@@ -72,7 +64,7 @@ describe("rmIssuanceService.list", () => {
         await createEligibleRM("NotForecast", { is_others: false });
         const ch = await createChannel("Elig");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: eligible.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: eligible.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
 
         const result = await rmIssuanceService.list({});
         expect(result.items).toHaveLength(1);
@@ -84,8 +76,8 @@ describe("rmIssuanceService.list", () => {
         const rmB = await createEligibleRM("B");
         const ch = await createChannel("Pag");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rmA.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
-        await prisma.rMIssuance.create({ data: { rm_id: rmB.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rmA.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rmB.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
         const result = await rmIssuanceService.list({ page: 1, take: 1 });
         expect(result.items).toHaveLength(1);
         expect(result.total).toBe(2);
@@ -98,8 +90,8 @@ describe("rmIssuanceService.list", () => {
         const rmLow = await createEligibleRM("SortLow");
         const ch = await createChannel("Sort");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rmHigh.id, channel_id: ch.id, ...cur, qty: 30, created_by: ACTOR } });
-        await prisma.rMIssuance.create({ data: { rm_id: rmLow.id, channel_id: ch.id, ...cur, qty: 10, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rmHigh.id, channel_id: ch.id, ...cur, qty: 30, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rmLow.id, channel_id: ch.id, ...cur, qty: 10, created_by: ACTOR } });
 
         const result = await rmIssuanceService.list({});
         expect(result.items[0]?.total_qty).toBe(30);
@@ -111,7 +103,7 @@ describe("rmIssuanceService.list", () => {
         await createEligibleRM("Other");
         const ch = await createChannel("Slug");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
         const result = await rmIssuanceService.list({ rm_slug: rm.slug });
         expect(result.items).toHaveLength(1);
         expect(result.items[0]?.rm_slug).toBe(rm.slug);
@@ -122,7 +114,7 @@ describe("rmIssuanceService.list", () => {
         await createEligibleRM("SearchOther");
         const ch = await createChannel("Search");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...cur, qty: 1, created_by: ACTOR } });
         const result = await rmIssuanceService.list({ search: "Find" });
         expect(result.items).toHaveLength(1);
     });
@@ -132,8 +124,8 @@ describe("rmIssuanceService.list", () => {
         const chA = await createChannel("ChanA");
         const chB = await createChannel("ChanB");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: chA.id, ...cur, qty: 5, created_by: ACTOR } });
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: chB.id, ...cur, qty: 10, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: chA.id, ...cur, qty: 5, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: chB.id, ...cur, qty: 10, created_by: ACTOR } });
         const result = await rmIssuanceService.list({ channel_code: chA.code });
         expect(result.items).toHaveLength(1);
         expect(result.items[0]?.total_qty).toBe(5);
@@ -145,9 +137,9 @@ describe("rmIssuanceService.list", () => {
         const old = period(-7);
         const recent = period(-1);
         const notClosed = period(1);
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...old, qty: 5, created_by: ACTOR } });
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...recent, qty: 10, created_by: ACTOR } });
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...notClosed, qty: 7, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...old, qty: 5, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...recent, qty: 10, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...notClosed, qty: 7, created_by: ACTOR } });
         const result = await rmIssuanceService.list({});
         expect(result.items[0]?.total_qty).toBe(10);
     });
@@ -158,7 +150,7 @@ describe("rmIssuanceService.rekap", () => {
         const rm = await createEligibleRM("Rekap");
         const ch = await createChannel("Rekap");
         const cur = period(0);
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 12.5, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: rm.id, channel_id: ch.id, ...cur, qty: 12.5, created_by: ACTOR } });
 
         const result = await rmIssuanceService.rekap({ year: cur.year, month: cur.month });
         expect(result.items).toHaveLength(1);
@@ -170,7 +162,7 @@ describe("rmIssuanceService.rekap", () => {
         const deleted = await createEligibleRM("RekapDel", { deleted_at: new Date() });
         const cur = period(0);
         const ch = await createChannel("RekapDel");
-        await prisma.rMIssuance.create({ data: { rm_id: deleted.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
+        await prisma.itemIssuance.create({ data: { item_id: deleted.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
         const result = await rmIssuanceService.rekap({ year: cur.year, month: cur.month });
         expect(result.items).toHaveLength(0);
     });
@@ -186,7 +178,7 @@ describe("rmIssuanceService.bulkUpsert", () => {
         expect(created.updated).toBe(1);
         const updated = await rmIssuanceService.bulkUpsert({ ...body, channels: [{ channel_code: ch.code, qty: 15 }] }, ACTOR);
         expect(updated.updated).toBe(1);
-        const rows = await prisma.rMIssuance.findMany({ where: { rm_id: rm.id, ...cur } });
+        const rows = await prisma.itemIssuance.findMany({ where: { item_id: rm.id, ...cur } });
         expect(rows).toHaveLength(1);
         expect(Number(rows[0]!.qty)).toBe(15);
     });
@@ -216,14 +208,14 @@ describe("rmIssuanceService.bulkUpsert", () => {
         const cur = period(0);
         await expect(rmIssuanceService.bulkUpsert({
             rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "RM_NOT_FOUND" });
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
     test("rejects missing RM", async () => {
         const cur = period(0);
         await expect(rmIssuanceService.bulkUpsert({
             rm_slug: "does-not-exist-999", ...cur, channels: [{ channel_code: "X", qty: 5 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "RM_NOT_FOUND" });
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
     test("rejects inactive channel", async () => {
@@ -253,15 +245,15 @@ describe("rmIssuanceService.bulkUpsert", () => {
                 rm_slug: rm.slug, ...period(offset), channels: [{ channel_code: ch.code, qty: 5 }],
             }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
         }
-        expect(await prisma.rMIssuance.count({ where: { rm_id: rm.id } })).toBe(0);
+        expect(await prisma.itemIssuance.count({ where: { item_id: rm.id } })).toBe(0);
     });
 
     test("rejects locked issuance with 409", async () => {
         const rm = await createEligibleRM("Locked");
         const ch = await createChannel("Locked");
         const cur = period(0);
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: ch.id, ...cur, qty: 10, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: ch.id, ...cur, qty: 10, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR },
         });
         await expect(rmIssuanceService.bulkUpsert({
             rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 15 }],
@@ -273,14 +265,14 @@ describe("rmIssuanceService.bulkUpsert", () => {
         const chA = await createChannel("RollA");
         const chB = await createChannel("RollB");
         const cur = period(0);
-        await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: chB.id, ...cur, qty: 20, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: chB.id, ...cur, qty: 20, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR },
         });
         await expect(rmIssuanceService.bulkUpsert({
             rm_slug: rm.slug, ...cur,
             channels: [{ channel_code: chA.code, qty: 5 }, { channel_code: chB.code, qty: 10 }],
         }, ACTOR)).rejects.toThrow();
-        const rows = await prisma.rMIssuance.findMany({ where: { rm_id: rm.id, ...cur } });
+        const rows = await prisma.itemIssuance.findMany({ where: { item_id: rm.id, ...cur } });
         expect(rows).toHaveLength(1);
     });
 
@@ -334,7 +326,7 @@ describe("rmIssuanceService.lock", () => {
 });
 
 describe("rmIssuanceService.exportCsv", () => {
-    test("produces BOM-prefixed CSV with BARCODE,QTY headers and CRLF", async () => {
+    test("produces BOM-prefixed CSV with SKU,QTY headers and CRLF", async () => {
         const rm = await createEligibleRM("CSV");
         const ch = await createChannel("CSV");
         const cur = period(0);
@@ -343,7 +335,7 @@ describe("rmIssuanceService.exportCsv", () => {
         const text = buffer.toString("utf8");
         expect(text.startsWith("\uFEFF")).toBe(true);
         const lines = text.replace("\uFEFF", "").split("\r\n");
-        expect(lines[0]).toBe("BARCODE,QTY");
+        expect(lines[0]).toBe("SKU,QTY");
         expect(lines[1]).toMatch(/^BARCODE-CSV,12\.?5?0?$/);
         expect(text).toContain("\r\n");
     });
@@ -379,13 +371,13 @@ describe("rmIssuanceService.exportCsv", () => {
 });
 
 describe("rmIssuanceService.exportRekapCsv", () => {
-    test("produces BARCODE,QTY CSV for rekap", async () => {
+    test("produces SKU,QTY CSV for rekap", async () => {
         const rm = await createEligibleRM("RekapCSV");
         const ch = await createChannel("RekapCSV");
         const cur = period(0);
         await rmIssuanceService.bulkUpsert({ rm_slug: rm.slug, ...cur, channels: [{ channel_code: ch.code, qty: 5 }] }, ACTOR);
         const buffer = await rmIssuanceService.exportRekapCsv({ year: cur.year, month: cur.month });
         const text = buffer.toString("utf8").replace("\uFEFF", "");
-        expect(text.startsWith("BARCODE,QTY")).toBe(true);
+        expect(text.startsWith("SKU,QTY")).toBe(true);
     });
 });

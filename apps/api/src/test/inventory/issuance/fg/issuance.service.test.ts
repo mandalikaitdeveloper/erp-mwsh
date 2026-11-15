@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
+import type { ItemStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createFgItem } from "../issuance-item.fixture.js";
 import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 
 const ACTOR = "issuance.service@test.local";
@@ -14,22 +16,10 @@ const period = (offset: number) => {
     return { year: Math.floor(index / 12), month: (index % 12) + 1 };
 };
 
-async function cleanup() {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
-}
+const cleanup = () => cleanupIssuanceFixtures(FG_PREFIX, CHANNEL_PREFIX);
 
-async function createFg(suffix: string, status: "ACTIVE" | "PENDING" = "ACTIVE") {
-    return prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Issuance Service ${suffix}`,
-            status,
-            updated_by: ACTOR,
-        },
-    });
+async function createFg(suffix: string, status: ItemStatus = "ACTIVE") {
+    return createFgItem(`${FG_PREFIX}${suffix}`, { name: `Issuance Service ${suffix}`, status });
 }
 
 async function createChannel(suffix: string, isActive = true) {
@@ -68,14 +58,14 @@ describe("issuanceService.bulkUpsert", () => {
             channels: [{ channel_code: firstChannel.code, qty: 15 }],
         }, ACTOR);
 
-        const rows = await prisma.fGIssuance.findMany({
-            where: { fg_id: fg.id, ...current },
+        const rows = await prisma.itemIssuance.findMany({
+            where: { item_id: fg.id, ...current },
             orderBy: { channel_id: "asc" },
         });
         expect(created.updated).toBe(2);
         expect(rows).toHaveLength(2);
-        expect(rows.find((row) => row.channel_id === firstChannel.id)?.qty).toBe(15);
-        expect(rows.find((row) => row.channel_id === secondChannel.id)?.qty).toBe(20);
+        expect(Number(rows.find((row) => row.channel_id === firstChannel.id)?.qty)).toBe(15);
+        expect(Number(rows.find((row) => row.channel_id === secondChannel.id)?.qty)).toBe(20);
     });
 
     test("inserts and updates multiple channels in one bulk statement", async () => {
@@ -84,9 +74,9 @@ describe("issuanceService.bulkUpsert", () => {
         const firstNewChannel = await createChannel("MIXED_BULK_NEW_A");
         const secondNewChannel = await createChannel("MIXED_BULK_NEW_B");
         const current = period(0);
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id,
                 channel_id: existingChannel.id,
                 ...current,
                 qty: 1,
@@ -105,12 +95,12 @@ describe("issuanceService.bulkUpsert", () => {
             ],
         }, ACTOR);
 
-        const rows = await prisma.fGIssuance.findMany({
-            where: { fg_id: fg.id, ...current },
+        const rows = await prisma.itemIssuance.findMany({
+            where: { item_id: fg.id, ...current },
             orderBy: { qty: "asc" },
         });
         expect(result.updated).toBe(3);
-        expect(rows.map((row) => ({ qty: row.qty, updated_by: row.updated_by }))).toEqual([
+        expect(rows.map((row) => ({ qty: Number(row.qty), updated_by: row.updated_by }))).toEqual([
             { qty: 11, updated_by: ACTOR },
             { qty: 22, updated_by: ACTOR },
             { qty: 33, updated_by: ACTOR },
@@ -140,24 +130,26 @@ describe("issuanceService.bulkUpsert", () => {
     test("rejects soft-deleted FG as not found", async () => {
         const fg = await createFg("DELETED");
         const channel = await createChannel("DELETED");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
 
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
             channels: [{ channel_code: channel.code, qty: 10 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "FG_NOT_FOUND" });
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
-    test("rejects PENDING FG", async () => {
-        const fg = await createFg("PENDING", "PENDING");
-        const channel = await createChannel("PENDING");
+    test("takes an issuance for a DISCONTINUE item: the PENDING block is removed (D12)", async () => {
+        const fg = await createFg("DISCONTINUE", "DISCONTINUE");
+        const channel = await createChannel("DISCONTINUE");
 
-        await expect(issuanceService.bulkUpsert({
+        const result = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
             channels: [{ channel_code: channel.code, qty: 10 }],
-        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "FG_STATUS_INVALID" });
+        }, ACTOR);
+
+        expect(result.updated).toBe(1);
     });
 
     test("distinguishes inactive channel from missing channel", async () => {
@@ -192,7 +184,7 @@ describe("issuanceService.bulkUpsert", () => {
                 channels: [{ channel_code: channel.code, qty: 10 }],
             }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_NOT_CLOSED" });
         }
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(0);
     });
 
     test("accepts the latest closed period", async () => {
@@ -213,9 +205,9 @@ describe("issuanceService.bulkUpsert", () => {
         const lockedChannel = await createChannel("LOCKED_A");
         const editableChannel = await createChannel("LOCKED_B");
         const current = period(0);
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id,
                 channel_id: lockedChannel.id,
                 ...current,
                 qty: 10,
@@ -239,9 +231,9 @@ describe("issuanceService.bulkUpsert", () => {
         const fg = await createFg("LOCKED_REQUESTED");
         const channel = await createChannel("LOCKED_REQUESTED");
         const current = period(0);
-        await prisma.fGIssuance.create({
+        await prisma.itemIssuance.create({
             data: {
-                fg_id: fg.id,
+                item_id: fg.id,
                 channel_id: channel.id,
                 ...current,
                 qty: 10,
@@ -265,14 +257,14 @@ describe("issuanceService.bulkUpsert", () => {
         const editableChannel = await createChannel("LOCKED_ATOMIC_B");
         const newChannel = await createChannel("LOCKED_ATOMIC_C");
         const current = period(0);
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
                 {
-                    fg_id: fg.id, channel_id: lockedChannel.id, ...current, qty: 10,
+                    item_id: fg.id, channel_id: lockedChannel.id, ...current, qty: 10,
                     locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR, updated_by: ACTOR,
                 },
                 {
-                    fg_id: fg.id, channel_id: editableChannel.id, ...current, qty: 20,
+                    item_id: fg.id, channel_id: editableChannel.id, ...current, qty: 20,
                     created_by: ACTOR, updated_by: ACTOR,
                 },
             ],
@@ -288,12 +280,12 @@ describe("issuanceService.bulkUpsert", () => {
             ],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
 
-        const rows = await prisma.fGIssuance.findMany({
-            where: { fg_id: fg.id, ...current },
+        const rows = await prisma.itemIssuance.findMany({
+            where: { item_id: fg.id, ...current },
             select: { channel_id: true, qty: true },
             orderBy: { channel_id: "asc" },
         });
-        expect(rows).toEqual([
+        expect(rows.map((row) => ({ channel_id: row.channel_id, qty: Number(row.qty) }))).toEqual([
             { channel_id: lockedChannel.id, qty: 10 },
             { channel_id: editableChannel.id, qty: 20 },
         ].sort((left, right) => left.channel_id - right.channel_id));
@@ -332,36 +324,36 @@ describe("issuanceService.bulkUpsert", () => {
 });
 
 describe("issuanceService.list", () => {
-    test("excludes PENDING FG", async () => {
-        const fg = await createFg("LIST_PENDING", "PENDING");
-        const channel = await createChannel("LIST_PENDING");
+    test("lists a DISCONTINUE item: no status hides an item (D12)", async () => {
+        const fg = await createFg("LIST_DISCONTINUE", "DISCONTINUE");
+        const channel = await createChannel("LIST_DISCONTINUE");
         const current = period(0);
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
         });
 
         const result = await issuanceService.list({
             fg_slug: fg.slug, page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc",
         });
 
-        expect(result.items).toEqual([]);
+        expect(result.items.map((item) => item.fg_sku)).toEqual([fg.sku]);
     });
 
     test("excludes soft-deleted FG while preserving its issuance rows", async () => {
         const fg = await createFg("LIST_DELETED");
         const channel = await createChannel("LIST_DELETED");
         const current = period(0);
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
         });
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
 
         const result = await issuanceService.list({
             fg_slug: fg.slug, page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc",
         });
 
         expect(result.items).toEqual([]);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(1);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(1);
     });
 
     test("default window covers seven months up to the latest closed period", async () => {
@@ -370,19 +362,19 @@ describe("issuanceService.list", () => {
         const current = period(0);
         const old = period(-7);
         const notClosed = period(1);
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
-                { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, ...old, qty: 99, created_by: ACTOR, updated_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, ...notClosed, qty: 7, created_by: ACTOR, updated_by: ACTOR },
+                { item_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+                { item_id: fg.id, channel_id: channel.id, ...old, qty: 99, created_by: ACTOR, updated_by: ACTOR },
+                { item_id: fg.id, channel_id: channel.id, ...notClosed, qty: 7, created_by: ACTOR, updated_by: ACTOR },
             ],
         });
 
         // Other suites can leave enough larger totals to fill the first page.
         for (let index = 0; index < 11; index += 1) {
             const other = await createFg(`WINDOW_OTHER_${index}`);
-            await prisma.fGIssuance.create({
-                data: { fg_id: other.id, channel_id: channel.id, ...current, qty: 200, created_by: ACTOR, updated_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: other.id, channel_id: channel.id, ...current, qty: 200, created_by: ACTOR, updated_by: ACTOR },
             });
         }
 
@@ -396,10 +388,10 @@ describe("issuanceService.list", () => {
     test("supports explicit range crossing year boundary", async () => {
         const fg = await createFg("CROSS_YEAR");
         const channel = await createChannel("CROSS_YEAR");
-        await prisma.fGIssuance.createMany({
+        await prisma.itemIssuance.createMany({
             data: [
-                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 10, created_by: ACTOR, updated_by: ACTOR },
-                { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+                { item_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 10, created_by: ACTOR, updated_by: ACTOR },
+                { item_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 20, created_by: ACTOR, updated_by: ACTOR },
             ],
         });
 
@@ -422,43 +414,43 @@ describe("issuanceService.list", () => {
         const current = period(0);
         for (const [suffix, qty] of [["SORT_A", 10], ["SORT_B", 30], ["SORT_C", 20]] as const) {
             const fg = await createFg(suffix);
-            await prisma.fGIssuance.create({
-                data: { fg_id: fg.id, channel_id: channel.id, ...current, qty, created_by: ACTOR, updated_by: ACTOR },
+            await prisma.itemIssuance.create({
+                data: { item_id: fg.id, channel_id: channel.id, ...current, qty, created_by: ACTOR, updated_by: ACTOR },
             });
         }
 
         const first = await issuanceService.list({ search: "Issuance Service SORT_", page: 1, take: 1, sortBy: "total_qty", sortOrder: "desc" });
         const second = await issuanceService.list({ search: "Issuance Service SORT_", page: 2, take: 1, sortBy: "total_qty", sortOrder: "desc" });
 
-        expect(first.items[0]?.fg_code).toBe(`${FG_PREFIX}SORT_B`);
-        expect(second.items[0]?.fg_code).toBe(`${FG_PREFIX}SORT_C`);
+        expect(first.items[0]?.fg_sku).toBe(`${FG_PREFIX}SORT_B`);
+        expect(second.items[0]?.fg_sku).toBe(`${FG_PREFIX}SORT_C`);
     });
 });
 
 describe("issuanceService.rekap", () => {
-    test("excludes PENDING FG", async () => {
-        const fg = await createFg("REKAP_PENDING", "PENDING");
-        const channel = await createChannel("REKAP_PENDING");
+    test("lists a DISCONTINUE item: no status hides an item (D12)", async () => {
+        const fg = await createFg("REKAP_DISCONTINUE", "DISCONTINUE");
+        const channel = await createChannel("REKAP_DISCONTINUE");
         const current = period(0);
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
         });
 
         const result = await issuanceService.rekap({
             ...current, fg_slug: fg.slug, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc",
         });
 
-        expect(result.items).toEqual([]);
+        expect(result.items.map((item) => item.fg_sku)).toEqual([fg.sku]);
     });
 
     test("excludes soft-deleted FG", async () => {
         const fg = await createFg("REKAP_DELETED");
         const channel = await createChannel("REKAP_DELETED");
         const current = period(0);
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
         });
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
 
         const result = await issuanceService.rekap({
             ...current, fg_slug: fg.slug, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc",
@@ -488,9 +480,9 @@ describe("issuanceService.list pagination bounds", () => {
         const current = period(0);
         const fgs = await Promise.all(["PG1", "PG2", "PG3"].map((suffix) => createFg(`LIST_${suffix}`)));
         for (const [index, fg] of fgs.entries()) {
-            await prisma.fGIssuance.create({
+            await prisma.itemIssuance.create({
                 data: {
-                    fg_id: fg.id,
+                    item_id: fg.id,
                     channel_id: channel.id,
                     ...current,
                     qty: (index + 1) * 10,
@@ -502,7 +494,7 @@ describe("issuanceService.list pagination bounds", () => {
         const page = await issuanceService.list({
             page: 1,
             take: 2,
-            sortBy: "fg_code",
+            sortBy: "fg_sku",
             sortOrder: "asc",
             start_year: current.year,
             start_month: current.month,
@@ -514,7 +506,7 @@ describe("issuanceService.list pagination bounds", () => {
 
         expect(page.items).toHaveLength(2);
         expect(page.total).toBe(3);
-        expect(page.items[0]!.fg_code < page.items[1]!.fg_code).toBe(true);
+        expect(page.items[0]!.fg_sku < page.items[1]!.fg_sku).toBe(true);
     });
 
     test("list total_qty sort uses the summed quantity in the filtered window", async () => {
@@ -522,11 +514,11 @@ describe("issuanceService.list pagination bounds", () => {
         const current = period(0);
         const fgLow = await createFg("LIST_SORT_LOW");
         const fgHigh = await createFg("LIST_SORT_HIGH");
-        await prisma.fGIssuance.create({
-            data: { fg_id: fgLow.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fgLow.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
         });
-        await prisma.fGIssuance.create({
-            data: { fg_id: fgHigh.id, channel_id: channel.id, ...current, qty: 999, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fgHigh.id, channel_id: channel.id, ...current, qty: 999, created_by: ACTOR },
         });
 
         const result = await issuanceService.list({
@@ -542,15 +534,15 @@ describe("issuanceService.list pagination bounds", () => {
             search: "Issuance Service LIST_SORT_",
         });
 
-        expect(result.items.map((item) => item.fg_code)).toEqual([fgHigh.code, fgLow.code]);
+        expect(result.items.map((item) => item.fg_sku)).toEqual([fgHigh.sku, fgLow.sku]);
     });
 
     test("list preserves the full total when the requested page is empty", async () => {
         const channel = await createChannel("LIST_EMPTY_PAGE");
         const current = period(0);
         const fg = await createFg("LIST_EMPTY_PAGE");
-        await prisma.fGIssuance.create({
-            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
+        await prisma.itemIssuance.create({
+            data: { item_id: fg.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
         });
 
         const result = await issuanceService.list({

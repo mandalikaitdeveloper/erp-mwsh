@@ -7,6 +7,8 @@ import { TEST_STAFF_ID } from "../../../setup.js";
 import {
     RequestFGSchema,
 } from "../../../../modules/application/inventory/fg/fg.schema.js";
+import { cleanupIssuanceFixtures } from "../issuance-item.fixture.js";
+import { seedItem } from "../../fg/fg-item.fixture.js";
 import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 import * as importService from "../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 
@@ -56,10 +58,10 @@ const parseCsv = (csv: string): string[][] => {
     return rows;
 };
 
+// The SKUs of this suite: 'ISS-EXPORT,"01"' and the legacy formula SKU "=1+1" (a database row can predate the SKU rule).
 async function cleanup() {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "iss-export-" } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "iss-export-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: "ISS_EXPORT" } });
+    await cleanupIssuanceFixtures("=1+1");
+    await cleanupIssuanceFixtures("ISS-EXPORT", "ISS_EXPORT");
 }
 
 beforeAll(async () => {
@@ -75,19 +77,12 @@ beforeAll(async () => {
     const channel = await prisma.issuanceChannel.create({
         data: { code: "ISS_EXPORT", name: "Export Channel", created_by: ACTOR, updated_by: ACTOR },
     });
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: 'ISS-EXPORT,"01"',
-            slug: "iss-export-01",
-            name: "Issuance Export",
-            updated_by: ACTOR,
-        },
-    });
+    const fg = await seedItem({ sku: 'ISS-EXPORT,"01"', slug: "iss-export-01", name: "Issuance Export", roles: ["FG"] });
     fgSlug = fg.slug;
-    await prisma.fGIssuance.createMany({
+    await prisma.itemIssuance.createMany({
         data: [
-            { fg_id: fg.id, channel_id: channel.id, year, month, qty: 40, created_by: ACTOR, updated_by: ACTOR },
-            { fg_id: fg.id, channel_id: channel.id, year: 2020, month: 1, qty: 99, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fg.id, channel_id: channel.id, year, month, qty: 40, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fg.id, channel_id: channel.id, year: 2020, month: 1, qty: 99, created_by: ACTOR, updated_by: ACTOR },
         ],
     });
 });
@@ -149,11 +144,9 @@ describe("FG Issuance CSV exports", () => {
 
     test("export keeps formula protection for legacy data", async () => {
         const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: "ISS_EXPORT" } });
-        const formulaFg = await prisma.finishGood.create({
-            data: { code: "=1+1", slug: "iss-export-formula", name: "Formula FG", updated_by: ACTOR },
-        });
-        await prisma.fGIssuance.create({
-            data: { fg_id: formulaFg.id, channel_id: channel.id, year, month, qty: 1, created_by: ACTOR },
+        const formulaFg = await seedItem({ sku: "=1+1", slug: "iss-export-formula", name: "Formula FG", roles: ["FG"] });
+        await prisma.itemIssuance.create({
+            data: { item_id: formulaFg.id, channel_id: channel.id, year, month, qty: 1, created_by: ACTOR },
         });
 
         const response = await app.request(
@@ -168,9 +161,9 @@ describe("FG Issuance CSV exports", () => {
 
     const validFG = { name: "Test FG", size: 1, gender: "UNISEX" as const };
     test.each(["=1+1", "+SUM(A1:A2)", "-1+1", "@cmd"])(
-        "rejects formula-prefixed FG code %s",
-        (code) => {
-            expect(RequestFGSchema.safeParse({ ...validFG, code }).success).toBe(false);
+        "rejects formula-prefixed FG SKU %s",
+        (sku) => {
+            expect(RequestFGSchema.safeParse({ ...validFG, sku }).success).toBe(false);
         },
     );
 
@@ -184,6 +177,6 @@ describe("FG Issuance CSV exports", () => {
 
         expect(result.total).toBe(result.valid);
         expect(result.invalid).toBe(0);
-        expect(result.rows[0]?.code).toBe('ISS-EXPORT,"01"');
+        expect(result.rows[0]?.sku).toBe('ISS-EXPORT,"01"');
     });
 });

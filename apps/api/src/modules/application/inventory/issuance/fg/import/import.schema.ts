@@ -17,7 +17,7 @@ export type FGIssuanceImportJobPayload = z.infer<typeof FGIssuanceImportJobPaylo
 export type FGIssuanceImportJobPayloadDTO = z.input<typeof FGIssuanceImportJobPayloadSchema>;
 
 export type FGIssuanceImportPreviewRow = {
-    code: string;
+    sku: string;
     qty: number;
     errors: string[];
 };

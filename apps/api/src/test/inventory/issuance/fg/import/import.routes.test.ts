@@ -1,5 +1,6 @@
 import { beforeAll, afterEach, describe, expect, mock, test } from "bun:test";
 import prisma from "../../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createFgItem } from "../../issuance-item.fixture.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { fgIssuanceImportQueue } from "../../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.queue.js";
@@ -50,7 +51,7 @@ describe("FG issuance import routes", () => {
 
     test("preview route returns 201 with valid fixture", async () => {
         const form = new FormData();
-        form.append("file", new File(["CODE,QTY\nUNKNOWN-FG,1"], "import.csv", { type: "text/csv" }));
+        form.append("file", new File(["SKU,QTY\nUNKNOWN-FG,1"], "import.csv", { type: "text/csv" }));
         const response = await app.request(`${BASE}/preview`, {
             method: "POST", headers: auth(superToken), body: form,
         });
@@ -108,8 +109,7 @@ describe("FG multi-channel import HTTP boundary", () => {
             await (await fgIssuanceImportQueue.getJob(id))?.remove();
         }
         ids.clear();
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ISS-ROUTE-" } } });
-        await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_ROUTE_" } } });
+        await cleanupIssuanceFixtures("ISS-ROUTE-", "ISS_ROUTE_");
     });
     const upload = (csv: string) => {
         const form = new FormData(); form.append("file", new File([csv], "multi.csv", { type: "text/csv" }));
@@ -120,7 +120,7 @@ describe("FG multi-channel import HTTP boundary", () => {
         body: JSON.stringify({ import_id: id, year: 2026, month: 7, ...extra }),
     });
     test("preview matches shared response and execute uses cached channels, rejecting override and concurrent requests", async () => {
-        await prisma.finishGood.create({ data: { code: "ISS-ROUTE-FG", slug: "iss-route-fg", name: "Route", updated_by: "superadmin@test.local" } });
+        await createFgItem("ISS-ROUTE-FG", { name: "Route" });
         await prisma.issuanceChannel.create({ data: { code: "ISS_ROUTE_A", name: "A", created_by: "superadmin@test.local" } });
         const response = await upload("SKU,ISS_ROUTE_A\nISS-ROUTE-FG,0");
         expect(response.status).toBe(201);

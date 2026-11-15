@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { Worker, type Job } from "bullmq";
 import prisma from "../../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createFgItem } from "../../issuance-item.fixture.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
@@ -41,15 +42,15 @@ const createFailedJob = async (
 };
 
 afterEach(async () => {
-    await prisma.fGIssuance.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.itemIssuance.deleteMany({ where: { created_by: ACTOR } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_IMPORT_" } } });
     for (const importId of importIds) {
         await redisClient.del(`${PREFIX}:lock:${importId}`);
         await ImportCacheService.remove(PREFIX, importId);
         await (await fgIssuanceImportQueue.getJob(importId))?.remove();
     }
-    await prisma.finishGood.deleteMany({ where: { code: { in: ["ISS-IMPORT-EXEC"] } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ISS-MULTI-" } } });
+    await cleanupIssuanceFixtures("ISS-IMPORT-");
+    await cleanupIssuanceFixtures("ISS-MULTI-");
     importIds.clear();
 });
 
@@ -82,7 +83,7 @@ describe("FG issuance import service", () => {
         importIds.add(result.import_id);
 
         expect(result).toMatchObject({ mode: "single", source_rows: 2, total: 1, empty_cells: 1 });
-        expect(result.rows[0]).toMatchObject({ code: "UNKNOWN-B", qty: 1 });
+        expect(result.rows[0]).toMatchObject({ sku: "UNKNOWN-B", qty: 1 });
     });
 
     test("preview validates CODE,QTY and marks unknown FG codes invalid", async () => {
@@ -103,18 +104,15 @@ describe("FG issuance import service", () => {
             .rejects.toMatchObject({ statusCode: 413 });
     });
 
-    test("preview marks duplicate CODE rows invalid", async () => {
-        await prisma.finishGood.create({
-            data: { code: "ISS-IMPORT-DUP", slug: "iss-import-dup", name: "Import Dup", updated_by: ACTOR },
-        });
+    test("preview marks duplicate SKU rows invalid", async () => {
+        await createFgItem("ISS-IMPORT-DUP", { name: "Import Dup" });
         const result = await importService.preview(
-            Buffer.from("CODE,QTY\nISS-IMPORT-DUP,1\nISS-IMPORT-DUP,2\n"), ACTOR,
+            Buffer.from("SKU,QTY\nISS-IMPORT-DUP,1\nISS-IMPORT-DUP,2\n"), ACTOR,
         );
         importIds.add(result.import_id);
         expect(result.valid).toBe(0);
         expect(result.invalid).toBe(2);
         expect(result.rows.every((row) => row.errors.some((error) => error.includes("duplikat")))).toBe(true);
-        await prisma.finishGood.delete({ where: { code: "ISS-IMPORT-DUP" } });
     });
 
     test("preview maps malformed CSV to a stable bad request", async () => {
@@ -149,14 +147,14 @@ describe("FG issuance import service", () => {
         await prisma.issuanceChannel.create({
             data: { code: "ISS_IMPORT_ALL", name: "All", created_by: ACTOR },
         });
-        await prisma.finishGood.create({ data: { code: "ISS-IMPORT-EXEC", slug: "iss-import-exec", name: "Execute", updated_by: ACTOR } });
+        await createFgItem("ISS-IMPORT-EXEC", { name: "Execute" });
         const payload: ResponseFGIssuanceImportPreviewDTO = {
             import_id: importId,
             total: 1,
             valid: 1,
             invalid: 0,
             created_at: Date.now(),
-            rows: [{ code: "ISS-IMPORT-EXEC", qty: 10, errors: [] }],
+            rows: [{ sku: "ISS-IMPORT-EXEC", qty: 10, errors: [] }],
         };
         await ImportCacheService.save(PREFIX, importId, payload, ACTOR);
 
@@ -193,14 +191,14 @@ describe("FG issuance import service", () => {
         await prisma.issuanceChannel.create({
             data: { code: "ISS_IMPORT_RETRY", name: "Retry", created_by: ACTOR },
         });
-        await prisma.finishGood.create({ data: { code: "ISS-IMPORT-EXEC", slug: "iss-import-exec", name: "Execute", updated_by: ACTOR } });
+        await createFgItem("ISS-IMPORT-EXEC", { name: "Execute" });
         const payload: ResponseFGIssuanceImportPreviewDTO = {
             import_id: importId,
             total: 1,
             valid: 1,
             invalid: 0,
             created_at: Date.now(),
-            rows: [{ code: "ISS-IMPORT-EXEC", qty: 10, errors: [] }],
+            rows: [{ sku: "ISS-IMPORT-EXEC", qty: 10, errors: [] }],
         };
         await ImportCacheService.save(PREFIX, importId, payload, ACTOR);
         const staleJob = await createFailedJob(importId, "ISS_IMPORT_RETRY", "prisma internal failure");
@@ -228,7 +226,7 @@ describe("FG issuance import service", () => {
 
 describe("FG multi-channel preview and execute", () => {
     const setup = async () => {
-        await prisma.finishGood.createMany({ data: ["A", "B"].map((suffix) => ({ code: `ISS-MULTI-${suffix}`, slug: `iss-multi-${suffix.toLowerCase()}`, name: suffix, updated_by: ACTOR })) });
+        await Promise.all(["A", "B"].map((suffix) => createFgItem(`ISS-MULTI-${suffix}`, { name: suffix })));
         await prisma.issuanceChannel.createMany({ data: ["A", "B"].map((suffix) => ({ code: `ISS_IMPORT_${suffix}`, name: suffix, created_by: ACTOR })) });
     };
     test("expands normalized channel headers, preserves zero and omits blank cells", async () => {
@@ -237,9 +235,9 @@ describe("FG multi-channel preview and execute", () => {
         importIds.add(result.import_id);
         expect(result).toMatchObject({ mode: "multi", source_rows: 2, total: 3, valid: 3, empty_cells: 1 });
         expect(result.rows).toEqual([
-            { code: "ISS-MULTI-A", qty: 0, errors: [], channel_code: "ISS_IMPORT_A", source_row: 2 },
-            { code: "ISS-MULTI-B", qty: 7, errors: [], channel_code: "ISS_IMPORT_A", source_row: 3 },
-            { code: "ISS-MULTI-B", qty: 9, errors: [], channel_code: "ISS_IMPORT_B", source_row: 3 },
+            { sku: "ISS-MULTI-A", qty: 0, errors: [], channel_code: "ISS_IMPORT_A", source_row: 2 },
+            { sku: "ISS-MULTI-B", qty: 7, errors: [], channel_code: "ISS_IMPORT_A", source_row: 3 },
+            { sku: "ISS-MULTI-B", qty: 9, errors: [], channel_code: "ISS_IMPORT_B", source_row: 3 },
         ]);
         await importService.execute(result.import_id, ACTOR, 2026, 7);
         expect((await fgIssuanceImportQueue.getJob(result.import_id))?.data).toMatchObject({ mode: "multi" });
@@ -254,7 +252,7 @@ describe("FG multi-channel preview and execute", () => {
     });
     test("rejects structural headers, inactive/ambiguous channels, and wrong widths", async () => {
         await setup();
-        for (const header of ["SKU,ALL", "SKU,UNKNOWN", "SKU,ISS_IMPORT_A, iss_import_a ", "SKU,CODE,QTY", "SKU,", "SKU"]) {
+        for (const header of ["SKU,ALL", "SKU,UNKNOWN", "SKU,ISS_IMPORT_A, iss_import_a ", "SKU,CODE,QTY", "SKU,", "SKU", "SKU,QTY,CODE"]) {
             await expect(importService.preview(Buffer.from(`${header}\nISS-MULTI-A,1`), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         }
         await expect(importService.preview(Buffer.from("SKU,ISS_IMPORT_A,ISS_IMPORT_B\nISS-MULTI-A,1"), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
@@ -297,12 +295,12 @@ describe("FG multi-channel preview and execute", () => {
 });
 
 describe("execute-time FG eligibility", () => {
-    test("no eligible remaining FG fails before enqueue and releases lock", async () => {
-        await prisma.finishGood.create({ data: { code: "ISS-MULTI-PENDING", slug: "iss-multi-pending", name: "Pending", updated_by: ACTOR } });
-        await prisma.issuanceChannel.create({ data: { code: "ISS_IMPORT_PENDING", name: "Pending", created_by: ACTOR } });
-        const result = await importService.preview(Buffer.from("SKU,ISS_IMPORT_PENDING\nISS-MULTI-PENDING,1"), ACTOR);
+    test("no eligible remaining FG (moved to Trash after the preview) fails before enqueue and releases lock", async () => {
+        await createFgItem("ISS-MULTI-TRASHED", { name: "Trashed" });
+        await prisma.issuanceChannel.create({ data: { code: "ISS_IMPORT_TRASHED", name: "Trashed", created_by: ACTOR } });
+        const result = await importService.preview(Buffer.from("SKU,ISS_IMPORT_TRASHED\nISS-MULTI-TRASHED,1"), ACTOR);
         importIds.add(result.import_id);
-        await prisma.finishGood.update({ where: { code: "ISS-MULTI-PENDING" }, data: { status: "PENDING" } });
+        await prisma.item.update({ where: { sku: "ISS-MULTI-TRASHED" }, data: { deleted_at: new Date() } });
         await expect(importService.execute(result.import_id, ACTOR, 2026, 7)).rejects.toMatchObject({ statusCode: 400 });
         expect(await fgIssuanceImportQueue.getJob(result.import_id)).toBeUndefined();
         expect(await redisClient.get(`${PREFIX}:lock:${result.import_id}`)).toBeNull();
@@ -325,7 +323,7 @@ describe("cache and queue defensive boundaries", () => {
         await expect(importService.preview(Buffer.from("SKU,ISS_IMPORT_EMPTY"), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
     });
     test("queue rejection releases the execution lock", async () => {
-        await prisma.finishGood.create({ data: { code: "ISS-MULTI-QUEUE", slug: "iss-multi-queue", name: "Queue", updated_by: ACTOR } });
+        await createFgItem("ISS-MULTI-QUEUE", { name: "Queue" });
         await prisma.issuanceChannel.create({ data: { code: "ISS_IMPORT_QUEUE", name: "Queue", created_by: ACTOR } });
         const result = await importService.preview(Buffer.from("SKU,ISS_IMPORT_QUEUE\nISS-MULTI-QUEUE,1"), ACTOR); importIds.add(result.import_id);
         const spy = spyOn(queueModule, "enqueueFGIssuanceImport").mockRejectedValueOnce(new Error("queue unavailable"));

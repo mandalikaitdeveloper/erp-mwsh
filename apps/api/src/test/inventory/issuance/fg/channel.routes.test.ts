@@ -3,7 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
-import { GENDER } from "@prisma/client";
+import { cleanupIssuanceFixtures, createFgItem } from "../issuance-item.fixture.js";
 import { ResponseIssuanceChannelSchema } from "../../../../modules/application/inventory/issuance/channel/channel.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
 
@@ -23,13 +23,10 @@ async function cleanup() {
     });
     if (channels.length > 0) {
         const ids = channels.map((c) => c.id);
-        await prisma.fGIssuance.deleteMany({ where: { channel_id: { in: ids } } });
+        await prisma.itemIssuance.deleteMany({ where: { channel_id: { in: ids } } });
         await prisma.issuanceChannel.deleteMany({ where: { id: { in: ids } } });
     }
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: "RT-FG-ISSUE" } } });
-    await prisma.finishGood.deleteMany({ where: { code: "RT-FG-ISSUE" } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: "rt-cat" } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: 999 } });
+    await cleanupIssuanceFixtures("RT-FG-ISSUE");
 }
 
 beforeAll(async () => {
@@ -212,36 +209,10 @@ describe("FG Issuance Channel routes", () => {
 
     test("DELETE /:id with issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
         const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
-        const size = await prisma.finishGoodSize.upsert({
-            where: { size: 999 },
-            update: {},
-            create: { size: 999 },
-        });
-        const cat = await prisma.finishGoodCategory.upsert({
-            where: { slug: "rt-cat" },
-            update: {},
-            create: { slug: "rt-cat", name: "RT-CAT" },
-        });
-        const unit = await prisma.unit.upsert({
-            where: { slug: "pcs" },
-            update: {},
-            create: { slug: "pcs", name: "PCS" },
-        });
-        const fg = await prisma.finishGood.create({
+        const fg = await createFgItem("RT-FG-ISSUE", { name: "RT FG for Issuance" });
+        await prisma.itemIssuance.create({
             data: {
-                code: "RT-FG-ISSUE",
-                name: "RT FG for Issuance",
-                slug: "rt-fg-issuance",
-                size: { connect: { id: size.id } },
-                category: { connect: { id: cat.id } },
-                unit: { connect: { id: unit.id } },
-                gender: GENDER.MEN,
-                updated_by: "test",
-            },
-        });
-        await prisma.fGIssuance.create({
-            data: {
-                fg_id: fg.id,
+                item_id: fg.id,
                 channel_id: ch.id,
                 year: 2026,
                 month: 7,

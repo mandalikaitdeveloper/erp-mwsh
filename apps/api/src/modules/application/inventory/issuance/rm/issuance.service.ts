@@ -5,8 +5,10 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { assertIssuancePeriodClosed, resolveDefaultIssuanceRange } from "../internal/issuance-period.shared.js";
+import { assertWholeQuantities, lockMenuItem } from "../internal/issuance-item.shared.js";
+import { resolveItemId } from "../../shared/item-resolve.shared.js";
 import type {
     RequestRMIssuanceDTO, ResponseRMIssuanceDTO,
     QueryRMIssuanceDTO, QueryRMIssuanceRekapDTO,
@@ -15,28 +17,34 @@ import type {
 } from "./issuance.schema.js";
 import { RM_ISSUANCE_IMPORT_HEADERS } from "./import/import.schema.js";
 
+/*
+ * RM issuance on the item master (plan T8; api.md "/inventory/issuance/rm/*"): item_issuances through the
+ * items that have the RM role and `is_others`. Writers lock the item first (IM4, N3). An item that also has
+ * the FG role takes whole numbers (IM9).
+ */
+
 const issuanceInclude = {
     channel: { select: { code: true, name: true } },
-} satisfies Prisma.RMIssuanceInclude;
+} satisfies Prisma.ItemIssuanceInclude;
 
-type IssuanceWithChannel = Prisma.RMIssuanceGetPayload<{ include: typeof issuanceInclude }>;
+type IssuanceWithChannel = Prisma.ItemIssuanceGetPayload<{ include: typeof issuanceInclude }>;
 
 const rmSelect = {
     id: true,
     slug: true,
-    barcode: true,
+    sku: true,
     name: true,
     updated_at: true,
     unit: { select: { name: true } },
-} satisfies Prisma.RawMaterialSelect;
+} satisfies Prisma.ItemSelect;
 
-type RMWithUnit = Prisma.RawMaterialGetPayload<{ select: typeof rmSelect }>;
+type RMWithUnit = Prisma.ItemGetPayload<{ select: typeof rmSelect }>;
 
 const mapCommonResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]) => {
     const lockedIssuance = issuances.find((issuance) => issuance.locked_at);
     return {
         rm_slug: rm.slug,
-        rm_barcode: rm.barcode ?? "",
+        rm_sku: rm.sku,
         rm_name: rm.name,
         rm_unit: rm.unit?.name ?? null,
         locked_at: lockedIssuance?.locked_at ?? null,
@@ -47,9 +55,9 @@ const mapCommonResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]) => 
 const groupIssuancesByRm = (issuances: IssuanceWithChannel[]): Map<string, IssuanceWithChannel[]> => {
     const grouped = new Map<string, IssuanceWithChannel[]>();
     for (const issuance of issuances) {
-        const rows = grouped.get(issuance.rm_id) ?? [];
+        const rows = grouped.get(issuance.item_id) ?? [];
         rows.push(issuance);
-        grouped.set(issuance.rm_id, rows);
+        grouped.set(issuance.item_id, rows);
     }
     return grouped;
 };
@@ -102,8 +110,8 @@ const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Response
     };
 };
 
-const REKAP_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty"]);
-const LIST_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty", "updated_at"]);
+const REKAP_SORT_KEYS = new Set(["rm_sku", "rm_name", "total_qty"]);
+const LIST_SORT_KEYS = new Set(["rm_sku", "rm_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
 const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL AND rm.is_others = TRUE`;
 
@@ -122,14 +130,14 @@ const resolveListPeriodRange = (query: QueryRMIssuanceDTO) => {
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
-    rm_barcode: Prisma.sql`rm.barcode`,
+    rm_sku: Prisma.sql`rm.sku`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
     updated_at: Prisma.sql`MAX(iss.updated_at)`,
 };
 
 const REKAP_ORDER_EXPR: Record<string, Prisma.Sql> = {
-    rm_barcode: Prisma.sql`rm.barcode`,
+    rm_sku: Prisma.sql`rm.sku`,
     rm_name: Prisma.sql`rm.name`,
     total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
 };
@@ -144,28 +152,41 @@ const runPagedRmIdsQuery = async (sql: Prisma.Sql, db: Prisma.TransactionClient 
     };
 };
 
+// A name or SKU search (IM1b); both columns have a trigram index (data.md).
+const searchClauseOf = (search: string | undefined): Prisma.Sql => {
+    if (!search) return Prisma.empty;
+    const pattern = `%${escapeLike(search)}%`;
+    return Prisma.sql`AND (rm.name ILIKE ${pattern} ESCAPE '\\' OR rm.sku ILIKE ${pattern} ESCAPE '\\')`;
+};
+
+// The slug filter accepts the canonical slug or the legacy RM slug (IM21); an unknown slug matches nothing.
+const slugClauseOf = async (slug: string | undefined, db: Prisma.TransactionClient): Promise<Prisma.Sql> => {
+    if (!slug) return Prisma.empty;
+    const id = await resolveItemId(db, slug, "RM");
+    return id ? Prisma.sql`AND rm.id = ${id}` : Prisma.sql`AND FALSE`;
+};
+
 type ReadOptions = { paginate?: boolean; selected?: readonly string[]; countOnly?: boolean; db?: Prisma.TransactionClient };
 const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
+    const db = options.db ?? prisma;
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
     const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
     const orderExpr = LIST_ORDER_EXPR[sortKey]!;
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
-    const searchClause = query.search
-        ? Prisma.sql`AND rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
-        : Prisma.empty;
-    const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
+    const searchClause = searchClauseOf(query.search);
+    const slugClause = await slugClauseOf(query.rm_slug, db);
 
     const channelJoinClause = query.channel_code
-        ? Prisma.sql`LEFT JOIN rm_issuances iss_ch ON iss_ch.rm_id = rm.id
+        ? Prisma.sql`LEFT JOIN item_issuances iss_ch ON iss_ch.item_id = rm.id
                    AND (iss_ch.year > ${startYear} OR (iss_ch.year = ${startYear} AND iss_ch.month >= ${startMonth}))
                    AND (iss_ch.year < ${endYear} OR (iss_ch.year = ${endYear} AND iss_ch.month <= ${endMonth}))
             INNER JOIN issuance_channels ch ON ch.id = iss_ch.channel_id AND ch.code = ${query.channel_code}`
         : Prisma.empty;
 
     const channelWhereClause = query.channel_code
-        ? Prisma.sql`AND iss_ch.rm_id IS NOT NULL`
+        ? Prisma.sql`AND iss_ch.item_id IS NOT NULL`
         : Prisma.empty;
 
     const selectedClause = options.selected ? Prisma.sql`AND rm.slug = ANY(${[...options.selected]}::text[])` : Prisma.empty;
@@ -173,9 +194,10 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions
     return runPagedRmIdsQuery(Prisma.sql`
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
-            FROM raw_materials rm
-            LEFT JOIN rm_issuances iss
-                    ON iss.rm_id = rm.id
+            FROM items rm
+            INNER JOIN raw_material_details rmd ON rmd.item_id = rm.id AND rmd.removed_at IS NULL
+            LEFT JOIN item_issuances iss
+                    ON iss.item_id = rm.id
                    AND (iss.year > ${startYear} OR (iss.year = ${startYear} AND iss.month >= ${startMonth}))
                    AND (iss.year < ${endYear} OR (iss.year = ${endYear} AND iss.month <= ${endMonth}))
             ${channelJoinClause}
@@ -195,28 +217,28 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO, options: ReadOptions
         FROM (SELECT 1) sentinel
         LEFT JOIN page_rows ON TRUE
         ORDER BY page_rows.page_order
-    `, options.db ?? prisma);
+    `, db);
 };
 
 const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadOptions = {}): Promise<PagedRmIds> => {
+    const db = options.db ?? prisma;
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
     const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
     const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
     const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
-    const searchClause = query.search
-        ? Prisma.sql`AND rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
-        : Prisma.empty;
-    const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
+    const searchClause = searchClauseOf(query.search);
+    const slugClause = await slugClauseOf(query.rm_slug, db);
 
     const selectedClause = options.selected ? Prisma.sql`AND rm.slug = ANY(${[...options.selected]}::text[])` : Prisma.empty;
     const pagination = options.countOnly ? Prisma.sql`LIMIT 0` : options.paginate === false ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     return runPagedRmIdsQuery(Prisma.sql`
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
-            FROM raw_materials rm
-            LEFT JOIN rm_issuances iss
-                    ON iss.rm_id = rm.id
+            FROM items rm
+            INNER JOIN raw_material_details rmd ON rmd.item_id = rm.id AND rmd.removed_at IS NULL
+            LEFT JOIN item_issuances iss
+                    ON iss.item_id = rm.id
                    AND iss.year = ${query.year}
                    AND iss.month = ${query.month}
             WHERE ${ELIGIBLE_WHERE}
@@ -234,7 +256,7 @@ const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO, options: ReadO
         FROM (SELECT 1) sentinel
         LEFT JOIN page_rows ON TRUE
         ORDER BY page_rows.page_order
-    `, options.db ?? prisma);
+    `, db);
 };
 
 const assertRowLimit = (total: number, noun: string): void => {
@@ -256,29 +278,6 @@ const throwWriteError = (error: unknown): never => {
     throw error;
 };
 
-const resolveRm = async (slug: string) => {
-    const rm = await prisma.rawMaterial.findFirst({
-        where: { slug },
-        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, is_others: true, updated_at: true },
-    });
-    if (!rm || rm.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-    if (!rm.is_others) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
-    return rm;
-};
-
-const resolveRmOrFail = async (slug: string) => {
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-    if (rm.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-    return rm;
-};
-
-const resolveChannel = async (code: string) => {
-    const channel = await prisma.issuanceChannel.findUnique({ where: { code } });
-    if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
-    return channel;
-};
-
 export const bulkUpsert = async (
     data: RequestRMIssuanceDTO,
     actorEmail: string,
@@ -297,17 +296,15 @@ export const bulkUpsert = async (
     }
 
     assertIssuancePeriodClosed(data.year, data.month);
-
-    const rm = await resolveRm(data.rm_slug);
     const channelCodes = data.channels.map((item) => item.channel_code);
 
     try {
         return await prisma.$transaction(async (tx) => {
-            const currentRm = await tx.rawMaterial.findFirst({
-                where: { id: rm.id, deleted_at: null, is_others: true },
-                select: { ...rmSelect, deleted_at: true },
-            });
-            if (!currentRm) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
+            // IM4, N3: lock the item first; the roles and the Trash state are read after the lock.
+            const locked = await lockMenuItem(tx, data.rm_slug, "RM");
+            if (!locked.is_others) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
+            assertWholeQuantities(locked, data.channels.map((item) => item.qty));
+            const currentRm = await tx.item.findUniqueOrThrow({ where: { id: locked.id }, select: rmSelect });
 
             const currentChannels = await tx.issuanceChannel.findMany({
                 where: { code: { in: channelCodes } },
@@ -321,18 +318,18 @@ export const bulkUpsert = async (
 
             const existingRows = await tx.$queryRaw<Array<{ channel_id: number; locked_at: Date | null }>>`
                 SELECT channel_id, locked_at
-                FROM rm_issuances
-                WHERE rm_id = ${rm.id}
+                FROM item_issuances
+                WHERE item_id = ${locked.id}
                   AND channel_id IN (${Prisma.join(currentChannels.map((ch) => ch.id))})
                   AND year = ${data.year}
                   AND month = ${data.month}
                 FOR UPDATE
             `;
-            const locked = existingRows.find((row) => row.locked_at !== null);
-            if (locked) {
-                const channel = currentChannels.find((c) => c.id === locked.channel_id);
+            const lockedRow = existingRows.find((row) => row.locked_at !== null);
+            if (lockedRow) {
+                const channel = currentChannels.find((c) => c.id === lockedRow.channel_id);
                 throw new ConflictError(
-                    `Data pengeluaran periode ${data.month}/${data.year} channel ${channel?.code ?? locked.channel_id} sudah terkunci`,
+                    `Data pengeluaran periode ${data.month}/${data.year} channel ${channel?.code ?? lockedRow.channel_id} sudah terkunci`,
                     "ISSUANCE_LOCKED",
                 );
             }
@@ -340,20 +337,20 @@ export const bulkUpsert = async (
             const values = Prisma.join(data.channels.map((item) => {
                 const channel = currentChannelMap.get(item.channel_code)!;
                 return Prisma.sql`(
-                    ${rm.id}, ${channel.id}, ${data.year}, ${data.month}, ${item.qty},
+                    ${locked.id}, ${channel.id}, ${data.year}, ${data.month}, ${item.qty},
                     ${actorEmail}, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 )`;
             }));
             const updated = await tx.$executeRaw`
-                INSERT INTO rm_issuances
-                    (rm_id, channel_id, year, month, qty, created_by, updated_by, created_at, updated_at)
+                INSERT INTO item_issuances
+                    (item_id, channel_id, year, month, qty, created_by, updated_by, created_at, updated_at)
                 VALUES ${values}
-                ON CONFLICT (rm_id, channel_id, year, month)
+                ON CONFLICT (item_id, channel_id, year, month)
                 DO UPDATE SET
                     qty = EXCLUDED.qty,
                     updated_by = EXCLUDED.updated_by,
                     updated_at = NOW() AT TIME ZONE 'UTC'
-                WHERE rm_issuances.locked_at IS NULL
+                WHERE item_issuances.locked_at IS NULL
             `;
             if (updated !== data.channels.length) {
                 throw new ConflictError(
@@ -362,13 +359,15 @@ export const bulkUpsert = async (
                 );
             }
 
-            const savedIssuances = await tx.rMIssuance.findMany({
-                where: { rm_id: rm.id, year: data.year, month: data.month },
+            const savedIssuances = await tx.itemIssuance.findMany({
+                where: { item_id: locked.id, year: data.year, month: data.month },
                 include: issuanceInclude,
                 orderBy: { channel: { code: "asc" } },
             });
             return { items: [mapResponse(currentRm, savedIssuances)], updated };
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        // READ COMMITTED on purpose: the item lock already serializes writers of one item, and a Serializable
+        // snapshot taken before the lock wait would read the roles from before a concurrent role change (lib/item-lock.ts).
+        });
     } catch (error) {
         return throwWriteError(error);
     }
@@ -379,24 +378,30 @@ export const lock = async (
     actorEmail: string,
 ): Promise<ResponseRMIssuanceLockDTO> => {
     assertIssuancePeriodClosed(data.year, data.month);
-    const rm = await resolveRmOrFail(data.rm_slug);
-    const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;
     const lockData = data.action === "lock"
         ? { locked_at: new Date(), locked_by: actorEmail }
         : { locked_at: null, locked_by: null };
-    const where: Prisma.RMIssuanceWhereInput = {
-        rm_id: rm.id,
-        year: data.year,
-        month: data.month,
-        ...(channel && { channel_id: channel.id }),
-    };
 
     try {
-        const result = await prisma.rMIssuance.updateMany({
-            where,
-            data: lockData,
+        return await prisma.$transaction(async (tx) => {
+            const item = await lockMenuItem(tx, data.rm_slug, "RM");
+            const channel = data.channel_code !== undefined
+                ? await tx.issuanceChannel.findUnique({ where: { code: data.channel_code } })
+                : null;
+            if (data.channel_code !== undefined && !channel) {
+                throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
+            }
+            const result = await tx.itemIssuance.updateMany({
+                where: {
+                    item_id: item.id,
+                    year: data.year,
+                    month: data.month,
+                    ...(channel && { channel_id: channel.id }),
+                },
+                data: lockData,
+            });
+            return { affected: result.count };
         });
-        return { affected: result.count };
     } catch (error) {
         return throwWriteError(error);
     }
@@ -408,26 +413,26 @@ const escapeCsv = (value: string | number): string => {
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-const buildCsv = (rows: Array<{ barcode: string; qty: number }>): Buffer => {
+const buildCsv = (rows: Array<{ sku: string; qty: number }>): Buffer => {
     const lines = [
-        [RM_ISSUANCE_IMPORT_HEADERS.barcode, RM_ISSUANCE_IMPORT_HEADERS.qty].join(","),
-        ...rows.map((row) => [escapeCsv(row.barcode), escapeCsv(row.qty)].join(",")),
+        [RM_ISSUANCE_IMPORT_HEADERS.sku, RM_ISSUANCE_IMPORT_HEADERS.qty].join(","),
+        ...rows.map((row) => [escapeCsv(row.sku), escapeCsv(row.qty)].join(",")),
     ];
-    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
 };
 
 
 const readProductRows = async (ids: string[], db: Prisma.TransactionClient) => {
     const rows: Array<RMWithUnit> = [];
     for (let index = 0; index < ids.length; index += 1000) {
-        rows.push(...await db.rawMaterial.findMany({ where: { id: { in: ids.slice(index, index + 1000) } }, select: rmSelect }));
+        rows.push(...await db.item.findMany({ where: { id: { in: ids.slice(index, index + 1000) } }, select: rmSelect }));
     }
     return rows;
 };
-const readIssuanceRows = async (ids: string[], where: Prisma.RMIssuanceWhereInput, db: Prisma.TransactionClient): Promise<IssuanceWithChannel[]> => {
+const readIssuanceRows = async (ids: string[], where: Prisma.ItemIssuanceWhereInput, db: Prisma.TransactionClient): Promise<IssuanceWithChannel[]> => {
     const rows: IssuanceWithChannel[] = [];
     for (let index = 0; index < ids.length; index += 1000) {
-        rows.push(...await db.rMIssuance.findMany({ where: { rm_id: { in: ids.slice(index, index + 1000) }, ...where }, include: issuanceInclude, orderBy: [{ year: "desc" }, { month: "desc" }, { channel: { code: "asc" } }] }));
+        rows.push(...await db.itemIssuance.findMany({ where: { item_id: { in: ids.slice(index, index + 1000) }, ...where }, include: issuanceInclude, orderBy: [{ year: "desc" }, { month: "desc" }, { channel: { code: "asc" } }] }));
     }
     return rows;
 };
@@ -478,7 +483,7 @@ const readList = async (
     const rmById = new Map(rms.map((rm) => [rm.id, rm]));
 
     const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
-    const issuanceWhere: Prisma.RMIssuanceWhereInput = {
+    const issuanceWhere: Prisma.ItemIssuanceWhereInput = {
         AND: [
             { OR: [{ year: { gt: startYear } }, { year: startYear, month: { gte: startMonth } }] },
             { OR: [{ year: { lt: endYear } }, { year: endYear, month: { lte: endMonth } }] },
@@ -505,12 +510,12 @@ const readList = async (
 
 export const exportCsv = async (query: QueryRMIssuanceDTO): Promise<Buffer> => {
     const result = await readList(query, { paginate: false });
-    return buildCsv(result.items.map((item) => ({ barcode: item.rm_barcode, qty: item.total_qty })));
+    return buildCsv(result.items.map((item) => ({ sku: item.rm_sku, qty: item.total_qty })));
 };
 
 export const exportRekapCsv = async (query: QueryRMIssuanceRekapDTO): Promise<Buffer> => {
     const result = await readRekap(query, { paginate: false });
-    return buildCsv(result.items.map((item) => ({ barcode: item.rm_barcode, qty: item.total_qty })));
+    return buildCsv(result.items.map((item) => ({ sku: item.rm_sku, qty: item.total_qty })));
 };
 
 export const list = async (query: QueryRMIssuanceDTO) => { const { issuances, productIdBySlug, ...result } = await readList(query); return result; };
@@ -526,12 +531,12 @@ export const report = async (request: RequestRMIssuanceReportDTO): Promise<Respo
     const periods: Array<{ year: number; month: number }> = [];
     for (let value = periodValue(startYear, startMonth); value <= periodValue(endYear, endMonth); value++) { const year = Math.floor((value - 1) / 12); periods.push({ year, month: value - year * 12 }); }
     const channels = [...new Map(result.issuances.map(row => [row.channel.code, row.channel])).values()].sort((a, b) => a.code.localeCompare(b.code));
-    const keys = parsed.columns ?? ["rm_barcode", "rm_name", "rm_unit", ...periods.map(period => `period_${period.year}_${period.month}`), "total_qty", "locked", "updated_at"];
-    const labels = new Map<string, string>([["rm_barcode", "rm_barcode"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ["updated_at", "Updated at"], ...periods.map(period => [`period_${period.year}_${period.month}`, `${period.year}-${String(period.month).padStart(2, "0")}`] as [string, string]), ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
+    const keys = parsed.columns ?? ["rm_sku", "rm_name", "rm_unit", ...periods.map(period => `period_${period.year}_${period.month}`), "total_qty", "locked", "updated_at"];
+    const labels = new Map<string, string>([["rm_sku", "SKU"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ["updated_at", "Updated at"], ...periods.map(period => [`period_${period.year}_${period.month}`, `${period.year}-${String(period.month).padStart(2, "0")}`] as [string, string]), ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
     if (keys.some(key => !labels.has(key))) throw new BadRequestError("Kolom laporan tidak tersedia pada filter ini.");
     const grouped = groupIssuancesByRm(result.issuances);
     return ResponseRMIssuanceReportSchema.parse({ title: "RM Issuance", columns: keys.map(key => ({ key, label: labels.get(key) })), periods, channels, rows: result.items.map(item => {
-        const cells: Record<string, ReportCellDTO> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null, updated_at: item.updated_at.toISOString() };
+        const cells: Record<string, ReportCellDTO> = { rm_sku: item.rm_sku, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null, updated_at: item.updated_at.toISOString() };
         periods.forEach(period => { cells[`period_${period.year}_${period.month}`] = item.period_qtys.find(value => value.year === period.year && value.month === period.month)?.qty ?? null; });
         const rows = grouped.get(result.productIdBySlug.get(item.rm_slug) ?? "") ?? [];
         channels.forEach(channel => { cells[`channel_${channel.code}`] = rows.filter(row => row.channel.code === channel.code).reduce((total, row) => total + Number(row.qty), 0); });
@@ -548,27 +553,26 @@ export const reportRekap = async (request: RequestRMIssuanceRekapReportDTO): Pro
     assertReportSize(result.items.length);
     const catalogChannels = await db.issuanceChannel.findMany({ select: { code: true, name: true }, orderBy: [{ code: "asc" }, { id: "asc" }] });
     const channels = [...new Map([...catalogChannels.map(channel => [channel.code, channel] as const), ...result.items.flatMap(item => item.channels.map(channel => [channel.channel_code, { code: channel.channel_code, name: channel.channel_name }] as const))]).values()].sort((a, b) => a.code.localeCompare(b.code));
-    const keys = parsed.columns ?? ["rm_barcode", "rm_name", "rm_unit", ...channels.map(channel => `channel_${channel.code}`), "total_qty", "locked"];
-    const labels = new Map<string, string>([["rm_barcode", "rm_barcode"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
+    const keys = parsed.columns ?? ["rm_sku", "rm_name", "rm_unit", ...channels.map(channel => `channel_${channel.code}`), "total_qty", "locked"];
+    const labels = new Map<string, string>([["rm_sku", "SKU"], ["rm_name", "rm_name"], ["rm_unit", "rm_unit"], ["total_qty", "Total"], ["locked", "Locked"], ...channels.map(channel => [`channel_${channel.code}`, channel.name] as [string, string])]);
     if (keys.some(key => !labels.has(key))) throw new BadRequestError("Kolom laporan tidak tersedia pada filter ini.");
     return ResponseRMIssuanceRekapReportSchema.parse({ title: "RM Issuance Rekap", year: query.year, month: query.month, channels, columns: keys.map(key => ({ key, label: labels.get(key) })), rows: result.items.map(item => {
-        const cells: Record<string, ReportCellDTO> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null };
+        const cells: Record<string, ReportCellDTO> = { rm_sku: item.rm_sku, rm_name: item.rm_name, rm_unit: item.rm_unit, total_qty: item.total_qty, locked: item.locked_at !== null };
         channels.forEach(channel => { cells[`channel_${channel.code}`] = item.channels.find(value => value.channel_code === channel.code)?.qty ?? 0; });
         return Object.fromEntries(keys.map(key => [key, cells[key] ?? null]));
     }), total: result.items.length });
 }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
 const serializeReportCsv = (report: ResponseTableReportDTO): Buffer => {
     const escape = (value: ReportCellDTO): string => { const text = value === null ? "" : String(value); const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text; return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe; };
-    return Buffer.from(`\uFEFF${[report.columns.map(column => escape(column.label)).join(","), ...report.rows.map(row => report.columns.map(column => escape(row[column.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
+    return Buffer.from(`﻿${[report.columns.map(column => escape(column.label)).join(","), ...report.rows.map(row => report.columns.map(column => escape(row[column.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
 };
 export const reportCsv = async (request: RequestRMIssuanceReportDTO): Promise<Buffer> => {
     if (request.columns) return serializeReportCsv(await report(request));
-    const scoped = await report({ ...request, columns: ["rm_barcode", "total_qty"] });
+    const scoped = await report({ ...request, columns: ["rm_sku", "total_qty"] });
     return buildCsv(scoped.rows.map(row => {
-        const code = row.rm_barcode;
+        const sku = row.rm_sku;
         const qty = row.total_qty;
-        if (typeof code !== "string" || typeof qty !== "number") throw new BadRequestError("Invalid issuance export projection.");
-        return { barcode: code, qty };
+        if (typeof sku !== "string" || typeof qty !== "number") throw new BadRequestError("Invalid issuance export projection.");
+        return { sku, qty };
     }));
 };
-export const reportRekapCsv = async (request: RequestRMIssuanceRekapReportDTO) => serializeReportCsv(await reportRekap(request));
