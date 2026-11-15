@@ -13,6 +13,7 @@ import {
     resettablePeriod,
 } from "./forecast.period.utils.js";
 import type { ForecastPeriodKey } from "./forecast.types.shared.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 
 const lockResetForecasts = async (
     tx: Prisma.TransactionClient,
@@ -92,13 +93,15 @@ export const resetForecastByFg = async (
     year: number,
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const fg = await db.finishGood.findFirst({
-        where: { slug: fgSlug, deleted_at: null },
+    const fg = await db.item.findFirst({
+        where: { slug: fgSlug, deleted_at: null, fg_detail: { isNot: null } },
         select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
     return db.$transaction(async (tx) => {
+        // IM4: the item lock first (lock order: items → forecasts).
+        await lockItems(tx, [fg_id]);
         const scopedWhere: Prisma.ForecastWhereInput = {
             fg_id,
             ...periodForward(month, year),
@@ -145,12 +148,14 @@ export const bulkResetForecast = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
-    const fgs = await db.finishGood.findMany({
-        where: { slug: { in: requestedFgSlugs }, deleted_at: null },
+    const fgs = await db.item.findMany({
+        where: { slug: { in: requestedFgSlugs }, deleted_at: null, fg_detail: { isNot: null } },
         select: { id: true },
     });
     const requestedFgIds = fgs.map((fg) => fg.id);
     return db.$transaction(async (tx) => {
+        // IM4: the item locks first, ids sorted by the helper (lock order: items → forecasts).
+        await lockItems(tx, requestedFgIds);
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),
@@ -192,12 +197,13 @@ export const bulkResetOthersForecast = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
-    const fgs = await db.finishGood.findMany({
-        where: { slug: { in: requestedFgSlugs }, is_others: true, deleted_at: null },
+    const fgs = await db.item.findMany({
+        where: { slug: { in: requestedFgSlugs }, is_others: true, deleted_at: null, fg_detail: { isNot: null } },
         select: { id: true },
     });
     const requestedFgIds = fgs.map((fg) => fg.id);
     return db.$transaction(async (tx) => {
+        await lockItems(tx, requestedFgIds);
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),

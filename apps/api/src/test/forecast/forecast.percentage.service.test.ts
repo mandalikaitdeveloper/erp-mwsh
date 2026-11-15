@@ -1,24 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { run, get, detail, finalize, exportCsv, updateManual, upsertSafetyRatio } from "../../modules/application/forecast/forecast.service.js";
+import { deleteFgItems, fx } from "./forecast.fixture.js";
 
 const ACTOR = "forecast.percentage@test.local";
 const PREFIX = "FP-SVC-";
 const CHANNEL = "FP_SVC_";
 
 async function cleanup() {
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteFgItems(PREFIX);
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-PCT-" } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL } } });
 }
 
 async function createFg(suffix: string, edar: number, safety: number) {
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `Pct ${suffix}`, updated_by: ACTOR },
     });
     await prisma.finishGoodForecastParam.create({
@@ -66,7 +62,7 @@ describe("runForecast — PERCENTAGE", () => {
         }
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}1`, name: "Pct", created_by: ACTOR } });
         // avg_ext = 4500, avg_parfum = 3000 over 3 months ending 2025-12.
-        await prisma.fGIssuance.createMany({ data: [
+        await fx.fGIssuance.createMany({ data: [
             { fg_id: ext.id, channel_id: channel.id, year: 2025, month: 10, qty: 4500, created_by: ACTOR },
             { fg_id: ext.id, channel_id: channel.id, year: 2025, month: 11, qty: 4500, created_by: ACTOR },
             { fg_id: ext.id, channel_id: channel.id, year: 2025, month: 12, qty: 4500, created_by: ACTOR },
@@ -75,7 +71,7 @@ describe("runForecast — PERCENTAGE", () => {
             { fg_id: parfum.id, channel_id: channel.id, year: 2025, month: 12, qty: 3000, created_by: ACTOR },
             { fg_id: atom.id, channel_id: channel.id, year: 2025, month: 12, qty: 9999, created_by: ACTOR },
         ] });
-        await prisma.fGStock.create({ data: { fg_id: ext.id, location_id: "WH-1", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 5000 } });
+        await fx.fGStock.create({ data: { fg_id: ext.id, location_id: "WH-1", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 5000 } });
         await setPercentages([{ year: 2026, month: 1, value: -5 }, { year: 2026, month: 2, value: 3 }]);
         await setMethod("PERCENTAGE", true);
 
@@ -84,7 +80,7 @@ describe("runForecast — PERCENTAGE", () => {
         expect(result.processed_fg_count).toBe(3);
 
         const rows = await prisma.forecast.findMany({
-            where: { fg: { code: { startsWith: PREFIX } } },
+            where: { fg: { item: { sku: { startsWith: PREFIX } } } },
             orderBy: [{ fg_id: "asc" }, { month: "asc" }],
         });
         const byFg = (id: string) => rows.filter((r) => r.fg_id === id).map((r) => r);
@@ -114,8 +110,8 @@ describe("runForecast — PERCENTAGE", () => {
             data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
         });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}2`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
-        await prisma.fGStock.create({ data: { fg_id: mb.id, location_id: "WH-1", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 300 } });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
+        await fx.fGStock.create({ data: { fg_id: mb.id, location_id: "WH-1", period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 300 } });
         await setPercentages([{ year: 2026, month: 1, value: 0 }]);
         await setMethod("PERCENTAGE", true);
 
@@ -140,7 +136,7 @@ describe("runForecast — PERCENTAGE", () => {
             await prisma.finishGoodForecastParam.update({ where: { fg_id: fg.id }, data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE", reference_distribution_percentage: reference } });
         }
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}HISTORY`, name: "History", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [first, second].flatMap((fg) => [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR }))) });
+        await fx.fGIssuance.createMany({ data: [first, second].flatMap((fg) => [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR }))) });
         await setPercentages([{ year: 2026, month: 1, value: 0 }, { year: 2026, month: 2, value: 0 }]);
         await setMethod("PERCENTAGE", true);
         await run({ fg_slug: first.slug, start_month: 1, start_year: 2026, horizon: 2 }, ACTOR);
@@ -205,7 +201,7 @@ describe("runForecast — PERCENTAGE", () => {
             data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
         });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}3`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
         await prisma.forecast.create({ data: {
             fg_id: mb.id, month: 1, year: 2026, base_forecast: 111, final_forecast: 111,
             status: "FINALIZED", model_used: "LINEAR_REGRESSION", need_produce: 111,
@@ -235,7 +231,7 @@ describe("runForecast — PERCENTAGE", () => {
             });
         }
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}4`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => [
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => [
             { fg_id: ext.id, channel_id: channel.id, year: 2025, month, qty: 600, created_by: ACTOR },
             { fg_id: parfum.id, channel_id: channel.id, year: 2025, month, qty: 400, created_by: ACTOR },
         ]) });
@@ -243,7 +239,7 @@ describe("runForecast — PERCENTAGE", () => {
         await setMethod("PERCENTAGE", true);
 
         await run({ fg_slug: ext.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
-        const written = await prisma.forecast.findMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+        const written = await prisma.forecast.findMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
         expect(written).toHaveLength(2);
         expect(written.map((r) => Number(r.base_forecast)).sort((a, b) => a - b)).toEqual([400, 600]);
     });
@@ -251,7 +247,7 @@ describe("runForecast — PERCENTAGE", () => {
     test("PERCENTAGE with inactive FG forecast falls back to MODEL", async () => {
         const fg = await createFg("FALLBACK", 100, 0);
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}5`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR })) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR })) });
         await setMethod("PERCENTAGE", false);
 
         const result = await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
@@ -269,7 +265,7 @@ describe("runForecast — PERCENTAGE", () => {
             data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
         });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}7`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
         await setPercentages([{ year: 2026, month: 1, value: 0 }]);
         await setMethod("PERCENTAGE", true);
         await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);
@@ -298,10 +294,10 @@ describe("runForecast — PERCENTAGE", () => {
             code: `${PREFIX}CHUNK-${index}`, slug: `${PREFIX}chunk-${index}`.toLowerCase(),
             name: `Chunk ${index}`, updated_by: ACTOR,
         }));
-        await prisma.finishGood.createMany({ data: fgs });
+        await fx.finishGood.createMany({ data: fgs });
         await prisma.finishGoodForecastParam.createMany({ data: fgs.map((fg) => ({ fg_id: fg.id, forecast_group_id: group.id, forecast_role: "SINGLE" as const, distribution_percentage: 100, safety_percentage: 0 })) });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}CHUNKS`, name: "Chunks", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => fgs.map((fg, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: index === 500 ? 2_000_000_000 : 1, created_by: ACTOR }))) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => fgs.map((fg, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: index === 500 ? 2_000_000_000 : 1, created_by: ACTOR }))) });
         const growth = Array.from({ length: 8 }, (_, index) => ({ year: 2026, month: index + 1, value: 999.99 }));
         await setPercentages(growth);
         await setMethod("PERCENTAGE", true);
@@ -322,17 +318,17 @@ describe("runForecast — PERCENTAGE", () => {
         const b = await createFg("RACE-B", 50, 0);
         await prisma.finishGoodForecastParam.updateMany({ where: { fg_id: { in: [a.id, b.id] } }, data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" } });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}RACE`, name: "Race", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => [a, b].map((fg) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR }))) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].flatMap((month) => [a, b].map((fg) => ({ fg_id: fg.id, channel_id: channel.id, year: 2025, month, qty: 100, created_by: ACTOR }))) });
         await setPercentages([{ year: 2026, month: 1, value: 0 }]);
         await setMethod("PERCENTAGE", true);
 
         const locked = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const blocker = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM "finish_goods" WHERE id = ${b.id} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM "items" WHERE id = ${b.id} FOR UPDATE`;
             locked.resolve();
             await release.promise;
-            await tx.finishGood.update({ where: { id: b.id }, data: { status: "PENDING" } });
+            await tx.item.update({ where: { id: b.id }, data: { status: "DISCONTINUE" } });
         }, { timeout: 15000 });
         await locked.promise;
         const running = run({ start_month: 1, start_year: 2026, horizon: 1 }, ACTOR)
@@ -345,7 +341,7 @@ describe("runForecast — PERCENTAGE", () => {
                     SELECT EXISTS(SELECT 1 FROM pg_stat_activity
                         WHERE datname = current_database()
                         AND cardinality(pg_blocking_pids(pid)) > 0
-                        AND query LIKE '%finish_goods%') AS waiting`;
+                        AND query LIKE '%"items"%') AS waiting`;
                 if (rows[0]?.waiting) { waiting = true; break; }
                 await new Promise((resolve) => setTimeout(resolve, 20));
             }
@@ -375,7 +371,7 @@ describe("runForecast — PERCENTAGE", () => {
             data: { forecast_group_id: group.id, forecast_role: "MAIN_BOTTLE" },
         });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL}6`, name: "Pct", created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
+        await fx.fGIssuance.createMany({ data: [10, 11, 12].map((month) => ({ fg_id: mb.id, channel_id: channel.id, year: 2025, month, qty: 1000, created_by: ACTOR })) });
         await setMethod("PERCENTAGE", true);
 
         const result = await run({ fg_slug: mb.slug, start_month: 1, start_year: 2026, horizon: 1 }, ACTOR);

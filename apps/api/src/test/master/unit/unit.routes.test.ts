@@ -16,6 +16,7 @@ const auth = (token: string) => ({
 });
 
 async function cleanup(): Promise<void> {
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -160,6 +161,34 @@ describe("master unit routes", () => {
             body: JSON.stringify({ ids: [first.id] }),
         });
         expect(forbiddenResponse.status).toBe(403);
+    });
+
+    test("refuses delete and bulk delete of a unit used only by an item with 409", async () => {
+        const unit = await prisma.unit.create({
+            data: { name: `${PREFIX} Used`, slug: `${PREFIX.toLowerCase()}used` },
+        });
+        await prisma.item.create({
+            data: {
+                sku: `${PREFIX}ITEM`,
+                slug: `${PREFIX.toLowerCase()}item`,
+                name: `${PREFIX} Item`,
+                unit_id: unit.id,
+            },
+        });
+
+        const single = await app.request(`/api/app/master/unit/${unit.id}`, {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        const bulk = await app.request("/api/app/master/unit/bulk", {
+            method: "DELETE",
+            headers: auth(superToken),
+            body: JSON.stringify({ ids: [unit.id] }),
+        });
+
+        expect(single.status).toBe(409);
+        expect(bulk.status).toBe(409);
+        expect(await prisma.unit.findUnique({ where: { id: unit.id } })).not.toBeNull();
     });
 
     test("rejects invalid unit input before the service", async () => {

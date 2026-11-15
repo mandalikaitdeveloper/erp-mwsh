@@ -18,6 +18,7 @@ import {
 } from "../../../modules/application/forecast/settings/settings.service.js";
 
 import { concurrentPercentageSaves } from "./settings.race-fixture.js";
+import { deleteFgItems, fx } from "../forecast.fixture.js";
 
 const PREFIX = "FG-SET-SVC-";
 const OTHER_GROUP = "FG-SET-OTHER-GROUP";
@@ -34,16 +35,15 @@ async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2096, 2097, 2098] } } });
     await prisma.finishGoodForecastParam.updateMany({
-        where: { fg: { code: { startsWith: PREFIX } } },
+        where: { fg: { item: { sku: { startsWith: PREFIX } } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     await prisma.forecastGroup.deleteMany({ where: { name_key: OTHER_GROUP.toLowerCase() } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
+    await deleteFgItems(PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
     if (createdCategoryIds.size > 0) {
-        await prisma.finishGoodCategory.deleteMany({
+        await prisma.itemCategory.deleteMany({
             where: { id: { in: [...createdCategoryIds] } },
         });
         createdCategoryIds.clear();
@@ -61,7 +61,7 @@ async function createFg(
     options: {
         edar?: number;
         acuan?: number | null;
-        status?: "ACTIVE" | "FAVOURITE" | "PENDING";
+        status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE";
         deleted?: boolean;
         category?: string | null;
         size?: number;
@@ -70,13 +70,13 @@ async function createFg(
     const categorySlug = `fg-set-svc-${options.category ?? suffix.toLowerCase()}`;
     const existingCategory = options.category === null
         ? null
-        : await prisma.finishGoodCategory.findUnique({
+        : await prisma.itemCategory.findUnique({
               where: { slug: categorySlug },
               select: { id: true },
           });
     const category = options.category === null
         ? null
-        : await prisma.finishGoodCategory.upsert({
+        : await prisma.itemCategory.upsert({
               where: { slug: categorySlug },
               create: { slug: categorySlug, name: options.category ?? "EDP" },
               update: {},
@@ -93,7 +93,7 @@ async function createFg(
         update: {},
     });
     if (!existingSize) createdSizeIds.add(size.id);
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${PREFIX}${suffix}`,
             slug: `${PREFIX}${suffix}`.toLowerCase(),
@@ -584,7 +584,7 @@ describe("forecast settings group aggregate", () => {
             edar: 100,
             acuan: 100,
         });
-        await prisma.finishGoodCategory.update({
+        await prisma.itemCategory.update({
             where: { id: fg.category_id! },
             data: { slug: " ".repeat(20 + fg.id.charCodeAt(0)) },
         });
@@ -610,7 +610,7 @@ describe("forecast settings group aggregate", () => {
             edar: 100,
             acuan: 100,
         });
-        await prisma.finishGoodCategory.update({
+        await prisma.itemCategory.update({
             where: { id: fg.category_id! },
             data: { slug: "\t\n\r\f\v" },
         });
@@ -716,7 +716,7 @@ describe("forecast settings group aggregate", () => {
 
     test("rejects inactive or deleted FG on manual group create", async () => {
         const inactive = await createFg("CREATE-INACTIVE", {
-            status: "PENDING",
+            status: "DISCONTINUE",
             edar: 100,
             acuan: 100,
         });
@@ -769,9 +769,9 @@ describe("forecast settings group aggregate", () => {
             ACTOR,
         );
 
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: inactive.id },
-            data: { status: "PENDING" },
+            data: { status: "DISCONTINUE" },
         });
 
         const updated = await updateGroup(
@@ -803,12 +803,18 @@ describe("forecast settings group aggregate", () => {
 describe("forecast settings bootstrap and options", () => {
     test("filters preview/options and confirms all reviewed groups atomically", async () => {
         const eligible = await createFg("BOOT-A", { edar: 100, acuan: null, category: "edp", size: 100 });
-        await createFg("BOOT-PENDING", { status: "PENDING", category: "edp", size: 110 });
+        await createFg("BOOT-DISCONTINUE", { status: "DISCONTINUE", category: "edp", size: 110 });
+        const newLaunching = await createFg("BOOT-NEWL", { status: "NEW_LAUNCHING", category: "edp", size: 120 });
+        const roleRemoved = await createFg("BOOT-ROLE-GONE", { category: "edp", size: 130 });
+        await prisma.finishGoodDetail.update({ where: { item_id: roleRemoved.id }, data: { removed_at: new Date() } });
         const before = await prisma.forecastGroup.count();
-        const preview = await previewBootstrap({ search: eligible.code });
+        // IM3: DISCONTINUE, NEW_LAUNCHING, and an item with a removed FG role are not offered.
+        const preview = await previewBootstrap({ search: `${PREFIX}BOOT-` });
         expect(preview.groups.flatMap((group) => group.members).map((member) => member.fg_slug)).toEqual([eligible.slug]);
         expect(await prisma.forecastGroup.count()).toBe(before);
-        expect((await listFgOptions({ search: eligible.code, page: 1, take: 25 })).items).toHaveLength(1);
+        const options = await listFgOptions({ search: `${PREFIX}BOOT-`, page: 1, take: 25 });
+        expect(options.items.map((item) => item.fg_slug)).toEqual([eligible.slug]);
+        expect(options.items.map((item) => item.fg_slug)).not.toContain(newLaunching.slug);
 
         const confirmed = await confirmBootstrap(
             { groups: preview.groups, reason: "initial setup" },
@@ -858,7 +864,7 @@ describe("forecast settings bootstrap and options", () => {
             where: { actor_email: ACTOR, entity_type: "BOOTSTRAP", action: "CONFIRM" },
         })).toBe(1);
         expect(await prisma.finishGoodForecastParam.count({
-            where: { fg: { code: { startsWith: PREFIX } }, forecast_group_id: { not: null } },
+            where: { fg: { item: { sku: { startsWith: PREFIX } } }, forecast_group_id: { not: null } },
         })).toBe(3);
     });
 

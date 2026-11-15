@@ -3,6 +3,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryRMCategoryDTO, ResponseRMCategoryDTO } from "./rm-category.schema.js";
 
+// IM16: the RM menu reads the same item_categories list as the FG menu.
 export const listRMCategories = async (
     query: QueryRMCategoryDTO,
 ): Promise<PaginatedResponse<ResponseRMCategoryDTO, QueryRMCategoryDTO>> => {
@@ -12,14 +13,14 @@ export const listRMCategories = async (
         : undefined;
 
     const [items, total] = await Promise.all([
-        prisma.rawMatCategories.findMany({
+        prisma.itemCategory.findMany({
             where,
-            orderBy: { name: "asc" },
-            select:  { slug: true, name: true },
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            select: { slug: true, name: true },
             skip,
             take,
         }),
-        prisma.rawMatCategories.count({ where }),
+        prisma.itemCategory.count({ where }),
     ]);
 
     return { items, total, page: Number(query.page ?? 1), take, query };
