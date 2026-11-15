@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { canReverseGeneralReceipt, isGeneralReceipt } from "../po-general-lines";
 
 export type PurchaseOrderReceiptDTO = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 export type PurchaseOrderReceiptItemDTO = PurchaseOrderReceiptDTO["items"][number];
@@ -12,10 +13,16 @@ export function PurchaseOrderReceiptHistory({
   receipts,
   canReverse,
   onReverse,
+  poItems = [],
+  onReverseGeneral,
 }: {
   receipts: PurchaseOrderReceiptDTO[];
   canReverse: boolean;
   onReverse: (target: { receipt: PurchaseOrderReceiptDTO; item: PurchaseOrderReceiptItemDTO }) => void;
+  /** The PO lines tell a general receipt from a QC receipt (IM25). */
+  poItems?: ResponsePurchaseOrderDTO["items"];
+  /** Reverses a whole general receipt; it has no per-item reversal. */
+  onReverseGeneral?: (receipt: PurchaseOrderReceiptDTO) => void;
 }) {
   const { has } = usePermissions();
   const canReadIncoming = has(PERMISSIONS.qc.incomingRead);
@@ -28,7 +35,9 @@ export function PurchaseOrderReceiptHistory({
         {receipts.length === 0 ? (
           <p className="text-xs text-muted-foreground">Belum ada penerimaan.</p>
         ) : (
-          receipts.map((receipt) => (
+          receipts.map((receipt) => {
+            const general = isGeneralReceipt(receipt, poItems);
+            return (
             <div key={receipt.slug} className="rounded-md border border-border p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -49,7 +58,15 @@ export function PurchaseOrderReceiptHistory({
                     </p>
                   )}
                 </div>
-                <span className="font-mono text-[10px] uppercase text-muted-foreground">{receipt.type}</span>
+                <div className="flex flex-col items-end gap-2">
+                  <span className="font-mono text-[10px] uppercase text-muted-foreground">{receipt.type}</span>
+                  {general && <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Tanpa QC</span>}
+                  {canReverse && onReverseGeneral && canReverseGeneralReceipt(receipt, poItems) && (
+                    <Button size="sm" variant="outline" aria-label={`Batalkan penerimaan ${receipt.receipt_number}`} onClick={() => onReverseGeneral(receipt)}>
+                      Batalkan penerimaan
+                    </Button>
+                  )}
+                </div>
               </div>
               <div className="mt-3 flex flex-col gap-2">
                 {receipt.items.map((item) => (
@@ -75,7 +92,7 @@ export function PurchaseOrderReceiptHistory({
                       {item.reversal_of_item_slug && <p className="text-muted-foreground">Membalik: {item.reversal_of_item_slug}</p>}
                       {item.reversed_by_item_slug && <p className="text-muted-foreground">Dibatalkan oleh: {item.reversed_by_item_slug}</p>}
                     </div>
-                    {canReverse && item.is_reversible && (
+                    {canReverse && !general && item.is_reversible && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -89,7 +106,8 @@ export function PurchaseOrderReceiptHistory({
                 ))}
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </CardContent>
     </Card>

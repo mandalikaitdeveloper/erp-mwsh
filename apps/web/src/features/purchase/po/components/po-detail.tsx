@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, AlertCircle, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,9 @@ import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
+import { GeneralReceiveDialog } from "../receipt/components/general-receive-dialog";
+import { GeneralReversalDialog } from "../receipt/components/general-reversal-dialog";
+import { canReceiveGeneral, roleLines } from "../po-general-lines";
 import { printPurchaseOrder } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
 import { formatPoNumberLabel } from "../po-number-label";
@@ -102,6 +105,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     receipt: PurchaseOrderReceiptDTO;
     item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
+  // IM25: a general line is received without QC. The dialog opens for a line or for the whole PO.
+  const [generalReceive, setGeneralReceive] = useState<{ open: boolean; presetItemSlug?: string }>({ open: false });
+  const [generalReversalTarget, setGeneralReversalTarget] = useState<PurchaseOrderReceiptDTO | null>(null);
   const { has, hasAll } = usePermissions();
   const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
@@ -128,9 +134,13 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // New receipts go through QC Incoming; an arrival can take the supplier remainder not yet allocated.
+  // General lines never go through QC Incoming, so they do not count here (IM25).
+  const qcLines = useMemo(() => roleLines(po.items ?? []), [po.items]);
+  const qcPo = useMemo(() => ({ ...po, items: qcLines }), [po, qcLines]);
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
-    (po.items ?? []).some((item) => arrivalRoom(item) > 0);
+    qcLines.some((item) => arrivalRoom(item) > 0);
+  const canReceiveGeneralLines = has(poPermission(po.category, "receive")) && canReceiveGeneral(po.status, po.items ?? []);
   const deleteDraft = () => {
     remove.mutate(
       { slug: po.slug, expected_version: po.version },
@@ -245,6 +255,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             charges={po.charges ?? []}
             corrected={corrected}
             itemExtras={po.item_extras}
+            onReceiveGeneral={canReceiveGeneralLines ? (item) => setGeneralReceive({ open: true, presetItemSlug: item.slug }) : undefined}
           />
         </CardContent>
       </Card>
@@ -273,6 +284,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         receipts={po.receipts ?? []}
         canReverse={canReverse}
         onReverse={setReversalTarget}
+        poItems={po.items ?? []}
+        onReverseGeneral={setGeneralReversalTarget}
       />
 
       <PurchaseOrderApprovalHistory po={po} />
@@ -308,7 +321,23 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         unpayTarget={unpayTarget}
         onUnpayTargetChange={setUnpayTarget}
       />
-      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} />
+      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={qcPo} />
+      <GeneralReceiveDialog
+        open={generalReceive.open}
+        onOpenChange={(open) => setGeneralReceive((current) => ({ ...current, open }))}
+        po={po}
+        presetItemSlug={generalReceive.presetItemSlug}
+      />
+      {generalReversalTarget && (
+        <GeneralReversalDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setGeneralReversalTarget(null);
+          }}
+          poSlug={po.slug}
+          receipt={generalReversalTarget}
+        />
+      )}
       {reversalTarget && (
         <ReversalDialog
           open
