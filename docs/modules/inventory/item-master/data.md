@@ -148,7 +148,7 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P1 | No FG code equals an RM barcode unless the two rows are a pair, Trash included (IM1). `A10M-GOR` and `A10M-HOL` must be paired in the app (Edit FG → pair RM) before the release; the backfill has no code list (user decision 2026-11-15, after the first dev-copy run stopped here) | Q2 |
 | BF-P2 | No longer a stop (user decision 2026-11-15). For every pair key (location, condition, period) where the FG and RM balances are both nonzero: the 5 keys of Q3 (the 4 KTB keys and `A10M-HOL`, Pusat SBY, GOOD, 2026-08) take the FG balance; every other key takes the sum of both sides (`qty` and `qty_before`). The backfill lists each summed key in the run log (`RAISE NOTICE`) | Q3; user decisions 2026-11-15 |
 | BF-P3 | For every pair: no issuance key (channel, year, month) where the FG and RM quantities are both nonzero | review r1 F4 |
-| BF-P4 | FG `KA-0.4MM` is in Trash and has no child row other than `fg_issuances` | Q2 |
+| BF-P4 | FG `KA-0.4MM` is in Trash. Its child rows are only: `fg_issuances` (stay in the old table), `fg_stocks` rows with `qty = 0` (stay in the old table), its own 1:1 recipe whose only line is the RM with the same code, and its forecast parameter. Any other child row (a nonzero stock, a forecast, a Prodev row, a QC handover, another recipe line) stops the backfill | Q2; user decision 2026-11-15 after the copy-of-production run |
 | BF-P5 | Every FG and RM row has a non-blank FG code or RM barcode, and a non-blank name | IM1 |
 | BF-P6 | No two rows that become separate items share a slug | review r1 F5 |
 | BF-P7 | Every `stock_movements` and `stock_condition_documents` row resolves to an existing FG or RM id, or is listed in the run log with a decision | review r1 F14 |
@@ -176,7 +176,7 @@ Other mappings:
 |---|---|
 | FG row (not a pair) | `items` (sku = FG code) + `finish_good_details` + a legacy row |
 | RM row (not a pair) | `items` (sku = RM barcode) + `raw_material_details` + a legacy row; status `ACTIVE` |
-| FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows stay in the old table only. RM `KA-0.4MM` keeps the SKU in `item_sku_registry`; the FG gets only a catalog tombstone. A stock document for `KA-0.4MM` resolves to the RM-only item and answers 422 (IM23: it never had the FG role) |
+| FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows and its zero `fg_stocks` rows stay in the old tables only. After the tombstone snapshot, the backfill deletes its 1:1 recipe (`fg_recipes`, `fg_recipe_items`) and its `finish_good_forecast_params` row, which would break the retargeted FKs, and lists them with `RAISE NOTICE` (user decision 2026-11-15). RM `KA-0.4MM` keeps the SKU in `item_sku_registry`; the FG gets only a catalog tombstone. A stock document for `KA-0.4MM` resolves to the RM-only item and answers 422 (IM23: it never had the FG role) |
 | Soft-deleted FG or RM | migrated as soft-deleted items |
 | Categories | `item_categories` with new ids; a name in both lists becomes one category |
 | `fg_stocks`, `rm_stocks` | `item_stocks`. One side only → copy it. Both sides nonzero at one key → the FG row for the 5 Q3 keys (`qty` and `qty_before`), the sum of both sides for any other key (BF-P2). One side zero → the nonzero side |

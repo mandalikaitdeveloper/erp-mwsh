@@ -157,10 +157,10 @@ At the release, a one-time rekey job rewrites both sheets from `items`, so the r
 The receipt service reads the item kind under the item lock (IM4), never from the request (AB16).
 
 General line receipt (IM25):
-- Entry: `POST /api/app/purchase/po/:id/general-receipts` with the lines and quantities and an `idempotency_key` (S11). Only lines of general items are accepted.
+- Entry: `POST /api/app/purchase/po/:slug/general-receipts` with the lines and quantities and an `idempotency_key` (S11). Only lines of general items are accepted.
 - Locks: the PO row first, then the items (IM4).
 - It writes a purchase receipt and its receipt items with no lot and no movement. A quantity above the remaining quantity is refused. Partial receipts are allowed.
 - The PO status counts general lines by their receipt items and role lines by their QC path (mixed PO).
-- Reversal: `POST /api/app/purchase/po/:id/general-receipts/:receiptId/reverse` with a `reason` and an `idempotency_key` (S11). It locks the PO, then the receipt row, checks that the receipt is not reversed (409 otherwise, D12), marks it reversed, and reopens the remaining quantity. One effect per receipt; a replay returns the first result. It posts no stock, unlike the legacy reversal (`purchase/po/receipt/receipt.service.ts:363-408`).
+- Reversal: `POST /api/app/purchase/po/:slug/general-receipts/:receipt_slug/reverse` with a `reason` and an `idempotency_key` (S11). It locks the PO, then the receipt row, checks that the receipt is not reversed (409 otherwise, D12), marks it reversed, and reopens the remaining quantity. One effect per receipt; a replay returns the first result. It posts no stock, unlike the legacy reversal (`purchase/po/receipt/receipt.service.ts:363-408`).
 - Permission: the existing receive and reverse keys of the PO category (`purchase:po:{fragrance,import,local}:receive` and `:reverse`), with the category check in the service, as the current receipt route. No new key.
 - UI: the PO detail shows a "Terima" action on general lines and a "Batalkan penerimaan" action on each general receipt (ConfirmDialog with a reason). Role lines keep the QC path.
