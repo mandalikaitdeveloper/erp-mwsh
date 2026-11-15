@@ -6,7 +6,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponseFGSchema } from "@erp/shared/inventory/fg/fg.schema";
 import { ResponseFGBuilderSchema } from "@erp/shared/inventory/fg/builder/builder.schema";
 const actor = "group-route@test.local";
-const fg = { code: "FG_GROUP_ROUTE", name: "Group route", size: 100, unit: "PCS" };
+const fg = { sku: "FG_GROUP_ROUTE", name: "Group route", size: 100, unit: "PCS" };
 async function cleanup() {
   await resetDatabase();
   await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: actor } });
@@ -24,7 +24,7 @@ for (const builder of [false, true]) describe(`group create route builder=${buil
   test.each([{ perms: ["inventory:fg:write"] }, { perms: ["inventory:fg:write", "forecast:read"] }, { perms: ["inventory:fg:write", "forecast:settings"] }])("403 without both conditional permissions %#", async ({ perms }) => {
     const res = await request([...perms]);
     expect(res.status).toBe(403);
-    expect(await prisma.finishGood.count()).toBe(0);
+    expect(await prisma.item.count()).toBe(0);
     expect(await prisma.loggingActivity.count()).toBe(0);
   });
   test("201 persists membership and returns a canonical serialized response", async () => {
@@ -39,7 +39,7 @@ for (const builder of [false, true]) describe(`group create route builder=${buil
   test("409 stale version leaves FG and audit unchanged", async () => {
     const res = await request(["inventory:fg:write", "forecast:read", "forecast:settings"], 9);
     expect(res.status).toBe(409);
-    expect(await prisma.finishGood.count()).toBe(0);
+    expect(await prisma.item.count()).toBe(0);
     expect(await prisma.loggingActivity.count()).toBe(0);
   });
 });

@@ -4,16 +4,21 @@ import { ForecastConfigSnapshotSchema } from "@erp/shared/forecast/settings/hist
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ConflictError, ValidationError, NotFoundError } from "../../../../lib/errors.js";
 
-const include = { members: { include: { fg: true } } } satisfies Prisma.ForecastGroupInclude;
+const include = { members: { include: { fg: { include: { item: true } } } } } satisfies Prisma.ForecastGroupInclude;
 type Group = Prisma.ForecastGroupGetPayload<{ include: typeof include }>;
+
+// Item master: a group member is an item with the FG role; eligibility = live item, active FG role,
+// status ACTIVE (FAVOURITE maps to ACTIVE, IM3). The history snapshot keeps its `fg_code` key (T1).
+const fgEligible = (fg: { removed_at: Date | null; item: { deleted_at: Date | null; status: string } }): boolean =>
+    fg.removed_at === null && fg.item.deleted_at === null && fg.item.status === "ACTIVE";
 
 const snapshot = (group: Group, version = group.version) => {
     return ForecastConfigSnapshotSchema.parse({
         kind: "GROUP", name: group.name, version,
         members: group.members.map((member) => ({
-            fg_slug: member.fg.slug,
-            fg_code: member.fg.code,
-            fg_name: member.fg.name,
+            fg_slug: member.fg.item.slug,
+            fg_code: member.fg.item.sku,
+            fg_name: member.fg.item.name,
             role: member.forecast_role,
             reference_distribution_percentage: member.reference_distribution_percentage === null ? null : Number(member.reference_distribution_percentage),
             distribution_percentage: Number(member.distribution_percentage),
@@ -42,8 +47,8 @@ export async function assignForecastGroup(
     });
     if (updated.count !== 1) throw new ConflictError("Forecast group version sudah berubah. Muat ulang grup lalu coba lagi.");
     const before = await tx.forecastGroup.findUniqueOrThrow({ where: { id: assignment.id }, include });
-    const param = await tx.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fgId }, include: { fg: true } });
-    if (param.fg.deleted_at !== null || !["ACTIVE", "FAVOURITE"].includes(param.fg.status)) fail("Finish Good tidak eligible untuk group");
+    const param = await tx.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fgId }, include: { fg: { include: { item: true } } } });
+    if (!fgEligible(param.fg)) fail("Finish Good tidak eligible untuk group");
     await tx.finishGoodForecastParam.update({
         where: { fg_id: fgId },
         data: {
@@ -70,14 +75,15 @@ type PreparedGroupingChange = {
     next: RequestFGGroupingChangeDTO["next"];
 };
 
+/** `fgId` is the item id that the caller resolved from the slug (IM18, IM21); the item lock comes after the group locks. */
 export async function prepareForecastGroupChange(
     tx: Prisma.TransactionClient,
-    slug: string,
+    fgId: string,
     change: RequestFGGroupingChangeDTO,
     actorEmail: string,
 ): Promise<PreparedGroupingChange> {
-    const fg = await tx.finishGood.findUnique({ where: { slug }, include: { forecast_param: true } });
-    if (!fg) throw new NotFoundError("Finish Good tidak ditemukan");
+    const fg = await tx.finishGoodDetail.findUnique({ where: { item_id: fgId }, include: { forecast_param: true } });
+    if (!fg) throw new NotFoundError("Finish Good tidak ditemukan", "ITEM_NOT_FOUND");
     const expectedGroupId = change.current?.id ?? null;
     if ((fg.forecast_param?.forecast_group_id ?? null) !== expectedGroupId) {
         throw new ConflictError("Keanggotaan FG sudah berubah. Muat ulang FG lalu coba lagi.");
@@ -103,7 +109,7 @@ export async function prepareForecastGroupChange(
         const group = await tx.forecastGroup.findUniqueOrThrow({ where: { id }, include });
         before.push({ ...group, version: originalVersion });
     }
-    return { fgId: fg.id, expectedGroupId, before, next: change.next };
+    return { fgId: fg.item_id, expectedGroupId, before, next: change.next };
 }
 
 /** True when the change moves the FG to another group, removes it, or sets another role (BR12). */
@@ -125,8 +131,8 @@ export async function applyForecastGroupChange(
 ): Promise<void> {
     const { fgId, expectedGroupId, before, next } = prepared;
     if (next) {
-        const fg = await tx.finishGood.findUniqueOrThrow({ where: { id: fgId } });
-        if (expectedGroupId !== next.id && (fg.deleted_at !== null || !["ACTIVE", "FAVOURITE"].includes(fg.status))) {
+        const fg = await tx.finishGoodDetail.findUniqueOrThrow({ where: { item_id: fgId }, include: { item: true } });
+        if (expectedGroupId !== next.id && !fgEligible(fg)) {
             groupingValidation("Finish Good tidak eligible untuk group", ["next", "id"]);
         }
     }

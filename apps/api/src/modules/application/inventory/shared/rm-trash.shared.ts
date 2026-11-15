@@ -39,7 +39,8 @@ export const releaseRawMaterialPair = async (
     return removeAnchorGroupItem(tx, rmId);
 };
 
-const removeAnchorGroupItem = async (tx: Prisma.TransactionClient, rmId: string): Promise<RemovedAnchorGroupItem | null> => {
+/** Anchor group BR18: a trashed item with the RM role leaves its group (rm_id = the item id after T1). */
+export const removeAnchorGroupItem = async (tx: Prisma.TransactionClient, rmId: string): Promise<RemovedAnchorGroupItem | null> => {
     const item = await tx.rmAnchorGroupItem.findUnique({
         where:  { rm_id: rmId },
         select: { role: true, yield_per_anchor_unit: true, group: { select: { name: true } } },

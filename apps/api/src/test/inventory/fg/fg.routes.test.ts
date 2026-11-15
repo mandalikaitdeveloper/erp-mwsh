@@ -1,13 +1,12 @@
 import { describe, test, expect, beforeAll, afterEach, afterAll, spyOn } from "bun:test";
 import {
     FG_BULK_STATUS_BLOCKED,
-    FG_PAIRED_RM_IN_USE,
     FGBulkStatusBlockedDetailsSchema,
-    FGPairedRmInUseDetailsSchema,
     ResponseFGBulkStatusSchema,
     ResponseFGDeleteSchema,
     ResponseFGSchema,
 } from "@erp/shared/inventory/fg/fg.schema";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
@@ -16,6 +15,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "./fg-item.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:fg-forecast:read");
@@ -27,8 +27,9 @@ let isSystemNoFcstToken: string;
 let inventoryWriterToken: string;
 
 async function cleanupRouteFG() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "RT-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "RT-" } } });
+    await deleteItems({ sku: { startsWith: "RT-" } });
+    await deleteItemLeftovers("RT-");
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: "RT-" } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { in: [88801, 88802] } } });
 }
 
@@ -81,7 +82,7 @@ const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
 const BASE_BODY = {
-    code:     "RT-FG-001",
+    sku:      "RT-FG-001",
     name:     "Route Test FG",
     size:     88801,
     category: "RT-Category",
@@ -97,6 +98,9 @@ async function createFG(overrides = {}) {
     const body = (await res.json()) as { data: { slug: string } };
     return body.data;
 }
+
+const forecastParamOf = (sku: string) =>
+    prisma.finishGoodForecastParam.findFirstOrThrow({ where: { fg: { item: { sku } } } });
 
 describe("GET /api/app/inventory/fg", () => {
     test("401 without token", async () => {
@@ -123,9 +127,9 @@ describe("GET /api/app/inventory/fg", () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg", { headers: auth(superToken) });
         const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
+            data: { items: Array<{ sku: string; forecast_param: unknown }> };
         };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        const item = body.data.items.find((i) => i.sku === "RT-FG-001");
         expect(item?.forecast_param).not.toBeNull();
     });
 
@@ -133,9 +137,9 @@ describe("GET /api/app/inventory/fg", () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg", { headers: auth(noFcstToken) });
         const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
+            data: { items: Array<{ sku: string; forecast_param: unknown }> };
         };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        const item = body.data.items.find((i) => i.sku === "RT-FG-001");
         expect(item?.forecast_param).toBeNull();
     });
 
@@ -143,19 +147,32 @@ describe("GET /api/app/inventory/fg", () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg", { headers: auth(isSystemNoFcstToken) });
         const body = (await res.json()) as {
-            data: { items: Array<{ code: string; forecast_param: unknown }> };
+            data: { items: Array<{ sku: string; forecast_param: unknown }> };
         };
-        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        const item = body.data.items.find((i) => i.sku === "RT-FG-001");
         expect(item?.forecast_param).not.toBeNull();
     });
 
     test("trash=true returns only soft-deleted", async () => {
-        const { slug } = await createFG({ code: "RT-FG-TRASH" });
+        const { slug } = await createFG({ sku: "RT-FG-TRASH" });
         await app.request(`/api/app/inventory/fg/${slug}`, { method: "DELETE", headers: auth(superToken) });
 
         const res = await app.request("/api/app/inventory/fg?trash=true", { headers: auth(superToken) });
         const body = (await res.json()) as { data: { items: Array<{ slug: string }> } };
         expect(body.data.items.some((i) => i.slug === slug)).toBe(true);
+    });
+
+    test("lists FG items only: an RM-only item and a removed FG role stay out (IM2)", async () => {
+        await createFG();
+        await seedItem({ sku: "RT-RM-ONLY", slug: "rt-rm-only", roles: ["RM"] });
+        const removed = await seedItem({ sku: "RT-FG-REMOVED", slug: "rt-fg-removed", roles: ["FG", "RM"] });
+        await prisma.finishGoodDetail.update({ where: { item_id: removed.id }, data: { removed_at: new Date() } });
+
+        const res = await app.request("/api/app/inventory/fg?search=RT-", { headers: auth(superToken) });
+
+        const body = (await res.json()) as { data: { items: Array<{ sku: string }>; total: number } };
+        expect(body.data.items.map((item) => item.sku)).toEqual(["RT-FG-001"]);
+        expect(body.data.total).toBe(1);
     });
 });
 
@@ -167,8 +184,8 @@ describe("POST /api/app/inventory/fg", () => {
             body:    JSON.stringify(BASE_BODY),
         });
         expect(res.status).toBe(201);
-        const body = (await res.json()) as { data: { code: string; slug: string } };
-        expect(body.data.code).toBe("RT-FG-001");
+        const body = (await res.json()) as { data: { sku: string; slug: string } };
+        expect(body.data.sku).toBe("RT-FG-001");
         expect(body.data.slug).toBe("route-test-fg");
     });
 
@@ -183,17 +200,18 @@ describe("POST /api/app/inventory/fg", () => {
             }),
         });
         expect(res.status).toBe(403);
-        expect(await prisma.finishGood.count({ where: { code: BASE_BODY.code } })).toBe(0);
+        expect(await prisma.item.count({ where: { sku: BASE_BODY.sku } })).toBe(0);
     });
 
-    test("400 on duplicate code", async () => {
+    test("409 ITEM_SKU_TAKEN on a duplicate SKU", async () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg", {
             method:  "POST",
             headers: json(superToken),
             body:    JSON.stringify(BASE_BODY),
         });
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(409);
+        expect(((await res.json()) as { code: string }).code).toBe(ITEM_ERROR_CODE.ITEM_SKU_TAKEN);
     });
 
     test("403 without inventory:fg:write", async () => {
@@ -203,7 +221,7 @@ describe("POST /api/app/inventory/fg", () => {
             body:    JSON.stringify(BASE_BODY),
         });
         expect(res.status).toBe(403);
-        expect(await prisma.finishGood.count({ where: { code: BASE_BODY.code } })).toBe(0);
+        expect(await prisma.item.count({ where: { sku: BASE_BODY.sku } })).toBe(0);
     });
 
     test("422 on missing required field", async () => {
@@ -214,6 +232,16 @@ describe("POST /api/app/inventory/fg", () => {
         });
         expect(res.status).toBe(422);
     });
+
+    test.each(["PENDING", "FAVOURITE"])("422 for the removed status %s (IM3)", async (status) => {
+        const res = await app.request("/api/app/inventory/fg", {
+            method:  "POST",
+            headers: json(superToken),
+            body:    JSON.stringify({ ...BASE_BODY, status }),
+        });
+        expect(res.status).toBe(422);
+        expect(await prisma.item.count({ where: { sku: BASE_BODY.sku } })).toBe(0);
+    });
 });
 
 describe("GET /api/app/inventory/fg/:slug", () => {
@@ -221,8 +249,8 @@ describe("GET /api/app/inventory/fg/:slug", () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg/route-test-fg", { headers: auth(superToken) });
         expect(res.status).toBe(200);
-        const body = (await res.json()) as { data: { code: string } };
-        expect(body.data.code).toBe("RT-FG-001");
+        const body = (await res.json()) as { data: { sku: string } };
+        expect(body.data.sku).toBe("RT-FG-001");
     });
 
     test("404 on unknown slug", async () => {
@@ -256,12 +284,9 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
         });
         expect(res.status).toBe(403);
 
-        const updated = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: BASE_BODY.code },
-            include: { forecast_param: true },
-        });
-        expect(updated.forecast_param?.distribution_percentage.toNumber()).toBe(25);
-        expect(updated.forecast_param?.safety_percentage.toNumber()).toBe(30);
+        const updated = await forecastParamOf(BASE_BODY.sku);
+        expect(updated.distribution_percentage.toNumber()).toBe(25);
+        expect(updated.safety_percentage.toNumber()).toBe(30);
     });
 
     test("403 without inventory write preserves EDAR and SAFETY", async () => {
@@ -276,12 +301,9 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
         });
         expect(res.status).toBe(403);
 
-        const unchanged = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: BASE_BODY.code },
-            include: { forecast_param: true },
-        });
-        expect(unchanged.forecast_param?.distribution_percentage.toNumber()).toBe(25);
-        expect(unchanged.forecast_param?.safety_percentage.toNumber()).toBe(30);
+        const unchanged = await forecastParamOf(BASE_BODY.sku);
+        expect(unchanged.distribution_percentage.toNumber()).toBe(25);
+        expect(unchanged.safety_percentage.toNumber()).toBe(30);
     });
 
     test("404 on unknown slug", async () => {
@@ -291,6 +313,17 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
             body:    JSON.stringify({ name: "x" }),
         });
         expect(res.status).toBe(404);
+    });
+
+    test("404 ITEM_NOT_FOUND for an item in Trash (N7)", async () => {
+        await seedItem({ sku: "RT-FG-TRASHED", slug: "rt-fg-trashed", deleted_at: new Date() });
+        const res = await app.request("/api/app/inventory/fg/rt-fg-trashed", {
+            method:  "PATCH",
+            headers: json(superToken),
+            body:    JSON.stringify({ name: "x" }),
+        });
+        expect(res.status).toBe(404);
+        expect(((await res.json()) as { code: string }).code).toBe(ITEM_ERROR_CODE.ITEM_NOT_FOUND);
     });
 });
 
@@ -304,7 +337,7 @@ describe("PATCH /api/app/inventory/fg/status/:slug", () => {
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { status: string } };
         expect(body.data.status).toBe(status);
-        expect((await prisma.finishGood.findUniqueOrThrow({ where: { slug: "route-test-fg" } })).status).toBe(status);
+        expect((await prisma.item.findUniqueOrThrow({ where: { slug: "route-test-fg" } })).status).toBe(status);
 
         const list = await app.request(`/api/app/inventory/fg?status=${status}`, { headers: auth(superToken) });
         expect(list.status).toBe(200);
@@ -320,20 +353,20 @@ describe("PATCH /api/app/inventory/fg/status/:slug", () => {
         expect(await printed.text()).toContain(status);
     });
 
-    test("200 changes status", async () => {
-        await createFG();
-        const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=FAVOURITE", {
+    test("200 changes status back to ACTIVE", async () => {
+        await createFG({ status: "DISCONTINUE" });
+        const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=ACTIVE", {
             method:  "PATCH",
             headers: json(superToken),
         });
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { status: string } };
-        expect(body.data.status).toBe("FAVOURITE");
+        expect(body.data.status).toBe("ACTIVE");
     });
 
-    test("422 on invalid status value", async () => {
+    test.each(["INVALID", "FAVOURITE", "PENDING"])("422 on the status value %s", async (status) => {
         await createFG();
-        const res = await app.request("/api/app/inventory/fg/status/route-test-fg?status=INVALID", {
+        const res = await app.request(`/api/app/inventory/fg/status/route-test-fg?status=${status}`, {
             method:  "PATCH",
             headers: json(superToken),
         });
@@ -383,37 +416,31 @@ describe("PATCH /api/app/inventory/fg/restore/:slug", () => {
     });
 });
 
-describe("FG delete and restore with a paired RM", () => {
-    const LONG_CODE = `RT-PRM-${"X".repeat(93)}`;
-    const LONG_BARCODE = "B".repeat(50);
+// Replaces "FG delete and restore with a paired RM" (FG README TD1–TD4): one item now holds both roles.
+describe("FG delete and restore of a dual-role item", () => {
+    const LONG_SKU = `RT-PRM-${"X".repeat(93)}`;
     let deleteToken: string;
 
     beforeAll(async () => {
         deleteToken = await encryptAccess({
             sub: TEST_STAFF_ID,
             role: "staff",
-            perms: ["inventory:fg:delete"],
+            perms: ["inventory:fg:delete", "inventory:rm:delete"],
             is_system: false,
             email: "staff@test.local",
         });
     });
 
-    async function cleanupPairedRm(): Promise<void> {
-        await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: "RT-PRM" } } } });
+    async function cleanupDualRole(): Promise<void> {
         await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RT-PRM" } } });
-        await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "rt-prm-" } } });
     }
 
-    afterEach(cleanupPairedRm);
+    afterEach(cleanupDualRole);
 
-    async function seedPair(fgDeleted = false, rmDeleted = false) {
-        const fg = await prisma.finishGood.create({
-            data: { code: LONG_CODE, slug: "rt-prm-fg", name: "RT PRM FG", deleted_at: fgDeleted ? new Date() : null },
-        });
-        const rm = await prisma.rawMaterial.create({
-            data: { slug: "rt-prm-rm", name: "RT PRM RM", barcode: LONG_BARCODE, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id, deleted_at: rmDeleted ? new Date() : null },
-        });
-        return { fg, rm };
+    async function seedDualRole(deleted = false) {
+        const item = await seedItem({ sku: LONG_SKU, slug: "rt-prm-fg", name: "RT PRM FG", roles: ["FG", "RM"], deleted_at: deleted ? new Date() : null });
+        await givePairUnit(item.id);
+        return item;
     }
 
     const latestLog = (prefix: string) =>
@@ -423,7 +450,7 @@ describe("FG delete and restore with a paired RM", () => {
         });
 
     test("DELETE 401 without a token", async () => {
-        await seedPair();
+        await seedDualRole();
 
         const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE" });
 
@@ -431,12 +458,12 @@ describe("FG delete and restore with a paired RM", () => {
     });
 
     test("DELETE 403 with inventory:fg:write only", async () => {
-        const { rm } = await seedPair();
+        const item = await seedDualRole();
 
         const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(inventoryWriterToken) });
 
         expect(res.status).toBe(403);
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).toBeNull();
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).deleted_at).toBeNull();
     });
 
     test("DELETE 404 for a missing FG", async () => {
@@ -445,102 +472,60 @@ describe("FG delete and restore with a paired RM", () => {
         expect(res.status).toBe(404);
     });
 
-    test("DELETE 200 trashes the paired RM and logs the FG code, the RM id, and the barcode", async () => {
-        const { fg, rm } = await seedPair();
+    test("DELETE 200 trashes the one item, removes it from its anchor group, and logs the SKU", async () => {
+        const item = await seedDualRole();
         const group = await prisma.rmAnchorGroup.create({
-            data: { name: "RT-PRM-GROUP", anchor_unit_label: "pack", units_per_pack: 10, stock_per_anchor_unit: 1, items: { create: [{ rm_id: rm.id, role: "ANCHOR" }] } },
+            data: { name: "RT-PRM-GROUP", anchor_unit_label: "pack", units_per_pack: 10, stock_per_anchor_unit: 1, items: { create: [{ rm_id: item.id, role: "ANCHOR" }] } },
         });
 
         const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
 
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: unknown };
-        expect(ResponseFGDeleteSchema.strict().parse(body.data)).toEqual({
-            slug: fg.slug,
-            paired_rm: { slug: rm.slug, barcode: LONG_BARCODE, name: rm.name },
-            released_rm: null,
-        });
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
-        const log = await latestLog(`Soft deleted FG ${LONG_CODE}`);
+        expect(ResponseFGDeleteSchema.strict().parse(body.data)).toEqual({ slug: item.slug });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).deleted_at).not.toBeNull();
+        const log = await latestLog(`Soft deleted FG ${LONG_SKU}`);
         expect(log?.activity).toBe("DELETE");
-        expect(log?.description).toStartWith(`Soft deleted FG ${LONG_CODE}; trashed paired RM ${rm.id} (${LONG_BARCODE})`);
-        // The log cuts at 255 characters; with a 100-character code only the anchor group detail is cut.
-        expect(log?.description).toContain("; removed from anchor group");
-        expect(log?.description).toHaveLength(255);
+        expect(log?.description).toStartWith(`Soft deleted FG ${LONG_SKU}; removed from anchor group "RT-PRM-GROUP" (ANCHOR`);
         expect(await prisma.rmAnchorGroupItem.count({ where: { group_id: group.id } })).toBe(0);
     });
 
-    test("DELETE 200 with paired_rm null when the paired RM is already in trash", async () => {
-        const { fg } = await seedPair(false, true);
-
-        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
-
-        expect(res.status).toBe(200);
-        const body = (await res.json()) as { data: unknown };
-        expect(ResponseFGDeleteSchema.parse(body.data)).toEqual({ slug: fg.slug, paired_rm: null, released_rm: null });
-        expect((await latestLog(`Soft deleted FG ${LONG_CODE}`))?.description).toBe(`Soft deleted FG ${LONG_CODE}`);
-    });
-
-    test("DELETE 409 FG_PAIRED_RM_IN_USE names the other FG codes", async () => {
-        const { fg, rm } = await seedPair();
-        const user = await prisma.finishGood.create({ data: { code: "RT-PRM-USER", slug: "rt-prm-user", name: "RT PRM USER" } });
-        await prisma.fGRecipe.create({ data: { fg_id: user.id, items: { create: [{ rm_id: rm.id, quantity: 1 }] } } });
-
-        const res = await app.request("/api/app/inventory/fg/rt-prm-fg", { method: "DELETE", headers: auth(deleteToken) });
-
-        expect(res.status).toBe(409);
-        const body = (await res.json()) as { code: string; message: string; details: unknown };
-        expect(body.code).toBe(FG_PAIRED_RM_IN_USE);
-        expect(FGPairedRmInUseDetailsSchema.parse(body.details)).toEqual({ rm_slug: rm.slug, fg_codes: ["RT-PRM-USER"], total: 1 });
-        expect(body.message).toContain("RT-PRM-USER");
-        expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
-    });
-
     test("PATCH restore 401 without a token", async () => {
-        await seedPair(true, true);
+        await seedDualRole(true);
 
         const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH" });
 
         expect(res.status).toBe(401);
     });
 
-    test("PATCH restore 403 with inventory:fg:delete only", async () => {
-        const { rm } = await seedPair(true, true);
+    test("PATCH restore 403 with inventory:fg:write only", async () => {
+        const item = await seedDualRole(true);
 
-        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(deleteToken) });
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
 
         expect(res.status).toBe(403);
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).deleted_at).not.toBeNull();
     });
 
     test("PATCH restore 404 for a live FG", async () => {
-        await seedPair();
+        await seedDualRole();
 
-        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(deleteToken) });
 
         expect(res.status).toBe(404);
     });
 
-    test("PATCH restore 200 brings the paired RM back and logs it", async () => {
-        const { rm } = await seedPair(true, true);
+    test("PATCH restore 200 brings back the one item with both roles and logs the SKU", async () => {
+        await seedDualRole(true);
 
-        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
+        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(deleteToken) });
 
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: unknown };
-        expect(ResponseFGSchema.parse(body.data).paired_rm).toEqual({ slug: rm.slug, barcode: LONG_BARCODE, name: rm.name, is_deleted: false });
-        const log = await latestLog(`Restored FG ${LONG_CODE}`);
+        expect(ResponseFGSchema.parse(body.data)).toMatchObject({ deleted_at: null, roles: ["FG", "RM"] });
+        const log = await latestLog(`Restored FG ${LONG_SKU}`);
         expect(log?.activity).toBe("UPDATE");
-        expect(log?.description).toBe(`Restored FG ${LONG_CODE}; restored paired RM ${rm.id} (${LONG_BARCODE})`);
-    });
-
-    test("PATCH restore 200 logs only the FG when the paired RM is live", async () => {
-        await seedPair(true, false);
-
-        const res = await app.request("/api/app/inventory/fg/restore/rt-prm-fg", { method: "PATCH", headers: auth(inventoryWriterToken) });
-
-        expect(res.status).toBe(200);
-        expect((await latestLog(`Restored FG ${LONG_CODE}`))?.description).toBe(`Restored FG ${LONG_CODE}`);
+        expect(log?.description).toBe(`Restored FG ${LONG_SKU}`);
     });
 });
 
@@ -606,7 +591,7 @@ describe("GET /api/app/inventory/fg/export", () => {
     });
 
     test("200 — returns text/csv with valid Bearer token", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("CODE,NAME\nEXP-001,Test FG"));
+        exportSpy.mockResolvedValue(Buffer.from("SKU,NAME\nEXP-001,Test FG"));
         const res = await app.request("/api/app/inventory/fg/export", {
             headers: auth(superToken),
         });
@@ -615,7 +600,7 @@ describe("GET /api/app/inventory/fg/export", () => {
     });
 
     test("200 — Content-Disposition header includes attachment and .csv", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("CODE\nEXP-001"));
+        exportSpy.mockResolvedValue(Buffer.from("SKU\nEXP-001"));
         const res = await app.request("/api/app/inventory/fg/export", {
             headers: auth(superToken),
         });
@@ -638,12 +623,12 @@ describe("GET /api/app/inventory/fg/export", () => {
     });
 
     test("passes visibleColumns query param through to service", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("CODE,NAME\nEXP-001,Test"));
-        await app.request("/api/app/inventory/fg/export?visibleColumns=code,name", {
+        exportSpy.mockResolvedValue(Buffer.from("SKU,NAME\nEXP-001,Test"));
+        await app.request("/api/app/inventory/fg/export?visibleColumns=sku,name", {
             headers: auth(superToken),
         });
         expect(exportSpy).toHaveBeenCalledWith(
-            expect.objectContaining({ visibleColumns: "code,name" }),
+            expect.objectContaining({ visibleColumns: "sku,name" }),
             expect.any(Object),
         );
     });
@@ -651,15 +636,13 @@ describe("GET /api/app/inventory/fg/export", () => {
 
 describe("PATCH /api/app/inventory/fg/bulk/status", () => {
     const selectedSlug = "rt-bulk-status-selected";
-    const validBody = { slugs: [selectedSlug], status: "FAVOURITE" };
+    const validBody = { slugs: [selectedSlug], status: "DISCONTINUE" };
     const request = (body: unknown, token?: string) => app.request("/api/app/inventory/fg/bulk/status", {
         method: "PATCH",
         headers: token ? json(token) : { "content-type": "application/json" },
         body: JSON.stringify(body),
     });
-    const seed = (slug = selectedSlug) => prisma.finishGood.create({
-        data: { code: `RT-${slug}`, name: slug, slug },
-    });
+    const seed = (slug = selectedSlug) => seedItem({ sku: `RT-${slug}`, slug, name: slug });
 
     afterEach(async () => {
         await prisma.loggingActivity.deleteMany({
@@ -677,15 +660,15 @@ describe("PATCH /api/app/inventory/fg/bulk/status", () => {
         const body = (await response.json()) as { status: string; data: unknown };
         expect(body.status).toBe("success");
         expect(ResponseFGBulkStatusSchema.parse(body.data)).toEqual({ changed_count: 1 });
-        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } }))
-            .toMatchObject({ status: "FAVOURITE", updated_by: "staff@test.local" });
-        expect(await prisma.finishGood.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
+        expect(await prisma.item.findUnique({ where: { id: selected.id } }))
+            .toMatchObject({ status: "DISCONTINUE", updated_by: "staff@test.local" });
+        expect(await prisma.item.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
 
         const logs = await prisma.loggingActivity.findMany({
             where: { email: "staff@test.local", activity: "UPDATE", description: { contains: selectedSlug } },
         });
         expect(logs).toHaveLength(1);
-        expect(logs[0]?.description).toContain("FAVOURITE");
+        expect(logs[0]?.description).toContain("DISCONTINUE");
         expect(logs[0]?.description).toContain("1 updated");
     });
 
@@ -704,11 +687,12 @@ describe("PATCH /api/app/inventory/fg/bulk/status", () => {
         const selected = await seed();
 
         expect((await request(validBody, reader)).status).toBe(403);
-        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
+        expect(await prisma.item.findUnique({ where: { id: selected.id } })).toEqual(selected);
     });
 
     test.each([
         { ...validBody, status: "UNKNOWN" },
+        { ...validBody, status: "FAVOURITE" },
         { ...validBody, updated_by: "forged@test.local" },
     ])("rejects invalid or extra fields %# with 422", async (payload) => {
         const selected = await seed();
@@ -716,7 +700,7 @@ describe("PATCH /api/app/inventory/fg/bulk/status", () => {
         const response = await request(payload, inventoryWriterToken);
 
         expect(response.status).toBe(422);
-        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
+        expect(await prisma.item.findUnique({ where: { id: selected.id } })).toEqual(selected);
     });
 
     test("rejects a body larger than 512 KiB before schema validation", async () => {
@@ -736,16 +720,16 @@ describe("PATCH /api/app/inventory/fg/bulk/status", () => {
         const body = (await response.json()) as { code: string; details: unknown };
         expect(body.code).toBe(FG_BULK_STATUS_BLOCKED);
         expect(FGBulkStatusBlockedDetailsSchema.parse(body.details)).toEqual({
-            blocked: [{ slug: missing, code: null, reason: "UNAVAILABLE" }],
+            blocked: [{ slug: missing, sku: null, reason: "UNAVAILABLE" }],
         });
-        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
+        expect(await prisma.item.findUnique({ where: { id: selected.id } })).toEqual(selected);
     });
 });
 
 describe("PATCH /api/app/inventory/fg/forecast-eligibility", () => {
     test("200 bulk-sets is_others on the given slugs", async () => {
-        const fg1 = await createFG({ code: "RT-FG-ELIG-1" });
-        await createFG({ code: "RT-FG-ELIG-2" });
+        const fg1 = await createFG({ sku: "RT-FG-ELIG-1" });
+        await createFG({ sku: "RT-FG-ELIG-2" });
 
         const res = await app.request("/api/app/inventory/fg/forecast-eligibility", {
             method:  "PATCH",
