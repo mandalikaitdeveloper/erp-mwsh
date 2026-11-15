@@ -32,4 +32,6 @@ export const QUEUES = {
   STOCK_ATTACHMENT_PURGE:        `${prefix}stock-attachment-purge`,
   // Item master release: one job rewrites the FG and RM sheets from items (flow.md IM20).
   ITEM_SHEET_REKEY:              `${prefix}item-sheet-rekey`,
+  // Item retention (data.md D11 rules 5-7): archive Trash after 90 days, purge the archive after 365 days.
+  ITEM_RETENTION:                `${prefix}item-retention`,
 } as const;

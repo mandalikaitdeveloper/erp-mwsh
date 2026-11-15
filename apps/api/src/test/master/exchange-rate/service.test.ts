@@ -146,7 +146,10 @@ describe("refresh", () => {
         data: { usd_sell: 14000, cny_sell: 2000, eur_sell: 16000, jpy_sell: 99, fetched_at: new Date("2091-01-01T00:00:00Z") },
       });
       foreignId = foreign.id;
-      const rm = await prisma.rawMaterial.create({ data: { id: "exchange-rate-isolation-rm", slug: "exchange-rate-isolation-rm", name: "isolation", is_others: false, updated_by: actor } });
+      const rm = await prisma.item.create({ data: {
+        id: "exchange-rate-isolation-rm", sku: "EXRATE-ISOLATION", slug: "exchange-rate-isolation-rm", name: "isolation", is_others: false, updated_by: actor,
+        rm_detail: { create: {} },
+      } });
       rmId = rm.id;
       const wo = await prisma.rMWorkOrder.create({ data: {
         rm_id: rm.id, month: 1, year: 2091, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(),
@@ -163,9 +166,12 @@ describe("refresh", () => {
       expect(await prisma.exchangeRateHistory.findUnique({ where: { id: foreign.id } })).not.toBeNull();
       expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).exchange_rate_history_id).toBe(foreign.id);
     } finally {
-      // FK order: Work Order -> raw material -> snapshot.
+      // FK order: Work Order -> RM role row -> item -> snapshot.
       if (woId) await prisma.rMWorkOrder.delete({ where: { id: woId } });
-      if (rmId) await prisma.rawMaterial.delete({ where: { id: rmId } });
+      if (rmId) {
+        await prisma.rawMaterialDetail.deleteMany({ where: { item_id: rmId } });
+        await prisma.item.delete({ where: { id: rmId } });
+      }
       if (foreignId) await prisma.exchangeRateHistory.delete({ where: { id: foreignId } });
     }
   });

@@ -6,7 +6,7 @@ const PREFIX = "UNIT-SVC-";
 const ACTOR = "unit-service@test.local";
 
 async function cleanup(): Promise<void> {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.item.deleteMany({ where: { sku: { startsWith: PREFIX } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -95,20 +95,59 @@ describe("master unit service", () => {
         await expect(unitService.detail(created.id)).resolves.toEqual(created);
     });
 
-    test("rejects deleting a unit referenced by finish goods", async () => {
+    test("rejects deleting a unit used only by an item", async () => {
         const created = await unitService.create({ name: `${PREFIX} Referenced` }, ACTOR);
-        await prisma.finishGood.create({
+        await prisma.item.create({
             data: {
-                code: `${PREFIX}FG`,
-                slug: `${PREFIX}fg`.toLowerCase(),
-                name: `${PREFIX} Finished Good`,
+                sku: `${PREFIX}ITEM`,
+                slug: `${PREFIX}item`.toLowerCase(),
+                name: `${PREFIX} Item`,
                 unit_id: created.id,
                 updated_by: ACTOR,
             },
         });
 
-        await expect(unitService.remove(created.id, ACTOR)).rejects.toThrow(
-            "Unit masih digunakan",
-        );
+        await expect(unitService.remove(created.id, ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        await expect(unitService.detail(created.id)).resolves.toEqual(created);
+    });
+
+    test("rejects deleting a unit used only by an item in Trash", async () => {
+        const created = await unitService.create({ name: `${PREFIX} Trashed Ref` }, ACTOR);
+        await prisma.item.create({
+            data: {
+                sku: `${PREFIX}TRASH`,
+                slug: `${PREFIX}trash`.toLowerCase(),
+                name: `${PREFIX} Trashed Item`,
+                unit_id: created.id,
+                deleted_at: new Date(),
+                updated_by: ACTOR,
+            },
+        });
+
+        await expect(unitService.remove(created.id, ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+    });
+
+    test("rejects bulk delete when one unit is used only by an item, and deletes none", async () => {
+        const free = await unitService.create({ name: `${PREFIX} Bulk Free` }, ACTOR);
+        const used = await unitService.create({ name: `${PREFIX} Bulk Used` }, ACTOR);
+        await prisma.item.create({
+            data: {
+                sku: `${PREFIX}BULK`,
+                slug: `${PREFIX}bulk`.toLowerCase(),
+                name: `${PREFIX} Bulk Item`,
+                unit_id: used.id,
+                updated_by: ACTOR,
+            },
+        });
+
+        await expect(unitService.bulkRemove([free.id, used.id], ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        await expect(unitService.detail(free.id)).resolves.toEqual(free);
+        await expect(unitService.detail(used.id)).resolves.toEqual(used);
     });
 });

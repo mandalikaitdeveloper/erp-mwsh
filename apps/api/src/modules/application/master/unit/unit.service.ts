@@ -1,7 +1,7 @@
 import { Prisma, type Unit } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
-import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import { isPrismaForeignKeyError, isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -130,14 +130,12 @@ export const remove = async (
         return await prisma.$transaction(async (tx) => {
             const unit = await tx.unit.findUnique({
                 where: { id },
-                select: {
-                    id: true,
-                    _count: { select: { finishGoods: true, rawMaterials: true } },
-                },
+                select: { id: true, _count: { select: { items: true } } },
             });
             if (!unit) throw new NotFoundError("Unit tidak ditemukan");
-            if (unit._count.finishGoods > 0 || unit._count.rawMaterials > 0) {
-                throw new ConflictError("Unit masih digunakan oleh Finish Good atau Raw Material");
+            // items counts Trash rows too: the FK is Restrict (data.md).
+            if (unit._count.items > 0) {
+                throw new ConflictError("Unit masih digunakan oleh item");
             }
 
             await tx.unit.delete({ where: { id } });
@@ -146,6 +144,8 @@ export const remove = async (
     } catch (error) {
         if (error instanceof NotFoundError || error instanceof ConflictError) throw error;
         if (isPrismaNotFoundError(error)) throw new NotFoundError("Unit tidak ditemukan");
+        // An item took the unit after the count: the Restrict FK still refuses.
+        if (isPrismaForeignKeyError(error)) throw new ConflictError("Unit masih digunakan oleh item");
         throw error;
     }
 };
@@ -159,21 +159,16 @@ export const bulkRemove = async (
         return await prisma.$transaction(async (tx) => {
             const units = await tx.unit.findMany({
                 where: { id: { in: uniqueIds } },
-                select: {
-                    id: true,
-                    _count: { select: { finishGoods: true, rawMaterials: true } },
-                },
+                select: { id: true, _count: { select: { items: true } } },
             });
             const foundIds = new Set(units.map((unit) => unit.id));
             const missingId = uniqueIds.find((id) => !foundIds.has(id));
             if (missingId !== undefined) {
                 throw new NotFoundError(`Unit #${missingId} tidak ditemukan`);
             }
-            const referenced = units.find(
-                (unit) => unit._count.finishGoods > 0 || unit._count.rawMaterials > 0,
-            );
+            const referenced = units.find((unit) => unit._count.items > 0);
             if (referenced) {
-                throw new ConflictError("Salah satu unit masih digunakan oleh Finish Good atau Raw Material");
+                throw new ConflictError("Salah satu unit masih digunakan oleh item");
             }
 
             const result = await tx.unit.deleteMany({ where: { id: { in: uniqueIds } } });
@@ -181,6 +176,9 @@ export const bulkRemove = async (
         });
     } catch (error) {
         if (error instanceof NotFoundError || error instanceof ConflictError) throw error;
+        if (isPrismaForeignKeyError(error)) {
+            throw new ConflictError("Salah satu unit masih digunakan oleh item");
+        }
         throw error;
     }
 };
