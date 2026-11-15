@@ -72,8 +72,10 @@ const FIXTURE = `
     ('qcmig-wh-rm', 'qcmig-wh-rm', 'RM 1', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'STANDARD', now()),
     ('qcmig-wh-rm-2', 'qcmig-wh-rm-2', 'RM 2', ARRAY['RAW_MATERIAL']::"WarehouseType"[], 'STANDARD', now());
   INSERT INTO "suppliers" ("id", "code", "name", "slug", "updated_at") VALUES (990001, 'QCMIG-S', 'QC Mig', 'qcmig-s', now());
-  INSERT INTO "raw_materials" ("id", "slug", "name") VALUES ('qcmig-rm-1', 'qcmig-rm-1', 'RM 1'), ('qcmig-rm-2', 'qcmig-rm-2', 'RM 2'),
-    ('qcmig-rm-3', 'qcmig-rm-3', 'RM 3');
+  -- Item master FK graph: purchase_order_items.rm_id references items (IM15); these items carry the RM role.
+  INSERT INTO "items" ("id", "sku", "slug", "name", "updated_at") VALUES ('qcmig-rm-1', 'qcmig-rm-1', 'qcmig-rm-1', 'RM 1', now()),
+    ('qcmig-rm-2', 'qcmig-rm-2', 'qcmig-rm-2', 'RM 2', now()), ('qcmig-rm-3', 'qcmig-rm-3', 'qcmig-rm-3', 'RM 3', now());
+  INSERT INTO "raw_material_details" ("item_id", "updated_at") VALUES ('qcmig-rm-1', now()), ('qcmig-rm-2', now()), ('qcmig-rm-3', now());
   INSERT INTO "purchase_orders" ("id", "slug", "supplier_id", "destination_warehouse_id", "source", "status", "currency",
     "exchange_rate", "po_date", "total_amount", "total_amount_idr", "supplier_payable_amount", "supplier_payable_amount_idr",
     "created_by", "updated_by", "updated_at") VALUES
@@ -463,5 +465,21 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
       WHERE c.contype = 'f' AND c.conrelid::regclass::text LIKE 'qc\\_%'
         AND c.confrelid::regclass::text IN ('purchase_receipt_items', 'purchase_orders', 'warehouses', 'qc_lots')`);
     expect(actions.rows.map((row) => row.action)).toEqual(["r"]);
+  });
+
+  test("the composite QC chain keeps its targets after the item master retarget, and its PO item points at items (IM15)", async () => {
+    const rows = await client.query<{ name: string; target: string; action: string; definition: string }>(`
+      SELECT c.conname AS name, t.relname AS target, c.confdeltype::text AS action, pg_get_constraintdef(c.oid) AS definition
+      FROM pg_constraint c JOIN pg_class t ON t.oid = c.confrelid
+      WHERE c.conname IN ('qc_incoming_items_po_item_fkey', 'qc_lots_incoming_item_fkey', 'purchase_order_items_rm_id_fkey')
+      ORDER BY c.conname`);
+    expect(rows.rows.map(({ name, target, action }) => ({ name, target, action }))).toEqual([
+      { name: "purchase_order_items_rm_id_fkey", target: "items", action: "r" },
+      { name: "qc_incoming_items_po_item_fkey", target: "purchase_order_items", action: "r" },
+      { name: "qc_lots_incoming_item_fkey", target: "qc_incoming_items", action: "r" },
+    ]);
+    expect(rows.rows[1]!.definition).toContain("FOREIGN KEY (po_item_id, po_id, rm_id) REFERENCES purchase_order_items(id, po_id, rm_id)");
+    expect(rows.rows[2]!.definition).toContain(
+      "FOREIGN KEY (incoming_item_id, incoming_id, po_item_id, rm_id) REFERENCES qc_incoming_items(id, incoming_id, po_item_id, rm_id)");
   });
 });

@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
+import { ItemSkuSchema } from "../../item/item.fields.js";
 
+// IM1b: the identity column is "SKU". The importer maps the old header "BARCODE" to it (SKU_HEADER_ALIASES).
 export const RM_IMPORT_HEADERS = {
   slug: "SLUG",
-  barcode: "BARCODE",
+  sku: "SKU",
   name: "MATERIAL NAME",
   category: "CATEGORY",
   unit: "UOM",
@@ -28,11 +30,7 @@ const importOthers = z.preprocess((value) => {
 
 export const RMImportRowSchema = z.object({
   [RM_IMPORT_HEADERS.slug]: z.string().optional(),
-  [RM_IMPORT_HEADERS.barcode]: z
-    .string()
-    .trim()
-    .min(1, "Barcode wajib diisi")
-    .max(50),
+  [RM_IMPORT_HEADERS.sku]: ItemSkuSchema,
   [RM_IMPORT_HEADERS.name]: z
     .string()
     .trim()
@@ -95,7 +93,7 @@ export type ImportJobState =
 
 export type RMImportPreviewRow = {
   slug: string | null;
-  barcode: string;
+  sku: string;
   name: string;
   category: string;
   unit: string;

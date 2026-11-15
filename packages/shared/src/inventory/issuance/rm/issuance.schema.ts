@@ -23,7 +23,7 @@ const RMIssuanceChannelInfoSchema = z.object({ code: z.string(), name: z.string(
 
 export const ResponseRMIssuanceSchema = z.object({
   rm_slug: z.string(),
-  rm_barcode: z.string(),
+  rm_sku: z.string(),
   rm_name: z.string(),
   rm_unit: z.string().nullable(),
   period_qtys: z.array(RMPeriodQtySchema),
@@ -45,7 +45,7 @@ export const QueryRMIssuanceSchema = z.object({
   search: z.string().optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
-  sortBy: z.enum(["rm_barcode", "rm_name", "total_qty", "updated_at"]).default("total_qty").optional(),
+  sortBy: z.enum(["rm_sku", "rm_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
 export type QueryRMIssuanceDTO = z.infer<typeof QueryRMIssuanceSchema>;
@@ -62,14 +62,14 @@ export const QueryRMIssuanceRekapSchema = z.object({
   search: z.string().optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
-  sortBy: z.enum(["rm_barcode", "rm_name", "total_qty"]).default("total_qty").optional(),
+  sortBy: z.enum(["rm_sku", "rm_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
 export type QueryRMIssuanceRekapDTO = z.infer<typeof QueryRMIssuanceRekapSchema>;
 
 export const ResponseRMIssuanceRekapSchema = z.object({
   rm_slug: z.string(),
-  rm_barcode: z.string(),
+  rm_sku: z.string(),
   rm_name: z.string(),
   rm_unit: z.string().nullable(),
   channels: z.array(z.object({ channel_code: z.string(), channel_name: z.string(), qty: z.number().finite().nonnegative() })),
@@ -92,7 +92,7 @@ export const ResponseRMIssuanceLockSchema = z.object({ affected: z.number().int(
 export type ResponseRMIssuanceLockDTO = z.infer<typeof ResponseRMIssuanceLockSchema>;
 
 // Dynamic column IDs are those used by the period and rekap tables.
-export const RM_ISSUANCE_REPORT_COLUMN_KEYS = ["rm_barcode", "rm_name", "rm_unit", "total_qty", "locked", "updated_at"] as const;
+export const RM_ISSUANCE_REPORT_COLUMN_KEYS = ["rm_sku", "rm_name", "rm_unit", "total_qty", "locked", "updated_at"] as const;
 const reportPeriod = z.object({ year: z.number().int().min(2020).max(2099), month: z.number().int().min(1).max(12) }).strict();
 const reportChannel = z.object({ code: z.string().trim().min(1).max(40), name: z.string() }).strict();
 const issuanceReportColumn = z.union([
@@ -136,7 +136,7 @@ export const ResponseRMIssuanceReportSchema = ResponseTableReportSchema.safeExte
 });
 export type ResponseRMIssuanceReportDTO = z.infer<typeof ResponseRMIssuanceReportSchema>;
 
-export const RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS = ["rm_barcode", "rm_name", "rm_unit", "total_qty", "locked"] as const;
+export const RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS = ["rm_sku", "rm_name", "rm_unit", "total_qty", "locked"] as const;
 const rekapReportColumn = z.union([z.enum(RM_ISSUANCE_REKAP_REPORT_COLUMN_KEYS), z.templateLiteral(["channel_", z.string().min(1).max(40)])]);
 const rekapReportQuery = z.object({
   year: z.number().and(QueryRMIssuanceRekapSchema.shape.year),

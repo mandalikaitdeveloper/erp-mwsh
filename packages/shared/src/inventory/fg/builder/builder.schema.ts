@@ -1,12 +1,6 @@
 import { z } from "zod";
 import { RequestFGSchema, ResponseFGSchema } from "../fg.schema.js";
-import {
-  MAX_FG_BUILDER_SUPPLIER_ROWS,
-  MAX_RM_SUPPLIERS,
-  MAX_RM_SUPPLIERS_MESSAGE,
-  RequestRMSchema,
-  RequestSupplierMaterialSchema,
-} from "../../rm/rm.schema.js";
+import { MAX_FG_BUILDER_SUPPLIER_ROWS, RequestRMSchema } from "../../rm/rm.schema.js";
 
 // Mirrors the quantity rule already enforced by the Recipe module so a recipe
 // written through the builder is indistinguishable from one written directly.
@@ -44,44 +38,17 @@ const BuilderRecipeSchema = z.object({
   items: z.array(RecipeItemSchema).max(50, "Resep maksimal 50 bahan baku"),
 });
 
+// Item master: the builder creates an FG item only (ui.md "Create dialog": one role). The pair fields
+// (create_paired_rm, paired_rm_quantity, paired_rm_suppliers) are gone; the RM role is added later.
 export const RequestFGBuilderSchema = z.object({
-  // README PC3: the builder has its own pair fields; a `paired_rm` in the FG body answers 422.
-  fg: RequestFGSchema.extend({ paired_rm: z.never({ message: "Gunakan create_paired_rm pada Builder" }).optional() }),
-  create_paired_rm: z.boolean().optional().default(false),
-  paired_rm_quantity: QUANTITY_SCHEMA.optional(),
-  paired_rm_suppliers: z.array(RequestSupplierMaterialSchema).max(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE).optional(),
+  fg: RequestFGSchema,
   recipe: BuilderRecipeSchema.nullable().optional(),
 })
-  // V1: the paired RM copies FG.unit, and RequestRMSchema requires a unit.
-  .refine((v) => !v.create_paired_rm || (v.fg.unit != null && v.fg.unit.trim().length > 0), {
-    message: "Satuan (UOM) wajib diisi saat membuat RM pasangan",
-    path: ["fg", "unit"],
-  })
-  // V2: the paired RM copies FG.code into RawMaterial.barcode (VarChar 50).
-  .refine((v) => !v.create_paired_rm || v.fg.code.length <= 50, {
-    message: "Kode produk maksimal 50 karakter saat membuat RM pasangan (dipakai sebagai barcode RM)",
-    path: ["fg", "code"],
-  })
-  // V3
-  .refine((v) => v.create_paired_rm || v.paired_rm_suppliers == null, {
-    message: "Supplier RM pasangan hanya berlaku bila RM pasangan dibuat",
-    path: ["paired_rm_suppliers"],
-  })
-  // V11
-  .refine((v) => v.create_paired_rm || v.paired_rm_quantity == null, {
-    message: "Kuantitas RM pasangan hanya berlaku bila RM pasangan dibuat",
-    path: ["paired_rm_quantity"],
-  })
-  // V7
-  .refine(
-    (v) => (v.paired_rm_suppliers ?? []).filter((s) => s.is_preferred).length <= 1,
-    { message: "Hanya satu supplier yang boleh preferred", path: ["paired_rm_suppliers"] },
-  )
   // rm-supplier-limit BR3: each array has its own limit; this bounds all of them together.
   .refine((v) => {
     const recipeRows = (v.recipe?.items ?? [])
       .reduce((total, item) => total + (item.mode === "NEW" ? item.rm.suppliers?.length ?? 0 : 0), 0);
-    return (v.paired_rm_suppliers?.length ?? 0) + recipeRows <= MAX_FG_BUILDER_SUPPLIER_ROWS;
+    return recipeRows <= MAX_FG_BUILDER_SUPPLIER_ROWS;
   }, { message: `Total supplier dalam satu produk maksimal ${MAX_FG_BUILDER_SUPPLIER_ROWS}`, path: ["recipe", "items"] })
   // V4
   .refine((v) => {
@@ -95,11 +62,9 @@ export const RequestFGBuilderSchema = z.object({
       .flatMap((i) => (i.mode === "NEW" ? [i.rm.name.trim().toLowerCase()] : []));
     return names.length === new Set(names).size;
   }, { message: "Nama bahan baku baru dipakai lebih dari sekali", path: ["recipe", "items"] })
-  // V6: a paired FG always gets a server-inserted 1:1 row, so an empty item
-  // list is legitimate only in that case.
+  // V6: a recipe needs at least one material (no server-inserted 1:1 pair row any more).
   .refine((v) => {
     if (v.recipe == null) return true;
-    if (v.create_paired_rm) return true;
     return v.recipe.items.length >= 1;
   }, { message: "Resep minimal punya 1 bahan baku", path: ["recipe", "items"] });
 
@@ -107,7 +72,6 @@ export type RequestFGBuilderDTO = z.input<typeof RequestFGBuilderSchema>;
 
 export const ResponseFGBuilderSchema = z.object({
   fg: ResponseFGSchema,
-  paired_rm_slug: z.string().nullable(),
   recipe_item_count: z.number().int(),
   created_rm_slugs: z.array(z.string()),
   created_supplier_slugs: z.array(z.string()),

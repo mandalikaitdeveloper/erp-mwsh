@@ -1,16 +1,15 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 import { RMIssuanceQtySchema } from "../quantity.schema.js";
+import { ItemSkuSchema } from "../../../item/item.fields.js";
 
-export const RM_ISSUANCE_IMPORT_HEADERS = { barcode: "BARCODE", qty: "QTY" } as const;
+// IM1b: the identity column is "SKU"; the importer maps the old header "BARCODE" (SKU_HEADER_ALIASES).
+export const RM_ISSUANCE_IMPORT_HEADERS = { sku: "SKU", qty: "QTY" } as const;
 
 export const RMIssuanceImportRowSchema = z.object({
-  [RM_ISSUANCE_IMPORT_HEADERS.barcode]: z.string()
-    .refine((value) => !/^[\t\r]/.test(value), "BARCODE tidak boleh diawali tab atau CR")
-    .trim()
-    .min(1, "BARCODE wajib diisi")
-    .max(50)
-    .refine((value) => !/^['=+\-@\t\r]/.test(value), "BARCODE tidak boleh diawali ', =, +, -, @, tab, atau CR"),
+  [RM_ISSUANCE_IMPORT_HEADERS.sku]: z.string()
+    .refine((value) => !/^[\t\r]/.test(value), "SKU tidak boleh diawali tab atau CR")
+    .pipe(ItemSkuSchema),
   [RM_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(sanitizeNumber, RMIssuanceQtySchema),
 }).strict();
 export type RMIssuanceImportRowDTO = z.input<typeof RMIssuanceImportRowSchema>;
@@ -33,7 +32,7 @@ export type ParamRMIssuanceImportDTO = z.infer<typeof ParamRMIssuanceImportSchem
 
 export const ResponseRMIssuanceImportRowSchema = z.object({
   rm_slug: z.string().nullable(),
-  barcode: z.string(),
+  sku: z.string(),
   qty: z.number().finite().nonnegative(),
   errors: z.array(z.string()),
 });

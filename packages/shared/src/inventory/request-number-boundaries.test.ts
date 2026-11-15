@@ -16,7 +16,7 @@ describe("inventory/location request JSON number boundaries", () => {
   });
 
   test("RM request numbers reject strings while nullable blanks remain null", () => {
-    const base = { name: "Kain Katun", unit: "Meter" };
+    const base = { sku: "RM-KAIN-01", name: "Kain Katun", unit: "Meter" };
     expect(RequestRMSchema.safeParse({ ...base, min_stock: "1" }).success).toBe(false);
     expect(RequestRMSchema.safeParse({ ...base, z_value: "1.65" }).success).toBe(false);
     expect(RequestRMSchema.safeParse({

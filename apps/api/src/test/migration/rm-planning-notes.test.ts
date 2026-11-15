@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { fkTarget, insertItemParent } from "./item-parents.js";
 
 // Runs on the real migrated tables of 20261111160000_rm_planning_notes. Every test works in one
 // transaction and rolls it back (L021). Rules: docs/modules/forecast/rm-notes/data.md.
@@ -42,8 +43,9 @@ async function expectRefused(sql: string, params: unknown[], code: Refusal, cons
   expect(violated).toBe(constraint);
 }
 
+// Item master FK graph: notes and revisions reference the RM role row of an item.
 async function seedRawMaterial(id: string): Promise<void> {
-  await client.query(`INSERT INTO "raw_materials" (id, slug, name) VALUES ($1::text, $1::text, $1::text)`, [id]);
+  await insertItemParent(client, id, { rm: true });
 }
 
 const INSERT_NOTE = `
@@ -76,16 +78,18 @@ describe("20261111160000_rm_planning_notes: rm_planning_notes", () => {
     });
   });
 
-  test("an RM with a note or a revision cannot be deleted (D11, Restrict)", async () => {
+  test("an RM role with a note or a revision cannot be deleted (D11, Restrict)", async () => {
+    expect(await fkTarget(client, "rm_planning_notes_rm_id_fkey")).toEqual({ target: "raw_material_details", confdeltype: "r" });
+    expect(await fkTarget(client, "rm_planning_note_revisions_rm_id_fkey")).toEqual({ target: "raw_material_details", confdeltype: "r" });
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict");
       await client.query(INSERT_NOTE, ["rm-note-restrict", 11, 2026, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict"], "23001", "rm_planning_notes_rm_id_fkey");
+      await expectRefused(`DELETE FROM "raw_material_details" WHERE item_id = $1`, ["rm-note-restrict"], "23001", "rm_planning_notes_rm_id_fkey");
     });
     await inRolledBackTransaction(async () => {
       await seedRawMaterial("rm-note-restrict-rev");
       await client.query(INSERT_REVISION, ["rm-note-restrict-rev", 11, 2026, null, "a"]);
-      await expectRefused(`DELETE FROM "raw_materials" WHERE id = $1`, ["rm-note-restrict-rev"], "23001", "rm_planning_note_revisions_rm_id_fkey");
+      await expectRefused(`DELETE FROM "raw_material_details" WHERE item_id = $1`, ["rm-note-restrict-rev"], "23001", "rm_planning_note_revisions_rm_id_fkey");
     });
   });
 });

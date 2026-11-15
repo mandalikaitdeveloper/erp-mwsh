@@ -39,7 +39,7 @@ const detail = {
   po_number: null,
   items: [{
     slug: "po-item-a",
-    rm: { slug: "rm-1", code: "RM00001", name: "Alcohol", uom: "L" },
+    rm: { slug: "rm-1", code: "RM00001", name: "Alcohol", uom: "L", item_kind: "ROLE", fg_role: false },
     ordered_qty: 10, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 10,
     manual_qty: 0, unit_price: 1_000, unit_price_idr: 1_000, line_total: 10_000, line_total_idr: 10_000,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,

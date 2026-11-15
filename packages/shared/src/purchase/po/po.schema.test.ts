@@ -425,7 +425,7 @@ describe("Purchase Order shared contract", () => {
       open_qty: 100,
       items: [{
         slug: "po-item-a",
-        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L", item_kind: "ROLE", fg_role: false },
         ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
         manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
@@ -461,7 +461,7 @@ describe("Purchase Order shared contract", () => {
       updated_at: new Date("2026-08-12T09:00:00.000Z"), item_count: 1,
       ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
       items: [{
-        slug: "po-item-missing", rm: { slug: "rm-missing", code: "RM-M", name: "RM Missing", uom: "KG" },
+        slug: "po-item-missing", rm: { slug: "rm-missing", code: "RM-M", name: "RM Missing", uom: "KG", item_kind: "ROLE", fg_role: false },
         ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
         manual_qty: 8_000, unit_price: 1, unit_price_idr: 1, line_total: 8_000, line_total_idr: 8_000,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
@@ -492,7 +492,7 @@ describe("Purchase Order shared contract", () => {
       item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
       items: [{
         slug: "po-free-sample-item",
-        rm: { slug: "sample-rm", code: null, name: "Free sample", uom: "EA" },
+        rm: { slug: "sample-rm", code: null, name: "Free sample", uom: "EA", item_kind: "ROLE", fg_role: false },
         ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
         manual_qty: 1, unit_price: 0, unit_price_idr: 0, line_total: 0, line_total_idr: 0,
         expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
@@ -507,7 +507,7 @@ describe("Purchase Order shared contract", () => {
     const itemSchema = ResponsePurchaseOrderSchema.shape.items.unwrap().element;
     const item = {
       slug: "po-item-a",
-      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L", item_kind: "ROLE", fg_role: false },
       ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
       manual_qty: 100, unit_price: 45_000, unit_price_idr: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
       expected_delivery_date: null, estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
@@ -1039,7 +1039,7 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
     ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
   };
   const item = {
-    slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
     ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
     manual_qty: 100, unit_price: 1, unit_price_idr: 1, line_total: 100, line_total_idr: 100,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

@@ -21,7 +21,7 @@ const FGIssuanceChannelInfoSchema = z.object({ code: z.string(), name: z.string(
 
 export const ResponseFGIssuanceSchema = z.object({
   fg_slug: z.string(),
-  fg_code: z.string(),
+  fg_sku: z.string(),
   fg_name: z.string(),
   fg_size: z.number().nullable(),
   period_qtys: z.array(FGPeriodQtySchema),
@@ -43,7 +43,7 @@ export const QueryFGIssuanceSchema = z.object({
   search: z.string().optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
-  sortBy: z.enum(["fg_code", "fg_name", "total_qty", "updated_at"]).default("total_qty").optional(),
+  sortBy: z.enum(["fg_sku", "fg_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
 export type QueryFGIssuanceDTO = z.infer<typeof QueryFGIssuanceSchema>;
@@ -60,14 +60,14 @@ export const QueryFGIssuanceRekapSchema = z.object({
   search: z.string().optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
-  sortBy: z.enum(["fg_code", "fg_name", "total_qty"]).default("total_qty").optional(),
+  sortBy: z.enum(["fg_sku", "fg_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
 export type QueryFGIssuanceRekapDTO = z.infer<typeof QueryFGIssuanceRekapSchema>;
 
 export const ResponseFGIssuanceRekapSchema = z.object({
   fg_slug: z.string(),
-  fg_code: z.string(),
+  fg_sku: z.string(),
   fg_name: z.string(),
   fg_size: z.number().nullable(),
   channels: z.array(z.object({ channel_code: z.string(), channel_name: z.string(), qty: z.number().int().nonnegative() })),
@@ -90,7 +90,7 @@ export const ResponseFGIssuanceLockSchema = z.object({ affected: z.number().int(
 export type ResponseFGIssuanceLockDTO = z.infer<typeof ResponseFGIssuanceLockSchema>;
 
 // Dynamic column IDs are those used by the period and rekap tables.
-export const FG_ISSUANCE_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "total_qty", "locked", "updated_at"] as const;
+export const FG_ISSUANCE_REPORT_COLUMN_KEYS = ["fg_sku", "fg_name", "total_qty", "locked", "updated_at"] as const;
 const reportPeriod = z.object({ year: z.number().int().min(2020).max(2099), month: z.number().int().min(1).max(12) }).strict();
 const reportChannel = z.object({ code: z.string().trim().min(1).max(40), name: z.string() }).strict();
 const issuanceReportColumn = z.union([
@@ -134,7 +134,7 @@ export const ResponseFGIssuanceReportSchema = ResponseTableReportSchema.safeExte
 });
 export type ResponseFGIssuanceReportDTO = z.infer<typeof ResponseFGIssuanceReportSchema>;
 
-export const FG_ISSUANCE_REKAP_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "total_qty", "locked"] as const;
+export const FG_ISSUANCE_REKAP_REPORT_COLUMN_KEYS = ["fg_sku", "fg_name", "total_qty", "locked"] as const;
 const rekapReportColumn = z.union([z.enum(FG_ISSUANCE_REKAP_REPORT_COLUMN_KEYS), z.templateLiteral(["channel_", z.string().min(1).max(40)])]);
 const rekapReportQuery = z.object({
   year: z.number().and(QueryFGIssuanceRekapSchema.shape.year),

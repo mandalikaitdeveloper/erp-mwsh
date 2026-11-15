@@ -18,19 +18,19 @@ import {
   RequestFGSchema,
   ResponseFGBulkStatusSchema,
   ResponseFGCleanSchema,
-  ResponseFGDeleteSchema,
   QueryFGDeleteSchema,
-  type ResponseFGDeleteDTO,
   ResponseFGSchema,
 } from "./fg.schema.js";
-import { RequestFGBuilderSchema } from "./builder/builder.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
-import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
+import { FGIssuanceImportRowSchema } from "../issuance/fg/import/import.schema.js";
 
 const forbiddenPrefixes = ["'FG-001", "=1+1", "+SUM(A1:A2)", "-1+1", "@cmd", "\t=1+1", "\r=1+1"];
 
+// Item master (IM1b, IM3, IM19): sku replaces code, roles replaces the pair fields. The removed
+// pair features (paired RM on the row, delete response, paired stock setting) are covered by
+// fg.item-master.schema.test.ts, which asserts that the fields are gone.
 const responseFG = {
-  code: "FG-001",
+  sku: "FG-001",
   slug: "fg-001",
   name: "Rose 100",
   gender: "UNISEX" as const,
@@ -45,20 +45,20 @@ const responseFG = {
   updated_at: new Date(),
   deleted_at: null,
   forecast_param: null,
-  paired_rm: null,
+  roles: ["FG"] as ("FG" | "RM")[],
 };
 
 describe("FG lifecycle statuses", () => {
-  test.each(["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"])("accepts %s across create, update, query and response", (status) => {
-    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(true);
+  test.each(["ACTIVE", "DISCONTINUE", "NEW_LAUNCHING"])("accepts %s across create, update, query and response", (status) => {
+    expect(RequestFGSchema.safeParse({ sku: "FG-001", name: "Test FG", size: 1, status }).success).toBe(true);
     expect(RequestFGSchema.partial().safeParse({ status }).success).toBe(true);
     expect(QueryFGSchema.safeParse({ status }).success).toBe(true);
     expect(RequestFGBulkStatusSchema.safeParse({ slugs: ["fg-001"], status }).success).toBe(true);
     expect(ResponseFGSchema.safeParse({ ...responseFG, status, forecast_group: null }).success).toBe(true);
   });
 
-  test.each(["DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
-    expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(false);
+  test.each(["PENDING", "FAVOURITE", "DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
+    expect(RequestFGSchema.safeParse({ sku: "FG-001", name: "Test FG", size: 1, status }).success).toBe(false);
     expect(QueryFGSchema.safeParse({ status }).success).toBe(false);
   });
 });
@@ -95,17 +95,17 @@ describe("FG bulk status contract", () => {
 
     const details = {
       blocked: [
-        { slug: "fg-missing", code: null, reason: "UNAVAILABLE" },
-        { slug: "fg-locked", code: "FG-002", reason: "PRODEV_OPEN_MEMBER" },
+        { slug: "fg-missing", sku: null, reason: "UNAVAILABLE" },
+        { slug: "fg-locked", sku: "FG-002", reason: "PRODEV_OPEN_MEMBER" },
       ],
     } satisfies FGBulkStatusBlockedDetailsDTO;
     expect(FGBulkStatusBlockedDetailsSchema.parse(details)).toEqual(details);
     expect(FGBulkStatusBlockedDetailsSchema.safeParse({ blocked: [] }).success).toBe(false);
     expect(FGBulkStatusBlockedDetailsSchema.safeParse({
-      blocked: [{ slug: "fg-locked", code: null, reason: "PRODEV_OPEN_MEMBER" }],
+      blocked: [{ slug: "fg-locked", sku: null, reason: "PRODEV_OPEN_MEMBER" }],
     }).success).toBe(false);
     expect(FGBulkStatusBlockedDetailsSchema.safeParse({
-      blocked: [{ slug: "fg-missing", code: "FG-002", reason: "UNAVAILABLE" }],
+      blocked: [{ slug: "fg-missing", sku: "FG-002", reason: "UNAVAILABLE" }],
     }).success).toBe(false);
   });
 });
@@ -125,81 +125,20 @@ describe("FG response forecast group membership", () => {
   });
 });
 
-describe("FG paired FG stock setting (README F1–F3, H06)", () => {
-  const fg = { code: "FG-001", name: "Test FG", size: 1 };
+describe("FG roles on the row (IM2, IM19)", () => {
   const row = { ...responseFG, forecast_group: null };
 
-  test.each([true, false])("the request keeps %s", (value) => {
-    expect(RequestFGSchema.parse({ ...fg, count_fg_stock_in_rm_planning: value }).count_fg_stock_in_rm_planning).toBe(value);
+  test.each<[("FG" | "RM")[]]>([[["FG"]], [["FG", "RM"]]])("parses roles %p", (roles) => {
+    expect(ResponseFGSchema.parse({ ...row, roles }).roles).toEqual(roles);
   });
 
-  test("the request leaves an omitted value undefined, so an edit keeps the stored value", () => {
-    const parsed = RequestFGSchema.parse(fg);
-    expect(parsed.count_fg_stock_in_rm_planning).toBeUndefined();
-    expect(parsed).not.toHaveProperty("count_fg_stock_in_rm_planning");
-  });
-
-  test.each(["true", 1, 0, null, {}])("the request rejects the non-boolean %p with an Indonesian message", (value) => {
-    const result = RequestFGSchema.safeParse({ ...fg, count_fg_stock_in_rm_planning: value });
-    expect(result.success).toBe(false);
-    if (result.success) return;
-    expect(result.error.issues).toHaveLength(1);
-    expect(result.error.issues[0]?.path).toEqual(["count_fg_stock_in_rm_planning"]);
-    expect(result.error.issues[0]?.message).toBe("Pengaturan stok FG di RM wajib berupa boolean");
-  });
-
-  test("the FG Builder request inherits the field through RequestFGSchema", () => {
-    expect(RequestFGBuilderSchema.parse({ fg: { ...fg, count_fg_stock_in_rm_planning: true } }).fg.count_fg_stock_in_rm_planning).toBe(true);
-    expect(RequestFGBuilderSchema.parse({ fg }).fg.count_fg_stock_in_rm_planning).toBeUndefined();
-    expect(RequestFGBuilderSchema.safeParse({ fg: { ...fg, count_fg_stock_in_rm_planning: "yes" } }).success).toBe(false);
-  });
-
-  test.each([true, false])("the response keeps %s", (value) => {
-    expect(ResponseFGSchema.parse({ ...row, count_fg_stock_in_rm_planning: value }).count_fg_stock_in_rm_planning).toBe(value);
-  });
-
-  test("the response field is optional, so a row without it still parses", () => {
-    expect(ResponseFGSchema.safeParse(row).success).toBe(true);
-  });
-
-  test.each(["true", 1, null])("the response rejects the non-boolean %p", (value) => {
-    expect(ResponseFGSchema.safeParse({ ...row, count_fg_stock_in_rm_planning: value }).success).toBe(false);
+  test.each([{ roles: undefined }, { roles: ["FG", "FG"] }, { roles: ["GENERAL"] }, { roles: "FG" }])("rejects invalid roles %#", (value) => {
+    expect(ResponseFGSchema.safeParse({ ...row, ...value }).success).toBe(false);
   });
 });
 
-describe("FG paired RM contract", () => {
-  const row = { ...responseFG, forecast_group: null };
-  const pairedRm = { slug: "rm-rose-100", barcode: "8990000000001", name: "Rose 100 RM" };
-
-  test("parses a row without a paired RM and a row with a live or trashed paired RM", () => {
-    expect(ResponseFGSchema.parse(row).paired_rm).toBeNull();
-    expect(ResponseFGSchema.parse({ ...row, paired_rm: { ...pairedRm, is_deleted: false } }).paired_rm)
-      .toEqual({ ...pairedRm, is_deleted: false });
-    expect(ResponseFGSchema.parse({ ...row, paired_rm: { ...pairedRm, barcode: null, is_deleted: true } }).paired_rm)
-      .toEqual({ ...pairedRm, barcode: null, is_deleted: true });
-  });
-
-  test.each([
-    { paired_rm: undefined },
-    { paired_rm: pairedRm },
-    { paired_rm: { ...pairedRm, is_deleted: "false" } },
-    { paired_rm: { ...pairedRm, slug: undefined, is_deleted: false } },
-  ])("rejects an invalid paired RM on the row %#", (value) => {
-    expect(ResponseFGSchema.safeParse({ ...row, ...value }).success).toBe(false);
-  });
-
-  test("parses the delete response with and without a trashed paired RM", () => {
-    const withoutRm = { slug: "fg-001", paired_rm: null } satisfies ResponseFGDeleteDTO;
-    const withRm = { slug: "fg-001", paired_rm: pairedRm } satisfies ResponseFGDeleteDTO;
-    const withRmWithoutBarcode = { slug: "fg-001", paired_rm: { ...pairedRm, barcode: null } } satisfies ResponseFGDeleteDTO;
-
-    expect(ResponseFGDeleteSchema.parse(withoutRm)).toEqual(withoutRm);
-    expect(ResponseFGDeleteSchema.parse(withRm)).toEqual(withRm);
-    expect(ResponseFGDeleteSchema.parse(withRmWithoutBarcode)).toEqual(withRmWithoutBarcode);
-    expect(ResponseFGDeleteSchema.safeParse({ slug: "fg-001" }).success).toBe(false);
-    expect(ResponseFGDeleteSchema.safeParse({ paired_rm: null }).success).toBe(false);
-  });
-
+// T1 N1: the pair detail schema stays until T3 removes its importer (fg.service.ts).
+describe("FG paired RM in use details (kept until T3)", () => {
   test("parses the paired RM in use details from 1 to 20 FG codes", () => {
     const one = { rm_slug: "rm-rose-100", fg_codes: ["FG-002"], total: 1 } satisfies FGPairedRmInUseDetailsDTO;
     const twenty = {
@@ -226,29 +165,29 @@ describe("FG paired RM contract", () => {
   });
 });
 
-describe("FG code spreadsheet safety", () => {
-  test.each(forbiddenPrefixes)("RequestFGSchema rejects %s", (code) => {
-    expect(RequestFGSchema.safeParse({ code, name: "Test FG", size: 1 }).success).toBe(false);
+describe("FG SKU spreadsheet safety", () => {
+  test.each(forbiddenPrefixes)("RequestFGSchema rejects %s", (sku) => {
+    expect(RequestFGSchema.safeParse({ sku, name: "Test FG", size: 1 }).success).toBe(false);
   });
 
-  test.each(forbiddenPrefixes)("FGImportRowSchema rejects %s", (code) => {
+  test.each(forbiddenPrefixes)("FGImportRowSchema rejects %s", (sku) => {
     expect(FGImportRowSchema.safeParse({
-      CODE: code,
+      SKU: sku,
       NAME: "Test FG",
       GENDER: "UNISEX",
       SIZE: 1,
     }).success).toBe(false);
   });
 
-  test.each(forbiddenPrefixes)("FGIssuanceImportRowSchema rejects %s", (code) => {
-    expect(FGIssuanceImportRowSchema.safeParse({ CODE: code, QTY: 1 }).success).toBe(false);
+  test.each(forbiddenPrefixes)("FGIssuanceImportRowSchema rejects %s", (sku) => {
+    expect(FGIssuanceImportRowSchema.safeParse({ SKU: sku, QTY: 1 }).success).toBe(false);
   });
 });
 
 describe("FG percentage bounds", () => {
   test.each([0, 100, 125, 200])("accepts CRUD percentage value %s", (value) => {
     expect(RequestFGSchema.safeParse({
-      code: "FG-001",
+      sku: "FG-001",
       name: "Test FG",
       size: 1,
       distribution_percentage: value,
@@ -258,7 +197,7 @@ describe("FG percentage bounds", () => {
 
   test.each([-0.01, 200.01])("rejects CRUD percentage value %s", (value) => {
     expect(RequestFGSchema.safeParse({
-      code: "FG-001",
+      sku: "FG-001",
       name: "Test FG",
       size: 1,
       distribution_percentage: value,
@@ -268,7 +207,7 @@ describe("FG percentage bounds", () => {
 
   test.each([0, 100, 125, 200])("accepts import percentage value %s", (value) => {
     expect(FGImportRowSchema.safeParse({
-      CODE: "FG-001",
+      SKU: "FG-001",
       NAME: "Test FG",
       GENDER: "UNISEX",
       SIZE: 1,
@@ -279,7 +218,7 @@ describe("FG percentage bounds", () => {
 
   test.each([-0.01, 200.01])("rejects import percentage value %s", (value) => {
     expect(FGImportRowSchema.safeParse({
-      CODE: "FG-001",
+      SKU: "FG-001",
       NAME: "Test FG",
       GENDER: "UNISEX",
       SIZE: 1,
@@ -290,7 +229,7 @@ describe("FG percentage bounds", () => {
 
   test("parses CSV numeric strings while preserving blank defaults and optionals", () => {
     const row = FGImportRowSchema.parse({
-      CODE: "FG-001",
+      SKU: "FG-001",
       NAME: "Test FG",
       GENDER: "UNISEX",
       SIZE: "12",
@@ -306,7 +245,7 @@ describe("FG percentage bounds", () => {
     expect(row["Z VALUE"]).toBeUndefined();
     expect(row["LEAD TIME"]).toBeUndefined();
     expect(FGImportRowSchema.safeParse({
-      CODE: "FG-001",
+      SKU: "FG-001",
       NAME: "Test FG",
       GENDER: "UNISEX",
       SIZE: "0x10",
@@ -317,7 +256,7 @@ describe("FG percentage bounds", () => {
 describe("FG request validation messages", () => {
   test("returns Bahasa Indonesia messages for invalid required and numeric fields", () => {
     const result = RequestFGSchema.safeParse({
-      code: "",
+      sku: "",
       name: "",
       size: 0,
       z_value: 0,
@@ -330,7 +269,7 @@ describe("FG request validation messages", () => {
     if (result.success) return;
 
     expect(result.error.issues.map((issue) => issue.message)).toEqual([
-      "CODE wajib diisi",
+      "SKU wajib diisi",
       "Nama FG wajib diisi",
       "Ukuran minimal 1",
       "Z value harus lebih dari 0",
@@ -342,7 +281,7 @@ describe("FG request validation messages", () => {
 
   test("keeps empty category and unit as strings after trimming", () => {
     const result = RequestFGSchema.parse({
-      code: "FG-001",
+      sku: "FG-001",
       name: "Test FG",
       size: 1,
       category: "   ",
@@ -355,7 +294,7 @@ describe("FG request validation messages", () => {
 });
 
 describe("FG create forecast group assignment", () => {
-  const fg = { code: "FG_GROUP", name: "Grouped FG", size: 100 };
+  const fg = { sku: "FG_GROUP", name: "Grouped FG", size: 100 };
   const assignment = { id: "10000000-0000-4000-8000-000000000001", version: 1, role: "MAIN_BOTTLE" };
   test("preserves assignment in the create contract", () => {
     expect(RequestFGSchema.parse({ ...fg, forecast_group: assignment })).toHaveProperty("forecast_group", assignment);
@@ -416,7 +355,8 @@ describe("ResponseFGCleanSchema", () => {
   });
 });
 
-describe("FG paired RM link contract (README P1–P5, AB11)", () => {
+// T1 N1: the pair request and codes stay until T5 and T6 remove their importers.
+describe("FG paired RM link contract (README P1–P5, AB11; kept until T5/T6)", () => {
   test("RequestFGPairedRmSchema accepts both modes", () => {
     expect(RequestFGPairedRmSchema.parse({ mode: "EXISTING", rm_slug: " kertas-tester " })).toEqual({ mode: "EXISTING", rm_slug: "kertas-tester" });
     expect(RequestFGPairedRmSchema.parse({ mode: "NEW" })).toEqual({ mode: "NEW" });
@@ -449,30 +389,12 @@ describe("FG paired RM link contract (README P1–P5, AB11)", () => {
   });
 });
 
-describe("FG pair at create and delete option (README PC1, PC3, TD1, TD4, AB26)", () => {
-  const fg = { code: "FG-001", name: "Test FG", size: 1 };
-
-  test("RequestFGSchema accepts no pair, mode EXISTING, and mode NEW", () => {
-    expect(RequestFGSchema.parse(fg).paired_rm).toBeUndefined();
-    expect(RequestFGSchema.parse({ ...fg, paired_rm: { mode: "EXISTING", rm_slug: "kertas" } }).paired_rm).toEqual({ mode: "EXISTING", rm_slug: "kertas" });
-    expect(RequestFGSchema.parse({ ...fg, paired_rm: { mode: "NEW" } }).paired_rm).toEqual({ mode: "NEW" });
-  });
-
-  test("RequestFGSchema refuses an RM slug in mode NEW and an unknown mode", () => {
-    expect(RequestFGSchema.safeParse({ ...fg, paired_rm: { mode: "NEW", rm_slug: "x" } }).success).toBe(false);
-    expect(RequestFGSchema.safeParse({ ...fg, paired_rm: { mode: "REPLACE" } }).success).toBe(false);
-  });
-
+// T1 N1: the delete option stays until T3 removes its importer (fg.route.ts, fg.controller.ts).
+describe("FG delete option (README TD1; kept until T3)", () => {
   test("QueryFGDeleteSchema defaults to true and parses the string values", () => {
     expect(QueryFGDeleteSchema.parse({})).toEqual({ trash_paired_rm: true });
     expect(QueryFGDeleteSchema.parse({ trash_paired_rm: "false" })).toEqual({ trash_paired_rm: false });
     expect(QueryFGDeleteSchema.parse({ trash_paired_rm: "true" })).toEqual({ trash_paired_rm: true });
     expect(QueryFGDeleteSchema.safeParse({ trash_paired_rm: "maybe" }).success).toBe(false);
-  });
-
-  test("ResponseFGDeleteSchema parses with and without released_rm", () => {
-    expect(ResponseFGDeleteSchema.parse({ slug: "fg-a", paired_rm: null }).released_rm).toBeUndefined();
-    const released = { slug: "rm-a", barcode: null, name: "RM A" };
-    expect(ResponseFGDeleteSchema.parse({ slug: "fg-a", paired_rm: null, released_rm: released }).released_rm).toEqual(released);
   });
 });

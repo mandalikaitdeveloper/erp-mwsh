@@ -290,7 +290,7 @@ describe("Forecast Settings contracts", () => {
         fg_slug: "fg-100",
         fg_code: null,
         fg_name: "EDP 100",
-        status: "FAVOURITE",
+        status: "NEW_LAUNCHING",
         reference_distribution_percentage: 75,
         distribution_percentage: 80,
         safety_percentage: 25,

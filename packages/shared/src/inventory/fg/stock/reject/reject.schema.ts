@@ -41,7 +41,7 @@ export const ResponseRejectFGSchema = z.object({
   version: z.number().int().positive(),
   status: ConditionDocumentStatusEnumSchema,
   operation: ConditionDocumentOperationEnumSchema,
-  fg: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
+  fg: z.object({ slug: z.string(), sku: z.string(), name: z.string() }),
   location: StockConditionLocationSchema,
   occurred_on: StockBusinessDateSchema,
   qty: FGStockQuantitySchema,

@@ -14,7 +14,7 @@ test("RMIssuanceRekap strict membership", () => {
 test("RMIssuanceRekap public response",()=>{expect(ResponseRMIssuanceRekapReportSchema.safeParse({title:"Report",columns:[{key:"secret",label:"Secret"}],rows:[{secret:1}],total:1}).success).toBe(false);});
 
 test("RM issuance strict period and metadata boundaries", () => {
- const query={start_year:2026,start_month:1,end_year:2026,end_month:12,rm_slug:"product",channel_code:"WH",search:"x",sortBy:"rm_barcode",sortOrder:"asc"};
+ const query={start_year:2026,start_month:1,end_year:2026,end_month:12,rm_slug:"product",channel_code:"WH",search:"x",sortBy:"rm_sku",sortOrder:"asc"};
  expect(RequestRMIssuanceReportSchema.safeParse({scope:"ALL",query,columns:["period_2026_1","channel_WH","total_qty"]}).success).toBe(true);
  for(const invalid of [{...query,start_year:"2026"},{...query,start_month:"1"},{...query,start_month:13},{...query,start_year:2019},{...query,start_year:2100},{...query,end_year:2025},{...query,end_month:0},{...query,start_month:1.5},{...query,sortBy:"secret"}]) expect(RequestRMIssuanceReportSchema.safeParse({scope:"ALL",query:invalid}).success).toBe(false);
  for(const invalid of [{year:"2026",month:1},{year:2026,month:"1"},{year:2026,month:13},{year:2019,month:1}]) expect(RequestRMIssuanceRekapReportSchema.safeParse({scope:"ALL",query:invalid}).success).toBe(false);

@@ -33,6 +33,14 @@ export const RMStockBalanceQuantitySchema = z
   .max(Number.MAX_SAFE_INTEGER)
   .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
 export type RMStockBalanceQuantityDTO = z.infer<typeof RMStockBalanceQuantitySchema>;
+// GOOD, physical, and available balances of the RM view of a dual-role item (IM11): may be negative.
+export const RMStockSignedBalanceQuantitySchema = z
+  .number()
+  .finite()
+  .min(-Number.MAX_SAFE_INTEGER)
+  .max(Number.MAX_SAFE_INTEGER)
+  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+export type RMStockSignedBalanceQuantityDTO = z.infer<typeof RMStockSignedBalanceQuantitySchema>;
 export const FGStockBalanceQuantitySchema = z.number().int("Qty FG harus bilangan bulat").min(0).max(Number.MAX_SAFE_INTEGER);
 export type FGStockBalanceQuantityDTO = z.infer<typeof FGStockBalanceQuantitySchema>;
 // GOOD, physical, and available FG balances in read responses: an integration stock document may
@@ -86,7 +94,8 @@ const documentFields = {
   version: z.number().int().positive(),
   status: ConditionDocumentStatusEnumSchema,
   operation: ConditionDocumentOperationEnumSchema,
-  item: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string() }),
+  // IM1b: every item has a SKU (items.sku NOT NULL).
+  item: z.object({ slug: z.string(), sku: z.string(), name: z.string() }),
   location: StockConditionLocationSchema,
   occurred_on: StockBusinessDateSchema,
   reason: z.string(),

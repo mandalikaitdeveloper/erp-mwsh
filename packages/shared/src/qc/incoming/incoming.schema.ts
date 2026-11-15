@@ -47,7 +47,7 @@ export const QCRawMaterialReferenceSchema = z.object({
 });
 export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSchema>;
 
-// Paired FG of a Kertas Tester RM (handover to an FG warehouse).
+// The FG item a handover to an FG warehouse posts (qc/handover). Incoming lots no longer carry it.
 export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
 export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
 
@@ -65,9 +65,9 @@ export const QCLotReferenceSchema = z.object({
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
   destination_warehouse: QCWarehouseReferenceSchema,
-  // Additive: the stock kind the lot becomes at the handover receive, and the paired FG of an FG lot.
+  // Additive: the stock kind the lot becomes at the handover receive. Item master: the paired FG
+  // (`fg`) is gone; an FG lot stays the same item, which has the FG role.
   destination_kind: QCDestinationKindEnumSchema.optional(),
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
@@ -255,8 +255,6 @@ const QCIncomingLotResponseSchema = z.object({
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
-  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
-  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({

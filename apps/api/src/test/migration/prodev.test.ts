@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { fkTarget, insertItemParent } from "./item-parents.js";
 
 // Runs on the real migrated tables. Every test works in one transaction and rolls it back (L021).
 const client = new Client({ connectionString: env.DATABASE_URL });
@@ -45,8 +46,9 @@ async function expectRefused(
   if (constraint) expect(violated).toBe(constraint);
 }
 
+// Item master FK graph: Work Orders and Prodev corrections reference the RM role row of an item.
 async function seedRawMaterial(id: string): Promise<void> {
-  await client.query(`INSERT INTO "raw_materials" (id, slug, name) VALUES ($1::text, $1::text, $1::text)`, [id]);
+  await insertItemParent(client, id, { rm: true });
 }
 
 async function seedGroup(id: string): Promise<void> {
@@ -213,5 +215,12 @@ describe("prodev_new_launching_tables migration", () => {
       await expectRefused(updateCorrection, "23514", [-1], "prodev_recommendation_corrections_quantity_nonnegative");
       await client.query(updateCorrection, [null]);
     });
+  });
+
+  test("points the Prodev member and correction FKs at the role rows (item master FK graph)", async () => {
+    expect(await fkTarget(client, "prodev_projection_members_fg_id_fkey")).toEqual({ target: "finish_good_details", confdeltype: "r" });
+    expect(await fkTarget(client, "prodev_projection_members_reference_fg_id_fkey")).toEqual({ target: "finish_good_details", confdeltype: "r" });
+    expect(await fkTarget(client, "prodev_recommendation_corrections_rm_id_fkey")).toEqual({ target: "raw_material_details", confdeltype: "r" });
+    expect(await fkTarget(client, "rm_work_orders_rm_id_fkey")).toEqual({ target: "raw_material_details", confdeltype: "r" });
   });
 });

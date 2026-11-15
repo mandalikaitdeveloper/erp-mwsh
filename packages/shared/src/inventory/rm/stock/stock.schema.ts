@@ -2,7 +2,11 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../../lib/period-month.js";
 import { RMStockConditionEnumSchema } from "../../../enums.js";
-import { RMStockBalanceQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
+import {
+    RMStockBalanceQuantitySchema,
+    RMStockQuantitySchema,
+    RMStockSignedBalanceQuantitySchema,
+} from "../../stock-condition/stock-condition.schema.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryRMStockSchema = z.object({
@@ -12,7 +16,7 @@ export const QueryRMStockSchema = z.object({
     stock_condition: RMStockConditionEnumSchema.optional(),
     page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
-    sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
+    sortBy: z.enum(["sku", "name", "updated_at"]).default("updated_at"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryRMStockDTO = z.infer<typeof QueryRMStockSchema>;
@@ -32,19 +36,21 @@ export type RequestAdjustRMStockDTO = z.input<typeof RequestAdjustRMStockSchema>
 
 // ─── Condition balances (contract §3) ──────────────────────────────────
 // physical = GOOD + HOLD + REJECT. available = GOOD on an operational (STANDARD) warehouse.
+// Item master (IM8, IM11, L041): a dual-role item shares its balance with the FG view, where an
+// integration stock document may make GOOD negative. GOOD, physical, and available are signed here too.
 const rmBalances = {
-    good_qty: RMStockBalanceQuantitySchema,
+    good_qty: RMStockSignedBalanceQuantitySchema,
     hold_qty: RMStockBalanceQuantitySchema,
     reject_qty: RMStockBalanceQuantitySchema,
-    physical_qty: RMStockBalanceQuantitySchema,
-    available_qty: RMStockBalanceQuantitySchema,
+    physical_qty: RMStockSignedBalanceQuantitySchema,
+    available_qty: RMStockSignedBalanceQuantitySchema,
 };
 
 // ─── Response: List item ───────────────────────────────────────────────
 // total and locations[].qty keep their meaning: the physical total.
 export const ResponseRMStockSchema = z.object({
     slug: z.string(),
-    barcode: z.string().nullable(),
+    sku: z.string(),
     name: z.string(),
     total: z.number(),
     ...rmBalances,
@@ -78,7 +84,7 @@ export const QueryRMStockSummarySchema = z.object({
     search: z.string().trim().optional(),
     page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
-    sortBy: z.enum(["barcode", "name"]).default("barcode"),
+    sortBy: z.enum(["sku", "name"]).default("sku"),
     sortOrder: z.enum(["asc", "desc"]).default("asc"),
     period_month: PeriodMonthSchema.optional(),
     period_month_to: PeriodMonthSchema.optional(),
@@ -88,7 +94,7 @@ export type QueryRMStockSummaryDTO = z.infer<typeof QueryRMStockSummarySchema>;
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────
 export const ResponseRMStockSummarySchema = z.object({
     slug: z.string(),
-    barcode: z.string().nullable(),
+    sku: z.string(),
     name: z.string(),
     months: z.array(
         z.object({

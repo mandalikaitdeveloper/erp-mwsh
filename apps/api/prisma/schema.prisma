@@ -358,6 +358,7 @@ model Unit {
   name         String        @db.VarChar(100)
   finishGoods  FinishGood[]
   rawMaterials RawMaterial[]
+  items        Item[]
 
   @@index([name])
   // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
@@ -370,9 +371,12 @@ model FinishGoodSize {
   size        Int          @unique
   finishGoods FinishGood[]
 
+  finish_good_details FinishGoodDetail[]
+
   @@map("finish_good_sizes")
 }
 
+// K1: frozen history after the item master release (replaced by ItemCategory). Never written (K9).
 model FinishGoodCategory {
   id          Int          @id @default(autoincrement())
   slug        String       @unique @db.VarChar(100)
@@ -382,6 +386,9 @@ model FinishGoodCategory {
   @@map("finish_good_categories")
 }
 
+// K1: frozen history after the item master release (replaced by Item + FinishGoodDetail). Never written (K9).
+// Every column and index stays. Child FKs moved to FinishGoodDetail (data.md "FK graph"); only
+// fg_stocks, fg_issuances, and raw_materials.paired_fg_id still reference this model.
 model FinishGood {
   id          String    @id @default(uuid())
   code        String    @unique @db.VarChar(100)
@@ -402,21 +409,12 @@ model FinishGood {
   // Paired FG stock setting (FG README F1–F3): RM planning adds this FG's stock to its live paired RM. Default off; FG import never changes it.
   count_fg_stock_in_rm_planning Boolean @default(false)
 
-  category          FinishGoodCategory?      @relation(fields: [category_id], references: [id])
-  size              FinishGoodSize?          @relation(fields: [size_id], references: [id])
-  unit              Unit?                    @relation(fields: [unit_id], references: [id])
-  forecast_param    FinishGoodForecastParam?
-  recipe            FGRecipe?
-  paired_rm         RawMaterial?             @relation("FGPairedRM")
-  forecasts         Forecast[]
-  fg_safety_stocks  FGSafetyStock[]
-  fg_stocks         FGStock[]
-  fg_issuances      FGIssuance[]
-  qc_handover_items QCHandoverItem[]
-
-  prodev_member        ProdevProjectionMember?  @relation("ProdevMemberFg")
-  prodev_reference_for ProdevProjectionMember[] @relation("ProdevReferenceFg")
-  discontinue_anchors  DiscontinueAnchor[]
+  category     FinishGoodCategory? @relation(fields: [category_id], references: [id])
+  size         FinishGoodSize?     @relation(fields: [size_id], references: [id])
+  unit         Unit?               @relation(fields: [unit_id], references: [id])
+  paired_rm    RawMaterial?        @relation("FGPairedRM")
+  fg_stocks    FGStock[]
+  fg_issuances FGIssuance[]
 
   @@index([category_id])
   @@index([size_id])
@@ -442,8 +440,9 @@ model FinishGoodForecastParam {
   created_at                        DateTime      @default(now())
   updated_at                        DateTime      @updatedAt
 
-  fg             FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
-  forecast_group ForecastGroup? @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
+  // data.md "FK graph": retargeted to finish_good_details.item_id, Cascade (configuration, created with the role).
+  fg             FinishGoodDetail @relation(fields: [fg_id], references: [item_id], onDelete: Cascade)
+  forecast_group ForecastGroup?   @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
 
   @@index([forecast_group_id])
   @@index([forecast_role])
@@ -478,7 +477,8 @@ model Forecast {
   created_at                                 DateTime       @default(now())
   updated_at                                 DateTime       @updatedAt
 
-  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to finish_good_details.item_id, Restrict (history: blocks clean Trash and retention).
+  fg FinishGoodDetail @relation(fields: [fg_id], references: [item_id], onDelete: Restrict)
 
   @@unique([fg_id, month, year])
   @@index([status, year, month])
@@ -503,29 +503,30 @@ model FGSafetyStock {
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt
 
-  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to finish_good_details.item_id, Cascade (planning configuration).
+  fg FinishGoodDetail @relation(fields: [fg_id], references: [item_id], onDelete: Cascade)
 
   @@unique([fg_id, month, year])
   @@map("fg_safety_stocks")
 }
 
 model ForecastSetting {
-  id                    Int                @id @default(1)
-  use_lead_time         Boolean            @default(false)
-  forecast_method       ForecastMethod     @default(MODEL)
-  sales_history_months  Int                @default(3)
-  safety_window_months  Int                @default(4)
-  fg_forecast_active    Boolean            @default(true)
-  outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
+  id                                Int                @id @default(1)
+  use_lead_time                     Boolean            @default(false)
+  forecast_method                   ForecastMethod     @default(MODEL)
+  sales_history_months              Int                @default(3)
+  safety_window_months              Int                @default(4)
+  fg_forecast_active                Boolean            @default(true)
+  outlet_service_level              Decimal            @default(80) @db.Decimal(5, 2)
   // Safety Stock Gudang = Sales M-1 x this percentage. 0 = off. CHECK: 0, 10, ..., 70 (migration).
-  warehouse_safety_stock_percentage Int    @default(0) @db.SmallInt
+  warehouse_safety_stock_percentage Int                @default(0) @db.SmallInt
   // Shared horizon of the Forecast FG page: every viewer sees the same months. CHECK: 1..12 (migration).
-  fg_horizon_months     Int                @default(4) @db.SmallInt
-  auto_selection_metric ForecastAutoMetric @default(MAE)
-  auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
-  use_size_calc_default Boolean            @default(false)
-  updated_by            String?            @db.VarChar(100)
-  updated_at            DateTime           @updatedAt
+  fg_horizon_months                 Int                @default(4) @db.SmallInt
+  auto_selection_metric             ForecastAutoMetric @default(MAE)
+  auto_mape_threshold               Decimal?           @db.Decimal(7, 2)
+  use_size_calc_default             Boolean            @default(false)
+  updated_by                        String?            @db.VarChar(100)
+  updated_at                        DateTime           @updatedAt
 
   @@map("forecast_settings")
 }
@@ -617,7 +618,8 @@ model FGRecipe {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  fg    FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to finish_good_details.item_id, Restrict (history: blocks clean Trash and retention).
+  fg    FinishGoodDetail @relation(fields: [fg_id], references: [item_id], onDelete: Restrict)
   items FGRecipeItem[]
 
   @@index([updated_at])
@@ -633,8 +635,9 @@ model FGRecipeItem {
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
-  recipe FGRecipe    @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
-  rm     RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  recipe FGRecipe          @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm     RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@index([fg_id, rm_id])
   @@index([rm_id])
@@ -824,6 +827,7 @@ model OutletWarehouse {
   @@map("outlet_warehouses")
 }
 
+// K1: frozen history after the item master release (replaced by ItemCategory). Never written (K9).
 model RawMatCategories {
   id         Int           @id @default(autoincrement())
   name       String        @db.VarChar(255)
@@ -837,6 +841,9 @@ model RawMatCategories {
   @@map("raw_mat_categories")
 }
 
+// K1: frozen history after the item master release (replaced by Item + RawMaterialDetail). Never written (K9).
+// Every column and index stays. Child FKs moved to RawMaterialDetail (data.md "FK graph"); only
+// rm_stocks and rm_issuances still reference this model, and paired_fg_id keeps its FK to finish_goods.
 model RawMaterial {
   id                    String    @id @default(uuid())
   barcode               String?   @unique @db.VarChar(50)
@@ -852,28 +859,11 @@ model RawMaterial {
   updated_at            DateTime? @updatedAt
   deleted_at            DateTime?
 
-  unit                          Unit?                            @relation(fields: [unit_id], references: [id], onDelete: SetNull)
-  raw_mat_category              RawMatCategories?                @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
-  paired_fg                     FinishGood?                      @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
-  supplier_materials            SupplierMaterial[]
-  rm_stocks                     RMStock[]
-  rm_issuances                  RMIssuance[]
-  forecast_param                RawMaterialForecastParam?
-  rm_forecasts                  RMForecast[]
-  rm_safety_stocks              RMSafetyStock[]
-  need_overrides                RMNeedOverride[]
-  planning_visibilities         RMPlanningVisibility[]
-  recipe_items                  FGRecipeItem[]
-  work_orders                   RMWorkOrder[]
-  recommendation_corrections    RMRecommendationCorrection[]
-  planning_notes                RmPlanningNote[]
-  planning_note_revisions       RmPlanningNoteRevision[]
-  prodev_corrections            ProdevRecommendationCorrection[]
-  work_order_changes            RMWorkOrderChange[]
-  purchase_order_items          PurchaseOrderItem[]
-  purchase_approval_corrections PurchaseApprovalCorrection[]
-  anchor_group_item             RmAnchorGroupItem?
-  discontinue_anchors           DiscontinueAnchor[]
+  unit             Unit?             @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category RawMatCategories? @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  paired_fg        FinishGood?       @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
+  rm_stocks        RMStock[]
+  rm_issuances     RMIssuance[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -886,6 +876,264 @@ model RawMaterial {
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "raw_materials_name_trgm_idx")
   @@index([barcode(ops: raw("gin_trgm_ops"))], type: Gin, map: "raw_materials_barcode_trgm_idx")
   @@map("raw_materials")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Item master (docs/modules/inventory/item-master/data.md, ADR 0006). One physical good = one item;
+// a role is an active row in finish_good_details or raw_material_details (IM2).
+// ---------------------------------------------------------------------------------------------
+
+// data.md "Enums": IM3. Mirrors ITEM_STATUS in packages/shared/src/enums.ts (D06).
+enum ItemStatus {
+  ACTIVE
+  NEW_LAUNCHING
+  DISCONTINUE
+}
+
+// data.md "Enums": source table of an old id in item_legacy_refs (IM18). Internal, not on the wire.
+enum ItemLegacySource {
+  FG
+  RM
+}
+
+// data.md "Models": one category list for every item. Hard delete; P2003 → 409 (D11).
+model ItemCategory {
+  id         Int      @id @default(autoincrement())
+  slug       String   @unique @db.VarChar(255)
+  name       String   @db.VarChar(255)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  items Item[]
+
+  @@index([name])
+  @@map("item_categories")
+}
+
+// data.md "Models": one physical good with the fields shared by every role. id reuses the old FG
+// or RM id (a pair keeps the FG id). Soft delete with Trash, items_archive, and retention (D11).
+// sku is unique over every row, Trash included (IM1); item_sku_registry reserves it for ever.
+// CHECKs items_sku_check and items_name_check (~ '[^[:space:]]', L131) live in the migration SQL.
+model Item {
+  id          String     @id @default(uuid())
+  sku         String     @unique @db.VarChar(100)
+  slug        String     @unique @db.VarChar(255)
+  name        String     @db.VarChar(255)
+  status      ItemStatus @default(ACTIVE)
+  category_id Int?
+  unit_id     Int?
+  is_others   Boolean    @default(false)
+  updated_by  String?    @db.VarChar(100)
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @updatedAt
+  deleted_at  DateTime?
+
+  category             ItemCategory?            @relation(fields: [category_id], references: [id], onDelete: Restrict)
+  unit                 Unit?                    @relation(fields: [unit_id], references: [id], onDelete: Restrict)
+  fg_detail            FinishGoodDetail?
+  rm_detail            RawMaterialDetail?
+  legacy_refs          ItemLegacyRef[]
+  stocks               ItemStock[]
+  issuances            ItemIssuance[]
+  stock_movements      StockMovement[]
+  condition_documents  StockConditionDocument[]
+  // data.md "FK graph": PO lines and supplier prices reference the item of any kind (IM15, IM26).
+  purchase_order_items PurchaseOrderItem[]
+  supplier_materials   SupplierMaterial[]
+
+  // D11 rule 5: partial index on active rows for the list query.
+  @@index([updated_at], where: raw("deleted_at IS NULL"), map: "items_active_updated_at_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_name_trgm_idx")
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "items_sku_trgm_idx")
+  @@index([category_id])
+  @@index([unit_id])
+  @@index([status, deleted_at])
+  @@index([is_others, deleted_at])
+  @@map("items")
+}
+
+// data.md "Models": the FG role of an item (PK = FK item_id). removed_at is the soft role removal
+// (IM7). Hard delete only with its item in clean Trash and retention, after the Cascade children.
+model FinishGoodDetail {
+  item_id     String    @id
+  gender      GENDER    @default(UNISEX)
+  size_id     Int?
+  description String?
+  removed_at  DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  item Item            @relation(fields: [item_id], references: [id], onDelete: Restrict)
+  size FinishGoodSize? @relation(fields: [size_id], references: [id], onDelete: Restrict)
+
+  // Children retargeted from finish_goods (data.md "FK graph").
+  forecast_param       FinishGoodForecastParam?
+  recipe               FGRecipe?
+  forecasts            Forecast[]
+  fg_safety_stocks     FGSafetyStock[]
+  qc_handover_items    QCHandoverItem[]
+  prodev_member        ProdevProjectionMember?  @relation("ProdevMemberFg")
+  prodev_reference_for ProdevProjectionMember[] @relation("ProdevReferenceFg")
+  discontinue_anchors  DiscontinueAnchor[]
+
+  @@index([size_id])
+  @@index([gender])
+  @@index([removed_at])
+  @@map("finish_good_details")
+}
+
+// data.md "Models": the RM role of an item (PK = FK item_id). removed_at is the soft role removal
+// (IM7). Hard delete only with its item in clean Trash and retention, after the Cascade children.
+model RawMaterialDetail {
+  item_id    String    @id
+  // D07: quantity as Decimal(18,2) (IM8).
+  min_stock  Decimal?  @db.Decimal(18, 2)
+  removed_at DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  item Item @relation(fields: [item_id], references: [id], onDelete: Restrict)
+
+  // Children retargeted from raw_materials (data.md "FK graph").
+  forecast_param                RawMaterialForecastParam?
+  rm_forecasts                  RMForecast[]
+  rm_safety_stocks              RMSafetyStock[]
+  need_overrides                RMNeedOverride[]
+  planning_visibilities         RMPlanningVisibility[]
+  recipe_items                  FGRecipeItem[]
+  work_orders                   RMWorkOrder[]
+  recommendation_corrections    RMRecommendationCorrection[]
+  planning_notes                RmPlanningNote[]
+  planning_note_revisions       RmPlanningNoteRevision[]
+  prodev_corrections            ProdevRecommendationCorrection[]
+  work_order_changes            RMWorkOrderChange[]
+  purchase_approval_corrections PurchaseApprovalCorrection[]
+  anchor_group_item             RmAnchorGroupItem?
+  discontinue_anchors           DiscontinueAnchor[]
+
+  @@index([removed_at])
+  @@map("raw_material_details")
+}
+
+// data.md "Models" (IM18, IM21): every old FG and RM id, slug, and FG code or RM barcode, mapped to
+// its item. Written once by the backfill; immutable. Deleted with its item (Cascade, D11).
+model ItemLegacyRef {
+  source_id   String           @id
+  source      ItemLegacySource
+  source_slug String           @db.VarChar(255)
+  source_code String           @db.VarChar(100)
+  item_id     String
+  created_at  DateTime         @default(now())
+
+  item Item @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@unique([source, source_slug])
+  @@index([item_id])
+  @@index([source_slug])
+  @@map("item_legacy_refs")
+}
+
+// data.md "Models" (IM1): every SKU ever used. item_id has no FK on purpose: the row outlives the
+// item after clean Trash and retention, so a SKU is never reused. Never deleted (D11).
+model ItemSkuRegistry {
+  sku        String   @id @db.VarChar(100)
+  item_id    String
+  created_at DateTime @default(now())
+
+  @@index([item_id])
+  @@map("item_sku_registry")
+}
+
+// data.md "Models" (IM22): integration catalog tombstone that outlives the FG item. Typed columns
+// hold every filter and keyset field (sku is served as the wire `code`). No FK. Never deleted (D11).
+model ItemCatalogTombstone {
+  fg_id      String   @id
+  sku        String   @db.VarChar(100)
+  slug       String   @db.VarChar(255)
+  name       String   @db.VarChar(255)
+  deleted_at DateTime
+  // D07 allowed Json: immutable catalog snapshot (the other fields of the integration FG catalog
+  // shape, packages/shared/src/integration/catalog/fg/fg.schema.ts). Never filtered by field.
+  snapshot   Json
+  created_at DateTime @default(now())
+
+  @@index([sku])
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_catalog_tombstones_sku_trgm_idx")
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_catalog_tombstones_name_trgm_idx")
+  @@index([deleted_at, slug])
+  @@index([slug])
+  @@map("item_catalog_tombstones")
+}
+
+// data.md "Models" (IM8): one balance per item, location, condition, and period. Never deleted.
+// D07: every quantity is Decimal(18,2); FG whole numbers are enforced by the ledger (IM9).
+// CHECK item_stocks_qty_check (qty >= 0 OR stock_condition = 'GOOD', IM11) lives in the migration SQL.
+model ItemStock {
+  id              Int            @id @default(autoincrement())
+  item_id         String         @db.VarChar(36)
+  location_id     String         @db.VarChar(255)
+  stock_condition StockCondition @default(GOOD)
+  period_month    DateTime       @db.Date
+  qty             Decimal        @default(0) @db.Decimal(18, 2)
+  qty_before      Decimal        @default(0) @db.Decimal(18, 2)
+  updated_by      String?        @db.VarChar(100)
+  updated_at      DateTime       @updatedAt
+
+  item Item @relation(fields: [item_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, location_id, stock_condition, period_month], name: "item_stock_period_unique")
+  @@index([period_month, location_id, stock_condition, item_id])
+  @@index([period_month, item_id])
+  @@index([location_id])
+  @@map("item_stocks")
+}
+
+// data.md "Models": monthly issuance per item and channel. Delete behavior as fg_issuances and
+// rm_issuances today (Cascade from the parent, data.md "Delete strategy").
+// D07: qty is Decimal(18,2). CHECK item_issuances_qty_check (qty >= 0) lives in the migration SQL.
+model ItemIssuance {
+  id         Int       @id @default(autoincrement())
+  item_id    String    @db.VarChar(36)
+  channel_id Int
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  qty        Decimal   @default(0) @db.Decimal(18, 2)
+  locked_at  DateTime?
+  locked_by  String?   @db.VarChar(100)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  item    Item            @relation(fields: [item_id], references: [id], onDelete: Cascade)
+  channel IssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+
+  @@unique([item_id, channel_id, year, month])
+  @@index([year, month])
+  @@index([channel_id, year, month])
+  @@map("item_issuances")
+}
+
+// data.md "Models", D11 rule 6: retention target of items. The item columns plus one immutable
+// snapshot of its role rows and legacy refs (allowed Json, D07). No relations, no business uniques.
+model ItemArchive {
+  id          String     @id
+  sku         String     @db.VarChar(100)
+  slug        String     @db.VarChar(255)
+  name        String     @db.VarChar(255)
+  status      ItemStatus
+  category_id Int?
+  unit_id     Int?
+  is_others   Boolean
+  updated_by  String?    @db.VarChar(100)
+  created_at  DateTime
+  updated_at  DateTime
+  deleted_at  DateTime
+  snapshot    Json
+  archived_at DateTime   @default(now())
+
+  @@index([archived_at])
+  @@map("items_archive")
 }
 
 model RMWorkOrder {
@@ -910,7 +1158,8 @@ model RMWorkOrder {
   source               RMWorkOrderSource @default(GENERAL)
   prodev_projection_id String?           @db.VarChar(36)
 
-  rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm                    RawMaterialDetail    @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
   exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
   prodev_projection     ProdevProjection?    @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
 
@@ -939,7 +1188,8 @@ model RMRecommendationCorrection {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([rm_id, month, year])
   @@index([year, month, rm_id])
@@ -962,7 +1212,8 @@ model RmPlanningNote {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([rm_id, month, year])
   @@map("rm_planning_notes")
@@ -984,7 +1235,8 @@ model RmPlanningNoteRevision {
   // Insert order: the tie-breaker when two revisions share one changed_at millisecond (L140).
   seq           Int      @default(autoincrement())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@index([rm_id, changed_at(sort: Desc), seq(sort: Desc)])
   @@index([rm_id, year, month])
@@ -1039,8 +1291,9 @@ model ProdevProjectionMember {
   created_at      DateTime @default(now())
 
   projection   ProdevProjection  @relation(fields: [projection_id], references: [id], onDelete: Cascade)
-  fg           FinishGood        @relation("ProdevMemberFg", fields: [fg_id], references: [id], onDelete: Restrict)
-  reference_fg FinishGood        @relation("ProdevReferenceFg", fields: [reference_fg_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": fg_id and reference_fg_id retargeted to finish_good_details.item_id, Restrict (history).
+  fg           FinishGoodDetail  @relation("ProdevMemberFg", fields: [fg_id], references: [item_id], onDelete: Restrict)
+  reference_fg FinishGoodDetail  @relation("ProdevReferenceFg", fields: [reference_fg_id], references: [item_id], onDelete: Restrict)
   sales_copies ProdevSalesCopy[]
   forecasts    ProdevForecast[]
 
@@ -1106,8 +1359,9 @@ model ProdevRecommendationCorrection {
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 
-  projection ProdevProjection @relation(fields: [projection_id], references: [id], onDelete: Cascade)
-  rm         RawMaterial      @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  projection ProdevProjection  @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id; Cascade → Restrict (history).
+  rm         RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([projection_id, rm_id])
   @@index([rm_id])
@@ -1148,8 +1402,9 @@ model DiscontinueAnchor {
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
 
-  fg        FinishGood  @relation(fields: [fg_id], references: [id], onDelete: Restrict)
-  anchor_rm RawMaterial @relation(fields: [anchor_rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": fg_id → finish_good_details.item_id, anchor_rm_id → raw_material_details.item_id, Restrict (history).
+  fg        FinishGoodDetail  @relation(fields: [fg_id], references: [item_id], onDelete: Restrict)
+  anchor_rm RawMaterialDetail @relation(fields: [anchor_rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([fg_id, month, year])
   @@index([year, month])
@@ -1187,7 +1442,8 @@ model RMWorkOrderChange {
   created_by    String                @db.VarChar(100)
   created_at    DateTime              @default(now())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@index([rm_id, year, month, created_at, id])
   @@index([work_order_id, created_at])
@@ -1227,6 +1483,7 @@ enum ConditionDocumentOperation {
   REVERSAL
 }
 
+// K1: frozen history after the item master release (replaced by ItemStock). Never written (K9).
 model FGStock {
   id              Int            @id @default(autoincrement())
   fg_id           String         @db.VarChar(36)
@@ -1249,6 +1506,7 @@ model FGStock {
   @@map("fg_stocks")
 }
 
+// K1: frozen history after the item master release (replaced by ItemStock). Never written (K9).
 model RMStock {
   id              Int            @id @default(autoincrement())
   rm_id           String         @db.VarChar(36)
@@ -1295,7 +1553,12 @@ model StockMovement {
   request_hash          String?            @db.VarChar(64)
   created_by            String             @db.VarChar(100)
   created_at            DateTime           @default(now())
+  // data.md "Models": the item of the movement. entity_type and entity_id stay as posted history.
+  // Nullable: a row listed under BF-P7 (orphan of a force-deleted RM) keeps a null item_id (RC6).
+  item_id               String?            @db.VarChar(36)
 
+  // data.md "Models": FK to items, Restrict (posted record, never deleted).
+  item               Item?                   @relation(fields: [item_id], references: [id], onDelete: Restrict)
   correction_of      StockMovement?          @relation("MovementCorrection", fields: [correction_of_id], references: [id])
   corrections        StockMovement[]         @relation("MovementCorrection")
   condition_document StockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict)
@@ -1310,6 +1573,8 @@ model StockMovement {
   @@index([correction_of_id])
   @@index([posting_group_id])
   @@index([condition_document_id])
+  @@index([item_id, created_at])
+  @@index([item_id, period_month])
   @@map("stock_movements")
 }
 
@@ -1341,7 +1606,12 @@ model StockConditionDocument {
   created_by        String                     @db.VarChar(100)
   created_at        DateTime                   @default(now())
   updated_at        DateTime                   @updatedAt
+  // data.md "Models": the item of the document. entity_type and entity_id stay as posted history.
+  // Nullable: a row listed under BF-P7 keeps a null item_id (RC6).
+  item_id           String?                    @db.VarChar(36)
 
+  // data.md "Models": FK to items, Restrict (posted record, never deleted).
+  item        Item?                     @relation(fields: [item_id], references: [id], onDelete: Restrict)
   reversal_of StockConditionDocument?   @relation("StockConditionDocumentReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict)
   reversed_by StockConditionDocument?   @relation("StockConditionDocumentReversal")
   movements   StockMovement[]
@@ -1355,6 +1625,7 @@ model StockConditionDocument {
   @@index([source_type, source_id])
   @@index([occurred_on])
   @@index([entity_type, occurred_on])
+  @@index([item_id])
   @@map("stock_condition_documents")
 }
 
@@ -1390,22 +1661,24 @@ model StockDocumentAttachment {
 }
 
 model SupplierMaterial {
-  id              Int      @id @default(autoincrement())
+  id              Int              @id @default(autoincrement())
   supplier_id     Int
   raw_material_id String
   // Unit price carries 4 decimals (e.g. 0.0035 USD/gram); precision 20 keeps the old 16 integer digits.
   // min_buy is a quantity and stays at 2.
-  unit_price      Decimal  @db.Decimal(20, 4)
+  unit_price      Decimal          @db.Decimal(20, 4)
   // Currency of unit_price. Every writer must supply it; NOT NULL rejects missing values.
   currency        SupplierCurrency
-  min_buy         Decimal? @db.Decimal(18, 2)
+  min_buy         Decimal?         @db.Decimal(18, 2)
   lead_time       Int?
-  is_preferred    Boolean  @default(false)
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  is_preferred    Boolean          @default(false)
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
 
-  supplier     Supplier    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  raw_material RawMaterial @relation(fields: [raw_material_id], references: [id], onDelete: Cascade)
+  supplier     Supplier @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to items.id, Restrict (IM26: a price of any item kind is history
+  // for POs). The column keeps its name (K5); the partial unique below stays on it.
+  raw_material Item     @relation(fields: [raw_material_id], references: [id], onDelete: Restrict)
 
   @@unique([supplier_id, raw_material_id])
   // Created by raw SQL in 20260811121000_unique_preferred_supplier_per_rm; declared so migrate dev keeps it.
@@ -1563,7 +1836,10 @@ model PurchaseOrderItem {
   updated_at             DateTime  @updatedAt
 
   po          PurchaseOrder           @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  rm          RawMaterial             @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to items.id, Restrict (history). IM15: any item kind (RM, FG,
+  // or general); the column keeps its name (K5). The QC chain (qc_incoming_items → qc_lots)
+  // follows the unique (id, po_id, rm_id) below and stays unchanged.
+  rm          Item                    @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   allocations POWorkOrderAllocation[]
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
@@ -1751,8 +2027,9 @@ model PurchaseApprovalCorrection {
   outcome              PurchaseApprovalCorrectionOutcome?
   outcome_value        Json?
 
-  approval  PurchaseApproval @relation(fields: [purchase_approval_id], references: [id], onDelete: Restrict)
-  anchor_rm RawMaterial?     @relation(fields: [anchor_rm_id], references: [id], onDelete: Restrict)
+  approval  PurchaseApproval   @relation(fields: [purchase_approval_id], references: [id], onDelete: Restrict)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  anchor_rm RawMaterialDetail? @relation(fields: [anchor_rm_id], references: [item_id], onDelete: Restrict)
 
   @@index([purchase_approval_id, status])
   @@index([anchor_rm_id])
@@ -1764,7 +2041,9 @@ model PurchaseReceipt {
   slug                  String              @unique @db.VarChar(255)
   receipt_number        String              @unique @db.VarChar(20)
   po_id                 String
-  warehouse_id          String              @db.VarChar(255)
+  // IM25 (flow.md "PO receipt by item kind"): NULL on a general receipt and its reversal, which
+  // post no stock and have no location. A role-item receipt always sets it (service rule).
+  warehouse_id          String?             @db.VarChar(255)
   type                  PurchaseReceiptType
   receipt_date          DateTime            @db.Date
   original_receipt_date DateTime?           @db.Date
@@ -1777,7 +2056,7 @@ model PurchaseReceipt {
   created_at            DateTime            @default(now())
 
   po        PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  warehouse Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  warehouse Warehouse?            @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   items     PurchaseReceiptItem[]
 
   // At most one Incoming per receipt (unique qc_incomings.receipt_id).
@@ -1800,6 +2079,8 @@ model PurchaseReceiptItem {
   qty                 Decimal             @db.Decimal(18, 2)
   missing_qty         Decimal             @default(0) @db.Decimal(18, 2)
   over_receipt_reason String?             @db.VarChar(500)
+  // IM25: a general receipt item has no QC lot and stock_movement_id NULL. Its reversal reuses the
+  // legacy shape: a REVERSAL receipt (idempotency key per PO) whose items point here once (unique).
   reversal_of_item_id String?             @unique
   reversal_reason     String?             @db.VarChar(500)
   stock_movement_id   Int?                @unique
@@ -1859,10 +2140,13 @@ model IssuanceChannel {
   fg_issuances FGIssuance[]
   rm_issuances RMIssuance[]
 
+  item_issuances ItemIssuance[]
+
   @@index([is_active, name])
   @@map("issuance_channels")
 }
 
+// K1: frozen history after the item master release (replaced by ItemIssuance). Never written (K9).
 model FGIssuance {
   id         Int       @id @default(autoincrement())
   fg_id      String    @db.VarChar(36)
@@ -1887,6 +2171,7 @@ model FGIssuance {
   @@map("fg_issuances")
 }
 
+// K1: frozen history after the item master release (replaced by ItemIssuance). Never written (K9).
 model RMIssuance {
   id         Int       @id @default(autoincrement())
   rm_id      String    @db.VarChar(36)
@@ -1919,36 +2204,38 @@ model RawMaterialForecastParam {
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Cascade (configuration, created with the role).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Cascade)
 
   @@map("raw_material_forecast_params")
 }
 
 model RMForecast {
-  id               Int            @id @default(autoincrement())
-  rm_id            String         @db.VarChar(36)
-  month            Int            @db.SmallInt
-  year             Int            @db.SmallInt
-  trend            ForecastTrend  @default(STABLE)
-  model_used       ForecastModel  @default(LINEAR_REGRESSION)
-  status           ForecastStatus @default(DRAFT)
-  base_forecast    Decimal        @db.Decimal(18, 2)
-  final_forecast   Decimal        @db.Decimal(18, 2)
-  system_ratio     Decimal?       @db.Decimal(7, 2)
-  additional_ratio Decimal?       @db.Decimal(7, 2)
-  absolute_error   Decimal?       @db.Decimal(18, 2)
-  mape             Decimal?       @db.Decimal(12, 4)
-  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
-  buffer_percentage_snapshot Decimal? @db.Decimal(5, 2)
-  is_actionable    Boolean        @default(false)
-  forecast_for     DateTime       @db.Date
-  generated_in     DateTime       @db.Date
-  adjusted_at      DateTime?
-  updated_by       String?        @db.VarChar(100)
-  created_at       DateTime       @default(now())
-  updated_at       DateTime       @updatedAt
+  id                         Int            @id @default(autoincrement())
+  rm_id                      String         @db.VarChar(36)
+  month                      Int            @db.SmallInt
+  year                       Int            @db.SmallInt
+  trend                      ForecastTrend  @default(STABLE)
+  model_used                 ForecastModel  @default(LINEAR_REGRESSION)
+  status                     ForecastStatus @default(DRAFT)
+  base_forecast              Decimal        @db.Decimal(18, 2)
+  final_forecast             Decimal        @db.Decimal(18, 2)
+  system_ratio               Decimal?       @db.Decimal(7, 2)
+  additional_ratio           Decimal?       @db.Decimal(7, 2)
+  absolute_error             Decimal?       @db.Decimal(18, 2)
+  mape                       Decimal?       @db.Decimal(12, 4)
+  need_produce               Decimal        @default(0) @db.Decimal(18, 2)
+  buffer_percentage_snapshot Decimal?       @db.Decimal(5, 2)
+  is_actionable              Boolean        @default(false)
+  forecast_for               DateTime       @db.Date
+  generated_in               DateTime       @db.Date
+  adjusted_at                DateTime?
+  updated_by                 String?        @db.VarChar(100)
+  created_at                 DateTime       @default(now())
+  updated_at                 DateTime       @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id; Cascade → Restrict (history: blocks clean Trash and retention).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([rm_id, month, year])
   @@index([status, year, month])
@@ -1973,7 +2260,8 @@ model RMSafetyStock {
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Cascade (planning configuration).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Cascade)
 
   @@unique([rm_id, month, year])
   @@map("rm_safety_stocks")
@@ -1990,7 +2278,8 @@ model RMNeedOverride {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Cascade (planning configuration).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Cascade)
 
   @@unique([rm_id, month, year])
   @@index([year, month])
@@ -2006,7 +2295,8 @@ model RMPlanningVisibility {
   hidden_by String   @db.VarChar(100)
   hidden_at DateTime @default(now())
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Cascade (planning configuration).
+  rm RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Cascade)
 
   @@unique([rm_id, month, year])
   @@index([year, month])
@@ -2112,8 +2402,9 @@ model RmAnchorGroupItem {
   created_at            DateTime     @default(now())
   updated_at            DateTime     @updatedAt
 
-  group RmAnchorGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
-  rm    RawMaterial   @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  group RmAnchorGroup     @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  // data.md "FK graph": retargeted to raw_material_details.item_id, Restrict (history).
+  rm    RawMaterialDetail @relation(fields: [rm_id], references: [item_id], onDelete: Restrict)
 
   @@unique([group_id], where: raw("role = 'ANCHOR'"), map: "rm_anchor_group_items_one_anchor")
   @@index([group_id, role])
@@ -2781,9 +3072,11 @@ model QCHandoverItem {
   created_at               DateTime @default(now())
   updated_at               DateTime @updatedAt
 
-  handover QCHandover  @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
-  fg       FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Restrict)
-  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
+  handover QCHandover        @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
+  // data.md "FK graph": retargeted to finish_good_details.item_id, Restrict (history). The stored fg_id
+  // keeps the posted FG (IM18: a pre-release reverse maps it through item_legacy_refs).
+  fg       FinishGoodDetail? @relation(fields: [fg_id], references: [item_id], onDelete: Restrict)
+  lot      QCLot             @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
 
   @@unique([handover_id, lot_id])
   @@index([lot_id])

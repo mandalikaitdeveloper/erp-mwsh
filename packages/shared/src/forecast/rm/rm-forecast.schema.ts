@@ -172,9 +172,7 @@ export const ResponseForecastRmSchema = z.object({
   prodev_reservation: z.number().finite().nonnegative().optional(),
   // Additive (rm-notes BR1): the note of this RM for the read month; null = none.
   note: ResponseRmNoteSchema.nullable().optional(),
-  // Additive (paired-fg-stock PS1, PS3, PS7): present only under PS1. `current_stock` is rm_stock + fg_stock;
-  // fg_stock is the FG contribution in RM units (opening FG stock × the paired line multiplier).
-  paired_fg_stock: z.object({ fg_code: z.string(), rm_stock: z.number(), fg_stock: z.number() }).optional(),
+  // Item master (IM13): `paired_fg_stock` is gone. A dual-role item counts its one balance once.
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 

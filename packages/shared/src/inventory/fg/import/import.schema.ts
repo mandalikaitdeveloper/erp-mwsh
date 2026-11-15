@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
-import { FG_CODE_SCHEMA } from "../fg.schema.js";
+import { ItemSkuSchema } from "../../item/item.fields.js";
 
+// IM1b: the identity column is "SKU". The importer maps the old header "CODE" to it (SKU_HEADER_ALIASES).
 export const FG_IMPORT_HEADERS = {
   slug: "SLUG",
-  code: "CODE",
+  sku: "SKU",
   safety: "SAFETY",
   name: "NAME",
   category: "CATEGORY",
@@ -19,7 +20,7 @@ export const FG_IMPORT_HEADERS = {
 
 export const FG_SHEET_HEADERS = [
   FG_IMPORT_HEADERS.slug,
-  FG_IMPORT_HEADERS.code,
+  FG_IMPORT_HEADERS.sku,
   FG_IMPORT_HEADERS.safety,
   FG_IMPORT_HEADERS.name,
   FG_IMPORT_HEADERS.category,
@@ -41,7 +42,7 @@ const importOthers = z.preprocess((value) => {
 
 export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.slug]: z.string().optional(),
-  [FG_IMPORT_HEADERS.code]: FG_CODE_SCHEMA.regex(/^\S+$/, "CODE tidak boleh ada spasi"),
+  [FG_IMPORT_HEADERS.sku]: ItemSkuSchema.regex(/^\S+$/, "SKU tidak boleh ada spasi"),
   [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
   [FG_IMPORT_HEADERS.category]: z.string().max(100).optional(),
   [FG_IMPORT_HEADERS.gender]: z
@@ -92,7 +93,7 @@ export const ParamFGImportSchema = z.object({
 export type ParamFGImportDTO = z.infer<typeof ParamFGImportSchema>;
 
 export type FGImportPreviewRow = {
-  code: string;
+  sku: string;
   name: string;
   gender: "UNISEX" | "MEN" | "WOMEN";
   size: number;

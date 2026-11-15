@@ -24,7 +24,7 @@ const detailValid = () => ({
     has_data: true, data: [detailRow()], total: 1, page: 1, take: 50,
     reconciliation: { calendar_month_sales: 45, counted_week_sales: 45, delta: 0 },
     excluded_unknown_products: 0, excluded_unknown_outlets: 0,
-    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" },
+    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE"], include_others: true, page: 1, take: 50, order: "asc" },
 });
 const summaryRow = () => ({
     product_code: "FG", product_name: null, product_status: "ACTIVE", total_sales: 90,
@@ -36,13 +36,13 @@ const summaryValid = () => ({
     has_data: true, data: [summaryRow()], total: 1, page: 1, take: 50,
     reconciliation: { calendar_month_sales: 90, counted_week_sales: 90, delta: 0 },
     excluded_unknown_products: 0,
-    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" },
+    query: { month: 4, year: 2026, service_level: 80, status: ["ACTIVE"], include_others: true, page: 1, take: 50, order: "asc" },
 });
 
 test("query applies defaults and accepts URL strings without z.coerce", () => {
     const parsed = QueryOutletSafetyStockSchema.parse({ month: "4", year: "2026" });
     expect(parsed).toEqual({
-        month: 4, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"],
+        month: 4, year: 2026, service_level: 80, status: ["ACTIVE"],
         include_others: true, page: 1, take: 50, order: "asc",
     });
 });

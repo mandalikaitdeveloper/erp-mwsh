@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FGStatusEnumSchema } from "../../enums.js";
+import { ItemStatusEnumSchema } from "../../enums.js";
 import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryForecastFgOptionSchema = z.object({
@@ -13,7 +13,8 @@ export const ResponseForecastFgOptionSchema = z.object({
   fg_slug: z.string().min(1).max(150),
   fg_code: z.string().nullable(),
   fg_name: z.string(),
-  status: FGStatusEnumSchema,
+  // IM3: items.status of the FG item.
+  status: ItemStatusEnumSchema,
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
   safety_percentage: z.number().min(0).max(200),

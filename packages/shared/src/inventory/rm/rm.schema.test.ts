@@ -16,7 +16,7 @@ describe("RM forecast param field", () => {
     expect(schema.safeParse({}).success).toBe(true);
   });
   test("supplier unit_price accepts up to 4 decimals and rejects a fifth (no silent rounding)", () => {
-    const rm = (unit_price: number) => RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: [{ supplier_slug: "supplier-a", unit_price, currency: "IDR", is_preferred: true }] }).success;
+    const rm = (unit_price: number) => RequestRMSchema.safeParse({ sku: "RM-AMB-01", name: "Ambroxan", unit: "Gram", suppliers: [{ supplier_slug: "supplier-a", unit_price, currency: "IDR", is_preferred: true }] }).success;
     expect(rm(0.0035)).toBe(true);
     expect(rm(0.00001)).toBe(false);
   });
@@ -32,32 +32,35 @@ describe("RM forecast param field", () => {
       is_preferred: true,
     });
     expect(RequestRMSchema.safeParse({
+      sku: "RM-KAIN-01",
       name: "Kain Katun",
       unit: "Meter",
       suppliers: [supplier("supplier-a"), supplier("supplier-b")],
     }).success).toBe(false);
   });
   test("RequestRMSchema accepts an optional z_value override", () => {
-    expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter", z_value: 1.8 }).success).toBe(true);
+    expect(RequestRMSchema.safeParse({ sku: "RM-KAIN-01", name: "Kain Katun", unit: "Meter", z_value: 1.8 }).success).toBe(true);
   });
 
   test("RequestRMSchema still accepts omitting z_value entirely", () => {
-    expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter" }).success).toBe(true);
+    expect(RequestRMSchema.safeParse({ sku: "RM-KAIN-01", name: "Kain Katun", unit: "Meter" }).success).toBe(true);
   });
 
   test("RequestRMSchema preserves omitted z_value for the service layer default", () => {
     // The schema keeps omission as undefined so the service can distinguish
     // an omitted update (preserve the current value) from an explicit clear
     // (restore the service-owned default).
-    const parsed = RequestRMSchema.parse({ name: "Kain Katun", unit: "Meter" });
+    const parsed = RequestRMSchema.parse({ sku: "RM-KAIN-01", name: "Kain Katun", unit: "Meter" });
     expect(parsed.z_value).toBeUndefined();
   });
 
   test("ResponseRMSchema includes a nullable z_value", () => {
     const parsed = ResponseRMSchema.safeParse({
       slug: "kain-katun",
-      barcode: null,
+      sku: "RM-KAIN-01",
       name: "Kain Katun",
+      status: "ACTIVE",
+      roles: ["RM"],
       min_stock: null,
       unit: "Meter",
       raw_mat_category: null,
@@ -75,6 +78,7 @@ describe("RM forecast param field", () => {
 
 describe("RM supplier link currency (BR1, BR3, AB1)", () => {
   const request = (supplier: Record<string, unknown>) => RequestRMSchema.safeParse({
+    sku: "RM-AMB-01",
     name: "Ambroxan",
     unit: "Gram",
     suppliers: [{ supplier_slug: "supplier-a", unit_price: 1, is_preferred: true, ...supplier }],
@@ -131,26 +135,15 @@ describe("RM supplier link currency (BR1, BR3, AB1)", () => {
   });
 });
 
-describe("RM pair filters and is_paired (FG paired RM link P3, N2)", () => {
-  test("QueryRMSchema parses paired and an exact barcode", () => {
-    expect(QueryRMSchema.parse({ paired: "false", barcode: " FG-001 " })).toMatchObject({ paired: false, barcode: "FG-001" });
-    expect(QueryRMSchema.parse({ paired: "true" }).paired).toBe(true);
-    expect(QueryRMSchema.parse({}).paired).toBeUndefined();
+describe("RM SKU filter (item master IM1b)", () => {
+  test("QueryRMSchema parses an exact SKU", () => {
+    expect(QueryRMSchema.parse({ sku: " FG-001 " })).toMatchObject({ sku: "FG-001" });
+    expect(QueryRMSchema.parse({}).sku).toBeUndefined();
   });
 
-  test("QueryRMSchema refuses a barcode over 50 characters", () => {
-    expect(QueryRMSchema.safeParse({ barcode: "X".repeat(51) }).success).toBe(false);
-    expect(QueryRMSchema.safeParse({ barcode: "X".repeat(50) }).success).toBe(true);
-  });
-
-  test("ResponseRMSchema parses a row with and without is_paired", () => {
-    const row = {
-      slug: "kertas-tester", barcode: "FG-001", name: "Kertas Tester", min_stock: null, unit: "PCS",
-      raw_mat_category: null, suppliers: [], updated_by: null, created_at: "2026-11-11T00:00:00.000Z",
-      updated_at: null, deleted_at: null, is_others: false, z_value: 1.65, paired_fg: null,
-    };
-    expect(ResponseRMSchema.parse(row).is_paired).toBeUndefined();
-    expect(ResponseRMSchema.parse({ ...row, is_paired: true }).is_paired).toBe(true);
+  test("QueryRMSchema refuses a SKU over 100 characters", () => {
+    expect(QueryRMSchema.safeParse({ sku: "X".repeat(101) }).success).toBe(false);
+    expect(QueryRMSchema.safeParse({ sku: "X".repeat(100) }).success).toBe(true);
   });
 });
 
@@ -165,9 +158,9 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4)", () => {
   });
 
   test("AC1: an RM create request accepts 5 supplier rows and refuses 6", () => {
-    expect(RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: rows(5) }).success).toBe(true);
+    expect(RequestRMSchema.safeParse({ sku: "RM-AMB-01", name: "Ambroxan", unit: "Gram", suppliers: rows(5) }).success).toBe(true);
 
-    const result = RequestRMSchema.safeParse({ name: "Ambroxan", unit: "Gram", suppliers: rows(6) });
+    const result = RequestRMSchema.safeParse({ sku: "RM-AMB-01", name: "Ambroxan", unit: "Gram", suppliers: rows(6) });
 
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]).toMatchObject({ path: ["suppliers"], message: "Maksimal 5 supplier per bahan baku" });

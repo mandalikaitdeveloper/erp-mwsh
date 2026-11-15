@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
-import { FG_CODE_SCHEMA } from "../../../fg/fg.schema.js";
+import { ItemSkuSchema } from "../../../item/item.fields.js";
 
-export const FG_ISSUANCE_IMPORT_HEADERS = { code: "CODE", qty: "QTY" } as const;
+// IM1b: the identity column is "SKU"; the importer maps the old header "CODE" (SKU_HEADER_ALIASES).
+export const FG_ISSUANCE_IMPORT_HEADERS = { sku: "SKU", qty: "QTY" } as const;
 
 const importQty = z.number().finite().int("QTY harus integer")
   .min(0, "QTY harus >= 0").max(2_147_483_647, "QTY melebihi batas maksimum");
@@ -14,7 +15,7 @@ const multiChannelCodes = z.array(channelCode).min(1).refine(
 );
 
 export const FGIssuanceImportRowSchema = z.object({
-  [FG_ISSUANCE_IMPORT_HEADERS.code]: FG_CODE_SCHEMA,
+  [FG_ISSUANCE_IMPORT_HEADERS.sku]: ItemSkuSchema,
   [FG_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
     importQty,
@@ -39,7 +40,7 @@ export const ParamFGIssuanceImportSchema = z.object({ import_id: z.string().guid
 export type ParamFGIssuanceImportDTO = z.infer<typeof ParamFGIssuanceImportSchema>;
 
 export const ResponseFGIssuanceImportRowSchema = z.object({
-  code: z.string(),
+  sku: z.string(),
   qty: importQty,
   errors: z.array(z.string()),
   channel_code: channelCode.optional(),
@@ -83,7 +84,7 @@ export const ResponseFGIssuanceImportPreviewSchema = z.object({
       ctx.addIssue({ code: "custom", message: "SKU/channel/baris preview tidak lengkap", path: ["rows", index] });
     }
     if (row.errors.length > 0) return;
-    const pair = JSON.stringify([row.code, row.channel_code]);
+    const pair = JSON.stringify([row.sku, row.channel_code]);
     if (pairs.has(pair)) {
       ctx.addIssue({ code: "custom", message: "Pasangan SKU/channel duplikat", path: ["rows", index] });
     }

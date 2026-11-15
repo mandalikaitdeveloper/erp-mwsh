@@ -1,9 +1,11 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
-import { FG_STATUS, GENDER } from "../../enums.js";
+import { GENDER, ITEM_STATUS } from "../../enums.js";
 import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
+import { ItemRolesSchema, ItemSkuSchema } from "../item/item.fields.js";
 
+// The old FG code rule. Prodev projections keep it (prodev.fields.ts); the FG contract uses ItemSkuSchema.
 export const FG_CODE_SCHEMA = z.string()
   .min(1, "CODE wajib diisi")
   .max(100, "Maksimal 100 karakter")
@@ -14,6 +16,7 @@ const queryBool = z.preprocess(
   z.boolean(),
 );
 
+// T1 N1: remove in T5 (paired-rm route, controller, service, pair-rm.shared.ts) and T21 (web use.fg.ts, fg.service.ts).
 // FG paired RM link (docs/modules/inventory/fg/README.md P1–P15): link an existing RM, or create the RM from the FG.
 export const RequestFGPairedRmSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -26,43 +29,33 @@ export type RequestFGPairedRmDTO = z.input<typeof RequestFGPairedRmSchema>;
 
 export const RequestFGSchema = z.object({
   forecast_group: RequestForecastGroupAssignmentSchema.nullable().optional(),
-  code: FG_CODE_SCHEMA,
+  // IM1b: sku replaces code. The update route ignores it after the FG role exists (IM1a).
+  sku: ItemSkuSchema,
   name: z.string({ message: "Nama FG wajib berupa teks" })
     .trim()
     .min(1, "Nama FG wajib diisi")
     .max(100, "Nama FG maksimal 100 karakter"),
   size: z.number({ message: "Ukuran wajib berupa angka" }).int("Ukuran harus bilangan bulat").min(1, "Ukuran minimal 1"),
   gender: z.enum(GENDER, { message: "Gender tidak valid" }).default("UNISEX"),
-  status: z.enum(FG_STATUS, { message: "Status tidak valid" }).default("ACTIVE"),
+  status: z.enum(ITEM_STATUS, { message: "Status tidak valid" }).default("ACTIVE"),
   category: z.string({ message: "Kategori wajib berupa teks" }).trim().nullable().optional(),
   unit: z.string({ message: "Satuan wajib berupa teks" }).trim().nullable().optional(),
   description: z.string({ message: "Deskripsi wajib berupa teks" }).optional(),
   is_others: z.boolean({ message: "Penanda others wajib berupa boolean" }).optional().transform((value) => value ?? false),
-  // Create only (README PC1–PC3): the FG update route omits it, the builder refuses it.
-  paired_rm: RequestFGPairedRmSchema.optional(),
   z_value: z.number({ message: "Z value wajib berupa angka" }).positive("Z value harus lebih dari 0").nullable().optional(),
   lead_time: z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif").nullable().optional(),
   distribution_percentage: z.number({ message: "Persentase distribusi wajib berupa angka" }).min(0, "Persentase distribusi tidak boleh negatif").max(200, "Persentase distribusi maksimal 200").nullable().optional(),
   safety_percentage: z.number({ message: "Persentase safety wajib berupa angka" }).min(0, "Persentase safety tidak boleh negatif").max(200, "Persentase safety maksimal 200").nullable().optional(),
-  // Paired FG stock setting (README F1). No default here: an omitted value on edit keeps the stored value; create writes false.
-  count_fg_stock_in_rm_planning: z.boolean({ message: "Pengaturan stok FG di RM wajib berupa boolean" }).optional(),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
-// The RM paired to an FG (`raw_materials.paired_fg_id`). It moves to trash and back with its FG.
-const pairedRmSchema = z.object({
-  slug: z.string(),
-  barcode: z.string().nullable(),
-  name: z.string(),
-});
-
 export const ResponseFGSchema = z.object({
-  code: z.string(),
+  sku: z.string(),
   slug: z.string(),
   name: z.string(),
   forecast_group: ResponseForecastGroupMembershipSchema.nullable(),
   gender: z.enum(GENDER),
-  status: z.enum(FG_STATUS),
+  status: z.enum(ITEM_STATUS),
   size: z.number().nullable(),
   category: z.string().nullable(),
   unit: z.string().nullable(),
@@ -78,21 +71,20 @@ export const ResponseFGSchema = z.object({
     distribution_percentage: z.number(),
     safety_percentage: z.number(),
   }).nullable(),
-  paired_rm: pairedRmSchema.extend({ is_deleted: z.boolean() }).nullable(),
-  // Additive (README F1, H06): optional until the FG response mapper returns it.
-  count_fg_stock_in_rm_planning: z.boolean().optional(),
+  // IM19: the FG view adds only the active roles ("FG + RM" badge).
+  roles: ItemRolesSchema,
 });
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
-// `paired_rm` is the RM that this delete moved to trash; null when the FG has no live paired RM.
+// Trash moves the item out of every menu (IM5); no paired RM is returned any more.
 export const ResponseFGDeleteSchema = z.object({
   slug: z.string(),
-  paired_rm: pairedRmSchema.nullable(),
-  // Additive (README TD4): the RM whose pair this delete released, kept live; absent from older servers.
-  released_rm: pairedRmSchema.nullable().optional(),
 });
 export type ResponseFGDeleteDTO = z.infer<typeof ResponseFGDeleteSchema>;
 
+// T1 N1: remove the pair codes and details below in T3 (fg.service.ts, fg.route.ts, fg.controller.ts),
+// T5 (pair-rm.shared.ts), T6 (pair-invariant.shared.ts, both import services, fg bulk.upsert.ts), and
+// T21 (web paired-rm-section.tsx, lib/utils/error.ts). Item master errors use ITEM_ERROR_CODE (N7).
 export const FG_PAIRED_RM_IN_USE = "FG_PAIRED_RM_IN_USE";
 export const FG_PAIRED_RM_IN_USE_MAX_CODES = 20;
 
@@ -139,15 +131,15 @@ export const QueryFGSchema = z.object({
   size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   gender: z.enum(GENDER).optional(),
-  status: z.enum(FG_STATUS).optional(),
+  status: z.enum(ITEM_STATUS).optional(),
   // Hides one status when `status` is not set (the FG list hides DISCONTINUE by default).
-  exclude_status: z.enum(FG_STATUS).optional(),
+  exclude_status: z.enum(ITEM_STATUS).optional(),
   is_others: queryBool.optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   search: z.string().optional(),
-  sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
+  sortBy: z.enum(["sku", "name", "created_at", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().optional(),
 });
@@ -176,7 +168,7 @@ export const RequestFGBulkStatusSchema = z.object({
   slugs: z.array(bulkStatusSlug)
     .min(1, "Pilih minimal satu produk")
     .max(FG_BULK_STATUS_MAX_SELECTION, `Maksimal ${FG_BULK_STATUS_MAX_SELECTION} produk per perubahan`),
-  status: z.enum(FG_STATUS, { message: "Pilih status yang valid" }),
+  status: z.enum(ITEM_STATUS, { message: "Pilih status yang valid" }),
 }).strict();
 export type RequestFGBulkStatusDTO = z.input<typeof RequestFGBulkStatusSchema>;
 
@@ -187,8 +179,8 @@ export type ResponseFGBulkStatusDTO = z.infer<typeof ResponseFGBulkStatusSchema>
 
 export const FGBulkStatusBlockedDetailsSchema = z.object({
   blocked: z.array(z.discriminatedUnion("reason", [
-    z.object({ slug: bulkStatusSlug, code: z.null(), reason: z.literal("UNAVAILABLE") }),
-    z.object({ slug: bulkStatusSlug, code: z.string().max(100), reason: z.literal("PRODEV_OPEN_MEMBER") }),
+    z.object({ slug: bulkStatusSlug, sku: z.null(), reason: z.literal("UNAVAILABLE") }),
+    z.object({ slug: bulkStatusSlug, sku: z.string().max(100), reason: z.literal("PRODEV_OPEN_MEMBER") }),
   ])).min(1).max(FG_BULK_STATUS_MAX_SELECTION),
 }).strict();
 export type FGBulkStatusBlockedDetailsDTO = z.infer<typeof FGBulkStatusBlockedDetailsSchema>;
@@ -216,8 +208,8 @@ export const ResponseFGCleanSchema = z.object({
 });
 export type ResponseFGCleanDTO = z.infer<typeof ResponseFGCleanSchema>;
 
-// FG import schema imports FG_CODE_SCHEMA; a runtime header import here would form a cycle.
-export const FG_REPORT_COLUMN_KEYS = ["slug", "code", "safety", "name", "category", "gender", "size", "uom", "distribution", "others", "zValue", "leadTime", "status", "updatedBy"] as const;
+// The FG import schema imports this file; a runtime header import here would form a cycle.
+export const FG_REPORT_COLUMN_KEYS = ["slug", "sku", "safety", "name", "category", "gender", "size", "uom", "distribution", "others", "zValue", "leadTime", "status", "updatedBy"] as const;
 const fgReportColumns = z.enum(FG_REPORT_COLUMN_KEYS);
 const fgReportQuery = z.object({
   category_slug: QueryFGSchema.shape.category_slug,

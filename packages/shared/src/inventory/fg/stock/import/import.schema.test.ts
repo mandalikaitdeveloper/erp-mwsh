@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { FG_STOCK_IMPORT_HEADERS, FGStockImportRowSchema } from "./import.schema.js";
 
-const row = { CODE: "FG-1", LOCATION: "gudang-fg", CONDITION: "GOOD", QTY: "100" };
+const row = { SKU: "FG-1", LOCATION: "gudang-fg", CONDITION: "GOOD", QTY: "100" };
 const issues = (value: unknown): string[] => {
     const result = FGStockImportRowSchema.safeParse(value);
     return result.success ? [] : result.error.issues.map((issue) => issue.message);
 };
 
 describe("FG stock import CONDITION column", () => {
-    test("the template order is CODE/LOCATION/CONDITION/QTY", () => {
-        expect(Object.values(FG_STOCK_IMPORT_HEADERS)).toEqual(["CODE", "LOCATION", "CONDITION", "QTY"]);
+    test("the template order is SKU/LOCATION/CONDITION/QTY", () => {
+        expect(Object.values(FG_STOCK_IMPORT_HEADERS)).toEqual(["SKU", "LOCATION", "CONDITION", "QTY"]);
     });
 
     test("accepts GOOD and REJECT", () => {

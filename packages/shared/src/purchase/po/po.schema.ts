@@ -15,6 +15,7 @@ import {
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
   PurchaseOrderTermDocumentTypeEnumSchema,
+  ItemKindEnumSchema,
 } from "../../enums.js";
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
@@ -103,6 +104,7 @@ const PurchaseOrderPaymentTermsInputArraySchema = z
 
 const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
+  // IM15: the slug of an item of any kind (RM, FG, both, or general). The key keeps its old name (K5).
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
@@ -257,6 +259,45 @@ export const PURCHASE_ORDER_ERROR_CODE = {
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
+// ─── General receipt (IM25, flow.md "PO receipt by item kind") ──────────
+// POST /api/app/purchase/po/:slug/general-receipts: only lines of general items; no QC, no lot, no
+// stock posting. The service reads the item kind under the item lock, never from this body (AB16).
+export const RequestPurchaseOrderGeneralReceiptSchema = z.object({
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
+  receipt_date: zDate.optional(),
+  notes: z.string().trim().max(2_000, "Catatan maksimal 2.000 karakter").nullable().optional(),
+  items: z.array(z.object({
+    po_item_slug: z.string().trim().min(1, "Baris PO wajib dipilih").max(255),
+    qty: PurchaseQuantitySchema,
+  }).strict())
+    .min(1, "Minimal 1 baris diterima")
+    .max(100, "Maksimal 100 baris")
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.po_item_slug)) {
+          ctx.addIssue({ code: "custom", path: [index, "po_item_slug"], message: "Baris PO tidak boleh duplikat" });
+        }
+        seen.add(item.po_item_slug);
+      });
+    }),
+}).strict();
+export type RequestPurchaseOrderGeneralReceiptDTO = z.input<typeof RequestPurchaseOrderGeneralReceiptSchema>;
+
+// POST /api/app/purchase/po/:slug/general-receipts/:receipt_slug/reverse: one effect per receipt;
+// a replay with the same key returns the first result (S11, D12).
+export const RequestPurchaseOrderGeneralReceiptReverseSchema = z.object({
+  reason: z.string().trim().min(1, "Alasan wajib diisi").max(500, "Alasan maksimal 500 karakter"),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
+}).strict();
+export type RequestPurchaseOrderGeneralReceiptReverseDTO = z.input<typeof RequestPurchaseOrderGeneralReceiptReverseSchema>;
+
+export const ParamPurchaseOrderGeneralReceiptSchema = z.object({
+  slug: z.string().trim().min(1).max(255),
+  receipt_slug: z.string().trim().min(1).max(255),
+});
+export type ParamPurchaseOrderGeneralReceiptDTO = z.infer<typeof ParamPurchaseOrderGeneralReceiptSchema>;
+
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
   reason: z.string().trim().min(1).max(500).nullable().optional(),
@@ -318,13 +359,16 @@ export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurc
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
+  // The line item (IM15): an item of any kind. The key keeps its old name `rm` (column rm_id, K5).
   rm: z.object({
     slug: z.string(),
     code: z.string().nullable(),
     name: z.string(),
     uom: z.string().nullable(),
-    // Additive: the paired FG (Kertas Tester); the editor offers FG warehouses when every item has one.
-    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
+    // IM25: GENERAL lines skip QC and stock. fg_role replaces paired_fg: the editor offers FG
+    // warehouses when every line item has an active FG role.
+    item_kind: ItemKindEnumSchema,
+    fg_role: z.boolean(),
   }),
   ordered_qty: z.number().positive(),
   net_received_qty: z.number().nonnegative(),
@@ -478,7 +522,8 @@ const PurchaseOrderReceiptSummarySchema = z.object({
   slug: z.string(),
   receipt_number: z.string(),
   type: z.enum(PurchaseReceiptType),
-  warehouse: z.object({ slug: z.string(), name: z.string() }),
+  // Null for a general receipt (IM25): it posts no stock, so it has no location (L041).
+  warehouse: z.object({ slug: z.string(), name: z.string() }).nullable(),
   receipt_date: zDate,
   original_receipt_slug: z.string().nullable(),
   created_by: z.string(),

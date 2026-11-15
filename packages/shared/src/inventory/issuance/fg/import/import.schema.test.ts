@@ -13,8 +13,8 @@ const preview = {
   empty_cells: 0,
   channels: [{ code: "OFFLINE", name: "Offline" }, { code: "ONLINE", name: "Online" }],
   rows: [
-    { code: "FG-001", channel_code: "OFFLINE", qty: 0, source_row: 2, errors: [] },
-    { code: "FG-001", channel_code: "ONLINE", qty: 12, source_row: 2, errors: [] },
+    { sku: "FG-001", channel_code: "OFFLINE", qty: 0, source_row: 2, errors: [] },
+    { sku: "FG-001", channel_code: "ONLINE", qty: 12, source_row: 2, errors: [] },
   ],
 };
 
@@ -49,15 +49,15 @@ describe("FG multi-channel import contract", () => {
   test("accepts legacy preview without metadata", () => {
     expect(ResponseFGIssuanceImportPreviewSchema.safeParse({
       import_id: preview.import_id, total: 1, valid: 1, invalid: 0, created_at: 1,
-      rows: [{ code: "FG-001", qty: 1, errors: [] }],
+      rows: [{ sku: "FG-001", qty: 1, errors: [] }],
     }).success).toBe(true);
   });
 
   test("enforces int32 quantity at CSV and response boundaries", () => {
     for (const qty of ["-1", "1.5", "2147483648", "Infinity", "NaN"]) {
-      expect(FGIssuanceImportRowSchema.safeParse({ CODE: "FG-001", QTY: qty }).success).toBe(false);
+      expect(FGIssuanceImportRowSchema.safeParse({ SKU: "FG-001", QTY: qty }).success).toBe(false);
     }
-    expect(FGIssuanceImportRowSchema.parse({ CODE: "FG-001", QTY: "2147483647" }).QTY).toBe(2_147_483_647);
+    expect(FGIssuanceImportRowSchema.parse({ SKU: "FG-001", QTY: "2147483647" }).QTY).toBe(2_147_483_647);
   });
 
   test("multi results do not fabricate a single ALL channel", () => {

@@ -2,14 +2,17 @@ import { describe, expect, test } from "bun:test";
 import prisma from "../config/prisma.js";
 import { resetDatabase } from "./setup.js";
 
+// Item master: an item with the RM role (data.md "FK graph": child FKs target the role rows).
+async function createRmItem(sku: string) {
+    return prisma.item.create({
+        data: { sku, slug: sku.toLowerCase(), name: sku, rm_detail: { create: {} } },
+    });
+}
+
 describe("resetDatabase", () => {
-    test("removes anchor groups and their items before the raw materials they restrict", async () => {
-        const anchor = await prisma.rawMaterial.create({
-            data: { barcode: "RESET-ANCHOR", slug: "reset-anchor", name: "Reset anchor", is_others: false },
-        });
-        const member = await prisma.rawMaterial.create({
-            data: { barcode: "RESET-MEMBER", slug: "reset-member", name: "Reset member", is_others: false },
-        });
+    test("removes anchor groups and their items before the RM role rows and items they restrict", async () => {
+        const anchor = await createRmItem("RESET-ANCHOR");
+        const member = await createRmItem("RESET-MEMBER");
         await prisma.rmAnchorGroup.create({
             data: {
                 name: "Reset group",
@@ -29,7 +32,53 @@ describe("resetDatabase", () => {
 
         expect(await prisma.rmAnchorGroupItem.count()).toBe(0);
         expect(await prisma.rmAnchorGroup.count()).toBe(0);
-        expect(await prisma.rawMaterial.count({ where: { barcode: { startsWith: "RESET-" } } })).toBe(0);
+        expect(await prisma.rawMaterialDetail.count({ where: { item_id: { in: [anchor.id, member.id] } } })).toBe(0);
+        expect(await prisma.item.count({ where: { sku: { startsWith: "RESET-" } } })).toBe(0);
+    });
+
+    test("removes item balances, issuances, posted movements, RM forecasts, and the SKU registry before their items (L144)", async () => {
+        const unit = await prisma.unit.create({ data: { slug: "reset-unit", name: "Reset unit" } });
+        const category = await prisma.itemCategory.create({ data: { slug: "reset-category", name: "Reset category" } });
+        const item = await prisma.item.create({
+            data: {
+                sku: "RESET-ITEM", slug: "reset-item", name: "Reset item", unit_id: unit.id, category_id: category.id,
+                fg_detail: { create: {} }, rm_detail: { create: {} },
+            },
+        });
+        const channel = await prisma.issuanceChannel.create({ data: { code: "RESET-CH", name: "Reset channel", created_by: "reset@test.local" } });
+        await prisma.itemStock.create({
+            data: { item_id: item.id, location_id: "reset-location", period_month: new Date("2026-11-01"), qty: 1 },
+        });
+        await prisma.itemIssuance.create({
+            data: { item_id: item.id, channel_id: channel.id, year: 2026, month: 11, qty: 1, created_by: "reset@test.local" },
+        });
+        await prisma.stockMovement.create({
+            data: {
+                entity_type: "RM", entity_id: item.id, item_id: item.id, location_id: "reset-location",
+                period_month: new Date("2026-11-01"), type: "IN", qty: 1, qty_before: 0, qty_after: 1,
+                reason: "reset", created_by: "reset@test.local",
+            },
+        });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: item.id, month: 11, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: new Date("2026-11-01"), generated_in: new Date("2026-10-01"),
+            },
+        });
+        await prisma.itemSkuRegistry.create({ data: { sku: "RESET-ITEM", item_id: item.id } });
+
+        await resetDatabase();
+
+        expect(await prisma.itemStock.count()).toBe(0);
+        expect(await prisma.itemIssuance.count()).toBe(0);
+        expect(await prisma.stockMovement.count({ where: { item_id: item.id } })).toBe(0);
+        expect(await prisma.rMForecast.count({ where: { rm_id: item.id } })).toBe(0);
+        expect(await prisma.finishGoodDetail.count({ where: { item_id: item.id } })).toBe(0);
+        expect(await prisma.rawMaterialDetail.count({ where: { item_id: item.id } })).toBe(0);
+        expect(await prisma.item.count()).toBe(0);
+        expect(await prisma.itemCategory.count()).toBe(0);
+        expect(await prisma.itemSkuRegistry.count()).toBe(0);
+        expect(await prisma.unit.count({ where: { slug: "reset-unit" } })).toBe(0);
     });
 
     test("removes payment term documents before the purchase orders they restrict", async () => {

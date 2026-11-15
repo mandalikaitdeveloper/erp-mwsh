@@ -110,7 +110,7 @@ export const ResponseRmPlanningSchema = z.object({
     group_name: z.string(),
     sheets: z.number().finite(),
     packs: z.number().finite(),
-    paired_fg_stock: z.number().finite().nullable(),
+    // Item master: `paired_fg_stock` is gone; member stock = the member item balance (anchor group BR8).
     coverage_months: z.number().finite().nullable(),
     anchor_overridden: z.boolean(),
     // Information only (BR17): set on the anchor row, null on member rows.

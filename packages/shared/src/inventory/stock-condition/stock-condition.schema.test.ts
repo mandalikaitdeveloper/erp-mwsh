@@ -121,7 +121,7 @@ const rmDocument = {
     status: "POSTED",
     operation: "RECLASSIFY",
     entity_type: "RM",
-    item: { slug: "rm-a", code: "RM-A", name: "RM A" },
+    item: { slug: "rm-a", sku: "RM-A", name: "RM A" },
     location: { type: "WAREHOUSE", slug: "gudang-rm", name: "Gudang RM" },
     from_condition: "HOLD",
     to_condition: "GOOD",

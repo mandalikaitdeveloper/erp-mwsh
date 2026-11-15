@@ -124,12 +124,12 @@ describe("issuance quantity contracts", () => {
 
   test("validates normalized RM CSV quantities with the same precision rules", () => {
     for (const qty of ["0", "1", "1.1", "1.15", "2.51", "10.01"]) {
-      const result = RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: qty });
+      const result = RMIssuanceImportRowSchema.safeParse({ SKU: "RM-001", QTY: qty });
       expect(result.success).toBe(true);
       if (result.success) expect(result.data.QTY).toBe(Number(qty));
     }
     for (const qty of ["-0.01", "1.001", "1.234", Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: qty }).success).toBe(false);
+      expect(RMIssuanceImportRowSchema.safeParse({ SKU: "RM-001", QTY: qty }).success).toBe(false);
     }
   });
 });
@@ -141,7 +141,7 @@ describe("FG contract behavior", () => {
     expect(RequestFGIssuanceLockSchema.parse({ fg_slug: "fg-a", year: 2026, month: 7, action: "lock" })).not.toHaveProperty("channel_code");
 
     const common = {
-      fg_slug: "fg-a", fg_code: "FG-001", fg_name: "Parfum", fg_size: 50,
+      fg_slug: "fg-a", fg_sku: "FG-001", fg_name: "Parfum", fg_size: 50,
       total_qty: 2, locked_at: null, locked_by: null,
     };
     expect(ResponseFGIssuanceSchema.safeParse({
@@ -153,9 +153,9 @@ describe("FG contract behavior", () => {
     }).success).toBe(true);
   });
 
-  test("preserves CODE,QTY import behavior and status result semantics", () => {
-    expect(Object.values(FG_ISSUANCE_IMPORT_HEADERS)).toEqual(["CODE", "QTY"]);
-    expect(FGIssuanceImportRowSchema.parse({ CODE: "FG-001", QTY: "2" })).toEqual({ CODE: "FG-001", QTY: 2 });
+  test("preserves SKU,QTY import behavior and status result semantics", () => {
+    expect(Object.values(FG_ISSUANCE_IMPORT_HEADERS)).toEqual(["SKU", "QTY"]);
+    expect(FGIssuanceImportRowSchema.parse({ SKU: "FG-001", QTY: "2" })).toEqual({ SKU: "FG-001", QTY: 2 });
     expect(ResponseFGIssuanceImportStatusSchema.parse({
       import_id: "550e8400-e29b-41d4-a716-446655440000", state: "completed", progress: 100,
     }).result).toBeUndefined();
@@ -165,7 +165,7 @@ describe("FG contract behavior", () => {
 describe("RM contract behavior", () => {
   test("requires stable RM identity and representative response fields", () => {
     const response = {
-      rm_slug: "rm-a", rm_barcode: "RM-001", rm_name: "Alcohol", rm_unit: "L",
+      rm_slug: "rm-a", rm_sku: "RM-001", rm_name: "Alcohol", rm_unit: "L",
       period_qtys: [{ year: 2026, month: 7, qty: 1.15 }],
       channels: [{ code: "WEB", name: "Web" }], total_qty: 1.15,
       locked_at: null, locked_by: null, updated_at: "2026-07-23T00:00:00.000Z",
@@ -189,7 +189,7 @@ describe("RM contract behavior", () => {
   });
 
   test("defaults create eligibility without injecting it into partial updates", () => {
-    const required = { name: "Alcohol", unit: "L" };
+    const required = { sku: "RM-001", name: "Alcohol", unit: "L" };
     expect(RequestRMSchema.parse(required).is_others).toBe(false);
     expect(RequestRMSchema.partial().parse({ name: "Updated" })).not.toHaveProperty("is_others");
     expect(RequestRMSchema.partial().parse({ is_others: true }).is_others).toBe(true);
@@ -211,26 +211,26 @@ describe("boolean query filters", () => {
 });
 
 describe("issuance import contracts", () => {
-  test("uses exactly BARCODE,QTY for RM issuance imports", () => {
-    expect(Object.values(RM_ISSUANCE_IMPORT_HEADERS)).toEqual(["BARCODE", "QTY"]);
-    expect(Object.keys(RMIssuanceImportRowSchema.shape)).toEqual(["BARCODE", "QTY"]);
+  test("uses exactly SKU,QTY for RM issuance imports", () => {
+    expect(Object.values(RM_ISSUANCE_IMPORT_HEADERS)).toEqual(["SKU", "QTY"]);
+    expect(Object.keys(RMIssuanceImportRowSchema.shape)).toEqual(["SKU", "QTY"]);
   });
 
-  test("rejects formula-like RM barcodes but accepts ordinary barcodes", () => {
-    expect(RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: "1.15" }).success).toBe(true);
-    for (const barcode of ["'RM", "=RM", "+RM", "-RM", "@RM", "\tRM", "\rRM"]) {
-      expect(RMIssuanceImportRowSchema.safeParse({ BARCODE: barcode, QTY: "1.15" }).success).toBe(false);
+  test("rejects formula-like RM SKUs but accepts ordinary SKUs", () => {
+    expect(RMIssuanceImportRowSchema.safeParse({ SKU: "RM-001", QTY: "1.15" }).success).toBe(true);
+    for (const sku of ["'RM", "=RM", "+RM", "-RM", "@RM", "\tRM", "\rRM"]) {
+      expect(RMIssuanceImportRowSchema.safeParse({ SKU: sku, QTY: "1.15" }).success).toBe(false);
     }
   });
 
-  test("normalizes barcode whitespace before formula validation", () => {
-    const parsed = RMIssuanceImportRowSchema.parse({ BARCODE: "  RM-001  ", QTY: "1.15" });
-    expect(parsed.BARCODE).toBe("RM-001");
+  test("normalizes SKU whitespace before formula validation", () => {
+    const parsed = RMIssuanceImportRowSchema.parse({ SKU: "  RM-001  ", QTY: "1.15" });
+    expect(parsed.SKU).toBe("RM-001");
 
     for (const whitespace of [" ", "   ", "\n", "\u00a0", "\t", "\r"]) {
       for (const prefix of ["'", "=", "+", "-", "@"]) {
         expect(RMIssuanceImportRowSchema.safeParse({
-          BARCODE: `${whitespace}${prefix}RM`,
+          SKU: `${whitespace}${prefix}RM`,
           QTY: "1.15",
         }).success).toBe(false);
       }
@@ -240,7 +240,7 @@ describe("issuance import contracts", () => {
   test("parses trimmed case-insensitive OTHERS values", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",
-      BARCODE: "RM-001",
+      SKU: "RM-001",
       "MATERIAL NAME": "Alcohol",
       CATEGORY: "Solvent",
       UOM: "L",
@@ -258,7 +258,7 @@ describe("issuance import contracts", () => {
   test("preserves blank OTHERS as undefined", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",
-      BARCODE: "RM-001",
+      SKU: "RM-001",
       "MATERIAL NAME": "Alcohol",
       CATEGORY: "Solvent",
       UOM: "L",
@@ -276,7 +276,7 @@ describe("issuance import contracts", () => {
   test("preserves RM CSV blank numeric defaults and optional z value", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",
-      BARCODE: "RM-001",
+      SKU: "RM-001",
       "MATERIAL NAME": "Alcohol",
       CATEGORY: "Solvent",
       UOM: "L",
@@ -297,7 +297,7 @@ describe("issuance import contracts", () => {
 
   test("parses FALSE and rejects invalid OTHERS values", () => {
     const base = {
-      SLUG: "", BARCODE: "RM-001", "MATERIAL NAME": "Alcohol", CATEGORY: "Solvent",
+      SLUG: "", SKU: "RM-001", "MATERIAL NAME": "Alcohol", CATEGORY: "Solvent",
       UOM: "L", MOQ: 0, "MIN STOCK": 0, "LEAD TIME": 0, SUPPLIER: "", PRICE: 0,
     };
     expect(RMImportRowSchema.parse({ ...base, "OTHERS": " false " })[RM_IMPORT_HEADERS.others]).toBe(false);

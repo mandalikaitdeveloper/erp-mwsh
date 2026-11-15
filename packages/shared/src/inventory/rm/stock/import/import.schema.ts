@@ -4,18 +4,19 @@ import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 import { RMStockCondition } from "../../../../enums.js";
 import { RMStockNonnegativeQuantitySchema } from "../../../stock-condition/stock-condition.schema.js";
 
+// IM1b: the identity column is "SKU"; the importer maps the old header "BARCODE" (SKU_HEADER_ALIASES).
 export const RM_STOCK_IMPORT_HEADERS = {
-  barcode: "BARCODE",
+  sku: "SKU",
   location: "LOCATION",
   condition: "CONDITION",
   qty: "QTY",
 } as const;
 
 export const RMStockImportRowSchema = z.object({
-  [RM_STOCK_IMPORT_HEADERS.barcode]: z
+  [RM_STOCK_IMPORT_HEADERS.sku]: z
     .string()
-    .min(1, "BARCODE wajib diisi")
-    .max(50),
+    .min(1, "SKU wajib diisi")
+    .max(100, "SKU maksimal 100 karakter"),
   [RM_STOCK_IMPORT_HEADERS.location]: z
     .string()
     .min(1, "LOCATION wajib diisi")
@@ -47,7 +48,7 @@ export const ParamRMStockImportSchema = z.object({
 export type ParamRMStockImportDTO = z.infer<typeof ParamRMStockImportSchema>;
 
 export type RMStockImportPreviewRow = {
-  barcode: string;
+  sku: string;
   location: string;
   condition: string;
   qty: number;

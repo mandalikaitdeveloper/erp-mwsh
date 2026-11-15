@@ -58,6 +58,10 @@ const CATALOG = {
     rmRead: { key: "inventory:rm:read", description: "Lihat data Raw Material" },
     rmWrite: { key: "inventory:rm:write", description: "Tambah/edit Raw Material" },
     rmDelete: { key: "inventory:rm:delete", description: "Hapus/restore Raw Material" },
+    // General items in the Purchase menu "Barang Umum" (item master IM24).
+    itemRead: { key: "inventory:item:read", description: "Lihat data barang umum", group: "Barang Umum" },
+    itemWrite: { key: "inventory:item:write", description: "Tambah/edit barang umum dan ubah statusnya", group: "Barang Umum" },
+    itemDelete: { key: "inventory:item:delete", description: "Hapus/restore barang umum", group: "Barang Umum" },
     rmStockRead: { key: "inventory:rm-stock:read", description: "Lihat monitoring stok Raw Material" },
     rmStockWrite: { key: "inventory:rm-stock:write", description: "Import/adjust stok Raw Material" },
     rmForecastRead: { key: "inventory:rm-forecast:read", description: "Lihat parameter forecast RM" },

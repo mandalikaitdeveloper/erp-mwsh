@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { fkTarget, insertItemParent } from "./item-parents.js";
 
 // Run only this path (the preload skips shared DB/Redis resets for migration tests):
 //   bun test src/test/migration/supplier-material-currency.migration.test.ts
@@ -47,11 +48,11 @@ async function insertSupplier(currency: Currency): Promise<number> {
   return supplier.rows[0]!.id;
 }
 
-/** Inserts a raw material inside the open transaction; returns its id. */
+/** Inserts an item with the RM role inside the open transaction (the FK targets items, IM26); returns its id. */
 async function insertRm(): Promise<string> {
   fixtureCount += 1;
   const id = `${tag}-rm-${fixtureCount}`;
-  await client.query(`INSERT INTO "raw_materials" ("id", "slug", "name") VALUES ($1::TEXT, $1::VARCHAR, $1::VARCHAR)`, [id]);
+  await insertItemParent(client, id, { rm: true });
   return id;
 }
 
@@ -271,6 +272,11 @@ describe("supplier material currency guard after rollout", () => {
     expect(column.rows).toEqual([{ is_nullable: "NO", column_default: null }]);
     expect(trigger.rows).toEqual([]);
     expect(fn.rows).toEqual([{ function: null }]);
+  });
+
+  it("links raw_material_id to items with Restrict (item master FK graph, IM26)", async () => {
+    expect(await fkTarget(client, "supplier_materials_raw_material_id_fkey"))
+      .toEqual({ target: "items", confdeltype: "r" });
   });
 });
 

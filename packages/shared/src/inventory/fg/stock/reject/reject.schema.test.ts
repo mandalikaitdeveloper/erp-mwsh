@@ -71,7 +71,7 @@ const response = {
     version: 1,
     status: "POSTED",
     operation: "RECLASSIFY",
-    fg: { slug: "fg-1", code: "FG-1", name: "FG 1" },
+    fg: { slug: "fg-1", sku: "FG-1", name: "FG 1" },
     location: { type: "WAREHOUSE", slug: "gudang-fg", name: "Gudang FG" },
     occurred_on: "2026-10-16",
     qty: 3,

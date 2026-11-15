@@ -40,7 +40,7 @@ test("FG report columns match existing import and export headers", () => {
 });
 
 test("FG report reuses its exact filter and sort validators", () => {
-  expect(RequestFGReportSchema.safeParse({ scope: "ALL", query: {"category_slug": " bath ", "size": 1, "category_id": 1, "size_id": 1, "unit_id": 1, "gender": "MEN", "status": "ACTIVE", "is_others": false, "trash": true, "search": "x", "sortBy": "code", "sortOrder": "asc"} }).success).toBe(true);
+  expect(RequestFGReportSchema.safeParse({ scope: "ALL", query: {"category_slug": " bath ", "size": 1, "category_id": 1, "size_id": 1, "unit_id": 1, "gender": "MEN", "status": "ACTIVE", "is_others": false, "trash": true, "search": "x", "sortBy": "sku", "sortOrder": "asc"} }).success).toBe(true);
   for (const query of [{"size": "1"}, {"size": 0}, {"size": -1}, {"size": 1.5}, {"category_id": "1"}, {"category_id": 0}, {"category_id": -1}, {"category_id": 1.5}, {"size_id": "1"}, {"size_id": 0}, {"size_id": -1}, {"size_id": 1.5}, {"unit_id": "1"}, {"unit_id": 0}, {"unit_id": -1}, {"unit_id": 1.5}, {"is_others": "false"}, {"category_slug": ""}, {"gender": "invalid"}, {"status": "invalid"}]) {
     expect(RequestFGReportSchema.safeParse({ scope: "ALL", query }).success).toBe(false);
   }

@@ -334,6 +334,23 @@ test("registers QC Incoming, Goods Issue, and handover permissions", () => {
   expect(qcKeys.every((permission) => permission.key.startsWith("qc:") && permission.group !== undefined)).toBe(true);
 });
 
+test("registers the general item keys inventory:item:* (IM24, api.md permission matrix)", () => {
+  expect(PERMISSIONS.inventory.itemRead).toBe("inventory:item:read");
+  expect(PERMISSIONS.inventory.itemWrite).toBe("inventory:item:write");
+  expect(PERMISSIONS.inventory.itemDelete).toBe("inventory:item:delete");
+  const itemKeys = getAllPermissions().filter((permission) => permission.key.startsWith("inventory:item:"));
+  expect(itemKeys.map((permission) => permission.key).sort()).toEqual([
+    "inventory:item:delete", "inventory:item:read", "inventory:item:write",
+  ]);
+  for (const permission of itemKeys) {
+    expect(permission.module).toBe("inventory");
+    expect(permission.group).toBe("Barang Umum");
+    expect(permission.description).toContain("barang umum");
+  }
+  expect(permissionPrerequisites("inventory:item:write")).toEqual(["inventory:item:read"]);
+  expect(permissionPrerequisites("inventory:item:delete")).toEqual(["inventory:item:read"]);
+});
+
 test("QC permissions do not replace the Purchase category boundary", () => {
   // Access to PO references still needs purchase:po:<category>:read/receive/reverse.
   expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);

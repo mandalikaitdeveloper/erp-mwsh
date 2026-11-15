@@ -12,7 +12,7 @@ export const QueryFGStockSchema = z.object({
   stock_condition: FGStockConditionEnumSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
-  sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
+  sortBy: z.enum(["sku", "name", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
@@ -33,9 +33,11 @@ export type RequestAdjustFGStockDTO = z.input<
 >;
 
 // ─── Condition balances (contract §3) ──────────────────────────────────
-// physical = GOOD + REJECT (FG has no HOLD). available = GOOD.
+// physical = GOOD + HOLD + REJECT. available = GOOD outside QC warehouses. hold_qty (additive, AC13):
+// a dual-role item, or any role item in a QC_INCOMING warehouse, may hold HOLD stock (IM10).
 const fgBalances = {
   good_qty: FGStockSignedBalanceQuantitySchema,
+  hold_qty: FGStockBalanceQuantitySchema,
   reject_qty: FGStockBalanceQuantitySchema,
   physical_qty: FGStockSignedBalanceQuantitySchema,
   available_qty: FGStockSignedBalanceQuantitySchema,
@@ -45,7 +47,7 @@ const fgBalances = {
 // total and locations[].qty keep their meaning: the physical total.
 export const ResponseFGStockSchema = z.object({
   slug: z.string(),
-  code: z.string(),
+  sku: z.string(),
   name: z.string(),
   total: z.number().int(),
   ...fgBalances,
@@ -79,7 +81,7 @@ export const QueryFGStockSummarySchema = z.object({
   search: z.string().trim().optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
-  sortBy: z.enum(["code", "name"]).default("code"),
+  sortBy: z.enum(["sku", "name"]).default("sku"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
   period_month: PeriodMonthSchema.optional(),
   period_month_to: PeriodMonthSchema.optional(),
@@ -89,7 +91,7 @@ export type QueryFGStockSummaryDTO = z.infer<typeof QueryFGStockSummarySchema>;
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────
 export const ResponseFGStockSummarySchema = z.object({
   slug: z.string(),
-  code: z.string(),
+  sku: z.string(),
   name: z.string(),
   months: z.array(
     z.object({
@@ -116,7 +118,7 @@ export type ResponseFGStockSummaryListDTO = z.infer<
 
 // ─── Response: Adjust result ───────────────────────────────────────────
 export const ResponseFGStockAdjustSchema = z.object({
-  fg_code: z.string(),
+  fg_sku: z.string(),
   location_code: z.string(),
   period_month: z.string(),
   qty: z.number().int(),

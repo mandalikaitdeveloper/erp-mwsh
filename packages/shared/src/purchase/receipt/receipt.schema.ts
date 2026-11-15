@@ -41,7 +41,8 @@ export type RequestPurchaseReceiptDTO = z.input<typeof RequestPurchaseReceiptSch
 
 export const ResponsePurchaseReceiptSchema = z.object({
   slug: z.string(), receipt_number: z.string(), po_slug: z.string(),
-  warehouse: z.object({ slug: z.string(), name: z.string() }),
+  // Null for a general receipt (IM25): purchase_receipts.warehouse_id is nullable (L041).
+  warehouse: z.object({ slug: z.string(), name: z.string() }).nullable(),
   type: z.enum(PurchaseReceiptType),
   receipt_date: zDate,
   original_receipt_date: zDate.nullable(),

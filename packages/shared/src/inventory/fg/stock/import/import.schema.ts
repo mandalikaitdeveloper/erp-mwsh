@@ -4,18 +4,19 @@ import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 import { FGStockCondition } from "../../../../enums.js";
 import { FGStockNonnegativeQuantitySchema } from "../../../stock-condition/stock-condition.schema.js";
 
+// IM1b: the identity column is "SKU"; the importer maps the old header "CODE" (SKU_HEADER_ALIASES).
 export const FG_STOCK_IMPORT_HEADERS = {
-  code: "CODE",
+  sku: "SKU",
   location: "LOCATION",
   condition: "CONDITION",
   qty: "QTY",
 } as const;
 
 export const FGStockImportRowSchema = z.object({
-  [FG_STOCK_IMPORT_HEADERS.code]: z
+  [FG_STOCK_IMPORT_HEADERS.sku]: z
     .string()
-    .min(1, "CODE wajib diisi")
-    .max(100),
+    .min(1, "SKU wajib diisi")
+    .max(100, "SKU maksimal 100 karakter"),
   [FG_STOCK_IMPORT_HEADERS.location]: z
     .string()
     .min(1, "LOCATION wajib diisi")
@@ -48,7 +49,7 @@ export const ParamFGStockImportSchema = z.object({
 export type ParamFGStockImportDTO = z.infer<typeof ParamFGStockImportSchema>;
 
 export type FGStockImportPreviewRow = {
-  code: string;
+  sku: string;
   location: string;
   condition: string;
   qty: number;

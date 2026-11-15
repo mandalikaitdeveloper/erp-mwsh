@@ -48,7 +48,7 @@ const location = {
 
 const row = {
     slug: "rm-a",
-    barcode: "RM-A",
+    sku: "RM-A",
     name: "RM A",
     total: 85,
     good_qty: 70,
@@ -81,15 +81,15 @@ describe("ResponseRMStockSchema", () => {
         expect(parsed.good_qty).toBe(1_200_000_000.55);
         expect(ok(ResponseRMStockSchema, { ...row, good_qty: 1_200_000_000.555 })).toBe(false);
         const month = { period_month: "2026-10", total_qty: 1_208_456_892.92, ...big };
-        expect(ok(ResponseRMStockSummarySchema, { slug: "rm-a", barcode: "RM-A", name: "RM A", months: [month] })).toBe(true);
+        expect(ok(ResponseRMStockSummarySchema, { slug: "rm-a", sku: "RM-A", name: "RM A", months: [month] })).toBe(true);
     });
 
     test("summary month cells carry condition balances next to total_qty", () => {
         const month = { period_month: "2026-10", total_qty: 85, good_qty: 70, hold_qty: 10, reject_qty: 5, physical_qty: 85, available_qty: 50 };
-        expect(ResponseRMStockSummarySchema.parse({ slug: "rm-a", barcode: null, name: "RM A", months: [month] }).months[0])
+        expect(ResponseRMStockSummarySchema.parse({ slug: "rm-a", sku: "RM-A", name: "RM A", months: [month] }).months[0])
             .toMatchObject({ hold_qty: 10, available_qty: 50 });
         const { good_qty: _good, ...withoutGood } = month;
-        expect(ok(ResponseRMStockSummarySchema, { slug: "rm-a", barcode: null, name: "RM A", months: [withoutGood] })).toBe(false);
+        expect(ok(ResponseRMStockSummarySchema, { slug: "rm-a", sku: "RM-A", name: "RM A", months: [withoutGood] })).toBe(false);
     });
 
     test("adjust response reports replay", () => {

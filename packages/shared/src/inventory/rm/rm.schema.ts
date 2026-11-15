@@ -2,7 +2,8 @@ import { createReportRequestSchema, ResponseTableReportSchema } from "../../repo
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
-import { SupplierSource, SupplierCurrency } from "../../enums.js";
+import { ItemStatusEnumSchema, SupplierSource, SupplierCurrency } from "../../enums.js";
+import { ItemRolesSchema, ItemSkuSchema } from "../item/item.fields.js";
 
 export const DEFAULT_RM_Z_VALUE = 1.65;
 
@@ -47,10 +48,13 @@ const supplierMaterialsSchema = (max: number, message: string) => z.array(Reques
   { message: "Hanya satu supplier yang boleh preferred" },
 );
 
-const RequestSupplierMaterialsSchema = supplierMaterialsSchema(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE);
+// The supplier rows of one item (IM26): the RM form, the FG-only and general item "Supplier & Harga".
+export const RequestSupplierMaterialsSchema = supplierMaterialsSchema(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE);
+export type RequestSupplierMaterialsDTO = z.input<typeof RequestSupplierMaterialsSchema>;
 
 export const RequestRMSchema = z.object({
-  barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
+  // IM1b: sku replaces barcode. items.sku is NOT NULL, so create requires it (H06, breaking).
+  sku: ItemSkuSchema,
   name: z.string().trim().min(1, "Nama material wajib diisi").max(255, "Nama material tidak boleh lebih dari 255 karakter"),
   min_stock: z.number().min(0).nullable().optional(),
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
@@ -88,8 +92,11 @@ export type ResponseSupplierMaterialDTO = z.infer<typeof ResponseSupplierMateria
 
 export const ResponseRMSchema = z.object({
   slug: z.string(),
-  barcode: z.string().nullable(),
+  sku: z.string(),
   name: z.string(),
+  // IM3: RM items gain a status; IM2: the active roles ("FG + RM" badge).
+  status: ItemStatusEnumSchema,
+  roles: ItemRolesSchema,
   min_stock: z.number().nullable(),
   unit: z.string().nullable(),
   raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
@@ -101,14 +108,17 @@ export const ResponseRMSchema = z.object({
   deleted_at: zDate.nullable(),
   is_others: z.boolean(),
   z_value: z.number().nullable(),
-  // Additive: the paired FG (Kertas Tester); a PO of paired RM only may go to an FG warehouse.
-  paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
-  // Additive: true when the RM has a paired FG, also when that FG is in Trash (paired_fg is then null).
-  is_paired: z.boolean().optional(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
-export const RM_SORT_KEYS = ["barcode", "name", "updated_at", "created_at", "category"] as const;
+// PATCH /api/app/inventory/rm/status/:slug (plan PLAN review r1 F6). The service checks the write
+// key of every active role after the item lock (IM5).
+export const RequestRMStatusSchema = z.object({
+  status: ItemStatusEnumSchema,
+}).strict();
+export type RequestRMStatusDTO = z.input<typeof RequestRMStatusSchema>;
+
+export const RM_SORT_KEYS = ["sku", "name", "updated_at", "created_at", "category"] as const;
 
 export const QueryRMSchema = z.object({
   category_slug: z.string().trim().optional(),
@@ -122,10 +132,9 @@ export const QueryRMSchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().trim().optional(),
   is_others: queryBool.optional(),
-  // false: only RM without a paired FG; true: only paired RM.
-  paired: queryBool.optional(),
-  // Exact barcode match (not a part), also for an RM in Trash.
-  barcode: z.string().trim().min(1).max(50, "Barcode tidak boleh lebih dari 50 karakter").optional(),
+  status: ItemStatusEnumSchema.optional(),
+  // Exact SKU match (not a part), also for an RM in Trash.
+  sku: z.string().trim().min(1).max(100, "SKU maksimal 100 karakter").optional(),
 });
 export type QueryRMDTO = z.infer<typeof QueryRMSchema>;
 
@@ -155,7 +164,7 @@ export const ResponseRMExportRowsSchema = z.object({
 });
 export type ResponseRMExportRowsDTO = z.infer<typeof ResponseRMExportRowsSchema>;
 
-export const RM_REPORT_COLUMN_KEYS = ["slug", "barcode", "name", "category", "unit", "moq", "minStock", "leadTime", "supplier", "price", "others", "zValue", "currency", "priceIdr", "updatedBy"] as const;
+export const RM_REPORT_COLUMN_KEYS = ["slug", "sku", "name", "status", "category", "unit", "moq", "minStock", "leadTime", "supplier", "price", "others", "zValue", "currency", "priceIdr", "updatedBy"] as const;
 const rmReportColumns = z.enum(RM_REPORT_COLUMN_KEYS);
 const rmReportQuery = z.object({
   category_slug: QueryRMSchema.shape.category_slug,
@@ -166,6 +175,7 @@ const rmReportQuery = z.object({
   sortBy: QueryRMSchema.shape.sortBy,
   sortOrder: QueryRMSchema.shape.sortOrder,
   is_others: z.boolean().and(QueryRMSchema.shape.is_others).optional(),
+  status: QueryRMSchema.shape.status,
 }).strict();
 
 export const RequestRMReportSchema = createReportRequestSchema(

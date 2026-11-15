@@ -36,7 +36,14 @@ test("RM response is a flat exact table with allowed keys", () => {
 
 test("RM report columns match existing import and export headers", () => {
   const actualKeys: string[] = [...RM_REPORT_COLUMN_KEYS];
-  expect(actualKeys).toEqual([...Object.keys(RM_IMPORT_HEADERS), "currency", "priceIdr", "updatedBy"]);
+  // IM3: the report adds the item "status" column right after "name"; the import has no status column.
+  const importKeys = Object.keys(RM_IMPORT_HEADERS);
+  const nameIndex = importKeys.indexOf("name");
+  expect(nameIndex).toBe(2);
+  expect(actualKeys).toEqual([
+    ...importKeys.slice(0, nameIndex + 1), "status", ...importKeys.slice(nameIndex + 1),
+    "currency", "priceIdr", "updatedBy",
+  ]);
 });
 
 test("RM report reuses its exact filter and sort validators", () => {

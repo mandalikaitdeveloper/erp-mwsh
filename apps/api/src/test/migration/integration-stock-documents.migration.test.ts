@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Client } from "pg";
 import { env } from "../../config/env.js";
+import { insertItemParent } from "./item-parents.js";
 
 // Run only this path: bun test --serial src/test/migration/integration-stock-documents.migration.test.ts
 // Part 1 reads the catalog of the migrated public schema.
@@ -93,6 +94,16 @@ describe("integration_stock_documents migration: data", () => {
             VALUES ('${FG_ID}', 'outlet-mig', '${condition}', '2026-11-01', -1, 0, NOW() AT TIME ZONE 'UTC')`;
         expect(await sqlState(balance("GOOD"))).toBeNull();
         expect(await sqlState(balance("REJECT"))).toBe(CHECK_VIOLATION);
+    });
+
+    // Item master (data.md "Data rules", IM11): item_stocks keeps the same rule as item_stocks_qty_check.
+    it("accepts a negative GOOD item balance and refuses a negative REJECT item balance", async () => {
+        await insertItemParent(client, FG_ID, { fg: true });
+        const balance = (condition: string) => `INSERT INTO "item_stocks" ("item_id", "location_id", "stock_condition", "period_month", "qty", "qty_before", "updated_at")
+            VALUES ('${FG_ID}', 'outlet-mig', '${condition}', '2026-11-01', -1, 0, NOW() AT TIME ZONE 'UTC')`;
+        expect(await sqlState(balance("GOOD"))).toBeNull();
+        expect(await sqlState(balance("REJECT"))).toBe(CHECK_VIOLATION);
+        expect(await sqlState(balance("HOLD"))).toBe(CHECK_VIOLATION);
     });
 
     it("refuses a second document with the same (client_id, document_id)", async () => {

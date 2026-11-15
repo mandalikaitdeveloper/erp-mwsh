@@ -170,7 +170,7 @@ describe("RM planning response contract", () => {
   describe("anchor row object", () => {
     const anchor = {
       role: "MEMBER" as "ANCHOR" | "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
-      paired_fg_stock: 120, coverage_months: 1.5, anchor_overridden: false,
+      coverage_months: 1.5, anchor_overridden: false,
       minimum_order_packs: null as number | null, minimum_order_stock_quantity: null as number | null,
     };
 
@@ -182,7 +182,7 @@ describe("RM planning response contract", () => {
     test("parses a member and an anchor object", () => {
       expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
       const anchorRole = {
-        ...anchor, role: "ANCHOR" as const, paired_fg_stock: null, coverage_months: null, anchor_overridden: true,
+        ...anchor, role: "ANCHOR" as const, coverage_months: null, anchor_overridden: true,
         minimum_order_packs: 20, minimum_order_stock_quantity: 714.29,
       };
       expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);

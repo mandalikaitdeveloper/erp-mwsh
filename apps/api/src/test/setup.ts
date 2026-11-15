@@ -98,6 +98,21 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rmAnchorGroupItem.deleteMany();
   await prisma.rmAnchorGroup.deleteMany();
   await prisma.rmForecastBuffer.deleteMany();
+  // Item master (data.md "FK graph", L144): RM forecasts now restrict the RM role row (no cascade
+  // from raw_materials any more); balances, posted movements, and role rows restrict their item;
+  // items restrict their category and unit. Issuances and legacy refs cascade with the item.
+  // The SKU registry, tombstones, and archive have no FK; a leftover SKU would block a later test.
+  await prisma.rMForecast.deleteMany();
+  await prisma.itemStock.deleteMany();
+  await prisma.itemIssuance.deleteMany();
+  await prisma.stockMovement.deleteMany({ where: { item_id: { not: null } } });
+  await prisma.finishGoodDetail.deleteMany();
+  await prisma.rawMaterialDetail.deleteMany();
+  await prisma.item.deleteMany();
+  await prisma.itemCategory.deleteMany();
+  await prisma.itemSkuRegistry.deleteMany();
+  await prisma.itemCatalogTombstone.deleteMany();
+  await prisma.itemArchive.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
   await prisma.finishGood.deleteMany();

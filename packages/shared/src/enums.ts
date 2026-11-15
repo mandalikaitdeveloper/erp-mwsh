@@ -3,7 +3,13 @@ import { z } from "zod";
 // Canonical enums — value-matched to apps/api/prisma/schema.prisma. Source of
 // truth is Prisma; keep these arrays in sync (SP3 adds a parity check).
 export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
+// Frozen: the old finish_goods.status column (K1, K9) and the integration catalog wire (Q4).
 export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] as const;
+// Item master (IM3): items.status. Parity with the Prisma enum ItemStatus (D06).
+export const ITEM_STATUS = ["ACTIVE", "NEW_LAUNCHING", "DISCONTINUE"] as const;
+// Wire-only (no Prisma enum): an active role row of an item (IM2), and the kind of a PO line item (IM15).
+export const ITEM_ROLE = ["FG", "RM"] as const;
+export const ITEM_KIND = ["ROLE", "GENERAL"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
 export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
@@ -122,6 +128,9 @@ export const QCAuditEventType = [
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
 export const FGStatusEnumSchema = z.enum(FG_STATUS);
+export const ItemStatusEnumSchema = z.enum(ITEM_STATUS, { error: "Status tidak valid" });
+export const ItemRoleEnumSchema = z.enum(ITEM_ROLE, { error: "Peran harus FG atau RM" });
+export const ItemKindEnumSchema = z.enum(ITEM_KIND);
 export const RoleEnumSchema = z.enum(ROLE);
 export const GenderEnumSchema = z.enum(GENDER);
 export const IssuanceTypeEnumSchema = z.enum(ISSUANCE_TYPE);
@@ -189,6 +198,9 @@ export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
+export type ItemStatusEnumDTO = z.infer<typeof ItemStatusEnumSchema>;
+export type ItemRoleEnumDTO = z.infer<typeof ItemRoleEnumSchema>;
+export type ItemKindEnumDTO = z.infer<typeof ItemKindEnumSchema>;
 export type RoleEnumDTO = z.infer<typeof RoleEnumSchema>;
 export type GenderEnumDTO = z.infer<typeof GenderEnumSchema>;
 export type SupplierSourceDTO = z.infer<typeof SupplierSourceEnumSchema>;
