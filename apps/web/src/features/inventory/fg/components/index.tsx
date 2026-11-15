@@ -22,6 +22,7 @@ import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG, us
 import { FGColumns } from "./table/columns";
 import { CreateFGDialog, EditFGDialog } from "./fg-form-dialog";
 import { AddRmRoleDialog, type AddRmRoleItem } from "./fg-add-rm-role-dialog";
+import { FgSuppliersDialog, type FgSuppliersItem } from "../supplier/components/fg-suppliers-dialog";
 import { CreateFGBody } from "./form/create";
 import { EditFGBody } from "./form/edit";
 import { FGFilters } from "./fg-filters";
@@ -60,6 +61,7 @@ export function FGList() {
     const editTriggerId = useRef<string | null>(null);
     const [roleItem, setRoleItem] = useState<AddRmRoleItem | null>(null);
     const roleTriggerId = useRef<string | null>(null);
+    const [suppliersItem, setSuppliersItem] = useState<FgSuppliersItem | null>(null);
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
     const [isManuallyRefreshing, setIsManuallyRefreshing] = useState(false);
 
@@ -99,6 +101,8 @@ export function FGList() {
                 roleTriggerId.current = triggerId;
                 setRoleItem({ slug, sku, name });
             } : undefined,
+            // IM26: Supplier & Harga of an FG-only item needs the FG write key (the row action hides it for a dual-role item).
+            onSuppliers: canWrite ? ({ slug, sku, name }) => setSuppliersItem({ slug, sku, name }) : undefined,
             onRemoveRmRole: canRemoveRmRole ? async (slug: string) => { await removeRmRole.mutateAsync(slug); } : undefined,
             onDelete: canDelete ? async (slug: string) => { await remove.mutateAsync({ slug }); } : undefined,
             // api.md: FG restore needs the delete key, like Trash.
@@ -349,6 +353,9 @@ export function FGList() {
                     }
                 }}
             />
+
+            {/* Mounted only while open: its query hooks stay idle for every other FG list render. */}
+            {suppliersItem && <FgSuppliersDialog item={suppliersItem} onOpenChange={(open) => !open && setSuppliersItem(null)} />}
 
             <FGSheetSyncDrawer open={syncDrawerOpen} onOpenChange={setSyncDrawerOpen} />
         </div>

@@ -104,7 +104,7 @@ describe("sidebar permission filtering", () => {
             "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
-            Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs"],
+            Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs", "Barang Umum"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],

@@ -117,6 +117,7 @@ export const FGColumns = ({
     onDelete,
     onRestore,
     onResync,
+    onSuppliers,
     isRestoring,
     isResyncing,
     isTrashMode,
@@ -270,7 +271,7 @@ export const FGColumns = ({
             </Tooltip>
         ),
     },
-    ...((isTrashMode ? onRestore : onEdit || onStatus || onAddRmRole || onRemoveRmRole || onResync || onDelete)
+    ...((isTrashMode ? onRestore : onEdit || onStatus || onAddRmRole || onRemoveRmRole || onResync || onSuppliers || onDelete)
         ? [{
             id: "actions",
             header: "Aksi",
@@ -300,6 +301,7 @@ export const FGColumns = ({
                         onAddRmRole={onAddRmRole}
                         onRemoveRmRole={onRemoveRmRole}
                         onResync={onResync}
+                        onSuppliers={onSuppliers}
                         onDelete={onDelete}
                         isResyncing={isResyncing}
                     />

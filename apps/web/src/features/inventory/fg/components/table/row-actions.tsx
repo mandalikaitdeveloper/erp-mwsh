@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, ListChecks, PackagePlus, PackageMinus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ListChecks, PackagePlus, PackageMinus, Pencil, RefreshCw, Store, Trash2 } from "lucide-react";
 import { ITEM_STATUS, type ItemStatusEnumDTO } from "@erp/shared";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -27,13 +27,15 @@ export interface FGRowActionsProps {
     /** `inventory:rm:delete`. Shown only while the item has the RM role. */
     onRemoveRmRole?: (slug: string) => Promise<void>;
     onResync?: (slug: string) => void;
+    /** `inventory:fg:write`. Shown only for an FG-only item: an item with the RM role keeps its suppliers in the RM menu (IM26). */
+    onSuppliers?: (product: ResponseFGDTO, triggerId: string) => void;
     onDelete?: (slug: string) => Promise<void>;
     isResyncing?: boolean;
 }
 
 type PendingDialog = "remove-role" | "trash" | null;
 
-export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveRmRole, onResync, onDelete, isResyncing }: FGRowActionsProps) {
+export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveRmRole, onResync, onSuppliers, onDelete, isResyncing }: FGRowActionsProps) {
     const [dialog, setDialog] = useState<PendingDialog>(null);
     const actionTrigger = useRef<HTMLButtonElement>(null);
     const openAfterMenuClose = useRef<(() => void) | null>(null);
@@ -42,6 +44,7 @@ export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveR
     const hasRmRole = roles.includes("RM");
     const addRole = onAddRmRole && !hasRmRole ? onAddRmRole : undefined;
     const removeRole = onRemoveRmRole && hasRmRole ? onRemoveRmRole : undefined;
+    const suppliers = onSuppliers && !hasRmRole ? onSuppliers : undefined;
     const closeDialog = (open: boolean) => { if (!open) setDialog(null); };
     const restoreFocus = (event: Event) => {
         event.preventDefault();
@@ -85,6 +88,13 @@ export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveR
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                     )}
+                    {suppliers && (
+                        <DropdownMenuItem onSelect={() => {
+                            openAfterMenuClose.current = () => suppliers(product, triggerId);
+                        }}>
+                            <Store aria-hidden="true" /> Supplier & Harga
+                        </DropdownMenuItem>
+                    )}
                     {addRole && (
                         <DropdownMenuItem onSelect={() => {
                             openAfterMenuClose.current = () => addRole(product, triggerId);
@@ -106,7 +116,7 @@ export function FGRowActions({ product, onEdit, onStatus, onAddRmRole, onRemoveR
                     )}
                     {onDelete && (
                         <>
-                            {(onEdit || onStatus || addRole || removeRole || onResync) && <DropdownMenuSeparator />}
+                            {(onEdit || onStatus || suppliers || addRole || removeRole || onResync) && <DropdownMenuSeparator />}
                             <DropdownMenuItem variant="destructive" onSelect={() => {
                                 openAfterMenuClose.current = () => setDialog("trash");
                             }}>

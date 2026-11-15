@@ -84,6 +84,17 @@ describe("permission scope hierarchy", () => {
         });
     });
 
+    test("places the three general item keys in the Barang Umum scope, apart from FG and RM (IM24)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("inventory:item:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["inventory:item:delete", "inventory:item:read", "inventory:item:write"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({ id: "inventory-item", label: "Purchase — Barang Umum", breadcrumb: ["Purchase", "Barang Umum"] });
+        expect(classifyPermission(permission("inventory:fg:read")).id).toBe("inventory-fg");
+        expect(classifyPermission(permission("inventory:rm:read")).id).toBe("inventory-rm");
+        expect(searchPermissionScopes(getPermissionScopes(items), "barang umum")).toHaveLength(1);
+    });
+
     test("covers the registered catalog without falling back to unknown", () => {
         const scopes = getPermissionScopes(getAllPermissions());
         expect(scopes.flatMap((scope) => scope.items)).toHaveLength(getAllPermissions().length);
