@@ -242,6 +242,10 @@ agent refusal, the CI check, and `POLICY.md` → Manual merge rule.
 - Anyone with a copy of the repo can commit locally. Only the person who merges stops a change.
 - `ARC` contract and records commits on `<branch>` need a verified signature, or a track PR into
   `<branch>`. Otherwise the integration PR fails when `QA` and `ARC` have different holders.
+- A track PR counts for its author. A push by another person to that PR's branch is not
+  detected. Branch protection per track branch would close it; the team does not use it.
+- A verified signed commit counts for its signer on any branch, also when someone else carries
+  it into `<branch>`. The content is still the signer's own work.
 - While GitHub Actions does not run (for example a billing block), no CI check runs. Then the
   merge rule is the only guard.
 

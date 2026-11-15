@@ -430,7 +430,7 @@ describe("attributeByApi", () => {
         const calls: string[] = [];
         const get = async (url: string) => {
             calls.push(url);
-            if (url.endsWith("/aaa/pulls")) {
+            if (url.includes("/aaa/pulls?")) {
                 return [
                     pulls("feature/x", "Open", null),
                     pulls("main", "MainAuthor", "2026-11-14T00:00:00Z"),
@@ -438,7 +438,7 @@ describe("attributeByApi", () => {
                     pulls("feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
                 ];
             }
-            if (url.endsWith("/pulls")) return [];
+            if (url.includes("/pulls?")) return [];
             return { author: null, committer: null, commit: { verification: { verified: false } } };
         };
         const map = await attributeByApi(
@@ -453,19 +453,19 @@ describe("attributeByApi", () => {
         );
         expect(map.get("aaa")).toEqual({ login: "citra-fe", via: "track PR" });
         expect(map.get("bbb")).toBeUndefined();
-        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls");
+        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls?per_page=100&page=1");
     });
 
     test("a PR merged into another branch does not attribute the commit", async () => {
         const get = async (url: string) =>
-            url.endsWith("/pulls") ? [pulls("feature/other", "budi-dev")] : { commit: { verification: { verified: false } } };
+            url.includes("/pulls?") ? [pulls("feature/other", "budi-dev")] : { commit: { verification: { verified: false } } };
         const map = await attributeByApi([{ sha: "c1", email: "x", files: [] }], "o/r", "t", "feature/x", get);
         expect(map.get("c1")).toBeUndefined();
     });
 
     test("a verified signature with matching author and committer attributes the signer", async () => {
         const get = async (url: string) =>
-            url.endsWith("/pulls")
+            url.includes("/pulls?")
                 ? []
                 : { author: { login: "Budi-Dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: true } } };
         const map = await attributeByApi([{ sha: "c2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
@@ -478,7 +478,7 @@ describe("attributeByApi", () => {
             u2: { author: { login: "web-flow" }, committer: { login: "web-flow" }, commit: { verification: { verified: true } } },
             u3: { author: { login: "budi-dev" }, committer: { login: "citra-fe" }, commit: { verification: { verified: true } } },
         };
-        const get = async (url: string) => (url.endsWith("/pulls") ? [] : answers[url.split("/").pop() ?? ""]);
+        const get = async (url: string) => (url.includes("/pulls?") ? [] : answers[url.split("/").pop() ?? ""]);
         const map = await attributeByApi(
             ["u1", "u2", "u3"].map((sha) => ({ sha, email: "x", files: [] })),
             "o/r",
@@ -492,7 +492,18 @@ describe("attributeByApi", () => {
     test("an API answer that is not a list fails closed", async () => {
         await expect(
             attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", "feature/x", async () => ({ message: "Not Found" })),
-        ).rejects.toThrow("no PR list");
+        ).rejects.toThrow("no list for");
+    });
+
+    test("follows pagination: the integration-branch PR on page 2 still attributes the commit", async () => {
+        const page1 = Array.from({ length: 100 }, (_, i) => pulls("feature/other", `other${i}`));
+        const get = async (url: string) => {
+            if (url.includes("/pulls?") && url.endsWith("page=1")) return page1;
+            if (url.includes("/pulls?") && url.endsWith("page=2")) return [pulls("feature/x", "Citra-FE")];
+            return { commit: { verification: { verified: false } } };
+        };
+        const map = await attributeByApi([{ sha: "p2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
+        expect(map.get("p2")).toEqual({ login: "citra-fe", via: "track PR" });
     });
 });
 
@@ -510,7 +521,7 @@ describe("resolvePusher (the pusher of the head SHA)", () => {
         };
         // An `edited` run by budi-dev on head h2 still resolves to the pusher citra-fe.
         expect(await resolvePusher("o/r", "feature/x", "h2", "t", get)).toBe("citra-fe");
-        expect(urls[0]).toBe("https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100");
+        expect(urls[0]).toBe("https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100&page=1");
     });
 
     test("no push record for the head SHA fails closed", async () => {
@@ -518,7 +529,7 @@ describe("resolvePusher (the pusher of the head SHA)", () => {
     });
 
     test("an answer that is not a list fails closed", async () => {
-        await expect(resolvePusher("o/r", "feature/x", "h1", "t", async () => ({}))).rejects.toThrow("no activity list");
+        await expect(resolvePusher("o/r", "feature/x", "h1", "t", async () => ({}))).rejects.toThrow("no list for");
     });
 });
 
@@ -555,6 +566,29 @@ describe("mergeResolutionFiles (real git)", () => {
             run(dir, "commit", "-q", "--no-edit");
             const evil = run(dir, "rev-parse", "HEAD");
             expect(mergeResolutionFiles(evil, dir)).toEqual(["evil.ts"]);
+
+            // A conflict: both sides edit the same line; the resolution path is reported.
+            run(dir, "reset", "-q", "--hard", "HEAD~1");
+            writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nX\n");
+            run(dir, "commit", "-q", "-am", "feature conflicting edit");
+            Bun.spawnSync(["git", "merge", "-q", "--no-edit", "main"], { cwd: dir });
+            writeFileSync(join(dir, "shared.ts"), "A\nb\nc\nd\ne\nF\n");
+            run(dir, "add", "shared.ts");
+            run(dir, "commit", "-q", "--no-edit");
+            expect(mergeResolutionFiles(run(dir, "rev-parse", "HEAD"), dir)).toEqual(["shared.ts"]);
+
+            // An octopus merge (three parents) falls back to the first-parent diff.
+            run(dir, "switch", "-q", "-c", "side1", "main");
+            writeFileSync(join(dir, "one.ts"), "1\n");
+            run(dir, "add", "one.ts");
+            run(dir, "commit", "-q", "-m", "one");
+            run(dir, "switch", "-q", "-c", "side2", "main");
+            writeFileSync(join(dir, "two.ts"), "2\n");
+            run(dir, "add", "two.ts");
+            run(dir, "commit", "-q", "-m", "two");
+            run(dir, "switch", "-q", "main");
+            run(dir, "merge", "-q", "--no-ff", "--no-edit", "side1", "side2");
+            expect(mergeResolutionFiles(run(dir, "rev-parse", "HEAD"), dir).sort()).toEqual(["one.ts", "two.ts"]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

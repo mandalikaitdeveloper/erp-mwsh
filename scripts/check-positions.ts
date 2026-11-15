@@ -41,9 +41,9 @@ export interface Attributed {
 }
 
 /**
- * The login that brought each commit in. `undefined` means neither a merged track PR into the
- * integration branch nor a verified signature ties the commit to a login (a direct unsigned push
- * or a local merge). CI builds it from the GitHub API (`attributeByApi`); tests pass a map.
+ * The login that brought each commit in. `undefined` means no merged track PR into the
+ * integration branch and no verified signature ties the commit to a login. Examples are a
+ * direct unsigned push and a local merge. CI builds it from the GitHub API (`attributeByApi`).
  */
 export type Attribution = Map<string, Attributed | undefined>;
 
@@ -219,9 +219,8 @@ export async function attributeByApi(
 ): Promise<Attribution> {
     const attribution: Attribution = new Map();
     for (const commit of commits) {
-        const pulls = await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
-        if (!Array.isArray(pulls)) throw new Error(`GitHub API: no PR list for ${commit.sha}`);
-        const merged = pulls
+        const pulls = await getAllPages(get, `https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
+        const merged = (pulls as Array<Partial<PullSummary> | null>)
             .filter(
                 (p): p is PullSummary =>
                     typeof p === "object" &&
@@ -262,8 +261,7 @@ interface ActivityItem {
  */
 export async function resolvePusher(repo: string, headRef: string, headSha: string, token: string, get: Get = githubGet): Promise<string> {
     const ref = encodeURIComponent(`refs/heads/${headRef}`);
-    const items = await get(`https://api.github.com/repos/${repo}/activity?ref=${ref}&per_page=100`, token);
-    if (!Array.isArray(items)) throw new Error(`GitHub API: no activity list for ${headRef}`);
+    const items = await getAllPages(get, `https://api.github.com/repos/${repo}/activity?ref=${ref}`, token);
     const push = (items as ActivityItem[]).find(
         (a) => a.after === headSha && ["push", "force_push", "branch_creation"].includes(a.activity_type ?? "") && typeof a.actor?.login === "string",
     );
@@ -279,7 +277,8 @@ export async function resolvePusher(repo: string, headRef: string, headSha: stri
 export function mergeResolutionFiles(sha: string, cwd?: string): string[] {
     const parents = git(["rev-list", "--parents", "-n", "1", sha], cwd).trim().split(" ").slice(1);
     if (parents.length !== 2) {
-        return splitNul(git(["diff-tree", "-m", "--first-parent", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", sha], cwd));
+        const files = splitNul(git(["diff-tree", "-m", "--first-parent", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", sha], cwd));
+        return [...new Set(files)];
     }
     const result = Bun.spawnSync(["git", "merge-tree", "--write-tree", "--no-messages", parents[0] ?? "", parents[1] ?? ""], { cwd });
     // Exit 1 means conflicts; the tree is still written, with conflict markers.
@@ -287,6 +286,19 @@ export function mergeResolutionFiles(sha: string, cwd?: string): string[] {
     const auto = result.stdout.toString().split("\n")[0]?.trim() ?? "";
     if (!/^[0-9a-f]{40,64}$/.test(auto)) throw new Error(`git merge-tree gave no tree for ${sha}`);
     return splitNul(git(["diff-tree", "-r", "--name-only", "-z", "--no-renames", auto, `${sha}^{tree}`], cwd));
+}
+
+/** Every page of a GitHub list endpoint (100 per page). Stops at a short page; fails past the cap. */
+export async function getAllPages(get: Get, url: string, token: string, maxPages = 20): Promise<unknown[]> {
+    const all: unknown[] = [];
+    const join = url.includes("?") ? "&" : "?";
+    for (let page = 1; page <= maxPages; page++) {
+        const items = await get(`${url}${join}per_page=100&page=${page}`, token);
+        if (!Array.isArray(items)) throw new Error(`GitHub API: no list for ${url}`);
+        all.push(...items);
+        if (items.length < 100) return all;
+    }
+    throw new Error(`GitHub API: more than ${maxPages} pages for ${url}; the check fails closed`);
 }
 
 async function githubGet(url: string, token: string): Promise<unknown> {
