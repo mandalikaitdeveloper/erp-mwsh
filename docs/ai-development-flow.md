@@ -48,8 +48,9 @@ Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topi
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) runs once on the final code: `branch-finish` §2, or O7 under the
    `orchestrator`. `branch-finish` reuses the O7 output when every later commit is a metadata
-   commit: it only adds or edits the QA report (`docs/qa/`), only adds review records
-   (`docs/reviews/`), or only adds ledger rows (`POLICY.md` → Manual merge rule, item 3). Any other change runs the gate again.
+   commit (`POLICY.md` → Manual merge rule, item 3). A metadata commit adds or edits the QA
+   report (`docs/qa/`). It can also add review records (`docs/reviews/`) or ledger rows. Any
+   other change runs the gate again.
    Never run the same full gate twice on one commit.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).

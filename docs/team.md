@@ -122,7 +122,7 @@ could.
 |---|---|---|
 | `SA` | `ARC` | Ready stop passed |
 | `ARC` | `BE`, `FE` | Start bundle approved, hand-off SHA (the contract commit, or the plan commit without contract tasks) |
-| `BE`, `FE` | `ARC` (records) | Affected tests and type check green, track PR merged into `<branch>` |
+| `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. Track PR merged into `<branch>` |
 | `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `main` | The user merges (`POLICY.md` → Manual merge rule) |

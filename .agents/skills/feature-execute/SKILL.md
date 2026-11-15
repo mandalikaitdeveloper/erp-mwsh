@@ -170,11 +170,12 @@ The gates do not wait for the user in either mode; they stop only for a blocker 
 example a review cap reached with high or medium findings open). Never skip a gate because the
 track was small.
 
-**Hand-off (team mode).** After the track's peer CODE review is `APPROVED`, commit, open or
-update the track PR, and report the hand-off to `ARC` for the records task
-(`docs/team.md` → Hand-offs). Then stop. Order: track peer reviews → track PRs merged → `ARC`
-records → `QA` runs the full gate once and the CODE branch review on `git diff <base>..HEAD` →
-QA report. The
+**Hand-off (team mode).** Full: after the track's peer CODE review is `APPROVED`. Standard:
+after the track's affected tests, type check, and security gate pass; its only CODE review runs
+later on the whole branch. Then commit, open or update the track PR, and report the hand-off to
+`ARC` for the records task (`docs/team.md` → Hand-offs). Then stop. Order: track peer reviews
+(Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
+branch review on `git diff <base>..HEAD` → QA report. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation
 of a builder session that does not hold `QA`.
 
