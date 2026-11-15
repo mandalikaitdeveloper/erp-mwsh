@@ -5,6 +5,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, submitPurchaseOrderDa
 import { clearChargeChoices, completeDraftForGate } from "../po-gate.fixture.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 export const ACTOR = "po-termdoc@test.local";
 export const RM_ID = "rm-po-termdoc-001";
@@ -26,7 +27,7 @@ async function cleanup() {
         await prisma.supplier.delete({ where: { id: state.supplierId } });
         state.supplierId = 0;
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     if (state.warehouseId) { await prisma.warehouse.deleteMany({ where: { id: state.warehouseId } }); state.warehouseId = ""; }
 }
 
@@ -41,7 +42,7 @@ export function useTermDocumentFixture() {
         putSpy.mockImplementation(async () => {});
         const supplier = await prisma.supplier.create({ data: { code: "PO-TDOC-SUP", slug: "po-termdoc-supplier", name: "PO TermDoc Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
         state.supplierId = supplier.id;
-        await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-TDOC", name: "RM TermDoc", is_others: false, updated_by: ACTOR } });
+        await rmItems.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-TDOC", name: "RM TermDoc", is_others: false, updated_by: ACTOR } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
         state.warehouseId = (await prisma.warehouse.create({ data: { slug: `po-termdoc-wh-${Date.now()}`, name: "PO TermDoc WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
     });

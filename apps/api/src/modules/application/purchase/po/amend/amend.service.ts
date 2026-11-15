@@ -7,7 +7,8 @@ import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
 import { makeSlug } from "../../internal/purchase-order.shared.js";
-import { resolveDetail, storedChargeChoices } from "../po.service.js";
+import { assertWholeQuantity, resolveDetail, storedChargeChoices } from "../po.service.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
@@ -100,6 +101,11 @@ export const amendPurchaseOrder = async (
             : [{ item, index, orderedQty: new Prisma.Decimal(input.ordered_qty) }]);
         const qtyPlans = new Map<string, AmendQtyPlan>();
         if (qtyInputs.length > 0) {
+            // N3, IM4, IM9: lock the items (after the PO row, before the WO rows, D14), then refuse a fractional quantity for an FG role.
+            const lockedItems = await lockItems(tx, qtyInputs.map((row) => row.item.rm_id));
+            for (const { item, index, orderedQty } of qtyInputs) {
+                if (lockedItems.get(item.rm_id)?.fg_role === true) assertWholeQuantity(item.slug, [orderedQty], ["items", index, "ordered_qty"]);
+            }
             // BR12: a writer that moves a reservation holds the WO rows (same order as cancel: PO, items, WOs).
             await lockAllocatedWorkOrders(tx, po.id);
             const coverage = new Map((await loadSupplierCoverageForItems(tx, qtyInputs.map((row) => row.item.id))).map((row) => [row.po_item_id, row]));

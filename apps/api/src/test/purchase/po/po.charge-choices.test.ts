@@ -8,6 +8,7 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // T8: the explicit charge choices on draft create, replace, financials, and amend (BR11, BR14,
 // BR17), and the amend key (BR7). AC8, AC11, AC14, AC17, AC26, AC33, AC34, AB5, and the AC20 rows.
@@ -33,7 +34,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: `pcc-${RUN}` } });
     await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: [VAT_SLUG, FREIGHT_SLUG] } } });
@@ -43,7 +44,7 @@ async function cleanup(): Promise<void> {
 beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pcc-${RUN}`, name: `PCC ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
+    await rmItems.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     await prisma.warehouse.create({ data: { slug: `pcc-${RUN}`, name: `PCC ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     await prisma.purchaseChargeCategory.create({ data: { slug: VAT_SLUG, name: `PPN ${RUN}`, treatment: "INPUT_VAT", billed_by: "SUPPLIER" } });

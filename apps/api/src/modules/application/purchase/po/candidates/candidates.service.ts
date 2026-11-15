@@ -1,4 +1,5 @@
 import { hashRequest } from "../../../../../lib/idempotency.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
 import { Prisma, type RMWorkOrderSource } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
@@ -166,9 +167,8 @@ export const approveWorkOrdersBulk = async (
     const found = await tx.rMWorkOrder.findMany({ where: { id: { in: ids } }, select: { id: true, rm_id: true, month: true, year: true } });
     const rmIds = [...new Set(found.map((row) => row.rm_id))].sort();
     // 2. RM rows FOR UPDATE in id order, as the single-row path.
-    const rms = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
-      SELECT id, deleted_at FROM "raw_materials" WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR UPDATE
-    `);
+    // N3, IM4: item rows locked in one statement, then the roles read; RM Recommendation stays on the RM role (IM15).
+    const rms = [...(await lockItems(tx, rmIds)).values()];
     // 3. RMs whose active preferred supplier is exactly one supplier of the route category.
     const inScope = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
       SELECT sm.raw_material_id AS rm_id FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
@@ -177,7 +177,7 @@ export const approveWorkOrdersBulk = async (
       HAVING COUNT(*) = 1 AND bool_and(s.is_fragrance = ${bucket.isFragrance}
         ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`})
     `);
-    const activeRmIds = new Set(rms.filter((rm) => rm.deleted_at === null).map((rm) => rm.id));
+    const activeRmIds = new Set(rms.filter((rm) => rm.deleted_at === null && rm.rm_role).map((rm) => rm.id));
     const scopedRmIds = new Set(inScope.map((row) => row.rm_id).filter((rmId) => activeRmIds.has(rmId)));
     // 4. Period rows FOR SHARE in rm_id order; 5. WO rows FOR UPDATE in id order.
     const scoped = found.filter((row) => scopedRmIds.has(row.rm_id));
@@ -293,7 +293,8 @@ const listCandidatesForSupplierWhere = async (
   const bucket = supplierSqlFor(supplierWhere);
   const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
-    JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
+    JOIN "items" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
+    JOIN "raw_material_details" rd ON rd.item_id = rm.id AND rd.removed_at IS NULL
     WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
       AND EXISTS (
         SELECT 1 FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
@@ -314,28 +315,35 @@ const listCandidatesForSupplierWhere = async (
     where: {
       id: { in: openWorkOrders.map((row) => row.id) },
       rm: {
-        deleted_at: null,
-        supplier_materials: {
-          some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },
+        removed_at: null,
+        item: {
+          deleted_at: null,
+          supplier_materials: {
+            some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },
+          },
         },
       },
     },
     include: {
       exchange_rate_history: { select: { usd_sell: true, cny_sell: true, eur_sell: true, jpy_sell: true, fetched_at: true } },
       rm: {
-        include: {
-          unit: true,
-          supplier_materials: {
-            where: { is_preferred: true, supplier: { ...supplierWhere, deleted_at: null } },
-            orderBy: { id: "asc" },
-            // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
-            take: 1,
-            select: { unit_price: true, currency: true, min_buy: true, supplier: { select: { slug: true, name: true, source: true } } },
+        select: {
+          item: {
+            include: {
+              unit: true,
+              supplier_materials: {
+                where: { is_preferred: true, supplier: { ...supplierWhere, deleted_at: null } },
+                orderBy: { id: "asc" },
+                // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
+                take: 1,
+                select: { unit_price: true, currency: true, min_buy: true, supplier: { select: { slug: true, name: true, source: true } } },
+              },
+            },
           },
         },
       },
     },
-    orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
+    orderBy: [{ rm: { item: { name: "asc" } } }, { rm: { item: { slug: "asc" } } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
   // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
@@ -361,13 +369,13 @@ const listCandidatesForSupplierWhere = async (
   }]));
 
   return ResponsePurchaseRmCandidateBucketSchema.array().parse(open.flatMap((row) => {
-    const preferred = row.rm.supplier_materials[0];
+    const preferred = row.rm.item.supplier_materials[0];
     if (!preferred) return [];
     return [{
-      rm_slug: row.rm.slug,
-      rm_code: row.rm.barcode,
-      rm_name: row.rm.name,
-      uom: row.rm.unit?.name ?? null,
+      rm_slug: row.rm.item.slug,
+      rm_code: row.rm.item.sku,
+      rm_name: row.rm.item.name,
+      uom: row.rm.item.unit?.name ?? null,
       month: row.month,
       year: row.year,
       approved_qty: row.quantity.toNumber(),
@@ -454,10 +462,12 @@ const assertCandidateScope = async (
   lock: "SHARE" | "UPDATE" = "SHARE",
 ): Promise<{ rmId: string }> => {
   // Work Order writers lock the RM row exclusively, matching Forecast RM.
+  // The item row with an active RM role (IM15: RM Recommendation, Work Orders stay on the RM role).
   const rms = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-    SELECT id FROM "raw_materials"
-    WHERE slug = ${rmSlug} AND deleted_at IS NULL
-    ${lock === "UPDATE" ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`}
+    SELECT i.id FROM "items" i
+    JOIN "raw_material_details" d ON d.item_id = i.id AND d.removed_at IS NULL
+    WHERE i.slug = ${rmSlug} AND i.deleted_at IS NULL
+    ${lock === "UPDATE" ? Prisma.sql`FOR UPDATE OF i` : Prisma.sql`FOR SHARE OF i`}
   `);
   const rm = rms[0];
   if (!rm) throw new ForbiddenError(forbiddenMessage);

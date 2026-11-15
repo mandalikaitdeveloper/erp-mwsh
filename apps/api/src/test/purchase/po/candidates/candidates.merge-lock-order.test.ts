@@ -6,6 +6,7 @@ import { addToDraft } from "../../../../modules/application/purchase/po/candidat
 import { cancelPurchaseOrder, createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 // CODE be-s2 r1 F1 (D14, BR12): a candidate add-to-draft that merges into an existing draft locked
 // its chosen WO in the candidate hook before the id-ordered WO lock of replace. With two WOs, a
@@ -36,7 +37,7 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await rmItems.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: WAREHOUSE } });
 }
@@ -48,7 +49,7 @@ beforeEach(async () => {
     await prisma.warehouse.create({ data: { slug: WAREHOUSE, name: WAREHOUSE, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     const now = new Date();
     for (const rmId of [RM_LOW, RM_HIGH]) {
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
+        await rmItems.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         // Supplier A is the preferred supplier (the LOCAL candidate bucket); B also sells both RMs.
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, currency: supplierA.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierB.id, currency: supplierB.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });

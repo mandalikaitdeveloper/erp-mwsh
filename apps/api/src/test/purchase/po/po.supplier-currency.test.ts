@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { createDraft as createDraftService, readCompletenessInput, replaceDraft as replaceDraftService } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const ACTOR = "po-currency@test.local";
 const SUPPLIER_SLUG = "po-cur-supplier";
@@ -27,7 +28,7 @@ async function cleanup() {
     await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: rmIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: SUPPLIER_SLUG } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: rmIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: rmIds } } });
+    await rmItems.deleteMany({ where: { id: { in: rmIds } } });
     await prisma.supplier.deleteMany({ where: { slug: SUPPLIER_SLUG } });
 }
 
@@ -38,7 +39,7 @@ beforeEach(async () => {
     });
     supplierId = supplier.id;
     for (const rm of [IDR_RM, USD_RM]) {
-        await prisma.rawMaterial.create({ data: { ...rm, barcode: rm.slug.toUpperCase(), name: rm.slug, is_others: false, updated_by: ACTOR } });
+        await rmItems.create({ data: { ...rm, barcode: rm.slug.toUpperCase(), name: rm.slug, is_others: false, updated_by: ACTOR } });
     }
     await prisma.supplierMaterial.createMany({
         data: [

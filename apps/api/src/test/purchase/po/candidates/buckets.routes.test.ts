@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 const prefix = "rm-buckets-route-";
 const actor = "candidate-buckets-route@test.local";
@@ -31,7 +32,7 @@ const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: Re
 const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
 const forbiddenMessage = "Anda tidak memiliki akses ke Kebutuhan dari WO ini";
 const workOrderFields = async (rmSlug: string) => {
-  const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+  const rm = await rmItems.findUniqueOrThrow({ where: { slug: rmSlug } });
   const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
   // A fresh key per request; replay tests reuse a key on purpose.
   return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026, idempotency_key: randomUUID() };
@@ -43,7 +44,7 @@ const clean = async () => {
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: prefix } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: prefix } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: prefix } } });
 };
 beforeAll(async () => {
@@ -126,7 +127,7 @@ describe("fragrance candidate scoped workflow", () => {
   test("concurrent additions create one supplier draft containing both fragrance RMs", async () => {
     const secondRmSlug = `${prefix}fragrance-second`;
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
-    const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
+    const secondRm = await rmItems.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
 
@@ -264,7 +265,7 @@ describe("fragrance candidate scoped workflow", () => {
   test("the same key sent to two suppliers at once gives one draft and one 409 (Codex r2 A-F2)", async () => {
     const fields = await workOrderFields(fragranceRm);
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: fragranceRm } });
+    const rm = await rmItems.findUniqueOrThrow({ where: { slug: fragranceRm } });
     const otherSlug = `${prefix}supplier-fragrance-b`;
     const other = await prisma.supplier.create({ data: { code: "BKT-FRAG-B", slug: otherSlug, name: "fragrance b", source: supplier.source, currency: supplier.currency, is_fragrance: true, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: other.id, currency: other.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: false } });
@@ -283,7 +284,7 @@ describe("fragrance candidate scoped workflow", () => {
     let taken!: () => void;
     const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
     const holder = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${rm.id} FOR UPDATE`;
       taken();
       await released;
     }, { timeout: 20_000 });
@@ -333,7 +334,7 @@ describe("fragrance candidate scoped workflow", () => {
 
     // Another RM: a new draft in the supplier currency is created instead of merging.
     const secondRmSlug = `${prefix}fragrance-currency`;
-    const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance currency", is_others: false, updated_by: actor } });
+    const secondRm = await rmItems.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance currency", is_others: false, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
     const otherRm = await add(secondRmSlug, body(fragranceSupplier, 3));
@@ -373,7 +374,7 @@ describe("fragrance candidate scoped workflow", () => {
 
   test("cross-bucket RM targeting a supplier with a legacy PAID Draft returns stable 403 without mutation", async () => {
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: generalSupplier } });
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
+    const rm = await rmItems.findUniqueOrThrow({ where: { slug: generalRm } });
     const draft = await prisma.purchaseOrder.create({
       data: {
         slug: `${prefix}cross-bucket-paid`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
@@ -426,7 +427,7 @@ describe("fragrance candidate scoped workflow", () => {
 
   test("add-to-draft authorizes the selected Supplier even when a draft has mixed RM history", async () => {
     const fragranceSupplierRow = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
-    const generalRmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
+    const generalRmRow = await rmItems.findUniqueOrThrow({ where: { slug: generalRm } });
     await prisma.purchaseOrder.create({
       data: {
         id: `${prefix}mixed-po`, slug: `${prefix}mixed-po`, supplier_id: fragranceSupplierRow.id,
@@ -448,7 +449,7 @@ describe("fragrance candidate scoped workflow", () => {
 beforeEach(async () => {
   await clean();
   for (const [key, isFragrance, source] of [["fragrance", true, "LOCAL"], ["local", false, "LOCAL"], ["import", false, "IMPORT"]] as const) {
-    const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
+    const rm = await rmItems.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
     const supplier = await prisma.supplier.create({ data: { code: `BKT-${key}`, slug: `${prefix}supplier-${key}`, name: key, source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
     await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
@@ -469,7 +470,7 @@ describe("candidate bucket permissions", () => {
   });
 
   test("manual PO does not hide an approved candidate; a Work Order-backed PO hides it only once it covers the whole Work Order", async () => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance` } });
+    const rm = await rmItems.findUniqueOrThrow({ where: { slug: `${prefix}fragrance` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance` } });
     const po = await prisma.purchaseOrder.create({
       data: {
@@ -581,7 +582,7 @@ describe("candidate Work Order approval and correction", () => {
   let fragranceCorrectionToken = "";
   let localApproveToken = "";
   const draftFields = async (rmSlug: string) => {
-    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
+    const rm = await rmItems.findUniqueOrThrow({ where: { slug: rmSlug } });
     const workOrder = await prisma.rMWorkOrder.update({
       where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
       data: { status: "DRAFT", approved_by: null, approved_at: null },
@@ -737,7 +738,7 @@ describe("candidate Work Order approval and correction", () => {
     let failed!: (error: unknown) => void;
     const lockTaken = new Promise<void>((resolve, reject) => { taken = resolve; failed = reject; });
     const holder = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${rmId} FOR UPDATE`;
       await inside(tx);
       taken();
       await released;

@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 const listSuppliersForRm = (rmSlug: string) => listSuppliersForRmWithClient(prisma, rmSlug);
 
@@ -26,7 +27,7 @@ const cleanup = async (): Promise<void> => {
     },
   });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: SLUG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
   await prisma.unit.deleteMany({ where: { slug: `${SLUG_PREFIX}kg` } });
 };
@@ -37,7 +38,7 @@ beforeEach(async () => {
   const unit = await prisma.unit.create({
     data: { slug: `${SLUG_PREFIX}kg`, name: "KG" },
   });
-  const rm = await prisma.rawMaterial.create({
+  const rm = await rmItems.create({
     data: {
       id: RM_ID,
       slug: RM_SLUG,
@@ -48,7 +49,7 @@ beforeEach(async () => {
       updated_by: ACTOR,
     },
   });
-  await prisma.rawMaterial.create({
+  await rmItems.create({
     data: {
       id: DRAFT_RM_ID,
       slug: DRAFT_RM_ID,

@@ -6,6 +6,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
+import { rmItems } from "../purchase-item.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -102,7 +103,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     await prisma.purchaseApprovalCorrection.deleteMany({
         where: { approval: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } },
     });
@@ -111,7 +112,7 @@ async function cleanupPurchaseFixtures() {
     });
     await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: FRAGRANCE_RM_ID } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: FRAGRANCE_SUP_SLUG } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: FRAGRANCE_RM_ID } });
+    await rmItems.deleteMany({ where: { id: FRAGRANCE_RM_ID } });
     await prisma.supplier.deleteMany({ where: { slug: FRAGRANCE_SUP_SLUG } });
     if (warehouseId) {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
@@ -130,7 +131,7 @@ beforeEach(async () => {
         data: { code: "PO-ROUTE-SUP", slug: SUP_SLUG, name: "PO Route Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
     });
     supplierId = supplier.id;
-    const rm = await prisma.rawMaterial.create({
+    const rm = await rmItems.create({
         data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-ROUTE", name: "RM PO Route", is_others: false, updated_by: ACTOR },
     });
     await prisma.supplierMaterial.create({
@@ -142,7 +143,7 @@ beforeEach(async () => {
     const fragranceSupplier = await prisma.supplier.create({
         data: { code: "PO-ROUTE-FRG", slug: FRAGRANCE_SUP_SLUG, name: "PO Route Fragrance Supplier", source: "IMPORT", currency: "USD", is_fragrance: true, updated_by: ACTOR },
     });
-    const fragranceRm = await prisma.rawMaterial.create({
+    const fragranceRm = await rmItems.create({
         data: { id: FRAGRANCE_RM_ID, slug: FRAGRANCE_RM_ID, barcode: "RM-PO-ROUTE-FRG", name: "RM PO Route Fragrance", is_others: false, updated_by: ACTOR },
     });
     await prisma.supplierMaterial.create({

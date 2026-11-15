@@ -10,7 +10,7 @@ export async function cleanupPurchaseProdev(): Promise<void> {
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
+  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { item: { slug: { startsWith: "prdv-" } } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: SUPPLIER_PREFIX } } });
   await cleanupProdev();

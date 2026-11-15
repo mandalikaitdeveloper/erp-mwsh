@@ -4,11 +4,12 @@ import * as supplier from "../../modules/application/suppliers/supplier.service.
 import * as fragrance from "../../modules/application/suppliers/fragrance/fragrance.service.js";
 import * as fg from "../../modules/application/inventory/fg/fg.service.js";
 import * as rm from "../../modules/application/inventory/rm/rm.service.js";
+import { rmItems } from "../purchase/purchase-item.fixture.js";
 const PREFIX = "wave-a-svc-";
 async function cleanup() {
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);

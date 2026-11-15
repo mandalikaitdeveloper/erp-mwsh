@@ -1,4 +1,5 @@
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
 import { nextPurchaseReceiptNumber } from "../../internal/purchase.coverage.shared.js";
 import {
   Prisma,
@@ -293,29 +294,25 @@ const postReversalTransaction = async (
     );
   }
 
-  await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM raw_materials
-    WHERE id IN (${Prisma.join(sortedRmIds)})
-    ORDER BY id
-    FOR UPDATE
-  `;
+  // N3, IM4: the item row FOR UPDATE (level 3) before its balance rows (level 4).
+  await lockItems(tx, sortedRmIds);
 
   const lockedStocks = await tx.$queryRaw<LockedStockRow[]>`
-    SELECT id, rm_id, period_month, qty, qty_before
-    FROM rm_stocks
+    SELECT id, item_id AS rm_id, period_month, qty, qty_before
+    FROM item_stocks
     WHERE location_id = ${warehouse.id}
       AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
-      AND rm_id IN (${Prisma.join(sortedRmIds)})
+      AND item_id IN (${Prisma.join(sortedRmIds)})
       AND period_month >= ${reversalPeriod}
-    ORDER BY rm_id, period_month
+    ORDER BY item_id, period_month
     FOR UPDATE
   `;
 
   const [priorStock] = await tx.$queryRaw<Array<{ qty: Prisma.Decimal }>>`
-    SELECT qty FROM rm_stocks
+    SELECT qty FROM item_stocks
     WHERE location_id = ${warehouse.id}
       AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
-      AND rm_id = ${sortedRmIds[0]!}
+      AND item_id = ${sortedRmIds[0]!}
       AND period_month < ${reversalPeriod}
     ORDER BY period_month DESC
     LIMIT 1
@@ -405,15 +402,15 @@ const postReversalTransaction = async (
   // shared lock order. A concurrent writer therefore cannot create the same
   // period row between the lookup and this upsert; P2002/P2025 are not
   // reachable here, and the surrounding transaction rolls back any FK error.
-  await tx.rMStock.upsert({
-    where: { rm_stock_period_unique: {
-      rm_id: originalItem.rm_id,
+  await tx.itemStock.upsert({
+    where: { item_stock_period_unique: {
+      item_id: originalItem.rm_id,
       location_id: warehouse.id,
       stock_condition: LEGACY_RECEIPT_CONDITION,
       period_month: reversalPeriod,
     } },
     create: {
-      rm_id: originalItem.rm_id,
+      item_id: originalItem.rm_id,
       location_id: warehouse.id,
       stock_condition: LEGACY_RECEIPT_CONDITION,
       period_month: reversalPeriod,
@@ -429,12 +426,12 @@ const postReversalTransaction = async (
   });
 
   await tx.$executeRaw`
-    UPDATE rm_stocks AS stock
+    UPDATE item_stocks AS stock
     SET qty = stock.qty - ${originalItem.qty},
         qty_before = stock.qty,
         updated_by = ${actorEmail},
         updated_at = NOW() AT TIME ZONE 'UTC'
-    WHERE stock.rm_id = ${originalItem.rm_id}
+    WHERE stock.item_id = ${originalItem.rm_id}
       AND stock.location_id = ${warehouse.id}
       AND stock.stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND stock.period_month > ${reversalPeriod}
@@ -451,6 +448,7 @@ const postReversalTransaction = async (
     data: {
       entity_type: "RM",
       entity_id: originalItem.rm_id,
+      item_id: originalItem.rm_id,
       location_id: originalItem.warehouse_id,
       period_month: reversalPeriod,
       type: "CORRECTION",

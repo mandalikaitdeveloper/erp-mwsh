@@ -6,6 +6,7 @@ import { deleteDraft } from "../../../modules/application/purchase/po/deleted-dr
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // T5: the new PO-level response fields (N3, simple values) and the BR12 WO locks of every
 // allocation writer on an existing PO (AC15 writer rows).
@@ -32,7 +33,7 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: `WOL${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `wol-${RUN}` } });
 }
@@ -41,7 +42,7 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: `WOL${RUN}`, slug: `wol-${RUN}`, name: `WOL ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RUN}`, is_others: false } });
+    await rmItems.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RUN}`, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     workOrderId = wo.id;

@@ -21,6 +21,8 @@ import {
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
+import { itemActor } from "../../inventory/fg/fg-item.fixture.js";
 
 describe("mapPurchaseOrderTimeline", () => {
     test("signals skipped legacy timeline entries to the detail response", () => {
@@ -401,7 +403,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.stockMovement.deleteMany({ where: { entity_id: RM_ID } });
-        await prisma.rMStock.deleteMany({ where: { rm_id: RM_ID } });
+        await prisma.itemStock.deleteMany({ where: { item_id: RM_ID } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: { in: [RM_ID, RM2_ID] } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
@@ -423,7 +425,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
         warehouseId = "";
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+    await rmItems.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
 }
 
 beforeEach(async () => {
@@ -432,11 +434,11 @@ beforeEach(async () => {
         data: { code: "PO-SVC-SUP", slug: "po-svc-supplier", name: "PO Service Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
     });
     supplierId = supplier.id;
-    const rm = await prisma.rawMaterial.create({
-        data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM PO Service", is_others: false, updated_by: ACTOR },
+    const rm = await rmItems.create({
+        data: { id: RM_ID, slug: RM_SLUG, sku: "RM-PO-SVC", name: "RM PO Service", is_others: false, updated_by: ACTOR },
     });
-    const rm2 = await prisma.rawMaterial.create({
-        data: { id: RM2_ID, slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM PO Service 2", is_others: false, updated_by: ACTOR },
+    const rm2 = await rmItems.create({
+        data: { id: RM2_ID, slug: RM2_SLUG, sku: "RM-PO-SVC-2", name: "RM PO Service 2", is_others: false, updated_by: ACTOR },
     });
     await prisma.supplierMaterial.createMany({
         data: [
@@ -646,18 +648,18 @@ describe("Purchase Order draft lifecycle", () => {
             END;
             $$;
             CREATE TRIGGER test_pause_rm_bulk_update_trigger
-            BEFORE UPDATE ON "raw_materials"
+            BEFORE UPDATE ON "items"
             FOR EACH ROW EXECUTE FUNCTION test_pause_rm_bulk_update();
         `);
 
         const importRows: RMImportPreviewRow[] = [
-            { slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "Imported RM 2", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1700, is_others: false, z_value: undefined, errors: [], warnings: [] },
-            { slug: RM_SLUG, barcode: "RM-PO-SVC", name: "Imported RM 1", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1800, is_others: false, z_value: undefined, errors: [], warnings: [] },
+            { slug: RM2_SLUG, sku: "RM-PO-SVC-2", name: "Imported RM 2", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1700, is_others: false, z_value: undefined, errors: [], warnings: [] },
+            { slug: RM_SLUG, sku: "RM-PO-SVC", name: "Imported RM 1", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1800, is_others: false, z_value: undefined, errors: [], warnings: [] },
         ];
 
         try {
             const importPromise = prisma.$transaction(async (tx) => {
-                const result = await bulkUpsertRawMaterials(tx, importRows, "update", {}, {}, ACTOR, { "PO-SVC-SUP": supplierId });
+                const result = await bulkUpsertRawMaterials(tx, importRows, "update", {}, {}, itemActor(ACTOR), { "PO-SVC-SUP": supplierId });
                 await bulkUpsertSupplierMaterials(tx, result.upserted, importRows, { "PO-SVC-SUP": supplierId });
                 return result;
             }, { maxWait: 5_000, timeout: 10_000 });
@@ -684,13 +686,13 @@ describe("Purchase Order draft lifecycle", () => {
                 orderBy: { raw_material_id: "asc" },
             });
             expect(materials.map((material) => Number(material.unit_price))).toEqual([1500, 1600]);
-            expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM_ID } })).name).toBe("Imported RM 1");
-            expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM2_ID } })).name).toBe("Imported RM 2");
+            expect((await rmItems.findUniqueOrThrow({ where: { id: RM_ID } })).name).toBe("Imported RM 1");
+            expect((await rmItems.findUniqueOrThrow({ where: { id: RM2_ID } })).name).toBe("Imported RM 2");
         } finally {
             await blocker.query("SELECT pg_advisory_unlock_all()");
             await blocker.end();
             await prisma.$executeRaw(Prisma.sql`
-                DROP TRIGGER IF EXISTS test_pause_rm_bulk_update_trigger ON "raw_materials";
+                DROP TRIGGER IF EXISTS test_pause_rm_bulk_update_trigger ON "items";
                 DROP FUNCTION IF EXISTS test_pause_rm_bulk_update();
             `);
         }
@@ -700,7 +702,7 @@ describe("Purchase Order draft lifecycle", () => {
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
             values: [RM_ID],
         }, async () => {
             rmLockAcquired.resolve();
@@ -711,12 +713,12 @@ describe("Purchase Order draft lifecycle", () => {
         const importMutation = prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
             tx,
             [
-                { id: RM2_ID, barcode: "RM-PO-SVC-2", op: "update" },
-                { id: RM_ID, barcode: "RM-PO-SVC", op: "update" },
+                { id: RM2_ID, sku: "RM-PO-SVC-2", op: "update" },
+                { id: RM_ID, sku: "RM-PO-SVC", op: "update" },
             ],
             [
-                { slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM 2", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1600, is_others: false, z_value: undefined, errors: [], warnings: [] },
-                { slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM 1", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1500, is_others: false, z_value: undefined, errors: [], warnings: [] },
+                { slug: RM2_SLUG, sku: "RM-PO-SVC-2", name: "RM 2", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1600, is_others: false, z_value: undefined, errors: [], warnings: [] },
+                { slug: RM_SLUG, sku: "RM-PO-SVC", name: "RM 1", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1500, is_others: false, z_value: undefined, errors: [], warnings: [] },
             ],
             { "PO-SVC-SUP": supplierId },
         ));
@@ -735,7 +737,7 @@ describe("Purchase Order draft lifecycle", () => {
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
             values: [RM_ID],
         }, async () => {
             rmLockAcquired.resolve();
@@ -750,7 +752,7 @@ describe("Purchase Order draft lifecycle", () => {
             items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
         }, ACTOR, localWriteActor);
         const preferenceMutation = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
             values: [RM_ID],
         }, async (client) => {
             await client.query(
@@ -769,7 +771,7 @@ describe("Purchase Order draft lifecycle", () => {
         const rmLockAcquired = deferred();
         const releaseRmLock = deferred();
         const holder = withRowLock({
-            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            text: "SELECT id FROM items WHERE id = $1 FOR UPDATE",
             values: [RM_ID],
         }, async () => {
             rmLockAcquired.resolve();
@@ -927,12 +929,12 @@ describe("Purchase Order draft lifecycle", () => {
     });
 
     test("createDraft rejects a raw material deleted before the transaction resolves it", async () => {
-        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await rmItems.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+        }, ACTOR)).rejects.toThrow("Item tidak ditemukan atau tidak aktif");
     });
 
     test("replaceDraft rejects a raw material deleted before the transaction resolves it and preserves the PO", async () => {
@@ -941,13 +943,13 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await rmItems.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
         await expect(replaceDraft(created.slug, {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             expected_version: created.version,
             items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+        }, ACTOR)).rejects.toThrow("Item tidak ditemukan atau tidak aktif");
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).toMatchObject({ version: 1 });
     });
 
@@ -2386,7 +2388,7 @@ describe("Purchase Order publication", () => {
             if (drift === "supplier") {
                 await prisma.supplier.update({ where: { id: supplierId }, data: { deleted_at: new Date() } });
             } else if (drift === "raw material") {
-                await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+                await rmItems.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
             } else {
                 await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
             }
@@ -2488,7 +2490,7 @@ describe("Purchase Order publication", () => {
 
     test("rejects ordering when an RM was soft deleted after drafting", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
-        await prisma.rawMaterial.update({
+        await rmItems.update({
             where: { id: RM_ID },
             data: { deleted_at: new Date() },
         });
