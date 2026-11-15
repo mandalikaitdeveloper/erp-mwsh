@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { loadOperationalRmStock } from "../internal/forecast.stock.shared.js";
@@ -15,6 +16,7 @@ import {
     loadUnitPricesIdr,
     lockDiscontinuePeriod,
     toFgRow,
+    toStoredAnchor,
     type DiscontinueDb,
 } from "./discontinue.read.shared.js";
 import type {
@@ -26,11 +28,14 @@ import type {
     ResponseDiscontinueLossDTO,
 } from "./discontinue.schema.js";
 
-const FG_SELECT = { id: true, slug: true, code: true, name: true } satisfies Prisma.FinishGoodSelect;
+const FG_SELECT = { id: true, slug: true, sku: true, name: true } satisfies Prisma.ItemSelect;
 const fgNotFound = () => new NotFoundError("FG Discontinue tidak ditemukan");
 
-const fgOrderBy = (query: QueryDiscontinueFgDTO): Prisma.FinishGoodOrderByWithRelationInput[] =>
-    query.sortBy === "name" ? [{ name: query.order }, { code: "asc" }] : [{ code: query.order }];
+/** The wire name of the SKU stays `fg_code` (IM1). */
+const fgOf = (item: { id: string; slug: string; sku: string; name: string }) => ({ id: item.id, slug: item.slug, code: item.sku, name: item.name });
+
+const fgOrderBy = (query: QueryDiscontinueFgDTO): Prisma.ItemOrderByWithRelationInput[] =>
+    query.sortBy === "name" ? [{ name: query.order }, { sku: "asc" }] : [{ sku: query.order }];
 
 /** BR1: the Discontinue FG of one page with their recipe RMs and the anchor of the month (N5: batched per page). */
 export const listFg = async (
@@ -38,20 +43,20 @@ export const listFg = async (
     db: DiscontinueDb = prisma,
 ): Promise<PaginatedResponse<ResponseDiscontinueFgDTO, QueryDiscontinueFgDTO>> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const where: Prisma.FinishGoodWhereInput = {
+    const where: Prisma.ItemWhereInput = {
         ...DISCONTINUE_FG_WHERE,
         ...(query.search
-            ? { OR: [{ code: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] }
+            ? { OR: [{ sku: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] }
             : {}),
     };
     const [total, fgs] = await Promise.all([
-        db.finishGood.count({ where }),
-        db.finishGood.findMany({ where, orderBy: fgOrderBy(query), skip, take, select: FG_SELECT }),
+        db.item.count({ where }),
+        db.item.findMany({ where, orderBy: fgOrderBy(query), skip, take, select: FG_SELECT }),
     ]);
     const fgIds = fgs.map((fg) => fg.id);
     const [recipes, anchors] = await Promise.all([loadDiscontinueRecipes(db, fgIds), loadAnchors(db, fgIds, query)]);
     return {
-        items: fgs.map((fg) => toFgRow(fg, recipes.get(fg.id) ?? [], anchors.get(fg.id) ?? null)),
+        items: fgs.map((fg) => toFgRow(fgOf(fg), recipes.get(fg.id) ?? [], anchors.get(fg.id) ?? null)),
         total,
         page: query.page,
         take,
@@ -68,7 +73,7 @@ export const getLoss = async (
     period: QueryDiscontinuePeriodDTO,
     db: DiscontinueDb = prisma,
 ): Promise<ResponseDiscontinueLossDTO> => {
-    const fg = await db.finishGood.findFirst({ where: { slug: fgSlug, ...DISCONTINUE_FG_WHERE }, select: FG_SELECT });
+    const fg = await db.item.findFirst({ where: { slug: fgSlug, ...DISCONTINUE_FG_WHERE }, select: FG_SELECT });
     if (!fg) throw fgNotFound();
     const [recipes, anchors] = await Promise.all([loadDiscontinueRecipes(db, [fg.id]), loadAnchors(db, [fg.id], period)]);
     const recipe = recipes.get(fg.id) ?? [];
@@ -103,7 +108,14 @@ export const getLoss = async (
 export const saveAnchor = async (body: RequestDiscontinueAnchorSaveDTO, actorEmail: string): Promise<ResponseDiscontinueFgDTO> =>
     prisma.$transaction(async (tx) => {
         await lockDiscontinuePeriod(tx, body.month, body.year);
-        const fg = await tx.finishGood.findFirst({ where: { slug: body.fg_slug, ...DISCONTINUE_FG_WHERE }, select: FG_SELECT });
+        // N3, IM4: the FG and the anchor RM are locked in one statement before their roles and status are judged.
+        const [fgRef, rmRef] = await Promise.all([
+            tx.item.findUnique({ where: { slug: body.fg_slug }, select: { id: true } }),
+            tx.item.findUnique({ where: { slug: body.anchor_rm_slug }, select: { id: true } }),
+        ]);
+        if (!fgRef) throw fgNotFound();
+        await lockItems(tx, rmRef ? [fgRef.id, rmRef.id] : [fgRef.id]);
+        const fg = await tx.item.findFirst({ where: { id: fgRef.id, ...DISCONTINUE_FG_WHERE }, select: FG_SELECT });
         if (!fg) throw fgNotFound();
         const recipe = (await loadDiscontinueRecipes(tx, [fg.id])).get(fg.id) ?? [];
         const anchorRm = recipe.find((rm) => rm.rm_slug === body.anchor_rm_slug);
@@ -116,7 +128,7 @@ export const saveAnchor = async (body: RequestDiscontinueAnchorSaveDTO, actorEma
             update: { anchor_rm_id: anchorRm.rm_id, quantity: body.quantity, updated_by: actorEmail },
             select: ANCHOR_SELECT,
         });
-        return toFgRow(fg, recipe, anchor);
+        return toFgRow(fgOf(fg), recipe, toStoredAnchor(anchor));
     });
 
 /**
@@ -126,7 +138,7 @@ export const saveAnchor = async (body: RequestDiscontinueAnchorSaveDTO, actorEma
 export const resetAnchor = async (fgSlug: string, period: QueryDiscontinuePeriodDTO): Promise<ResponseDiscontinueAnchorResetDTO> =>
     prisma.$transaction(async (tx) => {
         await lockDiscontinuePeriod(tx, period.month, period.year);
-        const deleted = await tx.discontinueAnchor.deleteMany({ where: { fg: { slug: fgSlug }, month: period.month, year: period.year } });
+        const deleted = await tx.discontinueAnchor.deleteMany({ where: { fg: { item: { slug: fgSlug } }, month: period.month, year: period.year } });
         if (deleted.count === 0) throw new NotFoundError("Anchor tidak ditemukan");
         return { reset: true as const };
     });

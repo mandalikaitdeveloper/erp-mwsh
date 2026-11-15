@@ -59,7 +59,7 @@ describe("401 and 403", () => {
     expect((await call("GET", `?${PERIOD_QUERY}`, writeToken)).status).toBe(403);
     expect((await call("POST", "/report/csv", noPermToken, csvBody)).status).toBe(403);
     expect((await call("POST", "/work-orders", readToken, saveBody())).status).toBe(403);
-    expect(await prisma.rMWorkOrder.count({ where: { source: "DISCONTINUE", rm: { slug: { startsWith: "fdisc-" } } } })).toBe(0);
+    expect(await prisma.rMWorkOrder.count({ where: { source: "DISCONTINUE", rm: { item: { slug: { startsWith: "fdisc-" } } } } })).toBe(0);
   });
 });
 

@@ -69,7 +69,7 @@ describe("BR8 material view", () => {
     const active = await createFg("M4");
     await setRecipe(active.id, [{ rm_id: s.id, quantity: 1 }]);
     await setAnchor(active.id, s.id, 100);
-    await prisma.finishGood.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
+    await prisma.item.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
 
     const result = await listMaterials(query());
 
@@ -136,7 +136,7 @@ describe("paging, sort, and search", () => {
   test("searches by RM code and by RM name", async () => {
     const { b } = await seedShared();
 
-    const byCode = await listMaterials(query({ search: "fdisc-b" }));
+    const byCode = await listMaterials(query({ search: "fdisc-rm-b" }));
     const byName = await listMaterials(query({ search: "RM b" }));
 
     expect(byCode.items.map((row) => row.rm_slug)).toEqual([b.slug]);

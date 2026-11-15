@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
@@ -48,15 +49,15 @@ const ZERO = new Prisma.Decimal(0);
  */
 export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promise<MaterialRow[]> => {
     const anchors = await db.discontinueAnchor.findMany({
-        where: { month: period.month, year: period.year, fg: DISCONTINUE_FG_WHERE },
-        select: { ...ANCHOR_SELECT, fg: { select: { slug: true, code: true, name: true } } },
-        orderBy: { fg: { code: "asc" } },
+        where: { month: period.month, year: period.year, fg: { item: DISCONTINUE_FG_WHERE } },
+        select: { ...ANCHOR_SELECT, fg: { select: { item: { select: { slug: true, sku: true, name: true } } } } },
+        orderBy: { fg: { item: { sku: "asc" } } },
     });
     const [recipes, workOrders] = await Promise.all([
         loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.fg_id)),
         db.rMWorkOrder.findMany({
             where: { source: "DISCONTINUE", month: period.month, year: period.year },
-            select: { id: true, rm_id: true, status: true, quantity: true, version: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } } },
+            select: { id: true, rm_id: true, status: true, quantity: true, version: true, rm: { select: { item: { select: { slug: true, sku: true, name: true, unit: { select: { name: true } } } } } } },
         }),
     ]);
 
@@ -70,14 +71,15 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period): Promi
             if (need.lte(0)) continue;
             const entry = needs.get(rm.rm_id) ?? { rm_slug: rm.rm_slug, rm_code: rm.rm_code, rm_name: rm.rm_name, uom: rm.uom, total: ZERO, breakdown: [] };
             entry.total = entry.total.add(need);
-            entry.breakdown.push({ fg_slug: anchor.fg.slug, fg_code: anchor.fg.code, fg_name: anchor.fg.name, need: need.toNumber() });
+            entry.breakdown.push({ fg_slug: anchor.fg.item.slug, fg_code: anchor.fg.item.sku, fg_name: anchor.fg.item.name, need: need.toNumber() });
             needs.set(rm.rm_id, entry);
         }
     }
     const workOrderByRm = new Map(workOrders.map((order) => [order.rm_id, order]));
     for (const order of workOrders) {
         if (needs.has(order.rm_id)) continue;
-        needs.set(order.rm_id, { rm_slug: order.rm.slug, rm_code: order.rm.barcode, rm_name: order.rm.name, uom: order.rm.unit?.name ?? null, total: ZERO, breakdown: [] });
+        const rm = order.rm.item;
+        needs.set(order.rm_id, { rm_slug: rm.slug, rm_code: rm.sku, rm_name: rm.name, uom: rm.unit?.name ?? null, total: ZERO, breakdown: [] });
     }
 
     const rmIds = [...needs.keys()];
@@ -186,14 +188,28 @@ const findReplay = async (
 };
 
 /**
- * N3 lock order after the month lock: RM rows FOR UPDATE in id order, then the RM periods FOR SHARE
- * (the finalized guard), then the Discontinue Work Orders of the month FOR UPDATE in id order.
+ * N3, IM4: every item the month's save can read or write, locked in one statement (ids sorted) before any
+ * role or status is read: the anchored FG, the RM of their recipes, and the RM of the Discontinue Work
+ * Orders of the month. Roles, status, and Trash are then judged by `loadMaterialRows` on stable rows.
+ */
+const lockSaveItems = async (tx: Prisma.TransactionClient, period: Period): Promise<void> => {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT a.fg_id AS id FROM discontinue_anchors a WHERE a.month = ${period.month} AND a.year = ${period.year}
+        UNION
+        SELECT r.rm_id FROM fg_recipe_items r
+        JOIN discontinue_anchors a ON a.fg_id = r.fg_id AND a.month = ${period.month} AND a.year = ${period.year}
+        UNION
+        SELECT w.rm_id FROM rm_work_orders w WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
+    `);
+    await lockItems(tx, rows.map((row) => row.id));
+};
+
+/**
+ * N3 lock order after the month lock and the item locks: the RM periods FOR SHARE (the finalized guard),
+ * then the Discontinue Work Orders of the month FOR UPDATE in id order.
  */
 const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], period: Period): Promise<LockedState> => {
     const rmIds = rows.map((row) => row.rm_id).sort();
-    if (rmIds.length > 0) {
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM "raw_materials" WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR UPDATE`);
-    }
     const finalized = await lockFinalizedWorkOrderPeriods(tx, rmIds.map((rmId) => ({ rmId, month: period.month, year: period.year })));
     const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
         SELECT id, rm_id, status, version, quantity FROM "rm_work_orders"
@@ -289,6 +305,7 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
             // A parallel identical request that held the month lock first has stored its result by now.
             const concurrent = await findReplay(tx, scope, key, requestHash);
             if (concurrent) return concurrent;
+            await lockSaveItems(tx, period);
             const rows = await loadMaterialRows(tx, period);
             const plan = planSave(rows, await lockSaveRows(tx, rows, period), period);
             await applySave(tx, plan, period, actor.email);
@@ -338,11 +355,11 @@ const csvCell = (value: CsvValue): string => {
  * every anchored Discontinue FG plus the RMs with a Discontinue Work Order of the month.
  */
 const countMaterialCandidates = (db: DiscontinueDb, period: Period): Promise<number> =>
-    db.rawMaterial.count({
+    db.item.count({
         where: {
             OR: [
-                { AND: [COUNTED_RM_WHERE, { recipe_items: { some: { recipe: { fg: { ...DISCONTINUE_FG_WHERE, discontinue_anchors: { some: period } } } } } }] },
-                { work_orders: { some: { source: "DISCONTINUE", month: period.month, year: period.year } } },
+                { AND: [COUNTED_RM_WHERE, { rm_detail: { is: { recipe_items: { some: { recipe: { fg: { item: DISCONTINUE_FG_WHERE, discontinue_anchors: { some: period } } } } } } } }] },
+                { rm_detail: { is: { work_orders: { some: { source: "DISCONTINUE", month: period.month, year: period.year } } } } },
             ],
         },
     });
