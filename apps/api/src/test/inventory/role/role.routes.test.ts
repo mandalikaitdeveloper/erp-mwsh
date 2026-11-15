@@ -458,7 +458,7 @@ describe("DELETE /inventory/fg/:slug/rm-role (remove the RM role)", () => {
         await prisma.$transaction(async (tx) => {
             await lockItems(tx, [item.id]);
             await tx.itemStock.create({ data: { item_id: item.id, location_id: warehouses.rm, stock_condition: "HOLD", period_month: new Date(Date.UTC(2026, 10, 1)), qty: 2 } });
-            pending = removeRM(item.slug, rmDeleterToken);
+            pending = Promise.resolve(removeRM(item.slug, rmDeleterToken));
             for (let attempt = 0; attempt < 150; attempt += 1) {
                 const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
                     SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
