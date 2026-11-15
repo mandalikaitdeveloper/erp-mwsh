@@ -231,6 +231,29 @@ async function openProdevMember(fgId: string): Promise<void> {
     [fgId, projectionId]);
 }
 
+/** An FG recipe with one line per [rmId, quantity]. */
+async function recipe(fgId: string, lines: Array<[string, number]>): Promise<void> {
+  await client.query(
+    `INSERT INTO "fg_recipes" ("fg_id", "updated_at") VALUES ($1, CURRENT_TIMESTAMP)`, [fgId]);
+  for (const [rmId, quantity] of lines) {
+    await client.query(
+      `INSERT INTO "fg_recipe_items" ("fg_id", "rm_id", "quantity", "updated_at") VALUES ($1, $2, $3, CURRENT_TIMESTAMP)`,
+      [fgId, rmId, quantity]);
+  }
+}
+
+async function forecastParam(fgId: string): Promise<void> {
+  await client.query(
+    `INSERT INTO "finish_good_forecast_params" ("fg_id", "updated_at") VALUES ($1, CURRENT_TIMESTAMP)`, [fgId]);
+}
+
+async function forecastRow(fgId: string): Promise<void> {
+  await client.query(
+    `INSERT INTO "forecasts" ("fg_id", "month", "year", "base_forecast", "final_forecast", "forecast_for", "generated_in",
+       "updated_at")
+     VALUES ($1, 8, 2026, 1, 1, DATE '2026-08-01', DATE '2026-07-01', CURRENT_TIMESTAMP)`, [fgId]);
+}
+
 const TRASHED = new Date("2026-09-01T00:00:00Z");
 const TRASHED_LATER = new Date("2026-09-15T00:00:00Z");
 
@@ -546,11 +569,11 @@ async function rc3Mismatches(q3RmIds: string[], pusatSbyId: string): Promise<unk
   return r.rows;
 }
 
-/** Runs the backfill and collects its BF-P2 notices. */
-async function runBackfillWithNotices(): Promise<{ error: string | null; notices: string[] }> {
+/** Runs the backfill and collects its notices that contain `marker` (BF-P2 by default). */
+async function runBackfillWithNotices(marker = "BF-P2"): Promise<{ error: string | null; notices: string[] }> {
   const notices: string[] = [];
   const onNotice = (notice: { message?: string }) => {
-    if (notice.message?.includes("BF-P2")) notices.push(notice.message);
+    if (notice.message?.includes(marker)) notices.push(notice.message);
   };
   client.on("notice", onNotice);
   try {
@@ -642,6 +665,56 @@ describe("item master backfill: BF-P2 merges overlapping pair stock keys", () =>
 });
 
 // ---------------------------------------------------------------------------------------------
+// BF-P4 (user decision 2026-11-15): the KA-0.4MM dummy recipe and forecast parameter are removed
+// ---------------------------------------------------------------------------------------------
+
+describe("item master backfill: BF-P4 removes the KA-0.4MM dummy recipe and forecast parameter", () => {
+  it("passes with zero stock rows, the 1:1 recipe, and the parameter; deletes the recipe and parameter with a notice each", async () => {
+    await inTx(async () => {
+      const b = await base();
+      const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      const rmKa = await rm({ barcode: "KA-0.4MM", unitId: b.unitId });
+      await fgIssuance(ka, b.channelId, 2026, 7, 4);
+      await fgStock(ka, b.warehouseId, "2026-07-01", 0);
+      await fgStock(ka, b.pusatSbyId, "2026-08-01", 0, "REJECT");
+      await recipe(ka, [[rmKa, 1]]);
+      await forecastParam(ka);
+
+      const { error, notices } = await runBackfillWithNotices("BF-P4");
+      await client.query(retargetAdd);
+
+      expect(error).toBeNull();
+      expect(await count("fg_recipe_items", `"fg_id" = '${ka}'`)).toBe(0);
+      expect(await count("fg_recipes", `"fg_id" = '${ka}'`)).toBe(0);
+      expect(await count("finish_good_forecast_params", `"fg_id" = '${ka}'`)).toBe(0);
+      // Zero stock rows and issuances stay in the old tables (K1).
+      expect(await count("fg_stocks", `"fg_id" = '${ka}'`)).toBe(2);
+      expect(await count("fg_issuances", `"fg_id" = '${ka}'`)).toBe(1);
+      expect(await count("item_catalog_tombstones", `"fg_id" = '${ka}'`)).toBe(1);
+      expect(notices.length).toBe(3);
+      for (const table of ["fg_recipe_items", "fg_recipes", "finish_good_forecast_params"]) {
+        const listed = notices.filter((n) => n.includes(`from ${table}:`));
+        expect(listed.length).toBe(1);
+        expect(listed[0]).toContain(ka);
+      }
+    });
+  });
+
+  it("lists nothing when KA-0.4MM has no recipe and no parameter", async () => {
+    await inTx(async () => {
+      const b = await base();
+      const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      await fgIssuance(ka, b.channelId, 2026, 7, 4);
+
+      const { error, notices } = await runBackfillWithNotices("BF-P4");
+
+      expect(error).toBeNull();
+      expect(notices).toEqual([]);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
 // Purchase receipts: a general receipt has no warehouse (IM25)
 // ---------------------------------------------------------------------------------------------
 
@@ -720,13 +793,46 @@ describe("item master backfill: preconditions stop the migration", () => {
     expect(message).toContain("KA-0.4MM");
   });
 
-  it("BF-P4: FG KA-0.4MM in Trash still has a child row other than fg_issuances", async () => {
+  it("BF-P4: FG KA-0.4MM in Trash has a nonzero stock row", async () => {
     const message = await stopCase(async (b) => {
       const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      await fgStock(ka, b.warehouseId, "2026-07-01", 0);
       await fgStock(ka, b.warehouseId, "2026-08-01", 1);
     });
     expect(message).toContain("BF-P4");
-    expect(message).toContain("fg_stocks");
+    expect(message).toContain("1 rows in fg_stocks");
+  });
+
+  it("BF-P4: FG KA-0.4MM in Trash has a forecast row", async () => {
+    const message = await stopCase(async (b) => {
+      const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      await forecastParam(ka);
+      await forecastRow(ka);
+    });
+    expect(message).toContain("BF-P4");
+    expect(message).toContain("forecasts");
+    expect(message).not.toContain("finish_good_forecast_params");
+  });
+
+  it("BF-P4: the KA-0.4MM recipe has a second line", async () => {
+    const message = await stopCase(async (b) => {
+      const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      const rmKa = await rm({ barcode: "KA-0.4MM", unitId: b.unitId });
+      const other = await rm({ barcode: `${tag}-R2`, unitId: b.unitId });
+      await recipe(ka, [[rmKa, 1], [other, 1]]);
+    });
+    expect(message).toContain("BF-P4");
+    expect(message).toContain("fg_recipe");
+  });
+
+  it("BF-P4: the KA-0.4MM recipe line is not RM KA-0.4MM ×1", async () => {
+    const message = await stopCase(async (b) => {
+      const ka = await fg({ code: "KA-0.4MM", unitId: b.unitId, deleted: TRASHED });
+      const rmKa = await rm({ barcode: "KA-0.4MM", unitId: b.unitId });
+      await recipe(ka, [[rmKa, 2]]);
+    });
+    expect(message).toContain("BF-P4");
+    expect(message).toContain("fg_recipe");
   });
 
   it("BF-P5: an RM without a barcode", async () => {
@@ -862,7 +968,14 @@ describe("item master migrations: no drop of old tables, columns, or indexes (K1
     }
     expect(backfill).not.toMatch(/\bDROP\s+(TABLE\s+(?!IF EXISTS "_im_)|COLUMN|INDEX|CONSTRAINT)/i);
     expect(backfill).not.toMatch(/\bRENAME\b/i);
-    expect(backfill).not.toMatch(/^\s*(DELETE|TRUNCATE)\b/im);
+    expect(backfill).not.toMatch(/\bTRUNCATE\b/i);
+    // The only deletes: the KA-0.4MM dummy recipe and forecast parameter (BF-P4, user decision 2026-11-15).
+    const deletes = [...backfill.matchAll(/\bDELETE\s+FROM\s+("?\w+"?)([^;]*);/gi)].map((m) => [m[1], m[2]!.trim()]);
+    expect(deletes.map(([table]) => table)).toEqual(['"fg_recipe_items"', '"fg_recipes"', '"finish_good_forecast_params"']);
+    for (const [, where] of deletes) {
+      expect(where).toMatch(/^WHERE "fg_id" IN \(SELECT "id" FROM "_im_ka"\)/);
+    }
+    expect(backfill.match(/\bDELETE\b/gi)?.length).toBe(3);
     // The old tables are read only: no INSERT/UPDATE targets them.
     for (const table of OLD_TABLES) {
       expect(backfill).not.toMatch(new RegExp(`^\\s*(INSERT INTO|UPDATE)\\s+"${table}"`, "im"));

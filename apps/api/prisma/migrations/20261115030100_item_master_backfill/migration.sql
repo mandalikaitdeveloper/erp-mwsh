@@ -146,7 +146,9 @@ BEGIN
 END;
 $$;
 
--- BF-P4: FG KA-0.4MM is in Trash and has no child row other than fg_issuances.
+-- BF-P4: FG KA-0.4MM is in Trash. Its allowed child rows: fg_issuances and fg_stocks rows with qty 0 (both
+-- stay in the old tables), its own 1:1 recipe whose only line is the RM with the same code ×1, and its
+-- forecast parameter (both removed after the tombstone snapshot, section 2). Any other child row stops.
 DO $$
 DECLARE failing TEXT;
 BEGIN
@@ -155,15 +157,21 @@ BEGIN
     SELECT format('FG %s KA-0.4MM is not in Trash', k."id") AS "what"
       FROM "_im_ka" k JOIN "finish_goods" f ON f."id" = k."id" WHERE f."deleted_at" IS NULL
     UNION ALL SELECT format('%s rows in %s', COUNT(*), t."tbl") FROM (
-      SELECT 'finish_good_forecast_params' AS "tbl" FROM "finish_good_forecast_params" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
-      UNION ALL SELECT 'forecasts' FROM "forecasts" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
+      SELECT 'forecasts' AS "tbl" FROM "forecasts" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
       UNION ALL SELECT 'fg_safety_stocks' FROM "fg_safety_stocks" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
-      UNION ALL SELECT 'fg_recipes' FROM "fg_recipes" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
+      UNION ALL SELECT 'fg_recipes (not the 1:1 recipe of RM KA-0.4MM x1)' FROM "fg_recipes" rc
+        JOIN "_im_ka" k ON k."id" = rc."fg_id"
+        WHERE (SELECT COUNT(*) FROM "fg_recipe_items" ri WHERE ri."fg_id" = rc."fg_id") <> 1
+           OR NOT EXISTS (SELECT 1 FROM "fg_recipe_items" ri JOIN "raw_materials" r ON r."id" = ri."rm_id"
+                          WHERE ri."fg_id" = rc."fg_id" AND r."barcode" = k."code" AND ri."quantity" = 1)
+      UNION ALL SELECT 'fg_recipe_items without a recipe' FROM "fg_recipe_items" ri
+        WHERE ri."fg_id" IN (SELECT "id" FROM "_im_ka")
+          AND NOT EXISTS (SELECT 1 FROM "fg_recipes" rc WHERE rc."fg_id" = ri."fg_id")
       UNION ALL SELECT 'prodev_projection_members' FROM "prodev_projection_members"
         WHERE "fg_id" IN (SELECT "id" FROM "_im_ka") OR "reference_fg_id" IN (SELECT "id" FROM "_im_ka")
       UNION ALL SELECT 'discontinue_anchors' FROM "discontinue_anchors" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
       UNION ALL SELECT 'qc_handover_items' FROM "qc_handover_items" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
-      UNION ALL SELECT 'fg_stocks' FROM "fg_stocks" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
+      UNION ALL SELECT 'fg_stocks (qty not 0)' FROM "fg_stocks" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka") AND "qty" <> 0
       UNION ALL SELECT 'raw_materials.paired_fg_id' FROM "raw_materials" WHERE "paired_fg_id" IN (SELECT "id" FROM "_im_ka")
       UNION ALL SELECT 'stock_movements' FROM "stock_movements"
         WHERE "entity_type" = 'FG' AND "entity_id" IN (SELECT "id" FROM "_im_ka")
@@ -172,7 +180,7 @@ BEGIN
     ) t GROUP BY t."tbl"
   ) c;
   IF failing IS NOT NULL THEN
-    RAISE EXCEPTION 'item_master_backfill BF-P4: FG KA-0.4MM must be in Trash with only fg_issuances: %', failing;
+    RAISE EXCEPTION 'item_master_backfill BF-P4: FG KA-0.4MM must be in Trash with only fg_issuances, zero fg_stocks, its 1:1 recipe, and its forecast parameter: %', failing;
   END IF;
 END;
 $$;
@@ -460,6 +468,35 @@ JOIN "_im_ka" k ON k."id" = f."id"
 LEFT JOIN "finish_good_sizes" sz ON sz."id" = f."size_id"
 LEFT JOIN "finish_good_categories" fc ON fc."id" = f."category_id"
 LEFT JOIN "units" u ON u."id" = f."unit_id";
+
+-- BF-P4 (user decision 2026-11-15): after the tombstone snapshot, remove the 1:1 recipe and the forecast
+-- parameter of FG KA-0.4MM, which would break the retargeted FKs (data.md mapping row FG KA-0.4MM).
+-- One notice per removed row kind. These are the only old-table rows this file removes; BF-P4 above
+-- has already stopped every other child row.
+DO $$
+DECLARE removed TEXT;
+BEGIN
+  WITH d AS (DELETE FROM "fg_recipe_items" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka")
+             RETURNING "id", "fg_id", "rm_id", "quantity")
+  SELECT string_agg(format('line %s FG %s RM %s qty %s', d."id", d."fg_id", d."rm_id", d."quantity"), '; ' ORDER BY d."id")
+    INTO removed FROM d;
+  IF removed IS NOT NULL THEN
+    RAISE NOTICE 'item_master_backfill BF-P4: removed from fg_recipe_items: %', removed;
+  END IF;
+
+  WITH d AS (DELETE FROM "fg_recipes" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka") RETURNING "fg_id")
+  SELECT string_agg(format('FG %s', d."fg_id"), '; ' ORDER BY d."fg_id") INTO removed FROM d;
+  IF removed IS NOT NULL THEN
+    RAISE NOTICE 'item_master_backfill BF-P4: removed from fg_recipes: %', removed;
+  END IF;
+
+  WITH d AS (DELETE FROM "finish_good_forecast_params" WHERE "fg_id" IN (SELECT "id" FROM "_im_ka") RETURNING "fg_id")
+  SELECT string_agg(format('FG %s', d."fg_id"), '; ' ORDER BY d."fg_id") INTO removed FROM d;
+  IF removed IS NOT NULL THEN
+    RAISE NOTICE 'item_master_backfill BF-P4: removed from finish_good_forecast_params: %', removed;
+  END IF;
+END;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. Stock, issuance, movements, condition documents
