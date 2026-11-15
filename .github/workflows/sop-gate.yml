@@ -25,7 +25,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -36,8 +36,7 @@ permissions:
 
 jobs:
   changes:
-    # edited: run only when the base branch changed (a retarget to main), not on a title edit.
-    if: github.event_name == 'push' || (github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null))
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -278,7 +277,7 @@ jobs:
   # filter said it was not needed. A draft PR has no ci-ok; mark the PR ready first.
   ci-ok:
     needs: [changes, workflow, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
-    if: always() && (github.event_name == 'push' || (github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.base != null)))
+    if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

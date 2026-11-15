@@ -49,8 +49,10 @@ rename counts both the old and the new path. A path with special characters stay
 Every `apps/api/**` change runs `backend-migration`: the migration tests also read and import
 service source, for example the query-plan tests of the purchase services.
 
-A ready PR also runs when its base branch changes (`edited` with a base change), for example a
-retarget from a feature branch to `main`. A title or body edit starts no run. Every action is
+The workflow does not listen to `edited`. An `edited` run would cancel the real run of the same
+PR (`cancel-in-progress`), and a skipped `ci-ok` can read as passed. After a retarget from a
+feature branch to `main`, close and reopen the PR, or push a commit. A missing `ci-ok` blocks
+the merge (`POLICY.md` → Manual merge rule, item 2). Every action is
 pinned to a full commit SHA, with its tag in a comment.
 
 Docs, skills, and agent config still get the `workflow` job: `check:workflow` and the skill
