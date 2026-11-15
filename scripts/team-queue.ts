@@ -134,30 +134,34 @@ export function qaPassedWithSignOff(report: string): boolean {
     const [resultPart = "", signPart = ""] = line.split("·");
     if (resultPart.replace(/^Result:/, "").trim() !== "PASS") return false;
     const sign = signPart.match(/^\s*Sign-off:\s*(.+?)\s*$/)?.[1] ?? "";
-    return !/[<>|]|pending|YYYY/i.test(sign) && /\S.*\b\d{4}-\d{2}-\d{2}\b/.test(sign);
+    // "<name>, <YYYY-MM-DD>": a real name, not a placeholder.
+    const match = sign.match(/^(.+?),\s*(\d{4}-\d{2}-\d{2})$/);
+    if (!match) return false;
+    const name = (match[1] ?? "").trim();
+    return name.length > 0 && !/[<>|]/.test(name) && !/^(-+|tbd|n\/?a|pending|none|name)$/i.test(name);
 }
 
-/** True when the path exists in origin/main: the branch that holds it is merged (released). */
-function onMain(path: string): boolean {
+/** The file at origin/main, or undefined when origin/main does not have it. */
+function readOnMain(path: string): string | undefined {
     try {
-        git(["cat-file", "-e", `origin/main:${path}`]);
-        return true;
+        return git(["show", `origin/main:${path}`]);
     } catch {
-        return false;
+        return undefined;
     }
 }
 
 /**
- * Nobody writes `qa-passed`: a `qa` row whose plan's QA report has a final PASS and the sign-off
- * becomes `qa-passed` with `Next: USER`. When that report is on origin/main, the branch is merged:
- * the row shows as `implemented` with no next position (docs/prd/README.md → Status values).
+ * Nobody writes `qa-passed`. A `qa` row whose plan's QA report has a final PASS and the sign-off
+ * becomes `qa-passed` with `Next: USER`. The row shows as `implemented` only when the report at
+ * origin/main itself has the final PASS and the sign-off. Each QA report is per branch and is
+ * merged with the code it signs, so that report on origin/main proves the release.
  */
-export function deriveQaPassed(rows: FeatureRow[], read = readText, merged: (path: string) => boolean = onMain): FeatureRow[] {
+export function deriveQaPassed(rows: FeatureRow[], read = readText, readMain: (path: string) => string | undefined = readOnMain): FeatureRow[] {
     return rows.map((row) => {
         if (row.status !== "qa" || !row.plan) return row;
         const report = qaReportOf(read(row.plan));
         if (!report || !qaPassedWithSignOff(read(report) ?? "")) return row;
-        if (merged(report)) return { ...row, status: "implemented", next: [] };
+        if (qaPassedWithSignOff(readMain(report) ?? "")) return { ...row, status: "implemented", next: [] };
         return { ...row, status: "qa-passed", next: ["USER"] };
     });
 }
@@ -200,6 +204,10 @@ function arg(name: string): string | undefined {
 }
 
 if (import.meta.main) {
+    // Fetch origin/main first, for every form of the call: the released state and the holders
+    // come from it (docs/team.md → Work queue).
+    const policy = policyFromMain();
+    if (!policy.fetched) console.log("note: origin/main tidak terjangkau — status rilis dari salinan terakhir");
     const team = parseTeam(await readFile("docs/team.md", "utf8"));
     const rows = deriveQaPassed(parseFeatures(await readFile("docs/prd/README.md", "utf8")));
     const holder = (o: QueueOwner) => (o === "USER" ? "user" : holderOf(team, o));
@@ -213,7 +221,6 @@ if (import.meta.main) {
         owners = [position as QueueOwner];
     } else if (process.argv.includes("--mine")) {
         // The holders come from origin/main, never from the working tree (docs/team.md → Position guard).
-        const policy = policyFromMain();
         if (!policy.config) {
             console.error(`docs/team.md di origin/main tidak bisa dibaca (${policy.error ?? "unknown"})`);
             process.exit(1);

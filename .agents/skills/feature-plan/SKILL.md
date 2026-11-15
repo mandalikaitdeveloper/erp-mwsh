@@ -89,8 +89,8 @@ developer holds `ARC`.
    the plan against the checklist and adds the ledger row `self-review ARC`.
 9. **After the approval, before any contract task:** commit the approval first
    (`docs(plan): <topic> approved`). In that commit:
-   - Set the module rows in `docs/prd/README.md` to `planned` with the plan link (only rows
-     that exist; a Standard change without a row skips this).
+   - Set the module rows in `docs/prd/README.md` to `planned` with the plan link. Change only
+     rows that exist. A Standard change without a row skips this.
    - Set `Next: ARC` when the plan has contract tasks. Otherwise set the track positions.
    - Record the execution mode.
    - Replace each `planned (<plan path>)` placeholder in `docs/modules/<module>/` with the plan
@@ -204,7 +204,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
-- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write `apps/web` or `apps/api` (`docs/team.md` → Path ownership). List each caller fix in the hand-off, and make it the first task of the owning track (`fe` or `be`). The lock's own Verification is the `packages/shared` gate; the first track task's Verification is the type check of its app.
+- Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
 

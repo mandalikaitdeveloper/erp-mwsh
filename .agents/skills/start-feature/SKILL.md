@@ -64,8 +64,8 @@ and the holders from `origin/main`, never from the working tree. In team mode:
   read-only until the rows are on `main`.
 - `origin/main tidak terjangkau` or `tidak bisa dibaca` → say so. Stay read-only.
 - Check only the phase the user asks for now, not every task of the job. Example: an `SA`
-  holder may create the branch and run `feature-discovery` for a Full feature that later has
-  `BE` and `FE` tasks. The holder stops at its hand-off.
+  holder may create the branch and run `feature-discovery`. The Full feature can have `BE`
+  and `FE` tasks later. The holder stops at its hand-off.
 - The requested phase or task belongs to a position this email does not hold → refuse with
   the wording of `docs/team.md` → Position guard. Do not create the branch.
 

@@ -20,11 +20,11 @@ the plans already written.
 
 | Code | Position | Holder | Git email | GitHub login |
 |---|---|---|---|---|
-| `SA` | System Analyst | - | - | - |
-| `ARC` | System Architect | - | - | - |
-| `BE` | Backend developer | - | - | - |
-| `FE` | Frontend developer | - | - | - |
-| `QA` | QA Security | - | - | - |
+| `SA` | System Analyst | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `ARC` | System Architect | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `BE` | Backend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `FE` | Frontend developer | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
+| `QA` | QA Security | Mikael | mikaeladityan.99@gmail.com | mikaeladityan |
 
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
@@ -37,6 +37,8 @@ the plans already written.
   backend-only change.
 - Every needed position has a holder before design starts. A missing holder is `PENDING` and
   blocks the job (`start-feature` step 4).
+- The repo owner holds every position until other members join. The `ARC` login also guards
+  this file in `solo` mode (§Position guard).
 - In `solo` mode the one developer holds every position. The plan still records
   `Positions: SA=<name>; ARC=<name>; BE=<name>; FE=<name>; QA=<name>`.
 
@@ -116,7 +118,7 @@ Every new holder starts the same way, then follows the entry of the position.
 | Position | Entry | Picks up rows with | Hands off with |
 |---|---|---|---|
 | `SA` | `start-feature` → `feature-discovery`, then `feature-design` step 6 part A (`ui.md`) | `idea` or `ready`, `Next: SA` | `ready`, `Next: ARC`, and the SA note in the module README `## Ready`, after `ui.md` and the SA self-review |
-| `ARC` | `feature-design` (api, data, flow), then `feature-plan`; contract lock, track merges, and records in `feature-execute` | `ready`, `designed`, `planned`, `built`, `Next: ARC` | `designed` (`Next: ARC`, then `USER` at the start bundle) → `planned` → `contract-locked` (`Next: BE, FE`); after every track merge `built`; after records `qa` (`Next: QA`) |
+| `ARC` | `feature-design` (api, data, flow), then `feature-plan`; contract lock, track merges, and records in `feature-execute` | `ready`, `designed`, `planned`, `built`, `Next: ARC` | `designed` (`Next: ARC`, then `USER` at the start bundle) → `planned` → `contract-locked` (`Next: BE, FE`); after the last track merge `built` (after an earlier merge, `Next` keeps the tracks still running); after records `qa` (`Next: QA`) |
 | `BE` | `feature-context-load` → `backend-dev-flow` for the `be` tasks | `contract-locked`, `Next` has `BE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
 | `FE` | `feature-context-load` → `frontend-dev-flow` for the `fe` tasks | `contract-locked`, `Next` has `FE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
 | `QA` | Full gate once, CODE branch review, `docs/qa/README.md`, then `branch-finish` | `qa`, `Next: QA` | The QA report with `Result: PASS` and the sign-off; `team:queue` then shows the row under `USER` for the merge |
@@ -202,27 +204,36 @@ membaca dan tidak mengubah file apa pun sampai posisi Anda terdaftar.
 **Machine check.** `bun run check:positions -- --base <sha> --head <sha>` reads the policy
 (`Mode:`, §Positions, §Path ownership) from `docs/team.md` at the **base** revision. It never
 reads the checkout. A change cannot grant itself a position and pass in the same change. A
-change to `docs/team.md` belongs to `ARC`, and the old holders decide it. A base without
-`docs/team.md` fails closed. A missing, repeated, or unknown `Mode:` line fails closed. Solo
-mode at the base passes. Paths are read with `git -z`, so quoting cannot move a path to
-another owner.
+base without `docs/team.md` fails closed. A missing, repeated, or unknown `Mode:` line fails
+closed. Paths are read with `git -z`, so quoting cannot move a path to another owner. Only
+paths of the PR diff (`base...head`) count: a merge from `main` brings paths that the base
+already has.
+
+**`docs/team.md` guard, in both modes.** A PR that changes `docs/team.md` passes only when the
+PR author and the actor are a login registered for `ARC` at the base. Nobody else can change a
+holder or the mode, also in `solo` mode. Bootstrap: when the base has no `ARC` login and the
+base mode is `solo`, the change passes once with a note. In `team` mode a base without an
+`ARC` login fails closed. In `solo` mode no other path is checked.
 
 | Run | Identity | Rule |
 |---|---|---|
-| CI: `--pr-author <login>` | The authenticated PR author login (`github.event.pull_request.user.login`) | Every changed path of the PR (`base...head`) belongs to a position that login holds. An unknown login fails. This is the authority |
-| CI, integration PR | The PR author login holds `QA`; each commit's author email | The final PR from `<branch>` to `main` holds the work of several positions. It passes when the author holds `QA` and every changed path is attributable. A path is attributable when a commit of an owning position changed it. A path that only a merge commit changes needs a merge author who owns it. Any other path fails, so an evil merge fails |
+| CI: `--pr-author <login> --actor <login>` | The authenticated PR author login (`github.event.pull_request.user.login`) and the actor that started the run (`github.actor`, the pusher) | Every changed path belongs to a position that both logins hold. An unknown login fails. This is the authority |
+| CI, integration PR | The PR author holds `QA`; each commit is attributed through the GitHub API | The final PR from `<branch>` to `main` holds the work of several positions. Each commit is checked on its own. A commit that a merged track PR brought in counts for the login of that PR author. A commit without such a PR (a direct push, a local merge) counts for the PR author and the actor; both must own each of its paths, so an evil merge fails. A changed path that no commit changed fails. An API error fails closed |
 | Local: no `--pr-author` | Each non-merge commit's author email | Advisory. `git commit --author` can set any email, so this run only warns the developer early. `branch-finish` §1 runs it in team mode |
 
-**CI:** the always-on `workflow` job of `.github/workflows/sop-gate.yml` runs the `--pr-author`
-form on every PR, with the full history (`fetch-depth: 0`). `ci-ok` fails when it fails. The
-local run in `branch-finish` §1 warns earlier.
+**CI:** the `positions` job of `.github/workflows/sop-gate.yml` runs on every non-draft PR. It
+checks out the **base** commit with the full history and fetches the PR head as git objects
+only. It runs `check-positions.ts` from the base, so a PR cannot rewrite the checker that checks
+it, and it installs nothing from the PR. `ci-ok` fails when `positions` fails. Bootstrap: when
+the base has no `scripts/check-positions.ts`, the job prints a note and passes once. The local
+run in `branch-finish` §1 warns earlier.
 
 **Residual limit.** GitHub Free on a private repository cannot enforce CODEOWNERS required
 reviews or required checks. The CI check and `POLICY.md` → Manual merge rule are the guard.
-A single-position PR attributes every commit to the PR author. An integration PR trusts commit
-author emails, which `git commit --author` can set. A conflict resolution inside a merge can
-also edit a path that an owner commit already changed. The peer reviews and the QA review of
-the whole diff cover these two cases.
+Anyone with a copy of the repo can commit locally; only the server side can refuse a push or a
+merge. Give members **Read** access, let them work in forks, and keep merge rights with the
+`ARC` holder: then a member cannot push to this repository at all. While GitHub Actions does
+not run (for example a billing block), no CI check runs, and the merge rule is the only guard.
 
 ### Path ownership
 
@@ -309,7 +320,7 @@ tracks build against the same types.
 | Roster (`start-feature` step 4) | Agents per role | A holder per position; agents under each holder. One executor per track, asked as a choice |
 | Discovery and design | One author | `SA` writes discovery, README, and `ui.md` Screen flow and Elements. `ARC` writes `api.md`, `data.md`, `flow.md`, and ADRs |
 | Plan | One author | `ARC`. Every task row names its owner position |
-| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA. A contract change can break callers in `apps/web` or `apps/api`. `ARC` lists them in the hand-off, and the first task of the owning track fixes them (`feature-plan`) |
+| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA. A contract change can break callers in BE- or FE-owned paths. `ARC` lists each one with its type error in the hand-off. The track baseline accepts only those errors, and the first task of the owning track fixes them (flow §6.2 step 4, `feature-execute` §2) |
 | Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be` and `FE` uses `<branch>-fe`. Both start from the hand-off SHA. That is the contract SHA, or the Fork SHA (the approved plan commit) without a contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
 | Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `main` |
 | Code review gate | Another model family | Peer developer, with an agent reviewer of another model family under them. QA final review last |

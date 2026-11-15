@@ -1,11 +1,12 @@
 #!/usr/bin/env bun
-// Position guard for team mode (docs/team.md → Position guard).
-//   bun scripts/check-positions.ts --base <sha> --head <sha> --pr-author <login>   CI: the authority
-//   bun scripts/check-positions.ts --base <sha> [--head <sha>]                     local advisory per commit email
-//   bun scripts/check-positions.ts --whoami                                        positions of this session
+// Position guard (docs/team.md → Position guard).
+//   bun scripts/check-positions.ts --base <sha> --head <sha> --pr-author <login> --actor <login>
+//       CI, the authority. CI runs this file from the BASE checkout, never from the PR.
+//   bun scripts/check-positions.ts --base <sha> [--head <sha>]   local advisory per commit email
+//   bun scripts/check-positions.ts --whoami                      positions of this session
 // The policy (Mode, holders, path ownership) never comes from the working tree. With --base it is
 // docs/team.md at the BASE revision, so a change cannot grant itself a position in the same change.
-// --whoami reads docs/team.md at origin/main. Solo mode at that revision passes.
+// --whoami reads docs/team.md at origin/main. The docs/team.md guard runs in both modes.
 import {
     type MainPolicy,
     type Position,
@@ -29,66 +30,182 @@ export interface CommitChange {
     merge?: boolean;
 }
 
+/**
+ * The GitHub login that brought each commit in: the author of the merged track PR that GitHub
+ * associates with the commit. `undefined` means no merged PR brought it in (a direct push or a
+ * local merge). CI builds it from the GitHub API (`attributeByApi`); tests pass a map.
+ */
+export type Attribution = Map<string, string | undefined>;
+
+export interface PrCheck {
+    /** The authenticated PR author login (`github.event.pull_request.user.login`). */
+    prAuthor: string;
+    /** The login that started this run, the pusher on `synchronize` (`github.actor`). */
+    actor: string;
+    /** Changed paths of the PR, `base...head`. */
+    files: string[];
+    commits: CommitChange[];
+    /** Commit attribution by authenticated login. Without it the integration check is advisory. */
+    attribution?: Attribution;
+}
+
+const TEAM_FILE = "docs/team.md";
+
 function notOwned(config: TeamConfig, file: string, held: Position[]): string | undefined {
     const owners = ownersOf(config, file);
     if (owners === "all" || owners.some((o) => held.includes(o))) return undefined;
     return owners.map((o) => `${o} (${holderOf(config, o)})`).join(", ");
 }
 
-/**
- * CI authority. A single-position PR passes when every changed path belongs to a position the
- * authenticated PR author login holds. An integration PR (paths of several positions) passes only
- * when the PR author holds QA and every commit passes the per-commit check by author email
- * (docs/team.md → Position guard → Integration PR).
- */
-export function checkPrAuthor(config: TeamConfig, login: string, files: string[], commits: CommitChange[] = []): string[] {
-    if (config.mode === "solo") return [];
-    const held = positionsOfLogin(config, login);
-    if (held.length === 0) return [`PR author ${login || "(none)"} holds no position in docs/team.md → Positions (GitHub login)`];
-    const errors: string[] = [];
-    for (const file of files) {
-        const owner = notOwned(config, file, held);
-        if (owner) errors.push(`${file} belongs to ${owner}; PR author ${login} holds ${held.join(", ")}`);
-    }
-    if (errors.length === 0) return [];
-    if (!held.includes("QA")) return errors;
-    return checkIntegration(config, files, commits).map((e) => `integration PR: ${e}`);
+/** Logins registered for ARC at the base. They alone may change docs/team.md, in both modes. */
+function arcLogins(config: TeamConfig): string[] {
+    return config.positions.find((p) => p.code === "ARC")?.logins ?? [];
 }
 
 /**
- * Integration PR opened by QA. Every changed path of the PR must be attributable: a non-merge
- * commit whose author holds an owning position changed it, or else the merge commit that brought
- * it in has such an author. A path that only a merge commit changes, by an author who does not
- * own it (an evil merge), fails. A path that no inspected commit changes fails.
+ * docs/team.md guard, in both modes. A PR that changes docs/team.md passes only when the PR
+ * author and the actor are a login registered for ARC at the base. Bootstrap: when the base
+ * has no ARC login and the base mode is solo, the change passes with a note. In team mode a
+ * base without an ARC login fails closed.
  */
-export function checkIntegration(config: TeamConfig, files: string[], commits: CommitChange[]): string[] {
-    const errors = checkCommits(config, commits.filter((c) => !c.merge));
-    const covered = new Set<string>();
-    for (const commit of commits.filter((c) => !c.merge)) {
-        const held = positionsOf(config, commit.email);
-        for (const file of commit.files) if (!notOwned(config, file, held)) covered.add(file);
+export function checkTeamFile(config: TeamConfig, check: Pick<PrCheck, "prAuthor" | "actor" | "files">): {
+    errors: string[];
+    notes: string[];
+} {
+    if (!check.files.includes(TEAM_FILE)) return { errors: [], notes: [] };
+    const logins = arcLogins(config);
+    if (logins.length === 0) {
+        if (config.mode === "solo") {
+            return { errors: [], notes: [`bootstrap: no ARC login at the base; ${TEAM_FILE} change accepted once`] };
+        }
+        return { errors: [`${TEAM_FILE}: no ARC login at the base; the check fails closed`], notes: [] };
     }
-    for (const merge of commits.filter((c) => c.merge)) {
-        const held = positionsOf(config, merge.email);
-        for (const file of merge.files) {
-            if (covered.has(file)) continue;
-            const owner = notOwned(config, file, held);
-            if (owner) {
-                errors.push(
-                    `${merge.sha.slice(0, 9)}: merge commit changes ${file} (owned by ${owner}); no commit of an owner changed it`,
-                );
+    const errors: string[] = [];
+    const roles: [string, string][] = [["PR author", check.prAuthor]];
+    if (check.actor.trim().toLowerCase() !== check.prAuthor.trim().toLowerCase()) roles.push(["actor", check.actor]);
+    for (const [role, login] of roles) {
+        const key = login.trim().replace(/^@/, "").toLowerCase();
+        if (!logins.includes(key)) {
+            errors.push(`${TEAM_FILE} belongs to ARC (${logins.join(", ")}); ${role} ${login || "(none)"} is not ARC at the base`);
+        }
+    }
+    return { errors, notes: [] };
+}
+
+/**
+ * CI authority. The docs/team.md guard runs in both modes. In team mode:
+ * - A single-position PR passes when every changed path belongs to a position that the PR
+ *   author holds, and the actor holds it too.
+ * - Otherwise, a PR author who holds QA opens an integration PR (checkIntegration).
+ */
+export function checkPr(config: TeamConfig, check: PrCheck): { errors: string[]; notes: string[] } {
+    const team = checkTeamFile(config, check);
+    if (config.mode === "solo") return team;
+    const errors = [...team.errors];
+    const author = positionsOfLogin(config, check.prAuthor);
+    const actor = positionsOfLogin(config, check.actor);
+    if (author.length === 0) {
+        errors.push(`PR author ${check.prAuthor || "(none)"} holds no position in docs/team.md → Positions (GitHub login)`);
+        return { errors, notes: team.notes };
+    }
+    if (actor.length === 0) {
+        errors.push(`actor ${check.actor || "(none)"} holds no position in docs/team.md → Positions (GitHub login)`);
+        return { errors, notes: team.notes };
+    }
+    const single: string[] = [];
+    for (const file of check.files) {
+        if (file === TEAM_FILE) continue;
+        const ownerForAuthor = notOwned(config, file, author);
+        if (ownerForAuthor) single.push(`${file} belongs to ${ownerForAuthor}; PR author ${check.prAuthor} holds ${author.join(", ")}`);
+        const sameLogin = check.actor.trim().toLowerCase() === check.prAuthor.trim().toLowerCase();
+        const ownerForActor = sameLogin ? undefined : notOwned(config, file, actor);
+        if (ownerForActor) single.push(`${file} belongs to ${ownerForActor}; actor ${check.actor} holds ${actor.join(", ")}`);
+    }
+    if (single.length === 0) return { errors, notes: team.notes };
+    if (!author.includes("QA")) return { errors: [...errors, ...single], notes: team.notes };
+    const integration = checkIntegration(config, check);
+    return {
+        errors: [...errors, ...integration.errors.map((e) => `integration PR: ${e}`)],
+        notes: [...team.notes, ...integration.notes],
+    };
+}
+
+/**
+ * Integration PR opened by QA. Only paths of the PR diff count: a merge from main brings paths
+ * that are already in the base, and those are not in the diff. Every commit is checked on its
+ * own; a path is never skipped because another commit covered it.
+ * - A commit that a merged track PR brought in is attributed to that PR author login.
+ * - A commit without such a PR (a direct push, a local merge) is attributed to the PR author
+ *   and to the actor. Both must own each of its paths, so an evil merge fails.
+ * - A changed path that no commit changed fails.
+ * Without an attribution map the check falls back to the commit email, as an advisory.
+ */
+export function checkIntegration(config: TeamConfig, check: PrCheck): { errors: string[]; notes: string[] } {
+    const inDiff = new Set(check.files);
+    const errors: string[] = [];
+    const notes: string[] = [];
+    const touched = new Set<string>();
+    if (!check.attribution) notes.push("advisory: no GitHub attribution; commit emails used (git commit --author can set them)");
+    for (const commit of check.commits) {
+        const short = commit.sha.slice(0, 9);
+        const files = commit.files.filter((f) => inDiff.has(f) && f !== TEAM_FILE);
+        for (const f of files) touched.add(f);
+        const owners: { who: string; held: Position[] }[] = [];
+        if (check.attribution) {
+            const login = check.attribution.get(commit.sha);
+            if (login) {
+                owners.push({ who: `track PR author ${login}`, held: positionsOfLogin(config, login) });
             } else {
-                covered.add(file);
+                owners.push({ who: `PR author ${check.prAuthor}`, held: positionsOfLogin(config, check.prAuthor) });
+                if (check.actor.trim().toLowerCase() !== check.prAuthor.trim().toLowerCase()) {
+                    owners.push({ who: `actor ${check.actor}`, held: positionsOfLogin(config, check.actor) });
+                }
+            }
+        } else {
+            owners.push({ who: `author ${commit.email || "(no email)"}`, held: positionsOf(config, commit.email) });
+        }
+        const kind = commit.merge ? "merge commit" : "commit";
+        for (const file of files) {
+            for (const { who, held } of owners) {
+                const owner = notOwned(config, file, held);
+                if (owner) errors.push(`${short}: ${kind} changes ${file} (owned by ${owner}); ${who} holds ${held.join(", ") || "nothing"}`);
             }
         }
     }
-    for (const file of files) {
-        if (ownersOf(config, file) === "all") continue;
-        if (!covered.has(file) && !errors.some((e) => e.includes(` ${file} `))) {
-            errors.push(`${file}: not attributable to any commit of an owning position`);
-        }
+    for (const file of check.files) {
+        if (file === TEAM_FILE || ownersOf(config, file) === "all") continue;
+        if (!touched.has(file)) errors.push(`${file}: not attributable to any commit`);
     }
-    return errors;
+    return { errors, notes };
+}
+
+/** Repository API lookup: the author of the first merged PR that GitHub associates with `sha`. */
+export async function attributeByApi(
+    commits: CommitChange[],
+    repo: string,
+    token: string,
+    get: (url: string, token: string) => Promise<unknown> = githubGet,
+): Promise<Attribution> {
+    const attribution: Attribution = new Map();
+    for (const commit of commits) {
+        const pulls = await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
+        if (!Array.isArray(pulls)) throw new Error(`GitHub API: no PR list for ${commit.sha}`);
+        const merged = pulls
+            .filter((p): p is { merged_at: string; user: { login: string } } =>
+                typeof p === "object" && p !== null && typeof p.merged_at === "string" && typeof p.user?.login === "string",
+            )
+            .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
+        attribution.set(commit.sha, merged[0]?.user.login.toLowerCase());
+    }
+    return attribution;
+}
+
+async function githubGet(url: string, token: string): Promise<unknown> {
+    const response = await fetch(url, {
+        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+    });
+    if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
+    return response.json();
 }
 
 /** Local advisory: the commit author email is not proof (git commit --author can set it). */
@@ -195,7 +312,7 @@ export function argValue(argv: string[], name: string): string | undefined | Err
     return value;
 }
 
-const USAGE = "usage: check-positions.ts --base <sha> [--head <sha>] [--pr-author <login>] | --whoami";
+const USAGE = "usage: check-positions.ts --base <sha> [--head <sha>] [--pr-author <login> [--actor <login>]] | --whoami";
 
 function arg(name: string): string | undefined {
     const value = argValue(process.argv, name);
@@ -215,6 +332,7 @@ if (import.meta.main) {
     const base = arg("--base");
     const head = arg("--head") ?? "HEAD";
     const prAuthor = arg("--pr-author");
+    const actor = arg("--actor") ?? prAuthor;
     if (!base) {
         console.error(USAGE);
         process.exit(2);
@@ -226,23 +344,40 @@ if (import.meta.main) {
         console.error(`✗ ${(error as Error).message}`);
         process.exit(1);
     }
+    const files = changedFiles(base, head);
+    if (prAuthor !== undefined) {
+        const commits = commitsInRange(base, head);
+        const token = process.env.GITHUB_TOKEN;
+        const repo = process.env.GITHUB_REPOSITORY;
+        let attribution: Attribution | undefined;
+        if (token && repo && config.mode === "team") {
+            try {
+                attribution = await attributeByApi(commits, repo, token);
+            } catch (error) {
+                console.error(`✗ cannot attribute commits: ${(error as Error).message}; the check fails closed`);
+                process.exit(1);
+            }
+        }
+        const result = checkPr(config, { prAuthor, actor: actor ?? prAuthor, files, commits, attribution });
+        for (const note of result.notes) console.log(`note: ${note}`);
+        for (const error of result.errors) console.error(`✗ ${error}`);
+        console.log(
+            `check-positions: Mode: ${config.mode} at ${base}; PR author ${prAuthor}, actor ${actor}; ` +
+                `${files.length} file(s), ${result.errors.length} error(s)`,
+        );
+        process.exit(result.errors.length === 0 ? 0 : 1);
+    }
     if (config.mode === "solo") {
-        console.log(`check-positions: Mode: solo at ${base} — no position check`);
+        console.log(`check-positions: Mode: solo at ${base} — no position check (CI still guards docs/team.md)`);
         process.exit(0);
     }
-    if (prAuthor !== undefined) {
-        const files = changedFiles(base, head);
-        const errors = checkPrAuthor(config, prAuthor, files, commitsInRange(base, head));
-        for (const error of errors) console.error(`✗ ${error}`);
-        console.log(`check-positions: PR author ${prAuthor}, ${files.length} file(s), ${errors.length} error(s)`);
-        process.exit(errors.length === 0 ? 0 : 1);
-    }
-    const commits = commitsInRange(base, head);
+    const inDiff = new Set(files);
+    const commits = commitsInRange(base, head).map((c) => ({ ...c, files: c.files.filter((f) => inDiff.has(f)) }));
     const errors = checkCommits(config, commits);
     for (const error of errors) console.error(`✗ ${error}`);
     console.log(
         `check-positions (advisory, by commit email): ${commits.length} commit(s), ${errors.length} error(s). ` +
-            "CI decides with --pr-author.",
+            "CI decides with --pr-author and --actor.",
     );
     process.exit(errors.length === 0 ? 0 : 1);
 }

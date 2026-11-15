@@ -48,7 +48,7 @@ Check every item before you click **Merge** on a pull request into `main`:
 1. The PR is not a draft, and its base is `main`.
 2. The `ci-ok` job of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) is green on the
    latest PR head commit, and the PR is not a draft. `ci-ok` passes only when `changes`,
-   `workflow`, and `SECURITY QUALITY` passed. Each of `sop-gate`, `backend-integration`,
+   `workflow`, `positions`, and `SECURITY QUALITY` passed. Each of `sop-gate`, `backend-integration`,
    `frontend-ui`, and `backend-migration` must pass, or be skipped because the path filter did not
    need it (`docs/testing/ci.md` → Path filter). Do not merge on a red, pending, or missing
    `ci-ok`. If `ci-ok` is missing, mark the PR ready for review first. If it is still missing,

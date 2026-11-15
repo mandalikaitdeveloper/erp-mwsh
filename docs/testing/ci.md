@@ -18,7 +18,7 @@ services. The GitHub runner uses service containers, because it has no host serv
 - A push to `main` runs every job, so every `main` commit is fully checked.
 - On a pull request, `changes` runs `scripts/ci-changes.ts` on `git diff <base>...<head>` and
   starts only the heavy jobs that the change needs (§Path filter). `workflow`,
-  `SECURITY QUALITY`, and `ci-ok` run on every ready PR.
+  `positions`, `SECURITY QUALITY`, and `ci-ok` run on every ready PR.
 - Concurrency: one run per PR (or ref). A new push cancels the running PR run; a push to `main`
   is never cancelled.
 - `ci-ok` must be green on the PR head before a merge. It fails when a needed job failed, was
@@ -71,7 +71,8 @@ To add a job:
 | Job (check name) | Services | Steps | Local equivalent |
 |---|---|---|---|
 | `changes` | none | `bun scripts/ci-changes.ts` with `CI_BASE_SHA` (PR base) and `CI_HEAD_SHA`; writes `gate`, `api`, `web`, `migration` | `GITHUB_EVENT_NAME=pull_request CI_BASE_SHA=$(git merge-base origin/main HEAD) bun scripts/ci-changes.ts` |
-| `workflow` | none | `bun run check:workflow` → `bun run test:scripts` → `bun run typecheck:scripts` → on a PR, `check-positions.ts --base <PR base> --head <PR head> --pr-author <PR author login>` (full history) | the same commands; locally `bun run check:positions -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (advisory, no `--pr-author`) |
+| `workflow` | none | `bun run check:workflow` → `bun run test:scripts` → `bun run typecheck:scripts` | the same three commands |
+| `positions` (PR only) | none | Checks out the PR **base** (full history), fetches `refs/pull/<n>/head` as data, runs the base `scripts/check-positions.ts --base --head --pr-author --actor` with a read-only `GITHUB_TOKEN`. Installs nothing from the PR. Skips once with a note when the base has no checker (`docs/team.md` → Position guard) | `bun run check:positions -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (advisory, by commit email) |
 | `sop-gate` (if `gate`) | none (`DATABASE_URL` is a placeholder for Prisma generate) | `bunx prisma generate` (apps/api) → `bunx turbo run gate` (`NODE_OPTIONS=--max-old-space-size=4096`) → `bun scripts/check-parity.ts --strict` → `verify-greps.ts --base <PR base or push before>` (frontend canonical greps 6a–6i on added lines only) | `bunx turbo run gate` per package: API conventions + arch + typecheck; web conventions + arch + typecheck + `test:logic`; shared conventions + typecheck + tests; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base origin/main` |
 | `SECURITY QUALITY` (`security-quality`) | none | `bun run check:security` with `GITHUB_BASE_SHA` and `GITHUB_SHA`: changed-file scans of `apps/api/src/` and `apps/web/src/`, plus the security evidence file check (`docs/ai-development-flow.md` §7) | `bun run check:security` |
 | `backend-integration` (if `api`) | `postgres:16` (`flamboyan_test`, user `Flamboyan`, trust auth), `redis:7` | `bun run test:setup` (migrate `flamboyan_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test` in `apps/api` with `NODE_ENV=test` and a CI-only `PASETO_LOCAL_KEY` | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test` |

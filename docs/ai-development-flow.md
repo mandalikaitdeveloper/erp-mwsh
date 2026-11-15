@@ -326,7 +326,9 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
    and `requirePerm(...)`. The route types reach the web app through `apps/api/src/rpc.ts`
    when the route is registered.
 4. Run, from the repo root: `bun run --cwd packages/shared gate`, `bun run check:parity`, and
-   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`.
+   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. Solo mode: all green. Team
+   mode: `ARC` cannot fix callers in BE- or FE-owned paths. A type error is allowed only in a
+   caller file that the hand-off lists, with its error. The owning track fixes it first.
 5. Commit. The commit SHA is the contract SHA. Record it in the plan.
 
 After the lock, a contract change goes through the contract owner only. The owner changes the

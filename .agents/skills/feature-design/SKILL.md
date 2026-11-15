@@ -191,9 +191,9 @@ folder: pass `--doc <ADR path>` instead.
 
 Do not ask the user to approve the design alone. The user approves the design and the plan
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
-the question batch that changes the design is folded in before the review. After the commit
-(and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
-in `docs/prd/README.md` to `designed` with `Next: ARC`. The docs are written and committed, and
+the question batch that changes the design is folded in before the review. Commit the docs. On Full,
+close the DESIGN review first. Then set the module's row in `docs/prd/README.md` to `designed`
+with `Next: ARC`. The inline session or the orchestrator writes it. The docs are written and committed, and
 on Full the DESIGN review is closed. The plan is still open, and `ARC` writes it.
 `feature-plan` sets `Next: USER` when it asks the start bundle. `feature-discovery` added the
 row; add it now only if it is missing. Then continue with `feature-plan`.

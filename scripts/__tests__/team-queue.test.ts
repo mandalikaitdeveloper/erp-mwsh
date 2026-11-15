@@ -87,7 +87,7 @@ describe("team queue", () => {
     });
 
     test("a qa row with a PASS QA report becomes qa-passed and waits for the user", () => {
-        const rows = deriveQaPassed(parseFeatures(prd), read, () => false);
+        const rows = deriveQaPassed(parseFeatures(prd), read, () => undefined);
         expect(rows[3]).toMatchObject({ module: "return", status: "qa-passed", next: ["USER"] });
         expect(queueFor(rows, "QA")).toEqual([]);
         expect(queueFor(rows, "USER").map((r) => r.module)).toEqual(["return"]);
@@ -95,13 +95,18 @@ describe("team queue", () => {
 
     test("a qa row without a PASS report stays with QA", () => {
         const pending = (path: string) => (path.endsWith("return.md") && path.startsWith("docs/qa") ? "Result: PENDING\n" : read(path));
-        expect(deriveQaPassed(parseFeatures(prd), pending, () => false)[3]?.status).toBe("qa");
+        expect(deriveQaPassed(parseFeatures(prd), pending, () => undefined)[3]?.status).toBe("qa");
     });
 
     test("a qa-passed row whose QA report is on origin/main shows as implemented", () => {
-        const rows = deriveQaPassed(parseFeatures(prd), read, (path) => path === "docs/qa/2026-11-25-return.md");
+        const rows = deriveQaPassed(parseFeatures(prd), read, (path) => (path === "docs/qa/2026-11-25-return.md" ? read(path) : undefined));
         expect(rows[3]).toMatchObject({ module: "return", status: "implemented", next: [] });
         expect(queueFor(rows, "USER")).toEqual([]);
+    });
+
+    test("an older or pending report on origin/main does not count as released", () => {
+        const onMain = (path: string) => (path === "docs/qa/2026-11-25-return.md" ? "Result: PENDING · Sign-off: pending\n" : undefined);
+        expect(deriveQaPassed(parseFeatures(prd), read, onMain)[3]).toMatchObject({ status: "qa-passed", next: ["USER"] });
     });
 
     test("only a final PASS with a named, dated sign-off counts", () => {
@@ -110,6 +115,10 @@ describe("team queue", () => {
         expect(qaPassedWithSignOff("Result: PASS · Sign-off: pending")).toBe(false);
         expect(qaPassedWithSignOff("Result: PASS")).toBe(false);
         expect(qaPassedWithSignOff("Result: FAIL · Sign-off: Dewi, 2026-11-25")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: -, 2026-11-25")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: TBD, 2026-11-25")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: N/A, 2026-11-25")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: , 2026-11-25")).toBe(false);
     });
 
     test("the last hand-off comes only from ledger rows with a commit", () => {

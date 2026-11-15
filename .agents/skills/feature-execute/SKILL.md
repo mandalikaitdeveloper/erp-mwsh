@@ -80,7 +80,9 @@ mode skips this check.
    An `fe` track that runs only Vitest needs no Postgres or Redis.
 3. Run the baseline: the track checks from `orchestrator/references/worker-spec.md` on the
    current commit. A failing baseline stops the work. Report it; do not attribute it to the
-   change.
+   change. Team mode exception: a type error in a caller file that the contract hand-off lists
+   for this track is the expected baseline (flow §6.2 step 4). The first task of the track
+   fixes it, and its Verification is the app type check, green.
 
    Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
 

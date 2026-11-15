@@ -78,7 +78,7 @@ export function parseTeam(markdown: string): TeamConfig {
         const list = (cell: string | undefined) =>
             (cell ?? "").split(",").map((e) => e.trim().replace(/^`|`$/g, "").replace(/^@/, "").toLowerCase());
         const emails = list(email).filter((e) => e.includes("@"));
-        const logins = list(login).filter((l) => /^[a-z0-9-]+$/.test(l));
+        const logins = list(login).filter((l) => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(l));
         positions.push({ code, name: name ?? code, holder: holder ?? "-", emails, logins });
     }
     const ownership: OwnershipRow[] = [];

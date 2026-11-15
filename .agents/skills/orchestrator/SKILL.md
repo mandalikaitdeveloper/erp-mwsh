@@ -144,8 +144,8 @@ feature worktree. Record the new contract SHA. Then let each track rebase on it.
 A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
 
-**O5 — fan-out.** Solo mode: before the first launch the orchestrator sets the PRD rows to
-`in progress` with `Next` set to the track positions. Team mode: the rows are already
+**O5 — fan-out.** Solo mode: before the first launch, set the PRD rows to `in progress`. Set
+`Next` to the track positions. Team mode: the rows are already
 `contract-locked`; only `ARC` edits them on `<branch>` (`docs/team.md` → Work queue).
 `<branch>` is the plan's branch, with its job-type prefix (for example
 `feature/stock-transfer` or `refactor/split-po-service`). Create one worktree per track from

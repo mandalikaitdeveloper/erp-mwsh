@@ -7,6 +7,7 @@ name: SOP Gate
 #   changes:             path filter, outputs gate / api / web / migration.
 #   workflow:            always: workflow check, script and skill tests, script typecheck. The
 #                         repo installs no Git hooks (docs/ai-development-flow.md §8.2).
+#   positions:           every PR: check-positions.ts from the BASE checkout (docs/team.md).
 #   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
@@ -66,8 +67,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -85,15 +84,47 @@ jobs:
       - name: Root tooling typecheck
         run: bun run typecheck:scripts
 
-      # Team mode: every changed path must belong to a position the PR author holds
-      # (docs/team.md, read at the base revision). Solo mode at the base exits 0.
-      - name: Team positions
-        if: github.event_name == 'pull_request'
-        run: bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --pr-author "$PR_AUTHOR"
+
+  # Position guard (docs/team.md → Position guard). The checker runs from the BASE checkout:
+  # a PR cannot rewrite the code that checks it. The PR head is fetched as git objects only,
+  # and nothing from the PR is installed or run.
+  positions:
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Fetch the PR head as data
+        run: git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      - name: Team positions (checker from the base)
+        run: |
+          if [ ! -f scripts/check-positions.ts ]; then
+            echo "check-positions not on base yet — skipped"
+            exit 0
+          fi
+          bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --pr-author "$PR_AUTHOR" --actor "$ACTOR"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
 
   sop-gate:
     needs: changes
@@ -288,7 +319,7 @@ jobs:
   # The one check to read before a merge. Each job passed, or was skipped only because the
   # filter said it was not needed. A draft PR has no ci-ok; mark the PR ready first.
   ci-ok:
-    needs: [changes, workflow, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
+    needs: [changes, workflow, positions, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
     if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -297,6 +328,8 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           WORKFLOW: ${{ needs.workflow.result }}
+          POSITIONS: ${{ needs.positions.result }}
+          EVENT: ${{ github.event_name }}
           SECURITY: ${{ needs.security-quality.result }}
           GATE: ${{ needs.sop-gate.result }}
           API: ${{ needs.backend-integration.result }}
@@ -307,10 +340,12 @@ jobs:
           RUN_WEB: ${{ needs.changes.outputs.web }}
           RUN_MIGRATION: ${{ needs.changes.outputs.migration }}
         run: |
-          echo "changes=$CHANGES workflow=$WORKFLOW security=$SECURITY"
+          echo "changes=$CHANGES workflow=$WORKFLOW positions=$POSITIONS security=$SECURITY"
           echo "sop-gate=$RUN_GATE/$GATE backend-integration=$RUN_API/$API frontend-ui=$RUN_WEB/$WEB backend-migration=$RUN_MIGRATION/$MIGRATION"
           test "$CHANGES" = "success"
           test "$WORKFLOW" = "success"
+          # positions runs on every non-draft PR; a push to main skips it.
+          if [ "$EVENT" = "pull_request" ]; then test "$POSITIONS" = "success"; else test "$POSITIONS" = "skipped"; fi
           test "$SECURITY" = "success"
           # A job passes, or is skipped only when the filter output for it is exactly "false".
           passed_or_not_needed() { test "$1" = "success" || { test "$1" = "skipped" && test "$2" = "false"; }; }

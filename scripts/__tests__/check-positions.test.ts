@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { argValue, checkCommits, checkIntegration, checkPrAuthor, policyAt, whoami } from "../check-positions.ts";
+import { argValue, attributeByApi, checkCommits, checkIntegration, checkPr, checkTeamFile, policyAt, whoami } from "../check-positions.ts";
 import { type TeamConfig, ownersOf, parseMode, parseTeam, policyFromMain, positionsOf, splitNul } from "../team-config.ts";
 
 const team = (mode: "solo" | "team") => `# Team
@@ -36,6 +36,10 @@ Mode: ${mode}
 `;
 
 const config = parseTeam(team("team"));
+
+/** Errors of a PR check; the actor defaults to the PR author. */
+const pr = (c: TeamConfig, prAuthor: string, files: string[], extra: { actor?: string; commits?: Parameters<typeof checkPr>[1]["commits"]; attribution?: Map<string, string | undefined> } = {}) =>
+    checkPr(c, { prAuthor, actor: extra.actor ?? prAuthor, files, commits: extra.commits ?? [], attribution: extra.attribution }).errors;
 
 describe("team config", () => {
     test("reads the mode, the holders, and several emails per holder", () => {
@@ -104,25 +108,71 @@ describe("check-positions", () => {
 
 describe("check-positions --pr-author (CI authority)", () => {
     test("a PR inside the author's positions passes", () => {
-        expect(checkPrAuthor(config, "budi-dev", ["apps/api/src/a.ts", "packages/x.ts", "docs/plans/p.md"])).toEqual([]);
-        expect(checkPrAuthor(config, "Citra-FE", ["apps/web/src/a.tsx"])).toEqual([]);
+        expect(pr(config, "budi-dev", ["apps/api/src/a.ts", "packages/x.ts", "docs/plans/p.md"])).toEqual([]);
+        expect(pr(config, "Citra-FE", ["apps/web/src/a.tsx"])).toEqual([]);
     });
 
     test("a PR that touches another position's path fails and names the owner", () => {
-        const errors = checkPrAuthor(config, "citra-fe", ["apps/web/src/a.tsx", "apps/api/src/b.ts"]);
+        const errors = pr(config, "citra-fe", ["apps/web/src/a.tsx", "apps/api/src/b.ts"]);
         expect(errors).toHaveLength(1);
         expect(errors[0]).toContain("BE (Budi)");
     });
 
     test("an unknown PR author login fails", () => {
-        const errors = checkPrAuthor(config, "stranger", ["docs/plans/p.md"]);
+        const errors = pr(config, "stranger", ["docs/plans/p.md"]);
         expect(errors).toHaveLength(1);
         expect(errors[0]).toContain("holds no position");
     });
 
+    test("the actor (the pusher) must also own every path", () => {
+        const errors = pr(config, "budi-dev", ["apps/api/src/a.ts"], { actor: "citra-fe" });
+        expect(errors.some((e) => e.includes("actor citra-fe"))).toBe(true);
+        expect(pr(config, "budi-dev", ["apps/api/src/a.ts"], { actor: "stranger" })[0]).toContain("actor stranger holds no position");
+    });
+
     test("only ARC may change docs/team.md", () => {
-        expect(checkPrAuthor(config, "ana-sa", ["docs/team.md"])).toHaveLength(1);
-        expect(checkPrAuthor(config, "budi-dev", ["docs/team.md"])).toEqual([]);
+        expect(pr(config, "ana-sa", ["docs/team.md"])[0]).toContain("not ARC at the base");
+        expect(pr(config, "budi-dev", ["docs/team.md"])).toEqual([]);
+    });
+});
+
+describe("docs/team.md guard in both modes", () => {
+    const owner = (mode: "solo" | "team") =>
+        parseTeam(
+            team(mode)
+                .replace("| \`ARC\` | System Architect | Budi | budi@example.test | budi-dev |", "| \`ARC\` | System Architect | Mikael | mikael@example.test | mikael-arc |"),
+        );
+
+    test("solo mode: another login that replaces the ARC row fails", () => {
+        const errors = pr(owner("solo"), "intruder", ["docs/team.md"]);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toContain("not ARC at the base");
+    });
+
+    test("solo mode: another login that flips Mode to team fails, also as the pusher", () => {
+        expect(pr(owner("solo"), "intruder", ["docs/team.md", "apps/web/a.tsx"]).length).toBeGreaterThan(0);
+        expect(pr(owner("solo"), "mikael-arc", ["docs/team.md"], { actor: "intruder" })).toHaveLength(1);
+    });
+
+    test("the registered ARC login passes in both modes", () => {
+        expect(pr(owner("solo"), "mikael-arc", ["docs/team.md"])).toEqual([]);
+        expect(pr(owner("team"), "mikael-arc", ["docs/team.md"])).toEqual([]);
+    });
+
+    test("solo mode leaves every other path unchecked", () => {
+        expect(pr(owner("solo"), "anyone", ["apps/web/a.tsx", "apps/api/b.ts"])).toEqual([]);
+    });
+
+    test("bootstrap: a solo base without an ARC login accepts the change once, with a note", () => {
+        const empty = parseTeam(team("solo").replace("| \`ARC\` | System Architect | Budi | budi@example.test | budi-dev |", "| \`ARC\` | System Architect | - | - | - |"));
+        const result = checkTeamFile(empty, { prAuthor: "anyone", actor: "anyone", files: ["docs/team.md"] });
+        expect(result.errors).toEqual([]);
+        expect(result.notes[0]).toContain("bootstrap");
+    });
+
+    test("a team base without an ARC login fails closed", () => {
+        const empty = parseTeam(team("team").replace("| \`ARC\` | System Architect | Budi | budi@example.test | budi-dev |", "| \`ARC\` | System Architect | - | - | - |"));
+        expect(checkTeamFile(empty, { prAuthor: "budi-dev", actor: "budi-dev", files: ["docs/team.md"] }).errors[0]).toContain("fails closed");
     });
 });
 
@@ -137,12 +187,12 @@ describe("policy from the base revision", () => {
     test("a head that flips Mode to solo is still checked against the team-mode base", () => {
         const policy = policyAt("base1", show({ "base1:docs/team.md": base }));
         expect(policy.mode).toBe("team");
-        expect(checkPrAuthor(policy, "citra-fe", ["docs/team.md", "apps/api/src/a.ts"])).toHaveLength(2);
+        expect(pr(policy, "citra-fe", ["docs/team.md", "apps/api/src/a.ts"]).length).toBeGreaterThanOrEqual(2);
     });
 
     test("a head that adds its own login is still unknown at the base", () => {
         const policy = policyAt("base1", show({ "base1:docs/team.md": base }));
-        expect(checkPrAuthor(policy, "newcomer", ["docs/team.md"])).toHaveLength(1);
+        expect(pr(policy, "newcomer", ["docs/team.md"]).length).toBeGreaterThan(0);
     });
 
     test("a base without docs/team.md fails closed", () => {
@@ -254,41 +304,107 @@ describe("paths and arguments", () => {
 describe("integration PR opened by QA", () => {
     const withQa = parseTeam(team("team").replace("| \`QA\` | QA Security | - | - | - |", "| \`QA\` | QA Security | Dewi | dewi@example.test | dewi-qa |"));
     const sha = (c: string) => c.repeat(40);
+    const files = ["apps/api/src/a.ts", "apps/web/src/a.tsx", "docs/qa/r.md"];
+    const commits = [
+        { sha: sha("1"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
+        { sha: sha("2"), email: "citra@example.test", files: ["apps/web/src/a.tsx"] },
+        { sha: sha("3"), email: "dewi@example.test", files: ["docs/qa/r.md"] },
+        { sha: sha("4"), email: "budi@example.test", files: ["apps/web/src/a.tsx"], merge: true },
+    ];
+    // sha 4 is the GitHub merge of the FE track PR into the feature branch.
+    const byApi = new Map<string, string | undefined>([
+        [sha("1"), "budi-dev"],
+        [sha("2"), "citra-fe"],
+        [sha("3"), undefined],
+        [sha("4"), "citra-fe"],
+    ]);
 
-    test("each path changed by a commit of its owner passes", () => {
-        const commits = [
-            { sha: sha("1"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
-            { sha: sha("2"), email: "citra@example.test", files: ["apps/web/src/a.tsx"] },
-            { sha: sha("3"), email: "dewi@example.test", files: ["docs/qa/r.md"] },
-            { sha: sha("4"), email: "budi@example.test", files: ["apps/api/src/a.ts", "apps/web/src/a.tsx"], merge: true },
+    test("each commit attributed to the login of its merged track PR passes", () => {
+        expect(pr(withQa, "dewi-qa", files, { commits, attribution: byApi })).toEqual([]);
+    });
+
+    test("a spoofed author email does not help: attribution comes from the track PR login", () => {
+        const spoofed = [{ sha: sha("9"), email: "budi@example.test", files: ["apps/api/src/a.ts"] }];
+        const attribution = new Map([[sha("9"), "citra-fe"]]);
+        const errors = pr(withQa, "dewi-qa", ["apps/api/src/a.ts"], { commits: spoofed, attribution });
+        expect(errors.some((e) => e.includes("track PR author citra-fe"))).toBe(true);
+    });
+
+    test("a direct push by QA into another position's path fails", () => {
+        const pushed = [{ sha: sha("8"), email: "budi@example.test", files: ["apps/api/src/a.ts"] }];
+        const errors = pr(withQa, "dewi-qa", ["apps/api/src/a.ts"], { commits: pushed, attribution: new Map([[sha("8"), undefined]]) });
+        expect(errors.some((e) => e.includes("PR author dewi-qa"))).toBe(true);
+    });
+
+    test("an evil local merge fails, even when an owner commit changed the same path", () => {
+        const evil = [
+            { sha: sha("5"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
+            { sha: sha("6"), email: "budi@example.test", files: ["apps/api/src/a.ts", "apps/web/src/evil.tsx"], merge: true },
         ];
-        expect(checkPrAuthor(withQa, "dewi-qa", ["apps/api/src/a.ts", "apps/web/src/a.tsx", "docs/qa/r.md"], commits)).toEqual([]);
+        const attribution = new Map<string, string | undefined>([[sha("5"), "budi-dev"], [sha("6"), undefined]]);
+        const errors = pr(withQa, "dewi-qa", ["apps/api/src/a.ts", "apps/web/src/evil.tsx"], { commits: evil, attribution });
+        expect(errors.some((e) => e.includes("merge commit changes apps/api/src/a.ts"))).toBe(true);
+        expect(errors.some((e) => e.includes("merge commit changes apps/web/src/evil.tsx"))).toBe(true);
+    });
+
+    test("paths a merge from main brings, outside the PR diff, are not checked", () => {
+        const fromMain = [{ sha: sha("7"), email: "dewi@example.test", files: ["apps/web/src/main-only.tsx", "docs/qa/r.md"], merge: true }];
+        const attribution = new Map<string, string | undefined>([[sha("7"), undefined]]);
+        expect(pr(withQa, "dewi-qa", ["docs/qa/r.md"], { commits: fromMain, attribution })).toEqual([]);
+    });
+
+    test("a changed path that no commit changed fails", () => {
+        const result = checkIntegration(withQa, {
+            prAuthor: "dewi-qa",
+            actor: "dewi-qa",
+            files: ["apps/api/src/a.ts", "apps/web/src/ghost.tsx"],
+            commits: [{ sha: sha("1"), email: "budi@example.test", files: ["apps/api/src/a.ts"] }],
+            attribution: byApi,
+        });
+        expect(result.errors).toEqual(["apps/web/src/ghost.tsx: not attributable to any commit"]);
     });
 
     test("a non-QA author of a multi-position PR fails without the integration path", () => {
-        expect(checkPrAuthor(withQa, "budi-dev", ["apps/api/src/a.ts", "apps/web/src/a.tsx"], [])).toHaveLength(1);
+        expect(pr(withQa, "budi-dev", ["apps/api/src/a.ts", "apps/web/src/a.tsx"])).toHaveLength(1);
     });
 
-    test("an evil merge that changes a path no owner commit touched fails", () => {
-        const errors = checkIntegration(withQa, ["apps/api/src/a.ts", "apps/web/src/evil.tsx"], [
-            { sha: sha("5"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
-            { sha: sha("6"), email: "budi@example.test", files: ["apps/api/src/a.ts", "apps/web/src/evil.tsx"], merge: true },
-        ]);
-        expect(errors).toHaveLength(1);
-        expect(errors[0]).toContain("merge commit changes apps/web/src/evil.tsx");
+    test("without attribution the integration check is labelled advisory", () => {
+        const result = checkIntegration(withQa, { prAuthor: "dewi-qa", actor: "dewi-qa", files, commits });
+        expect(result.notes[0]).toContain("advisory");
+    });
+});
+
+describe("attributeByApi", () => {
+    test("takes the first merged PR author, lower case, and leaves unmerged commits undefined", async () => {
+        const calls: string[] = [];
+        const get = async (url: string) => {
+            calls.push(url);
+            if (url.endsWith("/aaa/pulls")) {
+                return [
+                    { merged_at: null, user: { login: "Open" } },
+                    { merged_at: "2026-11-15T02:00:00Z", user: { login: "Later" } },
+                    { merged_at: "2026-11-15T01:00:00Z", user: { login: "Citra-FE" } },
+                ];
+            }
+            return [];
+        };
+        const map = await attributeByApi(
+            [
+                { sha: "aaa", email: "x", files: [] },
+                { sha: "bbb", email: "x", files: [] },
+            ],
+            "org/repo",
+            "token",
+            get,
+        );
+        expect(map.get("aaa")).toBe("citra-fe");
+        expect(map.get("bbb")).toBeUndefined();
+        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls");
     });
 
-    test("a changed path that no inspected commit covers fails", () => {
-        const errors = checkIntegration(withQa, ["apps/api/src/a.ts", "apps/web/src/ghost.tsx"], [
-            { sha: sha("7"), email: "budi@example.test", files: ["apps/api/src/a.ts"] },
-        ]);
-        expect(errors).toEqual(["apps/web/src/ghost.tsx: not attributable to any commit of an owning position"]);
-    });
-
-    test("a track commit outside its author's positions still fails", () => {
-        const errors = checkIntegration(withQa, ["apps/web/src/a.tsx"], [
-            { sha: sha("8"), email: "budi@example.test", files: ["apps/web/src/a.tsx"] },
-        ]);
-        expect(errors.some((e) => e.includes("FE (Citra)"))).toBe(true);
+    test("an API answer that is not a list fails closed", async () => {
+        await expect(attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", async () => ({ message: "Not Found" }))).rejects.toThrow(
+            "no PR list",
+        );
     });
 });
