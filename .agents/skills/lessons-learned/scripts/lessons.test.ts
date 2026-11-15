@@ -5,12 +5,14 @@ import { join } from "node:path";
 
 import {
     auditLessons,
+    checkIdOrder,
     checkLessons,
     checkSummary,
     citesId,
     createLesson,
     FOLD_THRESHOLD,
     findRows,
+    lostLessons,
     nextId,
     renderEntry,
 } from "./lessons";
@@ -259,4 +261,102 @@ test("audit lists the guard and the skill files that cite each active lesson", (
             citedIn: [join(".agents", "skills", "shell", "SKILL.md")],
         },
     ]);
+});
+
+test("checkIdOrder: a repeat or a row out of order fails; a missing id only warns", () => {
+    expect(checkIdOrder(["L001", "L002", "L003"])).toEqual({ errors: [], warnings: [] });
+    // Two branches both took L002: a merge keeps both rows.
+    expect(checkIdOrder(["L001", "L002", "L002"]).errors[0]).toMatch(/L002: id appears 2 times/);
+    // A row merged in out of order.
+    expect(checkIdOrder(["L001", "L003", "L002"]).errors[0]).toMatch(/row 3 \(L002\) comes after L003/);
+    // A lost row leaves a gap.
+    const gap = checkIdOrder(["L001", "L003"]);
+    expect(gap.errors).toEqual([]);
+    expect(gap.warnings[0]).toMatch(/^L002: id missing from the index/);
+});
+
+test("createLesson refuses a slug that an entry already uses", () => {
+    createLesson(dir, input);
+    expect(() => createLesson(dir, { ...input, title: "Other" })).toThrow(/slug already used/);
+});
+
+test("the check fails when two entry files share one slug", () => {
+    createLesson(dir, input);
+    const first = readFileSync(join(dir, "L001-quote-heredocs.md"), "utf8");
+    writeFileSync(join(dir, "L002-quote-heredocs.md"), first.replaceAll("L001", "L002"));
+    const { errors } = checkLessons(dir);
+    expect(errors.some((e) => e.includes('slug "quote-heredocs" is used by'))).toBe(true);
+});
+
+const row = (id: string, rule: string, status = "active", date = "2026-11-01") =>
+    `| ${id} | ${date} | process | ${rule} | k | ${status} |\n`;
+
+test("lostLessons finds a dropped lesson, also the last one; a renumbered lesson is kept", () => {
+    const base = { index: row("L001", "Base rule."), files: ["L001-base.md"] };
+    const ours = { index: base.index + row("L002", "Ours rule."), files: ["L001-base.md", "L002-ours.md"] };
+    const theirs = {
+        index: base.index + row("L002", "Theirs rule.") + row("L003", "Last rule."),
+        files: ["L001-base.md", "L002-theirs.md", "L003-last.md"],
+    };
+    // Ours merged first; theirs renumbered to L003 and L004.
+    const keptAll = {
+        index: ours.index + row("L003", "Theirs rule.") + row("L004", "Last rule."),
+        files: ["L001-base.md", "L002-ours.md", "L003-theirs.md", "L004-last.md"],
+    };
+    const droppedLast = { index: ours.index + row("L003", "Theirs rule."), files: ["L001-base.md", "L002-ours.md", "L003-theirs.md"] };
+    expect(lostLessons(keptAll, ours, theirs, base)).toEqual([]);
+    expect(lostLessons(droppedLast, ours, theirs, base)).toEqual(["theirs L003 is missing from the merge: L003-last.md"]);
+    expect(lostLessons(ours, ours, theirs, base)).toEqual([
+        "theirs L002 is missing from the merge: L002-theirs.md",
+        "theirs L003 is missing from the merge: L003-last.md",
+    ]);
+});
+
+test("lostLessons keys a folded lesson (no entry file) by its rule text, and keeps a one-side reword", () => {
+    const folded = "folded → AGENTS.md";
+    const base = { index: row("L001", "Old rule.", folded), files: [] };
+    const reworded = { index: row("L001", "New rule.", folded), files: [] };
+    expect(lostLessons(reworded, base, reworded, base)).toEqual([]);
+    expect(lostLessons({ index: "", files: [] }, base, reworded, base)).toEqual([
+        "ours L001 is missing from the merge: Old rule.",
+        "theirs L001 is missing from the merge: New rule.",
+    ]);
+    // An id reused for another lesson (another date) is not a reword.
+    const reused = { index: row("L001", "Other lesson.", folded, "2026-11-09"), files: [] };
+    expect(lostLessons(reused, base, reused, base)).toEqual(["ours L001 is missing from the merge: Old rule."]);
+});
+
+test("lostLessons: one slug added on both sides is one lesson with one rule, two lessons with two rules", () => {
+    const base = { index: "", files: [] };
+    const ours = { index: row("L001", "Same rule."), files: ["L001-shared.md"] };
+    const theirsSame = { index: row("L001", "Same rule."), files: ["L001-shared.md"] };
+    // Identical lesson on both sides: the merge keeps one entry.
+    expect(lostLessons(ours, ours, theirsSame, base)).toEqual([]);
+    const theirsOther = { index: row("L001", "Other rule."), files: ["L001-shared.md"] };
+    // Two lessons: the second one is renumbered and gets a new slug.
+    const renamed = { index: row("L001", "Same rule.") + row("L002", "Other rule."), files: ["L001-shared.md", "L002-shared-other.md"] };
+    expect(lostLessons(renamed, ours, theirsOther, base)).toEqual([]);
+    expect(lostLessons(ours, ours, theirsOther, base)).toEqual(["theirs L001 is missing from the merge: L001-shared.md"]);
+});
+
+test("lostLessons keeps a lesson that the other side folded (entry file deleted, row kept)", () => {
+    const base = { index: row("L001", "A rule."), files: ["L001-a.md"] };
+    const folded = { index: row("L001", "A rule.", "folded → AGENTS.md"), files: [] };
+    expect(lostLessons(folded, base, folded, base)).toEqual([]);
+    expect(lostLessons({ index: "", files: [] }, base, folded, base)).toEqual([
+        "ours L001 is missing from the merge: L001-a.md",
+        "theirs L001 is missing from the merge: A rule.",
+    ]);
+});
+
+test("merge-check fails closed when a parent cannot be read", () => {
+    const script = join(import.meta.dir, "lessons.ts");
+    const repoRoot = join(import.meta.dir, "..", "..", "..", "..");
+    const run = Bun.spawnSync(["bun", script, "merge-check", "no-such-ref-for-merge-check"], {
+        cwd: repoRoot,
+        stdout: "pipe",
+        stderr: "pipe",
+    });
+    expect(run.exitCode).not.toBe(0);
+    expect(run.stderr.toString()).toMatch(/cannot read docs\/lessons at|no merge base of HEAD/);
 });

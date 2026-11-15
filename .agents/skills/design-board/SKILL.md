@@ -1,6 +1,6 @@
 ---
 name: design-board
-description: 'Renders one local HTML page (no server, no login, works offline, any CLI) so the user can compare design options visually before they answer: option cards with a Mermaid diagram or a wireframe per choice, the module docs folder (docs/modules) with their Mermaid diagrams rendered, the wireframes in ui.md, and the plan task graph. Use during feature-design step 2 when a question has a visual trade-off (state machine, ERD, screen layout, list mode), before the user approves module docs or a plan, when the user says "tunjukkan diagramnya", "lihat opsinya", "render docs modul", "wireframe", "buka board", or when a reviewer needs to see the docs rendered.'
+description: 'Renders one offline HTML page: option cards with diagrams or wireframes, the module docs (labeled by owner position), and the plan task graph grouped by position. Use for a visual design choice, before the start bundle, or for "lihat opsinya", "render docs modul", "wireframe", "buka board".'
 ---
 
 # Design Board
@@ -20,9 +20,9 @@ Run from the repo root. Every input is optional, but pass at least one of the fi
 | Flag | Input |
 |---|---|
 | `--board <file.json>` | Option cards (`references/board-schema.md`) |
-| `--module <docs/modules/<module>>` | Module docs folder; must exist (Standard tier before its docs: omit it) |
+| `--module <docs/modules/<module>>` | Module docs folder; must exist (Standard tier before its docs: omit it). Order: README, ui, api, data, flow (UI-first). Each file shows its owner position |
 | `--doc <file.md>` | One extra Markdown doc, for example an ADR in `docs/architecture/`; repeat the flag for more |
-| `--plan <docs/plans/<file>.md>` | Plan; the task graph comes from its `Depends` column (`scripts/plan-graph.ts`: ids, ranges such as `T1–T7`; other tokens print a warning, L037) |
+| `--plan <docs/plans/<file>.md>` | Plan or plan mini; the task graph comes from its `Depends` column (`scripts/plan-graph.ts`: ids, ranges such as `T1–T7`; other tokens print a warning, L037). The `Owner` column and the `Team mode:` and `Positions:` lines group the graph by position (§Positions) |
 | `--open` | Open the page in the default browser |
 | `--out <file.html>` | Output path inside `.design-board/` at the repo root; default `<topic>.html` there |
 
@@ -41,12 +41,14 @@ The output is about 5.5 MB because Mermaid is inlined. `.design-board/` must be 
 
 | Moment | Inputs | Who looks |
 |---|---|---|
-| `feature-design` step 2: a question has 2–3 options with a diagram | `--board` | user, before answering |
-| `feature-design` step 6: approval of the module docs | `--module` | user, doc reviewer |
-| `feature-plan` step 7: approval of the plan | `--module --plan`, plus `--doc` for each linked ADR | user |
+| `feature-discovery` step 6 or `feature-design` step 2: a question has 2–3 options with a diagram | `--board` | user, before answering |
+| `feature-design` step 7: the design review | `--module` | doc reviewer |
+| `feature-plan`: the start bundle (design and plan together) | `--module --plan`, plus `--doc` for each linked ADR | user, every position holder |
+| A position holder picks up its tasks (`docs/team.md`) | `--plan` | that holder |
 | `frontend-design` or `frontend-ui` before a new screen: compare layouts | `--board` with `wireframe` cards, or `--module` | user |
 
-Do not render for a Fast-tier change, or when every question has a plain yes/no answer.
+Render the plan board on every tier, the plan mini included, before the start bundle or the Plan
+stop (`feature-plan`). Skip option cards (`--board`) when every question has a plain yes/no answer.
 
 ## Option cards (`--board`)
 
@@ -66,6 +68,21 @@ Write `.design-board/<topic>.json`. Schema and a full example: `references/board
 
 The page ends with a reply line, for example `Q1=A Q2=B Q3=default`. Ask the user to reply in
 that form.
+
+## Positions
+
+The board shows the positions of `docs/team.md` in hand-off order: SA → ARC → BE / FE → ARC (records) → QA.
+Each position has one color (`assets/board.html`, `.pos-*`).
+
+- **Module docs:** each file carries a position badge. `README.md` and `ui.md` are `SA`
+  (requirements). `api.md`, `data.md`, and `flow.md` are `ARC` (`scripts/positions.ts`).
+- **Plan graph:** one Mermaid subgraph per position, titled with its holder from the
+  `Positions:` line. A task without an `Owner` goes to a last group. An `Owner` that is not a
+  position code prints a warning. An older plan without the `Owner` column renders ungrouped.
+- **Task per posisi:** one table per position under the graph, with buttons that show one
+  position or all. A holder uses it as the "my tasks" view.
+- **Solo mode** (`Team mode: solo`): every holder shows as `solo`. The groups stay, so the
+  hand-off order is still visible.
 
 ## Wireframes in `ui.md`
 

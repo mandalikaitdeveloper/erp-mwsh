@@ -24,9 +24,10 @@ digraph start_feature {
     "Update main, create branch" [shape=box];
     "Job?" [shape=diamond];
     "Step 4: run shape + roster" [shape=box];
+    "feature-discovery, Ready stop" [shape=box];
     "Design (Full) or plan (Standard)" [shape=box];
     "bug-fix" [shape=box];
-    "Edit, then verify" [shape=box];
+    "Plan mini, Plan stop, edit, verify" [shape=box];
 
     "Step 0: detect job type" -> "Branch has a §2.0 prefix?";
     "Branch has a §2.0 prefix?" -> "Job?" [label="yes"];
@@ -37,8 +38,9 @@ digraph start_feature {
     "Update main, create branch" -> "Job?";
     "Job?" -> "Step 4: run shape + roster" [label="any job on Standard or Full"];
     "Job?" -> "bug-fix" [label="bugfix, hotfix"];
-    "Job?" -> "Edit, then verify" [label="Fast feature, Fast refactor, chore, docs"];
-    "Step 4: run shape + roster" -> "Design (Full) or plan (Standard)";
+    "Job?" -> "Plan mini, Plan stop, edit, verify" [label="Fast feature, Fast refactor, chore, docs"];
+    "Step 4: run shape + roster" -> "feature-discovery, Ready stop";
+    "feature-discovery, Ready stop" -> "Design (Full) or plan (Standard)";
 }
 ```
 
@@ -48,23 +50,27 @@ digraph start_feature {
 current branch prefix wins. State one line and let the user correct it:
 
 ```
-Job: <type> · Branch: <prefix>/<short-name> · Entry: <skill> · Reviewer: <agent:model | none> · Team: <solo | split>
+Job: <type> · Branch: <prefix>/<short-name> · Entry: <skill> · Reviewer: <agent:model | none> · Team: <solo | team (SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>)>
 ```
 
-`Team` comes from the `Mode:` line in `docs/team.md`. In `split` mode the roster names a
-developer per track and the backend developer owns the contract (`docs/team.md` → Split mode).
+`Team` comes from the `Mode:` line and the Positions table in `docs/team.md`. In `team` mode
+the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until
+step 4 fills it. `ARC` owns the contract lock (`docs/team.md` → Team mode). This session acts
+only for the positions of its holder (`docs/team.md` → Position boundary).
 
 Then route:
 - `bugfix`, `hotfix` → steps 1–3 here (branch), then `bug-fix`. Skip step 4; ask the reviewer
   in the step 0 line.
-- `chore`, `docs` → steps 1–3, then edit. Skip step 4. A `docs` job that touches `.agents/`,
+- `chore`, `docs` → steps 1–3, then the plan mini (`feature-plan` → Plan mini) and its Plan
+  stop (flow §5), then edit. Skip step 4. A `docs` job that touches `.agents/`,
   the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
   and a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`,
   name a reviewer of another model family in the step 0 line (flow §2.0). Ask the user for its
   CLI, model, and effort before launch (`.agents/prompt-review.md` rule 9). Propose effort
   `high`: this is a DESIGN review (rule 7, L012). Then run
   `.agents/prompt-review.md`, stage DESIGN, on the final commit before the PR.
-- `refactor` → steps 1–3. Step 4 on Standard or Full. Design only on Full.
+- `refactor` → steps 1–3. Fast: the plan mini and its Plan stop, then edit. Standard or Full:
+  step 4, then the phases of the tier.
 - `feature` → steps 1–4 (step 4 on Standard or Full).
 - Any job that escalates to Standard or Full runs step 4 before its next edit.
 
@@ -156,14 +162,26 @@ design or plan. It is the only place where the run shape is decided. Never pick 
 
 3. Pipeline → load `orchestrator` now. Its O0 asks the full roster: orchestrator, transport,
    doc author, doc reviewer, BE executor, FE executor (and other parallel executors), code
-   reviewer, review cap, and finish.
+   reviewer, review cap, and finish. In `team` mode it also asks the position holders (item 5).
 4. Inline → ask the short roster in the same message as step 2: doc reviewer, code reviewer
    (`agent:model` + effort), review cap, finish (`stop before push` | `push + draft PR + CI
    check`, `roster.md` §2), and the executor per track (`this session` or `agent:model`, with
    the Claude `--max-budget-usd` cap and the AGY flag approval when named; L038). A named
    executor turns the run into a pipeline: load `orchestrator` before the plan. Each reviewer's model family must differ from
    this session's (`roster.md` §4). Never OpenCode as a reviewer.
-5. GitHub tracking, in the same message for inline runs (a pipeline asks it as roster item 9):
+
+   **Executor rule** (flow §5 → Executor rule): ask one executor question per track (`Main executor`,
+   `be`, `fe`), each as a choice. Solo: one `Main executor` may run the contract and `be` tracks.
+   Team: ask the contract executor (`ARC`) and the `be` executor (`BE`) as two questions, also
+   when one holder holds both. Never pre-fill an answer or mark a default as chosen. Silence,
+   "ok", or "lanjut" leaves the field `PENDING`. Any `PENDING` executor blocks execution.
+5. Team mode only: ask the holder of every position the job needs, in the same message
+   (`docs/team.md` → Positions). Offer the holder from `docs/team.md` as the first option and
+   `n/a` for a position the job does not need (for example `FE=n/a` on a backend-only change).
+   A needed position without a holder stays `PENDING` and blocks design. Record the line
+   `Positions: SA=<holder>; ARC=<holder>; BE=<holder>; FE=<holder>; QA=<holder>`. Then state which
+   positions this session holds; it acts only for those (`docs/team.md` → Position boundary).
+6. GitHub tracking, in the same message for inline runs (a pipeline asks it as roster item 9):
 
    ```text
    Perlu buat issue dan milestone di GitHub, lalu update otomatis saat task selesai? ya / tidak
@@ -172,22 +190,33 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    `ya` → `github-tracking` runs at the moments its table lists, starting after the plan is
    approved. `tidak` → nothing on GitHub beyond the PR. Record the answer as `GitHub tracking`
    in the plan's `Execution Context`.
-6. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
-   Inline records `Transport: inline`, `Orchestrator: none`, `Main executor: <this session's
-   agent:model>`, `Parallel executors: none`, `Doc author: <this session's agent:model>`, and
-   `Team mode` from `docs/team.md`, plus the answers to step 4.4. `Base commit` and
-   `Environment per track` stay `PENDING`; `feature-execute` §2 fills them.
+7. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
+   Inline records `Transport: inline`, `Orchestrator: none`, `Doc author: <this session's
+   agent:model>`, `Team mode` from `docs/team.md`, `Positions` (solo: this developer in every
+   position; team: the answers to item 5), and the answers to item 4. Copy each track executor
+   only as the user chose it; a track without an explicit answer stays `PENDING` (Executor
+   rule). `Base commit` and `Environment per track` stay `PENDING`; `feature-execute` §2 fills
+   them.
 
-Then go to the next phase of the tier in `docs/ai-development-flow.md` §3: Design (Full) or
-Plan (Standard).
+Then go to the next phase of the tier in `docs/ai-development-flow.md` §3. Standard and Full:
+`feature-discovery`, which ends at the Ready stop; then `feature-design` (Full: the module docs
+folder; Standard: the delta in the touched files); then `feature-plan`; then the doc review
+(Standard: one combined DESIGN+PLAN review); then the start bundle. In `team` mode `SA` runs
+discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
+writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
+
+Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
+`docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, the `docs/prd/README.md`
+row, `.design-board/`, and `/tmp/<topic>/`. Every other path waits, on every tier.
 
 ## After the branch
 
 The branch is phase 0. `docs/ai-development-flow.md` §3 lists the next phases and their
 skills.
 
-Step 0 routes every job type. A Fast `feature` skips step 4 and the plan: edit on the branch,
-then run `backend-verify` / `frontend-verify`, and the Fast security check when production source
+Step 0 routes every job type. A Fast `feature` skips step 4 and writes a plan mini
+(`feature-plan` → Plan mini). After the Plan stop, edit on the branch, then run
+`backend-verify` / `frontend-verify`, and the Fast security check when production source
 changed (`docs/ai-development-flow.md` §2.1).
 
 The layer order and the skill per layer are not repeated here. They live in

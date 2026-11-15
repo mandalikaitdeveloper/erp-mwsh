@@ -100,18 +100,24 @@ Test-first per `docs/conventions/testing-policy.md`.
   rejected).
 - **Component:** only for behavior risk (FQ02): the dropzone rejects a bad file; the dialog keeps
   the submit disabled while uploading.
-- **UIT:** an upload is user-facing. Add or extend `docs/testing/<scope>-fe-uit.md`.
+- **QA black box:** an upload is user-facing. Add its cases to the QA report (`docs/qa/`)
+  when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
 
 ## 6. Plan task rows
 
-| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
-|---|---|---|---|---|---|---|---|
-| T1 | contract | migration | `apps/api/prisma/schema.prisma` (`<X>Attachment`), migration | `file-upload`, `backend-database` | D01, D02, D11, D13 | `bunx prisma migrate dev` on the track DB | – |
-| T2 | contract | shared contract | `packages/shared/src/<module>/<scope>/attachment.schema.ts`, `.schema.test.ts`, `rbac/permissions.ts` when new | `file-upload`, `backend-module`, `backend-auth` | H01, H04, S01 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | T1 |
-| T3 | be | endpoint | `<module>/<scope>/attachment.{route,controller,service}.ts`, `apps/api/src/test/<module>/<scope>/attachment.*.test.ts` | `file-upload`, `backend-endpoint`, `backend-testing` | S05, S06, S11, S19, D03, D14, T08 | `bun run --cwd apps/api test src/test/<module>/<scope>/` (fails first) | T2 |
-| T4 | fe | api-client | `features/<module>/<scope>/{attachment.service,use.attachment,<x>-files}.ts`, `apps/web/src/test/<module>/<scope>/` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD05, FS10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T2 |
-| T5 | fe | form | `features/<module>/<scope>/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx` | `file-upload`, `frontend-forms`, `frontend-ui`, `frontend-auth` | FF01, FF06, FF08, FS01, FS03 | `visual: upload idle/invalid/uploading/error` | T4 |
-| T6 | docs | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman, UIT document | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | migration | `apps/api/prisma/schema.prisma` (`<X>Attachment`), migration | `file-upload`, `backend-database` | D01, D02, D11, D13 | `bunx prisma migrate dev` on the track DB | – |
+| T2 | contract | ARC | shared contract | `packages/shared/src/<module>/<scope>/attachment.schema.ts`, `.schema.test.ts`, `rbac/permissions.ts` when new | `file-upload`, `backend-module`, `backend-auth` | H01, H04, S01 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | T1 |
+| T3 | be | BE | endpoint | `<module>/<scope>/attachment.{route,controller,service}.ts`, `apps/api/src/test/<module>/<scope>/attachment.*.test.ts` | `file-upload`, `backend-endpoint`, `backend-testing` | S05, S06, S11, S19, D03, D14, T08 | `bun run --cwd apps/api test src/test/<module>/<scope>/` (fails first) | T2 |
+| T4 | fe | FE | api-client | `features/<module>/<scope>/{attachment.service,use.attachment,<x>-files}.ts`, `apps/web/src/test/<module>/<scope>/` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD05, FS10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T2 |
+| T5 | fe | FE | form | `features/<module>/<scope>/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx` | `file-upload`, `frontend-forms`, `frontend-ui`, `frontend-auth` | FF01, FF06, FF08, FS01, FS03 | `visual: upload idle/invalid/uploading/error` | T4 |
+| T6 | docs | ARC | docs | `docs/modules/<module>/{api,data,ui}.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T3, T5 |
+| T7 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `frontend-testing`, `backend-testing`, `backend-security-review`, `frontend-security-review` | – | Per `docs/qa/README.md`: BB cases: upload idle, invalid type, too large, error, delete, no permission; WB row per BR; every row PASS | T6 |
+
+Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
+template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
+QA report; otherwise the plan records `QA report: n/a — <reason>`.
 
 ## 7. Checklist
 

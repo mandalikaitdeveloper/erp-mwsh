@@ -1,13 +1,14 @@
 ---
 name: feature-context-load
-description: Use when starting work on a new or existing feature in apps/api/src/modules/ (backend) or apps/web/src/features/ (frontend) — loads the module docs, the plan tasks for the track, the contract (Prisma models and @erp/shared schemas for BE, @erp/shared schemas, permission keys, and API routes for FE), a neighbor module as reference, and the anti-patterns into context BEFORE coding begins. Use it at the start of every track, and for every fresh agent or subagent that picks up a plan task, so parallel agents work from the same artifacts instead of memory. Needs a plan (Standard or Full tier); not for Fast-tier changes.
+description: 'Context primer per track before code: module docs with BR/AC rows, the plan tasks of this position, the contract, a neighbor module, lessons, and anti-patterns. Use at the start of every BE, FE, or QA track, and for every agent that picks up a plan task. Needs a plan.'
 ---
 
 # Feature Context Load (Primer)
 
 Load the real project artifacts before you write code for a feature. This reduces invented
 patterns and SOP drift. It also gives every parallel agent the same starting context. It works
-for the backend (BE) and the frontend (FE) track. The steps split where the artifact differs.
+for the backend (BE), the frontend (FE), and the QA track. The steps split where the artifact
+differs. The contract track (`ARC`) uses the BE steps.
 
 ## Triggers
 
@@ -31,7 +32,14 @@ Find the track from the request or the path:
 
 1. **Find the module docs and the plan.**
    - Read `docs/modules/<module>/` (README first, then the files the track needs: `data.md`
-     and `api.md` for BE, `api.md` and `ui.md` for FE, `flow.md` for both).
+     and `api.md` for BE, `ui.md` and `api.md` for FE, `flow.md` for both). From the README,
+     quote the `BRn` and `ACn` rows and the `Abuse cases` that the track's tasks touch: they are
+     the expected results. From `ui.md` (FE), quote the `Elements` rows and the
+     `Permission matrix` of the screens in the tasks.
+   - **QA:** read the whole README (every `BRn`, `ACn`, and `Abuse cases` row), `ui.md`
+     (Screen flow, Permission matrix), and `api.md` (permissions, error cases). They are the
+     source of the black-box cases. Read the track PRs and the self-review ledger rows of the
+     other positions. They are the input of the white-box review.
    - When `docs/modules/<module>/` does not exist yet, read the legacy module docs and say so in
      the output: `apps/api/docs/application/<feature>/README.md` and its
      `frontend-integration.md` (FE prefers this file), then `docs/App/<module>/`. These files
@@ -39,6 +47,12 @@ Find the track from the request or the path:
      difference.
    - Read the matching plan in `docs/plans/`. Extract the tasks of this track,
      their `REQUIRED SKILL`, their `Verification`, and the `Execution Context`.
+   - **Positions** (`docs/team.md`). Quote the `Team mode:` and `Positions:` lines. In `team`
+     mode, keep only the tasks whose `Owner` is a position that this session's holder holds.
+     A task with another owner is out of scope (`docs/team.md` → Position boundary). When the
+     holder holds no position of this track, output "This session holds no position for the
+     <track> track (Positions: <line>)." and stop. Name the next hand-off from the plan's
+     `Per position` section. A `PENDING` holder blocks the task: stop and report it.
    - If the plan is missing, output: "No plan for this feature. Run feature-plan first
      (feature-design first on Full). A Fast-tier change does not use this skill." Then stop.
      A plan in `docs/superpowers/plans/` is history from the earlier flow: use it as context,
@@ -59,7 +73,7 @@ Find the track from the request or the path:
      `apps/api/src/modules/application/<feature>/<leaf>.route.ts` (method, path, permission).
      The typed client is `hc<AppType>` in `apps/web/src/lib/api-client.ts`, from
      `@erp/api/client` (`apps/api/src/rpc.ts`). If the schema file is missing, output: "Contract
-     not yet committed by the backend track. The backend contract comes first." Then stop. The
+     not yet committed. The contract lock (ARC in team mode) comes first." Then stop. The
      frontend has nothing to type against yet. A missing route file is expected before the `be`
      track merges (flow §6.2): list the planned routes from `docs/modules/<feature>/api.md` or the
      plan, type against the `@erp/shared` DTOs, and note that the routes come from the `be` track.
@@ -83,6 +97,7 @@ Find the track from the request or the path:
      exists (for example `<leaf>-forms.ts`), one route under
      `apps/web/src/app/(application)/<feature>/`, and one representative file under
      `components/`. Note the list loading mode recorded in the module's `ui.md`.
+   - **QA:** no neighbor code. Read the newest report in `docs/qa/` as the format reference.
 
 4. **Reuse and blast radius.** Read the `## Codebase findings` of the module README (or the
    plan's design note). For each symbol the track changes, run `codegraph callers <symbol>` (or
@@ -104,16 +119,19 @@ Find the track from the request or the path:
 One message:
 
 ```markdown
-## Feature Context: `<feature>` (<BE|FE>)
+## Feature Context: `<feature>` (<BE|FE|QA>)
 
 ### Module docs and plan
-> Module docs: `docs/modules/<module>/` (or legacy: `<path>`) — [quote purpose, business rules, SOP decisions, the track's files]
-> Plan: `<path>` — tasks <N>–<M> of this track, each with REQUIRED SKILL and Verification
+> Module docs: `docs/modules/<module>/` (or legacy: `<path>`) — [quote purpose, SOP decisions, the track's files]
+> Rules and examples: [BRn and ACn rows the tasks touch; QA: all of them, plus Abuse cases]
+> Plan: `<path>` — tasks <N>–<M> of this track, each with Owner, REQUIRED SKILL, and Verification
 > Execution Context: mode <1|2|PENDING>, main executor <...>
+> Positions: team mode <solo|team>; this session holds <codes>; next hand-off <position → holder>
 
 ### Contract
 [BE: Prisma model blocks and enums; migrations; `@erp/shared` schema names and permission keys if the feature exists]
-[FE: `@erp/shared` schema and DTO names; permission keys; route list (method, path, permission)]
+[FE: `@erp/shared` schema and DTO names; permission keys; route list (method, path, permission); Elements and Permission matrix rows]
+[QA: permission keys and the route list, for the permission and error black-box cases]
 
 ### Neighbor reference: `<neighbor>` (shape: <shape>)
 [BE] **Route:** [endpoints, requirePerm] **Controller:** [validated input, status codes, logActivity] **Service:** [signatures, transaction use] **Schema:** [re-exported names]
@@ -137,7 +155,9 @@ Ready to invoke `<backend-dev-flow|frontend-dev-flow>`.
 | Module docs, legacy docs, and plan all missing | Stop; ask for feature-design or feature-plan first |
 | Plan missing | Stop: "no plan — Standard and Full need one" (`AGENTS.md`). A Fast-tier change does not use this skill |
 | BE: no Prisma model for the feature | Note "Tables not yet defined — the migration task creates them" |
-| FE: `@erp/shared` schema missing | Stop; the backend contract comes first |
+| FE: `@erp/shared` schema missing | Stop; the contract lock comes first |
+| Team mode: no task of this track belongs to a position the session holds | Stop; report the Positions line and the holder that owns the track |
+| An `ACn` row has no `BRn`, or a `BRn` has no `ACn` | Flag it in the output; SA fixes the README before the track starts |
 | FE: route file missing, schema present | Continue: list the planned routes from `api.md` or the plan; the `be` track adds the routes (flow §6.2) |
 | Legacy README disagrees with schema or code | Trust the code; flag the stale line in the output |
 | Neighbor ambiguous | User session: list 2–3 candidates and ask. Worker: pick by shape, record the reason |
@@ -155,4 +175,6 @@ Ready to invoke `<backend-dev-flow|frontend-dev-flow>`.
 - `backend-dev-flow` — BE entry, usually invoked after this primer
 - `frontend-dev-flow` — FE entry, usually invoked after this primer
 - `module-documentation` — the module docs this primer reads
+- `feature-discovery` — the BR and AC rows this primer quotes
+- `docs/team.md` — positions, hand-offs, and the position boundary
 - `docs/product-context.md` — domain vocabulary and boundaries

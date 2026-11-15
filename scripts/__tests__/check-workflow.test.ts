@@ -28,6 +28,8 @@ async function fixture(): Promise<string> {
     await put(root, "docs/ai-development-flow.md", flow);
     await put(root, "GEMINI.md", "# Gemini\n");
     await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: ["GEMINI.md"] }));
+    await put(root, "docs/team.md", "# Team\n\nMode: solo\n");
+    await put(root, "docs/qa/README.md", "# QA\n");
     return root;
 }
 
@@ -82,4 +84,16 @@ test("reports a missing Gemini guideline", async () => {
     const root = await fixture();
     await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: ["MISSING.md"] }));
     expect(await checkWorkflow(root)).toContain("Missing guideline: MISSING.md");
+});
+
+test("reports a missing team file", async () => {
+    const root = await fixture();
+    await rm(join(root, "docs/qa"), { recursive: true });
+    expect(await checkWorkflow(root)).toContain("Missing team file: docs/qa/README.md");
+});
+
+test("requires a solo or team mode line", async () => {
+    const root = await fixture();
+    await put(root, "docs/team.md", "# Team\n\nMode: split\n");
+    expect(await checkWorkflow(root)).toContain("docs/team.md needs a line `Mode: solo` or `Mode: team`");
 });

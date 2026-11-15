@@ -10,6 +10,11 @@ Plans: [YYYY-MM-DD-<topic>](../../plans/YYYY-MM-DD-<topic>.md)
 <2–4 sentences: the problem this module solves and for whom. Use the terms from
 docs/product-context.md.>
 
+## Problem and impact
+
+<From `feature-discovery` step 1: the problem, who has it, the outcome, the success signal,
+the non-goals, and the affected modules and data.>
+
 ## Codebase findings
 
 <From discovery (`docs/conventions/discovery.md` §5): exists, reuse, affected, not found,
@@ -34,15 +39,25 @@ Out of scope:
 
 ## Business rules
 
-| ID | Rule | Enforced in | Status |
-|---|---|---|---|
-| BR1 | <rule, one sentence> | service / DB constraint / form | planned |
+From `feature-discovery` step 4 (Example Mapping). One rule per row, with its source.
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | <rule, one sentence> | <user answer, doc, or URL> | service / DB constraint / form | planned |
 
 ## Acceptance criteria
 
-| ID | Given / when / then | Covered by |
-|---|---|---|
-| AC1 | Given <state>, when <action>, then <result> | <test name or "visual"> |
+One Given/When/Then example per rule, plus a negative example for each rule that rejects
+something. QA runs each row as a black-box case; the automated test covers it as well when
+one exists.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given <state>, when <action>, then <result> | `/<module>/<feature>` or `-` | <test name, "visual", or "QA black box"> |
+| AC2 | BR1 | Given <state>, when <invalid action>, then <rejection and message> | `/<module>/<feature>` or `-` | <test name> |
+
+QA scope: <report needed: black box AC1–ACn, white box BR1–BRn | `QA report: n/a — <reason>` where
+`docs/qa/README.md` allows it>. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -63,6 +78,25 @@ Only rules where the design makes a choice.
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Soft delete with `deleted_at` | Records must stay restorable |
+
+## Coverage
+
+From `feature-discovery` step 5 (`feature-discovery/references/coverage.md` §1).
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear / Partial / Missing / N/A | <user, `path:line`, URL, or the N/A reason> |
+
+## Clarifications
+
+### Session YYYY-MM-DD
+
+- Q: <question> → A: <answer> (user | default)
+- ASSUMPTION: <open item> → <default that applies>; the start bundle shows it
+
+## Ready
+
+Ready: <YYYY-MM-DD, user or SA> — the Definition of Ready holds (`feature-discovery` step 7).
 
 ## Open questions
 

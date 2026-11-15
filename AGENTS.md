@@ -152,19 +152,20 @@ section is the short form. The repo does not use the `superpowers` plugin for it
 
 ### Job type first
 
-Before any edit, detect the job type and say it in one line (`start-feature` step 0, flow §2.0):
+Before any edit, detect the job type and say it in one line (`start-feature` step 0). The table
+in `docs/ai-development-flow.md` §2.0 is the single source: branch prefix (`feature/`,
+`bugfix/`, `hotfix/` from `main`, `refactor/`, `chore/`, `docs/`), entry skill, tier, and
+reviewer. The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard trigger
+escalates its tier, not its branch. A `docs` or `chore` change to skills, agent docs, agent
+settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/` needs a reviewer of another model family.
 
-| Job        | Branch                | Entry                                    | Roster                                                                                                                                             |
-| ---------- | --------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `feature`  | `feature/`            | `start-feature` → design or plan         | Yes (Standard, Full)                                                                                                                               |
-| `bugfix`   | `bugfix/`             | `bug-fix`                                | Reviewer only                                                                                                                                      |
-| `hotfix`   | `hotfix/` from `main` | `bug-fix`, smallest fix                  | Reviewer only, review cap 2                                                                                                                        |
-| `refactor` | `refactor/`           | Layer skill; tests pass before and after | Yes (Standard, Full)                                                                                                                               |
-| `chore`    | `chore/`              | Verify skills + `bun audit`              | No                                                                                                                                                 |
-| `docs`     | `docs/`               | Edit directly                            | No (reviewer required when the change touches skills, agent docs, agent settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/`; flow §2.0) |
+### Team mode
 
-The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard trigger escalates
-its tier, not its branch.
+`docs/team.md` sets `Mode: solo | team` and the holders of the positions `SA` (System Analyst),
+`ARC` (System Architect, owns the contract lock), `BE`, `FE`, and `QA` (QA Security). In team mode
+each position self-reviews its output, hands it off, and stops. A session never continues into
+a position its holder does not hold (flow §5 → Position boundary). `QA` runs the final review:
+black box, white box, and the QA report in `docs/qa/`.
 
 ### Fast path
 
@@ -172,53 +173,36 @@ A small, reversible change inside one module with **none** of these triggers: Pr
 or migration, `@erp/shared` contract change, new endpoint, new permission key or RBAC/auth
 change, transaction or data-integrity change, new BullMQ queue, cross-module behavior,
 destructive operation, unclear business rule, or a bug with an unknown root cause.
-→ Read the affected code, change it, add or adjust its test, run `backend-verify` (or
-`frontend-verify` for `apps/web`). Skip the module docs, the plan, and the execution-mode question.
-The frontend triggers are listed in `frontend-dev-flow` (contract change, new route, new form or
-action, permission change, and others). A Fast change to production source under
-`apps/api/src/` or `apps/web/src/` still needs the Fast security check (flow §2.1): the
-security-review checklist on the diff and the evidence file; it stops only for a high or medium finding.
+→ Write the plan mini (`feature-plan`, 1–3 tasks), get the Plan stop, change the code, add or
+adjust its test, run `backend-verify` (or `frontend-verify` for `apps/web`). The frontend
+triggers are listed in `frontend-dev-flow`. A Fast change to production source under
+`apps/api/src/` or `apps/web/src/` still needs the Fast security check (flow §2.1); it stops
+only for a high or medium finding.
 
 ### Standard and Full path
 
-Standard: one track and one module (migration, endpoint, route, form, or permission allowed).
-Full: anything bigger. Details in `docs/ai-development-flow.md` §2.
+Standard: one track and one module. Full: anything bigger (flow §2). Before product-domain work,
+read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
 
-Before product-domain work, read `docs/product-context.md`. Before UI work, read `docs/DESIGN.md`.
+1. **Branch and roster.** `start-feature`: job type, branch, run shape, roster, executor per
+   track, positions. Never commit to `main`. Parallel agents use separate worktrees.
+2. **Discovery.** `feature-discovery`: sourced research, BR and AC rows, question rounds, then
+   the **Ready** stop.
+3. **Design.** `feature-design` writes `docs/modules/<module>/` (`ui.md` first with screens;
+   the delta on Standard). Doc review by another model family.
+4. **Plan.** `feature-plan` writes `docs/plans/YYYY-MM-DD-<topic>.md`. Each task has an owner
+   position, `REQUIRED SKILL`, rule IDs, and `Verification`. Contract tasks come first.
+5. **Start bundle.** The user approves design and plan in one message and chooses the mode:
+   "1 = Full execution, 2 = Step-by-step". Before it, write only planning paths (flow §5 → Plan gate).
+6. **Build** with `feature-execute` and the layer skills. On Full with a frontend track, the
+   contract lock comes first (flow §6.2).
+7. **Gates.** Security review in the building session, CODE review by another model family. The
+   gates fix and loop; they stop only for a blocker of flow §5. Team mode adds the QA final review.
+8. **Verify** with `backend-verify` / `frontend-verify` once on the final commit, then `branch-finish`.
+9. **Merge** (the user, the end stop). Check `POLICY.md` → Manual merge rule first.
 
-1. **Job, branch, and roster.** Run `start-feature`. Step 0 detects the job type (`feature`,
-   `bugfix`, `hotfix`, `refactor`, `chore`, `docs`; flow §2.0) and its branch prefix and entry
-   skill. Never commit to `main` directly. Parallel agents use separate worktrees.
-   Ask the run shape (pipeline or inline) and the roster: orchestrator, BE executor, FE
-   executor, reviewers, review cap, finish, and GitHub tracking (yes or no). A builder never
-   reviews its own code. Team mode comes from `docs/team.md`.
-2. **Design (Full only).** Run `feature-design`. It writes the permanent module docs in
-   `docs/modules/<module>/` (`module-documentation`). Their `SOP decisions` table lists every
-   rule where the design makes a choice. The user approves the docs once.
-3. **Plan.** Run `feature-plan`. It writes `docs/plans/YYYY-MM-DD-<topic>.md` (Standard: with a
-   short design note). Every task row has `REQUIRED SKILL`, rule IDs, and `Verification`, so the
-   executing agent knows which skill to load and how to check it. Backend contract tasks come
-   before the frontend tasks that use them.
-4. **Execution mode.** Before execution, ask the user: "1 = Full execution, 2 = Step-by-step".
-   A missing mode or a `PENDING` field in the `feature-execute` §1 roster list blocks execution. Details in
-   `docs/ai-development-flow.md` §5.
-5. **Build** layer by layer with the backend and frontend skills. Run `feature-context-load` once
-   per track. On Full with a frontend track, the contract lock comes first (flow §6.2).
-6. **Gates.** `backend-security-review` and `frontend-security-review` run in the building
-   session. The code review gate is the CODE review by another model family, with the
-   `backend-code-review` and `frontend-code-review` checklists (flow §7). The gates always stop
-   for the user. Exception: under the `orchestrator`, a
-   passing review loop closes these gates (`docs/ai-development-flow.md` §5).
-7. **Verify** with `backend-verify` and/or `frontend-verify`, then finish the branch.
-8. **Merge** (the user). GitHub Free enforces no check on `main`. Check `POLICY.md` → Manual
-   merge rule first: every `SOP Gate` job green on the head commit, the approved commit, no
-   open high/medium finding, a merge commit.
-
-Explicit user instructions to skip the module docs or the plan take precedence. Do not recreate those phases.
-Without a plan, run the layer skills directly. `feature-execute` and `feature-context-load` need a plan.
-
-Platform bootstrap: not applicable; the platform existed before this flow
-(`docs/ai-development-flow.md` §2.3).
+Explicit user instructions to skip the module docs or the plan take precedence. Do not recreate
+those phases. `feature-execute` and `feature-context-load` need a plan.
 
 ### Prompt templates
 
@@ -294,7 +278,8 @@ important:
 | `docs/ai-development-flow.md`                                     | Lifecycle authority: tiers, phases → skills, execution mode, parallel work, contract lock, evidence                                                                                          |
 | `docs/product-context.md`                                         | Product identity (ERP, no built-in organization), vocabulary, domain boundaries, verified vs target behavior                                                                                 |
 | `docs/prd/README.md`                                              | Product-level feature list with status; one row per module, linked to its module docs                                                                                                        |
-| `docs/team.md`                                                    | Team mode (`solo` or `split`) and the split-mode flow: contract first, one track per developer, cross review                                                                                 |
+| `docs/team.md`                                                    | Team mode (`solo` or `team`), position holders (SA, ARC, BE, FE, QA), ownership, self-review, hand-offs, position boundary                                                                  |
+| `docs/qa/`                                                        | QA reports per branch: black box per AC, white box per BR, findings, QA sign-off                                                                                                             |
 | `docs/architecture/`                                              | Architecture decision records                                                                                                                                                                |
 | `docs/DESIGN.md` + `docs/design.rules.json` + `.design-config.ts` | Visual design rules `DS-xxx` and tokens; `apps/web/src/styles.css` holds the values. Only `"enforcement": "gated"` rules are machine-checked (`apps/web/src/test/arch/palette.arch.test.ts`) |
 | `docs/conventions/writing-standard.md`                            | ASD-STE100 writing rules (full form of "Writing standard" above)                                                                                                                             |
@@ -388,11 +373,12 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | Skill                      | Use for                                                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `start-feature`            | Branch gate before any design or plan; worktree for parallel agents                                                           |
-| `feature-design`           | Full-tier design: one question batch, module docs in one pass, one approval                                                   |
+| `feature-discovery`        | Standard/Full discovery: sourced research, BR/AC rows, question rounds, Ready stop                                             |
+| `feature-design`           | Standard/Full design after Ready: `ui.md` first, module docs (delta on Standard), doc review                                  |
 | `module-documentation`     | Templates and rules for `docs/modules/<module>/` (README, data, flow, api, ui)                                                |
 | `design-board`             | Local HTML viewer: option cards with diagrams or wireframes, rendered module docs, plan task graph                            |
 | `github-tracking`          | Optional: milestone per plan, issue per track, ticks per task, close at finish, branch cleanup choice                         |
-| `feature-plan`             | Plan for Standard and Full: task table, ownership per track, Execution Context                                                |
+| `feature-plan`             | Plan mini (Fast, Bug); full plan (Standard, Full): task table, owner position, Execution Context                               |
 | `feature-execute`          | Run an approved plan task by task: skill, RED, GREEN, Verification, commit, ledger, gates                                     |
 | `bug-fix`                  | Root cause first: failing test, one hypothesis at a time, smallest fix, escalate tier when needed                             |
 | `branch-finish`            | Fresh verify, docs current, readiness level, push and PR only on go-ahead                                                     |
@@ -406,8 +392,8 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `backend-auth`             | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests                                                     |
 | `backend-jobs`             | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs                                             |
 | `backend-testing`          | `bun test` service and route tests, real Postgres and Redis, fakes for external IO                                            |
-| `backend-security-review`  | Security gate (stops for the user; orchestrator exception in flow §5)                                                         |
-| `backend-code-review`      | Review against rule IDs (stops for the user; orchestrator exception in flow §5)                                               |
+| `backend-security-review`  | Security gate (fixes and loops; stops only for a flow §5 blocker)                                                         |
+| `backend-code-review`      | Review against rule IDs (fixes and loops; stops only for a flow §5 blocker)                                               |
 | `backend-verify`           | Quality gate before "done"                                                                                                    |
 | `frontend-dev-flow`        | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog                                 |
 | `frontend-api-client`      | `@erp/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks                                            |
@@ -417,8 +403,8 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `frontend-ui`              | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting                                  |
 | `frontend-auth`            | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests                                                |
 | `frontend-testing`         | Vitest logic and UI projects, fakes, browser checks                                                                           |
-| `frontend-security-review` | Frontend security gate (stops for the user; orchestrator exception in flow §5)                                                |
-| `frontend-code-review`     | Review against `F*` rule IDs (stops for the user; orchestrator exception in flow §5)                                          |
+| `frontend-security-review` | Frontend security gate (fixes and loops; stops only for a flow §5 blocker)                                                |
+| `frontend-code-review`     | Review against `F*` rule IDs (fixes and loops; stops only for a flow §5 blocker)                                          |
 | `frontend-verify`          | Frontend quality gate before "done"                                                                                           |
 | `import-pipeline`          | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app                                 |
 | `export-csv`               | Cross-track: CSV export of lists and report datasets                                                                          |

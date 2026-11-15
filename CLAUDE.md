@@ -6,6 +6,10 @@
   `packages/shared` for the wire contract, start with `backend-dev-flow`; it routes to the
   other backend skills. For any frontend work in `apps/web`, start with `frontend-dev-flow`.
 - Invoke `backend-verify` / `frontend-verify` before you say the work is done.
+- On Standard and Full, `feature-discovery` comes before `feature-design`; every tier has a plan
+  (a plan mini on Fast and Bug) before code (`docs/ai-development-flow.md` §5 → Plan gate).
+- In team mode, act only for the positions that the plan's `Positions:` line gives this
+  session's holder. At a hand-off to another position, stop and report it (`docs/team.md`).
 - Skills live in `.agents/skills/`; `.claude/skills` is a symlink. Edit only `.agents/skills/`.
   After a skill or agent-doc edit, start a new Claude Code session: a running session keeps
   the skill text it loaded first (`AGENTS.md` → Skills).

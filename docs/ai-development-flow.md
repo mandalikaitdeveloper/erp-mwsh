@@ -14,59 +14,72 @@ compares it line by line and checks that each named skill exists. Change it only
 that script.
 
 <!-- workflow-contract:start -->
-Phases: start-feature -> feature-design -> feature-plan -> feature-context-load -> feature-execute -> branch-finish
+Phases: start-feature -> feature-discovery -> feature-design -> feature-plan -> feature-context-load -> feature-execute -> branch-finish
 Bug: bug-fix
 BE entry: feature-context-load -> backend-dev-flow
 FE entry: feature-context-load -> frontend-dev-flow
 Gates: backend-security-review, backend-code-review, frontend-security-review, frontend-code-review
 Verify: backend-verify, frontend-verify
 Modes: 1 = Full execution, 2 = Step-by-step
+Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topic>.md
 <!-- workflow-contract:end -->
 
 ## 1. Principles
 
-1. **Ceremony scales with risk.** Three tiers plus a Bug tier (§2), not one heavy path for every change.
+1. **Every tier discovers, designs, then plans; the depth scales with risk** (§2). Fast and Bug
+   write a plan mini. Standard and Full run `feature-discovery`, then write module docs and a
+   full plan.
 2. **Layer skills own the "how".** Every task names its `REQUIRED SKILL` and rule IDs. A process
    step never replaces a layer skill.
-3. **Discover before asking.** Read the real code and known practice first
-   (`docs/conventions/discovery.md`). Ask only what the findings cannot answer.
-4. **Batch the questions.** Ask the open questions in one message, each with a recommended
-   default. Do not ask one question per message. Each question is a choice of 2–4 options with
-   the recommended option first. Use the CLI choice tool when it exists (Claude Code
-   `AskUserQuestion`); otherwise number the options (L052).
-5. **Approve once.** The user approves the module docs, then the whole plan. Not section by
-   section.
+3. **Discover before asking.** Read the real code and research known practice with sources
+   first (`docs/conventions/discovery.md`). Ask only what the findings cannot answer.
+4. **The user decides the business rules.** The agent proposes a sourced default for each
+   question; it never fixes a rule alone (`feature-discovery`). Questions go in rounds of at
+   most 5. Each question is a choice of 2–4 options with the recommended option first. Use the
+   CLI choice tool when it exists (Claude Code `AskUserQuestion`); otherwise number the options (L052).
+5. **User stops** (§5). Standard and Full: Ready (requirements), the start bundle (design, plan,
+   mode), and the end (report, merge). Fast and Bug: the Plan stop and the end. Between the
+   stops, work stops only for a blocker of §5.
 6. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The
    code comes from the layer skill templates.
-7. **Review at the gates.** Security review runs once per track. On the **Standard** tier, the
-   CODE review runs **once for the whole branch** at the end, with a cap of 2 rounds; there is no
-   DESIGN review and no CODE review per track. Full tier keeps the per-track CODE reviews. No
-   second reviewer per task.
+7. **Review at the review points only** (§7): the design and plan, a settled track, the final
+   branch. No review per task. The reviewer is another model family than the builder. Round 2
+   and later check only the delta and the open findings.
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
-   `frontend-verify`) once, when the code is stable. The `orchestrator` adds one integration
-   baseline before the CODE review (O7). The final verify is `branch-finish` §2.
+   `frontend-verify`) runs once on the final code: `branch-finish` §2, or O7 under the
+   `orchestrator`. `branch-finish` reuses the O7 output when every later commit is a metadata
+   commit (`POLICY.md` → Manual merge rule, item 3). A metadata commit adds or edits the QA
+   report (`docs/qa/`). It can also add review records (`docs/reviews/`) or ledger rows. Any
+   other change runs the gate again.
+   Never run the same full gate twice on one commit.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).
+10. **One position, one output** (team mode, `docs/team.md`). Each position self-reviews its
+    output, hands it off, and stops (§5 → Position boundary). QA reviews all work last.
 
 ## 2. Choose the job type, then the tier
 
 ### 2.0 Job type
 
-`docs/team.md` sets the team mode (`solo` | `split`). `start-feature` step 0 states it with
-the job type. Split mode changes the roster, the worktrees, and the PR shape
-(`docs/team.md` → Split mode); it does not change the phases below.
+`docs/team.md` sets the team mode (`solo` | `team`) and the position holders: `SA` (System
+Analyst), `ARC` (System Architect), `BE`, `FE`, and `QA` (QA Security). `start-feature` step 0
+states the mode with the job type. Team mode assigns each phase output to a position and adds
+the self-reviews, the hand-offs, and the QA final review (`docs/team.md` → Team mode, Rules that
+change from `solo`). It does not change the phases below. The plan records the holders in
+`Positions: SA=..; ARC=..; BE=..; FE=..; QA=..` and the report in
+`QA report: docs/qa/<file>.md | n/a — <reason>`.
 
 The job type decides the branch prefix, the entry skill, and which phases to skip. This table is
 the single source; other files point here. `start-feature` step 0 detects it.
 
 | Job | Detect when the request or the repo shows | Branch | Entry | Tier | Skips | Code reviewer default |
 |---|---|---|---|---|---|---|
-| `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-design` (Full) or `feature-plan` (Standard) | Fast, Standard, or Full | Design on Standard; everything on Fast | Roster (`start-feature` step 4) |
-| `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` | Bug | Design, plan, roster | Other model family, asked in the step 0 line |
-| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main` | `bug-fix`, smallest fix only | Bug | Design, plan, roster, refactors | Other model family, review cap 2 (`bug-fix` §7) |
-| `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | Design below Full | Roster (`start-feature` step 4) on Standard and Full |
-| `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | `backend-verify` / `frontend-verify`, plus `bun audit` | Fast | Design, plan, roster | `none` unless the user asks |
-| `docs` | Docs, skills, or agent config only | `docs/` | Edit directly | Fast | Build, tests, roster | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
+| `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-discovery` (Standard, Full) or `feature-plan` plan mini (Fast) | Fast, Standard, or Full | Roster except `Main executor` (§5), doc review, Ready stop, and start bundle on Fast | Roster (`start-feature` step 4) |
+| `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` (its plan mini holds the bug report) | Bug | Module docs, roster except `Main executor` (§5), doc review | Other model family, asked in the step 0 line |
+| `hotfix` | Production is broken now and cannot wait ("urgent", "prod down", "stok tidak bisa disimpan") | `hotfix/`, always from `main` | `bug-fix`, smallest fix only | Bug | Module docs, roster except `Main executor` (§5), doc review, refactors | Other model family, review cap 2 (`bug-fix` §7) |
+| `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | As its tier | Roster (`start-feature` step 4) on Standard and Full |
+| `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | Plan mini, Plan stop (§5), then `backend-verify` / `frontend-verify`, plus `bun audit` | Fast | Module docs, roster except `Main executor` (§5), doc review | `none` unless the user asks |
+| `docs` | Docs, skills, or agent config only | `docs/` | Plan mini, Plan stop (§5), then edit | Fast | Build, app tests, roster except `Main executor` (§5) | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
 
 Detection rules:
 
@@ -77,7 +90,8 @@ Detection rules:
 4. The tier, not the job, decides the roster: every job on Standard or Full runs
    `start-feature` step 4. Escalation: a `bugfix` or `refactor` that hits a Standard or Full
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4
-   (roster), then `feature-design` (Full only), then `feature-plan`.
+   (roster), then `feature-discovery`, `feature-design`, and `feature-plan`. Its plan mini
+   becomes the discovery input.
 5. Check: `branch-finish` §1 runs `bun scripts/check-protected-branch.ts --branch <name>`. It
    refuses `main`, a branch without a prefix from this table, and a name that is not
    kebab-case. The repo uses no Git hooks (§8.2).
@@ -89,22 +103,25 @@ Detection rules:
 State the tier in one line before you edit a file. The user can override it. If a change fits
 two tiers, choose the higher one and say why.
 
-| Tier | Use when | Artifacts | Mode question | Gates |
-|---|---|---|---|---|
-| **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | None | No | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify` |
-| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security review of the track, one whole-branch CODE review (cap 2), then verify |
-| **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | Module docs + plan | Yes | Contract lock, then security and code review per track, then verify |
-| **Bug** | Unexpected behavior | Failing test or written repro | No | Escalate to Standard or Full when the fix hits their triggers |
+| Tier | Use when | Discovery and design | Plan (`feature-plan`) | Doc review | Gates |
+|---|---|---|---|---|---|
+| **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | The `## Design` section of the plan mini, at most 10 lines, with its `Coverage:` line | Plan mini (`templates/plan-mini.md`): brief, design, 1–3 tasks | None | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify`; the job's reviewer (§2.0) |
+| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | `feature-discovery` to Ready, then the delta in the touched files of `docs/modules/<module>/` | Full plan (`templates/plan.md`) | One combined DESIGN+PLAN review | Security review of the track, one whole-branch CODE review (cap 2), then verify |
+| **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock, then security and code review per track, then verify |
+| **Bug** | Unexpected behavior | The bug report in the plan mini: symptom, repro, expected result with its source (the user confirms it when no doc or test states it), root cause, fix | Plan mini with the failing test as T1 | None | Security and code review (`bug-fix` §7); escalate to Standard or Full when the fix hits their triggers |
 
-Documentation-only and skill-only changes use the Fast tier and run no build or test.
+A plan mini with a fourth task or a second track escalates the tier (§2.0 rule 4). Every tier
+renders its design and plan on the design board before work starts (`design-board`).
+Documentation-only and skill-only changes use the Fast tier and run no build or app test.
 
 The dev-flow skills say "Fast path" for the Fast tier and "Standard/Full path" for every tier
 above it. "Full execution" is an execution mode (§5), not a tier.
 
 ### 2.1 Fast tier finish
 
-A Fast change has no plan and no ledger. Commit it on the branch of its job type (§2.0) with the verify output in the commit body or the PR. `branch-finish` skips its
-ledger and gate checks for a Fast change.
+A Fast change has a plan mini and no ledger table. Commit it on the branch of its job type
+(§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
+its ledger and gate checks, unless the job has a reviewer (§2.0).
 
 A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
 the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
@@ -130,29 +147,32 @@ stay in `docs/superpowers/` as read-only history.
 
 ## 3. Phases and skills
 
-| # | Phase | Skill | Status | Output | Exit |
-|---|---|---|---|---|---|
-| 0 | Branch | `start-feature` | ready | Branch or worktree | Branch active |
-| 1 | Design (Full) | `feature-design` + `module-documentation` | ready | `docs/modules/<module>/` | User approves the docs |
-| 2 | Plan (Standard, Full) | `feature-plan` | ready | `docs/plans/YYYY-MM-DD-<topic>.md` | User approves the plan and chooses the mode |
-| 3 | Context | `feature-context-load` | ready | Context message per track | Contract found |
-| 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | ready | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
-| 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | ready | One commit per task | Each task's `Verification` passes |
-| 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | ready | Findings with dispositions | User go-ahead (pipeline: §5) |
-| 7 | Verify | `backend-verify` / `frontend-verify` | ready | Verification report | All steps green |
-| 8 | Finish | `branch-finish` | ready | Commit, PR | User decides push and PR |
-| — | Bug | `bug-fix` | ready | Failing test → fix | Test passes, verify green |
-| — | Multi-agent run | `orchestrator` | ready | Pipeline report | User decides merge |
-| — | GitHub tracking (optional, asked in phase 0) | `github-tracking` | ready | Milestone, one issue per track, ticks per task | Issues and milestone closed at finish |
+| # | Phase | Skill | Output | Exit |
+|---|---|---|---|---|
+| 0 | Branch | `start-feature` | Branch or worktree | Branch active |
+| 0.5 | Discovery (Standard, Full) | `feature-discovery` | Module README: problem, findings with sources, BR and AC rows, coverage, clarifications | The user answers the Ready stop (§5) |
+| 1 | Design (every tier, depth per §2) | Standard, Full: `feature-design` + `module-documentation`. Fast, Bug: `feature-plan` → plan mini (`bug-fix` §2–§4 first for Bug) | Standard, Full: `docs/modules/<module>/`; with screens, `ui.md` first, then `api.md`, `data.md`, `flow.md`. Fast, Bug: the plan mini's `## Design` | Design written; doc review done (Standard, Full) |
+| 2 | Plan (every tier) | `feature-plan` | `docs/plans/YYYY-MM-DD-<topic>.md` (plan mini for Fast and Bug) | Standard, Full: the user approves the start bundle (§5). Fast, Bug: the user answers the Plan stop (§5) |
+| 3 | Context | `feature-context-load` | Context message per track | Contract found |
+| 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
+| 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | One commit per task | Each task's `Verification` passes |
+| 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | Findings with dispositions | Every finding has a disposition; CODE review `APPROVED` (§5: no user stop unless a blocker) |
+| 6.5 | QA final review (team mode; solo when `docs/qa/README.md` requires it) | `QA` position, `docs/qa/README.md`; `orchestrator` O7b | `docs/qa/<YYYY-MM-DD>-<topic>.md`: black box and white box rows, findings, sign-off | Result PASS, no high or medium finding open. Solo: `PENDING (user black box sign-off)` is allowed until the end stop (`docs/qa/README.md`) |
+| 7 | Verify | `backend-verify` / `frontend-verify` | Verification report | All steps green |
+| 8 | Finish | `branch-finish` | Commit, PR, end report | Push and PR as `Finish` says; the user merges (the end stop) |
+| — | Bug | `bug-fix` | Plan mini with the bug report → failing test → fix | Test passes, verify green |
+| — | Multi-agent run | `orchestrator` | Pipeline report | User decides merge |
+| — | GitHub tracking (optional, asked in phase 0) | `github-tracking` | Milestone, one issue per track, ticks per task | Issues and milestone closed at finish |
 
 Documents:
 
 | Path | Lifetime | Owner skill |
 |---|---|---|
-| `docs/prd/README.md` | Permanent; the product-level feature list with status | `feature-design` |
-| `docs/team.md` | Permanent; the team mode line | the user |
+| `docs/prd/README.md` | Permanent; the product-level feature list with status | `feature-discovery`, `feature-design` |
+| `docs/team.md` | Permanent; the team mode line and the position holders | the user |
 | `docs/modules/<module>/` | Permanent; updated by every change to the module | `module-documentation` |
-| `docs/plans/YYYY-MM-DD-<topic>.md` | One per change | `feature-plan` |
+| `docs/plans/YYYY-MM-DD-<topic>.md` | One per change, every tier (plan mini for Fast and Bug) | `feature-plan` |
+| `docs/qa/YYYY-MM-DD-<topic>.md` | One per branch when `docs/qa/README.md` requires it | `QA` position |
 | `docs/reviews/YYYY-MM-DD-<topic>-<stage>-r<n>.md` | One per review round | `orchestrator`, `.agents/prompt-review.md` |
 | `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md` | One per security gate; CI reads it (§7) | `backend-security-review`, `frontend-security-review` |
 
@@ -160,7 +180,7 @@ The first plan creates `docs/plans/`, and the first review creates `docs/reviews
 module docs stay in `docs/App/<module>/` and `apps/api/docs/application/<module>/`
 (`docs/modules/README.md`). Legacy plans, specs, and reviews stay in `docs/superpowers/`.
 
-Prompt templates: `.agents/prompt-brainstorming.md` (phases 1–2),
+Prompt templates: `.agents/prompt-brainstorming.md` (phases 0.5–2),
 `.agents/prompt-execution.md` (phases 3–7), `.agents/prompt-review.md` (cross-agent review),
 `.agents/prompt-pipeline.md` (multi-CLI run).
 
@@ -170,36 +190,101 @@ Every phase now has a project skill. Load it; it holds the steps and the checks.
 
 | Phase | Skill | Core rule |
 |---|---|---|
-| Discovery | (step 1 of `feature-design` and `feature-plan`) | `docs/conventions/discovery.md`: CodeGraph, sourced research, memory as a hint; `## Codebase findings` with a recommendation |
-| Design | `feature-design` | One question batch (at most 5 per module, with defaults), module docs in one pass, one approval |
+| Discovery | `feature-discovery` (Standard, Full); step 1 of `feature-design` and `feature-plan` | `docs/conventions/discovery.md`: CodeGraph, sourced research, memory as a hint. BR and AC rows, question rounds of at most 5, then the Ready stop |
+| Design | `feature-design` | Module docs in one pass (with screens: `ui.md` first), doc review, then the start bundle |
 | Plan | `feature-plan` | Task table with `REQUIRED SKILL`, rule IDs, `Verification`; ownership per track; no code |
 | Visual check | `design-board` | One local HTML page: option cards per question, rendered module docs and wireframes, plan task graph; the user answers in the terminal |
 | Execute | `feature-execute` | Gate → baseline → per task: skill, RED, GREEN, `Verification`, commit, ledger → security gate per track; code review gate per track (Full) or once per branch (Standard) |
-| Bug | `bug-fix` | Reproduce with a failing test, one hypothesis at a time, fix the cause, stop after three failures |
-| Finish | `branch-finish` | Fresh full verify, docs current, honest readiness level, push and PR only on the user's go-ahead |
+| Bug | `bug-fix` | Plan mini with the bug report, failing test, one hypothesis at a time, fix the cause, stop after three failures |
+| QA final review | `QA` position (`docs/qa/README.md`) | Black box per AC, white box per BR, final security review, QA report with sign-off |
+| Finish | `branch-finish` | One full verify on the final commit, docs current, honest readiness level, push and PR only on the user's go-ahead |
 | Multi-agent | `orchestrator` | Roster every run, verified transports, worktree per track, review loops, report |
 
-## 5. Execution mode
+## 5. User stops and execution mode
 
-This section owns the execution mode. Other files quote the question and point here. The
-literal question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+This section owns the user stops, the plan gate, the executor rule, the position boundary, and
+the execution mode. Standard and Full have **three** user stops. Fast and Bug have **two** (the
+Plan stop and the end):
 
-- Ask once, after the plan is approved. Never infer the mode from the CLI, the executor, an
-  earlier session, or silence. Record it in the plan.
-- The run shape and the roster are asked earlier, in `start-feature` step 4. If a roster field
-  in the plan is still `PENDING`, ask it together with the mode.
+1. **Ready** (Standard, Full), at the end of `feature-discovery`. The user confirms the problem,
+   the rules, the examples, and the `ASSUMPTION` rows. The discovery question rounds come before
+   it; they are part of this stop, not blockers.
+2. **Start bundle** (Standard, Full), after the doc review is `APPROVED`, or right after the
+   plan when the roster names `Doc reviewer: none` (inline only, §7). In one message, the
+   user approves the design and the plan as one set, chooses the execution mode, and fills any
+   `PENDING` roster field. The roster itself is asked earlier, in `start-feature` step 4.
+   **Plan stop** (Fast, Bug), after the board of the plan mini. In one message, the user
+   approves the plan mini (`ya` | `revisi <apa>`) and chooses `Main executor`. The plan mini
+   runs in mode 1. A `hotfix` has this stop too: keep the message short. No doc review comes
+   before this stop; the reviewer of a Fast or Bug job reviews the final commit (§7).
+3. **End** (every tier): the finish report and the merge (`branch-finish`, `POLICY.md`). When a
+   QA report exists, its sign-off is part of this stop (`docs/qa/README.md`).
+
+**Plan gate** (every tier and job). Before the user approves the plan (start bundle or Plan
+stop), write only these planning artifacts:
+
+- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), the ADRs of the change in
+  `docs/architecture/`, and the status row in `docs/prd/README.md`;
+- `.design-board/` and scratch in `/tmp/<topic>/`, which is never committed.
+
+A branch or a worktree for the plan is allowed. Every other path waits for the approval:
+`apps/`, `packages/`, `scripts/`, `.agents/`, `AGENTS.md`, and config. Reading code, running
+existing tests, and probes in a `/tmp/<topic>/` scratch worktree are allowed (`bug-fix`). An
+explicit user instruction to skip the plan counts as the approval of the stated work; the
+executor rule still applies.
+
+**Executor rule.** No executor has a default. Ask one executor per track, once per plan.
+`Main executor` runs the contract track, or the only track. Each other track (`be`, `fe`,
+`be-<module>`) gets its own question. In solo mode one `Main executor` may run the contract and
+the `be` track together. In team mode the contract track belongs to `ARC` and `be` to `BE`: ask
+them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4 (Standard, Full) or in the
+Plan stop (Fast, Bug). A track the plan does not have gets no question. A plan mini has one
+track, so it has no `Parallel executors` field; a second track escalates the tier (§2.0 rule 4).
+
+- Ask each track as a choice (Claude Code: `AskUserQuestion`; else a numbered list). The options
+  are the detected `agent:model` values. One option may be marked as the recommendation.
+- A pre-filled answer is not allowed. Silence, a blanket "ok", an earlier plan, the main
+  executor, or the transport fills nothing; the field stays `PENDING`. `inline` does not mean
+  `Parallel executors: none`.
+- Record each answer in the plan. On Standard and Full, a track executor that differs from the
+  session makes the transport `cli` (`orchestrator`). A plan mini stays `inline`: hand it to the
+  executor's session (`feature-plan/templates/plan-mini.md`).
+- **Mandatory gate:** no task runs while any track executor of the plan is `PENDING`
+  (`feature-execute` §1). A session whose `agent:model` is not the executor of the track it
+  builds stops and asks.
+
+**Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
+when its own work is done: self-review row, commit, and PR or hand-off. It never continues with
+the work of another position. A session acts only for the positions its holder has in the
+plan's `Positions:` line. A task whose `Owner` position the session does not hold is out of
+scope: stop and report the hand-off (next position and its holder). A holder of several
+positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
+
+Between the stops, the gates do not wait for the user. A security finding gets its disposition
+and its fix. The CODE review loop runs until `APPROVED`
+(`orchestrator/references/review-loop.md`). Work stops early only for a blocker:
+
+- material ambiguity, or a change of scope, the module docs, or the plan. A Bug whose expected
+  result no doc or test states is a material ambiguity (`bug-fix`);
+- a failed baseline, three failed fixes for one problem (§8), or a missing tool or service;
+- a destructive action, missing authority, or an open decision from `AGENTS.md`;
+- a high or medium finding of the Fast security check (§2.1);
+- a high security finding the fix cannot close, a review `BLOCKED`, or a reviewer failure twice;
+- a review cap reached with high or medium findings open;
+- a hand-off to a position this session does not hold (team mode).
+
+The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+
+- Ask it once, in the start bundle. Record it in the plan. Never infer the mode from the CLI,
+  the executor, an earlier session, or silence.
 - **1 = Full execution:** before each task, write `Invoking <skill> for <T#> <layer>.` Then
   continue without waiting.
 - **2 = Step-by-step:** write the same line, then wait for the user's go-ahead before each task.
-  One task is one layer (`feature-plan`), so "each task" and "each layer" are the same stop.
-  Under the `orchestrator`, mode 2 launches one task per worker.
-- The four review gates stop in both modes.
-- Both modes still stop for: material ambiguity, a failed baseline, a destructive action,
-  missing authority, an open decision from `AGENTS.md`, or an external blocker.
+  One task is one layer (`feature-plan`), so this is also one stop per layer. Under the
+  `orchestrator`, mode 2 launches one task per worker. Mode 2 adds these stops; the gates still
+  do not wait.
 - Subagents inherit the mode. They do not ask again and do not approve themselves.
-- Under the `orchestrator`, review results replace the user's go-ahead at the security and
-  code review gates only, as defined in `orchestrator/references/review-loop.md`. The user still
-  approves the module docs, the plan, and the mode.
+- The same rules hold inline and under the `orchestrator`.
 
 ## 6. Parallel work
 
@@ -208,7 +293,7 @@ literal question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 | Case | Rule |
 |---|---|
 | Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
-| One feature, both tracks | Backend ‖ frontend after the contract lock (§6.2), each track in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode `split` the two developers own the two tracks and review each other's track PR (`docs/team.md`) |
+| One feature, both tracks | Backend ‖ frontend after the contract lock (§6.2), each track in its own worktree and branch (`<branch>-be`, `<branch>-fe`, from the plan's branch), merged back by the orchestrator. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR (`docs/team.md`) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
 | Review | A reviewer runs read-only and can run beside any writer |
 
@@ -221,7 +306,9 @@ The frontend track types against the `@erp/shared` schemas and DTOs, and calls t
 that route merges. The frontend track starts only after the contract exists. The frontend
 does not need a running API or a finished backend service to start.
 
-1. One backend owner changes `apps/api/prisma/schema.prisma`, creates the migration in
+The contract owner is the `ARC` position in team mode and the `Main executor` in solo mode.
+
+1. The contract owner changes `apps/api/prisma/schema.prisma`, creates the migration in
    `apps/api/prisma/migrations/`, and applies it to the owner's own database
    (`backend-database`). Run `bunx prisma generate` from `apps/api`. If the schema already covers
    the need, record the inspected model and the reason. Do not create an empty migration.
@@ -241,7 +328,7 @@ does not need a running API or a finished backend service to start.
    `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`.
 5. Commit. The commit SHA is the contract SHA. Record it in the plan.
 
-After the lock, a contract change goes through the backend owner only. The owner changes the
+After the lock, a contract change goes through the contract owner only. The owner changes the
 shared schema or the migration and records a new contract SHA. The frontend track pauses until
 it rebases on the new SHA and its type check passes again.
 
@@ -298,13 +385,25 @@ reply does not mean that a worker failed: check its status before you launch it 
 
 ## 7. Reviews and evidence
 
-- The gates run once per track. They show findings and wait for the user. Under the
-  `orchestrator`, a passing review loop replaces the user's go-ahead (§5).
-- **Standard tier:** one CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2
-  rounds **in total**: round 2 checks the fixes. No fix-only round after the cap; open high or
-  medium findings after round 2 go to the user. Full keeps the cap of 5 and the fix-only round. No DESIGN review (the
-  plan's design note is reviewed with the PLAN) and no CODE review per track. A change of a
-  plan addendum is reviewed once, together with its plan section (cap 2).
+- The gates run once per track and record their findings. They do not wait for the user (§5).
+- A review starts only when its target is complete. DESIGN: every module doc file is written.
+  PLAN: the whole plan is written. DESIGN+PLAN (Standard): both. CODE: the last task and the
+  security gate of the track are closed. CODE branch: the tracks are merged. Never send a
+  partial doc, a half plan, or one task.
+- One round reviews one batch. Fix every accepted finding of a round, then send the next round.
+- Round 1 reads the whole target. Round 2 and later read only the diff since the last reviewed
+  SHA and the open findings (`orchestrator/references/review-loop.md`). A new finding outside
+  that diff is valid only at high severity.
+- The loop ends at the first `APPROVED`. Never send another round on an approved commit.
+- **Standard tier:** one combined DESIGN+PLAN review of the module docs delta and the plan. One
+  CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2 rounds **in total**: round
+  2 checks the fixes. Open high or medium findings after round 2 are a §5 blocker. Full keeps the
+  cap of 5 and the fix-only round. No CODE review per track on Standard. In team mode, the peer
+  position runs this whole-branch review with its agent reviewer.
+- **Team mode** (`docs/team.md` → Review rules): every position self-reviews its own output
+  before the hand-off (ledger stage `self-review <code>`). `BE` and `FE` run the peer CODE review
+  of each other's track, with an agent reviewer of another model family under them. `QA` runs
+  the final review of the integrated branch (§3 phase 6.5).
 - The code review gate (per track on Full, once per branch on Standard) **is** the CODE review by another model family
   (`.agents/prompt-review.md`). The reviewer applies the `backend-code-review` and
   `frontend-code-review` checklists. The builder never runs the code review gate on its own
@@ -318,25 +417,32 @@ reply does not mean that a worker failed: check its status before you launch it 
   and Bug. A Bug fix skips it only when its bug report records `Review: none (user decision)`.
 - A `docs` job with a reviewer (§2.0: skills, agent docs, agent settings, the flow,
   `docs/team.md`, `POLICY.md`, `scripts/`) runs one review at the DESIGN stage on `git diff <base>..<head>`, scripts
-  included, with no module docs and no plan. `.agents/prompt-review.md` → Workflow docs.
+  included, plus its plan mini, with no module docs. `.agents/prompt-review.md` → Workflow docs.
 - DESIGN and PLAN reviews are mandatory under the `orchestrator`. Inline, they run when the
-  roster names a doc reviewer; `none` is a valid answer.
+  roster names a doc reviewer; `none` is a valid answer. Fast and Bug plan minis get no doc
+  review.
 - Each finding gets a disposition: accepted (fixed) or rejected (evidence-based reason). Follow
   the "Author response contract" in `.agents/prompt-review.md`.
 - Status edits (`docs/modules/<module>/` items to `implemented`, `docs/prd/README.md` rows) land
   before the last CODE review round, so the reviewer sees them. After the approved commit,
-  only review records in `docs/reviews/` and new ledger rows may follow (`POLICY.md` → Manual
-  merge rule, item 3).
+  only metadata commits may follow: review records in `docs/reviews/`, the QA report in
+  `docs/qa/`, and new ledger rows (`POLICY.md` → Manual merge rule, item 3). A code fix from QA
+  gets a CODE review round on its delta.
 - Keep one ledger at the end of the plan. Every task, launch, and review round adds one row:
 
   | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
   |---|---|---|---|---|---|---|
 
-  `Stage` is `task`, `launch`, `security`, `review-<STAGE>-r<n>`, `verify`, or `cleanup`. A review row puts
-  the verdict and open high/medium count in `Exit`, and the review file in `Evidence`.
+  `Stage` is `task`, `launch`, `security`, `self-review <code>`, `review-<STAGE>`, `qa`,
+  `verify`, or `cleanup`. A review row covers one round: the round number in `Task`, the
+  verdict, the reviewed SHA, and the open high/medium count in `Exit`, and the review file in `Evidence`
+  (`orchestrator/references/review-loop.md`). A `qa` row names the QA report and its result.
 - Only the plan's owner writes the ledger: the agent that runs `feature-execute` inline, or the
   orchestrator. A worker or subagent reports its rows in its final report. The owner copies
-  them in.
+  them in. In team mode each position writes its own rows while it is the only writer of the
+  plan: `ARC` on `<branch>` (and the `self-review SA` row, `docs/team.md` → Review rules), `BE`
+  and `FE` in their track PRs (append-only rows; the merge keeps both sides), and `QA` on the
+  integrated `<branch>`.
 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
@@ -351,7 +457,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 |---|---|
 | Baseline fails before your change | Stop. Show the output. Do not attribute it to the change |
 | Test fails during a task | `bug-fix` §1–§6 (root cause, failing test, fix). Inside `feature-execute`, skip `bug-fix` §7–§8: the task's `Verification` and the track gates cover the fix. Record the root cause in the ledger row. Do not stack guesses |
-| Contract drift after the lock | Pause the frontend track. Backend owner changes the shared contract. New contract SHA |
+| Contract drift after the lock | Pause the frontend track. The contract owner (§6.2) changes the shared contract. New contract SHA |
 | Two writers touched one file | Stop one writer. Compare both diffs. Merge in sequence |
 | Toolchain or service missing | Report the step that cannot run. The work is not done |
 | Test target is not the authorized database or Redis index | Stop before any write or migration. Fix the environment first |
@@ -376,6 +482,11 @@ permission rule refuses the command. A cleanup that needs a product-path delete 
 probe was in the wrong place. Verify the target before any delete.
 
 - Edit multi-line or quoted text with a Python script that asserts one exact match; never `sed` (L008).
+- When the string repeats in the file, anchor the replace on a nearby symbol or heading and
+  assert the match sits after that anchor. Never replace the first match blindly.
+- In zsh, hold a file list in an array, not a string. zsh does not split an unquoted variable,
+  so `git diff -- $FILES` gets one path.
+- Never send a tool call as a placeholder or an example: it runs.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
 - A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
 
@@ -395,7 +506,10 @@ step). Do not add, install, or require a hook. Each check runs as an explicit st
 
 ## 9. Anti-patterns
 
-- Module docs or a plan for a Fast-tier change.
+- Module docs or a full plan for a Fast-tier change; a Fast or Bug change without its plan mini.
+- An edit outside the planning paths before the plan is approved (§5 → Plan gate).
+- A user stop at a gate with no blocker; a review round on an approved commit.
+- A session that continues into the work of a position it does not hold (team mode).
 - One question per message during design.
 - Full code in the plan.
 - A frontend task before the contract SHA exists.
