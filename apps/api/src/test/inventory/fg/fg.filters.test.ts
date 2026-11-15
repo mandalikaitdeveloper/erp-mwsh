@@ -13,6 +13,7 @@ import {
 } from "../../../modules/application/inventory/fg/fg.schema.js";
 import { FGImportRowSchema } from "../../../modules/application/inventory/fg/import/import.schema.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "./fg-item.fixture.js";
 
 const PREFIX = "FG-FILTER-";
 const CATEGORY_A = "fg-filter-category-a";
@@ -26,16 +27,17 @@ let sizeBId: number;
 let token: string;
 
 async function cleanup() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { in: [CATEGORY_A, CATEGORY_B] } } });
+    await deleteItems({ sku: { startsWith: PREFIX } });
+    await deleteItemLeftovers(PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { slug: { in: [CATEGORY_A, CATEGORY_B] } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { in: [SIZE_A, SIZE_B] } } });
 }
 
 beforeAll(async () => {
     await cleanup();
     const [categoryA, categoryB, sizeA, sizeB] = await Promise.all([
-        prisma.finishGoodCategory.create({ data: { slug: CATEGORY_A, name: "FG Filter A" } }),
-        prisma.finishGoodCategory.create({ data: { slug: CATEGORY_B, name: "FG Filter B" } }),
+        prisma.itemCategory.create({ data: { slug: CATEGORY_A, name: "FG Filter A" } }),
+        prisma.itemCategory.create({ data: { slug: CATEGORY_B, name: "FG Filter B" } }),
         prisma.finishGoodSize.create({ data: { size: SIZE_A } }),
         prisma.finishGoodSize.create({ data: { size: SIZE_B } }),
     ]);
@@ -43,20 +45,18 @@ beforeAll(async () => {
     categoryBId = categoryB.id;
     sizeAId = sizeA.id;
     sizeBId = sizeB.id;
-    await prisma.finishGood.createMany({
-        data: [
-            { suffix: "A1", category_id: categoryAId, size_id: sizeAId },
-            { suffix: "A2", category_id: categoryAId, size_id: sizeAId },
-            { suffix: "AB", category_id: categoryAId, size_id: sizeBId },
-            { suffix: "BA", category_id: categoryBId, size_id: sizeAId },
-            { suffix: "BB", category_id: categoryBId, size_id: sizeBId },
-        ].map(({ suffix, ...relations }) => ({
-            ...relations,
-            code: `${PREFIX}${suffix}`,
-            slug: `fg-filter-${suffix.toLowerCase()}`,
-            name: `FG Filter ${suffix}`,
-        })),
-    });
+    // Item master (T6): items with the FG role; category on the item, size on the FG role row.
+    for (const { suffix, category_id, size_id } of [
+        { suffix: "A1", category_id: categoryAId, size_id: sizeAId },
+        { suffix: "A2", category_id: categoryAId, size_id: sizeAId },
+        { suffix: "AB", category_id: categoryAId, size_id: sizeBId },
+        { suffix: "BA", category_id: categoryBId, size_id: sizeAId },
+        { suffix: "BB", category_id: categoryBId, size_id: sizeBId },
+    ]) {
+        const item = await seedItem({ sku: `${PREFIX}${suffix}`, slug: `fg-filter-${suffix.toLowerCase()}`, name: `FG Filter ${suffix}` });
+        await prisma.item.update({ where: { id: item.id }, data: { category_id } });
+        await prisma.finishGoodDetail.update({ where: { item_id: item.id }, data: { size_id } });
+    }
     token = await encryptAccess({
         sub: TEST_STAFF_ID,
         role: "staff",
@@ -69,7 +69,7 @@ afterAll(cleanup);
 
 const query = (filters: QueryFGDTO = {}): QueryFGDTO => QueryFGSchema.parse({
     search: PREFIX,
-    sortBy: "code",
+    sortBy: "sku",
     sortOrder: "asc",
     ...filters,
 });
@@ -90,16 +90,16 @@ describe("FG category slug / actual size filters", () => {
         test(`${name}: list count, CSV and print agree`, async () => {
             const validated = query(filters);
             const listed = await fgService.list(validated);
-            expect(listed.items.map((item) => item.code)).toEqual(codes(expected));
+            expect(listed.items.map((item) => item.sku)).toEqual(codes(expected));
             expect(listed.total).toBe(expected.length);
             expect(listed.query).toEqual(validated);
 
             const printed = await fgService.exportRows(validated, { includeForecast: true });
-            expect(printed.rows.map((row) => row.code)).toEqual(codes(expected));
+            expect(printed.rows.map((row) => row.sku)).toEqual(codes(expected));
             const csv = await fgService.exportCsv(validated, { includeForecast: true });
             const parsed: unknown = parse(csv.toString("utf8"), { columns: true, bom: true });
             const rows = z.array(z.record(z.string(), z.string())).parse(parsed);
-            expect(rows.map((row) => row.CODE)).toEqual(codes(expected));
+            expect(rows.map((row) => row.SKU)).toEqual(codes(expected));
             for (const row of rows) expect(FGImportRowSchema.safeParse(row).success).toBe(true);
         });
     }
@@ -109,12 +109,12 @@ describe("FG category slug / actual size filters", () => {
         const first = await fgService.list({ ...filtered, page: 1 });
         const second = await fgService.list({ ...filtered, page: 2 });
         const third = await fgService.list({ ...filtered, page: 3 });
-        expect(first.items.map((item) => item.code)).toEqual(codes(["A1"]));
-        expect(second.items.map((item) => item.code)).toEqual(codes(["A2"]));
+        expect(first.items.map((item) => item.sku)).toEqual(codes(["A1"]));
+        expect(second.items.map((item) => item.sku)).toEqual(codes(["A2"]));
         expect(third.items).toEqual([]);
         expect([first.total, second.total, third.total]).toEqual([2, 2, 2]);
         const printed = await fgService.exportRows({ ...filtered, page: 3 }, { includeForecast: true });
-        expect(printed.rows.map((row) => row.code)).toEqual(codes(["A1", "A2"]));
+        expect(printed.rows.map((row) => row.sku)).toEqual(codes(["A1", "A2"]));
     });
 
     test("legacy IDs remain compatible and combine with value filters using AND", async () => {
@@ -123,7 +123,7 @@ describe("FG category slug / actual size filters", () => {
             { category_id: categoryAId, size_id: sizeAId, category_slug: CATEGORY_A, size: SIZE_A },
         ]) {
             const listed = await fgService.list(query(filters));
-            expect(listed.items.map((item) => item.code)).toEqual(codes(["A1", "A2"]));
+            expect(listed.items.map((item) => item.sku)).toEqual(codes(["A1", "A2"]));
             expect(listed.total).toBe(2);
         }
         for (const filters of [
@@ -152,7 +152,8 @@ describe("FG category slug / actual size filters", () => {
             total: z.number(),
             query: QueryFGSchema,
         }) }).parse(body).data;
-        expect(data.items.map((item) => item.code)).toEqual(codes(["A1", "A2"]));
+        // Default order is updated_at DESC; the seed writes the items one by one.
+        expect(data.items.map((item) => item.sku).sort()).toEqual(codes(["A1", "A2"]));
         expect(data.total).toBe(2);
         expect(data.query.category_slug).toBe(CATEGORY_A);
         expect(data.query.size).toBe(SIZE_A);
@@ -161,12 +162,12 @@ describe("FG category slug / actual size filters", () => {
         expect(printResponse.status).toBe(200);
         const printBody: unknown = await printResponse.json();
         const printed = z.object({ data: ResponseFGExportRowsSchema }).parse(printBody).data;
-        expect(printed.rows.map((row) => row.code).sort()).toEqual(codes(["A1", "A2"]));
+        expect(printed.rows.map((row) => row.sku).sort()).toEqual(codes(["A1", "A2"]));
         const csvResponse = await app.request(`${base}/export?${params}`, { headers });
         expect(csvResponse.status).toBe(200);
         expect(csvResponse.headers.get("Content-Type")).toContain("text/csv");
         const csvRows: unknown = parse(await csvResponse.text(), { columns: true, bom: true });
-        expect(z.array(z.record(z.string(), z.string())).parse(csvRows).map((row) => row.CODE).sort()).toEqual(codes(["A1", "A2"]));
+        expect(z.array(z.record(z.string(), z.string())).parse(csvRows).map((row) => row.SKU).sort()).toEqual(codes(["A1", "A2"]));
     });
 
     test("all full HTTP read endpoints reject invalid category and size with 422", async () => {

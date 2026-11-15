@@ -1,10 +1,15 @@
 import { describe, test, it, expect, beforeEach, afterEach } from "bun:test";
 import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import { FGImportRowSchema } from "../../../modules/application/inventory/fg/import/import.schema.js";
+import { deleteItemLeftovers, deleteItems, itemActor, seedItem } from "./fg-item.fixture.js";
 
-const ACTOR = "test.actor@test.local";
+// Item master (T6, N9): the FG service on `items` with the FG role row. No old FG table is read or written.
+
+const ACTOR_EMAIL = "test.actor@test.local";
+const ACTOR = itemActor(ACTOR_EMAIL);
 
 const createCountingDatabase = <T extends object>(database: T): {
     db: T;
@@ -30,7 +35,7 @@ const createCountingDatabase = <T extends object>(database: T): {
 };
 
 const BASE_FG = {
-    code:     "TEST-FG-001",
+    sku:      "TEST-FG-001",
     name:     "Test FG One",
     size:     99901,
     category: "Test Category 999",
@@ -38,9 +43,10 @@ const BASE_FG = {
 };
 
 async function cleanupFG() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "TEST-" } } });
+    await deleteItems({ sku: { startsWith: "TEST-" } });
+    await deleteItemLeftovers("TEST-");
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: "TEST-GROUP-" } } });
-    await prisma.finishGoodCategory.deleteMany({
+    await prisma.itemCategory.deleteMany({
         where: { name: { in: ["Test Category 999", "Brand New Category 999"] } },
     });
     await prisma.finishGoodSize.deleteMany({
@@ -48,8 +54,12 @@ async function cleanupFG() {
     });
 }
 
-beforeEach(cleanupFG);
-afterEach(cleanupFG);
+beforeEach(async () => {
+    await cleanupFG();
+});
+afterEach(async () => {
+    await cleanupFG();
+});
 
 describe("fgService.create", () => {
     test("creates FG with forecast_param", async () => {
@@ -59,12 +69,13 @@ describe("fgService.create", () => {
             safety_percentage: 150,
         }, ACTOR);
 
-        expect(result.code).toBe("TEST-FG-001");
+        expect(result.sku).toBe("TEST-FG-001");
         expect(result.slug).toBe("test-fg-one");
         expect(result.size).toBe(99901);
         expect(result.category).toBe("Test Category 999");
         expect(result.unit).toBe("PCS");
-        expect(result.updated_by).toBe(ACTOR);
+        expect(result.updated_by).toBe(ACTOR_EMAIL);
+        expect(result.roles).toEqual(["FG"]);
         expect(result.forecast_param).not.toBeNull();
         expect(result.forecast_param?.z_value).toBe(1.65);
         expect(result.forecast_param?.lead_time).toBe(30);
@@ -77,49 +88,47 @@ describe("fgService.create", () => {
         expect(result.forecast_param?.z_value).toBe(1.65);
         expect(result.forecast_param?.lead_time).toBe(30);
 
-        const fg = await prisma.finishGood.findFirst({
-            where: { slug: result.slug },
-            include: { forecast_param: true },
-        });
-        expect(fg?.forecast_param?.z_value).toBeNull();
-        expect(fg?.forecast_param?.lead_time).toBeNull();
+        const item = await prisma.item.findUniqueOrThrow({ where: { slug: result.slug }, select: { id: true } });
+        const param = await prisma.finishGoodForecastParam.findUnique({ where: { fg_id: item.id } });
+        expect(param?.z_value).toBeNull();
+        expect(param?.lead_time).toBeNull();
     });
 
     test("auto-generates slug from name (normalizeSlug)", async () => {
-        const result = await fgService.create({ ...BASE_FG, code: "TEST-FG ROSE 99", name: "Rose Product 99" }, ACTOR);
+        const result = await fgService.create({ ...BASE_FG, sku: "TEST-FG ROSE 99", name: "Rose Product 99" }, ACTOR);
         expect(result.slug).toBe("rose-product-99");
     });
 
     test("adds a suffix when normalized name slug collides", async () => {
-        const first = await fgService.create({ ...BASE_FG, code: "TEST-FG-ROSE-01", name: "Rose/01" }, ACTOR);
-        const second = await fgService.create({ ...BASE_FG, code: "TEST-FG-ROSE-02", name: "Rose01" }, ACTOR);
+        const first = await fgService.create({ ...BASE_FG, sku: "TEST-FG-ROSE-01", name: "Rose/01" }, ACTOR);
+        const second = await fgService.create({ ...BASE_FG, sku: "TEST-FG-ROSE-02", name: "Rose01" }, ACTOR);
 
         expect(first.slug).toBe("rose01");
         expect(second.slug).toBe("rose01-2");
 
-        const stored = await prisma.finishGood.findMany({
-            where: { code: { in: ["TEST-FG-ROSE-01", "TEST-FG-ROSE-02"] } },
-            orderBy: { code: "asc" },
+        const stored = await prisma.item.findMany({
+            where: { sku: { in: ["TEST-FG-ROSE-01", "TEST-FG-ROSE-02"] } },
+            orderBy: { sku: "asc" },
             select: { slug: true },
         });
         expect(stored.map((row) => row.slug)).toEqual(["rose01", "rose01-2"]);
     });
 
     test("rejects a name that normalizes to an empty slug", async () => {
-        await expect(fgService.create({ ...BASE_FG, code: "TEST-FG-SLUG-EMPTY", name: "///" }, ACTOR))
+        await expect(fgService.create({ ...BASE_FG, sku: "TEST-FG-SLUG-EMPTY", name: "///" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("slug") });
     });
 
-    test("throws 400 on duplicate code", async () => {
+    test("refuses a duplicate SKU with ITEM_SKU_TAKEN", async () => {
         await fgService.create(BASE_FG, ACTOR);
         await expect(fgService.create({ ...BASE_FG, name: "A Different Product" }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 400, message: "Kode FG sudah digunakan" });
+            .rejects.toMatchObject({ statusCode: 409, code: ITEM_ERROR_CODE.ITEM_SKU_TAKEN });
     });
 
     test("inline-creates new category on first use", async () => {
         const result = await fgService.create({ ...BASE_FG, category: "Brand New Category 999" }, ACTOR);
         expect(result.category).toBe("Brand New Category 999");
-        const cat = await prisma.finishGoodCategory.findFirst({ where: { name: "Brand New Category 999" } });
+        const cat = await prisma.itemCategory.findFirst({ where: { name: "Brand New Category 999" } });
         expect(cat).not.toBeNull();
     });
 
@@ -134,16 +143,16 @@ describe("fgService.create", () => {
     });
 
     test("blank/null/omitted category stores null instead of junk master rows", async () => {
-        const blank = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-BLANK", category: "" }, ACTOR);
-        const nullCat = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-NULL", size: 99902, category: null }, ACTOR);
-        const omitted = await fgService.create({ ...BASE_FG, code: "TEST-FG-CAT-OMIT", size: 99903, category: undefined }, ACTOR);
+        const blank = await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAT-BLANK", category: "" }, ACTOR);
+        const nullCat = await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAT-NULL", size: 99902, category: null }, ACTOR);
+        const omitted = await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAT-OMIT", size: 99903, category: undefined }, ACTOR);
 
         expect(blank.category).toBeNull();
         expect(nullCat.category).toBeNull();
         expect(omitted.category).toBeNull();
 
-        const stored = await prisma.finishGood.findMany({
-            where: { code: { in: ["TEST-FG-CAT-BLANK", "TEST-FG-CAT-NULL", "TEST-FG-CAT-OMIT"] } },
+        const stored = await prisma.item.findMany({
+            where: { sku: { in: ["TEST-FG-CAT-BLANK", "TEST-FG-CAT-NULL", "TEST-FG-CAT-OMIT"] } },
             select: { category_id: true },
         });
         expect(stored).toHaveLength(3);
@@ -151,14 +160,14 @@ describe("fgService.create", () => {
     });
 
     test("blank/null unit falls back to PCS instead of an empty unit row", async () => {
-        const blank = await fgService.create({ ...BASE_FG, code: "TEST-FG-UNIT-BLANK", unit: "" }, ACTOR);
-        const nullUnit = await fgService.create({ ...BASE_FG, code: "TEST-FG-UNIT-NULL", size: 99902, unit: null }, ACTOR);
+        const blank = await fgService.create({ ...BASE_FG, sku: "TEST-FG-UNIT-BLANK", unit: "" }, ACTOR);
+        const nullUnit = await fgService.create({ ...BASE_FG, sku: "TEST-FG-UNIT-NULL", size: 99902, unit: null }, ACTOR);
 
         expect(blank.unit).toBe("PCS");
         expect(nullUnit.unit).toBe("PCS");
 
-        const stored = await prisma.finishGood.findMany({
-            where: { code: { in: ["TEST-FG-UNIT-BLANK", "TEST-FG-UNIT-NULL"] } },
+        const stored = await prisma.item.findMany({
+            where: { sku: { in: ["TEST-FG-UNIT-BLANK", "TEST-FG-UNIT-NULL"] } },
             include: { unit: true },
         });
         expect(stored.map((row) => row.unit?.name)).toEqual(["PCS", "PCS"]);
@@ -168,22 +177,25 @@ describe("fgService.create", () => {
 describe("fgService.update", () => {
     test("updates name and sets updated_by", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-one", { name: "Updated Name" }, "editor@test.local");
+        const result = await fgService.update("test-fg-one", { name: "Updated Name" }, itemActor("editor@test.local"));
         expect(result.name).toBe("Updated Name");
         expect(result.updated_by).toBe("editor@test.local");
     });
 
-    test("never mutates slug", async () => {
+    test("never mutates slug, and refuses a SKU change with ITEM_SKU_LOCKED (IM1a)", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.update("test-fg-one", { code: "TEST-FG-CHANGED", name: "New Name" }, ACTOR);
+        const result = await fgService.update("test-fg-one", { name: "New Name" }, ACTOR);
         expect(result.slug).toBe("test-fg-one");
-        expect(result.code).toBe("TEST-FG-001");
+        expect(result.sku).toBe("TEST-FG-001");
 
-        const stored = await prisma.finishGood.findUniqueOrThrow({
-            where: { code: "TEST-FG-001" },
-            select: { code: true, slug: true },
+        await expect(fgService.update("test-fg-one", { sku: "TEST-FG-CHANGED" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 422, code: ITEM_ERROR_CODE.ITEM_SKU_LOCKED });
+
+        const stored = await prisma.item.findUniqueOrThrow({
+            where: { sku: "TEST-FG-001" },
+            select: { sku: true, slug: true },
         });
-        expect(stored).toEqual({ code: "TEST-FG-001", slug: "test-fg-one" });
+        expect(stored).toEqual({ sku: "TEST-FG-001", slug: "test-fg-one" });
     });
 
     test("updates forecast_param when forecast fields provided", async () => {
@@ -274,7 +286,7 @@ describe("fgService.update", () => {
         const result = await fgService.update("test-fg-one", { category: null }, ACTOR);
         expect(result.category).toBeNull();
 
-        const stored = await prisma.finishGood.findUniqueOrThrow({
+        const stored = await prisma.item.findUniqueOrThrow({
             where: { slug: "test-fg-one" },
             select: { category_id: true },
         });
@@ -292,7 +304,7 @@ describe("fgService.update", () => {
         const result = await fgService.update("test-fg-one", { unit: null }, ACTOR);
         expect(result.unit).toBeNull();
 
-        const stored = await prisma.finishGood.findUniqueOrThrow({
+        const stored = await prisma.item.findUniqueOrThrow({
             where: { slug: "test-fg-one" },
             select: { unit_id: true },
         });
@@ -310,9 +322,9 @@ describe("fgService.update", () => {
 describe("fgService.list is_others filter", () => {
     test("filters by is_others boolean", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902, is_others: true }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-002", name: "FG Two", size: 99902, is_others: true }, ACTOR);
 
-        const { items } = await fgService.list({ is_others: true, page: 1, take: 20 });
+        const { items } = await fgService.list({ is_others: true, search: "TEST-FG-", page: 1, take: 20 });
         expect(items).toHaveLength(1);
         expect(items[0]!.slug).toBe("fg-two");
     });
@@ -336,43 +348,43 @@ describe("fgService.list search", () => {
             ["TEST-FG-GRP-0-UNGROUPED", "Group 0 Ungrouped"],
         ] as const;
         const rows = [];
-        for (const [code, name] of inputs) {
-            rows.push(await fgService.create({ ...BASE_FG, code, name }, ACTOR));
+        for (const [sku, name] of inputs) {
+            rows.push(await fgService.create({ ...BASE_FG, sku, name }, ACTOR));
         }
-        const stored = await prisma.finishGood.findMany({
+        const stored = await prisma.item.findMany({
             where: { slug: { in: rows.map((row) => row.slug) } },
-            select: { id: true, code: true },
+            select: { id: true, sku: true },
         });
-        const idByCode = new Map(stored.map((row) => [row.code, row.id]));
+        const idBySku = new Map(stored.map((row) => [row.sku, row.id]));
         const roles = ["MAIN_BOTTLE", "VIAL", "ATOMIZER", "SINGLE", null] as const;
         for (const [index, role] of roles.entries()) {
             await prisma.finishGoodForecastParam.update({
-                where: { fg_id: idByCode.get(inputs[index]![0])! },
+                where: { fg_id: idBySku.get(inputs[index]![0])! },
                 data: { forecast_group_id: alpha.id, forecast_role: role },
             });
         }
         await prisma.finishGoodForecastParam.update({
-            where: { fg_id: idByCode.get(inputs[5]![0])! },
+            where: { fg_id: idBySku.get(inputs[5]![0])! },
             data: { forecast_group_id: beta.id, forecast_role: "MAIN_BOTTLE" },
         });
 
         const first = await fgService.list({
             search: "TEST-FG-GRP-",
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
             page: 1,
             take: 4,
         });
         const second = await fgService.list({
             search: "TEST-FG-GRP-",
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
             page: 2,
             take: 4,
         });
         const items = [...first.items, ...second.items];
 
-        expect(items.map((item) => item.code)).toEqual(inputs.map(([code]) => code));
+        expect(items.map((item) => item.sku)).toEqual(inputs.map(([sku]) => sku));
         expect(items[0]?.forecast_group).toEqual({
             id: alpha.id,
             name: "Alpha",
@@ -384,9 +396,9 @@ describe("fgService.list search", () => {
     });
 
     test("uses three database calls for one or many rows", async () => {
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-1", name: "Query Cap 1" }, ACTOR);
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-2", name: "Query Cap 2" }, ACTOR);
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-CAP-3", name: "Query Cap 3" }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAP-1", name: "Query Cap 1" }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAP-2", name: "Query Cap 2" }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-CAP-3", name: "Query Cap 3" }, ACTOR);
         const oneRowDatabase = createCountingDatabase(prisma);
         await fgService.list(
             { search: "TEST-FG-CAP-", page: 1, take: 1 },
@@ -402,71 +414,66 @@ describe("fgService.list search", () => {
         expect(manyRowDatabase.callCount()).toBe(oneRowDatabase.callCount());
     });
 
-    test("matches by code as well as name", async () => {
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-CODEONLY", name: "Unrelated Label" }, ACTOR);
+    test("matches by SKU as well as name", async () => {
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-CODEONLY", name: "Unrelated Label" }, ACTOR);
 
-        const byCode = await fgService.list({ search: "CODEONLY", page: 1, take: 20 });
-        expect(byCode.items.find((item) => item.code === "TEST-FG-CODEONLY")).toBeDefined();
+        const bySku = await fgService.list({ search: "CODEONLY", page: 1, take: 20 });
+        expect(bySku.items.find((item) => item.sku === "TEST-FG-CODEONLY")).toBeDefined();
 
         const byName = await fgService.list({ search: "Unrelated", page: 1, take: 20 });
-        expect(byName.items.find((item) => item.code === "TEST-FG-CODEONLY")).toBeDefined();
+        expect(byName.items.find((item) => item.sku === "TEST-FG-CODEONLY")).toBeDefined();
     });
 });
 
 describe("fgService.setForecastEligibility", () => {
     test("bulk-sets is_others on the given slugs, skipping soft-deleted", async () => {
         const fg1 = await fgService.create(BASE_FG, ACTOR);
-        const fg2 = await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-003", name: "FG Three", size: 99903 }, ACTOR);
+        const fg2 = await fgService.create({ ...BASE_FG, sku: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-003", name: "FG Three", size: 99903 }, ACTOR);
         await fgService.softDelete("fg-three", ACTOR);
 
         const result = await fgService.setForecastEligibility(
-            [fg1.slug, fg2.slug, "test-fg-003"],
+            [fg1.slug, fg2.slug, "fg-three"],
             true,
             ACTOR,
         );
 
         expect(result).toEqual({ affected: 2 });
-        expect((await prisma.finishGood.findFirst({ where: { slug: fg1.slug } }))?.is_others).toBe(true);
-        expect((await prisma.finishGood.findFirst({ where: { slug: fg2.slug } }))?.is_others).toBe(true);
-        expect((await prisma.finishGood.findFirst({ where: { slug: "fg-three" } }))?.is_others).toBe(false);
+        expect((await prisma.item.findFirst({ where: { slug: fg1.slug } }))?.is_others).toBe(true);
+        expect((await prisma.item.findFirst({ where: { slug: fg2.slug } }))?.is_others).toBe(true);
+        expect((await prisma.item.findFirst({ where: { slug: "fg-three" } }))?.is_others).toBe(false);
     });
 });
 
 describe("fgService.changeBulkStatus", () => {
     const originalTimestamp = new Date("2020-01-01T00:00:00.000Z");
-    const seed = (slug: string, status: "ACTIVE" | "FAVOURITE" = "ACTIVE", deleted_at: Date | null = null) =>
-        prisma.finishGood.create({
-            data: {
-                code: `TEST-${slug}`,
-                name: slug,
-                slug,
-                status,
-                updated_by: "original@test.local",
-                updated_at: originalTimestamp,
-                deleted_at,
-            },
+    const seed = async (slug: string, status: "ACTIVE" | "NEW_LAUNCHING" = "ACTIVE", deleted_at: Date | null = null) => {
+        const item = await seedItem({ sku: `TEST-${slug}`, slug, status, deleted_at });
+        return prisma.item.update({
+            where: { id: item.id },
+            data: { updated_by: "original@test.local", updated_at: originalTimestamp },
         });
+    };
 
     test("sets only the selected statuses that differ from the target", async () => {
         const changed = await seed("bulk-status-changed");
-        const same = await seed("bulk-status-same", "FAVOURITE");
+        const same = await seed("bulk-status-same", "NEW_LAUNCHING");
         const unselected = await seed("bulk-status-unselected");
-        const request = { slugs: [changed.slug, same.slug, changed.slug], status: "FAVOURITE" as const };
+        const request = { slugs: [changed.slug, same.slug, changed.slug], status: "NEW_LAUNCHING" as const };
 
         expect(await fgService.changeBulkStatus(request, ACTOR))
             .toEqual({ changed_count: 1, firstChangedSlug: changed.slug });
 
-        const saved = await prisma.finishGood.findUniqueOrThrow({ where: { id: changed.id } });
-        expect(saved.status).toBe("FAVOURITE");
-        expect(saved.updated_by).toBe(ACTOR);
+        const saved = await prisma.item.findUniqueOrThrow({ where: { id: changed.id } });
+        expect(saved.status).toBe("NEW_LAUNCHING");
+        expect(saved.updated_by).toBe(ACTOR_EMAIL);
         expect(saved.updated_at.getTime()).toBeGreaterThan(originalTimestamp.getTime());
-        expect(await prisma.finishGood.findUnique({ where: { id: same.id } })).toEqual(same);
-        expect(await prisma.finishGood.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
+        expect(await prisma.item.findUnique({ where: { id: same.id } })).toEqual(same);
+        expect(await prisma.item.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
 
-        expect(await fgService.changeBulkStatus(request, "replay@test.local"))
+        expect(await fgService.changeBulkStatus(request, itemActor("replay@test.local")))
             .toEqual({ changed_count: 0, firstChangedSlug: null });
-        expect(await prisma.finishGood.findUnique({ where: { id: changed.id } })).toEqual(saved);
+        expect(await prisma.item.findUnique({ where: { id: changed.id } })).toEqual(saved);
     });
 
     test("refuses the entire batch when a selected product is missing or trashed", async () => {
@@ -474,18 +481,18 @@ describe("fgService.changeBulkStatus", () => {
         const trashed = await seed("bulk-status-trashed", "ACTIVE", originalTimestamp);
         const missing = "bulk-status-missing";
 
-        await expect(fgService.changeBulkStatus({ slugs: [live.slug, trashed.slug, missing], status: "PENDING" }, ACTOR))
+        await expect(fgService.changeBulkStatus({ slugs: [live.slug, trashed.slug, missing], status: "DISCONTINUE" }, ACTOR))
             .rejects.toMatchObject({
                 statusCode: 409,
                 code: FG_BULK_STATUS_BLOCKED,
                 details: { blocked: [
-                    { slug: trashed.slug, code: null, reason: "UNAVAILABLE" },
-                    { slug: missing, code: null, reason: "UNAVAILABLE" },
+                    { slug: trashed.slug, sku: null, reason: "UNAVAILABLE" },
+                    { slug: missing, sku: null, reason: "UNAVAILABLE" },
                 ] },
             });
 
-        expect(await prisma.finishGood.findUnique({ where: { id: live.id } })).toEqual(live);
-        expect(await prisma.finishGood.findUnique({ where: { id: trashed.id } })).toEqual(trashed);
+        expect(await prisma.item.findUnique({ where: { id: live.id } })).toEqual(live);
+        expect(await prisma.item.findUnique({ where: { id: trashed.id } })).toEqual(trashed);
     });
 
     test("the second overlapping batch sees the committed status and changes nothing", async () => {
@@ -493,22 +500,22 @@ describe("fgService.changeBulkStatus", () => {
         const right = await seed("bulk-status-race-right");
 
         const results = await Promise.all([
-            fgService.changeBulkStatus({ slugs: [left.slug, right.slug], status: "PENDING" }, ACTOR),
-            fgService.changeBulkStatus({ slugs: [right.slug, left.slug], status: "PENDING" }, ACTOR),
+            fgService.changeBulkStatus({ slugs: [left.slug, right.slug], status: "DISCONTINUE" }, ACTOR),
+            fgService.changeBulkStatus({ slugs: [right.slug, left.slug], status: "DISCONTINUE" }, ACTOR),
         ]);
 
         expect(results.map((result) => result.changed_count).sort()).toEqual([0, 2]);
-        expect(await prisma.finishGood.count({ where: {
-            id: { in: [left.id, right.id] }, status: "PENDING", updated_by: ACTOR,
+        expect(await prisma.item.count({ where: {
+            id: { in: [left.id, right.id] }, status: "DISCONTINUE", updated_by: ACTOR_EMAIL,
         } })).toBe(2);
     });
 });
 
 describe("fgService.changeStatus", () => {
-    test("changes status to FAVOURITE", async () => {
+    test("changes status to DISCONTINUE", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        const result = await fgService.changeStatus("test-fg-one", "FAVOURITE", ACTOR);
-        expect(result.status).toBe("FAVOURITE");
+        const result = await fgService.changeStatus("test-fg-one", "DISCONTINUE", ACTOR);
+        expect(result.status).toBe("DISCONTINUE");
     });
 
     test("throws 404 on unknown slug", async () => {
@@ -522,8 +529,8 @@ describe("fgService.softDelete and restore", () => {
         await fgService.create(BASE_FG, ACTOR);
         await fgService.softDelete("test-fg-one", ACTOR);
 
-        const fg = await prisma.finishGood.findFirst({ where: { slug: "test-fg-one" } });
-        expect(fg?.deleted_at).not.toBeNull();
+        const item = await prisma.item.findFirst({ where: { slug: "test-fg-one" } });
+        expect(item?.deleted_at).not.toBeNull();
     });
 
     test("softDeleted FG not returned by detail", async () => {
@@ -549,34 +556,34 @@ describe("fgService.softDelete and restore", () => {
         await fgService.create(BASE_FG, ACTOR);
         await fgService.softDelete("test-fg-one", ACTOR);
         const result = await fgService.restore("test-fg-one", ACTOR);
-        expect(result.fg.deleted_at).toBeNull();
+        expect(result.deleted_at).toBeNull();
     });
 });
 
 describe("fgService.clean", () => {
     test("deletes all trash records and returns count", async () => {
         await fgService.create(BASE_FG, ACTOR);
-        await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
+        await fgService.create({ ...BASE_FG, sku: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
         await fgService.softDelete("test-fg-one", ACTOR);
         await fgService.softDelete("fg-two", ACTOR);
 
-        const { count } = await fgService.clean();
+        const { count } = await fgService.clean(ACTOR);
         expect(count).toBeGreaterThanOrEqual(2);
 
-        const trash = await prisma.finishGood.count({
-            where: { code: { in: ["TEST-FG-001", "TEST-FG-002"] }, deleted_at: { not: null } },
+        const trash = await prisma.item.count({
+            where: { sku: { in: ["TEST-FG-001", "TEST-FG-002"] }, deleted_at: { not: null } },
         });
         expect(trash).toBe(0);
     });
 
     test("returns count 0 when no trash", async () => {
-        const { count } = await fgService.clean();
+        const { count } = await fgService.clean(ACTOR);
         expect(count).toBe(0);
     });
 });
 
 describe("fgService race condition", () => {
-    test("parallel create with same code → 1 success + 1 BadRequestError 400", async () => {
+    test("parallel create with same SKU → 1 success + 1 ITEM_SKU_TAKEN 409", async () => {
         const results = await Promise.allSettled([
             fgService.create(BASE_FG, ACTOR),
             fgService.create(BASE_FG, ACTOR),
@@ -587,41 +594,47 @@ describe("fgService race condition", () => {
 
         expect(fulfilled).toHaveLength(1);
         expect(rejected).toHaveLength(1);
-        expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ statusCode: 400 });
+        expect((rejected[0] as PromiseRejectedResult).reason)
+            .toMatchObject({ statusCode: 409, code: ITEM_ERROR_CODE.ITEM_SKU_TAKEN });
     });
 });
 
 // ── exportCsv ────────────────────────────────────────────────────────────────
 
-const mockDecimal = (n: number) => ({ toNumber: () => n } as unknown as { toNumber: () => number });
+const mockDecimal = (n: number) => ({ toNumber: () => n });
 
 const mockFGForExport = {
     id:          "aaaaaaaa-0000-0000-0000-000000000001",
-    code:        "EXP-001",
+    sku:         "EXP-001",
     slug:        "exp-001",
     name:        "Export Test FG",
-    gender:      "UNISEX" as const,
     status:      "ACTIVE" as const,
-    description: null,
     is_others:   false,
     updated_by:  "admin@test.local",
     created_at:  new Date("2026-01-01"),
     updated_at:  new Date("2026-01-02"),
     deleted_at:  null,
-    size_id:     1,
     category_id: 1,
     unit_id:     1,
-    size:        { id: 1, size: 60 },
     category:    { id: 1, name: "T-Shirt", slug: "t-shirt" },
     unit:        { id: 1, name: "PCS" },
-    forecast_param: {
-        fg_id:                    "aaaaaaaa-0000-0000-0000-000000000001",
-        z_value:                  mockDecimal(1.65),
-        lead_time:                14,
-        distribution_percentage:  mockDecimal(30),
-        safety_percentage:        mockDecimal(15),
-        created_at:               new Date(),
-        updated_at:               new Date(),
+    rm_detail:   null,
+    fg_detail: {
+        item_id:     "aaaaaaaa-0000-0000-0000-000000000001",
+        gender:      "UNISEX" as const,
+        description: null,
+        size_id:     1,
+        removed_at:  null,
+        size:        { id: 1, size: 60 },
+        forecast_param: {
+            fg_id:                    "aaaaaaaa-0000-0000-0000-000000000001",
+            z_value:                  mockDecimal(1.65),
+            lead_time:                14,
+            distribution_percentage:  mockDecimal(30),
+            safety_percentage:        mockDecimal(15),
+            forecast_group:           null,
+            forecast_role:            null,
+        },
     },
 };
 
@@ -638,20 +651,41 @@ const parseCsvHeaders = (buf: Buffer): string[] => {
         .map((h: string) => h.trim().replace(/^"|"$/g, ""));
 };
 
+type ItemDelegate = typeof prisma.item;
+
+/**
+ * Replaces the item count and read of the export with fixed rows; `restore` puts the originals back.
+ * Direct assignment, as before T6: a `spyOn` on the Prisma delegate does not reach the service.
+ */
+const mockExportReads = () => {
+    const original = { count: prisma.item.count, findMany: prisma.item.findMany };
+    const setCount = (total: number): void => {
+        prisma.item.count = (() => Promise.resolve(total)) as unknown as ItemDelegate["count"];
+    };
+    const setRows = (rows: unknown[]): void => {
+        prisma.item.findMany = (() => Promise.resolve(rows)) as unknown as ItemDelegate["findMany"];
+    };
+    setCount(1);
+    setRows([mockFGForExport]);
+    return {
+        setCount,
+        setRows,
+        restore: (): void => {
+            prisma.item.count = original.count;
+            prisma.item.findMany = original.findMany;
+        },
+    };
+};
+
 describe("exportCsv", () => {
-    let origCount: any;
-    let origFindMany: any;
+    let mocks: ReturnType<typeof mockExportReads>;
 
     beforeEach(() => {
-        origCount = prisma.finishGood.count;
-        origFindMany = prisma.finishGood.findMany;
-        prisma.finishGood.count = (() => Promise.resolve(1)) as any;
-        prisma.finishGood.findMany = (() => Promise.resolve([mockFGForExport])) as any;
+        mocks = mockExportReads();
     });
 
     afterEach(() => {
-        if (origCount) prisma.finishGood.count = origCount;
-        if (origFindMany) prisma.finishGood.findMany = origFindMany;
+        mocks.restore();
     });
 
     it("returns Buffer with all 14 headers by default", async () => {
@@ -659,7 +693,7 @@ describe("exportCsv", () => {
         expect(buf).toBeInstanceOf(Buffer);
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("SLUG");
-        expect(headers).toContain("CODE");
+        expect(headers).toContain("SKU");
         expect(headers).toContain("NAME");
         expect(headers).toContain("STATUS");
         expect(headers).toContain("UPDATED BY");
@@ -668,23 +702,23 @@ describe("exportCsv", () => {
         // Header order: SLUG first
         const csv = buf.toString("utf-8");
         const headerLine = csv.split("\n")[0]!;
-        expect(headerLine).toContain("SLUG,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION");
+        expect(headerLine).toContain("SLUG,SKU,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION");
     });
 
-    it("visibleColumns=code,name — only 2 columns", async () => {
+    it("visibleColumns=sku,name — only 2 columns", async () => {
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "code,name" },
+            { ...baseExportQuery, visibleColumns: "sku,name" },
             { includeForecast: true },
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(2);
-        expect(headers[0]).toBe("CODE");
+        expect(headers[0]).toBe("SKU");
         expect(headers[1]).toBe("NAME");
     });
 
     it("visibleColumns can include display-only status column", async () => {
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "code,status" },
+            { ...baseExportQuery, visibleColumns: "sku,status" },
             { includeForecast: true },
         );
         const headers = parseCsvHeaders(buf);
@@ -694,12 +728,12 @@ describe("exportCsv", () => {
 
     it("invalid visibleColumns keys are silently filtered out", async () => {
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "code,INVALID_KEY,name" },
+            { ...baseExportQuery, visibleColumns: "sku,INVALID_KEY,name" },
             { includeForecast: true },
         );
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(2);
-        expect(headers).toContain("CODE");
+        expect(headers).toContain("SKU");
         expect(headers).toContain("NAME");
     });
 
@@ -722,16 +756,16 @@ describe("exportCsv", () => {
     });
 
     it("throws BadRequestError 400 when count > EXPORT_MAX_ROWS", async () => {
-        prisma.finishGood.count = (() => Promise.resolve(50_001)) as any;
+        mocks.setCount(50_001);
         await expect(
             fgService.exportCsv(baseExportQuery, { includeForecast: true }),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     it("exports OTHERS column reflecting is_others", async () => {
-        prisma.finishGood.findMany = (() => Promise.resolve([{ ...mockFGForExport, is_others: true }])) as any;
+        mocks.setRows([{ ...mockFGForExport, is_others: true }]);
         const buf = await fgService.exportCsv(
-            { ...baseExportQuery, visibleColumns: "slug,code,others" },
+            { ...baseExportQuery, visibleColumns: "slug,sku,others" },
             { includeForecast: true },
         );
         const headers = parseCsvHeaders(buf);
@@ -748,7 +782,7 @@ describe("exportCsv", () => {
             {
                 ...baseExportQuery,
                 // only import-compatible keys — exclude display-only (status, updatedBy)
-                visibleColumns: "slug,code,safety,name,category,gender,size,uom,distribution,zValue,leadTime",
+                visibleColumns: "slug,sku,safety,name,category,gender,size,uom,distribution,zValue,leadTime",
             },
             { includeForecast: true },
         );
@@ -767,19 +801,14 @@ describe("exportCsv", () => {
 });
 
 describe("exportRows", () => {
-    let origCount: any;
-    let origFindMany: any;
+    let mocks: ReturnType<typeof mockExportReads>;
 
     beforeEach(() => {
-        origCount = prisma.finishGood.count;
-        origFindMany = prisma.finishGood.findMany;
-        prisma.finishGood.count = (() => Promise.resolve(1)) as any;
-        prisma.finishGood.findMany = (() => Promise.resolve([mockFGForExport])) as any;
+        mocks = mockExportReads();
     });
 
     afterEach(() => {
-        if (origCount) prisma.finishGood.count = origCount;
-        if (origFindMany) prisma.finishGood.findMany = origFindMany;
+        mocks.restore();
     });
 
     it("returns all 14 columns by default, same shape as exportCsv", async () => {
@@ -788,16 +817,16 @@ describe("exportRows", () => {
         expect(data.columns.map((c) => c.key)).toContain("slug");
         expect(data.columns[0]).toEqual({ key: "slug", label: "SLUG" });
         expect(data.rows).toHaveLength(1);
-        expect(data.rows[0]).toMatchObject({ code: mockFGForExport.code, name: mockFGForExport.name });
+        expect(data.rows[0]).toMatchObject({ sku: mockFGForExport.sku, name: mockFGForExport.name });
     });
 
-    it("visibleColumns=code,name — only 2 columns, same subset as exportCsv", async () => {
+    it("visibleColumns=sku,name — only 2 columns, same subset as exportCsv", async () => {
         const data = await fgService.exportRows(
-            { ...baseExportQuery, visibleColumns: "code,name" },
+            { ...baseExportQuery, visibleColumns: "sku,name" },
             { includeForecast: true },
         );
-        expect(data.columns.map((c) => c.key)).toEqual(["code", "name"]);
-        expect(Object.keys(data.rows[0]!).sort()).toEqual(["code", "name"]);
+        expect(data.columns.map((c) => c.key)).toEqual(["sku", "name"]);
+        expect(Object.keys(data.rows[0]!).sort()).toEqual(["name", "sku"]);
     });
 
     it("includeForecast: false — forecast columns absent from both columns and rows", async () => {
@@ -811,7 +840,7 @@ describe("exportRows", () => {
     });
 
     it("throws BadRequestError 400 when count > EXPORT_MAX_ROWS", async () => {
-        prisma.finishGood.count = (() => Promise.resolve(50_001)) as any;
+        mocks.setCount(50_001);
         await expect(
             fgService.exportRows(baseExportQuery, { includeForecast: true }),
         ).rejects.toMatchObject({ statusCode: 400 });

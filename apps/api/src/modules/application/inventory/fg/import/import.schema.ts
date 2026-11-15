@@ -1,5 +1,12 @@
 export * from "@erp/shared/inventory/fg/import/import.schema";
-import { FG_IMPORT_HEADERS } from "@erp/shared/inventory/fg/import/import.schema";
+import { z } from "zod";
+import { FG_IMPORT_HEADERS, FGImportJobPayloadSchema } from "@erp/shared/inventory/fg/import/import.schema";
+import { ImportActorKeysSchema } from "../../shared/item-import.shared.js";
+
+// ── Worker payload (BE-internal, J04): the shared payload plus the actor's role keys at execute ──
+export const FGImportWorkerPayloadSchema = FGImportJobPayloadSchema.extend({ actor_keys: ImportActorKeysSchema });
+export type FGImportWorkerPayloadDTO = z.input<typeof FGImportWorkerPayloadSchema>;
+export type FGImportWorkerPayload = FGImportWorkerPayloadDTO;
 
 // ── Sanitizers (BE-internal) ───────────────────────────────────────────────────
 const sanitizeString = (val: unknown): unknown => {

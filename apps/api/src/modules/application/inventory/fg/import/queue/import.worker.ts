@@ -6,10 +6,9 @@ import { redisClient } from "../../../../../../config/redis.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
-import { bulkUpsertFG, chunkArray, type BulkFGRow } from "../bulk/bulk.upsert.js";
-import { enqueueFGSheetResyncAll } from "../../sheet/sheet.queue.js";
-import { enqueueRawMaterialTrashSync } from "../../../shared/rm-trash.shared.js";
-import { FGImportJobPayloadSchema, type FGImportJobPayload, type FGImportJobResult, type FGImportPreviewRow } from "../import.schema.js";
+import { bulkUpsertFG, chunkArray, type BulkFGRow, type SavedFGRow } from "../bulk/bulk.upsert.js";
+import { enqueueImportSheetResync, importActorOf } from "../../../shared/item-import.shared.js";
+import { FGImportWorkerPayloadSchema, type FGImportWorkerPayload, type FGImportJobResult, type FGImportPreviewRow } from "../import.schema.js";
 
 const PREFIX = "fg:import";
 
@@ -35,7 +34,10 @@ const namesBySlug = (names: Set<string>): Map<string, string> => {
     return bySlug;
 };
 
-/** Upserts the FG categories, sizes, and units of an import with one statement per chunk and kind. */
+/**
+ * Upserts the categories (one `item_categories` list, IM16), sizes, and units of an import with one
+ * statement per chunk and kind.
+ */
 export async function upsertFGImportMasters(
     tx: Prisma.TransactionClient,
     input: FGImportMasterInput,
@@ -44,9 +46,9 @@ export async function upsertFGImportMasters(
     const categoryIdBySlug = new Map<string, number>();
     for (const chunk of chunkArray([...namesBySlug(input.categoryNames)], chunkSize)) {
         const rows = await tx.$queryRaw<Array<{ id: number; slug: string }>>`
-            INSERT INTO finish_good_categories (slug, name)
-            SELECT * FROM unnest(${chunk.map(([slug]) => slug)}::varchar[], ${chunk.map(([, name]) => name)}::varchar[])
-            ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+            INSERT INTO item_categories (slug, name, created_at, updated_at)
+            SELECT slug, name, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC') FROM unnest(${chunk.map(([slug]) => slug)}::varchar[], ${chunk.map(([, name]) => name)}::varchar[]) AS c(slug, name)
+            ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, updated_at = (NOW() AT TIME ZONE 'UTC')
             RETURNING id, slug
         `;
         for (const row of rows) categoryIdBySlug.set(row.slug, row.id);
@@ -82,9 +84,11 @@ export async function upsertFGImportMasters(
 }
 
 export async function processFGImportJob(
-    job: Job<FGImportJobPayload>,
+    job: Job<FGImportWorkerPayload>,
 ): Promise<FGImportJobResult> {
-    const { import_id, mode, actorEmail } = FGImportJobPayloadSchema.parse(job.data);
+    // J06: parse first; actor_keys holds only the role keys of ITEM_IMPORT_ACTOR_KEYS.
+    const { import_id, mode, actorEmail, actor_keys } = FGImportWorkerPayloadSchema.parse(job.data);
+    const actor = importActorOf(actorEmail, actor_keys);
 
     await job.updateProgress(10);
 
@@ -104,33 +108,29 @@ export async function processFGImportJob(
 
     await job.updateProgress(20);
 
-    // Filter valid rows
-    // Normalize older cached previews too: empty slugs must use the CODE path.
+    // Normalize older cached previews too: empty slugs must use the SKU path.
     const validRows = cache.rows
         .filter((r) => r.errors.length === 0)
         .map((r) => ({ ...r, slug: r.slug?.trim() || null }));
 
-    // Deduplicate by slug or CODE (keep last occurrence)
+    // Deduplicate by slug or SKU (keep last occurrence)
     const rowMap = new Map<string, FGImportPreviewRow>();
     for (const row of validRows) {
-        rowMap.set(row.slug ?? row.code, row);
+        rowMap.set(row.slug ?? row.sku, row);
     }
     const rowsToProcess = Array.from(rowMap.values());
 
     await job.updateProgress(30);
 
-    // Collect master data names
     const categoryNames = new Set<string>();
     const sizes = new Set<number>();
     const uomNames = new Set<string>();
-
     for (const r of rowsToProcess) {
         if (r.category) categoryNames.add(r.category);
         sizes.add(r.size);
         if (r.uom) uomNames.add(r.uom);
     }
 
-    // Execute master data upsert in transaction
     const { categoryMap, sizeMap, unitMap } = await prisma.$transaction(
         (tx) => upsertFGImportMasters(tx, { categoryNames, sizes, uomNames }),
         { maxWait: 10000, timeout: 60000 },
@@ -138,8 +138,7 @@ export async function processFGImportJob(
 
     const bulkRows: BulkFGRow[] = rowsToProcess.map((r) => ({
         slug:                    r.slug ?? null,
-
-        code:                    r.code,
+        sku:                     r.sku,
         name:                    r.name,
         gender:                  r.gender,
         category_id:             r.category ? categoryMap.get(r.category)! : null,
@@ -153,52 +152,34 @@ export async function processFGImportJob(
         updated_by:              "SYSTEM_IMPORT",
     }));
 
-    const chunks = chunkArray(bulkRows, 500);
     let created = 0;
     let updated = 0;
     let restored = 0;
     const warnings: string[] = validRows.flatMap((r) => r.warnings);
+    const saved: SavedFGRow[] = [];
 
     let done = 0;
-    for (const chunk of chunks) {
+    for (const chunk of chunkArray(bulkRows, 500)) {
         try {
-            const res = await prisma.$transaction(async (tx) => {
-                const chunkSlugs = chunk.map((r) => r.slug).filter((s): s is string => !!s);
-                const chunkCodes = chunk.map((r) => r.code);
-                const preExisting = await tx.finishGood.findMany({
-                    where: { OR: [...(chunkSlugs.length > 0 ? [{ slug: { in: chunkSlugs } }] : []), ...(chunkCodes.length > 0 ? [{ code: { in: chunkCodes } }] : [])] },
-                    select: { slug: true, code: true },
-                });
-                const { saved: upserted, skipped: guarded, revived, restoredRms } = await bulkUpsertFG(tx, chunk, mode);
-                return { preExisting, upserted, guarded, revived, restoredRms };
-            }, { maxWait: 10000, timeout: 60000 });
-
-            // BR12: a row of an OPEN Prodev member is skipped, not failed (plan N11). It counts in `skipped`.
-            for (const row of res.guarded) warnings.push(`FG ${row.code}: ${row.reason}`);
-            // `revived` comes from the read under the FG row lock, so a skipped row never counts (FG README T7).
-            restored += res.revived.length;
-            for (const fg of res.revived) warnings.push(`FG ${fg.code} dipulihkan dari trash`);
-            // FG README T7: the RM sheet syncs after the chunk commits (J02).
-            for (const rm of res.restoredRms) {
-                warnings.push(`RM ${rm.barcode ?? rm.slug} dipulihkan bersama FG ${rm.fg_code}`);
-                enqueueRawMaterialTrashSync("upsert", rm);
-            }
-
-            const preCodes = new Set(res.preExisting.map((p) => p.code));
-            const preSlugs = new Set(res.preExisting.map((p) => p.slug));
-            for (const u of res.upserted) {
-                // A slug match is authoritative; the returned code can remain the
-                // existing immutable code even when a direct worker payload differs.
-                if (preCodes.has(u.code)) updated++;
-                else {
-                    const row = chunk.find((r) => r.code === u.code || r.slug === u.slug);
-                    if (row?.slug && preSlugs.has(row.slug)) updated++;
-                    else created++;
+            const res = await prisma.$transaction(
+                (tx) => bulkUpsertFG(tx, chunk, mode, actor),
+                { maxWait: 10000, timeout: 60000 },
+            );
+            // A refused row (BR12 Prodev, IM5 keys, IM19, IM9, AB18, SKU taken) is skipped, not failed; other rows save.
+            for (const row of res.skipped) warnings.push(`FG ${row.sku}: ${row.reason}`);
+            for (const row of res.saved) {
+                if (row.op === "insert") created++;
+                else updated++;
+                if (row.revived) {
+                    restored++;
+                    warnings.push(`FG ${row.sku} dipulihkan dari trash`);
                 }
+                if (row.role_added) warnings.push(`FG ${row.sku}: peran FG ditambahkan`);
             }
+            saved.push(...res.saved);
         } catch (err) {
             if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-                warnings.push(`Chunk ${chunk.length} baris gagal: duplikasi CODE (race) — baris dilewati`);
+                warnings.push(`Chunk ${chunk.length} baris gagal: duplikasi SKU atau slug (race) — baris dilewati`);
             } else {
                 throw err;
             }
@@ -213,13 +194,9 @@ export async function processFGImportJob(
     await ImportCacheService.remove(PREFIX, import_id);
     await redisClient.del(`${PREFIX}:lock:${import_id}`);
 
-    // Sheet stale setelah bulk import — satu resync-all batch, bukan N job per-record
-    const trigger = await enqueueFGSheetResyncAll().catch((e: unknown) => {
-        logger.warn("FG import: gagal enqueue resync-all", { error: (e as Error).message });
-        return "disabled" as const;
-    });
-    if (trigger === "queued") {
-        warnings.push("Sheet resync-all di-enqueue otomatis setelah import");
+    // IM20: one resync-all per sheet the import touched (FG always; RM when a saved item has the RM role).
+    for (const sheet of await enqueueImportSheetResync(saved)) {
+        warnings.push(`Sheet ${sheet} resync-all di-enqueue otomatis setelah import`);
     }
 
     await job.updateProgress(100);
@@ -237,7 +214,7 @@ export async function processFGImportJob(
 
 
 export const createFGImportWorker = () => {
-    const worker = new Worker<FGImportJobPayload, FGImportJobResult>(
+    const worker = new Worker<FGImportWorkerPayload, FGImportJobResult>(
         QUEUES.FG_IMPORT,
         async (job) => processFGImportJob(job),
         {
@@ -253,7 +230,7 @@ export const createFGImportWorker = () => {
 
     worker.on("failed", async (job) => {
         if (!job) return;
-        const importId = (job.data as FGImportJobPayload).import_id;
+        const importId = job.data.import_id;
         await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
             logger.error("FG import: gagal release lock saat job failed", { importId, error: (e as Error).message });
         });

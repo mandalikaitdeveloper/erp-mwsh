@@ -53,18 +53,6 @@ import {
 
 const NOT_FOUND = "Raw material tidak ditemukan";
 
-/**
- * The old raw_materials include. Only `rm/sheet/sheet.service.ts` (plan T6) still reads raw_materials with
- * it; T6 moves the sheet to items and removes this export (N1: keep an export until its last importer moves).
- */
-export const RM_INCLUDE = {
-    unit: true,
-    raw_mat_category: true,
-    supplier_materials: { include: { supplier: true } },
-    forecast_param: true,
-    paired_fg: { select: { code: true, name: true, deleted_at: true } },
-} as const;
-
 export const RM_ITEM_INCLUDE = {
     unit: true,
     category: true,

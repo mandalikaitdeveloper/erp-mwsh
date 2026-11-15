@@ -4,19 +4,20 @@ import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { bulkUpsertSupplierMaterials } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
+import { deleteItemLeftovers, deleteItems, itemActor } from "../fg/fg-item.fixture.js";
 
 // rm-supplier-limit README AB5: the update counts the stored links under the RM row lock (D14).
 // Held-lock races, as supplier-currency.races.test.ts: the lock queue is the start order.
 const ACTOR = "rm-limit-race@test.local";
-const RM = { id: "rm-race-lim-001", slug: "rm-race-lim-001", barcode: "RM-RACE-LIM-1" };
+const RM = { id: "rm-race-lim-001", slug: "rm-race-lim-001", sku: "RM-RACE-LIM-1" };
 const SUPPLIER_COUNT = 8;
 const supplierCode = (index: number) => `LIMRACE-${index}`;
 const supplierSlug = (index: number) => `rm-limit-race-supplier-${index}`;
 let supplierIds: number[] = [];
 
 async function cleanup() {
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM.id } });
+    await deleteItems({ id: RM.id });
+    await deleteItemLeftovers(RM.sku);
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: "rm-limit-race-supplier-" } } });
 }
 
@@ -29,7 +30,10 @@ beforeEach(async () => {
     });
     const suppliers = await prisma.supplier.findMany({ where: { slug: { startsWith: "rm-limit-race-supplier-" } }, orderBy: { code: "asc" } });
     supplierIds = suppliers.map((supplier) => supplier.id);
-    await prisma.rawMaterial.create({ data: { ...RM, name: "RM Race Limit", is_others: false, updated_by: ACTOR } });
+    // Item master (T6): an item with the RM role, a fixed id for the held lock, and its registry row (IM1).
+    await prisma.item.create({ data: { ...RM, name: "RM Race Limit", is_others: false, updated_by: ACTOR } });
+    await prisma.rawMaterialDetail.create({ data: { item_id: RM.id } });
+    await prisma.itemSkuRegistry.create({ data: { sku: RM.sku, item_id: RM.id } });
 });
 afterEach(cleanup);
 
@@ -55,7 +59,7 @@ async function raceInOrder(writers: ReadonlyArray<() => Promise<unknown>>): Prom
     let taken!: () => void;
     const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
     const holder = prisma.$transaction(async (tx) => {
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM raw_materials WHERE id = ${RM.id} FOR UPDATE`);
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM items WHERE id = ${RM.id} FOR UPDATE`);
         taken();
         await released;
     }, { timeout: 20_000 });
@@ -75,11 +79,11 @@ const storeLinks = (count: number) => prisma.supplierMaterial.createMany({
 });
 const formWrite = (count: number) => () => rmService.update(RM.slug, {
     suppliers: Array.from({ length: count }, (_, index) => ({ supplier_slug: supplierSlug(index), unit_price: 1000, currency: "IDR" as const })),
-}, ACTOR);
+}, itemActor(ACTOR));
 const importLink = (index: number) => () => prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
     tx,
-    [{ id: RM.id, barcode: RM.barcode, op: "update" }],
-    [{ slug: RM.slug, barcode: RM.barcode, supplier: supplierCode(index), price: 1000, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
+    [{ id: RM.id, sku: RM.sku, op: "update" }],
+    [{ slug: RM.slug, sku: RM.sku, supplier: supplierCode(index), price: 1000, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
     { [supplierCode(index)]: supplierIds[index]! },
 ));
 const linkCount = () => prisma.supplierMaterial.count({ where: { raw_material_id: RM.id } });

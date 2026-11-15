@@ -24,6 +24,8 @@ import { createForecastRmRunWorker } from './modules/application/forecast/rm/run
 import { createFGRecipeImportWorker } from './modules/application/forecast/recipe/import/queue/recipe-import.worker.js';
 import { createStockAttachmentPurgeWorker } from './modules/application/inventory/fg/stock/reject/purge/purge.worker.js';
 import { bootstrapStockAttachmentPurge } from './modules/application/inventory/fg/stock/reject/purge/purge.queue.js';
+import { createItemSheetRekeyWorker } from './modules/application/inventory/sheet-rekey/sheet-rekey.worker.js';
+import { enqueueItemSheetRekey } from './modules/application/inventory/sheet-rekey/sheet-rekey.queue.js';
 
 const workers: Worker[] = [];
 
@@ -89,6 +91,13 @@ attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
 attachWorkerLogging(QUEUES.STOCK_ATTACHMENT_PURGE, createStockAttachmentPurgeWorker());
 bootstrapStockAttachmentPurge().catch((error: unknown) =>
   logger.error('Stock attachment purge bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+attachWorkerLogging(QUEUES.ITEM_SHEET_REKEY, createItemSheetRekeyWorker());
+// Item master release (flow.md IM20): runs once per Redis; the fixed jobId makes later starts a no-op.
+enqueueItemSheetRekey().catch((error: unknown) =>
+  logger.error('Item sheet rekey enqueue failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

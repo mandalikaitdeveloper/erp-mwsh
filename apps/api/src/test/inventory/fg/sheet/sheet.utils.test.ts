@@ -1,50 +1,65 @@
 import { describe, test, expect } from "bun:test";
-import { fgToDataRow } from "../../../../modules/application/inventory/fg/sheet/sheet.utils.js";
-import { Prisma } from "@prisma/client";
-import type { FinishGood, FinishGoodSize, FinishGoodCategory, Unit, FinishGoodForecastParam } from "@prisma/client";
+import { fgToDataRow, type FGWithRelations } from "../../../../modules/application/inventory/fg/sheet/sheet.utils.js";
+import { Prisma, type GENDER } from "@prisma/client";
 
-type FGWithRelations = FinishGood & {
-    size:           FinishGoodSize | null;
-    category:       FinishGoodCategory | null;
-    unit:           Unit | null;
-    forecast_param: FinishGoodForecastParam | null;
+const ID = "550e8400-e29b-41d4-a716-446655440000";
+const NOW = new Date();
+
+type Overrides = {
+    code?: string;
+    name?: string;
+    is_others?: boolean;
+    gender?: GENDER;
+    category?: null;
+    category_id?: null;
+    size?: null;
+    size_id?: null;
+    unit?: null;
+    unit_id?: null;
+    forecast_param?: null;
 };
 
-function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
-    return {
-        id:          "550e8400-e29b-41d4-a716-446655440000",
-        code:        "FG-001",
-        slug:        "fg-001",
-        name:        "Test FG",
-        gender:      "UNISEX",
-        status:      "ACTIVE",
-        category_id: 1,
-        size_id:     1,
-        unit_id:     1,
-        description: null,
-        is_others:   false,
-        count_fg_stock_in_rm_planning: false,
-        updated_by:  null,
-        created_at:  new Date(),
-        updated_at:  new Date(),
-        deleted_at:  null,
-        size:     { id: 1, size: 40 },
-        category: { id: 1, name: "T-Shirt", slug: "t-shirt" },
-        unit:     { id: 1, name: "PCS", slug: "pcs" },
-        forecast_param: {
-            fg_id:                            "550e8400-e29b-41d4-a716-446655440000",
-            z_value:                          new Prisma.Decimal("1.65"),
-            lead_time:                        14,
-            distribution_percentage:          new Prisma.Decimal("30.5"),
-            safety_percentage:                new Prisma.Decimal("15.25"),
-            reference_distribution_percentage: null,
-            forecast_group_id:                null,
-            forecast_role:                    null,
-            created_at:                       new Date(),
-            updated_at:                       new Date(),
-        },
-        ...overrides,
+// Item master (T6): the sheet row reads `items` plus the FG role row; `code` here is the SKU (IM1b).
+function makeFG(overrides: Overrides = {}): FGWithRelations {
+    const forecastParam = overrides.forecast_param === null ? null : {
+        fg_id:                            ID,
+        z_value:                          new Prisma.Decimal("1.65"),
+        lead_time:                        14,
+        distribution_percentage:          new Prisma.Decimal("30.5"),
+        safety_percentage:                new Prisma.Decimal("15.25"),
+        reference_distribution_percentage: null,
+        forecast_group_id:                null,
+        forecast_role:                    null,
+        created_at:                       NOW,
+        updated_at:                       NOW,
     };
+    return {
+        id:          ID,
+        sku:         overrides.code ?? "FG-001",
+        slug:        "fg-001",
+        name:        overrides.name ?? "Test FG",
+        status:      "ACTIVE",
+        category_id: overrides.category_id === null ? null : 1,
+        unit_id:     overrides.unit_id === null ? null : 1,
+        is_others:   overrides.is_others ?? false,
+        updated_by:  null,
+        created_at:  NOW,
+        updated_at:  NOW,
+        deleted_at:  null,
+        category: overrides.category === null ? null : { id: 1, name: "T-Shirt", slug: "t-shirt", created_at: NOW, updated_at: NOW },
+        unit:     overrides.unit === null ? null : { id: 1, name: "PCS", slug: "pcs" },
+        fg_detail: {
+            item_id: ID,
+            gender: overrides.gender ?? "UNISEX",
+            size_id: overrides.size_id === null ? null : 1,
+            description: null,
+            removed_at: null,
+            created_at: NOW,
+            updated_at: NOW,
+            size: overrides.size === null ? null : { id: 1, size: 40 },
+            forecast_param: forecastParam,
+        },
+    } as FGWithRelations; // reason: test literal of the Prisma payload; extra Unit columns differ per schema version
 }
 
 describe("fgToDataRow", () => {
@@ -97,12 +112,12 @@ describe("fgToDataRow", () => {
 
     test("escapes every formula-like text cell: code, name, category, UOM", () => {
         for (const lead of ["=", "+", "-", "@", "\t", "\r"]) {
-            const row = fgToDataRow(makeFG({
-                code:     `${lead}code`,
-                name:     `${lead}name`,
-                category: { id: 1, name: `${lead}cat`, slug: "cat" },
-                unit:     { id: 1, name: `${lead}uom`, slug: "uom" },
-            }));
+            const fg = makeFG({ code: `${lead}code`, name: `${lead}name` });
+            const row = fgToDataRow({
+                ...fg,
+                category: { id: 1, name: `${lead}cat`, slug: "cat", created_at: NOW, updated_at: NOW },
+                unit:     { ...fg.unit!, name: `${lead}uom`, slug: "uom" },
+            });
             expect([row[0], row[2], row[3], row[6]]).toEqual([`'${lead}code`, `'${lead}name`, `'${lead}cat`, `'${lead}uom`]);
         }
     });

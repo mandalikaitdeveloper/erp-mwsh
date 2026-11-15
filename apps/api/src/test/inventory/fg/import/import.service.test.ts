@@ -3,35 +3,28 @@ import { preview, getPreview, execute, getStatus } from "../../../../modules/app
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { redisClient } from "../../../../config/redis.js";
 import { fgImportQueue, enqueueFGImport } from "../../../../modules/application/inventory/fg/import/queue/import.queue.js";
-import prisma from "../../../../config/prisma.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../fg-item.fixture.js";
 
 import * as csv from "../../../../lib/csv.js";
 
 const IMPORT_ID = "33333333-4444-5555-6666-777777777777";
 const IMP_CODE_PREFIX = "IMP-MATRIX-";
 
-/** Helper: build mock CSV rows (header + data rows) */
+/** Helper: build mock CSV rows (header + data rows); the old header "CODE" is the SKU alias (IM1b). */
 function buildCsv(rows: string[][]): string[][] {
     return rows;
 }
 
-/** Helper: create a real FG in test DB for matrix tests */
+/** Helper: an item with the FG role in the test DB for matrix tests (item master, T6) */
 async function createTestFG(opts: { code: string; deleted_at?: Date | null }) {
-    return prisma.finishGood.create({
-        data: {
-            code: opts.code,
-            name: `Test FG ${opts.code}`,
-            slug: normalizeSlug(`Test FG ${opts.code}`),
-            gender: "UNISEX",
-            ...(opts.deleted_at !== undefined ? { deleted_at: opts.deleted_at } : {}),
-        },
-    });
+    return seedItem({ sku: opts.code, slug: normalizeSlug(`Test FG ${opts.code}`), deleted_at: opts.deleted_at ?? null });
 }
 
-/** Cleanup all matrix-test FGs */
+/** Cleanup all matrix-test items */
 async function cleanupMatrixFGs() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: IMP_CODE_PREFIX } } });
+    await deleteItems({ sku: { startsWith: IMP_CODE_PREFIX } });
+    await deleteItemLeftovers(IMP_CODE_PREFIX);
 }
 
 describe("FG Import Service (Task 5)", () => {
@@ -57,7 +50,7 @@ describe("FG Import Service (Task 5)", () => {
 
         expect(res.total).toBe(1);
         expect(res.valid).toBe(1);
-        expect(res.rows[0]!.code).toBe("CODE-1");
+        expect(res.rows[0]!.sku).toBe("CODE-1");
         expect(res.rows[0]!.slug).toBeNull();
         expect(res.rows[0]!.distribution_percentage).toBe(125);
         expect(res.rows[0]!.safety_percentage).toBe(150);
@@ -200,7 +193,7 @@ describe("preview — slug matching matrix", () => {
         const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
         expect(res.invalid).toBe(1);
-        expect(res.rows[0]!.errors[0]).toContain("CODE tidak boleh diubah");
+        expect(res.rows[0]!.errors[0]).toContain("SKU tidak boleh diubah");
     });
 
     test("case 5: slug valid + code dipakai FG lain → error", async () => {
@@ -216,7 +209,7 @@ describe("preview — slug matching matrix", () => {
         const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
         expect(res.invalid).toBe(1);
-        expect(res.rows[0]!.errors[0]).toBe("CODE sudah dipakai produk lain");
+        expect(res.rows[0]!.errors[0]).toBe("SKU sudah dipakai barang lain");
     });
 
     test("case 1-2: tanpa slug → behavior lama by CODE", async () => {
@@ -280,8 +273,8 @@ describe("preview — slug matching matrix", () => {
         const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
         expect(res.invalid).toBe(2);
-        expect(res.rows[0]!.errors.some((e) => e.includes("CODE duplikat di file"))).toBe(true);
-        expect(res.rows[1]!.errors.some((e) => e.includes("CODE duplikat di file"))).toBe(true);
+        expect(res.rows[0]!.errors.some((e) => e.includes("SKU duplikat di file"))).toBe(true);
+        expect(res.rows[1]!.errors.some((e) => e.includes("SKU duplikat di file"))).toBe(true);
     });
 
     test("duplikasi CODE plain (tanpa slug, key sama) → bukan error, dedupe keep-last", async () => {

@@ -1,21 +1,23 @@
 import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
-import { prisma } from "../../../config/prisma.js";
+import { deleteItemLeftovers, deleteItems, itemActor } from "../fg/fg-item.fixture.js";
 import * as sheetQueue from "../../../modules/application/inventory/rm/sheet/sheet.queue.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 
 const enqueueSpy = spyOn(sheetQueue, "enqueueRMSheetSync");
+// Item master (T6): RM service writers take an ItemActor and write items.
+const HOOK = itemActor("hook@test.local");
 
 async function cleanupHooks() {
     enqueueSpy.mockClear();
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { name: { startsWith: "HK-RM-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "HK-RM-" } } });
+    await deleteItems({ sku: { startsWith: "HK-RM-" } });
+    await deleteItemLeftovers("HK-RM-");
 }
 
 beforeEach(cleanupHooks);
 afterEach(cleanupHooks);
 
 async function makeRM() {
-    return rmService.create({ name: "HK-RM-Hook", unit: "KG" }, "hook@test.local");
+    return rmService.create({ sku: "HK-RM-Hook", name: "HK-RM-Hook", unit: "KG" }, HOOK);
 }
 
 describe("rm.service hooks — sheet sync", () => {
@@ -32,7 +34,7 @@ describe("rm.service hooks — sheet sync", () => {
         enqueueSpy.mockResolvedValue(undefined);
         const rm = await makeRM();
         enqueueSpy.mockClear();
-        await rmService.update(rm.slug, { name: "HK-RM-Updated" }, "hook@test.local");
+        await rmService.update(rm.slug, { name: "HK-RM-Updated" }, HOOK);
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
         expect(enqueueSpy.mock.calls[0]![0].action).toBe("upsert");
     });
@@ -41,7 +43,7 @@ describe("rm.service hooks — sheet sync", () => {
         enqueueSpy.mockResolvedValue(undefined);
         const rm = await makeRM();
         enqueueSpy.mockClear();
-        await rmService.softDelete(rm.slug, "hook@test.local");
+        await rmService.softDelete(rm.slug, HOOK);
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
         const call = enqueueSpy.mock.calls[0]![0];
         expect(call.action).toBe("delete");
@@ -51,9 +53,9 @@ describe("rm.service hooks — sheet sync", () => {
     test("restore → enqueues upsert", async () => {
         enqueueSpy.mockResolvedValue(undefined);
         const rm = await makeRM();
-        await rmService.softDelete(rm.slug, "hook@test.local");
+        await rmService.softDelete(rm.slug, HOOK);
         enqueueSpy.mockClear();
-        await rmService.restore(rm.slug, "hook@test.local");
+        await rmService.restore(rm.slug, HOOK);
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
         expect(enqueueSpy.mock.calls[0]![0].action).toBe("upsert");
     });
@@ -61,21 +63,21 @@ describe("rm.service hooks — sheet sync", () => {
     test("forceDelete → enqueues delete with slug (pre-deletion)", async () => {
         enqueueSpy.mockResolvedValue(undefined);
         const rm = await makeRM();
-        await rmService.softDelete(rm.slug, "hook@test.local");
+        await rmService.softDelete(rm.slug, HOOK);
         enqueueSpy.mockClear();
-        await rmService.forceDelete(rm.slug, "hook@test.local");
+        await rmService.forceDelete(rm.slug, HOOK);
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
         const call = enqueueSpy.mock.calls[0]![0];
         expect(call.action).toBe("delete");
         expect((call as any).slug).toBe(rm.slug);
     });
 
-    test("clean → does NOT enqueue", async () => {
+    test("clean → enqueues no upsert (a repeated delete of the trashed row is idempotent, IM20)", async () => {
         enqueueSpy.mockResolvedValue(undefined);
         const rm = await makeRM();
-        await rmService.softDelete(rm.slug, "hook@test.local");
+        await rmService.softDelete(rm.slug, HOOK);
         enqueueSpy.mockClear();
-        await rmService.clean("hook@test.local");
-        expect(enqueueSpy).not.toHaveBeenCalled();
+        await rmService.clean(HOOK);
+        expect(enqueueSpy.mock.calls.every(([payload]) => payload.action === "delete")).toBe(true);
     });
 });

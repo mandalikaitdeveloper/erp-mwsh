@@ -3,10 +3,14 @@ import { prisma } from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { GoogleSheetsClient } from "../../../../../lib/google-sheets.js";
 import { NotFoundError, ServiceUnavailableError, ConflictError } from "../../../../../lib/errors.js";
-import { rmToDataRow } from "./sheet.utils.js";
+import type { Prisma } from "@prisma/client";
+import { RM_SHEET_INCLUDE, rmToDataRow } from "./sheet.utils.js";
 import { enqueueRMSheetSync, enqueueRMSheetResyncAll, RESYNC_ALL_JOB_ID, getQueue } from "./sheet.queue.js";
 import { RMSheetSyncJobSchema } from "./sheet.schema.js";
-import { RM_INCLUDE } from "../rm.service.js";
+import { resolveItemId } from "../../shared/item-resolve.shared.js";
+
+/** The RM view: an item not in Trash with an active RM role (IM2). */
+const LIVE_RM = { deleted_at: null, rm_detail: { is: { removed_at: null } } } satisfies Prisma.ItemWhereInput;
 
 import type {
     RMSheetRecordSyncJobDTO,
@@ -18,7 +22,8 @@ import type {
     RMSheetResyncState,
 } from "./sheet.schema.js";
 
-const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
+// IM1b: column B is "SKU" (was "BARCODE"); the release rekey job writes the new header row.
+const EXPECTED_HEADERS  = ["SKU","CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
 const HEADER_RANGE      = "B1:M1";
 const SLUG_COLUMN_RANGE = "A2:A";
 const APPEND_ANCHOR     = "A:M";
@@ -44,11 +49,13 @@ export const handle = async (payload: RMSheetRecordSyncJobDTO): Promise<void> =>
     }
 
     if (payload.action === "upsert") {
-        const rm = await prisma.rawMaterial.findFirst({
-            where:   { id: payload.rawMaterialId },
-            include: RM_INCLUDE,
+        // The item can leave the RM view (Trash, RM role removed, clean) after the mutation enqueues this
+        // job; its delete job follows. An obsolete upsert returns, as the FG sheet does.
+        const rm = await prisma.item.findFirst({
+            where:   { id: payload.rawMaterialId, ...LIVE_RM },
+            include: RM_SHEET_INCLUDE,
         });
-        if (!rm) throw new NotFoundError(`Raw material ${payload.rawMaterialId} not found in DB`);
+        if (!rm) return;
 
         const slugs    = await client.readRange(SLUG_COLUMN_RANGE);
         const rowIndex = slugs.findIndex((row) => row[0] === rm.slug);
@@ -76,9 +83,11 @@ export const handle = async (payload: RMSheetRecordSyncJobDTO): Promise<void> =>
 
 export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => {
     const client = getClient();
-    const rms = await prisma.rawMaterial.findMany({
-        where:   { deleted_at: null },
-        include: RM_INCLUDE,
+    // Every item in the RM view, keyed by its canonical slug: this also replaces the rows of an old RM
+    // slug of a merged pair (the release rekey, flow.md IM20).
+    const rms = await prisma.item.findMany({
+        where:   LIVE_RM,
+        include: RM_SHEET_INCLUDE,
         orderBy: { slug: "asc" },
     });
     const total = rms.length;
@@ -113,9 +122,13 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
 
 export const resyncOne = async (slug: string): Promise<ResponseEnqueueRMSheetSyncDTO> => {
     if (!env.RM_SHEET_SYNC_ENABLED) throw new ServiceUnavailableError("Sheet sync nonaktif");
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
+    // The slug of the RM menu: canonical, then the RM legacy slug (IM21). An item that never had the RM role is 404.
+    const id = await resolveItemId(prisma, slug, "RM");
+    const rm = id
+        ? await prisma.item.findFirst({ where: { id, rm_detail: { isNot: null } }, select: { id: true, slug: true, deleted_at: true, rm_detail: { select: { removed_at: true } } } })
+        : null;
     if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
-    const action  = rm.deleted_at !== null ? "delete" : "upsert";
+    const action  = rm.deleted_at !== null || rm.rm_detail?.removed_at != null ? "delete" : "upsert";
     const payload = action === "delete"
         ? { action: "delete" as const, rawMaterialId: rm.id, slug: rm.slug }
         : { action: "upsert" as const, rawMaterialId: rm.id };
@@ -134,7 +147,7 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedRMSheetDTO> =>
     if (total === 0) return { enqueued: 0, total: 0 };
 
     const ids       = [...new Set(failures.map((f) => f.raw_material_id))];
-    const existing  = await prisma.rawMaterial.findMany({ where: { id: { in: ids } }, select: { id: true, slug: true, deleted_at: true } });
+    const existing  = await prisma.item.findMany({ where: { id: { in: ids } }, select: { id: true, slug: true, deleted_at: true } });
     const existMap  = new Map(existing.map((rm) => [rm.id, rm]));
     const orphanIds = ids.filter((id) => !existMap.has(id));
 

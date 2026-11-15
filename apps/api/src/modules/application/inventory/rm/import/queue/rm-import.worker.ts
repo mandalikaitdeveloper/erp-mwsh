@@ -14,20 +14,29 @@ import {
     bulkUpsertSupplierMaterials,
     bulkUpsertRMForecastParams,
     chunkArray,
+    type UpsertedRM,
 } from "../bulk/bulk.upsert.js";
 import {
-    RMImportJobPayloadSchema,
-    type RMImportJobPayload,
+    RMImportWorkerPayloadSchema,
+    type RMImportWorkerPayload,
     type RMImportJobResult,
     type RMImportPreviewRow,
 } from "../import.schema.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { enqueueImportSheetResync, importActorOf } from "../../../shared/item-import.shared.js";
 
 const PREFIX = "rm:import";
 
 export async function processRMImportJob(
-    job: Job<RMImportJobPayload>,
+    job: Job<RMImportWorkerPayload>,
 ): Promise<RMImportJobResult> {
-    const { import_id, mode, actorEmail, can_read_fragrance } = RMImportJobPayloadSchema.parse(job.data);
+    // J06: parse first; actor_keys holds only the role keys of ITEM_IMPORT_ACTOR_KEYS.
+    const { import_id, mode, actorEmail, can_read_fragrance, actor_keys } = RMImportWorkerPayloadSchema.parse(job.data);
+    // A job enqueued before actor_keys existed carries only can_read_fragrance.
+    const keys = can_read_fragrance === true && !actor_keys.includes(PERMISSIONS.supplier.fragranceRead)
+        ? [...actor_keys, PERMISSIONS.supplier.fragranceRead]
+        : actor_keys;
+    const actor = importActorOf(actorEmail, keys);
 
     await job.updateProgress(5);
 
@@ -43,15 +52,15 @@ export async function processRMImportJob(
 
     await job.updateProgress(10);
 
-    // Normalize cached previews before deduplication and BARCODE/SLUG routing.
+    // Normalize cached previews before deduplication and SKU/SLUG routing.
     const validRows = cache.rows
         .filter((r) => r.errors.length === 0)
         .map((r) => ({ ...r, slug: r.slug?.trim() || null }));
     if (validRows.length === 0) throw new Error("Tidak ada baris valid dalam cache");
 
-    // Deduplicate by barcode (last occurrence wins); key = slug ?? barcode
+    // Deduplicate by SKU (last occurrence wins); key = slug ?? sku
     const rowMap = new Map<string, RMImportPreviewRow>();
-    for (const r of validRows) rowMap.set(r.slug ?? r.barcode, r);
+    for (const r of validRows) rowMap.set(r.slug ?? r.sku, r);
     const rowsToProcess = Array.from(rowMap.values());
 
     const categoryNames = new Set<string>();
@@ -101,6 +110,7 @@ export async function processRMImportJob(
 
     const counters = { created: 0, updated: 0, skipped: 0, restored: 0 };
     const chunks   = chunkArray(rowsToProcess, 500);
+    const saved: UpsertedRM[] = [];
 
     for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i]!;
@@ -108,9 +118,7 @@ export async function processRMImportJob(
         try {
             const { upserted, skipped, restored, chunkWarnings } =
                 await prisma.$transaction(async (tx) => {
-                    const result = await bulkUpsertRawMaterials(
-                        tx, chunk, mode, categoryMap, unitMap, actorEmail, supplierMap, can_read_fragrance === true,
-                    );
+                    const result = await bulkUpsertRawMaterials(tx, chunk, mode, categoryMap, unitMap, actor, supplierMap);
                     await bulkUpsertSupplierMaterials(tx, result.upserted, chunk, supplierMap);
                     await bulkUpsertRMForecastParams(tx, result.upserted, chunk);
                     return result;
@@ -121,6 +129,7 @@ export async function processRMImportJob(
             counters.skipped  += skipped;
             counters.restored += restored;
             warnings.push(...chunkWarnings);
+            saved.push(...upserted);
         } catch (err) {
             if (
                 err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -138,6 +147,14 @@ export async function processRMImportJob(
     await ImportCacheService.remove(PREFIX, import_id);
     await redisClient.del(`${PREFIX}:lock:${import_id}`);
 
+    // IM20: one resync-all per sheet the import touched (RM always; FG when a saved item has the FG role).
+    for (const sheet of await enqueueImportSheetResync(saved.map((row) => ({
+        before: row.before ?? { fg_role: false, rm_role: true },
+        after: row.after ?? { fg_role: false, rm_role: true },
+    })))) {
+        warnings.push(`Sheet ${sheet} resync-all di-enqueue otomatis setelah import`);
+    }
+
     return {
         import_id,
         total:    cache.total,
@@ -147,7 +164,7 @@ export async function processRMImportJob(
 }
 
 export const createRMImportWorker = () => {
-    const worker = new Worker<RMImportJobPayload, RMImportJobResult>(
+    const worker = new Worker<RMImportWorkerPayload, RMImportJobResult>(
         QUEUES.RM_IMPORT,
         async (job) => processRMImportJob(job),
         {
@@ -163,7 +180,7 @@ export const createRMImportWorker = () => {
 
     worker.on("failed", async (job) => {
         if (!job) return;
-        const importId = (job.data as RMImportJobPayload).import_id;
+        const importId = job.data.import_id;
         await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
             logger.error("RM import: gagal release lock saat job failed", { importId, error: (e as Error).message });
         });

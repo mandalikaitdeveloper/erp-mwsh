@@ -1,5 +1,12 @@
 export * from "@erp/shared/inventory/rm/import/import.schema";
-import { RM_IMPORT_HEADERS } from "@erp/shared/inventory/rm/import/import.schema";
+import { z } from "zod";
+import { RM_IMPORT_HEADERS, RMImportJobPayloadSchema } from "@erp/shared/inventory/rm/import/import.schema";
+import { ImportActorKeysSchema } from "../../shared/item-import.shared.js";
+
+// ── Worker payload (BE-internal, J04): the shared payload plus the actor's role keys at execute ──
+export const RMImportWorkerPayloadSchema = RMImportJobPayloadSchema.extend({ actor_keys: ImportActorKeysSchema });
+export type RMImportWorkerPayloadDTO = z.input<typeof RMImportWorkerPayloadSchema>;
+export type RMImportWorkerPayload = RMImportWorkerPayloadDTO;
 
 // ── Sanitizers (BE-internal) ───────────────────────────────────────────────────
 const sanitizeNumber = (val: unknown): unknown => {
