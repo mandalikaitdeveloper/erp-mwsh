@@ -91,7 +91,7 @@ export function ReversalDialog({
                     <dl className="grid grid-cols-2 gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs">
                         <dt className="text-muted-foreground">Penerimaan</dt><dd className="font-mono">{receipt.receipt_number}</dd>
                         <dt className="text-muted-foreground">Bahan Baku</dt><dd>{item.rm.name}</dd>
-                        <dt className="text-muted-foreground">Gudang</dt><dd>{receipt.warehouse.name}</dd>
+                        <dt className="text-muted-foreground">Gudang</dt><dd>{receipt.warehouse?.name ?? "—"}</dd>
                         <dt className="text-muted-foreground">Tanggal asli</dt><dd>{receipt.receipt_date.toLocaleDateString("id-ID")}</dd>
                         <dt className="text-muted-foreground">Qty penuh</dt><dd className="font-mono">{item.qty} {item.rm.uom ?? ""}</dd>
                     </dl>

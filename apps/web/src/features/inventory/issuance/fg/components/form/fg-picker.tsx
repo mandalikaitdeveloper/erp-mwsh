@@ -34,7 +34,7 @@ export function FgPicker({ value, onChange, placeholder = "Pilih produk FG", dis
 
     const items = data?.items ?? [];
     const selected = items.find((f) => f.slug === value) as ResponseFGDTO | undefined;
-    const display = selected ? `${selected.code} — ${selected.name}` : value || undefined;
+    const display = selected ? `${selected.sku} — ${selected.name}` : value || undefined;
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
@@ -77,7 +77,7 @@ export function FgPicker({ value, onChange, placeholder = "Pilih produk FG", dis
                                         }}
                                     >
                                         <div className="flex flex-col">
-                                            <span className="text-xs font-bold text-foreground">{f.code} — {f.name}</span>
+                                            <span className="text-xs font-bold text-foreground">{f.sku} — {f.name}</span>
                                             <span className="text-[9px] text-muted-foreground font-mono">{f.slug}</span>
                                         </div>
                                     </CommandItem>

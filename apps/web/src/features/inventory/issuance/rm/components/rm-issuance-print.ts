@@ -14,7 +14,7 @@ function openPrintWindow(title: string, subtitle: string, columns: PrintReportCo
 export function printRMIssuanceList(items: ResponseRMIssuanceDTO[], channelCodes: string[]): boolean {
     if (items.length === 0) return false;
     const columns: PrintReportColumn[] = [
-        { key: "rm_barcode", label: "BARCODE" },
+        { key: "rm_sku", label: "SKU" },
         { key: "rm_name", label: "NAMA MATERIAL" },
         { key: "rm_unit", label: "UOM" },
         ...channelCodes.map((code) => ({ key: code, label: code })),
@@ -22,7 +22,7 @@ export function printRMIssuanceList(items: ResponseRMIssuanceDTO[], channelCodes
         { key: "locked", label: "LOCKED" },
     ];
     const rows = items.map((item) => {
-        const row: Record<string, unknown> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit ?? "-", total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
+        const row: Record<string, unknown> = { rm_sku: item.rm_sku, rm_name: item.rm_name, rm_unit: item.rm_unit ?? "-", total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
         for (const ch of item.channels) row[ch.code] = item.period_qtys.reduce((sum, p) => sum + p.qty, 0);
         return row;
     });
@@ -32,7 +32,7 @@ export function printRMIssuanceList(items: ResponseRMIssuanceDTO[], channelCodes
 export function printRMIssuanceRekap(items: ResponseRMIssuanceRekapDTO[], channelCodes: string[]): boolean {
     if (items.length === 0) return false;
     const columns: PrintReportColumn[] = [
-        { key: "rm_barcode", label: "BARCODE" },
+        { key: "rm_sku", label: "SKU" },
         { key: "rm_name", label: "NAMA MATERIAL" },
         { key: "rm_unit", label: "UOM" },
         ...channelCodes.map((code) => ({ key: code, label: code })),
@@ -40,7 +40,7 @@ export function printRMIssuanceRekap(items: ResponseRMIssuanceRekapDTO[], channe
         { key: "locked", label: "LOCKED" },
     ];
     const rows = items.map((item) => {
-        const row: Record<string, unknown> = { rm_barcode: item.rm_barcode, rm_name: item.rm_name, rm_unit: item.rm_unit ?? "-", total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
+        const row: Record<string, unknown> = { rm_sku: item.rm_sku, rm_name: item.rm_name, rm_unit: item.rm_unit ?? "-", total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
         for (const ch of item.channels) row[ch.channel_code] = ch.qty;
         return row;
     });

@@ -34,7 +34,7 @@ export function PurchaseOrderReceiptHistory({
                 <div>
                   <p className="font-mono text-xs font-bold">{receipt.receipt_number}</p>
                   <p className="text-xs text-muted-foreground">
-                    {receipt.warehouse.name} · {new Date(receipt.receipt_date).toLocaleDateString("id-ID")} · {receipt.created_by}
+                    {receipt.warehouse?.name ?? "Tanpa gudang"} · {new Date(receipt.receipt_date).toLocaleDateString("id-ID")} · {receipt.created_by}
                   </p>
                   {receipt.qc_incoming && (
                     <p className="text-xs text-muted-foreground">

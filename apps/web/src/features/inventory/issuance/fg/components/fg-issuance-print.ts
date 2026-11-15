@@ -14,14 +14,14 @@ function openPrintWindow(title: string, subtitle: string, columns: PrintReportCo
 export function printFGIssuanceList(items: ResponseFGIssuanceDTO[], channelCodes: string[]): boolean {
     if (items.length === 0) return false;
     const columns: PrintReportColumn[] = [
-        { key: "fg_code", label: "KODE FG" },
+        { key: "fg_sku", label: "SKU FG" },
         { key: "fg_name", label: "NAMA PRODUK" },
         ...channelCodes.map((code) => ({ key: code, label: code })),
         { key: "total_qty", label: "TOTAL QTY" },
         { key: "locked", label: "LOCKED" },
     ];
     const rows = items.map((item) => {
-        const row: Record<string, unknown> = { fg_code: item.fg_code, fg_name: item.fg_name, total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
+        const row: Record<string, unknown> = { fg_sku: item.fg_sku, fg_name: item.fg_name, total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
         for (const ch of item.channels) row[ch.code] = item.period_qtys.reduce((sum, p) => sum + p.qty, 0);
         return row;
     });
@@ -31,14 +31,14 @@ export function printFGIssuanceList(items: ResponseFGIssuanceDTO[], channelCodes
 export function printFGIssuanceRekap(items: ResponseFGIssuanceRekapDTO[], channelCodes: string[]): boolean {
     if (items.length === 0) return false;
     const columns: PrintReportColumn[] = [
-        { key: "fg_code", label: "KODE FG" },
+        { key: "fg_sku", label: "SKU FG" },
         { key: "fg_name", label: "NAMA PRODUK" },
         ...channelCodes.map((code) => ({ key: code, label: code })),
         { key: "total_qty", label: "TOTAL QTY" },
         { key: "locked", label: "LOCKED" },
     ];
     const rows = items.map((item) => {
-        const row: Record<string, unknown> = { fg_code: item.fg_code, fg_name: item.fg_name, total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
+        const row: Record<string, unknown> = { fg_sku: item.fg_sku, fg_name: item.fg_name, total_qty: item.total_qty, locked: item.locked_at ? `YA (${item.locked_by ?? "-"})` : "-" };
         for (const ch of item.channels) row[ch.channel_code] = ch.qty;
         return row;
     });

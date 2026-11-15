@@ -21,7 +21,7 @@ export function RMStockList() {
     usePageTitle("Stok RM");
     const table = useRMStockTableState();
     const { data, meta, isLoading, isFetching, isError, refetch } = useRMStockQuery(table.queryParams);
-    const [adjustRm, setAdjustRm] = useState<{ slug: string; barcode: string | null } | null>(null);
+    const [adjustRm, setAdjustRm] = useState<{ slug: string; sku: string | null } | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
 
@@ -76,7 +76,7 @@ export function RMStockList() {
                 </div>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
-                        <Link to="/inventory/rm/stock/summary" search={{ page: 1, take: 25, sortBy: "barcode", sortOrder: "asc" }}>
+                        <Link to="/inventory/rm/stock/summary" search={{ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" }}>
                             Lihat Summary
                         </Link>
                     </Button>
@@ -89,7 +89,7 @@ export function RMStockList() {
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
                             <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput placeholder="Cari RM barcode / nama..." value={table.search}
+                                <InputGroupInput placeholder="Cari RM SKU / nama..." value={table.search}
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
@@ -146,7 +146,7 @@ export function RMStockList() {
             <RMStockAdjustDialog
                 open={adjustRm !== null}
                 onOpenChange={(open) => { if (!open) setAdjustRm(null); }}
-                rmBarcode={adjustRm?.barcode ?? undefined}
+                rmBarcode={adjustRm?.sku ?? undefined}
                 rmSlug={adjustRm?.slug}
             />
         </div>

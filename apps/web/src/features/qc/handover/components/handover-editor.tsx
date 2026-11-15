@@ -64,7 +64,7 @@ const savedRows = (handover: ResponseQCHandoverDTO | undefined): Row[] =>
     destination_warehouse_slug: item.lot.destination_warehouse.slug,
     destination_name: item.lot.destination_warehouse.name,
     free_good_qty: null,
-    fg: item.fg ?? item.lot.fg ?? null,
+    fg: item.fg ?? null,
   }));
 
 // Draft or revision of a handover. Only free GOOD can be allocated; the stock moves only on the RM receipt.
@@ -197,7 +197,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
                       destination_warehouse_slug: incoming.data.destination_warehouse.slug,
                       destination_name: incoming.data.destination_warehouse.name,
                       free_good_qty: lot.free_good_qty,
-                      fg: lot.fg ?? null,
+                      fg: null,
                     })}>
                     <Plus className="mr-1 size-3.5" aria-hidden /> Tambah
                   </Button>

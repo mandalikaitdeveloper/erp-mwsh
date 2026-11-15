@@ -6,7 +6,7 @@ import { RootProvider } from "@/components/providers";
 
 describe("RMStockColumns", () => {
     test("renders oversold badge when qty < 0", () => {
-        const columns = RMStockColumns({ sortBy: "barcode", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [["L1", "Loc 1"]] });
+        const columns = RMStockColumns({ sortBy: "sku", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [["L1", "Loc 1"]] });
         const locCell = columns.find(c => c.id === "loc-L1") as any;
         
         render(
@@ -19,7 +19,7 @@ describe("RMStockColumns", () => {
 
     test("sort header calls onSort with correct key", () => {
         const onSort = vi.fn();
-        const columns = RMStockColumns({ sortBy: "barcode", sortOrder: "desc", onSort, onAdjust: vi.fn(), locationKeys: [] });
+        const columns = RMStockColumns({ sortBy: "sku", sortOrder: "desc", onSort, onAdjust: vi.fn(), locationKeys: [] });
         const nameHeader = columns.find(c => c.id === "name") as any;
         
         render(<RootProvider>{nameHeader.header()}</RootProvider>);
@@ -29,7 +29,7 @@ describe("RMStockColumns", () => {
     });
 
     test("groups the condition balances under KONDISI and has no TERSEDIA column", () => {
-        const columns = RMStockColumns({ sortBy: "barcode", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
+        const columns = RMStockColumns({ sortBy: "sku", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
         const group = columns.find((c) => c.id === "stock_condition");
         expect(group?.header).toBe("KONDISI");
         expect((group && "columns" in group ? group.columns : [])?.map((c) => c.id)).toEqual(["good_qty", "hold_qty", "reject_qty"]);
@@ -37,7 +37,7 @@ describe("RMStockColumns", () => {
     });
 
     test("rm-stock BR8: TOTAL shows \"Belum SO bulan ini\" with the last balance when the month has no row", () => {
-        const columns = RMStockColumns({ sortBy: "barcode", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
+        const columns = RMStockColumns({ sortBy: "sku", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
         const totalCell = columns.find((c) => c.id === "total") as any;
         const { rerender } = render(
             <RootProvider>{totalCell.cell({ row: { original: { total: 0, physical_qty: 0, last_balance: { period_month: "2026-10", physical_qty: 3119.5 } } } })}</RootProvider>,

@@ -124,7 +124,7 @@ const po: ResponsePurchaseOrderDTO = {
         items: [{
             slug: "receipt-item-a",
             po_item_slug: "item-1",
-            rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
+            rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
             type: "RECEIPT",
             qty: 5,
             missing_qty: 2,

@@ -50,7 +50,7 @@ import * as hooks from "@/features/inventory/issuance/fg/use.issuance";
 
 const sampleRow = {
     fg_slug: "fg-01",
-    fg_code: "PRF-01",
+    fg_sku: "PRF-01",
     fg_name: "Parfum Flamboyan",
     fg_size: 50,
     period_qtys: [{ year: 2026, month: 7, qty: 120 }],
@@ -213,7 +213,7 @@ describe("IssuanceList", () => {
         const tableState = vi.mocked(hooks.useIssuanceTableState)();
         const queryState = vi.mocked(hooks.useIssuanceQuery)(tableState.queryParams);
         vi.mocked(hooks.useIssuanceTableState).mockReturnValue({ ...tableState, queryParams: { ...tableState.queryParams, page: 2 } });
-        vi.mocked(hooks.useIssuanceQuery).mockReturnValue({ ...queryState, data: [{ ...sampleRow, fg_slug: "fg-02", fg_code: "PRF-02" }] } as never);
+        vi.mocked(hooks.useIssuanceQuery).mockReturnValue({ ...queryState, data: [{ ...sampleRow, fg_slug: "fg-02", fg_sku: "PRF-02" }] } as never);
         view.rerender(<IssuanceList />);
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
         expect(screen.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();

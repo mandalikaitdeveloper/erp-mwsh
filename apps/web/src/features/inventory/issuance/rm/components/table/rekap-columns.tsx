@@ -11,13 +11,13 @@ interface Props {
 
 export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseRMIssuanceRekapDTO>[] => [
     {
-        id: "rm_barcode",
-        meta: { label: "BARCODE" },
+        id: "rm_sku",
+        meta: { label: "SKU" },
         header: () => (
-            <SortableHeader label="BARCODE" sortKey="rm_barcode" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
+            <SortableHeader label="SKU" sortKey="rm_sku" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[10px] font-bold text-muted-foreground">{row.original.rm_barcode}</span>
+            <span className="font-mono text-[10px] font-bold text-muted-foreground">{row.original.rm_sku}</span>
         ),
     },
     {

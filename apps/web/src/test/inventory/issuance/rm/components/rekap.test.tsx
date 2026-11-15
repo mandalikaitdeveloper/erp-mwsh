@@ -29,7 +29,7 @@ import { RMIssuanceRekap } from "@/features/inventory/issuance/rm/components/rek
 import * as hooks from "@/features/inventory/issuance/rm/use.issuance";
 
 const sampleRow = {
-    rm_slug: "rm-1", rm_barcode: "RM-1", rm_name: "Material 1", rm_unit: "L",
+    rm_slug: "rm-1", rm_sku: "RM-1", rm_name: "Material 1", rm_unit: "L",
     channels: [{ channel_code: "WEB", channel_name: "Web", qty: 5.5 }],
     total_qty: 5.5, locked_at: null, locked_by: null,
 };

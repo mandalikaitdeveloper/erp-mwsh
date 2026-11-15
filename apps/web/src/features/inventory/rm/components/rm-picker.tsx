@@ -17,7 +17,9 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
-type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name" | "sku"> & Partial<Pick<ResponseRMDTO, "unit">>;
+// The forecast material lists still send `barcode` until the forecast contract moves to `sku`.
+type PickerMaterial = Pick<ResponseRMDTO, "slug" | "name"> &
+    Partial<Pick<ResponseRMDTO, "unit" | "sku">> & { barcode?: string | null };
 type PickerResult = Pick<PaginatedResponse<PickerMaterial>, "items" | "total">;
 type PickerQueryKey = readonly [string, object];
 export type RmPickerQueryParams = {
@@ -56,8 +58,9 @@ interface PickedRm {
     label: string;
 }
 
-function formatRmLabel(rm: { sku: string; name: string }): string {
-    return `${rm.sku} — ${rm.name}`;
+function formatRmLabel(rm: { sku?: string; barcode?: string | null; name: string }): string {
+    const code = rm.sku ?? rm.barcode;
+    return code ? `${code} — ${rm.name}` : rm.name;
 }
 
 export function RmPicker({

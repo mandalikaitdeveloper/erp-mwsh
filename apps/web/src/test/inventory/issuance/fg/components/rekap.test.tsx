@@ -29,7 +29,7 @@ import { IssuanceRekap } from "@/features/inventory/issuance/fg/components/rekap
 import * as hooks from "@/features/inventory/issuance/fg/use.issuance";
 
 const sampleRow = {
-    fg_slug: "fg-1", fg_code: "FG-1", fg_name: "Product 1", fg_size: null,
+    fg_slug: "fg-1", fg_sku: "FG-1", fg_name: "Product 1", fg_size: null,
     channels: [{ channel_code: "ONLINE", channel_name: "Online", qty: 5 }],
     total_qty: 5, locked_at: null, locked_by: null,
 };

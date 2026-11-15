@@ -50,7 +50,7 @@ import * as hooks from "@/features/inventory/issuance/rm/use.issuance";
 
 const sampleRow = {
     rm_slug: "rm-01",
-    rm_barcode: "RM-001",
+    rm_sku: "RM-001",
     rm_name: "Alkohol 96%",
     rm_unit: "L",
     period_qtys: [{ year: 2026, month: 7, qty: 12.5 }],

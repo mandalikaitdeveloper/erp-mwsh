@@ -12,7 +12,7 @@ type Props = {
     sortBy: QueryRMStockDTO["sortBy"];
     sortOrder: QueryRMStockDTO["sortOrder"];
     onSort: (key: string) => void;
-    onAdjust: (rm: { slug: string; barcode: string | null }) => void;
+    onAdjust: (rm: { slug: string; sku: string | null }) => void;
     locationKeys: [string, string][];
 };
 
@@ -46,7 +46,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             cell: ({ row }) => (
                 <div className="flex flex-col">
                     <span className="font-bold text-sm text-foreground">{row.original.name}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{row.original.barcode ?? "—"}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{row.original.sku ?? "—"}</span>
                 </div>
             ),
         },
@@ -72,7 +72,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
                     <Button
                         variant="outline" size="sm"
                         className="h-7 text-[10px] py-0 px-2 font-bold text-info hover:bg-info/10 border-info/25"
-                        onClick={() => onAdjust({ slug: row.original.slug, barcode: row.original.barcode })}
+                        onClick={() => onAdjust({ slug: row.original.slug, sku: row.original.sku })}
                     >
                         Adjust
                     </Button>

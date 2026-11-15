@@ -11,13 +11,13 @@ interface Props {
 
 export const RekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseFGIssuanceRekapDTO>[] => [
     {
-        id: "fg_code",
-        meta: { label: "KODE" },
+        id: "fg_sku",
+        meta: { label: "SKU" },
         header: () => (
-            <SortableHeader label="KODE" sortKey="fg_code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
+            <SortableHeader label="SKU" sortKey="fg_sku" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[10px] font-bold text-muted-foreground">{row.original.fg_code}</span>
+            <span className="font-mono text-[10px] font-bold text-muted-foreground">{row.original.fg_sku}</span>
         ),
     },
     {
