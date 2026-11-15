@@ -7,6 +7,7 @@ import { encryptAccess } from "../../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../../lib/permissions.js";
 import * as s3Lib from "../../../../../lib/s3.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../../setup.js";
+import { deleteItems, seedItem } from "../../fg-item.fixture.js";
 
 // S06 Langkah 4/5: every reject route has a validator and a permission; outlet read does not grant reject (ST-12).
 const BASE = "/api/app/inventory/fg/stock/rejects";
@@ -24,16 +25,16 @@ const token = (perms: string[], is_system = false, sub = TEST_STAFF_ID) =>
     encryptAccess({ sub, role: "staff", perms, is_system, email: is_system ? SUPER_EMAIL : "staff@test.local" });
 
 async function cleanup() {
-    const fgs = await prisma.finishGood.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
-    const docs = await prisma.stockConditionDocument.findMany({ where: { entity_id: { in: fgs.map((fg) => fg.id) } }, select: { id: true } });
+    const fgs = await prisma.item.findMany({ where: { sku: { startsWith: P } }, select: { id: true } });
+    const fgIds = fgs.map((fg) => fg.id);
+    const docs = await prisma.stockConditionDocument.findMany({ where: { OR: [{ item_id: { in: fgIds } }, { entity_id: { in: fgIds } }] }, select: { id: true } });
     const docIds = docs.map((doc) => doc.id);
-    await prisma.stockMovement.deleteMany({ where: { entity_id: { in: fgs.map((fg) => fg.id) } } });
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ item_id: { in: fgIds } }, { entity_id: { in: fgIds } }] } });
     await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
     // Reversal documents reference their original (FK RESTRICT): delete them first.
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
-    await prisma.fGStock.deleteMany({ where: { fg_id: { in: fgs.map((fg) => fg.id) } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await deleteItems({ sku: { startsWith: P } });
     await prisma.warehouse.deleteMany({ where: { slug: "rjr-wh" } });
 }
 
@@ -48,9 +49,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     await cleanup();
-    const fg = await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "rjr-fg", name: "Route Reject FG" } });
+    const fg = await seedItem({ sku: `${P}FG`, slug: "rjr-fg", name: "Route Reject FG", roles: ["FG"] });
     const wh = await prisma.warehouse.create({ data: { slug: "rjr-wh", name: "Route Reject WH", type: ["FINISH_GOODS"] } });
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: wh.id, stock_condition: "GOOD", period_month: period, qty: 50 } });
+    await prisma.itemStock.create({ data: { item_id: fg.id, location_id: wh.id, stock_condition: "GOOD", period_month: period, qty: 50 } });
 });
 afterEach(cleanup);
 afterAll(() => {

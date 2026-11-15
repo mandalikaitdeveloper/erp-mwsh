@@ -62,7 +62,7 @@ describe("GET /api/app/inventory/fg/stock/import/template", () => {
   });
 
   test("200 text/csv attachment", async () => {
-    templateSpy.mockResolvedValueOnce(Buffer.from("﻿CODE,wh\r\nFG-1,\r\n", "utf8"));
+    templateSpy.mockResolvedValueOnce(Buffer.from("﻿SKU,wh\r\nFG-1,\r\n", "utf8"));
     const res = await app.request(url, { headers: auth(superToken) });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toStartWith("text/csv");
@@ -115,7 +115,7 @@ describe("POST /api/app/inventory/fg/stock/import/preview", () => {
     const formData = new FormData();
     formData.append(
       "file",
-      new File(["CODE,gudang-a\nX,1"], "test.csv", { type: "text/csv" }),
+      new File(["SKU,gudang-a\nX,1"], "test.csv", { type: "text/csv" }),
     );
     const res = await app.request(
       "/api/app/inventory/fg/stock/import/preview",

@@ -5,6 +5,7 @@ import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import * as warehouseService from "../../../../../modules/application/warehouse/warehouse.service.js";
 import * as importService from "../../../../../modules/application/inventory/rm/stock/import/import.service.js";
 import { processRMStockImportJob } from "../../../../../modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js";
+import { deleteItems, seedItem } from "../../../fg/fg-item.fixture.js";
 
 // Stock opname rows flow from the preview cache through the worker to the bulk writer as GOOD.
 const ACTOR = "rm-stock-worker.test@test.local";
@@ -14,20 +15,19 @@ const ids = { rm: "", wh: "" };
 
 async function cleanup() {
     await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "RM-WRK-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "RM-WRK-" } } });
+    await deleteItems({ sku: { startsWith: "RM-WRK-" } });
     await prisma.warehouse.deleteMany({ where: { slug: "rm-wrk-wh" } });
 }
 
 beforeEach(async () => {
     await cleanup();
-    ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "RM-WRK-1", slug: "rm-wrk-1", name: "RM Worker" } })).id;
+    ids.rm = (await seedItem({ sku: "RM-WRK-1", slug: "rm-wrk-1", name: "RM Worker", roles: ["RM"] })).id;
     ids.wh = (await prisma.warehouse.create({ data: { slug: "rm-wrk-wh", name: "RM Worker WH", type: ["RAW_MATERIAL"] } })).id;
 });
 afterEach(cleanup);
 
 const balance = async (condition: "GOOD" | "HOLD" | "REJECT") =>
-    Number((await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: ids.rm, location_id: ids.wh, stock_condition: condition, period_month: periodMonth } } }))?.qty ?? NaN);
+    Number((await prisma.itemStock.findUnique({ where: { item_stock_period_unique: { item_id: ids.rm, location_id: ids.wh, stock_condition: condition, period_month: periodMonth } } }))?.qty ?? NaN);
 
 const runJob = (importId: string) => processRMStockImportJob({
     data: { import_id: importId, actorEmail: ACTOR, period_month: period },
@@ -36,12 +36,12 @@ const runJob = (importId: string) => processRMStockImportJob({
 
 describe("processRMStockImportJob — preview to worker to balance", () => {
     test("a warehouse column sets only GOOD; HOLD and REJECT stay", async () => {
-        await prisma.rMStock.createMany({ data: [
-            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 90 },
-            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "HOLD", period_month: periodMonth, qty: 3 },
-            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 10 },
+        await prisma.itemStock.createMany({ data: [
+            { item_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 90 },
+            { item_id: ids.rm, location_id: ids.wh, stock_condition: "HOLD", period_month: periodMonth, qty: 3 },
+            { item_id: ids.rm, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 10 },
         ] });
-        const preview = await importService.preview(Buffer.from("BARCODE,RM-WRK-WH\nRM-WRK-1,100\n"), ACTOR);
+        const preview = await importService.preview(Buffer.from("SKU,RM-WRK-WH\nRM-WRK-1,100\n"), ACTOR);
         expect(preview.valid).toBe(1);
 
         const result = await runJob(preview.import_id);
@@ -54,8 +54,8 @@ describe("processRMStockImportJob — preview to worker to balance", () => {
     });
 
     test("an explicit 0 sets GOOD to 0", async () => {
-        await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 4.5 } });
-        const preview = await importService.preview(Buffer.from("BARCODE,rm-wrk-wh\nRM-WRK-1,0\n"), ACTOR);
+        await prisma.itemStock.create({ data: { item_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 4.5 } });
+        const preview = await importService.preview(Buffer.from("SKU,rm-wrk-wh\nRM-WRK-1,0\n"), ACTOR);
         await runJob(preview.import_id);
         expect(await balance("GOOD")).toBe(0);
     });
@@ -67,15 +67,15 @@ describe("processRMStockImportJob — cached rows are parsed again (SEC-BE-07)",
         await ImportCacheService.save("rm:stock:import", importId, {
             import_id: importId, total: 2, valid: 2, invalid: 0, createdAt: Date.now(),
             rows: [
-                { barcode: "RM-WRK-1", location: "rm-wrk-wh", condition: "GOOD", qty: 7, errors: [] },
-                { barcode: "RM-WRK-1", location: "rm-wrk-wh", condition: "REJECT", qty: -5, errors: [] },
+                { sku: "RM-WRK-1", location: "rm-wrk-wh", condition: "GOOD", qty: 7, errors: [] },
+                { sku: "RM-WRK-1", location: "rm-wrk-wh", condition: "REJECT", qty: -5, errors: [] },
             ],
         }, ACTOR);
         const result = await runJob(importId);
         expect(result).toMatchObject({ applied: 1, skipped: 1 });
         expect(result.warnings.join(" ")).toContain("tidak valid");
-        expect(await (async () => Number((await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth } } }))?.qty ?? NaN))()).toBe(7);
-        expect(await prisma.rMStock.count({ where: { rm_id: ids.rm, stock_condition: "REJECT" } })).toBe(0);
+        expect(await balance("GOOD")).toBe(7);
+        expect(await prisma.itemStock.count({ where: { item_id: ids.rm, stock_condition: "REJECT" } })).toBe(0);
     });
 });
 
@@ -99,7 +99,7 @@ describe("processRMStockImportJob — stock_role race (review r1 F2)", () => {
         const importId = crypto.randomUUID();
         await ImportCacheService.save("rm:stock:import", importId, {
             import_id: importId, total: 1, valid: 1, invalid: 0, createdAt: Date.now(),
-            rows: [{ barcode: "RM-WRK-1", location: "rm-wrk-wh", condition: "GOOD", qty: 7, errors: [] }],
+            rows: [{ sku: "RM-WRK-1", location: "rm-wrk-wh", condition: "GOOD", qty: 7, errors: [] }],
         }, ACTOR);
         // A test transaction holds the item row lock, so the bulk row transaction waits after its early reads.
         let release!: () => void;
@@ -107,7 +107,7 @@ describe("processRMStockImportJob — stock_role race (review r1 F2)", () => {
         let taken!: () => void;
         const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
         const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${ids.rm} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${ids.rm} FOR UPDATE`;
             taken();
             await released;
         }, { timeout: 20_000 });
@@ -125,6 +125,6 @@ describe("processRMStockImportJob — stock_role race (review r1 F2)", () => {
         expect(imported.status === "fulfilled" && imported.value.applied).toBe(1);
         expect(changed.status === "rejected" && changed.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: ids.wh } })).stock_role).toBe("STANDARD");
-        expect(await prisma.rMStock.count({ where: { rm_id: ids.rm } })).toBe(1);
+        expect(await prisma.itemStock.count({ where: { item_id: ids.rm } })).toBe(1);
     });
 });

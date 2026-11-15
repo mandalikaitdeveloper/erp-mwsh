@@ -5,6 +5,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
+import { deleteItems, seedItem } from "../fg-item.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const FG_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:fg:write" && p !== "inventory:fg:delete" && p !== "inventory:fg-stock:write");
@@ -14,9 +15,7 @@ let noPermToken: string;
 let readOnlyToken: string;
 
 async function cleanup() {
-    await prisma.stockMovement.deleteMany();
-    await prisma.fGStock.deleteMany();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "RT-STK-" } } });
+    await deleteItems({ sku: { startsWith: "RT-STK-" } });
 }
 
 beforeAll(async () => {
@@ -66,14 +65,7 @@ describe("GET /api/app/inventory/fg/stock/summary", () => {
     type SummaryBody = { data: { items: { months: { period_month: string }[] }[] }; code?: string };
 
     beforeEach(async () => {
-        await prisma.finishGood.create({
-            data: {
-                code: "RT-STK-SUM", slug: "rt-stk-sum", name: "Route Summary FG",
-                category: { connectOrCreate: { where: { slug: "rt-stk-cat" }, create: { slug: "rt-stk-cat", name: "RT-StkCat" } } },
-                size: { connectOrCreate: { where: { size: 77501 }, create: { size: 77501 } } },
-                unit: { connectOrCreate: { where: { slug: "pcs" }, create: { slug: "pcs", name: "PCS" } } },
-            },
-        });
+        await seedItem({ sku: "RT-STK-SUM", slug: "rt-stk-sum", name: "Route Summary FG" });
     });
 
     test("401 without token", async () => {
@@ -120,14 +112,7 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
     let whSlug: string;
 
     beforeAll(async () => {
-        const fg = await prisma.finishGood.create({
-            data: {
-                code: "RT-STK-FG", slug: "rt-stk-fg", name: "Route Stock FG",
-                category: { connectOrCreate: { where: { slug: "rt-stk-cat" }, create: { slug: "rt-stk-cat", name: "RT-StkCat" } } },
-                size: { connectOrCreate: { where: { size: 77501 }, create: { size: 77501 } } },
-                unit: { connectOrCreate: { where: { slug: "pcs" }, create: { slug: "pcs", name: "PCS" } } },
-            },
-        });
+        const fg = await seedItem({ sku: "RT-STK-FG", slug: "rt-stk-fg", name: "Route Stock FG" });
         fgSlug = fg.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stkrt-wh-fg" },
@@ -151,17 +136,16 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
             }),
         });
         expect(res.status).toBe(201);
-        const body = await res.json() as { data: { fg_code: string; qty: number } };
-        expect(body.data.fg_code).toBe("RT-STK-FG");
+        const body = await res.json() as { data: { fg_sku: string; qty: number } };
+        expect(body.data.fg_sku).toBe("RT-STK-FG");
         expect(body.data.qty).toBe(20);
     });
 
-    // afterEach cleanup removes the fixture FG, so each idempotency test restores it.
-    const restoreFg = () => prisma.finishGood.upsert({
-        where: { slug: "rt-stk-fg" },
-        update: { deleted_at: null },
-        create: { code: "RT-STK-FG", slug: "rt-stk-fg", name: "Route Stock FG" },
-    });
+    // afterEach cleanup removes the fixture item, so each idempotency test restores it.
+    const restoreFg = async () => {
+        if (await prisma.item.findUnique({ where: { slug: "rt-stk-fg" } })) return;
+        await seedItem({ sku: "RT-STK-FG", slug: "rt-stk-fg", name: "Route Stock FG" });
+    };
 
     test("identical HTTP retry returns 201 then 200 with one movement and one activity log (ST-05)", async () => {
         await restoreFg();

@@ -2,6 +2,7 @@ import type { Prisma, StockCondition } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { resolveItemId } from "../shared/item-resolve.shared.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryStockConditionDTO, ResponseStockConditionDTO } from "./stock-condition.schema.js";
 
@@ -11,7 +12,10 @@ const documentInclude = {
     reversed_by: { select: { slug: true, document_number: true } },
 } satisfies Prisma.StockConditionDocumentInclude;
 type DocumentRow = Prisma.StockConditionDocumentGetPayload<{ include: typeof documentInclude }>;
-type ItemIdentity = { slug: string; code: string | null; name: string };
+type ItemIdentity = { slug: string; sku: string; name: string };
+
+// The item of a document: item_id, or entity_id for a posted row the backfill left without one (RC6).
+const itemIdOf = (row: Pick<DocumentRow, "item_id" | "entity_id">) => row.item_id ?? row.entity_id;
 
 // FG rows never hold HOLD (database CHECK); the guard narrows the type for the FG projection.
 function fgCondition(condition: StockCondition): "GOOD" | "REJECT" {
@@ -27,16 +31,12 @@ const balanceOf = (row: DocumentRow, condition: StockCondition) => {
 // Inventory-only projection (contract §6): no price and no PO document reference.
 async function toResponses(rows: DocumentRow[]): Promise<ResponseStockConditionDTO[]> {
     const idsOf = (predicate: (row: DocumentRow) => boolean, pick: (row: DocumentRow) => string) => [...new Set(rows.filter(predicate).map(pick))];
-    const [rms, fgs, warehouses, outlets] = await Promise.all([
-        prisma.rawMaterial.findMany({ where: { id: { in: idsOf((r) => r.entity_type === "RM", (r) => r.entity_id) } }, select: { id: true, slug: true, barcode: true, name: true } }),
-        prisma.finishGood.findMany({ where: { id: { in: idsOf((r) => r.entity_type === "FG", (r) => r.entity_id) } }, select: { id: true, slug: true, code: true, name: true } }),
+    const [itemRows, warehouses, outlets] = await Promise.all([
+        prisma.item.findMany({ where: { id: { in: idsOf(() => true, itemIdOf) } }, select: { id: true, slug: true, sku: true, name: true } }),
         prisma.warehouse.findMany({ where: { id: { in: idsOf((r) => r.location_type === "WAREHOUSE", (r) => r.location_id) } }, select: { id: true, slug: true, name: true } }),
         prisma.outlet.findMany({ where: { id: { in: idsOf((r) => r.location_type === "OUTLET", (r) => r.location_id) } }, select: { id: true, slug: true, name: true } }),
     ]);
-    const items = new Map<string, ItemIdentity>([
-        ...rms.map((rm): [string, ItemIdentity] => [rm.id, { slug: rm.slug, code: rm.barcode, name: rm.name }]),
-        ...fgs.map((fg): [string, ItemIdentity] => [fg.id, { slug: fg.slug, code: fg.code, name: fg.name }]),
-    ]);
+    const items = new Map<string, ItemIdentity>(itemRows.map((item) => [item.id, { slug: item.slug, sku: item.sku, name: item.name }]));
     const locations = new Map([...warehouses, ...outlets].map((location) => [location.id, location]));
 
     return rows.map((row): ResponseStockConditionDTO => {
@@ -47,7 +47,7 @@ async function toResponses(rows: DocumentRow[]): Promise<ResponseStockConditionD
             version: row.version,
             status: row.status,
             operation: row.operation,
-            item: items.get(row.entity_id) ?? { slug: "", code: null, name: "" },
+            item: items.get(itemIdOf(row)) ?? { slug: "", sku: "", name: "" },
             location: { type: row.location_type, slug: location?.slug ?? "", name: location?.name ?? "" },
             occurred_on: row.occurred_on.toISOString().slice(0, 10),
             reason: row.reason,
@@ -99,15 +99,10 @@ export const list = async (
         and.push({ location_id: { in: [warehouse?.id, outlet?.id].filter((id): id is string => id !== undefined) } });
     }
     if (query.item_slug) {
-        const [rm, fg] = await Promise.all([
-            prisma.rawMaterial.findFirst({ where: { slug: query.item_slug }, select: { id: true } }),
-            prisma.finishGood.findFirst({ where: { slug: query.item_slug }, select: { id: true } }),
-        ]);
-        and.push({ OR: [
-            ...(rm ? [{ entity_type: "RM" as const, entity_id: rm.id }] : []),
-            ...(fg ? [{ entity_type: "FG" as const, entity_id: fg.id }] : []),
-            { entity_id: "" },
-        ] });
+        // The canonical slug, or the legacy slug of either menu (IM18); Trash included (posted history).
+        const [rm, fg] = await Promise.all([resolveItemId(prisma, query.item_slug, "RM"), resolveItemId(prisma, query.item_slug, "FG")]);
+        const itemIds = [...new Set([rm, fg].filter((id): id is string => id !== null))];
+        and.push({ OR: [{ item_id: { in: itemIds } }, { item_id: null, entity_id: { in: itemIds } }] });
     }
     if (query.search) and.push({ document_number: { startsWith: query.search.toUpperCase() } });
 

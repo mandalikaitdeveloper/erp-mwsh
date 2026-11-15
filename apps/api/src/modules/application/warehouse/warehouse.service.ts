@@ -57,9 +57,9 @@ const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonl
 
 // The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
-        tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
-        tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
+    // Item master IM8: every balance lives in item_stocks; the frozen fg_stocks and rm_stocks are not read (IM16).
+    const [itemStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
+        tx.itemStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
@@ -67,7 +67,7 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
         tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
         tx.qCHandover.findFirst({ where: { OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
     ]);
-    if (rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
+    if (itemStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",

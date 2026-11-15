@@ -1,17 +1,19 @@
 import { Prisma, type StockCondition } from "@prisma/client";
 import { prisma } from "../../../../../../../config/prisma.js";
+import { lockItems } from "../../../../../../../lib/item-lock.js";
 import { lockStockWarehouse } from "../../../../../../../lib/stock-ledger.js";
 import type { RMStockImportJobResult } from "../import.schema.js";
 
 // QTY sets the absolute balance of this condition only (spec §7.1); other conditions are untouched.
+// Balances live in item_stocks, one per item, location, condition, and period (item-master IM8).
 export type BulkRMStockRow = {
-  rm_id: string;
+  item_id: string;
   location_id: string;
   stock_condition: StockCondition;
   qty: number;
 };
 
-const rowKey = (row: Pick<BulkRMStockRow, "rm_id" | "location_id" | "stock_condition">) => `${row.rm_id}:${row.location_id}:${row.stock_condition}`;
+const rowKey = (row: Pick<BulkRMStockRow, "item_id" | "location_id" | "stock_condition">) => `${row.item_id}:${row.location_id}:${row.stock_condition}`;
 
 type LockedRow = { qty: number; qty_before: number };
 // `exists` is false when the period month has no row of its own and the qty is carried forward.
@@ -28,21 +30,21 @@ function monthYearReason(periodMonth: Date): string {
 
 async function resolveExactOrAsOf(
   tx: Prisma.TransactionClient,
-  rmId: string,
+  itemId: string,
   locationId: string,
   condition: StockCondition,
   targetMonth: Date,
 ): Promise<ResolvedRow> {
-  const exact = await tx.$queryRaw<LockedRow[]>`
-    SELECT qty, qty_before FROM rm_stocks
-    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month = ${targetMonth}
+  const exact = await tx.$queryRaw<Array<{ qty: Prisma.Decimal; qty_before: Prisma.Decimal }>>`
+    SELECT qty, qty_before FROM item_stocks
+    WHERE item_id = ${itemId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month = ${targetMonth}
     FOR UPDATE
   `;
   if (exact[0]) return { qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before), exists: true };
 
-  const asOf = await tx.$queryRaw<{ qty: number }[]>`
-    SELECT qty FROM rm_stocks
-    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month < ${targetMonth}
+  const asOf = await tx.$queryRaw<{ qty: Prisma.Decimal }[]>`
+    SELECT qty FROM item_stocks
+    WHERE item_id = ${itemId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month < ${targetMonth}
     ORDER BY period_month DESC
     LIMIT 1
   `;
@@ -61,10 +63,10 @@ async function findNoOpZeroKeys(rows: BulkRMStockRow[], periodMonth: Date): Prom
   for (let index = 0; index < zeroRows.length; index += ZERO_LOOKUP_CHUNK) {
     const chunk = zeroRows.slice(index, index + ZERO_LOOKUP_CHUNK);
     const latest = await prisma.$queryRaw<Array<Omit<BulkRMStockRow, "qty"> & { qty: Prisma.Decimal | number }>>`
-      SELECT DISTINCT ON (rm_id, location_id, stock_condition) rm_id, location_id, stock_condition, qty FROM rm_stocks
+      SELECT DISTINCT ON (item_id, location_id, stock_condition) item_id, location_id, stock_condition, qty FROM item_stocks
       WHERE period_month <= ${periodMonth}
-        AND (rm_id, location_id, stock_condition) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.rm_id}, ${row.location_id}, ${row.stock_condition}::"StockCondition")`))})
-      ORDER BY rm_id, location_id, stock_condition, period_month DESC
+        AND (item_id, location_id, stock_condition) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.item_id}, ${row.location_id}, ${row.stock_condition}::"StockCondition")`))})
+      ORDER BY item_id, location_id, stock_condition, period_month DESC
     `;
     for (const stock of latest) {
       if (Number(stock.qty) !== 0) noOp.delete(rowKey(stock));
@@ -92,6 +94,8 @@ export async function applyRMStockImport(
   let unchanged = 0;
   let skipped = 0;
   const warnings: string[] = [];
+  const goneRows: BulkRMStockRow[] = [];
+  const fractionalRows: BulkRMStockRow[] = [];
 
   const noOpZeroKeys = await findNoOpZeroKeys([...grouped.values()], periodMonth);
   unchanged += noOpZeroKeys.size;
@@ -101,22 +105,34 @@ export async function applyRMStockImport(
     try {
       await prisma.$transaction(async (tx) => {
         // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time
-        // (review r1 F2), then the parent row lock, as in the stock ledger, adjustments, and receipts.
+        // (review r1 F2), then the item lock (level 3, IM4), then the balance row (level 4).
         if ((await lockStockWarehouse(tx, row.location_id)) === "QC_INCOMING") {
           skipped++;
-          warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris RM ${row.rm_id} (${row.stock_condition}) dilewati`);
+          warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris RM ${row.item_id} (${row.stock_condition}) dilewati`);
           return;
         }
-        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${row.rm_id} FOR UPDATE`;
-        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.rm_id, row.location_id, row.stock_condition, periodMonth);
+        // The roles are read after the item lock (N3): an item moved to Trash or without the RM role since the
+        // preview is skipped; an item that gained the FG role takes whole quantities only (IM9, AB8).
+        const item = (await lockItems(tx, [row.item_id])).get(row.item_id);
+        if (!item || item.deleted_at !== null || !item.rm_role) {
+          skipped++;
+          goneRows.push(row);
+          return;
+        }
+        if (item.fg_role && !Number.isInteger(row.qty)) {
+          skipped++;
+          fractionalRows.push(row);
+          return;
+        }
+        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.item_id, row.location_id, row.stock_condition, periodMonth);
         const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
           // The stock list reads the exact period month: a confirmed count still writes the month's row (no movement).
           if (!exists) {
-            await tx.rMStock.create({
+            await tx.itemStock.create({
               data: {
-                rm_id: row.rm_id,
+                item_id: row.item_id,
                 location_id: row.location_id,
                 stock_condition: row.stock_condition,
                 period_month: periodMonth,
@@ -133,12 +149,13 @@ export async function applyRMStockImport(
         await tx.stockMovement.create({
           data: {
             entity_type: "RM",
-            entity_id: row.rm_id,
+            entity_id: row.item_id,
+            item_id: row.item_id,
             location_id: row.location_id,
             stock_condition: row.stock_condition,
             period_month: periodMonth,
             type: qtyAfter > qtyBefore ? "IN" : "OUT",
-            qty: Math.abs(qtyAfter - qtyBefore),
+            qty: new Prisma.Decimal(qtyAfter).minus(qtyBefore).abs(),
             qty_before: qtyBefore,
             qty_after: qtyAfter,
             reason,
@@ -146,17 +163,17 @@ export async function applyRMStockImport(
           },
         });
 
-        await tx.rMStock.upsert({
+        await tx.itemStock.upsert({
           where: {
-            rm_stock_period_unique: {
-              rm_id: row.rm_id,
+            item_stock_period_unique: {
+              item_id: row.item_id,
               location_id: row.location_id,
               stock_condition: row.stock_condition,
               period_month: periodMonth,
             },
           },
           create: {
-            rm_id: row.rm_id,
+            item_id: row.item_id,
             location_id: row.location_id,
             stock_condition: row.stock_condition,
             period_month: periodMonth,
@@ -180,7 +197,7 @@ export async function applyRMStockImport(
       ) {
         skipped++;
         warnings.push(
-          `Konflik pada RM ${row.rm_id} @ lokasi ${row.location_id} (${row.stock_condition}) — baris dilewati`,
+          `Konflik pada RM ${row.item_id} @ lokasi ${row.location_id} (${row.stock_condition}) — baris dilewati`,
         );
       } else {
         throw err;
@@ -188,5 +205,20 @@ export async function applyRMStockImport(
     }
   }
 
+  warnings.push(...(await skippedRowWarnings(goneRows, fractionalRows)));
   return { applied, unchanged, skipped, warnings };
+}
+
+// The warnings name the SKU, read in one batch query after the row loop (D09).
+async function skippedRowWarnings(goneRows: BulkRMStockRow[], fractionalRows: BulkRMStockRow[]): Promise<string[]> {
+  if (goneRows.length === 0 && fractionalRows.length === 0) return [];
+  const items = await prisma.item.findMany({
+    where: { id: { in: [...new Set([...goneRows, ...fractionalRows].map((row) => row.item_id))] } },
+    select: { id: true, sku: true },
+  });
+  const sku = new Map(items.map((item) => [item.id, item.sku]));
+  return [
+    ...goneRows.map((row) => `Barang ${sku.get(row.item_id) ?? row.item_id} tidak lagi aktif dengan peran RM — baris dilewati`),
+    ...fractionalRows.map((row) => `Barang ${sku.get(row.item_id) ?? row.item_id} berperan FG: QTY harus bilangan bulat — baris dilewati`),
+  ];
 }
