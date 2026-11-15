@@ -34,7 +34,7 @@ it("rejects a payload whose echoed filters do not match the request", async () =
 
 it("summary requests never send the outlet filter, and accepts an echo that drops it", async () => {
     const withOutlet = normalizeSafetyStockSearch({ month: "11", year: "2026", outlet_code: "A" }, DEFAULT_SAFETY_STOCK_PREFS);
-    vi.mocked(apiFetch).mockResolvedValue({ ...payload, data: [], query: { ...echo, status: ["ACTIVE", "FAVOURITE"], category_slug: undefined, outlet_code: undefined } });
+    vi.mocked(apiFetch).mockResolvedValue({ ...payload, data: [], query: { ...echo, status: ["ACTIVE"], category_slug: undefined, outlet_code: undefined } });
     await summary(withOutlet);
     const call = vi.mocked(apiFetch).mock.calls.at(-1)!;
     expect(call[0]).toBe("/outlet/sales/safety-stock/summary");
@@ -49,7 +49,7 @@ it("preserves HTTP errors", async () => {
 
 it("a sort key that belongs to the summary endpoint is accepted on detail without a false 502", async () => {
     const sorted = normalizeSafetyStockSearch({ month: "11", year: "2026", sortBy: "sales_to_stock_ratio" }, DEFAULT_SAFETY_STOCK_PREFS);
-    const requestEcho = { month: 11, year: 2026, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, page: 1, take: 50, order: "asc" };
+    const requestEcho = { month: 11, year: 2026, service_level: 80, status: ["ACTIVE"], include_others: true, page: 1, take: 50, order: "asc" };
     vi.mocked(apiFetch).mockResolvedValue({ ...payload, data: [], query: requestEcho });
     await expect(detail(sorted)).resolves.toMatchObject({ has_data: true });
 });

@@ -16,7 +16,7 @@ import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-cate
 import { useOutletSelector } from "@/features/outlet/use.outlet-picker";
 import { cn } from "@/lib/utils";
 import type { QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
-import type { FGStatusEnumDTO } from "@erp/shared/enums";
+import type { ItemStatusEnumDTO } from "@erp/shared/enums";
 import { STATUS_LABEL, STATUS_OPTIONS, serviceLevelOptions } from "../format";
 import { DEFAULT_SAFETY_STOCK_PREFS } from "../safety-stock-preferences";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -218,7 +218,7 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                             value={query.status.length === STATUS_OPTIONS.length ? "all" : (query.status.length === 1 ? query.status[0] : "custom")}
                             onValueChange={(value) => {
                                 if (value === "all") onChange({ status: STATUS_OPTIONS });
-                                else if (value !== "custom") onChange({ status: [value as FGStatusEnumDTO] });
+                                else if (value !== "custom") onChange({ status: [value as ItemStatusEnumDTO] });
                             }}
                         >
                             <SelectTrigger className="h-9 w-full bg-card text-xs font-medium border-border shadow-none">
@@ -233,10 +233,8 @@ export function SafetyStockScopePanel({ query, onChange, onReset, summary }: Pro
                                                 className={cn(
                                                     "py-0 px-1.5 text-[10px]",
                                                     status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                                                    status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
                                                     status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
                                                     status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                                                    status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
                                                 )}
                                             >
                                                 {STATUS_LABEL[status]}

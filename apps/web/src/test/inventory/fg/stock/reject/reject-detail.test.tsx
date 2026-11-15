@@ -28,7 +28,7 @@ const baseMockReject: ResponseRejectFGDTO = {
     version: 1,
     status: "POSTED",
     operation: "REVERSAL",
-    fg: { slug: "fg-1", code: "FG01", name: "Parfum Melati" },
+    fg: { slug: "fg-1", sku: "FG01", name: "Parfum Melati" },
     location: { type: "WAREHOUSE", slug: "wh-1", name: "Gudang Pusat" },
     occurred_on: "2026-10-16",
     qty: 5,

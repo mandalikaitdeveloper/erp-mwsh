@@ -28,13 +28,13 @@ describe("FGStockSummaryPage", () => {
         vi.clearAllMocks();
 
         const mockState = {
-            queryParams: { page: 1, take: 25, sortBy: "code" as const, sortOrder: "asc" as const },
+            queryParams: { page: 1, take: 25, sortBy: "sku" as const, sortOrder: "asc" as const },
             search: "",
             setSearch: vi.fn(),
             setPage: vi.fn(),
             setPageSize: vi.fn(),
             onSort: vi.fn(),
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         };
         vi.mocked(stockHooks.useFGStockSummaryTableState).mockReturnValue(
@@ -51,12 +51,12 @@ describe("FGStockSummaryPage", () => {
 
     it("renders table with data", async () => {
         const mockData: ResponseFGStockSummaryDTO = {
-            code: "FG-01",
+            sku: "FG-01",
             name: "Barang A",
             slug: "fg-01",
             months: [
-                { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
-                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+                { period_month: "2026-06", total_qty: 150, good_qty: 150, hold_qty: 0, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                { period_month: "2026-07", total_qty: 100, good_qty: 100, hold_qty: 0, reject_qty: 0, physical_qty: 100, available_qty: 100 },
             ],
         };
 
@@ -71,7 +71,7 @@ describe("FGStockSummaryPage", () => {
 
         renderComponent();
         expect(screen.getByText("Summary Stok FG")).toBeTruthy();
-        expect(screen.getByPlaceholderText(/Cari FG code/i)).toBeTruthy();
+        expect(screen.getByPlaceholderText(/Cari SKU/i)).toBeTruthy();
 
         await waitFor(() => {
             expect(screen.getByText("FG-01")).toBeTruthy();
@@ -83,12 +83,12 @@ describe("FGStockSummaryPage", () => {
 
     it("renders exactly two month headers from data with months 2026-06, 2026-07 (ascending)", async () => {
         const mockData: ResponseFGStockSummaryDTO = {
-            code: "FG-01",
+            sku: "FG-01",
             name: "Barang A",
             slug: "fg-01",
             months: [
-                { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
-                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+                { period_month: "2026-06", total_qty: 150, good_qty: 150, hold_qty: 0, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                { period_month: "2026-07", total_qty: 100, good_qty: 100, hold_qty: 0, reject_qty: 0, physical_qty: 100, available_qty: 100 },
             ],
         };
 
@@ -110,26 +110,26 @@ describe("FGStockSummaryPage", () => {
 
         const headers = screen.getAllByRole("columnheader");
         const headerTexts = headers.map((h) => h.textContent?.trim());
-        expect(headerTexts).toEqual(["Code", "Jun 2026", "Jul 2026"]);
+        expect(headerTexts).toEqual(["SKU", "Jun 2026", "Jul 2026"]);
     });
 
     it("renders empty cell when a row has no entry for a period month", async () => {
         const mockRows: ResponseFGStockSummaryDTO[] = [
             {
-                code: "FG-01",
+                sku: "FG-01",
                 name: "Barang A",
                 slug: "fg-01",
                 months: [
-                    { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
-                    { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+                    { period_month: "2026-06", total_qty: 150, good_qty: 150, hold_qty: 0, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                    { period_month: "2026-07", total_qty: 100, good_qty: 100, hold_qty: 0, reject_qty: 0, physical_qty: 100, available_qty: 100 },
                 ],
             },
             {
-                code: "FG-02",
+                sku: "FG-02",
                 name: "Barang B",
                 slug: "fg-02",
                 months: [
-                    { period_month: "2026-07", total_qty: 80, good_qty: 80, reject_qty: 0, physical_qty: 80, available_qty: 80 },
+                    { period_month: "2026-07", total_qty: 80, good_qty: 80, hold_qty: 0, reject_qty: 0, physical_qty: 80, available_qty: 80 },
                 ],
             },
         ];

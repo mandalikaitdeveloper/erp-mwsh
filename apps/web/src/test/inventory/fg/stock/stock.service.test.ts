@@ -23,10 +23,11 @@ afterEach(() => {
 
 const mockFGStockItem: ResponseFGStockDTO = {
     slug: "fg-1",
-    code: "FG001",
+    sku: "FG001",
     name: "Finished Good A",
     total: 100,
     good_qty: 90,
+    hold_qty: 0,
     reject_qty: 10,
     physical_qty: 100,
     available_qty: 90,
@@ -36,6 +37,7 @@ const mockFGStockItem: ResponseFGStockDTO = {
             location_name: "Warehouse FG",
             qty: 100,
             good_qty: 90,
+            hold_qty: 0,
             reject_qty: 10,
             physical_qty: 100,
             available_qty: 90,
@@ -46,13 +48,14 @@ const mockFGStockItem: ResponseFGStockDTO = {
 
 const mockFGStockSummaryItem: ResponseFGStockSummaryDTO = {
     slug: "fg-1",
-    code: "FG001",
+    sku: "FG001",
     name: "Finished Good A",
     months: [
         {
             period_month: "2026-10",
             total_qty: 100,
             good_qty: 90,
+            hold_qty: 0,
             reject_qty: 10,
             physical_qty: 100,
             available_qty: 90,
@@ -61,6 +64,7 @@ const mockFGStockSummaryItem: ResponseFGStockSummaryDTO = {
             period_month: "2026-11",
             total_qty: 120,
             good_qty: 110,
+            hold_qty: 0,
             reject_qty: 10,
             physical_qty: 120,
             available_qty: 110,
@@ -69,7 +73,7 @@ const mockFGStockSummaryItem: ResponseFGStockSummaryDTO = {
 };
 
 const mockFGAdjustResult: ResponseFGStockAdjustDTO = {
-    fg_code: "FG001",
+    fg_sku: "FG001",
     location_code: "WH-FG",
     period_month: "2026-11",
     qty: 10,
@@ -137,7 +141,7 @@ describe("FG stockService", () => {
             period_month_to: "2026-11",
             page: 1,
             take: 25,
-            sortBy: "code",
+            sortBy: "sku",
             sortOrder: "asc",
         };
         apiFetchMock.mockResolvedValueOnce({
@@ -151,7 +155,7 @@ describe("FG stockService", () => {
                 period_month_to: "2026-11",
                 page: 1,
                 take: 25,
-                sortBy: "code",
+                sortBy: "sku",
                 sortOrder: "asc",
             },
         } as never);
@@ -168,7 +172,7 @@ describe("FG stockService", () => {
                         period_month_to: "2026-11",
                         page: "1",
                         take: "25",
-                        sortBy: "code",
+                        sortBy: "sku",
                         sortOrder: "asc",
                     },
                 },
@@ -201,7 +205,7 @@ describe("FG stockService", () => {
                 },
             ],
         ]);
-        expect(res.fg_code).toBe("FG001");
+        expect(res.fg_sku).toBe("FG001");
         expect(res.movement_id).toBe(456);
     });
 
@@ -219,7 +223,7 @@ describe("FG stockService", () => {
         apiFetchMock.mockResolvedValueOnce({ items: "x" } as never);
 
         await expect(
-            stockService.summary({ page: 1, take: 25, sortBy: "code", sortOrder: "asc" }),
+            stockService.summary({ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" }),
         ).rejects.toMatchObject({
             status: 502,
         });

@@ -3,7 +3,7 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn } from "@/lib/utils";
-import { pairedFgStockBreakdown, stockLineLabel } from "../paired-fg-stock.labels";
+import { stockLineLabel } from "../stock-line.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -123,18 +123,13 @@ export function getPlanningColumns({
       id: "current_stock",
       meta: { label: "Stok" },
       header: () => <span className="text-[9px] uppercase">Stok</span>,
-      cell: ({ row }) => {
-        // paired-fg-stock ui.md items 2 and 7: the sub-text shows in Planning only, not in Master RM.
-        const breakdown = planningMode ? pairedFgStockBreakdown(row.original, formatQty) : null;
-        return (
-          <div className="flex flex-col">
-            <span className="font-mono text-sm tabular-nums">
-              {formatQty(row.original.current_stock)}
-            </span>
-            {breakdown && <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{breakdown}</span>}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <div className="flex flex-col">
+          <span className="font-mono text-sm tabular-nums">
+            {formatQty(row.original.current_stock)}
+          </span>
+        </div>
+      ),
     },
     {
       id: "net_stock",

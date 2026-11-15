@@ -22,7 +22,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { anchorPackSuggestion, formatRmQuantity } from "../recommendation-state";
 import { stockUnitLabel } from "../anchor-role.labels";
-import { stockLineText } from "../paired-fg-stock.labels";
+import { stockLineText } from "../stock-line.labels";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useActionForecastRmWorkOrder } from "../use.rm";

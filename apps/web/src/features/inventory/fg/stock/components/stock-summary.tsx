@@ -38,7 +38,7 @@ export function FGStockSummaryPage() {
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
                             <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
+                                <InputGroupInput placeholder="Cari SKU / nama..." value={table.search}
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>

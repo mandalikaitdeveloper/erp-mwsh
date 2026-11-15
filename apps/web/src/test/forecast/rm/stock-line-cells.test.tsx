@@ -24,7 +24,7 @@ vi.mock("@/features/forecast/rm/use.rm", async (importOriginal) => ({
     }),
 }));
 
-// KEM-GIF (paired-fg-stock README AC1): RM stock 0, FG contribution 890; current_stock is the sum (N3).
+// IM13: current_stock is the one balance of the item, counted once. No screen shows an RM + FG split.
 const baseRow: ResponseForecastRmDTO = {
     rm_slug: "kem-gif", rm_code: "KEM-GIF", rm_name: "Kemasan Gift",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
@@ -52,12 +52,12 @@ const baseRow: ResponseForecastRmDTO = {
         safety_stock: 915, total_need: 1000, total_need_two_months: 1000, recommendation_quantity: 1025,
     },
 };
-const pairedRow: ResponseForecastRmDTO = { ...baseRow, current_stock: 890, paired_fg_stock: { fg_code: "KEM-GIF", rm_stock: 0, fg_stock: 890 } };
+const stockRow: ResponseForecastRmDTO = { ...baseRow, current_stock: 890 };
 const memberRow: ResponseForecastRmDTO = {
-    ...pairedRow,
+    ...stockRow,
     planning: {
         ...baseRow.planning!, group: "TESTER",
-        anchor: { role: "MEMBER", group_id: 1, group_name: "Grup Kertas", sheets: 100, packs: 1, paired_fg_stock: 12, coverage_months: 0, anchor_overridden: false, minimum_order_packs: null, minimum_order_stock_quantity: null },
+        anchor: { role: "MEMBER", group_id: 1, group_name: "Grup Kertas", sheets: 100, packs: 1, coverage_months: 0, anchor_overridden: false, minimum_order_packs: null, minimum_order_stock_quantity: null },
     },
 };
 const periods = [{ month: 1, year: 2026 }];
@@ -86,13 +86,14 @@ const recommendationColumns = (group: "FFO" | "TESTER") => getRmRecommendationCo
 const planningColumns = (planningMode: boolean) => getPlanningColumns({ planningMode, periodsLength: 1, onWorkOrder: vi.fn() });
 const cellText = (id: string) => screen.getByTestId(id).textContent;
 
-describe("Recommendation Net Stock sub-line (ui.md item 1)", () => {
-    test("a paired row shows the sum, then (RM x + FG y)", () => {
-        render(<TestTable row={pairedRow} columns={recommendationColumns("FFO")} />);
-        expect(cellText("net_stock")).toContain("Stok: 890 (RM 0 + FG 890)");
+describe("Recommendation Net Stock sub-line", () => {
+    test("a row shows the physical stock once, with no RM + FG split", () => {
+        render(<TestTable row={stockRow} columns={recommendationColumns("FFO")} />);
+        expect(cellText("net_stock")).toContain("Stok fisik: 890");
+        expect(cellText("net_stock")).not.toContain("RM 0 + FG");
     });
 
-    test("a row without paired_fg_stock stays as today", () => {
+    test("a small stock stays as is", () => {
         render(<TestTable row={baseRow} columns={recommendationColumns("FFO")} />);
         expect(cellText("net_stock")).toContain("Stok fisik: 50");
         expect(cellText("net_stock")).not.toContain("RM ");
@@ -105,53 +106,53 @@ describe("Recommendation Net Stock sub-line (ui.md item 1)", () => {
     });
 });
 
-describe("Planning Stok column and Net Stock sub-line (ui.md item 2)", () => {
-    test("the Stok column shows the sum with the sub-text RM x + FG y", () => {
-        render(<TestTable row={pairedRow} columns={planningColumns(true)} />);
-        expect(cellText("current_stock")).toBe("890RM 0 + FG 890");
+describe("Planning Stok column and Net Stock sub-line", () => {
+    test("the Stok column shows the number only, with no sub-text", () => {
+        render(<TestTable row={stockRow} columns={planningColumns(true)} />);
+        expect(cellText("current_stock")).toBe("890");
     });
 
-    test("the Net Stock sub-line shows the sum only", () => {
-        render(<TestTable row={pairedRow} columns={planningColumns(true)} />);
-        expect(cellText("net_stock")).toContain("Stok: 890");
+    test("the Net Stock sub-line shows the stock only", () => {
+        render(<TestTable row={stockRow} columns={planningColumns(true)} />);
+        expect(cellText("net_stock")).toContain("Stok fisik: 890");
         expect(cellText("net_stock")).not.toContain("RM 0 + FG");
     });
 
-    test("a row without paired_fg_stock stays as today", () => {
+    test("a small stock stays as is", () => {
         render(<TestTable row={baseRow} columns={planningColumns(true)} />);
         expect(cellText("current_stock")).toBe("50");
         expect(cellText("net_stock")).toContain("Stok fisik: 50");
     });
 });
 
-describe("Master RM (ui.md item 7, AC7a)", () => {
+describe("Master RM (AC7a)", () => {
     const masterColumns = () => getForecastRmColumns({ periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive: true });
 
-    test("Need Purchase is Final Forecast Bulan 1 minus the summed current_stock", () => {
-        render(<TestTable row={pairedRow} columns={masterColumns()} />);
+    test("Need Purchase is Final Forecast Bulan 1 minus the current_stock", () => {
+        render(<TestTable row={stockRow} columns={masterColumns()} />);
         expect(cellText("need_produce")).toBe("Pembelian 110");
     });
 
     test("the stock column shows no sub-text", () => {
-        render(<TestTable row={pairedRow} columns={masterColumns()} />);
+        render(<TestTable row={stockRow} columns={masterColumns()} />);
         expect(cellText("current_stock")).toBe("890");
         expect(screen.queryByText(/RM 0 \+ FG 890/)).toBeNull();
     });
 });
 
-describe("Work Order dialog stock line (ui.md item 6)", () => {
+describe("Work Order dialog stock line", () => {
     const renderDialog = (row: ResponseForecastRmDTO) => render(
         <QueryClientProvider client={new QueryClient()}>
             <WorkOrderDialog row={row} month={1} year={2026} onOpenChange={vi.fn()} onOpenHistory={vi.fn()} />
         </QueryClientProvider>,
     );
 
-    test("a paired row uses the Recommendation text", () => {
-        renderDialog(pairedRow);
-        expect(screen.getByText("Stok: 890 (RM 0 + FG 890)")).toBeTruthy();
+    test("a row uses the Recommendation text", () => {
+        renderDialog(stockRow);
+        expect(screen.getByText("Stok fisik: 890")).toBeTruthy();
     });
 
-    test("a row without paired_fg_stock stays as today", () => {
+    test("a small stock stays as is", () => {
         renderDialog(baseRow);
         expect(screen.getByText("Stok fisik: 50")).toBeTruthy();
     });

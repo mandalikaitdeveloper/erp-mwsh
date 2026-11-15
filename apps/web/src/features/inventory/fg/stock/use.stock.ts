@@ -234,7 +234,7 @@ export function useFGStockSummaryTableState() {
             take: Number(search.take) || 25,
             page: Number(search.page) || 1,
             search: search.search ?? undefined,
-            sortBy: search.sortBy ?? "code",
+            sortBy: search.sortBy ?? "sku",
             sortOrder: search.sortOrder ?? "asc",
             period_month: search.period_month ?? undefined,
             period_month_to: search.period_month_to ?? undefined,

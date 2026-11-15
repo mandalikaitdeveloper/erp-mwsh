@@ -44,7 +44,7 @@ const mockPo: ResponsePurchaseOrderDTO = {
     open_qty: 5,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "Rose Absolute", uom: "KG" },
+        rm: { slug: "rm-a", code: "RM-A", name: "Rose Absolute", uom: "KG", item_kind: "ROLE", fg_role: false },
         ordered_qty: 5,
         net_received_qty: 0,
         missing_qty: 0,

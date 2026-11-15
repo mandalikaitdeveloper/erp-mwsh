@@ -64,10 +64,8 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                         <StatusPill
                             className={cn(
                                 row.original.product_status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                                row.original.product_status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
                                 row.original.product_status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
                                 row.original.product_status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                                row.original.product_status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
                             )}
                         >
                             {STATUS_LABEL[row.original.product_status]}
@@ -238,10 +236,8 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                     <StatusPill
                         className={cn(
                             row.original.product_status === "ACTIVE" && "border-success/25 bg-success/10 text-success",
-                            row.original.product_status === "FAVOURITE" && "border-info/25 bg-info/10 text-info",
                             row.original.product_status === "NEW_LAUNCHING" && "border-primary/25 bg-primary/10 text-primary",
                             row.original.product_status === "DISCONTINUE" && "border-destructive/25 bg-destructive/10 text-destructive",
-                            row.original.product_status === "PENDING" && "border-warning/25 bg-warning/10 text-warning",
                         )}
                     >
                         {STATUS_LABEL[row.original.product_status]}

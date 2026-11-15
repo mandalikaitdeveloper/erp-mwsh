@@ -24,7 +24,7 @@ const mockRejectItem: ResponseRejectFGDTO = {
     version: 1,
     status: "POSTED",
     operation: "RECLASSIFY",
-    fg: { slug: "fg-1", code: "FG01", name: "Parfum A" },
+    fg: { slug: "fg-1", sku: "FG01", name: "Parfum A" },
     location: { type: "WAREHOUSE", slug: "wh-1", name: "Gudang Utama" },
     occurred_on: "2026-10-16",
     qty: 5,

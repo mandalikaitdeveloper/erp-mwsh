@@ -25,8 +25,8 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
-    // FE-only: the paired FG of the line RM (Kertas Tester); it decides whether FG warehouses are offered.
-    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
+    // FE-only: the line item has the FG role (a dual-role item such as Kertas Tester); it decides whether FG warehouses are offered.
+    fg_role: z.boolean().optional(),
     // FE-only: open Work Order quantity of the line (`item_extras[<item slug>].wo_open_qty`). A line with a Work Order
     // allocation whose quantity differs from it needs a reason (BR6). The server gate decides; this is the hint.
     wo_open_qty: z.number().nonnegative().nullable().optional(),

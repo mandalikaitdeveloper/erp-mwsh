@@ -117,7 +117,7 @@ const po: ResponsePurchaseOrderDTO = {
     open_qty: 0,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
         ordered_qty: 10,
         net_received_qty: 5,
         missing_qty: 0,
@@ -577,7 +577,7 @@ describe("PO lifecycle dialogs", () => {
                 {
                     ...(po.items ?? [])[0]!,
                     slug: "item-2",
-                    rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
+                    rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG", item_kind: "ROLE", fg_role: false },
                 },
             ],
         };

@@ -64,7 +64,7 @@ export function FGStockList() {
                 setRejectFg({
                     fgSlug: fg.slug,
                     fgName: fg.name,
-                    fgCode: row?.code,
+                    fgCode: row?.sku,
                     goodQty: row?.good_qty,
                 });
             },
@@ -105,7 +105,7 @@ export function FGStockList() {
                         </Button>
                     </Can>
                     <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
-                        <Link to="/inventory/fg/stock/summary" search={{ page: 1, take: 25, sortBy: "code", sortOrder: "asc" }}>
+                        <Link to="/inventory/fg/stock/summary" search={{ page: 1, take: 25, sortBy: "sku", sortOrder: "asc" }}>
                             Lihat Summary
                         </Link>
                     </Button>
@@ -118,7 +118,7 @@ export function FGStockList() {
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
                             <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
+                                <InputGroupInput placeholder="Cari SKU / nama..." value={table.search}
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>

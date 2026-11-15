@@ -34,7 +34,7 @@ const previewResult = {
     valid: 1,
     invalid: 0,
     created_at: 0,
-    rows: [{ code: "FG-001", qty: 10, errors: [] }],
+    rows: [{ sku: "FG-001", qty: 10, errors: [] }],
 };
 
 function mockInitialHooks() {
@@ -180,6 +180,9 @@ describe("IssuanceImport", () => {
 
         await waitFor(() => expect(screen.getByText("1 Valid")).toBeTruthy());
         expect(screen.getByText("Preview").className).toContain("text-primary");
+        // IM1b: the identity column is SKU, read from row.sku.
+        expect(screen.getByRole("columnheader", { name: "SKU" })).toBeTruthy();
+        expect(screen.getByText("FG-001")).toBeTruthy();
     });
 
     test("renders summary badges and row status labels after upload", async () => {
@@ -217,7 +220,7 @@ describe("IssuanceImport", () => {
             total: 1,
             valid: 0,
             invalid: 1,
-            rows: [{ code: "FG-X", qty: 0, errors: ["FG tidak ditemukan", "CODE duplikat"] }],
+            rows: [{ sku: "FG-X", qty: 0, errors: ["FG tidak ditemukan", "CODE duplikat"] }],
         };
         vi.mocked(hooks.useFormFGIssuanceImportUpload).mockReturnValue({
             mutate: vi.fn((_file, options) => options.onSuccess(invalidPreview)),
@@ -525,7 +528,7 @@ describe("IssuanceImport", () => {
         expect(screen.getByRole("button", { name: "Jalankan Import" })).toBeTruthy();
     });
     test("multi preview hides selector and submits only import ID and period", async () => {
-        const multi = { ...previewResult, mode: "multi", source_rows: 1, empty_cells: 1, channels: [{ code: "ONLINE", name: "Online" }, { code: "OFFLINE", name: "Offline" }], rows: [{ code: "FG-001", qty: 0, errors: [], channel_code: "ONLINE", source_row: 2 }] };
+        const multi = { ...previewResult, mode: "multi", source_rows: 1, empty_cells: 1, channels: [{ code: "ONLINE", name: "Online" }, { code: "OFFLINE", name: "Offline" }], rows: [{ sku: "FG-001", qty: 0, errors: [], channel_code: "ONLINE", source_row: 2 }] };
         vi.mocked(hooks.useFormFGIssuanceImportUpload).mockReturnValue({ mutate: vi.fn((_file, options) => options.onSuccess(multi)), isPending: false, isError: false, error: null } as never);
         const execute = vi.fn().mockResolvedValue({ import_id: previewResult.import_id, jobId: "job", state: "queued" });
         vi.mocked(hooks.useFormFGIssuanceImportExecute).mockReturnValue({ mutateAsync: execute, isPending: false } as never);

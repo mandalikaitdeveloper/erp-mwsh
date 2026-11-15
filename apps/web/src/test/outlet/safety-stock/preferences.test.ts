@@ -16,8 +16,13 @@ it("restores a valid selection and never stores a free Z value", () => {
     expect(readPreferences(storageWith(JSON.stringify(stored)))).toEqual(stored);
     let written = "";
     writePreferences({ ...DEFAULT_SAFETY_STOCK_PREFS, service_level: 99 }, { setItem: (_key, value) => { written = value; } });
-    expect(JSON.parse(written)).toEqual({ service_level: 99, status: ["ACTIVE", "FAVOURITE"], include_others: true });
+    expect(JSON.parse(written)).toEqual({ service_level: 99, status: ["ACTIVE"], include_others: true });
     expect(written).not.toContain("z_value");
+});
+
+it("IM3: a stored selection with a removed status (FAVOURITE, PENDING) falls back to the defaults", () => {
+    expect(readPreferences(storageWith(JSON.stringify({ service_level: 95, status: ["ACTIVE", "FAVOURITE"], include_others: true })))).toEqual(DEFAULT_SAFETY_STOCK_PREFS);
+    expect(readPreferences(storageWith(JSON.stringify({ service_level: 95, status: ["PENDING"], include_others: true })))).toEqual(DEFAULT_SAFETY_STOCK_PREFS);
 });
 
 it("storage that throws never blocks the page", () => {

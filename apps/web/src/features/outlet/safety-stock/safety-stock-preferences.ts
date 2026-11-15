@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { QueryOutletSafetyStockEchoSchema } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
+import { QueryOutletSafetyStockEchoSchema, SAFETY_STOCK_DEFAULT_STATUS } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 
 // Browser-local selection only. The server validates every value again and never reads this storage.
 export const SAFETY_STOCK_PREFS_KEY = "outlet.sales-safety-stock.prefs.v1";
@@ -7,7 +7,7 @@ export const SAFETY_STOCK_PREFS_KEY = "outlet.sales-safety-stock.prefs.v1";
 const PrefsSchema = QueryOutletSafetyStockEchoSchema.pick({ service_level: true, status: true, category_slug: true, include_others: true });
 export type SafetyStockPrefs = z.infer<typeof PrefsSchema>;
 
-export const DEFAULT_SAFETY_STOCK_PREFS: SafetyStockPrefs = { service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true };
+export const DEFAULT_SAFETY_STOCK_PREFS: SafetyStockPrefs = { service_level: 80, status: [...SAFETY_STOCK_DEFAULT_STATUS], include_others: true };
 
 const browserStorage = (): Storage | undefined => {
     try {

@@ -199,7 +199,7 @@ describe("WorkOrderDialog", () => {
                 total_need: 784.74, total_need_two_months: 784.74, recommendation_quantity: 784.74,
                 anchor: {
                     role: "ANCHOR", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
-                    paired_fg_stock: 0, coverage_months: null, anchor_overridden: false,
+                    coverage_months: null, anchor_overridden: false,
                     minimum_order_packs: 20, minimum_order_stock_quantity: 714.29, stock_per_pack: 35.714285714,
                 },
             },
@@ -219,7 +219,7 @@ describe("WorkOrderDialog", () => {
                 total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
                 anchor: {
                     role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
-                    paired_fg_stock: 50, coverage_months: null, anchor_overridden: false,
+                    coverage_months: null, anchor_overridden: false,
                     minimum_order_packs: null, minimum_order_stock_quantity: null, stock_per_pack: null,
                 },
             },
@@ -238,7 +238,7 @@ describe("WorkOrderDialog", () => {
                 total_need: 86_768, total_need_two_months: 86_768, recommendation_quantity: 86_768,
                 anchor: {
                     role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
-                    paired_fg_stock: 14_373, coverage_months: 0.61, anchor_overridden: false,
+                    coverage_months: 0.61, anchor_overridden: false,
                     minimum_order_packs: null, minimum_order_stock_quantity: null,
                     yield_per_anchor_unit: 232, base_recommendation_quantity: 86_565, recommendation_sheets: 374,
                 },

@@ -228,7 +228,7 @@ describe("PurchaseOrderListPage", () => {
             },
             line: {
                 slug: "line-a",
-                rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+                rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
                 unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
                 expected_delivery_date: null, estimated_arrival_date: null, notes: null,

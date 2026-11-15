@@ -79,7 +79,7 @@ describe("PurchaseOrderListTable", () => {
         vi.mocked(detail).mockResolvedValue({
             ...idrPo,
             items: ["RM A", "RM B"].map((name, index) => ({
-                slug: `item-${index}`, rm: { slug: `rm-${index}`, code: `RM-${index}`, name, uom: "Pcs" },
+                slug: `item-${index}`, rm: { slug: `rm-${index}`, code: `RM-${index}`, name, uom: "Pcs", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 50, net_received_qty: 20, missing_qty: 0, cancelled_qty: 0, open_qty: 30,
                 manual_qty: 50, unit_price: 10, unit_price_idr: 10, line_total: 500, line_total_idr: 500,
                 expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

@@ -47,13 +47,14 @@ export const FGStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, onReject, 
             cell: ({ row }) => (
                 <div className="flex flex-col">
                     <span className="font-bold text-sm text-foreground">{row.original.name}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{row.original.code}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{row.original.sku}</span>
                 </div>
             ),
         },
         ...locColumns,
         stockConditionColumnGroup<ResponseFGStockDTO>({
             good: (row) => row.good_qty,
+            hold: (row) => row.hold_qty,
             reject: (row) => row.reject_qty,
         }),
         {

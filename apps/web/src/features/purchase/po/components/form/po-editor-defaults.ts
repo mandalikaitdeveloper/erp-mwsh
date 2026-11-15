@@ -31,7 +31,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     override_reason: null,
     sync_master_price: false,
     allocations: [],
-    paired_fg: null,
+    fg_role: false,
 });
 export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
 export const defaultPaymentTerm = () => ({ percent_of_total: "", due_date: "" });
@@ -58,7 +58,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
             items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
-                paired_fg: item.rm.paired_fg ?? null,
+                fg_role: item.rm.fg_role,
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
                 // The item schema is strict and carries no reason; `item_extras` does (AC36). Without it the

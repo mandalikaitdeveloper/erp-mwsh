@@ -126,7 +126,7 @@ export function FGRejectHistoryDialog({ open, onOpenChange, onSelectReject }: Pr
                                                     {item.fg.name}
                                                 </span>
                                                 <span className="text-[10px] text-muted-foreground font-mono">
-                                                    {item.fg.code}
+                                                    {item.fg.sku}
                                                 </span>
                                             </div>
                                         </TableCell>

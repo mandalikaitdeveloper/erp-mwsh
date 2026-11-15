@@ -73,7 +73,7 @@ export function PreviewStep({
                     Status
                   </TableHead>
                   <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
-                    Code
+                    SKU
                   </TableHead>
                   <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Lokasi
@@ -106,7 +106,7 @@ export function PreviewStep({
                       )}
                     </TableCell>
                     <TableCell className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">
-                      {row.code}
+                      {row.sku}
                     </TableCell>
                     <TableCell className="p-3 text-xs text-muted-foreground whitespace-nowrap">
                       {row.location}

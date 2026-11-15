@@ -23,7 +23,7 @@ import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
-import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
+import { destinationWarehouseOptions, linesAllFgRole } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
@@ -168,14 +168,14 @@ export function PurchaseOrderEditor({
     const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
     const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
     const fgWarehouseQuery = useWarehouseQuery({ type: "FINISH_GOODS", stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" });
-    // README handover-to-fg BR1: FG warehouses only when every line is a paired RM. A primitive flag keeps the
+    // IM15, handover-to-fg BR1: FG warehouses only when every line item has the FG role. A primitive flag keeps the
     // options stable while a user types in a line (the items array changes on every keystroke).
-    const allPaired = linesAllPaired((form.watch("items") ?? []).map((line) => ({ rm_slug: line.rm_slug, paired_fg: line.paired_fg ?? null })));
+    const allFgRole = linesAllFgRole((form.watch("items") ?? []).map((line) => ({ rm_slug: line.rm_slug, fg_role: line.fg_role })));
     const warehouseOptions = useMemo(() => destinationWarehouseOptions(
         warehouseQuery.data.filter((warehouse) => warehouse.stock_role !== "QC_INCOMING"),
         fgWarehouseQuery.data.filter((warehouse) => !warehouse.type.includes("RAW_MATERIAL")),
-        allPaired,
-    ), [warehouseQuery.data, fgWarehouseQuery.data, allPaired]);
+        allFgRole,
+    ), [warehouseQuery.data, fgWarehouseQuery.data, allFgRole]);
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),

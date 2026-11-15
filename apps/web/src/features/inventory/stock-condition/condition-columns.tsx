@@ -7,7 +7,7 @@ export const STOCK_CONDITION_GROUP_ID = "stock_condition";
 
 /**
  * One grouped header "KONDISI" over the stock-condition balances (GOOD, HOLD, REJECT).
- * Pass `hold` only for raw material: finished goods have no HOLD condition.
+ * Pass `hold` for raw material and finished goods: a dual-role item held in QC has HOLD stock (AC13).
  * TERSEDIA is not a column: it equals GOOD on an operational location.
  */
 export function stockConditionColumnGroup<TData>(options: {

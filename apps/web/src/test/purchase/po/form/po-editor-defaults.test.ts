@@ -3,6 +3,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import {
     buildDefaultValues, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults,
 } from "@/features/purchase/po/components/form/po-editor-defaults";
+import { linesAllFgRole } from "@/features/purchase/po/components/form/po-destination";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 import { buildPurchaseOrder } from "../fixtures";
 
@@ -45,6 +46,22 @@ describe("buildDefaultValues reads the reason from item_extras (AC36)", () => {
         values.items[0]!.notes = "catatan baris baru";
         const payload = toPurchaseOrderRequest({ ...values, destination_warehouse_slug: "wh-a" }, 1);
         expect(payload.items?.[0]).toMatchObject({ item_slug: "poi-rm-a", notes: "catatan baris baru", manual_reason: "Sisa stok gudang kurang" });
+    });
+});
+
+describe("fg_role of a line (IM15: an FG warehouse is offered for a dual-role item only)", () => {
+    test("an edit reads fg_role from the stored line item", () => {
+        const initial = withExtras({});
+        initial.items![0]!.rm.fg_role = true;
+        const values = buildDefaultValues(initial);
+        expect(values.items[0]!.fg_role).toBe(true);
+        expect(values.items[1]!.fg_role).toBe(false);
+        expect(linesAllFgRole(values.items.map((line) => ({ rm_slug: line.rm_slug, fg_role: line.fg_role })))).toBe(false);
+        expect(linesAllFgRole(values.items.slice(0, 1).map((line) => ({ rm_slug: line.rm_slug, fg_role: line.fg_role })))).toBe(true);
+    });
+
+    test("a new line starts without the FG role", () => {
+        expect(buildDefaultValues().items.every((line) => !line.fg_role)).toBe(true);
     });
 });
 

@@ -89,7 +89,7 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                         <thead className="sticky top-0 bg-muted">
                             <tr className="border-b border-border">
                                 <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Status</th>
-                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">{isMulti ? "SKU" : "Code"}</th>
+                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">SKU</th>
                                 {isMulti && <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Channel</th>}
                                 {isMulti && <th className="text-right px-3 py-2 text-[9px] font-black uppercase">Baris CSV</th>}
                                 <th className="text-right px-3 py-2 text-[9px] font-black uppercase">Qty</th>
@@ -100,13 +100,13 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                             {preview.rows.map((row, index) => {
                                 const hasError = row.errors.length > 0;
                                 return (
-                                    <tr key={`${row.code}-${index}`} className={cn("border-b border-border align-top last:border-0 hover:bg-muted/30", hasError && "bg-destructive/10")}>
+                                    <tr key={`${row.sku}-${index}`} className={cn("border-b border-border align-top last:border-0 hover:bg-muted/30", hasError && "bg-destructive/10")}>
                                         <td className="p-2">
                                             {hasError
                                                 ? <AlertCircle aria-label="Baris tidak valid" className="h-4 w-4 text-destructive" />
                                                 : <CheckCircle2 aria-label="Baris valid" className="h-4 w-4 text-success" />}
                                         </td>
-                                        <td className="p-2 font-mono text-[10px] font-bold text-foreground">{row.code}</td>
+                                        <td className="p-2 font-mono text-[10px] font-bold text-foreground">{row.sku}</td>
                                         {isMulti && <td className="p-2 text-foreground">{row.channel_code}</td>}
                                         {isMulti && <td className="p-2 text-right tabular-nums text-muted-foreground">{row.source_row}</td>}
                                         <td className="p-2 text-right font-mono text-xs text-muted-foreground">{row.qty}</td>

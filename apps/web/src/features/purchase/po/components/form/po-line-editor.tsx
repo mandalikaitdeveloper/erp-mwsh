@@ -93,19 +93,16 @@ export function PoLineEditor({
     useEffect(() => {
         if (rm !== initialRmRef.current) rmWasChangedRef.current = true;
     }, [rm]);
-    // README handover-to-fg BR2: the line keeps its RM pair so the editor can offer FG warehouses.
+    // IM15, handover-to-fg BR2: the line keeps whether its item has the FG role so the editor can offer FG warehouses.
     // Primitive deps and a change check: selectedRm is a new object each render, so an object dep
     // or an unconditional setValue would re-render forever.
-    const pairedFgCode = rm ? selectedRm?.paired_fg?.code ?? null : null;
-    const pairedFgName = rm ? selectedRm?.paired_fg?.name ?? null : null;
-    const pairKnown = !rm || selectedRm !== undefined;
+    const hasFgRole = rm ? selectedRm?.roles.includes("FG") ?? false : false;
+    const roleKnown = !rm || selectedRm !== undefined;
     useEffect(() => {
-        if (!pairKnown) return;
-        const next = pairedFgCode && pairedFgName ? { code: pairedFgCode, name: pairedFgName } : null;
-        const current = getValues(`items.${index}.paired_fg`) ?? null;
-        if ((current?.code ?? null) === (next?.code ?? null) && (current?.name ?? null) === (next?.name ?? null)) return;
-        setValue(`items.${index}.paired_fg`, next, { shouldDirty: false });
-    }, [getValues, index, pairKnown, pairedFgCode, pairedFgName, setValue]);
+        if (!roleKnown) return;
+        if ((getValues(`items.${index}.fg_role`) ?? false) === hasFgRole) return;
+        setValue(`items.${index}.fg_role`, hasFgRole, { shouldDirty: false });
+    }, [getValues, index, roleKnown, hasFgRole, setValue]);
     useEffect(() => {
         setValue(`items.${index}.master_unit_price`, masterPrice, { shouldDirty: false });
     }, [index, masterPrice, setValue]);
@@ -177,10 +174,10 @@ export function PoLineEditor({
         .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
         .map((item) => ({
             value: item.slug,
-            label: [item.barcode, item.name].filter(Boolean).join(" - "),
+            label: [item.sku, item.name].filter(Boolean).join(" - "),
         }));
     const rmOptions = selectedRm && !rmMasterOptions.some((option) => option.value === selectedRm.slug)
-        ? [{ value: selectedRm.slug, label: [selectedRm.barcode, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
+        ? [{ value: selectedRm.slug, label: [selectedRm.sku, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
         : rmMasterOptions;
     const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
         ? formatCurrencyAmount(subtotal * exchangeRate, "IDR")

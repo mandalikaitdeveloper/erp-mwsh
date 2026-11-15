@@ -51,7 +51,7 @@ const basePo: ResponsePurchaseOrderDTO = {
     created_at: new Date("2026-08-11T00:00:00.000Z"), updated_at: new Date("2026-08-11T00:00:00.000Z"),
     item_count: 1, ordered_qty: 0, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
     items: [{
-        slug: "item-1", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        slug: "item-1", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
         ordered_qty: 10, net_received_qty: 5, missing_qty: 0, cancelled_qty: 0, open_qty: 5, manual_qty: 10,
         unit_price: 100, unit_price_idr: 100, line_total: 1000, line_total_idr: 1000,
         qc: { active_incoming_qty: 1, received_qc_qty: 5, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 5, legacy_settled_missing_qty: 0, supplier_open_qty: 5 },

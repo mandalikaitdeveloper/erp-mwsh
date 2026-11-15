@@ -29,7 +29,7 @@ it("search applies automatically and a URL reset clears the visible draft", asyn
 it("reset does not restore categories from the previously loaded preferences", async () => {
     writePreferences({ ...DEFAULT_SAFETY_STOCK_PREFS, status: [...DEFAULT_SAFETY_STOCK_PREFS.status], category_slug: ["old-category"] });
     function Page() {
-        const [search, setSearch] = useState<Record<string, string>>({ month: "2", year: "2025", service_level: "80", status: "ACTIVE,FAVOURITE", include_others: "true", page: "1", take: "50", order: "asc" });
+        const [search, setSearch] = useState<Record<string, string>>({ month: "2", year: "2025", service_level: "80", status: "ACTIVE", include_others: "true", page: "1", take: "50", order: "asc" });
         return <OutletSafetyStockPage search={search} navigate={setSearch} />;
     }
     render(<Page />);

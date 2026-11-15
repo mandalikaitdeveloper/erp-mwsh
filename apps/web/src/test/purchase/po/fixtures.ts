@@ -102,7 +102,7 @@ type ItemSeed = { rmSlug: string; code?: string; name?: string; qty: number; pri
 type ApprovalSeed = { submission_no: number; decision: ResponsePurchaseApprovalDTO["decision"]; reason?: string | null; corrections: ResponsePurchaseApprovalCorrectionDTO[] };
 
 export const buildItem = ({ rmSlug, code = rmSlug.toUpperCase(), name = rmSlug, qty, price }: ItemSeed) => ({
-    slug: `poi-${rmSlug}`, rm: { slug: rmSlug, code, name, uom: "kg" },
+    slug: `poi-${rmSlug}`, rm: { slug: rmSlug, code, name, uom: "kg", item_kind: "ROLE", fg_role: false },
     ordered_qty: qty, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: qty, manual_qty: qty, manual_reason: null,
     unit_price: price, unit_price_idr: price, line_total: qty * price, line_total_idr: qty * price,
     expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],

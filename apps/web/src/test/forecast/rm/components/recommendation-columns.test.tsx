@@ -253,7 +253,6 @@ test("TESTER-only columns: the TESTER tab shows Grup and Yield only, the FFO tab
                 group_name: "Kertas Absorb 0.6MM",
                 sheets: 500,
                 packs: 5,
-                paired_fg_stock: 1200,
                 coverage_months: 2.5,
                 anchor_overridden: false,
                 minimum_order_packs: 20,
@@ -308,7 +307,7 @@ describe("anchor-group BR19: Rekomendasi Base and Final Rekomendasi in the TESTE
         safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: recommendation, anchor,
     });
     const anchorBase = {
-        group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0, paired_fg_stock: null, coverage_months: null,
+        group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0, coverage_months: null,
         anchor_overridden: false, minimum_order_packs: null, minimum_order_stock_quantity: null,
     };
     const member: ResponseForecastRmDTO = {
@@ -439,11 +438,8 @@ test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance
     expect(within(cell).getByText("Belum SO bulan ini")).toBeTruthy();
     expect(within(cell).getByText("Saldo terakhir Okt 2026: 3.119")).toBeTruthy();
 
-    rerender(<StockTable row={{ ...rowData, current_stock: 746, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 746 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
-    expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
-    expect(within(screen.getByTestId("net_stock")).queryByText("Saldo terakhir Okt 2026: 500")).toBeNull();
-
-    rerender(<StockTable row={{ ...rowData, current_stock: 0, paired_fg_stock: { fg_code: "BUK-L", rm_stock: 0, fg_stock: 0 }, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
+    // IM13: no paired FG stock exists; the note follows `stock_last_balance` alone.
+    rerender(<StockTable row={{ ...rowData, current_stock: 0, stock_last_balance: { period_month: "2026-10", qty: 500 } }} />);
     expect(within(screen.getByTestId("net_stock")).getByText("Belum SO bulan ini")).toBeTruthy();
     expect(within(screen.getByTestId("net_stock")).getByText("Saldo terakhir Okt 2026: 500")).toBeTruthy();
 

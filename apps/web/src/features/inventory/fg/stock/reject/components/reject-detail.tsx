@@ -135,7 +135,7 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
                                     {reject.fg.name}
                                 </span>
                                 <span className="font-mono text-[10px] text-muted-foreground">
-                                    {reject.fg.code}
+                                    {reject.fg.sku}
                                 </span>
                             </div>
                             <div>

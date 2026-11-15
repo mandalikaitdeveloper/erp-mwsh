@@ -9,7 +9,7 @@ import { ApiClientError, apiFetch } from "@/lib/api";
 import * as importService from "@/features/inventory/issuance/fg/import/import.service";
 
 const id = "11111111-1111-4111-8111-111111111111";
-const multiPreview = { import_id: id, total: 1, valid: 1, invalid: 0, created_at: 0, mode: "multi", source_rows: 1, empty_cells: 1, channels: [{ code: "ONLINE", name: "Online" }, { code: "OFFLINE", name: "Offline" }], rows: [{ code: "FG-001", qty: 0, errors: [], channel_code: "ONLINE", source_row: 2 }] };
+const multiPreview = { import_id: id, total: 1, valid: 1, invalid: 0, created_at: 0, mode: "multi", source_rows: 1, empty_cells: 1, channels: [{ code: "ONLINE", name: "Online" }, { code: "OFFLINE", name: "Offline" }], rows: [{ sku: "FG-001", qty: 0, errors: [], channel_code: "ONLINE", source_row: 2 }] };
 
 const apiFetchMock = vi.mocked(apiFetch);
 
@@ -17,7 +17,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("fg issuance import.service", () => {
     it("POSTs a multipart file to /import/preview", async () => {
-        apiFetchMock.mockResolvedValueOnce({ import_id: id, total: 1, valid: 1, invalid: 0, created_at: 0, rows: [{ code: "FG-001", qty: 10, errors: [] }] } as never);
+        apiFetchMock.mockResolvedValueOnce({ import_id: id, total: 1, valid: 1, invalid: 0, created_at: 0, rows: [{ sku: "FG-001", qty: 10, errors: [] }] } as never);
         const file = new File(["CODE,QTY\nFG-001,10"], "import.csv", { type: "text/csv" });
 
         await importService.preview(file);

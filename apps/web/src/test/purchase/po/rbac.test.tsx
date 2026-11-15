@@ -102,7 +102,7 @@ const basePo: ResponsePurchaseOrderDTO = {
     open_qty: 0,
     items: [{
         slug: "item-1",
-        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
         ordered_qty: 10,
         net_received_qty: 0,
         missing_qty: 0,

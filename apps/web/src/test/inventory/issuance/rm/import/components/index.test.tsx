@@ -33,7 +33,7 @@ const previewResult = {
     valid: 1,
     invalid: 0,
     created_at: 0,
-    rows: [{ barcode: "RM-001", qty: 1.5, errors: [] }],
+    rows: [{ rm_slug: "rm-001", sku: "RM-001", qty: 1.5, errors: [] }],
 };
 
 function mockInitialHooks() {
@@ -179,6 +179,9 @@ describe("RMIssuanceImport", () => {
 
         await waitFor(() => expect(screen.getByText("1 Valid")).toBeTruthy());
         expect(screen.getByText("Preview").className).toContain("text-primary");
+        // IM1b: the identity column is SKU, read from row.sku.
+        expect(screen.getByRole("columnheader", { name: "SKU" })).toBeTruthy();
+        expect(screen.getByText("RM-001")).toBeTruthy();
     });
 
     test("renders summary badges and row status labels after upload", async () => {
@@ -254,7 +257,7 @@ describe("RMIssuanceImport", () => {
             total: 1,
             valid: 0,
             invalid: 1,
-            rows: [{ barcode: "RM-X", qty: 0, errors: ["RM tidak ditemukan", "Qty tidak valid"] }],
+            rows: [{ rm_slug: null, sku: "RM-X", qty: 0, errors: ["RM tidak ditemukan", "Qty tidak valid"] }],
         };
         vi.mocked(hooks.useFormRMIssuanceImportUpload).mockReturnValue({
             mutate: vi.fn((_file, options) => options.onSuccess(invalidPreview)),

@@ -213,7 +213,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -398,11 +398,11 @@ describe("PurchaseOrderEditor", () => {
         listRmMock.mockResolvedValue({
             items: [
                 {
-                    slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG",
+                    slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG",
                     suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 1250 }],
                 },
                 {
-                    slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG",
+                    slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG",
                     suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 2400 }],
                 },
             ],
@@ -461,6 +461,38 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(await screen.findByRole("combobox", { name: /^gudang tujuan$/i }));
         fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
     }
+
+    // IM15, handover-to-fg BR1: an FG warehouse is offered when every line item has the FG role.
+    test("a dual-role line offers an FG warehouse as destination; an RM-only line does not", async () => {
+        const warehouse = (slug: string, name: string, type: string[]) => ({
+            slug, name, type, stock_role: "STANDARD", address: null, latitude: null, longitude: null, updated_by: "test@test.local",
+            created_at: new Date("2026-08-01T00:00:00.000Z"), updated_at: new Date("2026-08-01T00:00:00.000Z"), deleted_at: null,
+        });
+        listWarehousesMock.mockImplementation((params?: { type?: string }) => Promise.resolve({
+            items: params?.type === "FINISH_GOODS" ? [warehouse("gfg-sby", "GFG Surabaya", ["FINISH_GOODS"])] : [warehouse("warehouse-rm", "Gudang RM", ["RAW_MATERIAL"])],
+            total: 1, page: 1, take: 100,
+        }));
+        listRmMock.mockResolvedValue({
+            items: [
+                { slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 1250 }] },
+                { slug: "kt-a", sku: "KT-A", roles: ["FG", "RM"], name: "KT A", unit: "PCS", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "IDR", unit_price: 500 }] },
+            ],
+            total: 2, page: 1, take: 50, query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /KT A/i);
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        fireEvent.click(await screen.findByRole("combobox", { name: /^gudang tujuan$/i }));
+        expect(await screen.findByRole("option", { name: /FG · GFG Surabaya/i })).toBeTruthy();
+        fireEvent.keyDown(screen.getByRole("combobox", { name: /^gudang tujuan$/i }), { key: "Escape" });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(await screen.findByRole("combobox", { name: /^gudang tujuan$/i }));
+        await screen.findByRole("option", { name: /Gudang RM/i });
+        await waitFor(() => expect(screen.queryByRole("option", { name: /FG · GFG Surabaya/i })).toBeNull());
+    });
 
     // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
     test("creates a draft when no warehouse is selected", async () => {
@@ -529,7 +561,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("AC7a: a USD link of an IDR supplier fills its master price in a USD PO without a mismatch hint", async () => {
         listRmMock.mockResolvedValue({
-            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
+            items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
             total: 1, page: 1, take: 50, query: {},
         });
         render(<LinkCurrencyHarness currency="USD" />, { wrapper });
@@ -541,7 +573,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("the same USD link has no master default in an IDR PO", async () => {
         listRmMock.mockResolvedValue({
-            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
+            items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_currency: "IDR", currency: "USD", unit_price: 12.5 }] }],
             total: 1, page: 1, take: 50, query: {},
         });
         render(<LinkCurrencyHarness currency="IDR" />, { wrapper });
@@ -669,7 +701,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 1,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 1,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -1032,8 +1064,8 @@ describe("PurchaseOrderEditor", () => {
         });
         listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
             items: params.supplier_slug === "sup-b"
-                ? [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }]
-                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                ? [{ slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG" }]
+                : [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1064,8 +1096,8 @@ describe("PurchaseOrderEditor", () => {
         });
         listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
             items: params.supplier_slug === "sup-b"
-                ? [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }]
-                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                ? [{ slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG" }]
+                : [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1094,7 +1126,7 @@ describe("PurchaseOrderEditor", () => {
             query: {},
         });
         listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
-            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1118,7 +1150,7 @@ describe("PurchaseOrderEditor", () => {
                 return Promise.reject(new Error("RM request failed"));
             }
             return Promise.resolve({
-                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
                 total: 1,
                 page: 1,
                 take: 50,
@@ -1133,7 +1165,7 @@ describe("PurchaseOrderEditor", () => {
         const retry = await screen.findByText(/Gagal memuat data/i);
         expect(retry.tagName).toBe("BUTTON");
         listRmMock.mockImplementation(() => Promise.resolve({
-            items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }],
+            items: [{ slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1165,7 +1197,7 @@ describe("PurchaseOrderEditor", () => {
                 supplierBAttempts += 1;
                 if (supplierBShouldFail) return Promise.reject(new Error("RM request failed"));
                 return Promise.resolve({
-                    items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG", suppliers: [{ supplier_slug: "sup-b", supplier_currency: "IDR", currency: "IDR", unit_price: 900 }] }],
+                    items: [{ slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG", suppliers: [{ supplier_slug: "sup-b", supplier_currency: "IDR", currency: "IDR", unit_price: 900 }] }],
                     total: 1,
                     page: 1,
                     take: 50,
@@ -1173,7 +1205,7 @@ describe("PurchaseOrderEditor", () => {
                 });
             }
             return Promise.resolve({
-                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
                 total: 1,
                 page: 1,
                 take: 50,
@@ -1211,7 +1243,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("removing a blocked line does not prevent submitting the remaining valid line", async () => {
         let resolveSupplierB: ((value: {
-            items: Array<{ slug: string; barcode: string; name: string; unit: string }>;
+            items: Array<{ slug: string; sku: string; roles: string[]; name: string; unit: string }>;
             total: number;
             page: number;
             take: number;
@@ -1233,8 +1265,8 @@ describe("PurchaseOrderEditor", () => {
             }
             return Promise.resolve({
                 items: [
-                    { slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" },
-                    { slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" },
+                    { slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" },
+                    { slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG" },
                 ],
                 total: 2,
                 page: 1,
@@ -1253,7 +1285,7 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(resolveSupplierB).toBeDefined());
         fireEvent.click(screen.getByRole("button", { name: "Hapus baris 2" }));
         resolveSupplierB?.({
-            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1272,7 +1304,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("does not show the previous supplier RM while the new supplier query is pending", async () => {
         let resolveSupplierB: ((value: {
-            items: Array<{ slug: string; barcode: string; name: string; unit: string }>;
+            items: Array<{ slug: string; sku: string; roles: string[]; name: string; unit: string }>;
             total: number;
             page: number;
             take: number;
@@ -1293,7 +1325,7 @@ describe("PurchaseOrderEditor", () => {
                 return new Promise((resolve) => { resolveSupplierB = resolve; });
             }
             return Promise.resolve({
-                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                items: [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
                 total: 1,
                 page: 1,
                 take: 50,
@@ -1313,7 +1345,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
 
         resolveSupplierB?.({
-            items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }],
+            items: [{ slug: "rm-b", sku: "RM-B", roles: ["RM"], name: "RM B", unit: "KG" }],
             total: 1,
             page: 1,
             take: 50,
@@ -1371,7 +1403,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 1,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -1423,8 +1455,8 @@ describe("PurchaseOrderEditor", () => {
         }));
         listRmMock.mockImplementation((params: { search?: string }) => Promise.resolve({
             items: params.search === "RM 51"
-                ? [{ slug: "rm-51", barcode: "RM-51", name: "RM 51", unit: "KG" }]
-                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                ? [{ slug: "rm-51", sku: "RM-51", roles: ["RM"], name: "RM 51", unit: "KG" }]
+                : [{ slug: "rm-a", sku: "RM-A", roles: ["RM"], name: "RM A", unit: "KG" }],
             total: 51, page: 1, take: 50, query: params,
         }));
         render(<PurchaseOrderEditor />, { wrapper });
@@ -1504,7 +1536,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -1586,7 +1618,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -1735,7 +1767,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10,
                 net_received_qty: 0,
                 missing_qty: 0,
@@ -1852,7 +1884,7 @@ describe("PurchaseOrderEditor", () => {
             open_qty: 0,
             items: [{
                 slug: "item-1",
-                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG", item_kind: "ROLE", fg_role: false },
                 ordered_qty: 10,
                 net_received_qty: 0,
                 missing_qty: 0,

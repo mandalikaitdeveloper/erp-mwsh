@@ -12,7 +12,7 @@ it("URL values win over stored preferences; storage fills only what the URL omit
 
 it("defaults to the current Jakarta period and fixed scope when the URL is empty", () => {
     const query = normalizeSafetyStockSearch({}, DEFAULT_SAFETY_STOCK_PREFS, new Date("2026-10-08T18:00:00Z"));
-    expect(query).toMatchObject({ month: 10, year: 2026, page: 1, take: 50, service_level: 80, status: ["ACTIVE", "FAVOURITE"], include_others: true, order: "asc" });
+    expect(query).toMatchObject({ month: 10, year: 2026, page: 1, take: 50, service_level: 80, status: ["ACTIVE"], include_others: true, order: "asc" });
 });
 
 it("changing a filter resets pagination; the result is URL-string form for navigation", () => {
@@ -20,7 +20,7 @@ it("changing a filter resets pagination; the result is URL-string form for navig
     const next = changeSafetyStockQuery(base, { status: ["ACTIVE", "DISCONTINUE"] });
     expect(next.page).toBe("1");
     expect(next.status).toBe("ACTIVE,DISCONTINUE");
-    expect(toSearchStrings(base)).toMatchObject({ month: "11", year: "2026", service_level: "80", status: "ACTIVE,FAVOURITE", include_others: "true" });
+    expect(toSearchStrings(base)).toMatchObject({ month: "11", year: "2026", service_level: "80", status: "ACTIVE", include_others: "true" });
 });
 
 it("invalid URL values are rejected by the shared schema rather than silently used", () => {
