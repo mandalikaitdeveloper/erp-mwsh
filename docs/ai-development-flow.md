@@ -48,8 +48,8 @@ Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topi
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) runs once on the final code: `branch-finish` §2, or O7 under the
    `orchestrator`. `branch-finish` reuses the O7 output when every later commit is a metadata
-   commit: it only adds or edits the QA report (`docs/qa/`), review records (`docs/reviews/`), or
-   ledger rows (`POLICY.md` → Manual merge rule, item 3). Any other change runs the gate again.
+   commit: it only adds or edits the QA report (`docs/qa/`), only adds review records
+   (`docs/reviews/`), or only adds ledger rows (`POLICY.md` → Manual merge rule, item 3). Any other change runs the gate again.
    Never run the same full gate twice on one commit.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).
@@ -245,8 +245,9 @@ track, so it has no `Parallel executors` field; a second track escalates the tie
 - A pre-filled answer is not allowed. Silence, a blanket "ok", an earlier plan, the main
   executor, or the transport fills nothing; the field stays `PENDING`. `inline` does not mean
   `Parallel executors: none`.
-- Record each answer in the plan. A track executor that differs from the session makes the
-  transport `cli` (`orchestrator`).
+- Record each answer in the plan. On Standard and Full, a track executor that differs from the
+  session makes the transport `cli` (`orchestrator`). A plan mini stays `inline`: hand it to the
+  executor's session (`feature-plan/templates/plan-mini.md`).
 - **Mandatory gate:** no task runs while any track executor of the plan is `PENDING`
   (`feature-execute` §1). A session whose `agent:model` is not the executor of the track it
   builds stops and asks.
@@ -396,7 +397,8 @@ reply does not mean that a worker failed: check its status before you launch it 
 - **Standard tier:** one combined DESIGN+PLAN review of the module docs delta and the plan. One
   CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2 rounds **in total**: round
   2 checks the fixes. Open high or medium findings after round 2 are a §5 blocker. Full keeps the
-  cap of 5 and the fix-only round. No CODE review per track on Standard.
+  cap of 5 and the fix-only round. No CODE review per track on Standard. In team mode, the peer
+  position runs this whole-branch review with its agent reviewer.
 - **Team mode** (`docs/team.md` → Review rules): every position self-reviews its own output
   before the hand-off (ledger stage `self-review <code>`). `BE` and `FE` run the peer CODE review
   of each other's track, with an agent reviewer of another model family under them. `QA` runs

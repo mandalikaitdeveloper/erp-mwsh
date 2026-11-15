@@ -182,7 +182,8 @@ Disposition each finding (accept or reject with evidence), then dispatch the con
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at
 `Outcome: succeeded`. Full tier: then run its CODE review loop. Standard tier: skip the per-track
-CODE review; the whole-branch CODE review in O7 is the code review gate (cap 2 rounds, flow §7). With `GitHub tracking: yes`, the
+CODE review; the whole-branch CODE review in O7 is the code review gate (cap 2 rounds, flow §7).
+In team mode the peer position runs that O7 review. With `GitHub tracking: yes`, the
 orchestrator ticks each task of the report (`issue tick`) when it writes the ledger rows;
 workers never call GitHub.
 

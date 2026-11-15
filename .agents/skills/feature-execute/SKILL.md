@@ -154,8 +154,9 @@ After the last task of a track:
    The gate is the CODE review by the plan's `Code reviewer`
    (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
-   review gate on its own code. Record the findings. Do not stop for the user. Team mode, every
-   tier: this step is the per-track peer review. The peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
+   review gate on its own code. Record the findings. Do not stop for the user. Team mode on Full:
+   this step is the per-track peer review. On Standard there is no per-track review; the peer
+   position runs the whole-branch CODE review instead (flow §7). The peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
    another model family under it. When the peer position is `n/a`, or its holder built the
    track, the agent reviewer is the CODE reviewer alone (`docs/team.md` → Review rules).
    Before you request it, reconcile the security evidence summaries with the latest code.

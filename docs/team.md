@@ -90,8 +90,9 @@ Black box and white box testing are manual. The format is in `docs/qa/README.md`
    `self-review <code>`, for example `self-review ARC`. `SA` works before the plan exists: it
    records its self-review in its hand-off note, and `ARC` copies it into the ledger as the
    `self-review SA` row when it writes the plan.
-2. CODE review: BE and FE review each other's track PR. An agent reviewer of another model
-   family reviews under them (`.agents/prompt-review.md`). When the peer position is `n/a`, or
+2. CODE review: on Full, BE and FE review each other's track PR. On Standard (one track), the
+   peer position runs the one whole-branch CODE review (flow §7). An agent reviewer of another
+   model family reviews under them (`.agents/prompt-review.md`). When the peer position is `n/a`, or
    its holder built the track under review, the agent reviewer of another model family is the
    CODE reviewer alone. QA still reviews last.
 3. QA reviews last, on the integrated `<branch>`.
@@ -141,7 +142,7 @@ tracks build against the same types.
 | Discovery and design | One author | `SA` writes discovery, README, and `ui.md` Screen flow and Elements. `ARC` writes `api.md`, `data.md`, `flow.md`, and ADRs |
 | Plan | One author | `ARC`. Every task row names its owner position |
 | Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA |
-| Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be`, `FE` uses `<branch>-fe`, both from the hand-off SHA: the contract SHA, or the Fork SHA (the approved plan commit) when the plan has no contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
+| Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be` and `FE` uses `<branch>-fe`. Both start from the hand-off SHA. That is the contract SHA, or the Fork SHA (the approved plan commit) without a contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
 | Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `main` |
 | Code review gate | Another model family | Peer developer, with an agent reviewer of another model family under them. QA final review last |
 | QA report | Required on Standard and Full when an endpoint, screen, or form changes. The agent fills white box; the user signs black box | Required on Standard and Full. `QA` fills both parts and signs off |

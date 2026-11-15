@@ -204,7 +204,8 @@ One row per track. A worker writes only its `May write` paths.
       row; the `QA` group has black box, white box, and sign-off rows.
 - [ ] `## Per position` lists every position with its holder, tasks, done when, and hand-off.
 - [ ] `QA report` in `Execution Context` copies the QA scope of the module README
-      (`## Acceptance criteria`), or records `n/a — <reason>` where `docs/qa/README.md` allows it.
+      (`## Acceptance criteria`). A platform change without a module folder copies it from the
+      plan's Discovery section. Otherwise record `n/a — <reason>` where `docs/qa/README.md` allows it.
 - [ ] `Positions` names a holder or `n/a` for every position; no needed position is `PENDING`
       (team mode).
 - [ ] No `fe` task can start before the contract SHA (Full with a frontend track).
