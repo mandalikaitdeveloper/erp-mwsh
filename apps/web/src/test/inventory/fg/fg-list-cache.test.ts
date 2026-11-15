@@ -7,8 +7,8 @@ import { fgGroupingFixture } from "./fg-grouping-fixture";
 test("patches affected cached pages and preserves their filters and server totals", () => {
     const client = new QueryClient();
     const product = fgGroupingFixture();
-    const secondProduct = { ...product, code: "FG-B", slug: "fg-b" };
-    const otherProduct = { ...product, code: "FG-C", slug: "fg-c" };
+    const secondProduct = { ...product, sku: "FG-B", slug: "fg-b" };
+    const otherProduct = { ...product, sku: "FG-C", slug: "fg-c" };
     const page1 = inventoryFgQueries.list({ page: 1, take: 2 }).queryKey;
     const page2 = inventoryFgQueries.list({ page: 2, take: 2 }).queryKey;
     const active = inventoryFgQueries.list({ status: "ACTIVE", take: 2 }).queryKey;
@@ -25,7 +25,7 @@ test("patches affected cached pages and preserves their filters and server total
     client.setQueryData(trash, trashPage);
     client.setQueryData(detail, product);
 
-    const changes = { status: "FAVOURITE", is_others: true } as const;
+    const changes = { status: "NEW_LAUNCHING", is_others: true } as const;
     updateFGListRows(client, [product.slug, secondProduct.slug], changes);
 
     expect(client.getQueryData(page1)).toEqual({

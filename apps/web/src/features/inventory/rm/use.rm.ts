@@ -15,7 +15,10 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { invalidateRawMaterialQueries } from "@/lib/rm-cache";
+import type { ItemStatusEnumDTO } from "@erp/shared";
+import type { RequestAddFGRoleDTO, ResponseItemRoleDTO } from "@erp/shared/inventory/item/item.schema";
+import { invalidateItemMasterQueries } from "@/lib/rm-cache";
+import { itemErrorMessage } from "@/lib/utils/error";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
 import type {
@@ -64,7 +67,8 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
 export function useFormInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const qc = useQueryClient();
-  const invalidate = () => invalidateRawMaterialQueries(qc);
+  // IM20: both menus read the same item, so a write refreshes the FG and the RM roots.
+  const invalidate = () => invalidateItemMasterQueries(qc);
 
   const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
     mutationKey: ["inventory.rm", "create"],
@@ -95,7 +99,23 @@ export function useActionInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
   const qc = useQueryClient();
-  const invalidate = () => invalidateRawMaterialQueries(qc);
+  const invalidate = () => invalidateItemMasterQueries(qc);
+
+  // IM3: an RM item has a status. The server also checks the write key of every other active role (IM5).
+  const changeStatus = useMutation<
+    ResponseRMDTO,
+    ApiClientError,
+    { slug: string; status: ItemStatusEnumDTO }
+  >({
+    mutationKey: ["inventory.rm", "status"],
+    mutationFn: ({ slug, status }) => rmService.changeStatus(slug, status),
+    onSuccess: () => {
+      setNotif({ title: "Status RM", message: "Status raw material diperbarui" });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: itemErrorMessage(err) ?? (err.message || "Gagal mengubah status RM") }),
+  });
 
   const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
     mutationFn: (slug) => rmService.softDelete(slug),
@@ -199,6 +219,7 @@ export function useActionInventoryRM() {
   });
 
   return {
+    changeStatus,
     softDelete,
     restore,
     hardDelete,
@@ -207,6 +228,43 @@ export function useActionInventoryRM() {
     printAll,
     bulkForecast,
   };
+}
+
+/**
+ * FG role of an RM item (IM2): add or soft-remove it. Both menus refresh (IM20). The error text comes from
+ * the N7 code; a 404 also refreshes the lists, because the row is gone or in Trash (ui.md "Forms").
+ */
+export function useActionRMRole() {
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const qc = useQueryClient();
+
+  const onError = (error: ApiClientError, fallback: string) => {
+    setError({ message: itemErrorMessage(error, { role: "FG" }) ?? (error.message || fallback) });
+    if (error.status === 404) invalidateItemMasterQueries(qc);
+  };
+
+  const addFgRole = useMutation<ResponseItemRoleDTO, ApiClientError, { slug: string; body: RequestAddFGRoleDTO }>({
+    mutationKey: ["inventory.rm", "add-fg-role"],
+    mutationFn: ({ slug, body }) => rmService.addFgRole(slug, body),
+    onSuccess: () => {
+      setNotif({ title: "Peran FG", message: "Peran FG ditambahkan." });
+      invalidateItemMasterQueries(qc);
+    },
+    onError: (error) => onError(error, "Gagal menambah peran FG"),
+  });
+
+  const removeFgRole = useMutation<ResponseItemRoleDTO, ApiClientError, string>({
+    mutationKey: ["inventory.rm", "remove-fg-role"],
+    mutationFn: (slug) => rmService.removeFgRole(slug),
+    onSuccess: () => {
+      setNotif({ title: "Peran FG", message: "Peran FG dihapus." });
+      invalidateItemMasterQueries(qc);
+    },
+    onError: (error) => onError(error, "Gagal menghapus peran FG"),
+  });
+
+  return { addFgRole, removeFgRole };
 }
 
 export function useInventoryRMTableState() {

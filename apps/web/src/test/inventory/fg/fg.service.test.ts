@@ -45,10 +45,10 @@ describe("fgService.list", () => {
     it("forwards trash:true and status filter", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
 
-        await fgService.list({ trash: true, status: "FAVOURITE" });
+        await fgService.list({ trash: true, status: "NEW_LAUNCHING", sortBy: "sku" });
 
         const [, opts] = apiFetchMock.mock.calls[0];
-        expect(opts?.searchParams).toMatchObject({ trash: true, status: "FAVOURITE" });
+        expect(opts?.searchParams).toMatchObject({ trash: true, status: "NEW_LAUNCHING", sortBy: "sku" });
     });
 });
 
@@ -67,52 +67,33 @@ describe("fgService.update", () => {
 
 describe("fgService.changeStatus", () => {
     it("PATCHes /inventory/fg/status/:slug with the target status as a query param", async () => {
-        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01", status: "FAVOURITE" } as never);
+        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01", status: "NEW_LAUNCHING" } as never);
 
-        await fgService.changeStatus("fg-01", "FAVOURITE");
+        await fgService.changeStatus("fg-01", "NEW_LAUNCHING");
 
         expect(apiFetchMock).toHaveBeenCalledWith("/inventory/fg/status/fg-01", {
             method: "PATCH",
-            searchParams: { status: "FAVOURITE" },
+            searchParams: { status: "NEW_LAUNCHING" },
         });
     });
 });
 
 describe("fgService.softDelete + restore", () => {
-    it("DELETEs /inventory/fg/:slug and returns the slug with the trashed paired RM", async () => {
-        const response = { slug: "fg-01", paired_rm: { slug: "rm-01", barcode: null, name: "Bibit Mawar" } };
-        apiFetchMock.mockResolvedValueOnce(response);
+    it("DELETEs /inventory/fg/:slug with no query and returns the slug (no paired RM, IM5)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01" });
 
         const res = await fgService.softDelete("fg-01");
 
         expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg/fg-01", { method: "DELETE" }]]);
-        expect(res).toEqual(response);
+        expect(res).toEqual({ slug: "fg-01" });
     });
 
-    it("sends trash_paired_rm only when the caller chooses it (README TD1)", async () => {
-        apiFetchMock.mockResolvedValue({ slug: "fg-01", paired_rm: null, released_rm: null });
-
-        await fgService.softDelete("fg-01", { trashPairedRm: false });
-        await fgService.softDelete("fg-01", { trashPairedRm: true });
-
-        expect(apiFetchMock.mock.calls).toEqual([
-            ["/inventory/fg/fg-01", { method: "DELETE", searchParams: { trash_paired_rm: false } }],
-            ["/inventory/fg/fg-01", { method: "DELETE", searchParams: { trash_paired_rm: true } }],
-        ]);
-    });
-
-    it("POSTs a create with its pair in one request (README PC1)", async () => {
+    it("POSTs a create with the SKU identity (IM1b)", async () => {
         apiFetchMock.mockResolvedValueOnce({ slug: "fg-01" } as never);
 
-        await fgService.create({ code: "FG-01", name: "FG", size: 30, paired_rm: { mode: "NEW" } });
+        await fgService.create({ sku: "FG-01", name: "FG", size: 30 });
 
-        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg", { method: "POST", json: { code: "FG-01", name: "FG", size: 30, paired_rm: { mode: "NEW" } } }]]);
-    });
-
-    it("returns paired_rm null when the FG had no live paired RM", async () => {
-        apiFetchMock.mockResolvedValueOnce({ slug: "fg-01", paired_rm: null });
-
-        await expect(fgService.softDelete("fg-01")).resolves.toEqual({ slug: "fg-01", paired_rm: null });
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg", { method: "POST", json: { sku: "FG-01", name: "FG", size: 30 } }]]);
     });
 
     it("PATCHes /inventory/fg/restore/:slug to bring a trashed FG back", async () => {
@@ -187,7 +168,7 @@ describe("fgService.bulkForecast", () => {
 describe("fgService.changeBulkStatus", () => {
     it("PATCHes exactly the selected slugs and target status in one request", async () => {
         apiFetchMock.mockResolvedValueOnce({ changed_count: 2 });
-        const request = { slugs: ["fg-01", "fg-04"], status: "FAVOURITE" as const };
+        const request = { slugs: ["fg-01", "fg-04"], status: "NEW_LAUNCHING" as const };
 
         await expect(fgService.changeBulkStatus(request)).resolves.toEqual({ changed_count: 2 });
 
@@ -197,16 +178,36 @@ describe("fgService.changeBulkStatus", () => {
     });
 });
 
-describe("fgService.pairRm (FG paired RM link)", () => {
-    it("POSTs the mode body to /inventory/fg/:slug/paired-rm", async () => {
-        apiFetchMock.mockResolvedValueOnce({ slug: "fg-a" } as never);
+describe("fgService RM role (IM2, api.md New endpoints)", () => {
+    const answer = { slug: "fg-a", sku: "FG-A", name: "FG A", status: "ACTIVE", roles: ["FG", "RM"] };
 
-        await fgService.pairRm("fg-a", { mode: "EXISTING", rm_slug: "rm-a" });
-        await fgService.pairRm("fg-a", { mode: "NEW" });
+    it("addRmRole POSTs the RM role fields to /inventory/fg/:slug/rm-role", async () => {
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await expect(fgService.addRmRole("fg-a", { min_stock: 5 })).resolves.toEqual(answer);
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/inventory/fg/fg-a/paired-rm", { method: "POST", json: { mode: "EXISTING", rm_slug: "rm-a" } }],
-            ["/inventory/fg/fg-a/paired-rm", { method: "POST", json: { mode: "NEW" } }],
+            ["/inventory/fg/fg-a/rm-role", { method: "POST", json: { min_stock: 5 } }],
         ]);
+    });
+
+    it("addRmRole sends an empty body when no minimum stock is given", async () => {
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await fgService.addRmRole("fg-a", {});
+
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg/fg-a/rm-role", { method: "POST", json: {} }]]);
+    });
+
+    it("removeRmRole DELETEs /inventory/fg/:slug/rm-role", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...answer, roles: ["FG"] });
+
+        await expect(fgService.removeRmRole("fg-a")).resolves.toEqual({ ...answer, roles: ["FG"] });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/fg/fg-a/rm-role", { method: "DELETE" }]]);
+    });
+
+    it("no longer exposes the paired RM endpoint (removed, IM19)", () => {
+        expect("pairRm" in fgService).toBe(false);
     });
 });

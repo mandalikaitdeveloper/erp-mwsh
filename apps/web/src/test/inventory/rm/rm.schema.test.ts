@@ -6,12 +6,22 @@ import {
     RequestSupplierMaterialSchema,
     ResponseSupplierMaterialSchema,
 } from "@erp/shared/inventory/rm/rm.schema";
-import { RMFormSchema, supplierLimitText, supplierRowLimit, toRMRequest, toRMSupplierFormRow } from "@/features/inventory/rm/rm.schema";
+import {
+    RMFormSchema,
+    RM_EXPORT_COLUMN_KEYS,
+    RM_EXPORT_COLUMN_LABELS,
+    supplierLimitText,
+    supplierRowLimit,
+    toRMRequest,
+    toRMSupplierFormRow,
+} from "@/features/inventory/rm/rm.schema";
 
 describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
     const base = {
         slug: "fo-rose",
-        barcode: "RM-0001",
+        sku: "RM-0001",
+        status: "ACTIVE",
+        roles: ["RM"],
         name: "Fragrance Oil Rose",
         min_stock: 10,
         unit: "Kilogram",
@@ -47,6 +57,14 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
         expect(parsed.created_at).toBeInstanceOf(Date);
     });
 
+    it("carries sku, the item status, and the active roles (IM1b, IM2, IM3)", () => {
+        const parsed = ResponseRMSchema.parse({ ...base, status: "DISCONTINUE", roles: ["RM", "FG"] });
+        expect(parsed.sku).toBe("RM-0001");
+        expect(parsed.status).toBe("DISCONTINUE");
+        expect(parsed.roles).toEqual(["RM", "FG"]);
+        expect(ResponseRMSchema.safeParse({ ...base, status: "FAVOURITE" }).success).toBe(false);
+    });
+
     it("accepts null category, unit, min_stock, and an empty suppliers array", () => {
         const parsed = ResponseRMSchema.parse({
             ...base,
@@ -70,12 +88,33 @@ describe("QueryRMSchema", () => {
     it("rejects an unknown sortBy", () => {
         expect(() => QueryRMSchema.parse({ sortBy: "bogus" })).toThrow();
     });
+
+    it("sorts by sku, filters by status and an exact sku, and drops barcode and paired (IM1b)", () => {
+        expect(QueryRMSchema.parse({ sortBy: "sku", status: "DISCONTINUE", sku: "RM-1" })).toMatchObject({ sortBy: "sku", status: "DISCONTINUE", sku: "RM-1" });
+        expect(QueryRMSchema.safeParse({ sortBy: "barcode" }).success).toBe(false);
+    });
 });
 
 describe("RequestRMSchema", () => {
     it("requires a non-empty unit", () => {
-        expect(() => RequestRMSchema.parse({ name: "X", unit: "" })).toThrow();
-        expect(RequestRMSchema.parse({ name: "X", unit: "Kg" }).unit).toBe("Kg");
+        expect(() => RequestRMSchema.parse({ sku: "RM-X", name: "X", unit: "" })).toThrow();
+        expect(RequestRMSchema.parse({ sku: "RM-X", name: "X", unit: "Kg" }).unit).toBe("Kg");
+    });
+
+    it("requires a sku (items.sku is NOT NULL, H06)", () => {
+        const missing = RequestRMSchema.safeParse({ name: "X", unit: "Kg" });
+        const blank = RequestRMSchema.safeParse({ sku: " ", name: "X", unit: "Kg" });
+
+        expect(missing.success).toBe(false);
+        expect(!blank.success && blank.error.issues[0]?.message).toBe("SKU wajib diisi");
+    });
+});
+
+describe("RM export columns (IM1b)", () => {
+    it("names the identity column sku with the label SKU", () => {
+        expect(RM_EXPORT_COLUMN_KEYS).toContain("sku");
+        expect(RM_EXPORT_COLUMN_KEYS).not.toContain("barcode");
+        expect(RM_EXPORT_COLUMN_LABELS.sku).toBe("SKU");
     });
 });
 
@@ -124,7 +163,7 @@ describe("ResponseSupplierMaterialSchema link currency (BR10, plan N6 removed)",
 });
 
 describe("toRMRequest (BR3, H06)", () => {
-    const base = { name: "Kain Katun", unit: "Meter", is_others: false };
+    const base = { sku: "RM-KAIN", name: "Kain Katun", unit: "Meter", is_others: false };
 
     it("refuses a row without currency with a field error on that row", () => {
         const result = toRMRequest({
@@ -162,7 +201,7 @@ describe("toRMRequest (BR3, H06)", () => {
 describe("RMFormSchema (FF02)", () => {
     it("lets a new row stay without currency until a supplier is picked", () => {
         const parsed = RMFormSchema.safeParse({
-            name: "Kain", unit: "Meter",
+            sku: "RM-KAIN", name: "Kain", unit: "Meter",
             suppliers: [{ supplier_slug: undefined, supplier: { name: "Baru", country: "Indonesia", source: "LOCAL", currency: "IDR" }, currency: "", unit_price: 0, is_preferred: false }],
         });
         expect(parsed.success).toBe(true);
@@ -170,16 +209,23 @@ describe("RMFormSchema (FF02)", () => {
 
     it("still refuses a currency outside the enum", () => {
         expect(RMFormSchema.safeParse({
-            name: "Kain", unit: "Meter",
+            sku: "RM-KAIN", name: "Kain", unit: "Meter",
             suppliers: [{ supplier_slug: "pt-a", currency: "GBP", unit_price: 1, is_preferred: false }],
         }).success).toBe(false);
     });
 
     it("still needs a supplier on every row", () => {
         expect(RMFormSchema.safeParse({
-            name: "Kain", unit: "Meter",
+            sku: "RM-KAIN", name: "Kain", unit: "Meter",
             suppliers: [{ currency: "USD", unit_price: 1, is_preferred: false }],
         }).success).toBe(false);
+    });
+
+    it("needs a sku in the form, and shows the Indonesian message on that field", () => {
+        const result = RMFormSchema.safeParse({ name: "Kain", unit: "Meter" });
+
+        expect(result.success).toBe(false);
+        expect(!result.success && result.error.issues.find((issue) => issue.path[0] === "sku")?.message).toBeTruthy();
     });
 });
 

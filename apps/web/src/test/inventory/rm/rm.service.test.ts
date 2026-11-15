@@ -35,13 +35,20 @@ describe("rmService.list", () => {
         });
     });
 
-    it("forwards the pair filters paired and an exact barcode (FG paired RM link P3)", async () => {
+    it("forwards the status filter, an exact SKU, and the sku sort key (IM1b, IM3)", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1 } as never);
-        await rmService.list({ paired: false, barcode: "FG-001", take: 1 });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/inventory/rm",
-            expect.objectContaining({ searchParams: expect.objectContaining({ paired: false, barcode: "FG-001", take: 1 }) }),
-        );
+        await rmService.list({ status: "DISCONTINUE", sku: "RM-001", sortBy: "sku", take: 1 });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/rm", { searchParams: expect.objectContaining({ status: "DISCONTINUE", sku: "RM-001", sortBy: "sku", take: 1 }) }],
+        ]);
+    });
+
+    it("drops the removed pair filters from the wire", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1 } as never);
+        await rmService.list({ take: 1 });
+        const [, options] = apiFetchMock.mock.calls[0];
+        expect(Object.keys(options?.searchParams ?? {})).not.toContain("paired");
+        expect(Object.keys(options?.searchParams ?? {})).not.toContain("barcode");
     });
 
     it("forwards trash:true and slug filters", async () => {
@@ -80,6 +87,40 @@ describe("rmService.update", () => {
             method: "PUT",
             json: { name: "Edited" },
         });
+    });
+});
+
+describe("rmService.changeStatus (IM3, api.md kept endpoints)", () => {
+    it("PATCHes /inventory/rm/status/:slug with the status in the body", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "fo-rose", status: "DISCONTINUE" } as never);
+
+        await rmService.changeStatus("fo-rose", "DISCONTINUE");
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/rm/status/fo-rose", { method: "PATCH", json: { status: "DISCONTINUE" } }],
+        ]);
+    });
+});
+
+describe("rmService FG role (IM2, api.md New endpoints)", () => {
+    const answer = { slug: "fo-rose", sku: "RM-1", name: "FO Rose", status: "ACTIVE", roles: ["RM", "FG"] };
+
+    it("addFgRole POSTs the FG role fields to /inventory/rm/:slug/fg-role", async () => {
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await expect(rmService.addFgRole("fo-rose", { size: 30, gender: "UNISEX" })).resolves.toEqual(answer);
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/rm/fo-rose/fg-role", { method: "POST", json: { size: 30, gender: "UNISEX" } }],
+        ]);
+    });
+
+    it("removeFgRole DELETEs /inventory/rm/:slug/fg-role", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...answer, roles: ["RM"] });
+
+        await expect(rmService.removeFgRole("fo-rose")).resolves.toEqual({ ...answer, roles: ["RM"] });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/inventory/rm/fo-rose/fg-role", { method: "DELETE" }]]);
     });
 });
 

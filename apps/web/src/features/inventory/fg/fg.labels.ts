@@ -1,9 +1,8 @@
-import type { FGStatusEnumDTO } from "@erp/shared";
+import type { ItemStatusEnumDTO } from "@erp/shared";
 
-export const FG_STATUS_LABEL: Record<FGStatusEnumDTO, string> = {
-    PENDING: "Pending",
+// ui.md "Wording": "Pending" and "Favorit" are removed with the FG status values (IM3).
+export const FG_STATUS_LABEL: Record<ItemStatusEnumDTO, string> = {
     ACTIVE: "Aktif",
-    FAVOURITE: "Favorit",
     DISCONTINUE: "Discontinue",
     NEW_LAUNCHING: "New Launching",
 };

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateItemMasterListQueries } from "@/lib/rm-cache";
 import { inventoryFgImportQueries } from "./import.queries";
 import * as fgImportService from "./import.service";
 import type {
@@ -46,7 +47,8 @@ export function useFGImportActions() {
     return {
         preview,
         execute,
-        invalidateFG: () => qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" }),
+        // IM20: an import writes items that both menus list.
+        invalidateFG: () => invalidateItemMasterListQueries(qc),
     };
 }
 

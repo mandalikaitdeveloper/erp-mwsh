@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateItemMasterListQueries } from "@/lib/rm-cache";
 import { inventoryRmImportQueries } from "./import.queries";
 import * as rmImportService from "./import.service";
 import type { ResponseRMImportDTO as ResponseRMImport, ResponseEnqueueRMImportDTO as ResponseEnqueueRMImport, ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
@@ -29,7 +30,8 @@ export function useRMImportActions() {
     return {
         preview,
         execute,
-        invalidateRM: () => qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" }),
+        // IM20: an import writes items that both menus list.
+        invalidateRM: () => invalidateItemMasterListQueries(qc),
     };
 }
 

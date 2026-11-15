@@ -100,7 +100,7 @@ export function toRMSupplierFormRow(link: ResponseSupplierMaterialDTO): RequestS
 // ── Export column constants (FE-only) ─────────────────────────────
 export const RM_EXPORT_COLUMN_KEYS = [
     "slug",
-    "barcode",
+    "sku",
     "name",
     "category",
     "unit",
@@ -117,7 +117,7 @@ export type RMExportColumnKey = (typeof RM_EXPORT_COLUMN_KEYS)[number];
 
 export const RM_EXPORT_COLUMN_LABELS: Record<RMExportColumnKey, string> = {
     slug: "SLUG",
-    barcode: "BARCODE",
+    sku: "SKU",
     name: "MATERIAL NAME",
     category: "CATEGORY",
     unit: "UOM",

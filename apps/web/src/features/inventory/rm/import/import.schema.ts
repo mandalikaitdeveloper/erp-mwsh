@@ -1,4 +1,5 @@
 import {
+    RM_IMPORT_HEADERS,
     RequestExecuteRMImportSchema,
     type RequestExecuteRMImportDTO,
     type ImportMode,
@@ -12,6 +13,7 @@ import {
 } from "@erp/shared/inventory/rm/import/import.schema";
 
 export {
+    RM_IMPORT_HEADERS,
     RequestExecuteRMImportSchema,
     type RequestExecuteRMImportDTO,
     type ImportMode,

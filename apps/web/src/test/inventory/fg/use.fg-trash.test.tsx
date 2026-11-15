@@ -45,46 +45,18 @@ function expectKeysInvalidated(invalidate: ReturnType<typeof setup>["invalidate"
 }
 
 describe("FG trash delete", () => {
-    it("names the paired RM in the toast and invalidates FG and RM keys", async () => {
-        vi.mocked(fgService.softDelete).mockResolvedValueOnce({
-            slug: "fg-a",
-            paired_rm: { slug: "rm-a", barcode: "RM-001", name: "Bibit Mawar" },
-        });
+    it("moves the item to Trash with one service call, no option, and invalidates the FG and RM keys (IM5, IM20)", async () => {
+        vi.mocked(fgService.softDelete).mockResolvedValueOnce({ slug: "fg-a" });
         const { result, store, invalidate } = setup();
         await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a" }); });
-        expect(store.get(notificationAtom)).toMatchObject({
-            title: "Hapus FG",
-            message: 'Produk dipindah ke trash. RM pasangan "Bibit Mawar" ikut dipindah ke trash.',
-        });
-        expectKeysInvalidated(invalidate);
-    });
-
-    it("keeps the plain toast when no paired RM moved", async () => {
-        vi.mocked(fgService.softDelete).mockResolvedValueOnce({ slug: "fg-a", paired_rm: null });
-        const { result, store, invalidate } = setup();
-        await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a" }); });
+        expect(vi.mocked(fgService.softDelete).mock.calls).toEqual([["fg-a"]]);
         expect(store.get(notificationAtom)).toMatchObject({ title: "Hapus FG", message: "Produk dipindah ke trash" });
         expectKeysInvalidated(invalidate);
     });
 
-    it("passes the option to the service and names the released RM in the toast (README TD4)", async () => {
-        vi.mocked(fgService.softDelete).mockResolvedValueOnce({
-            slug: "fg-a", paired_rm: null, released_rm: { slug: "rm-a", barcode: "FG-A", name: "Bibit Mawar" },
-        });
-        const { result, store } = setup();
-
-        await act(async () => { await result.current.remove.mutateAsync({ slug: "fg-a", trashPairedRm: false }); });
-
-        expect(vi.mocked(fgService.softDelete).mock.calls).toEqual([["fg-a", { trashPairedRm: false }]]);
-        expect(store.get(notificationAtom)).toMatchObject({
-            title: "Hapus FG",
-            message: 'Produk dipindah ke trash. RM pasangan "Bibit Mawar" tetap aktif dan dilepas dari produk ini.',
-        });
-    });
-
     it("shows the server message on a 409 and invalidates nothing", async () => {
-        const message = 'RM pasangan "Bibit Mawar" dipakai di resep FG lain: FG-B. Hapus RM dari resep itu dulu.';
-        const error = new ApiClientError(409, message);
+        const message = "Barang masih menjadi anggota Prodev yang belum selesai.";
+        const error = new ApiClientError(409, message, { code: "PRODEV_OPEN_MEMBER" });
         vi.mocked(fgService.softDelete).mockRejectedValueOnce(error);
         const { result, store, invalidate } = setup();
         const initialNotification = store.get(notificationAtom);

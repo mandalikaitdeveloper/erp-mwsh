@@ -1,6 +1,5 @@
 import { formatProductSize } from "@/lib/utils/product-size";
 import { FGFormSection } from "../../components/form/fg-form-section";
-import { RmRecommendationFields } from "../../components/form/rm-recommendation-fields";
 import { useFormContext } from "react-hook-form";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -9,12 +8,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { GENDER, FG_STATUS } from "@erp/shared";
+import { GENDER, ITEM_STATUS } from "@erp/shared";
+import { FG_STATUS_LABEL } from "../../fg.labels";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 import { useState } from "react";
-import { toggleRecipe, togglePairing } from "../builder.utils";
+import { toggleRecipe } from "../builder.utils";
 import type { FGBuilderFormValues } from "../builder.schema";
 
 export function StepProduct() {
@@ -32,16 +32,14 @@ export function StepProduct() {
     ? sizeSelector.options
     : [...sizeSelector.options, { value: String(selectedSize), label: formatProductSize(selectedSize) }];
 
-  const createPairedRM = form.watch("create_paired_rm");
-
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <FGFormSection title="Informasi Produk" description="Lengkapi identitas produk dan pilih data terkait yang ingin dibuat.">
         <InputForm
           required
           control={form.control}
-          name="fg.code"
-          label="KODE PRODUK"
+          name="fg.sku"
+          label="SKU"
           placeholder="Contoh: FG_PERFUME_01"
         />
         <InputForm
@@ -90,14 +88,13 @@ export function StepProduct() {
             isError={unitSelector.isError}
             refetch={unitSelector.refetch}
             onSearchChange={setUnitSearch}
-            required={createPairedRM}
           />
         </div>
         <SelectForm
           control={form.control}
           name="fg.status"
           label="STATUS"
-          options={FG_STATUS.map((s) => ({ value: s, label: s }))}
+          options={ITEM_STATUS.map((s) => ({ value: s, label: FG_STATUS_LABEL[s] }))}
         />
         <TextareaForm
           control={form.control}
@@ -162,30 +159,9 @@ export function StepProduct() {
               <label htmlFor="fg-has-recipe" className="text-sm font-medium cursor-pointer">Punya resep</label>
             </div>
             </Can>
-            <Can allOf={[PERMISSIONS.inventory.rmWrite, PERMISSIONS.forecastRecipe.write]}>
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <Checkbox id="fg-create-paired" checked={createPairedRM} onCheckedChange={(v) => {
-                  const next = togglePairing(form.getValues(), v === true);
-                  form.setValue("create_paired_rm", next.create_paired_rm);
-                  form.setValue("paired_rm_quantity", next.paired_rm_quantity);
-                  form.setValue("paired_rm_suppliers", next.paired_rm_suppliers);
-                  form.setValue("recipe", next.recipe);
-                  form.clearErrors(["paired_rm_quantity", "paired_rm_suppliers", "recipe"]);
-                }} />
-                <label htmlFor="fg-create-paired" className="text-sm font-medium cursor-pointer">Buat RM pasangan</label>
-              </div>
-              {createPairedRM && (
-                <p className="text-xs text-muted-foreground ml-6">
-                  RM pasangan "{form.watch("fg.name") || "«nama FG»"}" akan dibuat otomatis beserta resep 1:1 (qty default 1, dapat diubah di Step 2). Kode produk dipakai sebagai barcode RM.
-                </p>
-              )}
-            </div>
-            </Can>
           </div>
         </FGFormSection>
       </Can>
-      <RmRecommendationFields name="fg.count_fg_stock_in_rm_planning" showPairHint={!createPairedRM} />
       </div>
     </div>
   );

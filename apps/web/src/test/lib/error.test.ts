@@ -201,14 +201,44 @@ describe("handleApiFormError", () => {
   });
 });
 
-describe("isPairUnitLocked (FG paired RM link P12)", () => {
-    it("is true only for a 422 with code PAIR_UNIT_LOCKED", async () => {
-        const { isPairUnitLocked } = await import("@/lib/utils/error");
+describe("itemErrorMessage (N7 item master codes)", () => {
+    it("maps every ITEM_ERROR_CODE to the Indonesian text of ui.md", async () => {
+        const { itemErrorMessage } = await import("@/lib/utils/error");
+        const { ApiClientError } = await import("@/lib/api");
+        const fail = (status: number, code: string, details?: unknown) =>
+            new ApiClientError(status, "server text", { code, ...(details === undefined ? {} : { details }) });
+
+        expect(itemErrorMessage(fail(409, "ITEM_LAST_ROLE"))).toBe("Peran terakhir tidak bisa dihapus. Pindahkan barang ke Sampah.");
+        expect(itemErrorMessage(fail(403, "ITEM_ROLE_FORBIDDEN"))).toBe("Anda tidak punya akses untuk mengubah barang ini di kedua menu.");
+        expect(itemErrorMessage(fail(409, "ITEM_ROLE_IN_USE", { reason: "OPEN_PO" }), { role: "RM" }))
+            .toBe("Peran RM masih dipakai di PO, Work Order, resep, atau QC. Peran tidak bisa dihapus.");
+        expect(itemErrorMessage(fail(409, "ITEM_ROLE_IN_USE", { reason: "HOLD_BALANCE" }), { role: "FG" }))
+            .toBe("Peran FG masih dipakai di PO, Work Order, resep, atau QC. Peran tidak bisa dihapus.");
+        expect(itemErrorMessage(fail(409, "ITEM_ROLE_ACTIVE"), { role: "RM" })).toBe("Peran RM sudah aktif.");
+        expect(itemErrorMessage(fail(404, "ITEM_NOT_FOUND"))).toBe("Barang tidak ditemukan atau sudah ada di Sampah.");
+        expect(itemErrorMessage(fail(409, "ITEM_SKU_TAKEN"))).toBe("SKU sudah dipakai barang lain.");
+        expect(itemErrorMessage(fail(422, "ITEM_SKU_LOCKED"))).toBe("SKU tidak bisa diubah karena barang pernah menjadi FG.");
+        expect(itemErrorMessage(fail(409, "ITEM_FRACTIONAL_OBLIGATION"))).toBe("Peran FG tidak bisa ditambahkan: ada kewajiban dengan jumlah pecahan.");
+        expect(itemErrorMessage(fail(422, "ITEM_DISCONTINUED"))).toBe("Barang berstatus Discontinue tidak bisa dipesan.");
+        expect(itemErrorMessage(fail(422, "STOCK_QTY_NOT_WHOLE"))).toBe("Jumlah barang dengan peran FG harus bilangan bulat.");
+        expect(itemErrorMessage(fail(422, "STOCK_HOLD_NOT_ALLOWED"))).toBe("Stok HOLD hanya boleh di gudang QC Incoming untuk barang tanpa peran RM.");
+    });
+
+    it("uses a neutral role name when the caller gives none", async () => {
+        const { itemErrorMessage } = await import("@/lib/utils/error");
         const { ApiClientError } = await import("@/lib/api");
 
-        expect(isPairUnitLocked(new ApiClientError(422, "Unit tidak bisa diubah", { code: "PAIR_UNIT_LOCKED" }))).toBe(true);
-        expect(isPairUnitLocked(new ApiClientError(409, "x", { code: "PAIR_UNIT_LOCKED" }))).toBe(false);
-        expect(isPairUnitLocked(new ApiClientError(422, "x", { code: "VALIDATION_ERROR" }))).toBe(false);
-        expect(isPairUnitLocked(new Error("PAIR_UNIT_LOCKED"))).toBe(false);
+        expect(itemErrorMessage(new ApiClientError(409, "x", { code: "ITEM_ROLE_ACTIVE" }))).toBe("Peran ini sudah aktif.");
+    });
+
+    it("returns undefined for a reused code, an unknown code, a plain error, and a missing code", async () => {
+        const { itemErrorMessage } = await import("@/lib/utils/error");
+        const { ApiClientError } = await import("@/lib/api");
+
+        expect(itemErrorMessage(new ApiClientError(409, "x", { code: "PRODEV_OPEN_MEMBER" }))).toBeUndefined();
+        expect(itemErrorMessage(new ApiClientError(403, "x", { code: "FORBIDDEN" }))).toBeUndefined();
+        expect(itemErrorMessage(new ApiClientError(400, "x", { code: "STOCK_INSUFFICIENT" }))).toBeUndefined();
+        expect(itemErrorMessage(new ApiClientError(500, "x", null))).toBeUndefined();
+        expect(itemErrorMessage(new Error("ITEM_LAST_ROLE"))).toBeUndefined();
     });
 });

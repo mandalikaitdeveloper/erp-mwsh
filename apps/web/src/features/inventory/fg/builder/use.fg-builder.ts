@@ -12,15 +12,14 @@ export type BuilderStep = "product" | "recipe" | "materials" | "forecast" | "rev
 type StepInput = {
   can_forecast?: boolean;
   has_recipe: boolean;
-  create_paired_rm: boolean;
   items: Array<{ mode: "EXISTING" | "NEW" }>;
 };
 
 // Pure so it can be unit-tested without rendering the wizard.
 export const visibleSteps = (input: StepInput): BuilderStep[] => {
   const steps: BuilderStep[] = ["product"];
-  if (input.has_recipe || input.create_paired_rm) steps.push("recipe");
-  if (input.create_paired_rm || input.items.some((i) => i.mode === "NEW")) steps.push("materials");
+  if (input.has_recipe) steps.push("recipe");
+  if (input.items.some((i) => i.mode === "NEW")) steps.push("materials");
   if (input.can_forecast) steps.push("forecast");
   steps.push("review");
   return steps;
@@ -35,7 +34,6 @@ export function useFormFGBuilder() {
     mutationFn: (body) => builderService.create(body),
     onSuccess: (data) => {
       const extras = [
-        data.paired_rm_slug ? "1 RM pasangan" : null,
         data.created_rm_slugs.length ? `${data.created_rm_slugs.length} bahan baru` : null,
         data.created_supplier_slugs.length ? `${data.created_supplier_slugs.length} supplier baru` : null,
       ].filter(Boolean).join(", ");

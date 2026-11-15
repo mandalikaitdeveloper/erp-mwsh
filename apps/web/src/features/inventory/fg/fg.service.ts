@@ -1,12 +1,12 @@
 import { RequestFGReportSchema, ResponseFGReportSchema, type RequestFGReportDTO, type ResponseFGReportDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
-import type { FGStatusEnumDTO } from "@erp/shared";
+import type { ItemStatusEnumDTO } from "@erp/shared";
+import type { RequestAddRMRoleDTO, ResponseItemRoleDTO } from "@erp/shared/inventory/item/item.schema";
 import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO, ResponseFGBulkStatusDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { ResponseFGDeleteDTO } from "@erp/shared/inventory/fg/fg.schema";
 import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
-import type { RequestFGPairedRmDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
 
@@ -50,14 +50,14 @@ export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
 // Update is a PATCH on the slug; the BE applies `RequestFGSchema.partial()`.
-export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
+export const update = (slug: string, body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO }): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
 
-// Lifecycle uses the shared FG status enum. The BE takes the target
+// Lifecycle uses the shared item status enum (IM3). The BE takes the target
 // status as a query param on PATCH /status/:slug and returns the updated FG.
 export const changeStatus = (
     slug: string,
-    status: FGStatusEnumDTO,
+    status: ItemStatusEnumDTO,
 ): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/status/${slug}`, {
         method: "PATCH",
@@ -71,18 +71,17 @@ export const changeBulkStatus = (body: RequestFGBulkStatusDTO): Promise<Response
 export const bulkForecast = (body: RequestFGBulkForecastDTO): Promise<{ affected: number }> =>
     apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 
-// FG paired RM link: link an unpaired RM, or create the RM from the FG. Returns the FG with `paired_rm`.
-export const pairRm = (slug: string, body: RequestFGPairedRmDTO): Promise<ResponseFGDTO> =>
-    apiFetch(`${BASE}/${slug}/paired-rm`, { method: "POST", json: body });
+// RM role (IM2): add or re-activate the RM role of an FG item, or soft-remove it. Both answer with the
+// item and its active roles, so the caller can refresh both menus (IM20).
+export const addRmRole = (slug: string, body: RequestAddRMRoleDTO): Promise<ResponseItemRoleDTO> =>
+    apiFetch(`${BASE}/${slug}/rm-role`, { method: "POST", json: body });
 
-// Soft-delete → trash (BE returns the slug and the paired RM that moved with it).
-// Restore brings the FG, and its trashed paired RM, back to active.
-// README TD1: `trashPairedRm` false keeps the paired RM live and releases the pair; omitted keeps the server default.
-export const softDelete = (slug: string, options: { trashPairedRm?: boolean } = {}): Promise<ResponseFGDeleteDTO> =>
-    apiFetch(`${BASE}/${slug}`, {
-        method: "DELETE",
-        ...(options.trashPairedRm === undefined ? {} : { searchParams: { trash_paired_rm: options.trashPairedRm } }),
-    });
+export const removeRmRole = (slug: string): Promise<ResponseItemRoleDTO> =>
+    apiFetch(`${BASE}/${slug}/rm-role`, { method: "DELETE" });
+
+// Soft-delete → trash. The item leaves every menu (IM5). Restore brings it back to active.
+export const softDelete = (slug: string): Promise<ResponseFGDeleteDTO> =>
+    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
 
 export const restore = (slug: string): Promise<ResponseFGDTO> =>
     apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });

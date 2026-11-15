@@ -1,5 +1,5 @@
+import { ItemSkuSchema } from "@erp/shared/inventory/item/item.fields";
 import {
-  FG_CODE_SCHEMA,
   RequestFGSchema,
   RequestFGBulkForecastSchema,
   QueryFGSchema,
@@ -19,17 +19,16 @@ export const RequestFGSchemaForm = RequestFGSchema.extend({
     .trim()
     .min(1, "Nama produk minimal 1 karakter")
     .max(100, "Nama produk tidak boleh melebihi 100 karakter"),
-  code: FG_CODE_SCHEMA.regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi"),
-  // Paired FG stock setting (FG README F1): default off, and the submit always sends the boolean.
-  count_fg_stock_in_rm_planning: RequestFGSchema.shape.count_fg_stock_in_rm_planning.default(false),
+  // IM1b: sku replaces code. The shared SKU rules stay; the form adds the no-space rule.
+  sku: ItemSkuSchema.regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi"),
 });
 
 // Edit FG form values from the stored FG. Planning fields fall back to defaults when the
-// response has no forecast_param; a response without the paired FG stock setting loads off.
+// response has no forecast_param.
 // A legacy FG without a size loads an empty size, so the form asks for it on save.
 export function toFGFormValues(fg: ResponseFGDTO): Omit<RequestFGDTO, "size"> & Partial<Pick<RequestFGDTO, "size">> {
   return {
-    code: fg.code,
+    sku: fg.sku,
     name: fg.name,
     gender: fg.gender,
     status: fg.status,
@@ -42,7 +41,6 @@ export function toFGFormValues(fg: ResponseFGDTO): Omit<RequestFGDTO, "size"> & 
     lead_time: fg.forecast_param?.lead_time ?? 30,
     distribution_percentage: fg.forecast_param?.distribution_percentage ?? 0,
     safety_percentage: fg.forecast_param?.safety_percentage ?? 0,
-    count_fg_stock_in_rm_planning: fg.count_fg_stock_in_rm_planning ?? false,
   };
 }
 
@@ -52,7 +50,7 @@ export const FGBulkOthersFormSchema = RequestFGBulkForecastSchema.extend({
 
 export const FG_EXPORT_COLUMN_KEYS = [
   "slug",
-  "code",
+  "sku",
   "safety",
   "name",
   "category",
@@ -70,7 +68,7 @@ export type FGExportColumnKey = (typeof FG_EXPORT_COLUMN_KEYS)[number];
 
 export const FG_EXPORT_COLUMN_LABELS: Record<FGExportColumnKey, string> = {
   slug: "SLUG",
-  code: "CODE",
+  sku: "SKU",
   safety: "SAFETY",
   name: "NAME",
   category: "CATEGORY",

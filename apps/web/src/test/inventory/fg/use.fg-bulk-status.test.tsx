@@ -19,14 +19,14 @@ vi.mock("@/features/inventory/fg/fg.service", () => ({
     bulkForecast: vi.fn(),
 }));
 
-const request: RequestFGBulkStatusDTO = { slugs: ["fg-01", "fg-04"], status: "FAVOURITE" };
+const request: RequestFGBulkStatusDTO = { slugs: ["fg-01", "fg-04"], status: "NEW_LAUNCHING" };
 const product = { ...fgGroupingFixture(), slug: request.slugs[0] };
 const otherProduct = { ...fgGroupingFixture(), slug: "fg-02" };
 const initialList = { items: [product, otherProduct], total: 2, page: 1, take: 25 };
 const details = {
     blocked: [
-        { slug: "fg-01", code: null, reason: "UNAVAILABLE" },
-        { slug: "fg-04", code: "FG-04", reason: "PRODEV_OPEN_MEMBER" },
+        { slug: "fg-01", sku: null, reason: "UNAVAILABLE" },
+        { slug: "fg-04", sku: "FG-04", reason: "PRODEV_OPEN_MEMBER" },
     ],
 };
 
@@ -55,8 +55,8 @@ function holdListRefetch() {
 }
 
 test.each([
-    [2, "2 produk diubah ke Favorit"],
-    [0, "Semua produk terpilih sudah berstatus Favorit"],
+    [2, "2 produk diubah ke New Launching"],
+    [0, "Semua produk terpilih sudah berstatus New Launching"],
 ] as const)("reports %s changes and refreshes the existing status queries", async (changed_count, message) => {
     vi.mocked(fgService.changeBulkStatus).mockResolvedValueOnce({ changed_count });
     const { result, store, invalidate } = setup();
@@ -73,7 +73,7 @@ test.each([
 });
 
 test("shows a confirmed row status while the list is revalidating", async () => {
-    const updated = { ...product, status: "FAVOURITE" } as const;
+    const updated = { ...product, status: "NEW_LAUNCHING" } as const;
     vi.mocked(fgService.changeStatus).mockResolvedValueOnce(updated);
     const finishRefetch = holdListRefetch();
     const { result, list } = setup({ exclude_status: "DISCONTINUE" });
@@ -155,6 +155,6 @@ test("ignores unexpected or malformed blocker details", () => {
     expect(readFGBulkStatusBlockedDetails(new ApiClientError(409, "Conflict", { code: "OTHER", details }))).toBeUndefined();
     expect(readFGBulkStatusBlockedDetails(new ApiClientError(409, "Conflict", {
         code: FG_BULK_STATUS_BLOCKED,
-        details: { blocked: [{ slug: "fg-04", code: null, reason: "PRODEV_OPEN_MEMBER" }] },
+        details: { blocked: [{ slug: "fg-04", sku: null, reason: "PRODEV_OPEN_MEMBER" }] },
     }))).toBeUndefined();
 });

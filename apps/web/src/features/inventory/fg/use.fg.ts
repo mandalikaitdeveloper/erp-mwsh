@@ -10,13 +10,14 @@ import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import type { FGStatusEnumDTO } from "@erp/shared";
+import type { ItemStatusEnumDTO } from "@erp/shared";
+import type { RequestAddRMRoleDTO, ResponseItemRoleDTO } from "@erp/shared/inventory/item/item.schema";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
-import { invalidateRawMaterialListQueries } from "@/lib/rm-cache";
+import { invalidateItemMasterListQueries, invalidateItemMasterQueries } from "@/lib/rm-cache";
+import { itemErrorMessage } from "@/lib/utils/error";
 import { invalidateFGForecast } from "./fg-forecast-cache";
 import { updateFGListRows } from "./fg-list-cache";
-import { INVENTORY_FG_KEY, inventoryFgQueries } from "./fg.queries";
-import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
+import { inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 import type {
     RequestFGDTO,
@@ -33,7 +34,6 @@ import {
     type ResponseFGCleanDTO,
     type ResponseFGDeleteDTO,
     type ResponseFGExportRowsDTO,
-    type RequestFGPairedRmDTO,
 } from "@erp/shared/inventory/fg/fg.schema";
 import { FG_STATUS_LABEL } from "./fg.labels";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
@@ -74,9 +74,10 @@ export function useFormInventoryFG() {
     const qc = useQueryClient();
     const invalidate = () => {
         void invalidateRecipeBom(qc);
-        qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+        // IM20: the FG root and the RM lists, once each: a second call cancels the refetch in flight.
+        invalidateItemMasterListQueries(qc);
     };
 
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
@@ -92,7 +93,7 @@ export function useFormInventoryFG() {
     const update = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group" | "paired_rm">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
+        { slug: string; body: Partial<Omit<RequestFGDTO, "forecast_group">> & { forecast_group_change?: RequestFGGroupingChangeDTO } }
     >({
         mutationKey: ["inventory.fg", "update"],
         mutationFn: ({ slug, body }) => fgService.update(slug, body),
@@ -106,33 +107,41 @@ export function useFormInventoryFG() {
     return { create, update };
 }
 
-// The RM barcode limit of QueryRMSchema; a longer FG code cannot have a proposal (FG README P4).
-const RM_BARCODE_MAX_LENGTH = 50;
-
-/** FG paired RM link P3: the RM whose barcode is exactly the FG code. No request without RM read access. */
-export function useFGPairedRmProposal(fgCode: string, canReadRm: boolean) {
-    const enabled = canReadRm && fgCode.length > 0 && fgCode.length <= RM_BARCODE_MAX_LENGTH;
-    const options = inventoryRmQueries.pairProposal(fgCode);
-    return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
-}
-
-export function useActionFGPairRm() {
+/**
+ * RM role of an FG item (IM2): add or soft-remove it. Both menus refresh (IM20). The error text comes from
+ * the N7 code; a 404 also refreshes the lists, because the row is gone or in Trash (ui.md "Forms").
+ */
+export function useActionFGRole() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    return useMutation<ResponseFGDTO, ApiClientError, { slug: string; body: RequestFGPairedRmDTO }>({
-        mutationKey: ["inventory.fg", "pair-rm"],
-        mutationFn: ({ slug, body }) => fgService.pairRm(slug, body),
-        onSuccess: ({ paired_rm }) => {
-            void invalidateRecipeBom(qc);
-            qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
-            qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
-            invalidateRawMaterialListQueries(qc);
-            setNotif({
-                title: "RM Pasangan",
-                message: paired_rm ? `RM pasangan "${paired_rm.name}" berhasil dihubungkan.` : "RM pasangan berhasil dihubungkan.",
-            });
+
+    const onError = (error: ApiClientError, fallback: string) => {
+        setError({ message: itemErrorMessage(error, { role: "RM" }) ?? (error.message || fallback) });
+        if (error.status === 404) invalidateItemMasterQueries(qc);
+    };
+
+    const addRmRole = useMutation<ResponseItemRoleDTO, ApiClientError, { slug: string; body: RequestAddRMRoleDTO }>({
+        mutationKey: ["inventory.fg", "add-rm-role"],
+        mutationFn: ({ slug, body }) => fgService.addRmRole(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Peran RM", message: "Peran RM ditambahkan." });
+            invalidateItemMasterQueries(qc);
         },
+        onError: (error) => onError(error, "Gagal menambah peran RM"),
     });
+
+    const removeRmRole = useMutation<ResponseItemRoleDTO, ApiClientError, string>({
+        mutationKey: ["inventory.fg", "remove-rm-role"],
+        mutationFn: (slug) => fgService.removeRmRole(slug),
+        onSuccess: () => {
+            setNotif({ title: "Peran RM", message: "Peran RM dihapus." });
+            invalidateItemMasterQueries(qc);
+        },
+        onError: (error) => onError(error, "Gagal menghapus peran RM"),
+    });
+
+    return { addRmRole, removeRmRole };
 }
 
 export function readFGBulkStatusBlockedDetails(error: unknown): FGBulkStatusBlockedDetailsDTO | undefined {
@@ -152,18 +161,17 @@ export function useActionInventoryFG() {
     const qc = useQueryClient();
     const invalidate = () => {
         void invalidateRecipeBom(qc);
-        qc.invalidateQueries({ queryKey: [INVENTORY_FG_KEY], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
-        // An FG delete or restore moves its paired RM too.
-        invalidateRawMaterialListQueries(qc);
+        // IM20: the FG root and the RM lists, once each (Trash and restore move a dual-role item in both).
+        invalidateItemMasterListQueries(qc);
     };
 
     // Lifecycle is a status enum; the BE PATCH /status/:slug sets it directly.
     const changeStatus = useMutation<
         ResponseFGDTO,
         ApiClientError,
-        { slug: string; status: FGStatusEnumDTO }
+        { slug: string; status: ItemStatusEnumDTO }
     >({
         mutationFn: ({ slug, status }) => fgService.changeStatus(slug, status),
         onSuccess: ({ status, updated_at, updated_by, deleted_at }, { slug }) => {
@@ -195,19 +203,11 @@ export function useActionInventoryFG() {
         },
     });
 
-    // Soft-delete moves the FG to trash (recoverable via restore).
-    const remove = useMutation<ResponseFGDeleteDTO, ApiClientError, { slug: string; trashPairedRm?: boolean }>({
-        mutationFn: ({ slug, trashPairedRm }) =>
-            trashPairedRm === undefined ? fgService.softDelete(slug) : fgService.softDelete(slug, { trashPairedRm }),
-        onSuccess: ({ paired_rm, released_rm }) => {
-            setNotif({
-                title: "Hapus FG",
-                message: paired_rm
-                    ? `Produk dipindah ke trash. RM pasangan "${paired_rm.name}" ikut dipindah ke trash.`
-                    : released_rm
-                        ? `Produk dipindah ke trash. RM pasangan "${released_rm.name}" tetap aktif dan dilepas dari produk ini.`
-                        : "Produk dipindah ke trash",
-            });
+    // Soft-delete moves the item to trash (recoverable via restore); it leaves every menu (IM5).
+    const remove = useMutation<ResponseFGDeleteDTO, ApiClientError, { slug: string }>({
+        mutationFn: ({ slug }) => fgService.softDelete(slug),
+        onSuccess: () => {
+            setNotif({ title: "Hapus FG", message: "Produk dipindah ke trash" });
             invalidate();
         },
         onError: (err) => {
