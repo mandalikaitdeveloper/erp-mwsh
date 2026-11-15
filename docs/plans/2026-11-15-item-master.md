@@ -210,6 +210,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r6 | – | codex:gpt-6.1-sol high | 41c34a4cf | PLAN review r6 (fix-only) | REVISE, 1 medium, 1 low; loop closed at the cap | `docs/reviews/2026-11-15-item-master-plan-r6.md` |
 | design-change | – | user + codex:gpt-6.1-sol high | d09b4c3f0 → fb4139521 | DESIGN r7 (change after approval), r8, r9 (fix-only) | r9 APPROVED | `docs/reviews/2026-11-15-item-master-design-r7.md` … `-r9.md` |
 | plan-change | – | codex:gpt-6.1-sol high | fb4139521 → ee07c1444 | PLAN r7 (change after approval), r8 (fix-only) | r8 APPROVED | `docs/reviews/2026-11-15-item-master-plan-r7.md`, `-r8.md` |
+| approval-2 | – | user | 703c9d258 | revised plan approved (general items, PO to items), mode 2 kept | approved | this row |
 | post-loop | – | claude:claude-opus-5-5 (orchestrator) | 41c34a4cf → 8b84763ba | fixture schedule (r6 F1), T3/T4 text (r6 F25), Mermaid semicolons (L167) | not reviewed; accepted risk by the user's approval | `docs/reviews/2026-11-15-item-master-plan-r6.md` → Author fixes after the loop |
 | approval | – | user | 8b84763ba | plan approved, mode 2 | approved | `56cf3460c` |
 | O3 | – | claude:opus (Claude Code 2.1.325) | 56cf3460c | worker smoke probe on throwaway branch `probe/claude-worker` in the `be` worktree, `--max-budget-usd 2` | pass: both commits, Bun 1.3.14, Postgres and Redis reachable, no file left, no prompt; branch deleted | `/tmp/item-master/probe.out` |
