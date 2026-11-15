@@ -1,11 +1,22 @@
-// Task dependency graph from a plan's task table ("| # | Track | Layer | ... | Depends |").
+// Task dependency graph from a plan's task table ("| # | Track | Owner | Layer | ... | Depends |").
 // render-board.ts runs it at render time and passes the result to board.html, which only draws it.
 // Depends accepts ids ("T1, T2") and ranges ("T1–T7", "T1-T7", "T1..T7"). A range covers the table's
 // tasks between its ends; a single id that names no task, or any other token, becomes a warning on the
 // board instead of a Mermaid syntax error.
+// Owner holds a position code (positions.ts). An older plan without the column gives owner "".
+// The Execution Context lines "Team mode: `solo`" and "Positions: `SA=..; ARC=..`" give the holders;
+// in solo mode every holder reads "solo".
 
-export type PlanNode = { id: string; layer: string; track: string };
-export type PlanGraph = { nodes: PlanNode[]; edges: [string, string][]; warnings: string[] };
+import { isPosition, type Position } from "./positions.ts";
+
+export type PlanNode = { id: string; layer: string; track: string; owner: Position | "" };
+export type PlanGraph = {
+    nodes: PlanNode[];
+    edges: [string, string][];
+    warnings: string[];
+    mode: "solo" | "team" | "";
+    positions: Partial<Record<Position, string>>;
+};
 
 const TASK_ID = /^T(\d+)$/;
 const RANGE = /^T(\d+)\s*(?:[–—-]|\.\.)\s*T(\d+)$/;
@@ -15,8 +26,22 @@ const label = (text: string): string => text.replace(/"/g, "#quot;");
 
 const cells = (line: string): string[] => line.split("|").map((cell) => cell.trim());
 
+const parsePositions = (markdown: string, graph: PlanGraph): void => {
+    const mode = /^\s*-\s*Team mode:\s*`?(solo|team)\b/m.exec(markdown);
+    if (mode) graph.mode = mode[1] as "solo" | "team";
+    const line = /^\s*-\s*Positions:\s*`?([^`\n]*)/m.exec(markdown);
+    if (!line) return;
+    for (const pair of line[1]!.split(";")) {
+        const [code, ...rest] = pair.split("=");
+        const key = (code ?? "").trim().toUpperCase();
+        if (!isPosition(key)) continue;
+        graph.positions[key] = graph.mode === "solo" ? "solo" : label(rest.join("=").trim());
+    }
+};
+
 export function parsePlanGraph(markdown: string): PlanGraph {
-    const graph: PlanGraph = { nodes: [], edges: [], warnings: [] };
+    const graph: PlanGraph = { nodes: [], edges: [], warnings: [], mode: "", positions: {} };
+    parsePositions(markdown, graph);
     const lines = markdown.split("\n");
     const header = lines.findIndex((line) => /^\|\s*#\s*\|/.test(line) && /Depends/.test(line));
     if (header === -1) return graph;
@@ -24,13 +49,17 @@ export function parsePlanGraph(markdown: string): PlanGraph {
     const columns = cells(lines[header]!);
     const iTrack = columns.indexOf("Track");
     const iLayer = columns.indexOf("Layer");
+    const iOwner = columns.indexOf("Owner");
     const iDepends = columns.indexOf("Depends");
     const rows: { id: string; depends: string }[] = [];
     for (let i = header + 2; i < lines.length && lines[i]!.startsWith("|"); i += 1) {
         const row = cells(lines[i]!);
         const id = row[1] ?? "";
         if (!TASK_ID.test(id)) continue;
-        graph.nodes.push({ id, layer: label(row[iLayer] ?? ""), track: label(row[iTrack] ?? "") });
+        const ownerCell = iOwner === -1 ? "" : (row[iOwner] ?? "").toUpperCase();
+        const owner = isPosition(ownerCell) ? ownerCell : "";
+        if (ownerCell && !owner) graph.warnings.push(`${id}: Owner "${label(ownerCell)}" is not a position code`);
+        graph.nodes.push({ id, layer: label(row[iLayer] ?? ""), track: label(row[iTrack] ?? ""), owner });
         rows.push({ id, depends: iDepends === -1 ? "" : (row[iDepends] ?? "") });
     }
 

@@ -50,8 +50,7 @@ Run: `bun run --cwd apps/web test:logic src/test/<module>`.
 
 - Open the CSV once in Excel or Numbers on macOS: accents and the first column header read
   correctly (BOM).
-- UIT rows (`docs/testing/<scope>-export-fe-uit.md`, or new rows in
-  `docs/testing/table-export-print-fe-uit.md`): ALL with a filter, SELECTED across pages,
+- QA report black box cases (`docs/qa/`, only when `docs/qa/README.md` requires a report): ALL with a filter, SELECTED across pages,
   selection reset after a filter change, user without the key, over-cap message, stale
   selection message.
 - Ask the user before any browser run (FQ06).

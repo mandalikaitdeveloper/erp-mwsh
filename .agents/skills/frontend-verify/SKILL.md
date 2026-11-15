@@ -170,8 +170,9 @@ Frontend verification:
 Lessons: L033 written (lessons.ts check ✅)
 ```
 
-The `Lessons:` line is the execution close-out (`lessons-learned` → Close-out). Run it after the
-gate, every time. Add `Fold due: N active lessons` when the check warns.
+The `Lessons:` line reports lessons written during this gate run. The close-out runs once per
+job, in `branch-finish` §3 or `bug-fix` §8 (`lessons-learned` → Close-out), not after each gate
+run. Add `Fold due: N active lessons` when the check warns.
 
 Copy counts and messages from the real output. If any step failed or could not run
 (dependencies not installed, no `apps/web/.env`, contract not built), put that in the first

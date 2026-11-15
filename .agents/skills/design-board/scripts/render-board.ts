@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parsePlanGraph } from "./plan-graph.ts";
+import { moduleDocOwner } from "./positions.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const assets = join(here, "..", "assets");
@@ -77,8 +78,8 @@ const read = (path: string): string => {
     return readFileSync(path, "utf8");
 };
 
-// README first, then the fixed module-documentation order, then anything else.
-const DOC_ORDER = ["README.md", "data.md", "flow.md", "api.md", "ui.md"];
+// README first, then the UI-first design order (feature-design step 3), then anything else.
+const DOC_ORDER = ["README.md", "ui.md", "api.md", "data.md", "flow.md"];
 const docRank = (name: string): number => {
     const index = DOC_ORDER.indexOf(name);
     return index === -1 ? DOC_ORDER.length : index;
@@ -93,7 +94,7 @@ const main = (): void => {
         ? readdirSync(options.module)
               .filter((name) => name.endsWith(".md"))
               .sort((a, b) => docRank(a) - docRank(b) || a.localeCompare(b))
-              .map((name) => ({ name, text: read(join(options.module as string, name)) }))
+              .map((name) => ({ name, owner: moduleDocOwner(name), text: read(join(options.module as string, name)) }))
         : [];
     if (options.module && moduleDocs.length === 0) {
         throw new Error(`no .md file in ${options.module}`);
@@ -102,7 +103,7 @@ const main = (): void => {
     // --doc files (an architecture record, a design note) render after the module docs, in flag order.
     const docs = [...moduleDocs, ...options.docs.map((path) => {
         if (!path.endsWith(".md")) throw new Error(`--doc needs a .md file: ${path}`);
-        return { name: basename(path), text: read(path) };
+        return { name: basename(path), owner: null, text: read(path) };
     })];
 
     const planText = options.plan ? read(options.plan) : null;

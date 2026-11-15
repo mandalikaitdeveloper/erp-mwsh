@@ -7,14 +7,21 @@ import { posix, resolve } from "node:path";
 
 /** The exact block in docs/ai-development-flow.md. */
 export const REQUIRED = [
-    "Phases: start-feature -> feature-design -> feature-plan -> feature-context-load -> feature-execute -> branch-finish",
+    "Phases: start-feature -> feature-discovery -> feature-design -> feature-plan -> feature-context-load -> feature-execute -> branch-finish",
     "Bug: bug-fix",
     "BE entry: feature-context-load -> backend-dev-flow",
     "FE entry: feature-context-load -> frontend-dev-flow",
     "Gates: backend-security-review, backend-code-review, frontend-security-review, frontend-code-review",
     "Verify: backend-verify, frontend-verify",
     "Modes: 1 = Full execution, 2 = Step-by-step",
+    "Team: solo | team; positions SA, ARC, BE, FE, QA; QA report docs/qa/<date>-<topic>.md",
 ];
+
+/** Contract lines that name no skill. */
+const NOT_ROUTED = ["Modes:", "Team:"];
+
+/** Files that the Team line of the contract depends on. */
+export const TEAM_FILES = ["docs/team.md", "docs/qa/README.md"];
 
 /** Skills removed when the repo moved to this flow. No agent file may route to them. */
 export const RETIRED = [
@@ -113,11 +120,17 @@ export async function checkWorkflow(root: string): Promise<string[]> {
     if (!markersValid || lines.length !== REQUIRED.length || lines.some((line, i) => line !== REQUIRED[i])) {
         errors.push("Invalid workflow contract block");
     }
-    const routed = new Set(REQUIRED.filter((line) => !line.startsWith("Modes:"))
+    const routed = new Set(REQUIRED.filter((line) => !NOT_ROUTED.some((prefix) => line.startsWith(prefix)))
         .flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []));
     for (const name of routed) {
         if (!bodies.has(name)) errors.push(`Missing routed skill: ${name}`);
     }
+
+    for (const path of TEAM_FILES) {
+        if (await text(resolve(root, path)) === undefined) errors.push(`Missing team file: ${path}`);
+    }
+    const team = await text(resolve(root, "docs/team.md")) ?? "";
+    if (!/^Mode: (solo|team)$/m.test(team)) errors.push("docs/team.md needs a line `Mode: solo` or `Mode: team`");
 
     try {
         const parsed: unknown = JSON.parse(await readFile(resolve(root, ".gemini/settings.json"), "utf8"));

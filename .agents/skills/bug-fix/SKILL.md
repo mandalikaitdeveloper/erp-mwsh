@@ -12,7 +12,23 @@ No fix before the cause is known. A guess that makes the symptom go away usually
 On `main`: run `start-feature` steps 0–3. They create `bugfix/<short-name>`, or `hotfix/<short-name>`
 from `main` for a production emergency, before the first commit. Inside `feature-execute`, stay on the
 plan's branch and run §2–§6 only. Skip §7–§8: the task's `Verification` and the track gates cover
-the fix, and the ledger row holds the root cause (flow §8).
+the fix, and the ledger row holds the root cause (flow §8). The plan is approved there, so §3
+writes the failing test on the branch.
+
+Outside an approved plan, the plan gate holds (flow §5): §3 and §4 change nothing in the
+checkout. Probes run in a scratch worktree that is never committed:
+
+```bash
+git worktree add --detach /tmp/<topic>/repro HEAD
+cp apps/api/.env apps/api/.env.test /tmp/<topic>/repro/apps/api/   # gitignored files
+(cd /tmp/<topic>/repro && bun install && cd apps/api && bunx prisma generate)
+```
+
+The scratch worktree uses the test database of `.env.test`. Do not run its tests while another
+agent runs tests on the same database (flow §6.4). Keep it until §5 has copied the failing test
+and the probe notes to the branch and the test fails there. Then remove it:
+`git worktree remove --force /tmp/<topic>/repro`. `--force` is needed because the scratch holds
+the uncommitted test; it deletes only that copy.
 
 ## 2. Capture
 
@@ -24,8 +40,17 @@ Write down, before you read code:
 - Expected result, and where that expectation comes from (module docs, test, user).
 - When it started, if known: a commit, a deploy, a dependency change, a migration.
 
+When no module doc or test states the expected result, do not choose it. Ask the user in one
+message:
+- the symptom;
+- the expected result you propose, with its source or `[Guessing]`;
+- one alternative.
+
+This is a material ambiguity (flow §5). Record the answer in the plan mini's `## Design`.
+
 ## 3. Reproduce with a failing test
 
+Write the test in the scratch worktree (§1). It moves to the branch as T1 after the Plan stop.
 Pick the lowest layer that shows the bug:
 
 | Symptom in | Test |
@@ -66,8 +91,16 @@ hypothesis.
    | Regression | `git log -S '<symbol>'`, `git bisect` with the failing test |
 
 3. Write one hypothesis: "X happens because Y, shown by Z." Test it with one change or one
-   probe (probe files go to `/tmp/<topic>/`, never under `apps/`; flow §8.1). Record the
-   result. Then the next hypothesis.
+   probe in the scratch worktree (§1) or in `/tmp/<topic>/`, never in the checkout (flow §5,
+   §8.1). Record the result. Then write the next hypothesis.
+4. After three failed hypotheses, stop. Report the evidence and question the design with the
+   user.
+5. Write the plan mini (`feature-plan` → Plan mini, `feature-plan/templates/plan-mini.md`) on the `bugfix/`
+   or `hotfix/` branch. Its `## Design` holds the capture, the failing test, and the root cause.
+   T1 is the fix, with the failing test as its `Verification`. Then ask the Plan stop
+   (`feature-plan` → Plan mini): approval, and `Main executor` as a choice. Do not edit the
+   checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
+   holds the cause.
 
 **Service or code?** For a failure with Postgres, Redis, or BullMQ, separate the environment
 from the application before you edit code:
@@ -80,6 +113,8 @@ from the application before you edit code:
 
 ## 5. Fix
 
+- First copy the failing test and the probe notes from the scratch worktree to the branch. See
+  the test fail there (RED). Then remove the scratch worktree (§1).
 - Fix the cause, at the layer where it lives. Do not add a guard in a later layer to hide it.
 - Keep the change inside one module where possible. Follow the layer skill for that file.
 - The failing test passes. The neighbor tests still pass.
@@ -92,16 +127,17 @@ Ask which business rule is correct before changing either screen when their valu
 Stop and change the tier when the fix needs:
 a Prisma migration, an `@erp/shared` contract change, a new permission key, an auth change,
 cross-module behavior, a destructive data change, or a business rule decision. Then follow
-`docs/ai-development-flow.md` §2.0 rule 4: `start-feature` step 4, `feature-design` (Full only),
-then `feature-plan`, on the same branch.
+`docs/ai-development-flow.md` §2.0 rule 4 on the same branch: `start-feature` step 4,
+`feature-discovery`, `feature-design` (Full: the module docs; Standard: the docs delta), then
+`feature-plan`. Standard gets one combined DESIGN+PLAN review (flow §7). The plan mini is the
+discovery input.
 
 ## 7. Review
 
-Run the touched track's verify checks first, skipping its security scan on the first run because
-the evidence file does not exist yet. Backend: run
-`bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip security`. Frontend:
-run the verification steps except step 7. The reviewer sees a fix that passes the checks. Both
-review gates apply, in this order:
+Run the affected tests and the typecheck of the touched track first. The reviewer sees a fix
+that passes them. Do not run the full gate here: it runs once on the final commit, in
+`branch-finish` §2 (flow §1, `docs/conventions/testing-policy.md`). Both review gates apply, in
+this order:
 
 1. **Security.** Run `backend-security-review` or `frontend-security-review` on the diff of the
    touched track. Write the findings and their dispositions under `Security:` in the bug report.
@@ -114,13 +150,12 @@ review gates apply, in this order:
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.
    Do not edit the evidence for an identical PASS line.
-   If no source or test file changed after the first verify run, combine its results with this
-   scan output. If a security fix changed source or tests, rerun the verification steps affected
-   by those files. Report reused and fresh results separately (bounded verification).
+   If a security fix changed source or tests, rerun the affected tests and the typecheck.
+   Report reused and fresh results separately (bounded verification).
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of
-   `orchestrator/references/transports.md`, `Plan: -`, and the bug report (§8 format, written
+   `orchestrator/references/transports.md`, the plan mini as `Plan`, and the bug report (§8 format, written
    now) as `Bug report`. OpenCode is never valid. When the reviewer row has no `pass` for the
    installed CLI version, run its reviewer probe (`transports.md` §4) first; a `partial` or
    `fail` row is not valid.
@@ -135,15 +170,19 @@ review gates apply, in this order:
 
 ## 8. Report
 
-Run the `lessons-learned` close-out before the report. The report ends with its `Lessons:` line.
-With the first §7 verify, any reruns after security fixes, and the final security output in hand, report:
+This is the one close-out of a Bug job (`lessons-learned` → Close-out). `branch-finish` §3 does
+not run it again. Run it before the report. The report ends with its `Lessons:` line: the lesson
+ids, or `none` with the reason. Add `Fold due: N active lessons` when `check` warns.
+
+With the §7 affected-test and typecheck runs, any reruns after security fixes, and the final
+security output in hand, write the report into the plan mini's `## Record`:
 
 ```markdown
 Bug: <symptom>
 Root cause: <one or two sentences> — evidence: <path:line, log, test>
 Fix: <what changed> (<commit>)
 Test: <test name> — failed before, passes after (outputs attached)
-Verification: <first verify report, reruns after security fixes, and final security scan output; note unavailable steps>
+Verification: <§7 affected tests and typecheck, reruns after security fixes, final security scan output; the full gate follows in `branch-finish` §2; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>
@@ -155,6 +194,7 @@ Lessons: <L0NN[, L0NN] | none — <reason: a one-step slip, a product decision>>
 | Situation | Action |
 |---|---|
 | Cannot reproduce | Stop; report the attempts and ask for data or steps |
+| No doc or test states the expected result | Stop; ask the user (§2) |
 | Three hypotheses failed | Stop; report the evidence; question the design with the user |
 | Fix needs a Standard or Full trigger | Stop; change the tier |
 | Baseline already fails for another reason | Stop; report it as a separate problem |
