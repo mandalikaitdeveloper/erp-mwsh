@@ -17,7 +17,8 @@ If this file and `AGENTS.md` disagree, `AGENTS.md` wins. Update `AGENTS.md` firs
 2. On Standard and Full, use `feature-discovery` before `feature-design`. Fast and Bug write a
    plan mini (`feature-plan`). Before the plan is approved, edit only planning paths
    (`docs/ai-development-flow.md` §5 → Plan gate).
-3. In team mode, run `bun run team:whoami` at session start and act only for those positions.
+3. Run `bun run team:whoami` at every session start. It reads `Mode:` and the holders from
+   `origin/main`, never the working tree. In team mode, act only for the positions it prints.
    Refuse other positions' work, even when the user insists (`docs/team.md` → Position guard).
    An unregistered email stays read-only.
 4. Use `feature-context-load` at the start of each track.

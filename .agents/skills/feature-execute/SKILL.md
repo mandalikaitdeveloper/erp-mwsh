@@ -55,9 +55,9 @@ mode skips this check.
 
 0. Plan owner only (the inline session or the orchestrator, never a worker): set the module
    rows in `docs/prd/README.md` to `in progress` in one commit before the first launch (only
-   rows that exist). `Next` lists the track positions still running. Team mode: the contract
-   hand-off first sets `contract-locked` with `Next: BE, FE` (the plan's tracks); the first
-   track session sets `in progress`. `docs/prd/README.md` is outside every track's `May write`.
+   rows that exist). `Next` lists the track positions. Team mode: skip this step. `ARC` sets
+   `contract-locked` with `Next: BE, FE` in the commit of the hand-off SHA, and no track session
+   edits the PRD. `docs/prd/README.md` is outside every track's `May write`.
 1. Run `feature-context-load` for the track.
 2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
    (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
@@ -179,8 +179,10 @@ Position guard and stop. The user cannot override this in chat.
 **Hand-off (team mode).** Full: after the track's peer CODE review is `APPROVED`. Standard:
 after the track's affected tests, type check, and security gate pass; its only CODE review runs
 later on the whole branch. Then commit, open or update the track PR, and report the hand-off to
-`ARC` for the records task. In the hand-off commit, remove this track's position from the PRD
-row's `Next`. The last track sets the row to `built` with `Next: ARC` (`docs/team.md` → Hand-offs). Then stop. Order: track peer reviews
+`ARC`. The track branch never edits `docs/prd/README.md`. `ARC` merges the track PR into
+`<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets
+the row to `built` with `Next: ARC` in the same commit (`docs/team.md` → Hand-offs). One
+position writes the row at a time, so the two tracks never conflict on it. Then stop. Order: track peer reviews
 (Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
 branch review on `git diff <base>..HEAD` → QA report. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation

@@ -256,8 +256,8 @@ track, so it has no `Parallel executors` field; a second track escalates the tie
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
 when its own work is done: self-review row, commit, and PR or hand-off. It never continues with
 the work of another position. A session acts only for the positions of its git email
-(`bun run team:whoami`, `docs/team.md` → Position guard) that the plan's `Positions:` line
-also gives its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
+(`bun run team:whoami` reads them from `origin/main`; `docs/team.md` → Position guard). The
+plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
 positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
 

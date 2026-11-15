@@ -54,17 +54,22 @@ Job: <type> · Branch: <prefix>/<short-name> · Entry: <skill> · Reviewer: <age
 You: <git email> → <positions | solo | belum terdaftar>
 ```
 
-Before the line, run `bun run team:whoami` (`docs/team.md` → Position guard). In team mode:
+Before the line, run `bun run team:whoami` (`docs/team.md` → Position guard). It reads the mode
+and the holders from `origin/main`, never from the working tree. In team mode:
 
 - `user.email belum diatur` → ask the user to set it. Edit nothing.
 - `posisi belum terdaftar` → ask the position question of `docs/team.md` → Position guard
   (multi-select SA/ARC/BE/FE/QA, plus the holder name and the GitHub login). Write the
   registration request for `ARC` with that wording. Do not commit the rows yourself. Stay
   read-only until the rows are on `main`.
-- A job whose entry or tasks belong to a position this email does not hold → refuse with the
-  wording of `docs/team.md` → Position guard. Do not create the branch.
+- `origin/main tidak terjangkau` or `tidak bisa dibaca` → say so. Stay read-only.
+- Check only the phase the user asks for now, not every task of the job. Example: an `SA`
+  holder may create the branch and run `feature-discovery` for a Full feature that later has
+  `BE` and `FE` tasks. The holder stops at its hand-off.
+- The requested phase or task belongs to a position this email does not hold → refuse with
+  the wording of `docs/team.md` → Position guard. Do not create the branch.
 
-`Team` comes from the `Mode:` line and the Positions table in `docs/team.md`. In `team` mode
+`Team` comes from the `Mode:` line and the Positions table of `docs/team.md` at `origin/main`. In `team` mode
 the line names the holder of each position; `-` in `docs/team.md` shows as `PENDING` until
 step 4 fills it. `ARC` owns the contract lock (`docs/team.md` → Team mode). This session acts
 only for the positions of its holder (`docs/team.md` → Position boundary).

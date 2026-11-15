@@ -56,8 +56,22 @@ export function tableUnder(markdown: string, title: string): string[][] {
     return rows.slice(2);
 }
 
+/**
+ * The one `Mode:` line. Fails closed: a missing, repeated, or unknown mode throws, so a
+ * damaged docs/team.md never reads as `solo` (which would switch the position check off).
+ */
+export function parseMode(markdown: string): "solo" | "team" {
+    const lines = markdown.split(/\r?\n/).filter((l) => /^Mode:/.test(l));
+    if (lines.length !== 1) {
+        throw new Error(`docs/team.md must have exactly one Mode: line, found ${lines.length}`);
+    }
+    const match = lines[0]?.match(/^Mode: (solo|team)$/);
+    if (!match) throw new Error(`docs/team.md has an invalid Mode: line: "${lines[0]}"; use "Mode: solo" or "Mode: team"`);
+    return match[1] as "solo" | "team";
+}
+
 export function parseTeam(markdown: string): TeamConfig {
-    const mode = /^Mode: team$/m.test(markdown) ? "team" : "solo";
+    const mode = parseMode(markdown);
     const positions: PositionRow[] = [];
     for (const [code, name, holder, email, login] of tableUnder(markdown, "Positions")) {
         if (!code || !isPosition(code)) continue;
@@ -113,6 +127,37 @@ export function git(args: string[], cwd?: string): string {
         throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString().trim()}`);
     }
     return result.stdout.toString();
+}
+
+/** Splits NUL-separated git output (`-z`) into paths. Paths stay raw: no quoting, no trim. */
+export function splitNul(output: string): string[] {
+    return output.split("\0").filter((p) => p.length > 0);
+}
+
+export interface MainPolicy {
+    /** The policy of origin/main, or undefined when it cannot be read. */
+    config?: TeamConfig;
+    /** False when `git fetch origin main` failed; the policy then comes from the last fetched ref. */
+    fetched: boolean;
+    error?: string;
+}
+
+/**
+ * The trusted policy for a local session: docs/team.md at origin/main, never the working tree.
+ * A local edit of docs/team.md (a new holder, `Mode: solo`) therefore unlocks nothing.
+ */
+export function policyFromMain(run: (args: string[]) => string = (args) => git(args)): MainPolicy {
+    let fetched = true;
+    try {
+        run(["fetch", "--quiet", "origin", "main"]);
+    } catch {
+        fetched = false;
+    }
+    try {
+        return { config: parseTeam(run(["show", "origin/main:docs/team.md"])), fetched };
+    } catch (error) {
+        return { fetched, error: (error as Error).message };
+    }
 }
 
 export function currentEmail(cwd?: string): string {

@@ -109,9 +109,15 @@ ya / ubah <apa>
 ```
 
 This is the first user stop on Standard and Full (`docs/ai-development-flow.md` §5). On `ya`,
-write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section, plus the SA hand-off note
-(self-review result, open questions for `ARC`). Set the PRD row to `ready` with `Next: ARC`
-(`docs/prd/README.md` → Status values), and commit (`docs(<module>): discovery <topic>`). Then load `feature-design`. On `ubah`, go back
+write `Ready: YYYY-MM-DD, <user | SA name>` in the `Ready` section. Set the PRD row to `ready`
+(`docs/prd/README.md` → Status values), and commit (`docs(<module>): discovery <topic>`).
+
+- With screens: set `Next: SA`. `SA` still writes the `ui.md` requirements (`feature-design`
+  step 6 part A). The SA hand-off comes after that.
+- Without screens: write the SA hand-off note now (self-review result, open questions for
+  `ARC`), and set `Next: ARC`.
+
+Then load `feature-design`. On `ubah`, go back
 to the step that the change touches.
 
 ## Anti-patterns

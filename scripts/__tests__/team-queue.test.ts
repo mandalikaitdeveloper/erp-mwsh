@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { deriveQaPassed, moduleFacts, parseFeatures, queueFor, render, statusOf } from "../team-queue.ts";
+import { deriveQaPassed, lastHandOff, moduleFacts, parseFeatures, qaPassedWithSignOff, queueFor, render, statusOf } from "../team-queue.ts";
 
 const prd = `# Product PRD
 
@@ -40,9 +40,10 @@ SA hand-off 2026-11-15: Ready passed, self-review SA done (every BR has an AC).
 const files: Record<string, string> = {
     "docs/modules/quotation/README.md": readme,
     "docs/modules/quotation/ui.md": "# UI\n",
-    "docs/plans/2026-11-20-invoice.md": "| Stage | Commit |\n|---|---|\n| hand-off ARC → BE, FE | abc1234 |\n",
+    "docs/plans/2026-11-20-invoice.md":
+        "## Tasks\n\n| T19 | qa | QA | hand-off | – |\n\n## Ledger\n\n| Stage | Commit |\n|---|---|\n| hand-off ARC → BE, FE | abc1234 |\n",
     "docs/plans/2026-11-21-return.md": "- QA report: `docs/qa/2026-11-25-return.md`\n",
-    "docs/qa/2026-11-25-return.md": "# QA\n\nResult: PASS\n",
+    "docs/qa/2026-11-25-return.md": "# QA\n\nResult: PASS · Sign-off: Dewi, 2026-11-25\n",
 };
 const read = (path: string) => files[path];
 
@@ -86,7 +87,7 @@ describe("team queue", () => {
     });
 
     test("a qa row with a PASS QA report becomes qa-passed and waits for the user", () => {
-        const rows = deriveQaPassed(parseFeatures(prd), read);
+        const rows = deriveQaPassed(parseFeatures(prd), read, () => false);
         expect(rows[3]).toMatchObject({ module: "return", status: "qa-passed", next: ["USER"] });
         expect(queueFor(rows, "QA")).toEqual([]);
         expect(queueFor(rows, "USER").map((r) => r.module)).toEqual(["return"]);
@@ -94,7 +95,26 @@ describe("team queue", () => {
 
     test("a qa row without a PASS report stays with QA", () => {
         const pending = (path: string) => (path.endsWith("return.md") && path.startsWith("docs/qa") ? "Result: PENDING\n" : read(path));
-        expect(deriveQaPassed(parseFeatures(prd), pending)[3]?.status).toBe("qa");
+        expect(deriveQaPassed(parseFeatures(prd), pending, () => false)[3]?.status).toBe("qa");
+    });
+
+    test("a qa-passed row whose QA report is on origin/main shows as implemented", () => {
+        const rows = deriveQaPassed(parseFeatures(prd), read, (path) => path === "docs/qa/2026-11-25-return.md");
+        expect(rows[3]).toMatchObject({ module: "return", status: "implemented", next: [] });
+        expect(queueFor(rows, "USER")).toEqual([]);
+    });
+
+    test("only a final PASS with a named, dated sign-off counts", () => {
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: Dewi, 2026-11-25")).toBe(true);
+        expect(qaPassedWithSignOff("Result: PASS | FAIL | PENDING (user black box sign-off; solo only) · Sign-off: <name, YYYY-MM-DD | pending>")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS · Sign-off: pending")).toBe(false);
+        expect(qaPassedWithSignOff("Result: PASS")).toBe(false);
+        expect(qaPassedWithSignOff("Result: FAIL · Sign-off: Dewi, 2026-11-25")).toBe(false);
+    });
+
+    test("the last hand-off comes only from ledger rows with a commit", () => {
+        expect(lastHandOff("## Tasks\n\n| T19 | hand-off to QA |\n\n## Ledger\n\n| Stage | Commit |\n|---|---|\n")).toBeUndefined();
+        expect(lastHandOff("## Ledger\n\n| hand-off BE → ARC | PR #12 |\n| hand-off FE → ARC | 1a2b3c4 |\n")).toContain("FE → ARC");
     });
 
     test("the repo PRD parses and every row has a known status", () => {

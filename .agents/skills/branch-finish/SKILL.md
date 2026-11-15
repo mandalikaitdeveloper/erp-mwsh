@@ -5,7 +5,9 @@ description: 'Closes a branch: one full verify on the final commit, security and
 
 # Branch Finish
 
-**Team mode position:** `QA` for the final PR to `main`; the track position for a track PR. Run `bun run team:whoami` first. Another position's work gets
+**Team mode position:** `QA` for the final PR to `main`; the track position for a track PR. The
+final PR holds the work of several positions: CI checks it as an integration PR (every path
+attributable to a commit of its owner; `docs/team.md` → Position guard). Run `bun run team:whoami` first. Another position's work gets
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
 "Done" is a claim about the final code, with evidence from this session.

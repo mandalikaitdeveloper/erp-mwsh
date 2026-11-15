@@ -11,31 +11,34 @@ or updates every row it touches, in the same commit as the module docs.
 ## Status values
 
 One writer per hand-off: the session that talks to the user (the inline session, or the
-orchestrator in a pipeline). In team mode, that is the session of the position that hands off.
-Workers and track subagents never write this file; it is outside every ownership row
+orchestrator in a pipeline). In team mode, that is the session of the position that hands off,
+except `BE` and `FE`: `ARC` writes their hand-offs on `<branch>`. Workers, track subagents, and
+track branches never write this file; it is outside every track ownership row
 (`docs/ai-development-flow.md` §6.3).
 
 | Status | Meaning | Next | Set by |
 |---|---|---|---|
 | `idea` | Named, no module docs yet | `SA` | the user, or `feature-discovery` when it creates the module folder |
-| `ready` | Discovery passed the Ready stop (BR and AC rows); the SA hand-off note is in the module README `## Ready` | `ARC` | `SA`, `feature-discovery` at the Ready stop |
-| `designed` | Module docs written and committed (Full: DESIGN review closed); the start bundle approves them with the plan | `USER` | `ARC`, `feature-design` step 7 |
-| `planned` | Design and plan approved in the start bundle (`docs/plans/`) | `ARC` with contract tasks; otherwise the track positions | `ARC`, `feature-plan` step 9, with the plan link |
-| `contract-locked` | The hand-off SHA exists: the contract commit, or the approved plan commit without contract tasks | `BE`, `FE` (the tracks of the plan) | `ARC`, at the contract hand-off (`feature-execute`, `orchestrator` O4) |
-| `in progress` | Track tasks running. Each track hand-off removes its position from `Next` | The tracks still running | `BE` or `FE`, `feature-execute` preflight step 0 |
-| `built` | Every track handed off; the records step waits | `ARC` | The last track hand-off (`feature-execute` → Hand-off) |
+| `ready` | Discovery passed the Ready stop (BR and AC rows). With screens, `SA` still writes `ui.md` (`feature-design` step 6 part A). The SA hand-off note is in the module README `## Ready` | `SA` while `ui.md` is open; `ARC` after the SA hand-off | `SA`: `feature-discovery` at the Ready stop, then the SA hand-off |
+| `designed` | Module docs written and committed (Full: DESIGN review closed); the plan is not ready yet | `ARC` (writes the plan); `USER` when the start bundle is asked | `ARC`: `feature-design` step 7, then `feature-plan` when it asks the start bundle |
+| `planned` | Design and plan approved in the start bundle (`docs/plans/`), committed before any contract task | `ARC` with contract tasks; otherwise the track positions | `ARC`, `feature-plan` (start bundle approval commit), with the plan link |
+| `contract-locked` | The hand-off SHA exists: the contract commit, or the approved plan commit without contract tasks | `BE`, `FE` (the tracks of the plan) | `ARC`, in the commit of the hand-off SHA (`feature-execute`, `orchestrator` O4) |
+| `in progress` | Solo mode only: track tasks running | The track positions | `feature-execute` preflight step 0 (solo). In team mode the track branches never edit this file |
+| `built` | Every track PR is merged into `<branch>`; the records step waits | `ARC` | `ARC` on `<branch>`, in the commit that records the last track hand-off |
 | `qa` | Records done: module docs status, PRD row, Postman | `QA` | `ARC`, the records task |
-| `qa-passed` | QA report PASS with the QA sign-off; the merge waits | `USER` | Nobody writes it. `team:queue` derives it from a `qa` row whose plan's QA report says `Result: PASS`. A PRD edit after the CODE approval would break `POLICY.md` → Manual merge rule, item 3 |
-| `implemented` | Merged to `main`: released | `-` | The first commit of the next branch that touches this row, or `branch-finish` step 3 in solo mode |
+| `qa-passed` | QA report with a final `Result: PASS` and a named, dated QA sign-off; the merge waits | `USER` | Nobody writes it. `team:queue` derives it from a `qa` row and its plan's QA report. A PRD edit after the CODE approval would break `POLICY.md` → Manual merge rule, item 3 |
+| `implemented` | Merged to `main`: released | `-` | Derived by `team:queue` when the PASS QA report is on `origin/main`. The next branch that touches the row may also write it. Solo mode: `branch-finish` step 3 |
 
 `Next` names who acts on the row now: a position code, `USER` for an approval or a merge, or
 `-` when nothing waits. Two positions are written `BE, FE`. `bun run team:queue` reads this
 column (`docs/team.md` → Work queue). In solo mode the one developer holds every position, and
 `branch-finish` step 3 sets `implemented` before the merge, as before.
 
-A `qa` row with a PASS QA report is released when its branch is on `main`. The next branch
-that touches the row sets it to `implemented` with `Next: -`. `team:queue` shows the row under
-`USER` until then.
+One writer per row at a time. In team mode the track branches (`<branch>-be`, `<branch>-fe`)
+never edit this file. From `contract-locked` to `qa`, only `ARC` edits the row, on `<branch>`.
+
+A `qa` row whose PASS QA report is on `origin/main` is released. `team:queue` shows it as
+`implemented` with no next position, so a merged module never waits in a queue.
 
 ## Features
 

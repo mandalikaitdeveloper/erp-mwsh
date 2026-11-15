@@ -34,6 +34,11 @@ hand-off note, and `ARC` copies it into the plan ledger as the row `self-review 
 `feature-plan` creates the plan. In `solo` mode, one session writes all files and runs both
 parts.
 
+**SA hand-off (team mode).** After part A passes, `SA` writes the hand-off note in the README
+`## Ready` section (self-review result, open questions for `ARC`). In the same commit, `SA`
+sets the PRD row to `Next: ARC` (status stays `ready`). Then `SA` stops. `ARC` finds the module
+with `bun run team:queue --position ARC`.
+
 ## Steps
 
 ### 1. Load context (no questions yet)
@@ -188,9 +193,10 @@ Do not ask the user to approve the design alone. The user approves the design an
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
 the question batch that changes the design is folded in before the review. After the commit
 (and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
-in `docs/prd/README.md` to `designed` with `Next: USER`: the docs are written and committed (on Full, the DESIGN
-review is closed), and the start bundle is still open. `feature-discovery` added the row; add it now only if it is
-missing. Then continue with `feature-plan`.
+in `docs/prd/README.md` to `designed` with `Next: ARC`. The docs are written and committed, and
+on Full the DESIGN review is closed. The plan is still open, and `ARC` writes it.
+`feature-plan` sets `Next: USER` when it asks the start bundle. `feature-discovery` added the
+row; add it now only if it is missing. Then continue with `feature-plan`.
 
 ## Anti-patterns
 

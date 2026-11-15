@@ -5,7 +5,8 @@ description: Entry point and architecture rules for ALL backend work in apps/api
 
 # Backend — Entry Point
 
-**Team mode position:** `BE` (contract files: `ARC`). Run `bun run team:whoami` first. Another position's work gets
+**Team mode position:** `BE` (contract files: `ARC`). A contract change that breaks a caller in
+`apps/api` reaches `BE` as the first `be` task. Run `bun run team:whoami` first. Another position's work gets
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
 `apps/api` is a **modular monolith organized by feature**. Each business feature lives in

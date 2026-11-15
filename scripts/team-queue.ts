@@ -6,13 +6,23 @@
 // Source: the Status and Next columns of docs/prd/README.md → Features.
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { POSITIONS, type Position, currentEmail, holderOf, parseTeam, positionsOf, tableUnder } from "./team-config.ts";
+import {
+    POSITIONS,
+    type Position,
+    currentEmail,
+    git,
+    holderOf,
+    parseTeam,
+    policyFromMain,
+    positionsOf,
+    tableUnder,
+} from "./team-config.ts";
 
 /** Status lifecycle and the default next position (docs/prd/README.md → Status values). */
 export const STATUS_NEXT: Record<string, string> = {
     idea: "SA",
     ready: "ARC",
-    designed: "USER",
+    designed: "ARC",
     planned: "ARC",
     "contract-locked": "BE, FE",
     "in progress": "BE, FE",
@@ -88,11 +98,21 @@ export function moduleFacts(module: string, plan: string | undefined, read = rea
         if (firstLine) facts.readyNote = firstLine;
     }
     const planText = plan ? read(plan) : undefined;
-    if (planText) {
-        const rows = planText.split(/\r?\n/).filter((l) => l.startsWith("|") && /hand-off/i.test(l));
-        if (rows.length > 0) facts.lastHandOff = rows[rows.length - 1]?.trim();
-    }
+    if (planText) facts.lastHandOff = lastHandOff(planText);
     return facts;
+}
+
+/**
+ * The last hand-off that happened: a `## Ledger` row that mentions a hand-off and records a
+ * commit SHA. Task-table rows (planned hand-offs) and empty ledgers give nothing.
+ */
+export function lastHandOff(planText: string): string | undefined {
+    const ledger = planText.split(/^## Ledger\s*$/m)[1]?.split(/^## /m)[0];
+    if (!ledger) return undefined;
+    const rows = ledger
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith("|") && /hand-off/i.test(l) && /\b[0-9a-f]{7,40}\b/.test(l));
+    return rows[rows.length - 1]?.trim();
 }
 
 function readText(path: string): string | undefined {
@@ -105,17 +125,40 @@ export function qaReportOf(planText: string | undefined): string | undefined {
 }
 
 /**
- * Nobody writes `qa-passed`: a `qa` row whose plan's QA report says `Result: PASS` becomes
- * `qa-passed` with `Next: USER` (docs/prd/README.md → Status values).
+ * A final QA result: the `Result:` value is exactly `PASS` (not the template's
+ * `PASS | FAIL | PENDING`), and the sign-off names a person and a date (not `pending`).
  */
-export function deriveQaPassed(rows: FeatureRow[], read = readText): FeatureRow[] {
+export function qaPassedWithSignOff(report: string): boolean {
+    const line = report.split(/\r?\n/).find((l) => l.startsWith("Result:"));
+    if (!line) return false;
+    const [resultPart = "", signPart = ""] = line.split("·");
+    if (resultPart.replace(/^Result:/, "").trim() !== "PASS") return false;
+    const sign = signPart.match(/^\s*Sign-off:\s*(.+?)\s*$/)?.[1] ?? "";
+    return !/[<>|]|pending|YYYY/i.test(sign) && /\S.*\b\d{4}-\d{2}-\d{2}\b/.test(sign);
+}
+
+/** True when the path exists in origin/main: the branch that holds it is merged (released). */
+function onMain(path: string): boolean {
+    try {
+        git(["cat-file", "-e", `origin/main:${path}`]);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Nobody writes `qa-passed`: a `qa` row whose plan's QA report has a final PASS and the sign-off
+ * becomes `qa-passed` with `Next: USER`. When that report is on origin/main, the branch is merged:
+ * the row shows as `implemented` with no next position (docs/prd/README.md → Status values).
+ */
+export function deriveQaPassed(rows: FeatureRow[], read = readText, merged: (path: string) => boolean = onMain): FeatureRow[] {
     return rows.map((row) => {
         if (row.status !== "qa" || !row.plan) return row;
         const report = qaReportOf(read(row.plan));
-        if (report && /^Result:\s*PASS\b/m.test(read(report) ?? "")) {
-            return { ...row, status: "qa-passed", next: ["USER"] };
-        }
-        return row;
+        if (!report || !qaPassedWithSignOff(read(report) ?? "")) return row;
+        if (merged(report)) return { ...row, status: "implemented", next: [] };
+        return { ...row, status: "qa-passed", next: ["USER"] };
     });
 }
 
@@ -143,9 +186,17 @@ export function render(rows: FeatureRow[], owners: QueueOwner[], holder: (o: Que
     return out.join("\n");
 }
 
+const USAGE = "usage: team-queue.ts [--position SA|ARC|BE|FE|QA|USER] [--mine]";
+
 function arg(name: string): string | undefined {
     const i = process.argv.indexOf(name);
-    return i >= 0 ? process.argv[i + 1] : undefined;
+    if (i < 0) return undefined;
+    const value = process.argv[i + 1];
+    if (value === undefined || value.startsWith("--") || value.trim() === "") {
+        console.error(`${name} needs a value\n${USAGE}`);
+        process.exit(2);
+    }
+    return value;
 }
 
 if (import.meta.main) {
@@ -161,11 +212,17 @@ if (import.meta.main) {
         }
         owners = [position as QueueOwner];
     } else if (process.argv.includes("--mine")) {
-        if (team.mode === "solo") {
+        // The holders come from origin/main, never from the working tree (docs/team.md → Position guard).
+        const policy = policyFromMain();
+        if (!policy.config) {
+            console.error(`docs/team.md di origin/main tidak bisa dibaca (${policy.error ?? "unknown"})`);
+            process.exit(1);
+        }
+        if (policy.config.mode === "solo") {
             console.log("Mode: solo — showing every position");
         } else {
             const email = currentEmail();
-            const held = positionsOf(team, email);
+            const held = positionsOf(policy.config, email);
             if (held.length === 0) {
                 console.error(`Mode: team — ${email || "(no user.email)"}: posisi belum terdaftar — jalankan start-feature`);
                 process.exit(1);

@@ -28,9 +28,9 @@ the plans already written.
 
 - One person can hold several positions, for example `ARC` and `BE`. Write the same name and
   the same email on each row.
-- In `team` mode, write the person's name in `Holder` and the email of `git config user.email`
-  in `Git email`, and the GitHub account in `GitHub login`. Separate two values of one person
-  with a comma. `-` means "not set".
+- In `team` mode, write the person's name in `Holder`. Write the email of
+  `git config user.email` in `Git email`. Write the GitHub account in `GitHub login`.
+- Separate two values of one person with a comma. `-` means "not set".
 - `Git email` identifies the local session (the agent, `team:whoami`). `GitHub login` is the
   authority in CI (§Position guard). A name in a chat message is not an identity.
 - A position that a job does not need is `n/a` in the plan, for example `FE=n/a` for a
@@ -115,10 +115,10 @@ Every new holder starts the same way, then follows the entry of the position.
 
 | Position | Entry | Picks up rows with | Hands off with |
 |---|---|---|---|
-| `SA` | `start-feature` → `feature-discovery` | `idea`, `Next: SA` | `ready`, `Next: ARC`, and the SA note in the module README `## Ready` |
-| `ARC` | `feature-design` (api, data, flow), then `feature-plan`; contract lock and records in `feature-execute` | `ready`, `planned`, `built`, `Next: ARC` | `designed` → start bundle → `planned` → `contract-locked` (`Next: BE, FE`); after records `qa` (`Next: QA`) |
-| `BE` | `feature-context-load` → `backend-dev-flow` for the `be` tasks | `contract-locked` or `in progress`, `Next` has `BE` | Track PR, `BE` removed from `Next`; the last track sets `built` (`Next: ARC`) |
-| `FE` | `feature-context-load` → `frontend-dev-flow` for the `fe` tasks | `contract-locked` or `in progress`, `Next` has `FE` | Track PR, `FE` removed from `Next`; the last track sets `built` (`Next: ARC`) |
+| `SA` | `start-feature` → `feature-discovery`, then `feature-design` step 6 part A (`ui.md`) | `idea` or `ready`, `Next: SA` | `ready`, `Next: ARC`, and the SA note in the module README `## Ready`, after `ui.md` and the SA self-review |
+| `ARC` | `feature-design` (api, data, flow), then `feature-plan`; contract lock, track merges, and records in `feature-execute` | `ready`, `designed`, `planned`, `built`, `Next: ARC` | `designed` (`Next: ARC`, then `USER` at the start bundle) → `planned` → `contract-locked` (`Next: BE, FE`); after every track merge `built`; after records `qa` (`Next: QA`) |
+| `BE` | `feature-context-load` → `backend-dev-flow` for the `be` tasks | `contract-locked`, `Next` has `BE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
+| `FE` | `feature-context-load` → `frontend-dev-flow` for the `fe` tasks | `contract-locked`, `Next` has `FE` | The track PR into `<branch>` and the hand-off message to `ARC`. The track branch never edits the PRD |
 | `QA` | Full gate once, CODE branch review, `docs/qa/README.md`, then `branch-finish` | `qa`, `Next: QA` | The QA report with `Result: PASS` and the sign-off; `team:queue` then shows the row under `USER` for the merge |
 
 ### Position boundary
@@ -144,13 +144,18 @@ Team mode only. The guard makes the Position boundary hard: the agent refuses, a
 checks every commit.
 
 **Identity.** At session start the agent runs `bun run team:whoami`. It maps
-`git config user.email` to the positions in §Positions.
+`git config user.email` to the positions in §Positions. `team:whoami` reads `Mode:` and
+§Positions from `origin/main` (`git fetch origin main`, then `git show origin/main:docs/team.md`).
+It never reads the working tree, so a local edit of this file unlocks nothing. When the fetch
+fails in team mode, it reports `origin/main tidak terjangkau`, and the agent stays read-only.
+Solo mode at the last fetched `origin/main` proceeds with a note.
 
 | `team:whoami` output | The agent does |
 |---|---|
 | `user.email belum diatur` | Ask the user to run `git config user.email <email>`. Edit nothing until it is set |
 | `posisi belum terdaftar — jalankan start-feature` | Ask the position question below. Write the registration request for `ARC`. Stay read-only |
 | `memegang: <codes>` | Act only for these positions |
+| `origin/main tidak terjangkau` or `tidak bisa dibaca` | Say so. Stay read-only until `git fetch origin main` works |
 
 The position question, as one multi-select choice (Claude Code `AskUserQuestion`):
 
@@ -195,14 +200,17 @@ membaca dan tidak mengubah file apa pun sampai posisi Anda terdaftar.
 ```
 
 **Machine check.** `bun run check:positions -- --base <sha> --head <sha>` reads the policy
-(`Mode:`, §Positions, §Path ownership) from `docs/team.md` at the **base** revision, never from
-the checkout. A change cannot grant itself a position and pass in the same change: a change to
-`docs/team.md` belongs to `ARC`, and it is checked against the old holders. A base without
-`docs/team.md` fails closed. Solo mode at the base passes.
+(`Mode:`, §Positions, §Path ownership) from `docs/team.md` at the **base** revision. It never
+reads the checkout. A change cannot grant itself a position and pass in the same change. A
+change to `docs/team.md` belongs to `ARC`, and the old holders decide it. A base without
+`docs/team.md` fails closed. A missing, repeated, or unknown `Mode:` line fails closed. Solo
+mode at the base passes. Paths are read with `git -z`, so quoting cannot move a path to
+another owner.
 
 | Run | Identity | Rule |
 |---|---|---|
 | CI: `--pr-author <login>` | The authenticated PR author login (`github.event.pull_request.user.login`) | Every changed path of the PR (`base...head`) belongs to a position that login holds. An unknown login fails. This is the authority |
+| CI, integration PR | The PR author login holds `QA`; each commit's author email | The final PR from `<branch>` to `main` holds the work of several positions. It passes when the author holds `QA` and every changed path is attributable. A path is attributable when a commit of an owning position changed it. A path that only a merge commit changes needs a merge author who owns it. Any other path fails, so an evil merge fails |
 | Local: no `--pr-author` | Each non-merge commit's author email | Advisory. `git commit --author` can set any email, so this run only warns the developer early. `branch-finish` §1 runs it in team mode |
 
 **Target, not active yet:** CI runs the `--pr-author` form in the always-on `workflow` job of
@@ -210,9 +218,11 @@ the checkout. A change cannot grant itself a position and pass in the same chang
 lands, only the local advisory run in `branch-finish` exists.
 
 **Residual limit.** GitHub Free on a private repository cannot enforce CODEOWNERS required
-reviews or required checks. The CI check and `POLICY.md` → Manual merge rule are the guard. The
-CI check attributes every commit of a PR to the PR author: commits that one login pushes for
-another person count as the PR author's work.
+reviews or required checks. The CI check and `POLICY.md` → Manual merge rule are the guard.
+A single-position PR attributes every commit to the PR author. An integration PR trusts commit
+author emails, which `git commit --author` can set. A conflict resolution inside a merge can
+also edit a path that an owner commit already changed. The peer reviews and the QA review of
+the whole diff cover these two cases.
 
 ### Path ownership
 
@@ -231,18 +241,23 @@ one glob per row.
 | `docs/team.md` | ARC |
 | `docs/modules/README.md` | ARC |
 | `docs/modules/**/README.md` | SA, ARC |
-| `docs/modules/**/ui.md` | SA |
+| `docs/modules/**/ui.md` | SA, ARC |
 | `docs/modules/**` | ARC |
 | `docs/architecture/**` | ARC |
 | `apps/api/prisma/**` | ARC |
 | `apps/api/prisma.config.ts` | ARC |
 | `packages/shared/**` | ARC |
 | `apps/api/docs/postman/**` | ARC |
+| `apps/api/src/rpc.ts` | ARC |
+| `apps/api/src/test/setup.ts` | ARC |
 | `apps/api/**` | BE |
 | `apps/web/**` | FE |
 | `bun.lock` | ARC, BE, FE |
 
-`ARC` also writes `README.md` of a module: the status edits of the records step.
+`ARC` also writes the module `README.md` and `ui.md`, but only their status cells in the records
+step. The script cannot see which cell changed; the QA review checks it. `apps/api/src/rpc.ts`
+and `apps/api/src/test/setup.ts` are contract and backend data files
+(`docs/ai-development-flow.md` §6.3), so they belong to `ARC`.
 
 ### Hand-offs
 
@@ -250,13 +265,14 @@ one glob per row.
 |---|---|---|
 | `SA` | `ARC` | Ready stop passed |
 | `ARC` | `BE`, `FE` | Start bundle approved, hand-off SHA (the contract commit, or the plan commit without contract tasks) |
-| `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. Track PR merged into `<branch>` |
+| `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. `ARC` merges the track PR into `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets the row to `built` in the same commit |
 | `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `main` | The user merges (`POLICY.md` → Manual merge rule) |
 
 Every hand-off sets the next status and the `Next` position of the module row in
-`docs/prd/README.md` in the same commit (§Work queue).
+`docs/prd/README.md` in the same commit (§Work queue). One position writes a row at a time.
+Track branches never edit the PRD: `ARC` updates it on `<branch>` when it merges each track.
 
 ### Work queue
 
@@ -269,9 +285,9 @@ bun run team:queue --position ARC    # the work waiting for one position
 bun run team:queue                   # every position
 ```
 
-Each entry shows the module, its status, the README and `ui.md` links, the BR and AC counts,
-the plan link, the SA Ready note (module README `## Ready`), and the last hand-off row of the
-plan ledger.
+Each entry shows the module and its status. It also shows the README and `ui.md` links, the
+BR and AC counts, and the plan link. Last come the SA Ready note (module README `## Ready`) and
+the last hand-off row of the plan ledger that records a commit.
 
 Example: `SA` finished discovery for five modules. Each Ready stop set the row to
 `ready` with `Next: ARC`. `ARC` runs `bun run team:queue --position ARC` and sees the five
@@ -293,7 +309,7 @@ tracks build against the same types.
 | Roster (`start-feature` step 4) | Agents per role | A holder per position; agents under each holder. One executor per track, asked as a choice |
 | Discovery and design | One author | `SA` writes discovery, README, and `ui.md` Screen flow and Elements. `ARC` writes `api.md`, `data.md`, `flow.md`, and ADRs |
 | Plan | One author | `ARC`. Every task row names its owner position |
-| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA |
+| Contract lock | Backend executor | `ARC` commits it. `BE` and `FE` start at the hand-off SHA. A contract change can break callers in `apps/web` or `apps/api`. `ARC` lists them in the hand-off, and the first task of the owning track fixes them (`feature-plan`) |
 | Worktrees | One per agent track | `SA` and `ARC` work on `<branch>`. `BE` uses `<branch>-be` and `FE` uses `<branch>-fe`. Both start from the hand-off SHA. That is the contract SHA, or the Fork SHA (the approved plan commit) without a contract lock (§6.2, `orchestrator` O5). `QA` reads the integrated `<branch>` and writes only `docs/qa/`, its review records in `docs/reviews/`, and its rows in the plan ledger |
 | Pull requests | One PR per feature | One PR per track into `<branch>`, reviewed by the peer developer; then one PR from `<branch>` to `main` |
 | Code review gate | Another model family | Peer developer, with an agent reviewer of another model family under them. QA final review last |
