@@ -57,6 +57,12 @@ describe("CI path filter", () => {
         expect(decideJobs(files).migration).toBe(true);
     });
 
+    test("a path with trailing spaces is not trimmed into an exempt docs path", () => {
+        const files = parseNameList("docs/fixture.md \0");
+        expect(files).toEqual(["docs/fixture.md "]);
+        expect(decideJobs(files)).toEqual({ ...all, migration: false });
+    });
+
     test("a migration change runs the migration job", () => {
         for (const file of [
             "apps/api/prisma/schema.prisma",

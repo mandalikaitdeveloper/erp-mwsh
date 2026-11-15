@@ -44,7 +44,8 @@ const MIGRATION: RegExp[] = [/^apps\/api\//];
 const matches = (path: string, rules: RegExp[]) => rules.some((rule) => rule.test(path));
 
 export function decideJobs(changedFiles: string[]): CiJobs {
-    const files = changedFiles.map((file) => file.trim()).filter(Boolean);
+    // No trim: a path with leading or trailing spaces is a different path (git -z keeps it raw).
+    const files = changedFiles.filter((file) => file.length > 0);
     if (files.some((file) => matches(file, FAIL_SAFE))) return { ...ALL };
 
     const jobs: CiJobs = { ...NONE };

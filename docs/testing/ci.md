@@ -49,10 +49,11 @@ rename counts both the old and the new path. A path with special characters stay
 Every `apps/api/**` change runs `backend-migration`: the migration tests also read and import
 service source, for example the query-plan tests of the purchase services.
 
-The workflow does not listen to `edited`. An `edited` run would cancel the real run of the same
-PR (`cancel-in-progress`), and a skipped `ci-ok` can read as passed. After a retarget from a
-feature branch to `main`, close and reopen the PR, or push a commit. A missing `ci-ok` blocks
-the merge (`POLICY.md` → Manual merge rule, item 2). Every action is
+The workflow listens to `edited`, so a retarget from a feature branch to `main` starts a run.
+An `edited` run is a full run: no job reads the event action, and `ci-ok` checks the real
+results. A title or body edit therefore runs the gate again. That costs minutes but skips no
+check. Never add an `if:` that skips jobs or `ci-ok` on `edited`: a skipped `ci-ok` can read as
+passed while it cancels the real run (`cancel-in-progress`). Every action is
 pinned to a full commit SHA, with its tag in a comment.
 
 Docs, skills, and agent config still get the `workflow` job: `check:workflow` and the skill
