@@ -171,7 +171,7 @@ T1 adds the `inventory:item:*` keys, so `fe` owns `permission-scopes.ts` (T28). 
 
 ## Execution Context
 
-- Execution mode: `2` (step-by-step: the orchestrator stops before each worker launch and each migration; user, 2026-11-15)
+- Execution mode: `1` from T2 on (user, 2026-11-15 19:40; T0–T1 ran in mode 2). Local database steps run without a prompt (user, 2026-11-15); the orchestrator stops for business or design decisions, a failed worker, and the security checkpoint
 - Transport: `cli`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
@@ -214,6 +214,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | execute | T1 | claude:opus (Claude Code 2.1.325), $30 cap per launch, 6 launches (A, B1 cut by sleep, B1 continuation, A2, B1-adjust, B2) | 2a34c9771 → 3742a4eaf | `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run test:migration`; `bunx --bun tsc` API and web | shared gate 0 (1365/0); parity 0 error 0 warn; test:migration 281 pass, 3 skip, 1 fail (`purchase-index-plans`, N9 → T16); API tsc 878 errors in 111 files, web 278 in 108 (N1, until T20) | `/tmp/item-master/T1*.out` |
 | orchestrator check | T1 | orchestrator | 3742a4eaf | ownership of the 81 files; removed old tests compared by name; spreadsheet-prefix guard located in `ItemSkuSchema` with tests | ok: removed tests cover deleted pair features or have renamed equivalents (V9, SKU prefix tests) | this row |
 | risk | T1 | – | 3742a4eaf | process deviations reported by the worker: a test run piped to `tail`; old test fixtures updated by a worker subagent and checked by `--stat` only; no RED for the N4 fixture; DB-backed RED of B1-adjust failed with 42P01 (empty database), not on the old logic | accepted; the orchestrator checked the removed tests by name; the CODE review of the be track reads every changed test | this row |
+| execute | T1 fix | claude:opus | 3128e53ca → 53bf1ab50 | BF-P4 allows the KA-0.4MM zero stock rows, 1:1 recipe, and forecast parameter; the backfill deletes the recipe and parameter with notices (user decision) | RED 24/4 → GREEN 28/0; test:migration 286 pass, 3 skip, 1 fail (N9 → T16) | `/tmp/item-master/T1fix1.out` |
+| dev proof | T1 | orchestrator | 53bf1ab50 | local restore of the copy of production: deploy 1 stops at BF-P1 (A10M unpaired) → simulate the A10M pairing → deploy 2 stops at BF-P4 (KA-0.4MM live) → simulate KA-0.4MM in Trash → deploy 3 succeeds | RC1 91/91, RC2 42/42 and 75/75, RC3 0 mismatching keys (33,053,327), RC4 265,917, RC5 117/117, RC6 0/0; 5 overlap keys, all Q3; no summed key | `/tmp/item-master/dev-deploy3.log`; runbook steps: pair A10M in the app, trash FG KA-0.4MM |
 | post-loop | – | claude:claude-opus-5-5 (orchestrator) | 41c34a4cf → 8b84763ba | fixture schedule (r6 F1), T3/T4 text (r6 F25), Mermaid semicolons (L167) | not reviewed; accepted risk by the user's approval | `docs/reviews/2026-11-15-item-master-plan-r6.md` → Author fixes after the loop |
 | approval | – | user | 8b84763ba | plan approved, mode 2 | approved | `56cf3460c` |
 | O3 | – | claude:opus (Claude Code 2.1.325) | 56cf3460c | worker smoke probe on throwaway branch `probe/claude-worker` in the `be` worktree, `--max-budget-usd 2` | pass: both commits, Bun 1.3.14, Postgres and Redis reachable, no file left, no prompt; branch deleted | `/tmp/item-master/probe.out` |
