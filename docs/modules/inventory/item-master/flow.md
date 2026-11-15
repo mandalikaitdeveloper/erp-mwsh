@@ -76,7 +76,7 @@ sequenceDiagram
 |---|---|---|
 | Add FG role | the item has a fractional obligation (below) | IM9 |
 | Add RM role | the item is an open Prodev member (members stay FG-only); the actor lacks fragrance access and the item has a stored fragrance supplier link (re-activation) | IM12, IM19 |
-| Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection; an open PO line has an FG warehouse destination; an open QC incoming lot or handover of the item has `destination_kind = FG` | IM6, IM12 |
+| Remove FG role | it is the last active role; the item is a Prodev member under BR12; the item is the header of a recipe used by an open Prodev projection; an open PO line has an FG warehouse destination; an open QC lot of the item (any destination, IM10) or an open handover with `destination_kind = FG` | IM6, IM10, IM12 |
 | Remove RM role | it is the last active role; a `HOLD` balance is nonzero; a QC lot of the item is open; an open PO line or an open Work Order uses it; a live FG recipe uses it as a component; the actor lacks fragrance access and the item has a stored fragrance supplier link | IM6, IM10, IM19 |
 
 ### Fractional obligation
@@ -89,7 +89,7 @@ One predicate for Add FG (IM9), BF-P11, and AC15. An item has a fractional oblig
 
 A whole quantity in an open document does not block Add FG. After the FG role is active, PO amend and cancel, and every QC write, refuse a fractional quantity under the item lock (IM9).
 
-A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. PO and QC document creation lock the item (IM4) and require the active role, so a removal and a new document cannot both pass.
+A removed role keeps its child rows. Readers of a role ignore an item whose role row has `removed_at`. QC document creation locks the item (IM4) and requires a role item, so a role removal and a new QC document cannot both pass. PO line creation locks the item and refuses only a trashed or `DISCONTINUE` item (IM15); any item kind is valid.
 
 ## Locks
 
@@ -146,3 +146,21 @@ At the release, a one-time rekey job rewrites both sheets from `items`, so the r
 | FG sheet sync, RM sheet sync | existing queues | IM20 | existing locks | existing | planned |
 | FG stock import, RM stock import | existing queues | upload | existing locks; ledger | existing | planned |
 | Issuance import FG, RM | existing queues | upload | existing locks + item lock (IM9) | existing | planned |
+
+## PO receipt by item kind (IM25)
+
+| Item kind | Receipt path |
+|---|---|
+| Role item (RM, FG, or both) | QC Incoming → lots → QC decision → handover → `item_stocks` (unchanged path, FG warehouse destination when the item has the FG role) |
+| General item | The receipt marks the line received. No QC Incoming, no lot, no `item_stocks` posting, no movement |
+
+The receipt service reads the item kind under the item lock (IM4), never from the request (AB16).
+
+General line receipt (IM25):
+- Entry: `POST /api/app/purchase/po/:id/general-receipts` with the lines and quantities and an `idempotency_key` (S11). Only lines of general items are accepted.
+- Locks: the PO row first, then the items (IM4).
+- It writes a purchase receipt and its receipt items with no lot and no movement. A quantity above the remaining quantity is refused. Partial receipts are allowed.
+- The PO status counts general lines by their receipt items and role lines by their QC path (mixed PO).
+- Reversal: `POST /api/app/purchase/po/:id/general-receipts/:receiptId/reverse` with a `reason` and an `idempotency_key` (S11). It locks the PO, then the receipt row, checks that the receipt is not reversed (409 otherwise, D12), marks it reversed, and reopens the remaining quantity. One effect per receipt; a replay returns the first result. It posts no stock, unlike the legacy reversal (`purchase/po/receipt/receipt.service.ts:363-408`).
+- Permission: the existing receive and reverse keys of the PO category (`purchase:po:{fragrance,import,local}:receive` and `:reverse`), with the category check in the service, as the current receipt route. No new key.
+- UI: the PO detail shows a "Terima" action on general lines and a "Batalkan penerimaan" action on each general receipt (ConfirmDialog with a reason). Role lines keep the QC path.

@@ -20,20 +20,20 @@ read and write items with an active RM role. An old RM slug of a merged pair res
 
 The route checks the key of its menu. The service checks the other keys after the item lock (IM4).
 
-| Operation | FG-only item | RM-only item | Dual-role item |
-|---|---|---|---|
-| Read in a menu | menu read key | menu read key | menu read key |
-| Edit shared fields (name, category, unit, `is_others`) | `fg:write` | `rm:write` | `fg:write` and `rm:write` |
-| Edit `sku` | refused (IM1a) | `rm:write`, only while the item never had the FG role | refused (IM1a) |
-| Edit role fields | `fg:write` | `rm:write` | the key of that role |
-| Status, bulk status (IM5) | `fg:write` | `rm:write` | `fg:write` and `rm:write` |
-| Add a role | — | `fg:write` (adds FG) | — |
-| Add a role | `rm:write` (adds RM) | — | — |
-| Remove a role | — | — | delete key of the removed role |
-| Trash, restore, clean Trash, force delete (IM5) | `fg:delete` | `rm:delete` | `fg:delete` and `rm:delete` |
-| Import row that creates an item | menu write key | menu write key | — |
-| Import row that updates an item | as "Edit" above | as "Edit" above | as "Edit" above |
-| Import row that adds a role or revives a trashed item | row error unless the actor holds the keys of "Add a role" or "restore" | same | same |
+| Operation | FG-only item | RM-only item | Dual-role item | General item |
+|---|---|---|---|---|
+| Read in a menu | menu read key | menu read key | menu read key | `item:read` (Barang Umum) |
+| Edit shared fields (name, category, unit, `is_others`) | `fg:write` | `rm:write` | `fg:write` and `rm:write` | `item:write` |
+| Edit `sku` | refused (IM1a) | `rm:write`, only while the item never had the FG role | refused (IM1a) | `item:write` |
+| Edit role fields | `fg:write` | `rm:write` | the key of that role | — |
+| Status, bulk status (IM5) | `fg:write` | `rm:write` | `fg:write` and `rm:write` | `item:write` |
+| Add a role | — | `fg:write` (adds FG) | — | refused (IM2) |
+| Add a role | `rm:write` (adds RM) | — | — | refused (IM2) |
+| Remove a role | — | — | delete key of the removed role | — |
+| Trash, restore, clean Trash, force delete (IM5) | `fg:delete` | `rm:delete` | `fg:delete` and `rm:delete` | `item:delete` |
+| Import row that creates an item | menu write key | menu write key | — | — (no import) |
+| Import row that updates an item | as "Edit" above | as "Edit" above | as "Edit" above | refused (AB18) |
+| Import row that adds a role or revives a trashed item | row error unless the actor holds the keys of "Add a role" or "restore" | same | same | refused (AB18) |
 
 FG restore moves from `inventory:fg:write` to `inventory:fg:delete` (`fg.route.ts:121`), so restore matches Trash. Keys are written without the `inventory:` prefix in this table.
 
@@ -74,6 +74,7 @@ The wire shape does not change (Q4). The adapter maps:
 - Stock documents resolve `fg_code` to the item whose `sku` equals it, through `item_sku_registry`. They accept every item of IM23: an active or removed FG role, or Trash. A SKU of a cleaned item answers 422, as today. SKUs are never reused (IM1), so the resolution is unique (AC14, AC16). Tombstones never expire, so a client that syncs from any old watermark receives them. A full resync still works as today.
 - The incremental-sync timestamp = the latest of `items.updated_at`, `finish_good_details.updated_at`, and `removed_at`.
 - Outlet stock (read) lists items with an active FG role.
+- Purchase order list and detail (`/api/integration/v1/purchase-orders`, `purchase-order.service.ts:24,84`): the strict wire shape stays (`packages/shared/src/integration/purchase-order/purchase-order.schema.ts:31-47`). The fields read from `rm` today come from the item: `barcode` = `items.sku`, category = the item category name, for RM, FG-only, and general lines alike. Received quantity = QC receipt items for role lines and general receipt items for general lines. Baselines: the T0 fixtures plus new cases for an FG-only, a general, and a mixed PO.
 - Stock documents (post) accept every item of IM23, a removed FG role included, and post to its `item_stocks`.
 
 Check (AC8): a saved baseline per endpoint; the post-release response has the same shape; each value equals the baseline or the approved value map (`PENDING`, `FAVOURITE` → `ACTIVE`). The check runs at the release, when the adapter goes live.
@@ -81,3 +82,29 @@ Check (AC8): a saved baseline per endpoint; the post-release response has the sa
 ## Postman
 
 Add the four role endpoints under `inventory` → `item-master`; mark `paired-rm` removed.
+
+## General items (IM24)
+
+General receipt endpoints: see [flow.md#po-receipt-by-item-kind-im25](flow.md#po-receipt-by-item-kind-im25).
+
+Supplier prices of FG-only and general items (IM26). The body reuses `RequestSupplierMaterialsSchema` (at most one preferred); reads apply the IM19 supplier and price filters; writes apply the fragrance guard after the item lock.
+
+| Method + path | Permission | Success | Status |
+|---|---|---|---|
+| `GET /api/app/inventory/fg/:slug/suppliers` | `inventory:fg:read` | 200 | planned |
+| `PUT /api/app/inventory/fg/:slug/suppliers` | `inventory:fg:write` | 200 | planned |
+| `GET /api/app/purchase/general-items/:slug/suppliers` | `inventory:item:read` | 200 | planned |
+| `PUT /api/app/purchase/general-items/:slug/suppliers` | `inventory:item:write` | 200 | planned |
+
+RM items keep their supplier rows in the RM create and edit body, as today.
+
+| Method + path | Permission | Success | Status |
+|---|---|---|---|
+| `GET /api/app/purchase/general-items` | `inventory:item:read` | 200 (paged) | planned |
+| `GET /api/app/purchase/general-items/:slug` | `inventory:item:read` | 200 | planned |
+| `POST /api/app/purchase/general-items` | `inventory:item:write` | 201 | planned |
+| `PATCH /api/app/purchase/general-items/:slug` | `inventory:item:write` | 200 | planned |
+| `PATCH /api/app/purchase/general-items/status/:slug` | `inventory:item:write` | 200 | planned |
+| `DELETE /api/app/purchase/general-items/:slug`, restore, clean Trash | `inventory:item:delete` | 200 | planned |
+
+Role endpoints answer 404 for a general item, and general endpoints answer 404 for a role item (IM27, AB17). Adding a role to a general item answers 409 (AC20). Each general endpoint tests 401 and 403. The PO line contract references an item id or slug of any kind (IM15). The PO detail returns `item_kind` (`ROLE` or `GENERAL`) and `fg_role`.

@@ -194,3 +194,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L165 | 2026-11-14 | frontend | Never set retry in a shared queryOptions factory; pass a screen-only rule where that screen uses the query. | queryOptions, retry, QueryClient, default, shared query, exchange-rate, purchase, L074 | active |
 | L166 | 2026-11-14 | process | Before you tell the user what a flag does, read every reader of it; a setter name is no evidence. | flag, claim, is_others, others, forecast, setter, reader, domain | active |
 | L167 | 2026-11-14 | docs | Never write a semicolon inside a Mermaid statement; use a comma, because Mermaid ends the statement there. | mermaid, semicolon, sequenceDiagram, syntax, design-board, flow.md | active |
+| L168 | 2026-11-15 | process | When you map tests to tasks by imports, also grep the tests for source files read with Bun.file or readFileSync. | audit, import, Bun.file, readFileSync, N9, test-mapping, plan | active |
