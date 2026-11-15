@@ -36,11 +36,16 @@ only. A new path anywhere else runs the jobs, so no change skips CI by mistake.
 | Changed path | `sop-gate` | `backend-integration` | `frontend-ui` | `backend-migration` |
 |---|---|---|---|---|
 | `.github/workflows/**`, root `package.json`, `bun.lock`, `tsconfig.base.json`, `turbo.json`, `packages/shared/**`, `scripts/ci-changes.ts` (fail-safe) | run | run | run | run |
-| `docs/**`, `.agents/**`, `.claude/**`, `.gemini/**`, any `*.md` | skip | skip | skip | skip |
+| `docs/**/*.md`, `.agents/**`, `.claude/**`, `.gemini/**`, root `*.md` | skip | skip | skip | skip |
 | `apps/web/**` | run | skip | run | skip |
 | `apps/api/prisma/**`, `apps/api/prisma.config.ts`, `apps/api/src/test/migration/**`, `apps/api/package.json` | run | run | skip | run |
 | Other `apps/api/**` | run | run | skip | skip |
 | Any other path (for example `scripts/**` or a new root config) | run | run | run | skip |
+
+Only Markdown under `docs/` is exempt: code and tests read other `docs/` files (for example
+`docs/integration/openapi.v1.json`), so they fall to "Any other path". Markdown under `apps/` or
+`packages/` follows its app row. `scripts/ci-changes.ts` lists files with `--no-renames`, so a
+rename counts both the old and the new path.
 
 Docs, skills, and agent config still get the `workflow` job: `check:workflow` and the skill
 script tests (`test:scripts` covers `.agents/skills`). `SECURITY QUALITY` runs for every PR.

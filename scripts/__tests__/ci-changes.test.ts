@@ -13,10 +13,18 @@ describe("CI path filter", () => {
                 ".agents/skills/lessons-learned/scripts/lessons.ts",
                 ".claude/settings.json",
                 ".gemini/settings.json",
-                "apps/web/README.md",
                 "AGENTS.md",
             ]),
         ).toEqual(none);
+    });
+
+    test("a non-Markdown file under docs/ is not exempt (code reads it)", () => {
+        expect(decideJobs(["docs/integration/openapi.v1.json"])).toEqual({ ...all, migration: false });
+    });
+
+    test("Markdown under apps/ is not exempt", () => {
+        expect(decideJobs(["apps/web/README.md"]).web).toBe(true);
+        expect(decideJobs(["apps/api/docs/AUTH.md"]).api).toBe(true);
     });
 
     test("an empty change list starts no heavy job", () => {

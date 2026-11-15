@@ -26,12 +26,15 @@ const FAIL_SAFE: RegExp[] = [
 
 // Docs, skills, and agent config. The always-on `workflow` job checks them
 // (check:workflow, the skill script tests); they start no heavy job.
+// Only Markdown under docs/ is exempt: code and tests read other docs/ files
+// (for example docs/integration/openapi.v1.json). Markdown under apps/ or
+// packages/ is not exempt.
 const DOCS_ONLY: RegExp[] = [
-    /^docs\//,
+    /^docs\/.*\.md$/,
     /^\.agents\//,
     /^\.claude\//,
     /^\.gemini\//,
-    /\.md$/,
+    /^(?!apps\/|packages\/)[^/]+\.md$/,
 ];
 
 // The migration job runs only for the schema, the migrations, and their contract tests.
@@ -67,7 +70,7 @@ export function decideForEvent(eventName: string, base: string | undefined, chan
 }
 
 function gitChangedFiles(base: string, head: string): string[] {
-    const result = Bun.spawnSync(["git", "diff", "--name-only", `${base}...${head}`]);
+    const result = Bun.spawnSync(["git", "diff", "--name-only", "--no-renames", `${base}...${head}`]);
     if (result.exitCode !== 0) {
         throw new Error(`git diff ${base}...${head} failed: ${result.stderr.toString()}`);
     }
