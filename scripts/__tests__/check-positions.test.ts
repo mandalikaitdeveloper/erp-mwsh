@@ -14,6 +14,8 @@ import {
     mergeResolutionFiles,
     policyAt,
     resolvePusher,
+    getAllPages,
+    nextLink,
     whoami,
 } from "../check-positions.ts";
 import { type TeamConfig, ownersOf, parseMode, parseTeam, policyFromMain, positionsOf, splitNul } from "../team-config.ts";
@@ -453,7 +455,7 @@ describe("attributeByApi", () => {
         );
         expect(map.get("aaa")).toEqual({ login: "citra-fe", via: "track PR" });
         expect(map.get("bbb")).toBeUndefined();
-        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls?per_page=100&page=1");
+        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls?per_page=100");
     });
 
     test("a PR merged into another branch does not attribute the commit", async () => {
@@ -498,8 +500,8 @@ describe("attributeByApi", () => {
     test("follows pagination: the integration-branch PR on page 2 still attributes the commit", async () => {
         const page1 = Array.from({ length: 100 }, (_, i) => pulls("feature/other", `other${i}`));
         const get = async (url: string) => {
-            if (url.includes("/pulls?") && url.endsWith("page=1")) return page1;
-            if (url.includes("/pulls?") && url.endsWith("page=2")) return [pulls("feature/x", "Citra-FE")];
+            if (url.endsWith("/pulls?per_page=100")) return { items: page1, next: "https://api.github.com/next-page-2" };
+            if (url === "https://api.github.com/next-page-2") return [pulls("feature/x", "Citra-FE")];
             return { commit: { verification: { verified: false } } };
         };
         const map = await attributeByApi([{ sha: "p2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
@@ -521,7 +523,7 @@ describe("resolvePusher (the pusher of the head SHA)", () => {
         };
         // An `edited` run by budi-dev on head h2 still resolves to the pusher citra-fe.
         expect(await resolvePusher("o/r", "feature/x", "h2", "t", get)).toBe("citra-fe");
-        expect(urls[0]).toBe("https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100&page=1");
+        expect(urls[0]).toBe("https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100");
     });
 
     test("no push record for the head SHA fails closed", async () => {
@@ -530,6 +532,40 @@ describe("resolvePusher (the pusher of the head SHA)", () => {
 
     test("an answer that is not a list fails closed", async () => {
         await expect(resolvePusher("o/r", "feature/x", "h1", "t", async () => ({}))).rejects.toThrow("no list for");
+    });
+
+    test("follows the cursor link: head on page 1 stops early, head on page 2 is found", async () => {
+        const full = Array.from({ length: 100 }, (_, i) => ({ after: `x${i}`, activity_type: "push", actor: { login: "other" } }));
+        const urls: string[] = [];
+        const get = async (url: string) => {
+            urls.push(url);
+            if (url.includes("per_page=100")) return { items: [...full, ...activity], next: "https://api.github.com/cursor-2" };
+            return [{ after: "h3", activity_type: "push", actor: { login: "Dewi-QA" } }];
+        };
+        expect(await resolvePusher("o/r", "feature/x", "h1", "t", get)).toBe("budi-dev");
+        expect(urls).toHaveLength(1);
+        expect(await resolvePusher("o/r", "feature/x", "h3", "t", get)).toBe("dewi-qa");
+        expect(urls.slice(1)).toEqual([urls[0], "https://api.github.com/cursor-2"]);
+    });
+});
+
+describe("getAllPages and nextLink", () => {
+    test("fails closed after maxPages when every page links a next page", async () => {
+        let calls = 0;
+        const get = async () => {
+            calls++;
+            return { items: [1], next: "https://api.github.com/again" };
+        };
+        await expect(getAllPages(get, "https://api.github.com/list", "t", { maxPages: 3 })).rejects.toThrow("more than 3 pages");
+        expect(calls).toBe(3);
+    });
+
+    test("reads the rel=next URL of a Link header", () => {
+        expect(nextLink('<https://api.github.com/a?after=c1>; rel="next", <https://api.github.com/a?before=c0>; rel="prev"')).toBe(
+            "https://api.github.com/a?after=c1",
+        );
+        expect(nextLink('<https://api.github.com/a?page=1>; rel="prev"')).toBeUndefined();
+        expect(nextLink(null)).toBeUndefined();
     });
 });
 

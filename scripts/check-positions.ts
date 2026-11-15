@@ -261,10 +261,12 @@ interface ActivityItem {
  */
 export async function resolvePusher(repo: string, headRef: string, headSha: string, token: string, get: Get = githubGet): Promise<string> {
     const ref = encodeURIComponent(`refs/heads/${headRef}`);
-    const items = await getAllPages(get, `https://api.github.com/repos/${repo}/activity?ref=${ref}`, token);
-    const push = (items as ActivityItem[]).find(
-        (a) => a.after === headSha && ["push", "force_push", "branch_creation"].includes(a.activity_type ?? "") && typeof a.actor?.login === "string",
-    );
+    const isHeadPush = (a: ActivityItem) =>
+        a.after === headSha && ["push", "force_push", "branch_creation"].includes(a.activity_type ?? "") && typeof a.actor?.login === "string";
+    const items = await getAllPages(get, `https://api.github.com/repos/${repo}/activity?ref=${ref}`, token, {
+        stopWhen: (page) => (page as ActivityItem[]).some(isHeadPush),
+    });
+    const push = (items as ActivityItem[]).find(isHeadPush);
     if (!push?.actor?.login) throw new Error(`no push record for ${headSha.slice(0, 9)} on ${headRef}; the check fails closed`);
     return push.actor.login.toLowerCase();
 }
@@ -288,17 +290,43 @@ export function mergeResolutionFiles(sha: string, cwd?: string): string[] {
     return splitNul(git(["diff-tree", "-r", "--name-only", "-z", "--no-renames", auto, `${sha}^{tree}`], cwd));
 }
 
-/** Every page of a GitHub list endpoint (100 per page). Stops at a short page; fails past the cap. */
-export async function getAllPages(get: Get, url: string, token: string, maxPages = 20): Promise<unknown[]> {
+/** One page of a list: `githubGet` returns this when the `Link` header has `rel="next"`. */
+export interface ListPage {
+    items: unknown[];
+    next?: string;
+}
+
+/**
+ * Every page of a GitHub list endpoint. It follows the `rel="next"` URL of the `Link` header,
+ * so page-number lists and cursor lists (`/activity`) both work. A plain array is the last page.
+ * `stopWhen` ends early once a page holds what the caller needs. Past `maxPages` it fails closed.
+ */
+export async function getAllPages(
+    get: Get,
+    url: string,
+    token: string,
+    options: { maxPages?: number; stopWhen?: (page: unknown[]) => boolean } = {},
+): Promise<unknown[]> {
+    const maxPages = options.maxPages ?? 20;
     const all: unknown[] = [];
-    const join = url.includes("?") ? "&" : "?";
-    for (let page = 1; page <= maxPages; page++) {
-        const items = await get(`${url}${join}per_page=100&page=${page}`, token);
+    let next: string | undefined = `${url}${url.includes("?") ? "&" : "?"}per_page=100`;
+    for (let page = 1; next !== undefined; page++) {
+        if (page > maxPages) throw new Error(`GitHub API: more than ${maxPages} pages for ${url}; the check fails closed`);
+        const answer = await get(next, token);
+        const items = Array.isArray(answer) ? answer : (answer as Partial<ListPage> | null)?.items;
         if (!Array.isArray(items)) throw new Error(`GitHub API: no list for ${url}`);
         all.push(...items);
-        if (items.length < 100) return all;
+        if (options.stopWhen?.(items)) return all;
+        next = Array.isArray(answer) ? undefined : (answer as ListPage).next;
     }
-    throw new Error(`GitHub API: more than ${maxPages} pages for ${url}; the check fails closed`);
+    return all;
+}
+
+/** The `rel="next"` URL of a GitHub `Link` header, if any. */
+export function nextLink(header: string | null): string | undefined {
+    if (!header) return undefined;
+    const match = header.split(",").map((part) => /<([^>]+)>;\s*rel="next"/.exec(part.trim())).find(Boolean);
+    return match?.[1];
 }
 
 async function githubGet(url: string, token: string): Promise<unknown> {
@@ -306,7 +334,9 @@ async function githubGet(url: string, token: string): Promise<unknown> {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
     });
     if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
-    return response.json();
+    const body: unknown = await response.json();
+    const next = nextLink(response.headers.get("link"));
+    return Array.isArray(body) && next ? ({ items: body, next } satisfies ListPage) : body;
 }
 
 /** Local advisory: the commit author email is not proof (git commit --author can set it). */
