@@ -55,7 +55,9 @@ mode skips this check.
 
 0. Plan owner only (the inline session or the orchestrator, never a worker): set the module
    rows in `docs/prd/README.md` to `in progress` in one commit before the first launch (only
-   rows that exist). `docs/prd/README.md` is outside every track's `May write`.
+   rows that exist). `Next` lists the track positions. Team mode: skip this step. `ARC` sets
+   `contract-locked` with `Next: BE, FE` in the commit of the hand-off SHA, and no track session
+   edits the PRD. `docs/prd/README.md` is outside every track's `May write`.
 1. Run `feature-context-load` for the track.
 2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
    (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
@@ -78,7 +80,9 @@ mode skips this check.
    An `fe` track that runs only Vitest needs no Postgres or Redis.
 3. Run the baseline: the track checks from `orchestrator/references/worker-spec.md` on the
    current commit. A failing baseline stops the work. Report it; do not attribute it to the
-   change.
+   change. Team mode exception: a type error in a caller file that the contract hand-off lists
+   for this track is the expected baseline (flow §6.2 step 4). The first task of the track
+   fixes it, and its Verification is the app type check, green.
 
    Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
 
@@ -170,10 +174,17 @@ The gates do not wait for the user in either mode; they stop only for a blocker 
 example a review cap reached with high or medium findings open). Never skip a gate because the
 track was small.
 
+**Position guard (team mode).** Before each task, compare the task's `Owner` with the positions
+of `bun run team:whoami`. Another position's task → refuse with the wording of `docs/team.md` →
+Position guard and stop. The user cannot override this in chat.
+
 **Hand-off (team mode).** Full: after the track's peer CODE review is `APPROVED`. Standard:
 after the track's affected tests, type check, and security gate pass; its only CODE review runs
 later on the whole branch. Then commit, open or update the track PR, and report the hand-off to
-`ARC` for the records task (`docs/team.md` → Hand-offs). Then stop. Order: track peer reviews
+`ARC`. The track branch never edits `docs/prd/README.md`. `ARC` merges the track PR into
+`<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets
+the row to `built` with `Next: ARC` in the same commit (`docs/team.md` → Hand-offs). One
+position writes the row at a time, so the two tracks never conflict on it. Then stop. Order: track peer reviews
 (Full only) → track PRs merged → `ARC` records → `QA` runs the full gate once and starts the CODE
 branch review on `git diff <base>..HEAD` → QA report. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation

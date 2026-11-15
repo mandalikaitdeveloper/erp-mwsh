@@ -5,6 +5,12 @@ description: 'Closes a branch: one full verify on the final commit, security and
 
 # Branch Finish
 
+**Team mode position:** `QA` for the final PR to `main`; the track position for a track PR. The
+final PR holds the work of several positions. CI checks it as an integration PR: each commit
+counts for the login of the track PR that brought it in (`docs/team.md` → Position guard).
+Run `bun run team:whoami` first. Another position's work gets
+the refusal of `docs/team.md` → Position guard, even when the user insists.
+
 "Done" is a claim about the final code, with evidence from this session.
 
 ## 1. Gate
@@ -30,6 +36,10 @@ description: 'Closes a branch: one full verify on the final commit, security and
 - [ ] `git status --short` is clean, or shows only files you will commit now.
 - [ ] The branch has a job-type prefix (`docs/ai-development-flow.md` §2.0), never `main`:
       `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)"` exits 0.
+- [ ] Team mode: `bun run check:positions -- --base "$(git merge-base origin/main HEAD)" --head HEAD`
+      exits 0. It is advisory, by commit email. The CI `positions` job decides with the PR author
+      and the pusher of the head SHA (`docs/team.md` → Position guard). Solo mode passes; CI still guards
+      `docs/team.md`.
 - [ ] Every commit subject is Conventional Commits:
       `bun scripts/check-commit-msg.ts --range origin/main..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
@@ -89,7 +99,10 @@ Check these. The status edits were made before the last CODE review round (`feat
 §4 step 3, `orchestrator` O7), so the approved commit contains them:
 
 - `docs/modules/<module>/`: items of this change are `implemented`; the plan link is there.
-- `docs/prd/README.md`: the module rows are `implemented` (only rows that exist).
+- `docs/prd/README.md`: solo mode, the module rows are `implemented` with `Next: -`. Team
+  mode, the rows are `qa` with `Next: QA` (records done). Nobody edits them after the CODE
+  approval: `team:queue` shows `qa-passed` from the PASS QA report. The next branch that touches
+  a released row sets `implemented` (only rows that exist).
 - The Postman collection (`apps/api/docs/postman/erp-flamboyan.postman_collection.json`) has
   the new or changed endpoints: `bun run --cwd apps/api postman:validate` exits 0.
 - A change with UI scope has its black box cases in the QA report (`docs/qa/`), or the plan
