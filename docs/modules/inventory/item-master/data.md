@@ -143,8 +143,8 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 
 | ID | Precondition | Source |
 |---|---|---|
-| BF-P1 | No FG code equals an RM barcode unless the two rows are a pair, Trash included (IM1) | Q2 |
-| BF-P2 | For every pair: no key (location, condition, period) where the FG and RM balances are both nonzero, except the 4 keys of Q3 | Q3 |
+| BF-P1 | No FG code equals an RM barcode unless the two rows are a pair, Trash included (IM1). `A10M-GOR` and `A10M-HOL` must be paired in the app (Edit FG → pair RM) before the release; the backfill has no code list (user decision 2026-11-15, after the first dev-copy run stopped here) | Q2 |
+| BF-P2 | For every pair: no key (location, condition, period) where the FG and RM balances are both nonzero, except the 5 keys of Q3 (the 4 KTB keys and `A10M-HOL`, Pusat SBY, GOOD, 2026-08). Those keys take the FG balance | Q3; user decision 2026-11-15 for `A10M-HOL` |
 | BF-P3 | For every pair: no issuance key (channel, year, month) where the FG and RM quantities are both nonzero | review r1 F4 |
 | BF-P4 | FG `KA-0.4MM` is in Trash and has no child row other than `fg_issuances` | Q2 |
 | BF-P5 | Every FG and RM row has a non-blank FG code or RM barcode, and a non-blank name | IM1 |
@@ -174,22 +174,22 @@ Other mappings:
 |---|---|
 | FG row (not a pair) | `items` (sku = FG code) + `finish_good_details` + a legacy row |
 | RM row (not a pair) | `items` (sku = RM barcode) + `raw_material_details` + a legacy row; status `ACTIVE` |
-| FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows stay in the old table only |
+| FG `KA-0.4MM` | not migrated; its 28 `fg_issuances` rows stay in the old table only. RM `KA-0.4MM` keeps the SKU in `item_sku_registry`; the FG gets only a catalog tombstone. A stock document for `KA-0.4MM` resolves to the RM-only item and answers 422 (IM23: it never had the FG role) |
 | Soft-deleted FG or RM | migrated as soft-deleted items |
 | Categories | `item_categories` with new ids; a name in both lists becomes one category |
-| `fg_stocks`, `rm_stocks` | `item_stocks`. One side only → copy it. Both sides at one key → the nonzero side; for the 4 Q3 keys, the FG row (`qty` and `qty_before`) |
+| `fg_stocks`, `rm_stocks` | `item_stocks`. One side only → copy it. Both sides at one key → the nonzero side; for the 5 Q3 keys, the FG row (`qty` and `qty_before`) |
 | `fg_issuances`, `rm_issuances` | `item_issuances`. Both sides at one key → the nonzero side (BF-P3); `locked_at`, `locked_by` from the locked side, or the later lock when both are locked |
 | `stock_movements`, `stock_condition_documents` | `item_id` from `item_legacy_refs`; `entity_type`, `entity_id` stay |
 
 ## Reconciliation
 
-Let E = the excluded rows: FG `KA-0.4MM` and its 28 issuance rows, and the RM rows of the 4 Q3 keys.
+Let E = the excluded rows: FG `KA-0.4MM` and its 28 issuance rows, and the RM rows of the 5 Q3 keys.
 
 | ID | Formula |
 |---|---|
 | RC1 | count(`items`) = count(FG) + count(RM) − count(pairs) − 1 (`KA-0.4MM`) |
 | RC2 | count(`items` with `deleted_at IS NULL` joined to `finish_good_details` with `removed_at IS NULL`) = count(FG with `deleted_at IS NULL`); the same for RM with `raw_material_details` and live RM (`KA-0.4MM` is in Trash, so it is not in the live FG count) |
-| RC3 | Σ `item_stocks.qty` per location, condition, period = Σ FG + Σ RM − Σ RM rows of the 4 Q3 keys |
+| RC3 | Σ `item_stocks.qty` per location, condition, period = Σ FG + Σ RM − Σ RM rows of the 5 Q3 keys |
 | RC4 | Σ `item_issuances.qty` per channel and month = Σ FG + Σ RM − Σ `KA-0.4MM` issuance |
 | RC5 | count(`item_legacy_refs`) = count(FG) + count(RM) − 1 |
 | RC6 | `stock_movements` and `stock_condition_documents` with a null `item_id` = the rows listed under BF-P7 |

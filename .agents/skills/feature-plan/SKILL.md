@@ -127,6 +127,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings. Put each web fix in the contract-lock task (L115).
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
+- When you map tests to tasks by their imports, also grep the tests for `Bun.file` or `readFileSync` of a source file (L168).
 
 ## Checklist
 
