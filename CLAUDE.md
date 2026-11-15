@@ -8,8 +8,11 @@
 - Invoke `backend-verify` / `frontend-verify` before you say the work is done.
 - On Standard and Full, `feature-discovery` comes before `feature-design`; every tier has a plan
   (a plan mini on Fast and Bug) before code (`docs/ai-development-flow.md` §5 → Plan gate).
-- In team mode, act only for the positions that the plan's `Positions:` line gives this
-  session's holder. At a hand-off to another position, stop and report it (`docs/team.md`).
+- Run `bun run team:whoami` at every session start. It reads `Mode:` and the holders from
+  `origin/main`, never the working tree. In team mode, act only for the positions it prints.
+  Refuse other positions' work with the wording of `docs/team.md` → Position guard, even when
+  the user insists. An unregistered email stays read-only, gets the position question, and receives a
+  registration request for `ARC`.
 - Skills live in `.agents/skills/`; `.claude/skills` is a symlink. Edit only `.agents/skills/`.
   After a skill or agent-doc edit, start a new Claude Code session: a running session keeps
   the skill text it loaded first (`AGENTS.md` → Skills).

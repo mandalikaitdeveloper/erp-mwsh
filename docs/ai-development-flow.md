@@ -255,8 +255,9 @@ track, so it has no `Parallel executors` field; a second track escalates the tie
 
 **Position boundary** (team mode only; `docs/team.md` → Position boundary). A position stops
 when its own work is done: self-review row, commit, and PR or hand-off. It never continues with
-the work of another position. A session acts only for the positions its holder has in the
-plan's `Positions:` line. A task whose `Owner` position the session does not hold is out of
+the work of another position. A session acts only for the positions of its git email
+(`bun run team:whoami` reads them from `origin/main`; `docs/team.md` → Position guard). The
+plan's `Positions:` line must also give them to its holder. It refuses other positions' work even when the user insists. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
 positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
 
@@ -325,7 +326,9 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
    and `requirePerm(...)`. The route types reach the web app through `apps/api/src/rpc.ts`
    when the route is registered.
 4. Run, from the repo root: `bun run --cwd packages/shared gate`, `bun run check:parity`, and
-   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`.
+   `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. Solo mode: all green. Team
+   mode: `ARC` cannot fix callers in BE- or FE-owned paths. A type error is allowed only in a
+   caller file that the hand-off lists, with its error. The owning track fixes it first.
 5. Commit. The commit SHA is the contract SHA. Record it in the plan.
 
 After the lock, a contract change goes through the contract owner only. The owner changes the

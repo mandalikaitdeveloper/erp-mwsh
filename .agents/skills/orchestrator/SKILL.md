@@ -68,7 +68,8 @@ keep them in the session and write them in O2. An empty field stops the pipeline
 **O1, O2 — documents.** `feature-discovery` runs first and ends at the Ready stop. The doc
 author writes, the doc reviewer reviews (cap from the roster). The review loops close without a
 user stop; the user approves docs, plan, mode, and executors once, in the start bundle (flow §5).
-After the start bundle, the orchestrator sets the PRD rows to `planned`, and with `GitHub tracking: yes` it runs `github-tracking` → Plan
+After the start bundle, the orchestrator sets the PRD rows to `planned` with their `Next`
+position (`docs/prd/README.md` → Status values), and with `GitHub tracking: yes` it runs `github-tracking` → Plan
 approved (milestone, one issue per track) and records the numbers in the plan.
 If the doc author is not the orchestrator, launch it with the worker spec in docs mode. Ask the
 execution mode in the start bundle: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
@@ -143,7 +144,9 @@ feature worktree. Record the new contract SHA. Then let each track rebase on it.
 A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
 
-**O5 — fan-out.** Before the first launch the orchestrator sets the PRD rows to `in progress`.
+**O5 — fan-out.** Solo mode: before the first launch, set the PRD rows to `in progress`. Set
+`Next` to the track positions. Team mode: the rows are already
+`contract-locked`; only `ARC` edits them on `<branch>` (`docs/team.md` → Work queue).
 `<branch>` is the plan's branch, with its job-type prefix (for example
 `feature/stock-transfer` or `refactor/split-po-service`). Create one worktree per track from
 the **fork SHA**: the contract SHA when O4 ran, otherwise the plan branch HEAD at fan-out. Record

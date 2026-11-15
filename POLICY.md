@@ -46,11 +46,13 @@ GitHub tracking is on, `github-tracking` → Branch cleanup applies.
 Check every item before you click **Merge** on a pull request into `main`:
 
 1. The PR is not a draft, and its base is `main`.
-2. All five jobs of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) are green on the
-   latest PR head commit: `sop-gate`, `SECURITY QUALITY`, `backend-integration`, `frontend-ui`,
-   and `backend-migration`. Do not merge on a red, pending, or missing job. The workflow has no
-   aggregate check and no path filter, so every PR runs all five jobs. If a job is missing, find
-   the cause first. Fix the workflow in its own PR.
+2. The `ci-ok` job of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) is green on the
+   latest PR head commit, and the PR is not a draft. `ci-ok` passes only when `changes`,
+   `workflow`, `positions`, and `SECURITY QUALITY` passed. Each of `sop-gate`, `backend-integration`,
+   `frontend-ui`, and `backend-migration` must pass, or be skipped because the path filter did not
+   need it (`docs/testing/ci.md` → Path filter). Do not merge on a red, pending, or missing
+   `ci-ok`. If `ci-ok` is missing, mark the PR ready for review first. If it is still missing,
+   find the cause. Fix the workflow in its own PR.
 3. The reviewed change is the change you merge. One of these is true:
    - The PR head is the commit the reviewer approved.
    - Every later commit only adds review records under `docs/reviews/`, only adds or edits the
@@ -87,7 +89,7 @@ If `main` breaks anyway, fix it with a new pull request (`hotfix/` or `bugfix/`)
 its history.
 
 When the plan allows it (GitHub Pro, or a public repository), turn on branch protection on
-`main`: require the five `SOP Gate` jobs, require the branch to be up to date, block force
+`main`: require the `ci-ok` check, require the branch to be up to date, block force
 pushes and deletion. Then keep this rule as the checklist for reviewers.
 
 ## Quality gate
