@@ -34,7 +34,7 @@ import sheetRoute from "./sheet/sheet.route.js";
 import importRoute from "./import/import.route.js";
 import fgStockRoute from "./stock/stock.route.js";
 import builderRoute from "./builder/builder.route.js";
-import pairedRmRoute from "./paired-rm/paired-rm.route.js";
+import rmRoleRoute from "./rm-role/rm-role.route.js";
 
 const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -58,8 +58,8 @@ fgRoute.route("/builder", builderRoute);
 fgRoute.route("/sheet", sheetRoute);
 fgRoute.route("/import", importRoute);
 fgRoute.route("/stock", fgStockRoute);
-// POST /:slug/paired-rm (FG README P1–P15); no other POST /:slug route exists.
-fgRoute.route("/", pairedRmRoute);
+// POST and DELETE /:slug/rm-role (item master api.md "New endpoints"; replaces POST /:slug/paired-rm).
+fgRoute.route("/", rmRoleRoute);
 
 fgRoute.get(
     "/",

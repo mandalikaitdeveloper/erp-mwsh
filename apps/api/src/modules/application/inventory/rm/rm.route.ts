@@ -16,6 +16,7 @@ import {
 import importRoute from "./import/import.route.js";
 import sheetRoute from "./sheet/sheet.route.js";
 import rmStockRoute from "./stock/stock.route.js";
+import fgRoleRoute from "./fg-role/fg-role.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -39,6 +40,8 @@ rmRoute.post("/report/print",
 rmRoute.route("/import", importRoute);
 rmRoute.route("/sheet", sheetRoute);
 rmRoute.route("/stock", rmStockRoute);
+// POST and DELETE /:slug/fg-role (item master api.md "New endpoints").
+rmRoute.route("/", fgRoleRoute);
 
 rmRoute.get("/export",
     requirePerm("inventory:rm:read"),
