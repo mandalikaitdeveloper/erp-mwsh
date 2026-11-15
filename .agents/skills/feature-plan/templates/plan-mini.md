@@ -25,12 +25,16 @@ the expected result with its source (doc, test, or the user's confirmation), the
 
 - Plan approved: <PENDING | user, YYYY-MM-DD (Plan stop, flow §5)>
 - Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline (`cli` when the Main executor is not this session; flow §5 → Executor rule)
 - Main executor: <PENDING | agent:model, chosen by the user at the Plan stop>
 - Code reviewer: <agent:model effort | none>
 - Review cap: <from the roster rule; Bug: 5, hotfix: 2>
 - Finish: <stop before push (default) | push + draft PR + CI check, when the user said so>
 - Team mode: <solo | team, from `docs/team.md`>
 - Positions: <SA=<holder|n/a>; ARC=<holder>; BE=<holder|n/a>; FE=<holder|n/a>; QA=<holder|n/a>>
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
 
 ## Ledger
 

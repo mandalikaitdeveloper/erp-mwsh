@@ -304,13 +304,18 @@
       if (owned) {
         // "My tasks" view: one table per position; the buttons show one position or all.
         const dependsOf = (id) => graph.edges.filter(([, to]) => to === id).map(([from]) => from).join(", ") || "–";
-        const lists = POSITIONS.map((p) => {
+        // A task without an owner gets its own table, shown only under "Semua".
+        const unowned = graph.nodes.some((n) => !n.owner);
+        const lists = [...POSITIONS, ...(unowned ? [""] : [])].map((p) => {
           const members = graph.nodes.filter((n) => n.owner === p);
           const rows = members.length
             ? members.map((n) => $("tr", {}, [$("td", {}, [n.id]), $("td", {}, [n.layer.replace(/#quot;/g, '"')]), $("td", {}, [n.track]), $("td", {}, [dependsOf(n.id)])]))
             : [$("tr", {}, [$("td", { colspan: "4" }, ["Tidak ada task untuk posisi ini."])])];
-          return $("div", { class: "pos-tasks", "data-pos": p }, [
-            $("h3", {}, [$("span", { class: `pos pos-${p}` }, [p]), `${NAMES[p]} — ${holder(p)}`]),
+          const heading = p
+            ? [$("span", { class: `pos pos-${p}` }, [p]), `${NAMES[p]} — ${holder(p)}`]
+            : ["Tanpa posisi — isi kolom Owner"];
+          return $("div", { class: "pos-tasks", "data-pos": p || "none" }, [
+            $("h3", {}, heading),
             $("table", {}, [$("tr", {}, ["Task", "Layer", "Track", "Depends"].map((h) => $("th", {}, [h]))), ...rows]),
           ]);
         });

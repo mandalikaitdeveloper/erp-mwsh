@@ -88,8 +88,9 @@ Rules:
    - Bind each approval to its commit. A later change to its files needs a new round.
    - Build each prompt from a quoted heredoc template (`<<'EOF'`), then fill in the SHA. Never
      derive a prompt with `sed` from the prompt of the last round.
-   - After every round, note the candidate lessons in the review record. Write them at the
-     close-out of the job (`lessons-learned` → When to write one).
+   - After every round, note the candidate lessons in the review record. Write the lesson of
+     an accepted finding in the commit of its fix, once the cause is confirmed (L032). The
+     close-out of the job only checks that each incident has one (`lessons-learned` → Close-out).
 9. Never launch a reviewer on your own choice. Ask first (§Ask the reviewer first, L020).
 
 ## Prompt
@@ -106,7 +107,8 @@ Author or builder: [Claude Code | Codex CLI | OpenCode | AGY CLI]
 
 Target:
 - Module docs: [docs/modules/<module>/, or "-" for a Standard-tier change or a Bug]
-- Plan: [path (a plan mini for Fast and Bug); "-" at the DESIGN stage]
+- Plan: [path (a plan mini for Fast and Bug); "-" at the DESIGN stage, except a workflow-docs
+  review, which names its plan mini when one exists]
 - Bug report (Bug tier only): [the `bug-fix` §8 report: symptom, repro, root cause, the failing
   test, and the `Security:` section; "-" otherwise]
 - Diff (CODE, or DESIGN for a workflow-docs review): [path of the saved
@@ -121,7 +123,8 @@ finding outside the delta only at high severity, and mark it `outside delta`.
 Required:
 1. Read `AGENTS.md`, `CLAUDE.md`, and `docs/product-context.md`.
 2. Read the module docs. At the PLAN and CODE stages, read the full plan too (the DESIGN stage
-   has no plan; do not answer BLOCKED for that reason). A Fast or Bug plan is a plan mini
+   has no plan; do not answer BLOCKED for that reason). A workflow-docs DESIGN review reads its
+   plan mini when the Plan field names one. A Fast or Bug plan is a plan mini
    (`feature-plan/templates/plan-mini.md`). A Bug-tier CODE review reads the plan mini and the
    bug report, and checks that the failing test reproduces the symptom, the
    fix is at the root cause, and the `Security:` section covers the diff. Then read the relevant code. At the CODE

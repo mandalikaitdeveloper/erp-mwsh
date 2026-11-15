@@ -48,7 +48,8 @@ Ownership:
   - May write: docs/reviews/<date>-<topic>-<track>-security.md
     (security evidence only; `bun run check:security` reads it there)
   - Must not write: anything else, including the other tracks' paths, apps/api/prisma/ and
-    packages/shared/ after the contract SHA (unless this is the be track), the parity allowlist
+    packages/shared/ after the contract SHA (unless this is the be track in solo mode; in team
+    mode a contract change after the lock is an ARC dispatch, never a be write), the parity allowlist
     in scripts/parity/, docs/plans/, and docs/prd/README.md (the orchestrator writes the status).
   - Do not call GitHub (gh.ts). The orchestrator ticks issues from your report.
 

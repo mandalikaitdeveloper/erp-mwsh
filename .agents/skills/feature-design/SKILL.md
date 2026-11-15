@@ -18,15 +18,18 @@ a `Ready:` line from `feature-discovery` step 7. Without it, run `feature-discov
 | Tier | Output of this skill |
 |---|---|
 | Full | The complete `docs/modules/<module>/` folder for the change |
-| Standard | The delta: only the touched files and sections of `docs/modules/<module>/`, items marked `planned`. A platform change writes an ADR in `docs/architecture/` instead |
+| Standard | The delta: only the touched files and sections of `docs/modules/<module>/`, items marked `planned`. A platform change writes an ADR in `docs/architecture/` instead (a planning path, flow §5 → Plan gate) |
 | Fast, Bug | Not used. The plan mini holds the design (`feature-plan`) |
 
 **Owners in `team` mode** (`docs/team.md`): the System Analyst (`SA`) writes the requirement
 parts: `README.md` (from discovery) and the `ui.md` requirements (Screen flow, Elements,
 Permission matrix). The System Architect (`ARC`) writes the technical parts: `api.md`,
 `data.md`, `flow.md`, `SOP decisions`, and an ADR when one is needed. Each position self-reviews
-its own files with the step 6 checklist before the commit. In `solo` mode, one session writes
-all of them.
+only its own files before its hand-off: `SA` runs step 6 part A, `ARC` runs step 6 part B. The
+plan does not exist yet at the `SA` hand-off, so `SA` writes its self-review result in the
+hand-off note, and `ARC` copies it into the plan ledger as the row `self-review SA` when
+`feature-plan` creates the plan. In `solo` mode, one session writes all files and runs both
+parts.
 
 ## Steps
 
@@ -147,16 +150,22 @@ the calling module.
 
 ### 6. Check before you show it
 
+Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` requirements):
+
 - [ ] Every user answer appears in the docs, and every `Clarifications` entry still holds.
 - [ ] No business rule or term is invented. Each assumption is an `ASSUMPTION` row in
       `Clarifications`.
 - [ ] Each acceptance criterion can be tested or checked as a QA black-box case.
+- [ ] With screens: every screen has its Screen flow entry and `Elements` table, every
+      `Elements` row names the data it shows or sends, and no permission matrix cell is empty.
+
+Part B — technical files and the whole folder (`ARC` in team mode; after part A):
+
 - [ ] Permission keys, delete strategy, and contract compatibility are decided.
 - [ ] With screens: the Consumer rule (`module-documentation` rule 2) holds. Every
-      `Elements` data name has a source in `data.md` or `api.md`. No permission matrix cell
-      is empty.
+      `Elements` data name has a source in `data.md` or `api.md`.
 - [ ] `SOP decisions` lists every choice with its rule ID.
-- [ ] The `module-documentation` checklist passes.
+- [ ] The design part of the `module-documentation` checklist passes.
 
 ### 7. Commit and review
 
@@ -168,14 +177,16 @@ Commit the docs (`docs(<module>): design <topic>`). Then:
   DESIGN+PLAN review.
 
 Before the user sees the design, load the `design-board` skill and run its render script with
-`--module docs/modules/<module> --open`, so the user sees the diagrams and wireframes, not the
-Mermaid source.
+`--open`, so the user sees the diagrams and wireframes, not the Mermaid source. Add
+`--module docs/modules/<module>` only when that folder exists. A platform change has no module
+folder: pass `--doc <ADR path>` instead.
 
 Do not ask the user to approve the design alone. The user approves the design and the plan
 together, in the start bundle (`docs/ai-development-flow.md` §5, `feature-plan`). An answer from
-the question batch that changes the design is folded in before the review. After the commit and
-the Full DESIGN review, the inline session or the orchestrator sets the module's row in
-`docs/prd/README.md` to `designed`. `feature-discovery` added the row; add it now only if it is
+the question batch that changes the design is folded in before the review. After the commit
+(and, on Full, the DESIGN review), the inline session or the orchestrator sets the module's row
+in `docs/prd/README.md` to `designed`: the docs are written and reviewed, and the start bundle
+is still open. `feature-discovery` added the row; add it now only if it is
 missing. Then continue with `feature-plan`.
 
 ## Anti-patterns

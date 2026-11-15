@@ -10,7 +10,7 @@ procedure; `docs/ai-development-flow.md` owns the phases and rules.
 |---|---|
 | Change in `apps/api` and `apps/web`; design and plan with you, then unattended execution with cross-agent review | this prompt |
 | One agent is enough | `.agents/prompt-brainstorming.md`, then `.agents/prompt-execution.md` |
-| Fast-tier change | no pipeline; edit directly |
+| Fast-tier change | no pipeline: `start-feature`, then the plan mini (`feature-plan`) and its Plan stop, then inline execution (flow §5 → Plan gate) |
 
 ## Where to open the orchestrator
 

@@ -116,6 +116,15 @@ describe("parsePlanGraph positions", () => {
         expect(graph.positions).toEqual({ SA: "n/a", ARC: "n/a", BE: "Budi", FE: "n/a", QA: "Tono" });
     });
 
+    test("keeps a task without an Owner next to owned tasks", () => {
+        const graph = parsePlanGraph(ownedPlan(
+            ["| T1 | be | BE | service | a | s | r | v | – |", "| T2 | be |  | route | b | s | r | v | T1 |"],
+            [],
+        ));
+        expect(graph.nodes.map((node) => [node.id, node.owner])).toEqual([["T1", "BE"], ["T2", ""]]);
+        expect(graph.edges).toEqual([["T1", "T2"]]);
+    });
+
     test("warns about an Owner that is not a position code and leaves it unassigned", () => {
         const graph = parsePlanGraph(ownedPlan(["| T1 | be | backend dev | service | a | s | r | v | – |"], []));
         expect(graph.nodes[0]?.owner).toBe("");

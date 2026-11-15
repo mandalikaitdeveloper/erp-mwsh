@@ -25,7 +25,7 @@ Cite the title and the URL in the `Practice:` line. Write the date when the fact
 | Example Mapping | Rules, examples, and questions; split a big story | Matt Wynne, "Introducing Example Mapping", <https://medium.com/@mattwynne/introducing-example-mapping-42ccd15f8adf> |
 | Definition of Ready | Clear, testable criteria before the work starts | Agile Alliance, "Definition of Ready", <https://agilealliance.org/glossary/definition-of-ready/> |
 | Requirement quality | Necessary, singular, unambiguous, complete, feasible, verifiable, traceable | ISO/IEC/IEEE 29148:2018, summary at <https://www.modernrequirements.com/blogs/iso-29148-explained/> |
-| Coverage taxonomy and Q → A log | Category status, at most 5 questions, a recommended option, answers applied at once | GitHub Spec Kit, `templates/commands/clarify.md`, <https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md> |
+| Coverage taxonomy and Q → A log | Category status, at most 5 questions, a recommended option, answers applied at once | Local rule of this flow (`references/coverage.md`) |
 | Agent interview | The agent interviews the user until the answers form a spec | Claude Code docs, "Best practices", <https://code.claude.com/docs/en/best-practices> |
 | Abuse cases in refinement | Misuse of a valid workflow: out of order, repeated, concurrent | OWASP Top 10:2025 A06 Insecure Design, <https://top10.owasp.org/2025/A06_2025-Insecure_Design/>; OWASP Threat Modeling Cheat Sheet, <https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html> |
 | Personal data | Processing personal data needs a basis, a purpose, and protection | UU 27/2022 (Pelindungan Data Pribadi), <https://peraturan.bpk.go.id/Details/229798/uu-no-27-tahun-2022> |

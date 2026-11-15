@@ -392,8 +392,8 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `backend-auth`             | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests                                                     |
 | `backend-jobs`             | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs                                             |
 | `backend-testing`          | `bun test` service and route tests, real Postgres and Redis, fakes for external IO                                            |
-| `backend-security-review`  | Security gate (stops for the user; orchestrator exception in flow §5)                                                         |
-| `backend-code-review`      | Review against rule IDs (stops for the user; orchestrator exception in flow §5)                                               |
+| `backend-security-review`  | Security gate (fixes and loops; stops only for a flow §5 blocker)                                                         |
+| `backend-code-review`      | Review against rule IDs (fixes and loops; stops only for a flow §5 blocker)                                               |
 | `backend-verify`           | Quality gate before "done"                                                                                                    |
 | `frontend-dev-flow`        | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog                                 |
 | `frontend-api-client`      | `@erp/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks                                            |
@@ -403,8 +403,8 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `frontend-ui`              | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting                                  |
 | `frontend-auth`            | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests                                                |
 | `frontend-testing`         | Vitest logic and UI projects, fakes, browser checks                                                                           |
-| `frontend-security-review` | Frontend security gate (stops for the user; orchestrator exception in flow §5)                                                |
-| `frontend-code-review`     | Review against `F*` rule IDs (stops for the user; orchestrator exception in flow §5)                                          |
+| `frontend-security-review` | Frontend security gate (fixes and loops; stops only for a flow §5 blocker)                                                |
+| `frontend-code-review`     | Review against `F*` rule IDs (fixes and loops; stops only for a flow §5 blocker)                                          |
 | `frontend-verify`          | Frontend quality gate before "done"                                                                                           |
 | `import-pipeline`          | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app                                 |
 | `export-csv`               | Cross-track: CSV export of lists and report datasets                                                                          |

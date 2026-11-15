@@ -47,7 +47,8 @@ The output is about 5.5 MB because Mermaid is inlined. `.design-board/` must be 
 | A position holder picks up its tasks (`docs/team.md`) | `--plan` | that holder |
 | `frontend-design` or `frontend-ui` before a new screen: compare layouts | `--board` with `wireframe` cards, or `--module` | user |
 
-Do not render for a Fast-tier change, or when every question has a plain yes/no answer.
+Render the plan board on every tier, the plan mini included, before the start bundle or the Plan
+stop (`feature-plan`). Skip option cards (`--board`) when every question has a plain yes/no answer.
 
 ## Option cards (`--board`)
 
@@ -70,7 +71,7 @@ that form.
 
 ## Positions
 
-The board shows the positions of `docs/team.md` in hand-off order: SA → ARC → BE / FE → QA.
+The board shows the positions of `docs/team.md` in hand-off order: SA → ARC → BE / FE → ARC (records) → QA.
 Each position has one color (`assets/board.html`, `.pos-*`).
 
 - **Module docs:** each file carries a position badge. `README.md` and `ui.md` are `SA`

@@ -25,8 +25,10 @@ cp apps/api/.env apps/api/.env.test /tmp/<topic>/repro/apps/api/   # gitignored 
 ```
 
 The scratch worktree uses the test database of `.env.test`. Do not run its tests while another
-agent runs tests on the same database (flow §6.4). Remove it after the Plan stop:
-`git worktree remove /tmp/<topic>/repro`.
+agent runs tests on the same database (flow §6.4). Keep it until §5 has copied the failing test
+and the probe notes to the branch and the test fails there. Then remove it:
+`git worktree remove --force /tmp/<topic>/repro`. `--force` is needed because the scratch holds
+the uncommitted test; it deletes only that copy.
 
 ## 2. Capture
 
@@ -111,7 +113,8 @@ from the application before you edit code:
 
 ## 5. Fix
 
-- First copy the failing test from the scratch worktree to the branch. See it fail there.
+- First copy the failing test and the probe notes from the scratch worktree to the branch. See
+  the test fail there (RED). Then remove the scratch worktree (§1).
 - Fix the cause, at the layer where it lives. Do not add a guard in a later layer to hide it.
 - Keep the change inside one module where possible. Follow the layer skill for that file.
 - The failing test passes. The neighbor tests still pass.
@@ -125,16 +128,16 @@ Stop and change the tier when the fix needs:
 a Prisma migration, an `@erp/shared` contract change, a new permission key, an auth change,
 cross-module behavior, a destructive data change, or a business rule decision. Then follow
 `docs/ai-development-flow.md` §2.0 rule 4 on the same branch: `start-feature` step 4,
-`feature-discovery`, `feature-design` (Full only), then `feature-plan`. The plan mini is the
+`feature-discovery`, `feature-design` (Full: the module docs; Standard: the docs delta), then
+`feature-plan`. Standard gets one combined DESIGN+PLAN review (flow §7). The plan mini is the
 discovery input.
 
 ## 7. Review
 
-Run the touched track's verify checks first, skipping its security scan on the first run because
-the evidence file does not exist yet. Backend: run
-`bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip security`. Frontend:
-run the verification steps except step 7. The reviewer sees a fix that passes the checks. Both
-review gates apply, in this order:
+Run the affected tests and the typecheck of the touched track first. The reviewer sees a fix
+that passes them. Do not run the full gate here: it runs once on the final commit, in
+`branch-finish` §2 (flow §1, `docs/conventions/testing-policy.md`). Both review gates apply, in
+this order:
 
 1. **Security.** Run `backend-security-review` or `frontend-security-review` on the diff of the
    touched track. Write the findings and their dispositions under `Security:` in the bug report.
@@ -147,9 +150,8 @@ review gates apply, in this order:
    Commit the evidence update and rerun the scan. If the rerun prints the same PASS line, stop.
    If it fails or prints a different line, fix the cause, commit, and repeat from the scan.
    Do not edit the evidence for an identical PASS line.
-   If no source or test file changed after the first verify run, combine its results with this
-   scan output. If a security fix changed source or tests, rerun the verification steps affected
-   by those files. Report reused and fresh results separately (bounded verification).
+   If a security fix changed source or tests, rerun the affected tests and the typecheck.
+   Report reused and fresh results separately (bounded verification).
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of
@@ -172,15 +174,15 @@ This is the one close-out of a Bug job (`lessons-learned` → Close-out). `branc
 not run it again. Run it before the report. The report ends with its `Lessons:` line: the lesson
 ids, or `none` with the reason. Add `Fold due: N active lessons` when `check` warns.
 
-With the first §7 verify, any reruns after security fixes, and the final security output in
-hand, write the report into the plan mini's `## Record`:
+With the §7 affected-test and typecheck runs, any reruns after security fixes, and the final
+security output in hand, write the report into the plan mini's `## Record`:
 
 ```markdown
 Bug: <symptom>
 Root cause: <one or two sentences> — evidence: <path:line, log, test>
 Fix: <what changed> (<commit>)
 Test: <test name> — failed before, passes after (outputs attached)
-Verification: <first verify report, reruns after security fixes, and final security scan output; note unavailable steps>
+Verification: <§7 affected tests and typecheck, reruns after security fixes, final security scan output; the full gate follows in `branch-finish` §2; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>

@@ -64,8 +64,9 @@ Every job ends with this step once, also on the Fast path. The repo has no hooks
 so one caller runs it: `branch-finish` §3, or `bug-fix` §8 for a Bug job. Verify reports and
 track gates do not run it. They record each incident in the plan's ledger for it.
 
-1. List the job's incidents from the ledger rows (the triggers in "When to write one"). Give
-   each a lesson or a reason for none. Attach the evidence to each lesson.
+1. List the job's incidents from the ledger rows (the triggers in "When to write one"). Check
+   that each has its lesson from the commit of its fix, or a reason for none. Write a missing
+   lesson now, with its evidence. The close-out is a completeness check, not the place to batch lessons (L032).
 2. Run `lessons.ts check`. Errors block "done".
 3. End the report with one line: `Lessons: L0NN[, L0NN] | none — <reason>`.
 4. When `check` warns that the fold threshold is passed, add: `Fold due: N active lessons`.
@@ -132,12 +133,15 @@ Two branches that each run `new` take the same next id. Keep every lesson of bot
 
 1. Keep the lessons of the branch that merged first at their ids.
 2. Give each lesson of the other branch the next free id, in its order.
-3. Rename its entry file, and change its `# L0NN` title to the new id.
+3. Rename its entry file, and change its `# L0NN` title to the new id. When both branches used
+   one slug for two different lessons, give the renumbered lesson a new slug too. When both
+   branches added the same lesson (same rule), keep one entry.
 4. Move its index row to the end of the index.
 5. Grep the old id in the `docs/plans/`, `docs/reviews/`, and skill lines of that branch.
    Change each citation of the renumbered lesson.
 6. During the merge, before the merge commit, run `lessons.ts merge-check [<their ref>]`
-   (default `MERGE_HEAD`). It fails when a lesson of either side is gone. A renumbered rule passes.
+   (default `MERGE_HEAD`). It fails when a lesson of either side is gone. A renumbered rule, a
+   lesson with a new slug and the same rule, and a lesson that one side folded pass.
 7. Run `lessons.ts check`. It fails on a repeated id, a shared slug, or index rows out of order.
    It warns on an id missing from the index.
 

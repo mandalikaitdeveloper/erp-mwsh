@@ -326,9 +326,37 @@ test("lostLessons keys a folded lesson (no entry file) by its rule text, and kee
     expect(lostLessons(reused, base, reused, base)).toEqual(["ours L001 is missing from the merge: Old rule."]);
 });
 
+test("lostLessons: one slug added on both sides is one lesson with one rule, two lessons with two rules", () => {
+    const base = { index: "", files: [] };
+    const ours = { index: row("L001", "Same rule."), files: ["L001-shared.md"] };
+    const theirsSame = { index: row("L001", "Same rule."), files: ["L001-shared.md"] };
+    // Identical lesson on both sides: the merge keeps one entry.
+    expect(lostLessons(ours, ours, theirsSame, base)).toEqual([]);
+    const theirsOther = { index: row("L001", "Other rule."), files: ["L001-shared.md"] };
+    // Two lessons: the second one is renumbered and gets a new slug.
+    const renamed = { index: row("L001", "Same rule.") + row("L002", "Other rule."), files: ["L001-shared.md", "L002-shared-other.md"] };
+    expect(lostLessons(renamed, ours, theirsOther, base)).toEqual([]);
+    expect(lostLessons(ours, ours, theirsOther, base)).toEqual(["theirs L001 is missing from the merge: L001-shared.md"]);
+});
+
+test("lostLessons keeps a lesson that the other side folded (entry file deleted, row kept)", () => {
+    const base = { index: row("L001", "A rule."), files: ["L001-a.md"] };
+    const folded = { index: row("L001", "A rule.", "folded → AGENTS.md"), files: [] };
+    expect(lostLessons(folded, base, folded, base)).toEqual([]);
+    expect(lostLessons({ index: "", files: [] }, base, folded, base)).toEqual([
+        "ours L001 is missing from the merge: L001-a.md",
+        "theirs L001 is missing from the merge: A rule.",
+    ]);
+});
+
 test("merge-check fails closed when a parent cannot be read", () => {
     const script = join(import.meta.dir, "lessons.ts");
-    const run = Bun.spawnSync(["bun", script, "merge-check", "no-such-ref-for-merge-check"], { stdout: "pipe", stderr: "pipe" });
+    const repoRoot = join(import.meta.dir, "..", "..", "..", "..");
+    const run = Bun.spawnSync(["bun", script, "merge-check", "no-such-ref-for-merge-check"], {
+        cwd: repoRoot,
+        stdout: "pipe",
+        stderr: "pipe",
+    });
     expect(run.exitCode).not.toBe(0);
     expect(run.stderr.toString()).toMatch(/cannot read docs\/lessons at|no merge base of HEAD/);
 });

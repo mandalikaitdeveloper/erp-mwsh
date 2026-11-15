@@ -206,7 +206,8 @@ Plan stop and the end):
 1. **Ready** (Standard, Full), at the end of `feature-discovery`. The user confirms the problem,
    the rules, the examples, and the `ASSUMPTION` rows. The discovery question rounds come before
    it; they are part of this stop, not blockers.
-2. **Start bundle** (Standard, Full), after the doc review is `APPROVED`. In one message, the
+2. **Start bundle** (Standard, Full), after the doc review is `APPROVED`, or right after the
+   plan when the roster names `Doc reviewer: none` (inline only, §7). In one message, the
    user approves the design and the plan as one set, chooses the execution mode, and fills any
    `PENDING` roster field. The roster itself is asked earlier, in `start-feature` step 4.
    **Plan stop** (Fast, Bug), after the board of the plan mini. In one message, the user
@@ -219,8 +220,8 @@ Plan stop and the end):
 **Plan gate** (every tier and job). Before the user approves the plan (start bundle or Plan
 stop), write only these planning artifacts:
 
-- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), and the status row in
-  `docs/prd/README.md`;
+- `docs/plans/`, `docs/modules/`, `docs/reviews/` (the doc reviews), the ADRs of the change in
+  `docs/architecture/`, and the status row in `docs/prd/README.md`;
 - `.design-board/` and scratch in `/tmp/<topic>/`, which is never committed.
 
 A branch or a worktree for the plan is allowed. Every other path waits for the approval:
@@ -231,7 +232,9 @@ executor rule still applies.
 
 **Executor rule.** No executor has a default. Ask one executor per track, once per plan.
 `Main executor` runs the contract track, or the only track. Each other track (`be`, `fe`,
-`be-<module>`) gets its own question. Ask in `start-feature` step 4 (Standard, Full) or in the
+`be-<module>`) gets its own question. In solo mode one `Main executor` may run the contract and
+the `be` track together. In team mode the contract track belongs to `ARC` and `be` to `BE`: ask
+them as two questions, also when one holder holds both positions. Ask in `start-feature` step 4 (Standard, Full) or in the
 Plan stop (Fast, Bug). A track the plan does not have gets no question. A plan mini has one
 track, so it has no `Parallel executors` field; a second track escalates the tier (§2.0 rule 4).
 
@@ -251,7 +254,7 @@ when its own work is done: self-review row, commit, and PR or hand-off. It never
 the work of another position. A session acts only for the positions its holder has in the
 plan's `Positions:` line. A task whose `Owner` position the session does not hold is out of
 scope: stop and report the hand-off (next position and its holder). A holder of several
-positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `QA`.
+positions continues only into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`.
 
 Between the stops, the gates do not wait for the user. A security finding gets its disposition
 and its fix. The CODE review loop runs until `APPROVED`
@@ -425,12 +428,15 @@ reply does not mean that a worker failed: check its status before you launch it 
   |---|---|---|---|---|---|---|
 
   `Stage` is `task`, `launch`, `security`, `self-review <code>`, `review-<STAGE>`, `qa`,
-  `verify`, or `cleanup`. A review row covers the whole loop: the round range, the final
-  verdict, and the approved SHA in `Exit`, and the review files in `Evidence`. Write it when the
-  loop ends. A `qa` row names the QA report and its result.
+  `verify`, or `cleanup`. A review row covers one round: the round number in `Task`, the
+  verdict and the reviewed SHA in `Exit`, and the review file in `Evidence`
+  (`orchestrator/references/review-loop.md`). A `qa` row names the QA report and its result.
 - Only the plan's owner writes the ledger: the agent that runs `feature-execute` inline, or the
   orchestrator. A worker or subagent reports its rows in its final report. The owner copies
-  them in.
+  them in. In team mode each position writes its own rows while it is the only writer of the
+  plan: `ARC` on `<branch>` (and the `self-review SA` row, `docs/team.md` → Review rules), `BE`
+  and `FE` in their track PRs (append-only rows; the merge keeps both sides), and `QA` on the
+  integrated `<branch>`.
 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`

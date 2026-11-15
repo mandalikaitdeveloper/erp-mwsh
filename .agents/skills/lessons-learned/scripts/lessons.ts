@@ -191,6 +191,7 @@ export type LessonSide = { index: string; files: string[] };
  * has an entry file with its slug (a renumbered lesson keeps its slug), or, for a folded lesson
  * with no file, an index row with its rule text. A folded rule that one side reworded counts as
  * kept when the reworded text is in the merge and its row keeps the date, area, and status.
+ * A lesson that one side folded (entry file deleted, row kept) counts as kept by its rule text.
  * `base` is the merge base: it tells a reworded lesson from two lessons that share a new slug.
  */
 export function lostLessons(merged: LessonSide, ours: LessonSide, theirs: LessonSide, base: LessonSide): string[] {
@@ -223,9 +224,13 @@ export function lostLessons(merged: LessonSide, ours: LessonSide, theirs: Lesson
                 continue;
             }
             const slug = slugOf(file);
+            // A slug added on both sides is one lesson when the rule text is the same, and two
+            // lessons when it differs. The check allows one entry per slug, so the second lesson
+            // gets a new slug at the merge; its rule text in the index is then its identity.
             const addedTwice = !baseSlugs.has(slug) && oursSlugs.has(slug) && theirsSlugs.has(slug);
-            const needed = addedTwice ? 2 : 1;
-            if ((keptSlugs.get(slug) ?? 0) < needed) lost.push(`${name} ${id} is missing from the merge: ${file}`);
+            // A lesson that the other side folded has no entry file; its index row keeps the rule.
+            const kept = addedTwice ? keptRules.has(rule) : (keptSlugs.get(slug) ?? 0) > 0 || keptRules.has(rule);
+            if (!kept) lost.push(`${name} ${id} is missing from the merge: ${file}`);
         }
     }
     return lost;

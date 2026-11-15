@@ -10,7 +10,7 @@ the code, so the plan does not repeat it. Templates: `templates/plan.md` (Standa
 `templates/plan-mini.md` (Fast, Bug).
 
 Plan gate (flow §5): until the plan is approved, change only `docs/plans/`, `docs/modules/`,
-`docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
+`docs/architecture/` (ADR drafts), `docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, and `/tmp/<topic>/`. Every
 other path waits, on every tier. "Skip the plan" from the user counts as the approval.
 
 Owner (`docs/team.md`): `ARC` writes the plan, the plan mini included. In `solo` mode the one
@@ -26,8 +26,9 @@ developer holds `ARC`.
    board draws them. No per-position groups and no `## Per position` table: the last task names
    the hand-off. A fourth task, a second track, or a Standard trigger means a wrong tier:
    escalate (flow §2.0 rule 4).
-4. Fill `## Execution Context`: mode `1`, `Main executor: PENDING`, the reviewer from the step 0
-   line, the cap, `Team mode`, and `Positions`. `Finish` is `stop before push` unless the user
+4. Fill `## Execution Context`: mode `1`, `Transport: inline`, `Main executor: PENDING`, the
+   reviewer from the step 0 line, the cap, `Team mode`, and `Positions`. A plan mini has no
+   other roster field (`templates/plan-mini.md`). `Finish` is `stop before push` unless the user
    named another.
 5. Run `design-board` with `--plan <plan>` (no `--open` needed; give the user the path).
    Commit the plan mini with the first task, or alone as `docs(plan): <topic>`.
@@ -40,30 +41,30 @@ developer holds `ARC`.
 
 **Gate:**
 - Classify escalated fixes touching both `apps/api` and `apps/web` as Full tier (L143).
-- Full tier: the module docs exist (`feature-design`). The user approves them together with the
-  plan in the start bundle (flow §5).
-- Standard tier: no module docs needed before the plan. The plan starts with a short design
-  note. If the change alters module behavior, the last task updates `docs/modules/<module>/`.
+- `feature-discovery` passed the Ready stop, and `feature-design` wrote the module docs: the
+  folder on Full, the delta in the touched files on Standard. The user approves the docs
+  together with the plan in the start bundle (flow §5), not before.
 
 ## Steps
 
-1. **Read** the approved module docs (Full) or run discovery on the affected code (Standard,
-   `docs/conventions/discovery.md`), the rules of each track (`backend-dev-flow/references/rules.md`,
+1. **Read** the module docs that `feature-design` wrote (Full: the folder; Standard: the delta;
+   the user approves them in the start bundle), the affected code (`docs/conventions/discovery.md`), the rules of each track (`backend-dev-flow/references/rules.md`,
    `frontend-dev-flow/references/rules.md`), and the layer → skill maps in
    `backend-dev-flow` and `frontend-dev-flow`.
 2. **Write the change brief** (5–10 lines): what changes, why, links to the module doc sections,
-   non-goals. Standard tier adds the design note here: approach, permissions, data change,
-   contract change, and the codebase findings (`docs/conventions/discovery.md` §5).
+   non-goals. Standard tier links the module docs delta and adds the codebase findings
+   (`docs/conventions/discovery.md` §5).
    Check existing module README rule and AC IDs before assigning new IDs (L146).
-   - A Standard change without module docs still needs diagrams when it changes structure.
+   - A platform change with no module folder still needs diagrams when it changes structure.
      A platform or architecture change writes an ADR in `docs/architecture/` with Mermaid
      blocks: topology, dependencies, request flow, and an ERD when tables change. A module
-     change updates the module's `data.md` or `flow.md` instead. The design note links them.
+     change updates the module's `data.md` or `flow.md` instead. The change brief links them.
 3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`.
 4. **Write the ownership table** for every track (rules below).
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
    from `start-feature` step 4 (`Transport`, `Orchestrator`, executors, `Doc author`, reviewers,
-   cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Keep `PENDING`
+   cap, finish, `GitHub tracking`, `Team mode`, `Positions`). Team mode: the contract executor
+   (`ARC`) and the `be` executor (`BE`) are two fields, also with one holder. Keep `PENDING`
    for every field not decided yet. `Execution mode` is always `PENDING` here: the start bundle
    asks it. Every executor field follows the Executor rule (flow §5 →
    Executor rule): never pre-filled, and a `PENDING` executor blocks execution.
@@ -72,13 +73,14 @@ developer holds `ARC`.
    (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
    each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the
    task graph. In a pipeline, the orchestrator runs the PLAN review loop first;
-   inline, when `Doc reviewer` is not `none`, run `.agents/prompt-review.md` stage PLAN first.
-   On Standard, that stage is one combined DESIGN+PLAN review of the module docs delta and the
-   plan (flow §7).
+   inline, when `Doc reviewer` is not `none`, run `.agents/prompt-review.md` stage PLAN first
+   (Full; its DESIGN review ran in `feature-design`). On Standard, that stage is one combined
+   DESIGN+PLAN review of the module docs delta and the plan (flow §7).
    Then ask the start bundle in one message (flow §5): the module docs, the plan, the execution
    mode, and every `PENDING` executor, each as a choice. Record the answers in the plan.
-8. **Self-review and hand-off.** Before the start bundle, `ARC` checks the plan against the
-   checklist and adds the ledger row `self-review ARC`. After the approval, `ARC` commits the
+8. **Self-review and hand-off.** When `ARC` writes the plan, it copies the SA self-review from
+   the SA hand-off note as the first ledger row `self-review SA`. Before the start bundle, `ARC`
+   checks the plan against the checklist and adds the ledger row `self-review ARC`. After the approval, `ARC` commits the
    contract lock task (team mode) and hands the contract SHA to `BE` and `FE` with their holders'
    names. Then `ARC` stops, unless the same holder also holds the next position
    (`docs/team.md` → Position boundary).
@@ -95,17 +97,18 @@ developer holds `ARC`.
 |---|---|
 | `#` | `T1`, `T2`, … Numbers are labels, not order. `Depends` sets the order |
 | `Track` | `contract`, `be`, `fe`, `be-<module>` (a second backend module), `docs`, or `qa` |
-| `Owner` | Exact header `Owner` (`design-board` reads it). One position code: `SA`, `ARC`, `BE`, `FE`, or `QA` (`docs/team.md` → Positions). `ARC` for `contract`, `BE` for `be` and `be-<module>`, `FE` for `fe`, `SA` or `ARC` for `docs`, `QA` for `qa`. An executor session runs only the tasks whose owner position its holder holds (`docs/team.md` → Position boundary) |
+| `Owner` | Exact header `Owner` (`design-board` reads it). One position code: `SA`, `ARC`, `BE`, `FE`, or `QA` (`docs/team.md` → Positions). `ARC` for `contract`, `BE` for `be` and `be-<module>`, `FE` for `fe`, `SA` for discovery docs and `ARC` for the records task in `docs`, `QA` for `qa`. An executor session runs only the tasks whose owner position its holder holds (`docs/team.md` → Position boundary) |
 | `Layer` | The layer name from the dev-flow map: migration, shared contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
-| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
+| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
 | `Verification` | A command, or `visual: <screen>` for presentation-only UI. A web `.test.ts` file and a hook `use.*.test.tsx` file run with `test:logic`; any other `.test.tsx` file runs with `test:ui` (L102, `apps/web/vitest.logic.config.ts`) |
 | `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
 0. **Group by position.** Write one table. Order the rows by position in hand-off order:
-   `SA` → `ARC` → `BE` / `FE` → `QA`. Leave out the group of an `n/a` position. Each group ends
-   with two rows:
+   `SA` → `ARC` → `BE` / `FE` → `ARC` (records) → `QA`. Leave out the group of an `n/a`
+   position. Each group ends with two rows (the `ARC` records group has only its `hand-off` row;
+   `self-review ARC` is written once):
    - a `self-review` row (Layer `self-review`): the checklist the position runs, recorded as
      the ledger row `self-review <code>`;
    - a `hand-off` row (Layer `hand-off`): the commit or PR, the next position and its holder,
@@ -144,9 +147,11 @@ developer holds `ARC`.
 4. **No code** in the plan. Add a short note under the table only for a decision the skill
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
-5. **Docs last.** The last task updates `docs/modules/<module>/` (status `implemented`). A task
-   that adds or changes endpoints also updates the Postman collection and, for UI scope, the
-   UIT document (`module-documentation` → ERP records).
+5. **Docs last.** The records task (`ARC`) updates `docs/modules/<module>/` (status
+   `implemented`), the PRD row, and, when endpoints change, the Postman collection
+   (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
+   branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
+   document; a running scope whose plan already names a UIT document keeps it.
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
    gate runs per track on Full, and once for the whole branch on Standard (flow §7). Do not list them as tasks. The QA final
    review is the exception: it is the `QA` group of tasks (rule 0). The `orchestrator` calls this point the track's "security
@@ -175,8 +180,11 @@ One row per track. A worker writes only its `May write` paths.
   `apps/web/src/features/rbac/permission/permission-scopes.ts`: each new key needs a scope
   there, or `apps/web/src/test/rbac/permission-scopes.test.ts` fails (`frontend-auth`
   Checklist A).
-- `docs/qa/<date>-<topic>.md` belongs to `QA` on `<branch>`, after the tracks merge. No other
+- `docs/qa/<date>-<topic>.md` belongs to `QA` on `<branch>`, after the records commit. No other
   track writes it.
+- Team mode: `ARC` owns only the §6.3 Backend data and Contract rows. Each other §6.3 file has
+  one writing position in the plan: `BE` for backend wiring (`app.routes.ts`), `FE` for frontend
+  wiring (`routeTree.gen.ts`, `permission-scopes.ts`).
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
@@ -199,7 +207,7 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
 - [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
-- [ ] The last task updates the module docs.
+- [ ] The records task updates the module docs, the PRD row, and Postman; no new UIT document.
 - [ ] `Execution Context` exists. Roster answers are copied; undecided fields and
       `Execution mode` are `PENDING`.
 - [ ] No pasted code beyond short notes.

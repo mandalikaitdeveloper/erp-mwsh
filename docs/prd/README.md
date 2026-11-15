@@ -16,10 +16,10 @@ row (`docs/ai-development-flow.md` §6.3).
 
 | Status | Meaning | Set by |
 |---|---|---|
-| `idea` | Named, no module docs yet | the user, or `feature-design` step 6 (row added with the approval) |
+| `idea` | Named, no module docs yet | the user, or `feature-discovery` when it creates the module folder |
 | `ready` | Discovery passed the Ready stop (BR and AC rows), no approved docs yet | `feature-discovery`, at the Ready stop |
-| `designed` | Module docs approved, no plan | `feature-design` step 6, after the approval |
-| `planned` | Plan approved (`docs/plans/`) | `feature-plan` step 8, with the plan link |
+| `designed` | Module docs written and committed (Full: DESIGN review closed); not approved yet, the start bundle approves them with the plan | `feature-design` step 7 |
+| `planned` | Design and plan approved in the start bundle (`docs/plans/`) | `feature-plan` step 9, with the plan link |
 | `in progress` | Plan running | `feature-execute` preflight step 0 |
 | `implemented` | Plan finished; module docs say `implemented` | `branch-finish` step 3 |
 
@@ -80,4 +80,4 @@ A design session can take one of two scopes. Say which one in the `feature-desig
 | `module` | One module, for example a new report or a change to the purchase order flow | One row here; one module folder |
 
 Both scopes produce the same module docs. The plan that follows may cover one module or the
-whole area (`docs/team.md` → Split mode).
+whole area (`docs/team.md` → Rules that change from `solo`).

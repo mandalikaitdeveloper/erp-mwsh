@@ -255,4 +255,7 @@ the evidence owner, who updates and commits the file before the scan runs again.
 `Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high
 or medium finding, continue without a stop.
 Standard and Full: then continue to the code review gate without a user stop. Under the
-`orchestrator`, end with `Outcome: succeeded` (or `checkpoint` for a §5 blocker).
+`orchestrator`, the security launch of a worker ends with `Outcome: checkpoint` and fixes
+nothing (`orchestrator` O6, `orchestrator/references/worker-spec.md`). This checkpoint is a worker hand-back
+to the orchestrator, not a user stop. The continuation launch applies the accepted fixes, runs
+the final track checks, and ends with `Outcome: succeeded`.

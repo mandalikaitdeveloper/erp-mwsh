@@ -1,7 +1,7 @@
 # Coverage, requirement quality, questions, and Ready
 
-`feature-discovery` steps 4–7 use this file. The categories extend the Spec Kit `clarify`
-taxonomy with the domain of this product (`docs/product-context.md`) and the sources in
+`feature-discovery` steps 4–7 use this file. The categories are a coverage taxonomy
+for requirement clarification, extended with the domain of this product (`docs/product-context.md`) and the sources in
 `references/sources.md`.
 
 ## 1. Coverage categories

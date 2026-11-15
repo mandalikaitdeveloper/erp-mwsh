@@ -45,8 +45,9 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
 1. Transport: <proposal> (orca | cli)
 2. Doc author (module docs + plan): <proposal: the orchestrator>
 3. Doc reviewer (DESIGN, PLAN): <agent:model> effort high — family must differ from line 2
-4. Main executor (contract lock + backend track): <agent:model>
-5. Parallel executors: fe = <agent:model>[, be-<module> = <agent:model>]
+4. Main executor (contract lock, or the only track; solo: may also run the backend track): <agent:model>
+5. Parallel executors: be = <agent:model> (team mode, or solo when line 4 does not run it);
+   fe = <agent:model>[, be-<module> = <agent:model>]
 6. Code reviewer (CODE; Full: per track and whole branch; Standard: whole branch only): <agent:model> — family must differ from
    lines 4 and 5
 7. Review cap per stage: 5 (Full); Standard: PLAN 2, whole-branch CODE 2, no DESIGN or per-track CODE review (flow §7)
@@ -71,12 +72,13 @@ then the agent under them:
 - Line 2 (doc author): `SA` writes discovery, README, and `ui.md`; `ARC` writes `api.md`,
   `data.md`, `flow.md`, and the plan. Example: `SA = <name> (claude:opus)`,
   `ARC = <name> (claude:opus)`.
-- Line 4 (main executor): the contract lock belongs to `ARC`, the backend track to `BE`. When
-  two holders differ, split line 4: `contract = <ARC holder> (agent:model)`,
-  `be = <BE holder> (agent:model)`.
-- Line 5: `fe = <FE holder> (agent:model)`.
+- Line 4 (main executor): the contract lock only, `contract = <ARC holder> (agent:model)`.
+- Line 5: `be = <BE holder> (agent:model)` and `fe = <FE holder> (agent:model)`. Ask `be` as its
+  own question, also when one holder holds `ARC` and `BE` (flow §5 → Executor rule).
 - Line 6 (code reviewer): the peer developer (`BE` ↔ `FE`) with an agent of another model family
-  under them. `QA` runs the final review in O7b.
+  under them. When the peer position is `n/a`, or its holder built the track, the agent
+  reviewer is the code reviewer alone (`docs/team.md` → Review rules). `QA` runs the final
+  review in O7b.
 - Position boundary (flow §5): each worker spec names the positions its holder holds. A worker
   that reaches a task of another position stops with `Outcome: checkpoint` and reports the
   hand-off.

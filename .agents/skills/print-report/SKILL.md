@@ -106,19 +106,25 @@ Test-first per `docs/conventions/testing-policy.md`:
   `page`, `take`, `visibleColumns`), and the renderer (escaping, `—` for null). Mock
   `window.open` in a renderer or popup test.
 - **Presentation:** layout and page breaks get visual review, not unit tests.
-- **QA black box:** a print is a user-facing state. Add its cases to the QA report (`docs/qa/`).
+- **QA black box:** a print is a user-facing state. Add its cases to the QA report (`docs/qa/`)
+  when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
 
 ## 6. Plan task rows
 
 Copy and adjust. `Files` lists exact paths.
 
-| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
-|---|---|---|---|---|---|---|---|
-| T1 | contract | shared contract | `packages/shared/src/<module>/<scope>.schema.ts`, `.schema.test.ts` (`<X>_REPORT_COLUMN_KEYS`, `Request/Response<X>ReportSchema`) | `print-report`, `backend-module` | H01, D05 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | – |
-| T2 | be | endpoint | `<module>.service.ts` (`reportRows`), `<module>.controller.ts`, `<module>.route.ts`, `apps/api/src/test/<module>/` | `print-report`, `backend-endpoint`, `backend-testing` | S01, S02, S06, S18, D04, H05 | `bun run --cwd apps/api test src/test/<module>/` (fails first) | T1 |
-| T3 | fe | api-client | `features/<module>/<scope>.service.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `print-report`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T1 |
-| T4 | fe | ui | `features/<module>/components/<x>-print.ts`, `components/index.tsx` | `print-report`, `frontend-ui`, `frontend-auth` | FS01, FS03, FU01, DS-P01 | renderer test (fails first); `visual: print preview A4 landscape` | T3 |
-| T5 | docs | docs | `docs/modules/table-reports.md`, `docs/modules/<module>/api.md`, Postman, QA report cases | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T2, T4 |
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | shared contract | `packages/shared/src/<module>/<scope>.schema.ts`, `.schema.test.ts` (`<X>_REPORT_COLUMN_KEYS`, `Request/Response<X>ReportSchema`) | `print-report`, `backend-module` | H01, D05 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | – |
+| T2 | be | BE | endpoint | `<module>.service.ts` (`reportRows`), `<module>.controller.ts`, `<module>.route.ts`, `apps/api/src/test/<module>/` | `print-report`, `backend-endpoint`, `backend-testing` | S01, S02, S06, S18, D04, H05 | `bun run --cwd apps/api test src/test/<module>/` (fails first) | T1 |
+| T3 | fe | FE | api-client | `features/<module>/<scope>.service.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `print-report`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T1 |
+| T4 | fe | FE | ui | `features/<module>/components/<x>-print.ts`, `components/index.tsx` | `print-report`, `frontend-ui`, `frontend-auth` | FS01, FS03, FU01, DS-P01 | renderer test (fails first); `visual: print preview A4 landscape` | T3 |
+| T5 | docs | ARC | docs | `docs/modules/table-reports.md`, `docs/modules/<module>/api.md`, Postman | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T2, T4 |
+| T6 | qa | QA | qa | `docs/qa/<YYYY-MM-DD>-<topic>.md` → Black box, White box | `docs/qa/README.md` | – | BB cases: print preview, over cap, no permission; WB row per BR; every row PASS | T5 |
+
+Add the `self-review` and `hand-off` rows of each position group from the `feature-plan`
+template (`.agents/skills/feature-plan/templates/plan.md`). The `qa` row exists only when `docs/qa/README.md` requires a
+QA report; otherwise the plan records `QA report: n/a — <reason>`.
 
 ## 7. Checklist
 
@@ -134,7 +140,8 @@ Copy and adjust. `Files` lists exact paths.
 - [ ] Print CSS is grayscale; screen tokens are not used in print (DS-P01).
 - [ ] Keep each quantity on one line when a wide print table gets a larger font (L097).
 - [ ] Global actions send ALL; selected actions send SELECTED with the selected ids.
-- [ ] The QA report and `docs/modules/table-reports.md` list the new dataset.
+- [ ] `docs/modules/table-reports.md` lists the new dataset, and the QA report has its cases
+  when `docs/qa/README.md` requires a report.
 
 ## 8. Anti-patterns
 

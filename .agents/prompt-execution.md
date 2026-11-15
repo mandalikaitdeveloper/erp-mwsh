@@ -41,7 +41,8 @@ Follow the repository execution workflow. Required:
    silence. Record my choice in the plan's `Execution Context`.
    If a roster field (`Main executor`, `Parallel executors`, `Doc reviewer`, `Code reviewer`,
    `Review cap`, `Finish`, `GitHub tracking`, `Positions`, `QA report`) is `PENDING`, ask it in the same
-   message (`start-feature` step 4). Ask each track executor as a choice with no default; a
+   message (`start-feature` step 4). A plan mini runs in mode 1 after its Plan stop and has only
+   the fields of `feature-plan/templates/plan-mini.md`; do not ask the others. Ask each track executor as a choice with no default; a
    `PENDING` executor blocks every task (flow §5 → Executor rule). If this session's
    `agent:model` is not the executor of the track it builds, stop and ask.
 5. Every task row must have `REQUIRED SKILL` and `Verification`. If one is missing, STOP, fix the plan, and do not infer the skill from

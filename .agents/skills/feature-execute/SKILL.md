@@ -18,10 +18,12 @@ Stop before any code when one of these fails:
 - [ ] `Execution mode` is `1` or `2`; the user chose it in the start bundle (a plan mini runs
       in mode 1). If `PENDING`, ask the question of `docs/ai-development-flow.md` §5 with the
       start bundle. Never infer it.
-- [ ] The roster in `Execution Context` is filled: `Main executor`, `Parallel executors`
-      (`none` is a valid answer), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`,
+- [ ] The roster in `Execution Context` is filled. Full plan: `Main executor`, `Parallel executors`
+      (`none` only for a track the plan does not have), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`,
       `GitHub tracking` (`yes` or `no`), `Positions` (`SA=..; ARC=..; BE=..; FE=..; QA=..`), and
-      `QA report` (`docs/qa/<file>.md` or `n/a — <reason>`).
+      `QA report` (`docs/qa/<file>.md` or `n/a — <reason>`). Plan mini: only `Plan approved`,
+      `Transport`, `Main executor`, `Code reviewer`, `Review cap`, `Finish`, `Team mode`, and
+      `Positions` (`feature-plan/templates/plan-mini.md`); its `QA report` line is in `## Record`.
       If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
       Never fill a role from detection, an earlier run, or silence.
 - [ ] **Executor rule** (flow §5): each track executor was asked as a choice with no default.
@@ -30,6 +32,7 @@ Stop before any code when one of these fails:
 - [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
       (`.agents/prompt-review.md` rule 1).
 - [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
+      A `hand-off` row has `none (hand-off)` and loads no skill (`feature-plan` → Task rules).
 - [ ] You are on the plan's branch or worktree, not `main`.
 - [ ] `Transport` is recorded. Who checks it:
       - **Controlling session** (the user opened it): `inline` → continue. `cli` or `orca` → use
@@ -44,7 +47,8 @@ Stop before any code when one of these fails:
 plan's `Positions:` line. This session acts only for the positions its holder has. When the
 owner position belongs to another holder, stop and report the hand-off: the next position and
 its holder (`docs/team.md` → Position boundary). A holder of several positions continues only
-into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `QA`. Solo mode skips this check.
+into positions it holds, in the order `SA` → `ARC` → `BE`/`FE` → `ARC` (records) → `QA`. Solo
+mode skips this check.
 
 ## 2. Preflight (once per track)
 
@@ -141,7 +145,8 @@ After the last task of a track:
    slip, becomes a lesson (`lessons-learned`).
 3. Last track only, plan owner: run the plan's `docs` tasks now. Without a `docs` task, make the
    status edits (`branch-finish` §3: module docs items `implemented`, `docs/prd/README.md`
-   rows). Commit them. The last CODE review must see them (flow §7).
+   rows). Commit them. The last CODE review must see them (flow §7). Team mode: the records
+   task belongs to `ARC`; a builder session hands off to the `ARC` holder instead.
 4. Run the code review gate. **Full tier:** after each track. **Standard tier:** once, after the
    last track, on `git diff <base>..HEAD` (flow §7, cap 2 rounds); skip it for earlier tracks.
    The gate is the CODE review by the plan's `Code reviewer`
@@ -149,8 +154,9 @@ After the last task of a track:
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
    review gate on its own code. Record the findings. Do not stop for the user. Team mode: the
    peer position (`BE` for `fe`, `FE` for `be`) runs this review with an agent reviewer of
-   another model family under it (`docs/team.md` → Review rules).
-   Before you request it, reconcile the UIT and security evidence summaries with the latest code.
+   another model family under it. When the peer position is `n/a`, or its holder built the
+   track, the agent reviewer is the CODE reviewer alone (`docs/team.md` → Review rules).
+   Before you request it, reconcile the security evidence summaries with the latest code.
    Label old rows superseded, and keep pending rows inside their table (L077).
 5. Fix the accepted findings test-first. Rerun the affected checks. Send the next round to the
    reviewer in a new session, up to the `Review cap` (Standard: 2 rounds in total, the fix check
@@ -162,7 +168,8 @@ example a review cap reached with high or medium findings open). Never skip a ga
 track was small.
 
 **Hand-off (team mode).** After the track's CODE review is `APPROVED`, commit, open or update
-the track PR, and report the hand-off to `QA` (`docs/team.md` → Hand-offs). Then stop. The
+the track PR, and report the hand-off to the next position: `ARC` for the records task, then
+`QA` (`docs/team.md` → Hand-offs). Then stop. The
 QA final review (`docs/qa/README.md`) runs in the QA holder's session, never as a continuation
 of a builder session that does not hold `QA`.
 
@@ -207,15 +214,16 @@ before you dispatch again or take over its work.
 | RED test passes before the code exists | The test is wrong or the behavior already exists. Fix the test or tell the user |
 | Verification fails | `bug-fix` §1–§6 only. Skip its §7–§8: the task's `Verification` and the track gates cover the fix. Put the root cause in the ledger row and write the lesson (`lessons-learned`). Do not stack guesses |
 | Three failed fixes for one problem | Stop. Report the attempts and the evidence |
-| Contract change needed after the lock | Stop the `fe` track. The `be` owner changes the contract and records a new SHA |
+| Contract change needed after the lock | Stop the `fe` track. Solo: the `be` owner changes the contract and records a new SHA. Team: hand off to `ARC`; the `ARC` holder changes the contract and records a new SHA. A `BE` session never edits contract files in team mode |
 | Tool or service missing (bun, Postgres, Redis) | Report the step that cannot run. The task is not done |
 | Test refuses the target (`Destructive tests require ...`) | The `.env.test` target is wrong. Fix the environment; never weaken the guard |
 
 ## 7. End
 
 When every task and both gates are closed, report the ledger and go to `branch-finish`. Team
-mode: go to `branch-finish` only when this session holds `QA` and the QA report is PASS;
-otherwise end with the hand-off.
+mode: go to `branch-finish` only when this session holds `QA`, and the QA report is PASS or the
+plan records `QA report: n/a — <reason>` where `docs/qa/README.md` → When a report is required
+allows it (Fast, Bug). Otherwise end with the hand-off.
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
 Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
 verify is `branch-finish` §2. It reuses the O7 output only when no commit followed the baseline.

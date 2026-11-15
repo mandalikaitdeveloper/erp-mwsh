@@ -61,14 +61,16 @@ only for the positions of its holder (`docs/team.md` → Position boundary).
 Then route:
 - `bugfix`, `hotfix` → steps 1–3 here (branch), then `bug-fix`. Skip step 4; ask the reviewer
   in the step 0 line.
-- `chore`, `docs` → steps 1–3, then edit. Skip step 4. A `docs` job that touches `.agents/`,
+- `chore`, `docs` → steps 1–3, then the plan mini (`feature-plan` → Plan mini) and its Plan
+  stop (flow §5), then edit. Skip step 4. A `docs` job that touches `.agents/`,
   the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
   and a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`,
   name a reviewer of another model family in the step 0 line (flow §2.0). Ask the user for its
   CLI, model, and effort before launch (`.agents/prompt-review.md` rule 9). Propose effort
   `high`: this is a DESIGN review (rule 7, L012). Then run
   `.agents/prompt-review.md`, stage DESIGN, on the final commit before the PR.
-- `refactor` → steps 1–3. Step 4 on Standard or Full. Design only on Full.
+- `refactor` → steps 1–3. Fast: the plan mini and its Plan stop, then edit. Standard or Full:
+  step 4, then the phases of the tier.
 - `feature` → steps 1–4 (step 4 on Standard or Full).
 - Any job that escalates to Standard or Full runs step 4 before its next edit.
 
@@ -169,7 +171,9 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    this session's (`roster.md` §4). Never OpenCode as a reviewer.
 
    **Executor rule** (flow §5 → Executor rule): ask one executor question per track (`Main executor`,
-   `be`, `fe`), each as a choice. Never pre-fill an answer or mark a default as chosen. Silence,
+   `be`, `fe`), each as a choice. Solo: one `Main executor` may run the contract and `be` tracks.
+   Team: ask the contract executor (`ARC`) and the `be` executor (`BE`) as two questions, also
+   when one holder holds both. Never pre-fill an answer or mark a default as chosen. Silence,
    "ok", or "lanjut" leaves the field `PENDING`. Any `PENDING` executor blocks execution.
 5. Team mode only: ask the holder of every position the job needs, in the same message
    (`docs/team.md` → Positions). Offer the holder from `docs/team.md` as the first option and
@@ -187,19 +191,23 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    approved. `tidak` → nothing on GitHub beyond the PR. Record the answer as `GitHub tracking`
    in the plan's `Execution Context`.
 7. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
-   Inline records `Transport: inline`, `Orchestrator: none`, `Main executor: <this session's
-   agent:model>`, `Parallel executors: none`, `Doc author: <this session's agent:model>`, and
-   `Team mode` from `docs/team.md`, `Positions` (solo: this developer in every position; team:
-   the answers to step 4.5), plus the answers to step 4.4. `Base commit` and
-   `Environment per track` stay `PENDING`; `feature-execute` §2 fills them.
+   Inline records `Transport: inline`, `Orchestrator: none`, `Doc author: <this session's
+   agent:model>`, `Team mode` from `docs/team.md`, `Positions` (solo: this developer in every
+   position; team: the answers to item 5), and the answers to item 4. Copy each track executor
+   only as the user chose it; a track without an explicit answer stays `PENDING` (Executor
+   rule). `Base commit` and `Environment per track` stay `PENDING`; `feature-execute` §2 fills
+   them.
 
-Then go to the next phase of the tier in `docs/ai-development-flow.md` §3: `feature-discovery`
-(Standard and Full), which ends at the Ready stop; then Design (Full) or Plan (Standard). In
-`team` mode `SA` runs discovery and `ARC` runs design and plan.
+Then go to the next phase of the tier in `docs/ai-development-flow.md` §3. Standard and Full:
+`feature-discovery`, which ends at the Ready stop; then `feature-design` (Full: the module docs
+folder; Standard: the delta in the touched files); then `feature-plan`; then the doc review
+(Standard: one combined DESIGN+PLAN review); then the start bundle. In `team` mode `SA` runs
+discovery and writes the README and the `ui.md` requirements (Screen flow, Elements); `ARC`
+writes `api.md`, `data.md`, `flow.md`, the ADRs, and the plan.
 
 Plan gate (flow §5): until the plan is approved, change only planning paths: `docs/plans/`,
-`docs/modules/`, `docs/reviews/`, the `docs/prd/README.md` row, `.design-board/`, and
-`/tmp/<topic>/`. Every other path waits, on every tier.
+`docs/modules/`, `docs/architecture/` (ADR drafts), `docs/reviews/`, the `docs/prd/README.md`
+row, `.design-board/`, and `/tmp/<topic>/`. Every other path waits, on every tier.
 
 ## After the branch
 

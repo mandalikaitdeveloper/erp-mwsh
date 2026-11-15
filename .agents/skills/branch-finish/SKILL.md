@@ -12,12 +12,14 @@ description: 'Closes a branch: one full verify on the final commit, security and
 - [ ] Every plan task has a ledger row with a commit (or the bug report exists).
 - [ ] The security and code review gates of every touched track are closed, with
       dispositions recorded.
-- [ ] Every position in the plan's `Positions` line has its `self-review <code>` ledger row
-      (`docs/team.md` → Review rules).
+- [ ] Every position with a task group in the plan (not `n/a`) has its `self-review <code>`
+      ledger row (`docs/team.md` → Review rules).
 - [ ] The QA report `docs/qa/<YYYY-MM-DD>-<topic>.md` exists with `Result: PASS`, no open high
       or medium finding, and the QA sign-off, when `docs/qa/README.md` → When a report is
       required says so. Otherwise the plan records `QA report: n/a — <reason>`. In `solo` mode the
-      user signs the black box part in the end stop (§5).
+      user signs the black box part in the end stop (§5): until then the report may show
+      `Result: PENDING (user black box sign-off)` with every other row PASS. Write the result and
+      the sign-off after the user's answer, before you claim `Ready for PR`.
 - Fast tier (plan mini): skip the gate, self-review, and QA items above. The verify output goes in the PR body. A
   change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
@@ -41,8 +43,10 @@ A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
 After merging main, run typecheck and affected tests for every file changed by both branches (L151).
 
-Run the full gate for each touched track once, on the final commit. Reuse the `orchestrator` O7
-integration output when no commit followed it, and cite its ledger row. Never run the same gate
+Run the full gate for each touched track once, on the final commit. This holds for every tier,
+Bug and Fast included. Reuse the `orchestrator` O7 integration output when every later commit
+only adds the QA report (`docs/qa/`), review records (`docs/reviews/`), or ledger rows
+(`POLICY.md` → Manual merge rule, item 3), and cite its ledger row. Never run the same gate
 twice on one commit:
 
 - `apps/api`, `packages/shared` → `backend-verify`
@@ -71,7 +75,7 @@ Then run the three repo checks below on the final commit; CI also runs the first
 While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
 
 Earlier output does not count once the code changed after it (the O7 reuse above is the one
-exception, and only for the same commit). A step that cannot run
+exception, and only when no code or docs outside those paths changed). A step that cannot run
 (Postgres or Redis down, no `apps/api/.env.test`) makes the readiness
 `Implementation complete` at most; say which step.
 
@@ -99,7 +103,8 @@ Check these. The status edits were made before the last CODE review round (`feat
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
-  finish report ends with its `Lessons:` line.
+  finish report ends with its `Lessons:` line. Skip it for a Bug job whose plan mini `## Record`
+  already has the `Lessons:` line from `bug-fix` §8; cite that line.
 - When `check` warns past the fold threshold, add `Fold due: N active lessons`. The fold runs on its
   own `docs/lessons-fold-YYYY-MM-DD` branch (`lessons-learned` → Fold). Do not fold on this branch.
 

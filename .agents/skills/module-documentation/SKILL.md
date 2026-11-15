@@ -151,6 +151,9 @@ that docs and code agree.
 - [ ] `SOP decisions` lists each choice with its rule ID.
 - [ ] A module that touches money, stock, permissions, imports, exports, or scoped data has an
       `Abuse cases` table, and each row names its rule ID and test (T11).
-- [ ] The Postman collection and the QA report match the change, or the plan records N/A.
+- [ ] Design: the plan names the QA report path and its scope (the ACs for black box, the BRs
+      for white box), or records `QA report: n/a — <reason>` where `docs/qa/README.md` allows it.
+- [ ] Finish (`branch-finish`): the Postman collection matches the change, and the QA report
+      has a result for every planned case and the QA sign-off.
 - [ ] A module with new models has the `Normalization` table in `data.md`, and a `Reference check` when it used another schema.
 - [ ] Links between files resolve.
