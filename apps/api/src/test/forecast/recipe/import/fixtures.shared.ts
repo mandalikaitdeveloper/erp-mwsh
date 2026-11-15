@@ -2,47 +2,31 @@ import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { FG_RECIPE_IMPORT_REQUIRED_HEADERS } from "@erp/shared/forecast/recipe/import/import.schema";
+import { deleteItemLeftovers, deleteItems } from "../../../inventory/fg/fg-item.fixture.js";
+import { fgItem, fixtureUnit, rmItem } from "../recipe-item.fixture.js";
 
+// Plan T12: the import fixtures on the item master. `code` of an FG and `barcode` of an RM are the item SKU
+// (the recipe wire keeps those names; IM1b).
 const PREFIX = "RCP-IMP-";
-const ACTOR = "recipe.import.fixture@test.local";
 const importIds = new Set<string>();
+const itemIds = new Set<string>();
 
 export const trackImportId = (importId: string): void => {
   importIds.add(importId);
 };
 
-export const createImportFG = async (suffix: string, isOthers = false) => prisma.finishGood.create({
-  data: {
-    code: `${PREFIX}${suffix}`,
-    slug: `${PREFIX}${suffix}`.toLowerCase(),
-    name: `Recipe Import FG ${suffix}`,
-    is_others: isOthers,
-    updated_by: ACTOR,
-  },
-});
+export const createImportFG = async (suffix: string, isOthers = false) => {
+  const item = await fgItem(`${PREFIX}${suffix}`, { name: `Recipe Import FG ${suffix}`, is_others: isOthers });
+  itemIds.add(item.id);
+  return { ...item, code: item.sku };
+};
 
+/** An RM item whose SKU is `barcode` (any text, not necessarily prefixed; the fixture tracks the id). */
 export const createImportRM = async (suffix: string, barcode: string, isOthers = false) => {
-  const unit = await prisma.unit.upsert({
-    where: { slug: "rcp-imp-unit" },
-    create: { name: "RCP-IMP-Unit", slug: "rcp-imp-unit" },
-    update: {},
-  });
-  const category = await prisma.rawMatCategories.upsert({
-    where: { slug: "rcp-imp-category" },
-    create: { name: "RCP-IMP-Category", slug: "rcp-imp-category" },
-    update: {},
-  });
-  return prisma.rawMaterial.create({
-    data: {
-      name: `Recipe Import RM ${suffix}`,
-      slug: `${PREFIX}RM-${suffix}`.toLowerCase(),
-      barcode,
-      unit_id: unit.id,
-      raw_mat_categories_id: category.id,
-      is_others: isOthers,
-      updated_by: ACTOR,
-    },
-  });
+  const unit = await fixtureUnit("rcp-imp-unit", "RCP-IMP-Unit");
+  const item = await rmItem(barcode, { name: `Recipe Import RM ${suffix}`, unit_id: unit, is_others: isOthers });
+  itemIds.add(item.id);
+  return { ...item, barcode: item.sku };
 };
 
 const escape = (value: string): string => /[",\r\n]/.test(value)
@@ -63,9 +47,19 @@ export const cleanupImportFixtures = async (): Promise<void> => {
     await redisClient.del(...ids.flatMap((id) => [`recipe:import:request:${id}`, `recipe:import:lock:${id}`]));
   }
   importIds.clear();
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: `${PREFIX}rm-`.toLowerCase() } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-imp-category" } });
+  const tracked = [...itemIds];
+  itemIds.clear();
+  // Items by tracked id and by prefix: a test can fail before it tracks the item it created.
+  const where = { OR: [{ id: { in: tracked } }, { sku: { startsWith: PREFIX } }] };
+  const found = (await prisma.item.findMany({ where, select: { id: true } })).map((row) => row.id);
+  if (found.length > 0) {
+    await prisma.fGRecipeItem.deleteMany({ where: { OR: [{ fg_id: { in: found } }, { rm_id: { in: found } }] } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: found } } });
+    await deleteItems({ id: { in: found } });
+    // A test can change a SKU: drop the registry rows of the items by item id as well (IM1 test data only).
+    await prisma.itemSkuRegistry.deleteMany({ where: { item_id: { in: found } } });
+  }
+  await deleteItemLeftovers(PREFIX);
   await prisma.unit.deleteMany({ where: { slug: "rcp-imp-unit" } });
 };
 

@@ -29,7 +29,7 @@ describe("recipe import bulk apply", () => {
       const released = new Promise<void>(resolve => { release = resolve; });
       const locked = new Promise<void>(resolve => { ready = resolve; });
       const holder = prisma.$transaction(async tx => {
-        await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg.id} FOR UPDATE`;
         ready(); await released;
       }, { timeout: 10000 });
       await locked;
@@ -38,7 +38,7 @@ describe("recipe import bulk apply", () => {
           const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
             SELECT COUNT(*)::int AS count FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock'
-              AND query ILIKE '%finish_goods%' AND query ILIKE '%FOR UPDATE%'
+              AND query ILIKE '%FROM items%' AND query ILIKE '%FOR UPDATE%'
           `;
           if ((state?.count ?? 0) >= minimum) return;
           await Bun.sleep(5);
@@ -159,7 +159,7 @@ describe("recipe import bulk apply", () => {
       [removedFg.code, "Removed", rm.barcode ?? "", "2", "FALSE"],
     ]), ACTOR);
     trackImportId(preview.import_id);
-    await prisma.finishGood.update({ where: { id: removedFg.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: removedFg.id }, data: { deleted_at: new Date() } });
 
     const applied = await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
     expect(await prisma.fGRecipe.findUnique({ where: { fg_id: emptyFg.id } })).toMatchObject({ description: "Incoming" });
@@ -221,7 +221,7 @@ describe("recipe import bulk apply", () => {
     const rm = await createImportRM("BULK-RM-CHANGED", "BULK-RM-CHANGED");
     const preview = await previewSnapshot(makeRecipeCsv([[fg.code, "Recipe", rm.barcode ?? "", "1", "FALSE"]]), ACTOR);
     trackImportId(preview.import_id);
-    await prisma.rawMaterial.update({ where: { id: rm.id }, data: { barcode: "BULK-RM-REASSIGNED" } });
+    await prisma.item.update({ where: { id: rm.id }, data: { sku: "BULK-RM-REASSIGNED" } });
 
     const skipped = await applyRecipeImportChunk(preview.import_id, preview.groups, "append", ACTOR);
     expect(skipped[0]).toMatchObject({ outcome: "skipped", row_count: 1 });

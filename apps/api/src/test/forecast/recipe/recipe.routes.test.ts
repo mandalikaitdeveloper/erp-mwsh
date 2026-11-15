@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 import { ResponseFGRecipeSchema } from "@erp/shared/forecast/recipe/recipe.schema";
+import { cleanupRecipeFixtures, fgItem, fixtureUnit, rmItem } from "./recipe-item.fixture.js";
 
 const FG_PREFIX = "RCP-RT-FG-";
 const RM_PREFIX = "RCP-RT-RM-";
@@ -32,38 +33,21 @@ beforeAll(async () => {
 });
 
 async function cleanup() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX.toLowerCase() } } });
-    await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-rt-cat" } });
+    await cleanupRecipeFixtures("RCP-RT-");
     await prisma.unit.deleteMany({ where: { slug: "rcp-rt-unit-rm" } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
+// `code` is the SKU: the wire name of the recipe API keeps `fg_code` (IM1b value, plan T11 wire names).
 async function createFG(suffix: string) {
-    return prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Recipe Route FG ${suffix}`,
-            updated_by: "seed@test.local",
-        },
-    });
+    const item = await fgItem(`${FG_PREFIX}${suffix}`, { name: `Recipe Route FG ${suffix}` });
+    return { ...item, code: item.sku };
 }
 
 async function createRM(suffix: string) {
-    const unit = await prisma.unit.upsert({
-        where: { slug: "rcp-rt-unit-rm" }, create: { name: "RCP-RT-Unit-RM", slug: "rcp-rt-unit-rm" }, update: {},
-    });
-    const cat = await prisma.rawMatCategories.upsert({
-        where: { slug: "rcp-rt-cat" }, create: { name: "RCP-RT-Cat", slug: "rcp-rt-cat" }, update: {},
-    });
-    return prisma.rawMaterial.create({
-        data: {
-            name: `Recipe Route RM ${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-            unit_id: unit.id, raw_mat_categories_id: cat.id, updated_by: "seed@test.local",
-        },
-    });
+    const unit = await fixtureUnit("rcp-rt-unit-rm", "RCP-RT-Unit-RM");
+    return rmItem(`${RM_PREFIX}${suffix}`, { name: `Recipe Route RM ${suffix}`, unit_id: unit });
 }
 
 describe("GET /api/app/forecast/recipe", () => {
@@ -96,7 +80,7 @@ describe("GET /api/app/forecast/recipe/lookup/materials", () => {
         });
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(body.data.items).toEqual([{ slug: rm.slug, name: rm.name, barcode: null }]);
+        expect(body.data.items).toEqual([{ slug: rm.slug, name: rm.name, barcode: rm.sku }]);
         expect(body.data.total).toBe(1);
         const inventoryRes = await app.request("/api/app/inventory/rm", {
             headers: { Authorization: `Bearer ${recipeOnlyToken}` },
@@ -123,7 +107,7 @@ describe("GET /api/app/forecast/recipe/lookup/materials", () => {
 describe("GET /api/app/forecast/recipe/:fg_slug", () => {
     test("404 when opening a New Launching FG BOM directly", async () => {
         const fg = await createFG("NEW-LAUNCHING");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
+        await prisma.item.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
             headers: { Authorization: `Bearer ${recipeReadToken}` },
         });
@@ -131,7 +115,7 @@ describe("GET /api/app/forecast/recipe/:fg_slug", () => {
     });
     test("404 when opening a Discontinue FG BOM directly", async () => {
         const fg = await createFG("DISCONTINUE");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+        await prisma.item.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
             headers: { Authorization: `Bearer ${recipeReadToken}` },
         });
@@ -140,7 +124,7 @@ describe("GET /api/app/forecast/recipe/:fg_slug", () => {
 
     test("read-only actor can open an FG whose slug is materials", async () => {
         const fg = await createFG("MATERIALS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { slug: "materials" } });
+        await prisma.item.update({ where: { id: fg.id }, data: { slug: "materials" } });
         const res = await app.request("/api/app/forecast/recipe/materials", {
             headers: { Authorization: `Bearer ${recipeReadToken}` },
         });
@@ -190,7 +174,7 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
 
     test.each([false, true])("saves ordered repeated RM rows and replaces them for is_others=%s", async (isOthers) => {
         const fg = await createFG(isOthers ? "D-OTHERS" : "D");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: isOthers } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: isOthers } });
         const rm = await createRM("D1");
         const items = [
             { rm_slug: rm.slug, quantity: 1, use_size_calc: true },
@@ -203,7 +187,7 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
         });
         expect(res.status).toBe(200);
         const saved = ResponseFGRecipeSchema.parse((await res.json()).data);
-        const expected = items.map((item) => ({ ...item, rm_name: rm.name, rm_barcode: null, rm_unit: "RCP-RT-Unit-RM" }));
+        const expected = items.map((item) => ({ ...item, rm_name: rm.name, rm_barcode: rm.sku, rm_unit: "RCP-RT-Unit-RM" }));
         expect(saved.items).toEqual(expected);
         expect(saved.item_count).toBe(3);
         const detailRes = await app.request(`/api/app/forecast/recipe/${fg.slug}`, { headers });
@@ -228,7 +212,7 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
     test("rejects repeated RM Others rows without creating a recipe", async () => {
         const fg = await createFG("D-INVALID");
         const rm = await createRM("D-INVALID");
-        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: rm.id }, data: { is_others: true } });
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
             method: "PUT",
             headers: { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" },
@@ -257,7 +241,7 @@ describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
 
     test("recipe-only actor saves a multi-RM recipe for Others FG", async () => {
         const fg = await createFG("OTHERS");
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.item.update({ where: { id: fg.id }, data: { is_others: true } });
         const rm1 = await createRM("OTHERS1");
         const rm2 = await createRM("OTHERS2");
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {

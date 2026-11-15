@@ -11,6 +11,8 @@ import { RecipeImportGroupResultSchema, type RecipeImportGroupResultDTO } from "
 import { getImportGroups, saveImportGroups } from "../import-result.service.js";
 import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../internal/prodev-member.shared.js";
 import { FGRecipeImportJobPayloadSchema } from "../import.schema.js";
+import { lockItems } from "../../../../../../lib/item-lock.js";
+import { OWN_FG_COMPONENT_MESSAGE } from "../import-messages.shared.js";
 
 type RecipeImportChunk = ReadonlyArray<RecipeImportSnapshotGroupDTO>;
 type LockedFinishGood = { id: string; code: string };
@@ -54,25 +56,28 @@ const applyPendingRecipeGroups = async (
   actorEmail: string,
 ): Promise<RecipeImportGroupResultDTO[]> => {
   const candidateIds = [...new Set(pending.flatMap((group) => group.fg_id ? [group.fg_id] : []))];
-  const finishGoods = candidateIds.length === 0
+  const materialIds = [...new Set(pending.flatMap((group) => group.items.map((item) => item.rm_id)))];
+  // D14, IM4 (flow.md#locks step 3): every FG and component of the chunk, ids ascending, in one statement,
+  // before the roles are read. A recipe save or a role change on the same items waits here.
+  const locked = await lockItems(tx, [...candidateIds, ...materialIds]);
+  const skuRows = locked.size === 0
     ? []
-    : await tx.$queryRaw<LockedFinishGood[]>(Prisma.sql`
-        SELECT id, code FROM "finish_goods"
-        WHERE id IN (${Prisma.join(candidateIds)}) AND deleted_at IS NULL
-        ORDER BY id FOR UPDATE
-      `);
+    : await tx.item.findMany({ where: { id: { in: [...locked.keys()] } }, select: { id: true, sku: true } });
+  const skuById = new Map(skuRows.map((row) => [row.id, row.sku]));
+  const finishGoods: LockedFinishGood[] = candidateIds.flatMap((id) => {
+    const item = locked.get(id);
+    const sku = skuById.get(id);
+    return item && sku !== undefined && item.deleted_at === null && item.fg_role ? [{ id, code: sku }] : [];
+  });
   const fgById = new Map(finishGoods.map((fg) => [fg.id, fg]));
   // The FG rows are locked: read the membership of an OPEN Projection now (BR12, BR19).
   const openMemberIds = await findOpenProdevMemberFgIds(tx, finishGoods.map((fg) => fg.id));
 
-  const materialIds = [...new Set(pending.flatMap((group) => group.items.map((item) => item.rm_id)))];
-  const materials = materialIds.length === 0
-    ? []
-    : await tx.$queryRaw<LockedMaterial[]>(Prisma.sql`
-        SELECT id, barcode FROM "raw_materials"
-        WHERE id IN (${Prisma.join(materialIds)}) AND deleted_at IS NULL AND is_others = false
-        ORDER BY id FOR SHARE
-      `);
+  const materials: LockedMaterial[] = materialIds.flatMap((id) => {
+    const item = locked.get(id);
+    const sku = skuById.get(id);
+    return item && sku !== undefined && item.deleted_at === null && item.rm_role && !item.is_others ? [{ id, barcode: sku }] : [];
+  });
   const materialById = new Map(materials.map((material) => [material.id, material]));
 
   const valid: RecipeImportSnapshotGroupDTO[] = [];
@@ -89,7 +94,10 @@ const applyPendingRecipeGroups = async (
     for (const item of group.items) {
       const material = materialById.get(item.rm_id);
       if (!material || material.barcode !== item.rm_barcode) {
-        reasons.push(issue(item.row_number, `RM dengan BARCODE '${item.rm_barcode}' tidak lagi tersedia`));
+        reasons.push(issue(item.row_number, `RM dengan SKU '${item.rm_barcode}' tidak lagi tersedia`));
+      } else if (item.rm_id === group.fg_id) {
+        // IM14: a recipe item is never the recipe's own FG item.
+        reasons.push(issue(item.row_number, OWN_FG_COMPONENT_MESSAGE));
       }
     }
     if (reasons.length > 0 || !fg || group.items.length === 0) {
@@ -108,7 +116,7 @@ const applyPendingRecipeGroups = async (
     ? []
     : await tx.$queryRaw<ExistingRecipeState[]>(Prisma.sql`
         SELECT fg.id AS fg_id, recipe.description, COUNT(item.id)::int AS item_count
-        FROM "finish_goods" fg
+        FROM "items" fg
         LEFT JOIN "fg_recipes" recipe ON recipe.fg_id = fg.id
         LEFT JOIN "fg_recipe_items" item ON item.fg_id = fg.id
         WHERE fg.id IN (${Prisma.join(validFgIds)})
