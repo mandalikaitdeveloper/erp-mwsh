@@ -89,9 +89,9 @@ Notes (decisions a skill template cannot show):
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
 - QA report: `n/a — solo mode, and the change adds no endpoint, screen, or form` (`docs/qa/README.md:12`)
 - Contract SHA: `n/a` (no contract lock: no schema, no `@erp/shared` change, no frontend track)
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `65d3ccc55`
 - Base commit: `55864d165` (`origin/main` at branch start)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3: `flamboyan_rtr_be`, `flamboyan_rtr_be_test`, a `REDIS_DB` index with `dbsize` 0; no port, no browser check)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `be` worker in `../ERP-FLAMBOYAN-refresh-token-retention-be`: dev `flamboyan_rtr_be` (`REDIS_DB` 7), test `flamboyan_rtr_be_test` (`REDIS_DB` 6, `dbsize` 0 before use); no API or Vite port. The orchestrator reuses the test slot in O7 only after the track settles
 
 ## GitHub
 
@@ -110,3 +110,15 @@ Filled by `github-tracking` after the approval.
 | self-review ARC | – | claude:claude-opus-5-5 | `ea622cfdd` → plan commit | `feature-plan` checklist | pass: every BR1–BR8 and AC1–AC14 maps to T6–T8; rule IDs exist in `rules.md`; no pipe in task cells (L159) | this plan |
 | review-DESIGN | r1 | agy:gemini-3.8-flash-high (high) | `bd8c9f749` | `.agents/prompt-review.md` stage DESIGN | APPROVED, `bd8c9f749`, 0 high/medium | `docs/reviews/2026-11-16-refresh-token-retention-design-r1.md` |
 | review-PLAN | r1 | agy:gemini-3.8-flash-high (high) | `9ab622c74` | `.agents/prompt-review.md` stage PLAN | APPROVED, `9ab622c74`, 0 high/medium | `docs/reviews/2026-11-16-refresh-token-retention-plan-r1.md` |
+| launch | probe | claude:sonnet | `65d3ccc55` | worker probe, Claude CLI 2.1.311, `cli`, scratch worktree, budget USD 1 | pass: both commits, `pg_isready` and `redis-cli ping` ok, no file left | `/tmp/refresh-token-retention/worker-probe-out.txt` |
+| verify | baseline | claude:claude-opus-5-5 | `65d3ccc55` | `NODE_ENV=test bun test --serial src/test/auth/` and `src/test/oidc/` in the `be` worktree | 0: 58 pass, 143 pass | session output |
+| launch | T6–T9 | claude:sonnet | `65d3ccc55` → `e6f7928a7` | `/tmp/refresh-token-retention/run-be.sh`, mode 1, `--max-budget-usd 5`, PID 1640 | 0, `Outcome: checkpoint` at T9 | `/tmp/refresh-token-retention/be-out.txt` |
+| task | T6 | claude:sonnet | `65d3ccc55` → `40dfb8733` | service and env tests | RED 1 → GREEN 0, 16 pass | AC1–AC5, AC7, AC8, AC12 |
+| task | T7 | claude:sonnet | `40dfb8733` → `23cb0874a` | queue and worker tests, `check:arch`, `typecheck:heap` | RED 1 → GREEN 0, 10 pass; arch 23 pass | AC9–AC11, AC13, AB3 |
+| task | T8 | claude:sonnet | `23cb0874a` → `750b4645e` | route test; `src/test/auth/` and `src/test/oidc/`; mutation of the service filter | 0, 4 pass; 231 pass; mutation → 2 fail, restored | AC6, AB1, AB2, AC14, BR8 |
+| security | T9 | claude:sonnet | `750b4645e` → `e6f7928a7` | `backend-security-review` | checkpoint; 0 🔴, 3 🟡 (F1 rejected, F2 rejected, F3 accepted) | `docs/reviews/2026-11-16-refresh-token-retention-be-security.md` |
+| verify | T6–T8 recheck | claude:claude-opus-5-5 | `e6f7928a7` | `NODE_ENV=test bun test --serial src/test/auth/ src/test/oidc/`; `typecheck:heap` | 0: 231 pass; tsc 0 | session output; tests read: assertions on status, message, row counts, lock token, log entry |
+| verify | F3 smoke | claude:claude-opus-5-5 | `e6f7928a7` | `bun src/worker.ts` in the track dev slot (`flamboyan_rtr_be`, `REDIS_DB` 7), stopped after 8 s; Redis 7 flushed after | registered; one repeatable job, next run 2026-11-17 04:00 WIB | `/tmp/refresh-token-retention/worker-smoke.log` |
+| launch | T9 continuation | claude:sonnet | `e6f7928a7` → `98d704e7f` | `/tmp/refresh-token-retention/run-be-cont.sh`, `--max-budget-usd 5` | 0, `Outcome: succeeded` | `/tmp/refresh-token-retention/be-cont-out.txt` |
+| self-review BE | – | claude:sonnet | `98d704e7f` | `backend-security-review` checklist; `apps/api gate`; `src/test/auth/`; `check:parity` | 0: gate 0 error (1 old warn outside the diff), arch 23 pass; 88 pass; parity 0 error | `docs/reviews/2026-11-16-refresh-token-retention-be-security.md` (`Status: PASS`, dispositions F1–F3) |
+| review-CODE be | r1 | agy:gemini-3.8-flash-high (high) | `98d704e7f` | `.agents/prompt-review.md` stage CODE, slices a (8 source files) and b (5 tests, evidence) in parallel | APPROVED, `98d704e7f`, 0 high/medium | `docs/reviews/2026-11-16-refresh-token-retention-code-be-r1.md` |
