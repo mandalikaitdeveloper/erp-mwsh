@@ -7,7 +7,7 @@ Scope: apps/api (modules/auth/auth.service.ts `assertLoginRateLimit`; test src/t
 Skill: backend-security-review
 Findings: none
 Remediation: none needed
-Re-review: pending the `check:security` scan of the committed branch
+Re-review: `bun run check:security -- --base 5ac20974f --head HEAD` → `security-quality: PASS (4 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Routes reviewed
