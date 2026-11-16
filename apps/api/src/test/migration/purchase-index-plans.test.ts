@@ -47,7 +47,7 @@ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 const ROWS = 20_000;
 const MATCHES = 4;
 const pattern = "%qzxneedle%";
-const tables = ["suppliers", "raw_materials", "supplier_materials", "purchase_orders",
+const tables = ["suppliers", "raw_materials", "items", "supplier_materials", "purchase_orders",
   "purchase_order_items", "purchase_receipts", "purchase_receipt_items",
   "purchase_order_charges", "purchase_order_payment_terms", "po_work_order_allocations",
   "purchase_approvals"]; // the list reads the latest approval decision (d510ebea)
@@ -203,6 +203,9 @@ describe("Purchase hardening: measured normal-planner access", () => {
       INSERT INTO raw_materials (id, slug, name, barcode)
       SELECT 'rm-'||i, 'rm-'||i, 'Material '||md5(i::text)||CASE WHEN i%5000=0 THEN ' qzxneedle' ELSE '' END,
         'RM-'||CASE WHEN i%5000=0 THEN 'qzxneedle-' ELSE '' END||i FROM generate_series(1, ${ROWS}) i;
+      -- T16: PO lines and the rm_slug filter join items; ids and slugs mirror the raw_materials fixture.
+      INSERT INTO items (id, sku, slug, name, updated_at)
+      SELECT 'rm-'||i, 'SKU-'||i, 'rm-'||i, 'Material '||i, timestamp '2026-01-01' FROM generate_series(1, ${ROWS}) i;
       INSERT INTO purchase_orders (id, slug, po_number, supplier_id, source, status, currency,
         exchange_rate, po_date, subtotal_amount, subtotal_amount_idr, total_amount, total_amount_idr,
         supplier_payable_amount, supplier_payable_amount_idr, created_by, updated_by, created_at, updated_at)
