@@ -91,6 +91,13 @@ const _env = cleanEnv(process.env, {
 
     // Integration API (server-to-server): batas request per client per menit.
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
+
+    // OIDC provider (SSO for satellite apps, ADR 0006). The issuer and the authorize page URL have no default
+    // in production. OIDC_SIGNING_KEYS is a private EC P-256 JWK set ({"keys":[...]}) with a `kid` per key;
+    // the first key signs, the others only verify during a rotation. Only NODE_ENV=test may leave it empty.
+    OIDC_ISSUER: str({ devDefault: "http://localhost:3000/api/oidc", default: "" }),
+    OIDC_AUTHORIZE_URL: str({ devDefault: "http://localhost:3001/me/sso/authorize", default: "" }),
+    OIDC_SIGNING_KEYS: str({ default: "" }),
 });
 
 if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
@@ -99,6 +106,16 @@ if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
 
 if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {
     throw new Error("INTEGRATION_RATE_LIMIT_PER_MIN must be positive");
+}
+
+for (const name of ["OIDC_ISSUER", "OIDC_AUTHORIZE_URL"] as const) {
+    if (!_env[name]) throw new Error(`${name} is required`);
+    const parsed = new URL(_env[name]);
+    if (_env.NODE_ENV === "production" && parsed.protocol !== "https:") throw new Error(`${name} must use https in production`);
+}
+
+if (!_env.OIDC_SIGNING_KEYS && _env.NODE_ENV !== "test") {
+    throw new Error("OIDC_SIGNING_KEYS is required (a private EC P-256 JWK set with a kid per key)");
 }
 
 if (!/^[0-9a-fA-F]{64}$/.test(_env.PASETO_LOCAL_KEY)) {
