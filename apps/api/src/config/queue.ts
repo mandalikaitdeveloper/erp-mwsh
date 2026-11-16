@@ -33,4 +33,5 @@ export const QUEUES = {
   SSO_SESSION_END:               `${prefix}sso-session-end`,
   SSO_BACKCHANNEL_LOGOUT:        `${prefix}sso-backchannel-logout`,
   SSO_SESSION_CLEANUP:           `${prefix}sso-session-cleanup`,
+  REFRESH_TOKEN_CLEANUP:         `${prefix}refresh-token-cleanup`,
 } as const;
