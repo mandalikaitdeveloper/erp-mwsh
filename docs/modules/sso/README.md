@@ -1,8 +1,13 @@
 # SSO — ERP as identity provider for satellite apps
 
-Status: ready (branch `feature/erp-sso-provider`)
-Owner modules: to be set in `feature-design`
-Base path: to be set in `feature-design`
+Status: designed (branch `feature/erp-sso-provider`)
+Owner modules: backend `apps/api/src/modules/application/me/sso/` (self-service),
+`apps/api/src/modules/oidc/` (protocol), `apps/api/src/modules/application/integration-client/`
+(extended); contract `packages/shared/src/sso/`, `packages/shared/src/integration/client/`;
+frontend `apps/web/src/features/sso/`, `apps/web/src/features/integration-client/` (extended)
+Base path: `/api/app/me/sso`, `/api/oidc`, `/api/app/integration-clients/:code/sso`
+Decision record: [`0006-erp-oidc-provider`](../../architecture/0006-erp-oidc-provider.md)
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Plans: none yet
 
 ## Purpose
@@ -170,7 +175,7 @@ Out of scope:
 | BR10 | The Integration API keeps the API key scheme of spec D4; this change does not alter it | Q5 | - | planned |
 | BR11 | A satellite login that finds an active ERP session issues the code without asking for the password, and shows no consent screen | Q7 | service | planned |
 | BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | planned |
-| BR13 | When an account logs out of ERP or is suspended, ERP sends a back-channel logout token to every app where that account has a session from ERP | Q8; OIDC Back-Channel Logout 1.0 | job | planned |
+| BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when an account is suspended, ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | planned |
 | BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | planned |
 | BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | planned |
 | BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | planned |
@@ -182,32 +187,33 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given app DRP is registered, when DRP sends an authorize request with `response_type=code` and a `S256` challenge, then ERP shows the login (or uses the ERP session) and redirects back with a code | ERP login | QA black box |
-| AC2 | BR1 | Given app DRP, when the authorize request has no `code_challenge`, or `code_challenge_method=plain`, or `response_type=token`, then ERP returns an error and issues no code | - | test |
-| AC3 | BR2 | Given DRP registered `https://drp.example/callback`, when the request has `https://drp.example/callback/x`, then ERP shows an error page and does not redirect | ERP error page | test |
-| AC4 | BR3 | Given account A is `SUSPENDED`, when A tries to log in for DRP, then ERP refuses the login and issues no code | ERP login | test |
+| AC1 | BR1 | Given app DRP is registered, when DRP sends an authorize request with `response_type=code` and a `S256` challenge, then ERP shows the login (or uses the ERP session) and redirects back with a code | `/sso/authorize` | QA black box |
+| AC2 | BR1 | Given app DRP, when the authorize request has no `code_challenge`, or `code_challenge_method=plain`, or `response_type=token`, then ERP returns an error and issues no code | `/sso/authorize` | test |
+| AC3 | BR2 | Given DRP registered `https://drp.example/callback`, when the request has `https://drp.example/callback/x`, then ERP shows an error page and does not redirect | `/sso/authorize` | test |
+| AC4 | BR3 | Given account A is `SUSPENDED`, when A tries to log in for DRP, then ERP refuses the login and issues no code | `/login` | test |
 | AC5 | BR4 | Given DRP exchanged code C once, when DRP sends C again, then the token endpoint refuses it | - | test |
 | AC6 | BR4 | Given code C has expired, when DRP sends C, then the token endpoint refuses it | - | test |
 | AC7 | BR5 | Given DRP and a second test app X, when ERP issues an ID token for X, then its `aud` is X's client id only, and DRP's verifier refuses it | - | test |
 | AC8 | BR6 | Given account B's Jabatan holds the DRP access key, when B logs in for DRP, then ERP issues a code | - | test |
-| AC9 | BR6 | Given account C's Jabatan does not hold the DRP access key, when C logs in for DRP, then ERP refuses with an access message and issues no code | ERP login | test |
-| AC9b | BR6 | Given an admin turns on SSO for client X, when the form names no access key or a key not in the registry, then the save is refused with a field error | integration client dialog | test |
+| AC9 | BR6 | Given account C's Jabatan does not hold the DRP access key, when C logs in for DRP, then ERP refuses with an access message and issues no code | `/sso/authorize` | test |
+| AC9b | BR6 | Given an admin turns on SSO for client X, when the form names no access key or a key not in the registry, then the save is refused with a field error | `/integration-client/$code` (Atur SSO dialog) | test |
 | AC10 | BR7 | Given account D has an `is_system` Jabatan and no DRP key, when D logs in for DRP, then ERP issues a code and the ID token has `erp_is_system: true` | - | test |
 | AC11 | BR8 | Given AC10, when the code is issued, then one activity log row names D, DRP, and `is_system` | - | test |
 | AC11b | BR8 | Given AC9, when ERP refuses C, then one activity log row names C, DRP, and the reason | - | test |
-| AC20 | BR16 | Given DRP's integration client is `SUSPENDED`, when B logs in for DRP, then ERP shows an error and issues no code | ERP error page | test |
-| AC21 | BR17 | Given B logged in to ERP 29 days ago and the refresh session is live, when B opens DRP, then ERP issues a code without the password | - | test |
-| AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | ERP login | test |
 | AC12 | BR9 | Given DRP has a valid code, when DRP calls the token endpoint with a wrong secret, then ERP refuses and the code stays unused | - | test |
 | AC13 | BR10 | Given the current Integration API tests, when this branch is complete, then they pass unchanged | - | existing tests |
-| AC14 | BR11 | Given account B logged in to ERP and holds the DRP key, when B opens DRP, then ERP redirects back to DRP with a code and shows no password field and no consent screen | - | QA black box |
-| AC15 | BR11 | Given no active ERP session, when B opens DRP, then ERP shows the login form first | ERP login | QA black box |
-| AC16 | BR12 | Given B does not hold the DRP key, when B opens the app list, then DRP is not in the list; given B holds it, DRP is in the list | ERP app list | test |
+| AC14 | BR11 | Given account B logged in to ERP and holds the DRP key, when B opens DRP, then ERP redirects back to DRP with a code and shows no password field and no consent screen | `/sso/authorize` | QA black box |
+| AC15 | BR11 | Given no active ERP session, when B opens DRP, then ERP shows the login form first | `/login` | QA black box |
+| AC16 | BR12 | Given B does not hold the DRP key, when B opens the app list, then DRP is not in the list; given B holds it, DRP is in the list | sidebar "Aplikasi" | test |
 | AC17 | BR13 | Given B has sessions in DRP and in a second test app X from ERP, when an admin suspends B, then ERP sends one logout token to DRP and one to X | - | test |
+| AC17b | BR13 | Given B has a DRP session from the laptop ERP session and another from the phone ERP session, when B logs out of ERP on the laptop, then ERP sends a logout token for the laptop `sid` only | - | test |
 | AC18 | BR14 | Given the DRP logout endpoint is down, when B logs out of ERP, then the ERP logout succeeds, the job retries, and the last failure is recorded | - | test |
-| AC19 | BR15 | Given any account, when ERP issues an ID token, then the token has exactly the claims of BR15 plus the protocol claims (`iss`, `aud`, `exp`, `iat`, `nonce`) | - | test |
+| AC19 | BR15 | Given any account, when ERP issues an ID token, then the token has exactly the claims of BR15 plus the protocol claims (`iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `sid`) | - | test |
+| AC20 | BR16 | Given DRP's integration client is `SUSPENDED`, when B logs in for DRP, then ERP shows an error and issues no code | `/sso/authorize` | test |
+| AC21 | BR17 | Given B logged in to ERP 29 days ago and the refresh session is live, when B opens DRP, then ERP issues a code without the password | - | test |
+| AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | `/login` | test |
 
-QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b), white box BR1–BR17.
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b), white box BR1–BR17.
 
 ## Abuse cases
 
@@ -225,6 +231,19 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | - | draft |
 | AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | - | draft |
 | AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | - | draft |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S01, S05 | `/api/app/me/sso/*` is self-service: no `requirePerm`; the service checks the app access key (BR6, BR7) from the database | The key depends on the client in the request, so a static route gate cannot express it |
+| S01 | `/api/oidc/*` uses client authentication (SSO secret), not a user token, like `/api/integration/*` uses API keys | Caller is a satellite server (D2) |
+| D11 | `IntegrationSsoSecret`: revoke, never delete; `SsoSession`: hard delete 30 days after `ended_at` | Audit of secrets; sessions only route logout (`data.md`) |
+| D14 | Authorization code single use by Redis `GETDEL`; SSO secret cap by a row lock on the client | No check-then-act race (AB2) |
+| J02 | Back-channel logout and session end run as BullMQ jobs, never in the request | BR14: a satellite never blocks ERP logout or suspend |
+| A08 | `auth` and `user` enqueue the end-session job; they import no `sso` service | No cross-feature service import |
+| H06 | Integration client detail response: additive SSO fields only | Existing admin screen keeps working |
+| S02 | Every issued code and every refused satellite login writes an activity log row | BR8, Q12 |
 
 ## Coverage
 
@@ -279,10 +298,17 @@ Required: this change touches permissions and authentication. Rows are drafts un
   registry, linked from the integration client. (user)
 - Q15: Approve the terms "satellite app" (aplikasi satelit), "SSO", and DRP (Delivery Resource
   Planning)? → A: approved. (user)
+- Design D1: Where does the authorize step run? → A: on the ERP web page `/sso/authorize`,
+  which calls a self-service API route with the Bearer token. (user)
+- Design D2: Which secret does DRP use at the token endpoint? → A: a separate SSO secret. (user)
+- Design D3: ERP logout on one device ends which DRP sessions? → A: only the sessions bound to
+  that ERP session (`sid`); suspend ends all. BR13 updated. (user)
+- Design D4: Where is the app list? → A: a group "Aplikasi" in the sidebar. (user)
+- Resolved ASSUMPTION (library): `oidc-provider` 9.15.0 reports "Unsupported runtime" on Bun
+  1.3.14 and failed a valid PKCE request in the probe; ERP uses a small provider on `jose`
+  (ADR 0006). (agent, probe 2026-11-16)
 - Q (Ready stop): Ready for design? → A: change: focus on DRP first; the QC app later, after
   DRP works. (user) Applied: scope, actors, AC7, AC16, AC17, AB4.
-- ASSUMPTION: ERP picks the OIDC library after a Bun probe in design → if `oidc-provider` fails
-  the probe, a minimal provider on `jose` covers BR1–BR17 only; the start bundle shows it.
 
 ## Ready
 

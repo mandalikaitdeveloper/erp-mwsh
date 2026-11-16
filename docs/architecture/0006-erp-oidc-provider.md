@@ -1,0 +1,59 @@
+# 0006 ERP as OpenID Connect provider
+
+Status: Proposed (2026-11-16, branch `feature/erp-sso-provider`). Module docs: `docs/modules/sso/`.
+
+## Context
+
+Satellite apps (DRP first) must log users in through ERP and keep their own RBAC. The ERP
+access token is PASETO v3.local, a symmetric token: a satellite app cannot verify it without
+the key that also creates it (`apps/api/src/lib/paseto.ts`). The ERP refresh cookie is
+`SameSite=Strict` with `path=/api/auth` (`apps/api/src/modules/auth/auth.controller.ts:16-21`).
+
+A probe on 2026-11-16 ran `oidc-provider` 9.15.0 on Bun 1.3.14. It printed
+"Unsupported runtime. Use Node.js v22.x LTS", and its authorize endpoint answered 400 to a
+valid PKCE request. The library also owns the login interaction, which ERP web already has.
+`jose` 6.2.17 generated an ES256 key and a JWKS on Bun in the same probe.
+
+## Decision
+
+1. ERP is an OpenID Connect provider for the authorization code grant with PKCE `S256` only,
+   for confidential clients only (RFC 9700). No implicit grant, no access token for the ERP
+   API, no refresh token, no dynamic client registration.
+2. The provider is a small module on `jose`, not `oidc-provider`. It covers only the
+   discovery document, JWKS, the token endpoint, the authorize step, and the back-channel
+   logout token.
+3. The authorize step is an ERP web page (`/sso/authorize`) inside the app shell. It reuses the
+   existing session bootstrap and login, then calls a self-service API route with the Bearer
+   access token. The refresh cookie does not change.
+4. ID tokens and logout tokens are signed with `ES256`. The private keys come from the
+   environment (`OIDC_SIGNING_KEYS`, a JWK set with `kid`), validated at start by `envalid`.
+   The JWKS publishes the current key and the previous key during a rotation.
+5. One satellite app is one `IntegrationClient`. It has a separate SSO client secret
+   (`IntegrationSsoSecret`, SHA-256 hash, at most 2 active), so the Integration API key and its
+   auth path do not change.
+6. App access is one static permission key per app in the registry (module `sso`), given to a
+   Jabatan. An `is_system` Jabatan passes it, as `requirePerm` does.
+7. Sessions end through OIDC Back-Channel Logout 1.0, sent by BullMQ jobs. `sid` binds a
+   satellite session to one ERP session (refresh family).
+
+## Consequences
+
+- ERP owns a security-critical protocol surface. The abuse cases AB1–AB10 in
+  `docs/modules/sso/README.md` become tests.
+- ERP is the only login for DRP. When ERP is down, no new DRP session starts (accepted, Q11).
+- An `is_system` account reaches every satellite app; the activity log records each login (Q3).
+- Signing key rotation is an operator step: add the new key, deploy, wait at least the ID token
+  lifetime, remove the old key. The user owns the deploy; the plan writes it as a Rollout note.
+- If the "End SSO sessions" enqueue fails, the satellite session lasts until its own expiry.
+  The error is logged.
+- The Integration API (server-to-server) keeps API keys (spec 2026-10-15 D4). The next
+  hardening step is a network boundary at the proxy when the production topology is known
+  (spec D5, NIST SP 800-207).
+
+## Revisit when
+
+- A satellite app needs to call the ERP API as the user: add access tokens with an audience
+  and scopes.
+- Bun becomes a supported runtime of a maintained OIDC provider library.
+- A satellite app is a public client (SPA or mobile without a server).
+- ERP adds MFA or an external identity provider.
