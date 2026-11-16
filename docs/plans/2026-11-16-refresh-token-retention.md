@@ -108,3 +108,4 @@ Filled by `github-tracking` after the approval.
 | launch | probe | agy:gemini-3.8-flash-high | `bd8c9f749` | reviewer write probe, AGY 1.5.8, `--mode plan --sandbox`, scratch worktree | pass: `write_file` and `command` auto-denied, no file left | `docs/reviews/2026-11-16-refresh-token-retention-design-r1.md` header |
 | self-review ARC | – | claude:claude-opus-5-5 | `ea622cfdd` → plan commit | `feature-plan` checklist | pass: every BR1–BR8 and AC1–AC14 maps to T6–T8; rule IDs exist in `rules.md`; no pipe in task cells (L159) | this plan |
 | review-DESIGN | r1 | agy:gemini-3.8-flash-high (high) | `bd8c9f749` | `.agents/prompt-review.md` stage DESIGN | APPROVED, `bd8c9f749`, 0 high/medium | `docs/reviews/2026-11-16-refresh-token-retention-design-r1.md` |
+| review-PLAN | r1 | agy:gemini-3.8-flash-high (high) | `9ab622c74` | `.agents/prompt-review.md` stage PLAN | APPROVED, `9ab622c74`, 0 high/medium | `docs/reviews/2026-11-16-refresh-token-retention-plan-r1.md` |
