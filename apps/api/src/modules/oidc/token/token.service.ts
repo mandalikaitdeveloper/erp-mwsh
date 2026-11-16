@@ -5,6 +5,7 @@ import { redisClient } from "../../../config/redis.js";
 import { hashIntegrationSecret, parseSsoSecret } from "../../../lib/integration-key.js";
 import { logger } from "../../../lib/logger.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
+import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
 import { TokenRequestSchema, type TokenResult } from "./token.schema.js";
 
@@ -98,10 +99,12 @@ const pkceMatches = (verifier: string, challenge: string): boolean => {
 async function endSessionOfUsedCode(code: string): Promise<void> {
     const sid = await redisClient.get(usedCodeKey(code));
     if (!sid) return;
-    await prisma.ssoSession.updateMany({
+    const ended = await prisma.ssoSession.updateMany({
         where: { sid, ended_at: null },
         data: { ended_at: new Date(), logout_status: "PENDING" },
     });
+    // The satellite that got the first token learns of the end through the same back-channel job (BR13).
+    if (ended.count > 0) await enqueueBackchannelLogout(sid);
 }
 
 async function createSession(sid: string, clientId: string, subject: string, familyId: string): Promise<void> {

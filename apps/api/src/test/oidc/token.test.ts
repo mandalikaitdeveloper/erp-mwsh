@@ -6,6 +6,7 @@ import { env } from "../../config/env.js";
 import { redisClient } from "../../config/redis.js";
 import { authCodeKey } from "../../lib/oidc-code.js";
 import { generateSsoSecret } from "../../lib/integration-key.js";
+import { getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { flushRedis } from "../setup.js";
 import {
     CHALLENGE, FID, OIDC_CLIENT_PREFIX, REDIRECT_URI, VERIFIER, basicAuth, cleanupOidc, createOidcAccount, createOidcClient, issueCode,
@@ -144,6 +145,8 @@ describe("token endpoint: the code (BR4)", () => {
         const session = await prisma.ssoSession.findUniqueOrThrow({ where: { sid: String(payload["sid"]) } });
         expect(session.ended_at).not.toBeNull();
         expect(session.logout_status).toBe("PENDING");
+        const job = await getSsoLogoutQueue().getJob(`sid-${String(payload["sid"])}`);
+        expect(job?.data).toEqual({ sid: String(payload["sid"]) });
     });
 
     test("AC6: an expired or unknown code is refused", async () => {
