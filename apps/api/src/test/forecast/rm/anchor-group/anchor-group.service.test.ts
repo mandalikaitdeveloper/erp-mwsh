@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import * as anchorGroupService from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.service.js";
 import type { RequestRmAnchorGroupDTO } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.schema.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";
@@ -12,11 +13,11 @@ const GROUP_PREFIX = "AGS group";
 
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: FG_PREFIX } } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -26,7 +27,7 @@ const next = () => (counter += 1);
 
 async function createFg(options: { deleted?: boolean } = {}) {
     const n = next();
-    return prisma.finishGood.create({
+    return fx.finishGood.create({
         data: {
             code: `${FG_PREFIX}${n}`,
             slug: `${FG_PREFIX}${n}`.toLowerCase(),
@@ -41,7 +42,7 @@ async function createFg(options: { deleted?: boolean } = {}) {
 
 async function createRm(options: { pairedFgId?: string; others?: boolean; deleted?: boolean } = {}) {
     const n = next();
-    return prisma.rawMaterial.create({
+    return fx.rawMaterial.create({
         data: {
             barcode: `${RM_PREFIX}${n}`,
             slug: `${RM_PREFIX}${n}`.toLowerCase(),
@@ -151,7 +152,7 @@ describe("anchor-group service: create", () => {
         const member = await createMember();
 
         await expect(anchorGroupService.create(body("ags-missing-anchor", [member.rm.slug]), ACTOR))
-            .rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+            .rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
         expect(await groupCount()).toBe(0);
     });
 
@@ -160,7 +161,7 @@ describe("anchor-group service: create", () => {
         const member = await createMember();
 
         await expect(anchorGroupService.create(body(anchor.slug, [member.rm.slug]), ACTOR))
-            .rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+            .rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
     test("404 for a member whose paired FG is deleted", async () => {
@@ -170,7 +171,7 @@ describe("anchor-group service: create", () => {
         await createRecipe(fg.id, [rm.id]);
 
         await expect(anchorGroupService.create(body(anchor.slug, [rm.slug]), ACTOR))
-            .rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+            .rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
     test("404 wins over 409 when one RM is missing and another breaks a rule", async () => {
@@ -190,14 +191,14 @@ describe("anchor-group service: create", () => {
         expect(await groupCount()).toBe(0);
     });
 
-    test("409 for a member FG recipe without the paired RM line", async () => {
+    test("a member whose own recipe has no line is valid: the member is its own FG item (IM13)", async () => {
         const anchor = await createRm();
         const fg = await createFg();
         const rm = await createRm({ pairedFgId: fg.id });
-        await createRecipe(fg.id, []);
 
-        await expect(anchorGroupService.create(body(anchor.slug, [rm.slug]), ACTOR))
-            .rejects.toMatchObject({ statusCode: 409 });
+        const created = await anchorGroupService.create(body(anchor.slug, [rm.slug]), ACTOR);
+
+        expect(created.is_valid).toBe(true);
     });
 
     test("409 for a member RM that another FG recipe also uses", async () => {
@@ -363,7 +364,7 @@ describe("anchor-group service: update, detail, list, delete", () => {
 
         await prisma.$transaction(async (tx) => {
             // Another transaction holds the anchor row and changes what BR6 reads.
-            await tx.rawMaterial.update({
+            await tx.item.update({
                 where: { id: anchor.id },
                 data: change === "others" ? { is_others: true } : { deleted_at: new Date() },
             });
@@ -420,15 +421,15 @@ describe("anchor-group service: update, detail, list, delete", () => {
 
         expect(await groupCount()).toBe(0);
         expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: { in: [anchor.id, member.rm.id] } } })).toBe(0);
-        expect(await prisma.rawMaterial.count({ where: { id: { in: [anchor.id, member.rm.id] } } })).toBe(2);
+        expect(await fx.rawMaterial.count({ where: { id: { in: [anchor.id, member.rm.id] } } })).toBe(2);
         await expect(anchorGroupService.remove(created.id)).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("AC5a: a group whose member recipe loses the paired RM line is listed invalid with a reason", async () => {
+    test("AC5a: a group whose member loses its FG role (IM7) is listed invalid with a reason", async () => {
         const anchor = await createRm();
         const member = await createMember();
         const created = await anchorGroupService.create(body(anchor.slug, [member.rm.slug]), ACTOR);
-        await prisma.fGRecipeItem.deleteMany({ where: { rm_id: member.rm.id } });
+        await prisma.finishGoodDetail.update({ where: { item_id: member.rm.id }, data: { removed_at: new Date() } });
 
         const listed = await anchorGroupService.list({ search: created.name });
 

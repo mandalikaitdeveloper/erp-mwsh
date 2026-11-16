@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { getForecastRm } from "../../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { bufferedNeedProduceSql } from "../../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
@@ -28,9 +29,9 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.rmForecastBuffer.deleteMany({});
 }
 beforeEach(async () => {
@@ -45,7 +46,7 @@ const seedBuffer = (percentage: number) =>
     });
 
 async function seedRm(suffix: string, input: { base: number; final: number; stock: number; stored?: number; others?: boolean }) {
-    const rm = await prisma.rawMaterial.create({
+    const rm = await fx.rawMaterial.create({
         data: { barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: input.others ?? false },
     });
     await prisma.rMForecast.create({
@@ -56,7 +57,7 @@ async function seedRm(suffix: string, input: { base: number; final: number; stoc
             forecast_for: monthDate(ANCHOR.month, ANCHOR.year), generated_in: monthDate(ANCHOR.month, ANCHOR.year),
         },
     });
-    await prisma.rMStock.create({
+    await fx.rMStock.create({
         data: { rm_id: rm.id, location_id: "RMBS-LOC", period_month: monthDate(ANCHOR.month, ANCHOR.year), qty: input.stock },
     });
     return rm;
@@ -131,7 +132,7 @@ describe("need_produce sort follows the buffered value (BA10)", () => {
             stored: Prisma.sql`f.need_produce`,
         });
         const rows = await prisma.$queryRaw<Array<{ need: Prisma.Decimal }>>`
-            SELECT ${sql.expr} AS need FROM raw_materials rm
+            SELECT ${sql.expr} AS need FROM items rm
             JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${ANCHOR.month} AND f.year = ${ANCHOR.year}
             ${sql.join}
             WHERE rm.id = ${rm.id}`;

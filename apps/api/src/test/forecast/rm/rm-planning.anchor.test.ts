@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -33,23 +34,27 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
-    await prisma.purchaseOrderItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    // A member is an item of both roles with an FG-prefixed SKU, so its PO lines are found through the PO.
+    const orders = await prisma.purchaseOrder.findMany({ where: { supplier: { code: SUP_CODE } }, select: { id: true } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: orders.map((order) => order.id) } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { rm: { sku: { startsWith: RM_PREFIX } } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { code: SUP_CODE } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: RM_PREFIX } } } });
+    // A member is an item of both roles with an FG-prefixed SKU, so the supplier link is found through its supplier.
+    await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: SUP_CODE } } });
     await prisma.supplier.deleteMany({ where: { code: SUP_CODE } });
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_NAME } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.fGIssuance.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.rmRecommendationSetting.deleteMany({ where: { group: "TESTER" } });
     await prisma.unit.deleteMany({ where: { slug: "rman-kg" } });
     await prisma.warehouse.deleteMany({ where: { slug: "rman-qc-wh" } });
@@ -61,7 +66,7 @@ let counter = 0;
 const next = () => (counter += 1);
 
 async function createRm(suffix: string, pairedFgId?: string) {
-    return prisma.rawMaterial.create({
+    return fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RMAN ${suffix}`, is_others: false, unit_id: pairedFgId ? await givePairUnit(pairedFgId) : null, paired_fg_id: pairedFgId ?? null },
     });
 }
@@ -80,7 +85,7 @@ async function setForecast(fgId: string, month: number, year: number, value: num
 /** Anchor with no recipe line, one ACTIVE member FG (paired RM, recipe line of the member RM only). */
 async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number; safetyPercentage?: number } = {}) {
     const n = next();
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `RMAN FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
     });
     const anchor = await createRm(`A${n}`);
@@ -134,18 +139,26 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(memberRow!.planning!.monthly[0]).toMatchObject({ source_need: 500 });
     });
 
-    test("BR11: a group whose member FG is FAVOURITE keeps its anchor and member in the TESTER tab", async () => {
-        const { fg, anchor, member } = await createTesterGroup();
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "FAVOURITE" } });
+    test("BR11: a group whose member item is ACTIVE keeps its anchor and member in the TESTER tab", async () => {
+        const { anchor, member } = await createTesterGroup();
 
         const result = await rmForecastService.get(testerQuery());
 
         expect(result.items.map((row) => row.rm_slug)).toEqual([anchor.slug, member.slug]);
     });
 
-    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("BR11: a group whose only member FG is %s has no row in the TESTER tab", async (status) => {
+    test("BR5: a group whose member lost its FG role (IM7) is invalid and has no row in the TESTER tab", async () => {
         const { fg } = await createTesterGroup();
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
+        await prisma.finishGoodDetail.update({ where: { item_id: fg.id }, data: { removed_at: new Date() } });
+
+        const result = await rmForecastService.get(testerQuery());
+
+        expect(result.total).toBe(0);
+    });
+
+    test.each(["DISCONTINUE", "NEW_LAUNCHING"] as const)("BR11: a group whose only member FG is %s has no row in the TESTER tab", async (status) => {
+        const { fg } = await createTesterGroup();
+        await fx.finishGood.update({ where: { id: fg.id }, data: { status } });
 
         const result = await rmForecastService.get(testerQuery());
 
@@ -193,10 +206,9 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
     test("AC4b/AC4c/AC4d: the member row shows the paired FG stock in current_stock, its coverage, and the recommendation; the anchor row keeps its RM stock", async () => {
         const { fg, anchor, member } = await createTesterGroup({ forecast: 23_750, safetyPercentage: 25 });
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
-        // BR8: the member RM stock is ignored (cut KT arrives as FG stock).
-        await prisma.rMStock.create({ data: { rm_id: member.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 82_100 } });
-        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 10 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        // BR8 (item master): the member is one item with one balance (IM8), so the stock above is its only stock.
+        await fx.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 10 } });
 
         const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
         const rows = new Map(list.items.map((row) => [row.rm_slug, row]));
@@ -218,7 +230,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
     test("AC16, AC17: the member Final is the Base rounded up to whole sheets × yield; the anchor row keeps the unrounded need", async () => {
         const { fg, anchor, member } = await createTesterGroup({ yieldPerUnit: 232, forecast: 23_750, safetyPercentage: 25 });
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
 
         const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
         const rows = new Map(list.items.map((row) => [row.rm_slug, row]));
@@ -238,7 +250,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
     test("AC18: the planning report, the table CSV, and the table report carry the Base and the TESTER labels", async () => {
         const { fg, anchor, member } = await createTesterGroup({ yieldPerUnit: 232, forecast: 23_750, safetyPercentage: 25 });
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
         const query = testerQuery({ horizon: 4 });
         const columns = ["rm_name", "recommendation_base", "recommendation"] as const;
 
@@ -278,7 +290,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
 
     test("AC16: a member Base of 0 keeps a Final of 0", async () => {
         const { fg, member } = await createTesterGroup({ yieldPerUnit: 232 });
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 5_000 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 5_000 } });
 
         const row = (await rmForecastService.get(testerQuery())).items.find((item) => item.rm_slug === member.slug)!;
 
@@ -352,8 +364,8 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
 describe("C4/C17 magnitude guard scope", () => {
     test("C4: a member source need above the BOM magnitude answers 400 in list and detail, even with an override of 0", async () => {
         await setMode(true);
-        const { fg, member } = await createTesterGroup({ yieldPerUnit: 1_000_000, forecast: 10_000_000_000 });
-        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(1_000_000) } });
+        // The member line multiplier is 1 (BR7), so the forecast alone must pass MAX_SAFE_INTEGER (about 9.007e15).
+        const { member } = await createTesterGroup({ yieldPerUnit: 1_000_000, forecast: 9_100_000_000_000_000 });
         await prisma.rMNeedOverride.createMany({ data: [10, 11].map((month) => ({
             rm_id: member.id, month, year: 2026, quantity: new Prisma.Decimal(0), created_by: ACTOR,
         })) });
@@ -424,10 +436,10 @@ describe("TESTER in RM_ENGINE mode", () => {
         expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, high.anchor.slug, low.member.slug, high.member.slug]);
     });
 
-    test("C14: a member whose FG is DISCONTINUE uses the FG path (0) in the unfiltered list, the detail, and the sort", async () => {
+    test("C14: a member whose item is DISCONTINUE has no Recommendation row (D12): not in the list, 404 in the detail, and the sort keeps the live member", async () => {
         const stale = await createTesterGroup({ forecast: 500 });
         const live = await createTesterGroup({ forecast: 100 });
-        await prisma.finishGood.update({ where: { id: stale.fg.id }, data: { status: "DISCONTINUE" } });
+        await fx.finishGood.update({ where: { id: stale.fg.id }, data: { status: "DISCONTINUE" } });
         await prisma.rMForecast.create({
             data: {
                 rm_id: stale.member.id, month: 10, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(321),
@@ -436,24 +448,19 @@ describe("TESTER in RM_ENGINE mode", () => {
             },
         });
         const unfiltered = (overrides: Partial<QueryForecastRmDTO> = {}) =>
-            testerQuery({ group: undefined, search: "RMAN M", ...overrides });
+            testerQuery({ group: undefined, search: "RMAN FG", ...overrides });
 
         const list = await rmForecastService.get(unfiltered());
-        const row = list.items.find((item) => item.rm_slug === stale.member.slug)!;
-        expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
-        expect(row.planning!.monthly[0]).toMatchObject({ source_need: 0 });
-
-        const detail = await rmForecastService.detail(stale.member.slug, 10, 2026, 2);
-        expect(detail.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
-        expect(detail.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+        expect(list.items.some((item) => item.rm_slug === stale.member.slug)).toBe(false);
+        await expect(rmForecastService.detail(stale.member.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
 
         const desc = await rmForecastService.get(unfiltered({ sortBy: "need_produce", sortOrder: "desc" }));
-        expect(desc.items.map((item) => item.rm_slug)).toEqual([live.member.slug, stale.member.slug]);
+        expect(desc.items.map((item) => item.rm_slug)).toEqual([live.member.slug]);
     });
 
     test("AC8: the RM engine run writes the same output and history for group RM before and after the group exists", async () => {
         const n = next();
-        const fg = await prisma.finishGood.create({
+        const fg = await fx.finishGood.create({
             data: { code: `${FG_PREFIX}RUN${n}`, slug: `${FG_PREFIX}run${n}`.toLowerCase(), name: `RMAN FG run ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
         });
         const anchor = await createRm(`RA${n}`);
@@ -464,7 +471,7 @@ describe("TESTER in RM_ENGINE mode", () => {
             { fg_id: fg.id, rm_id: anchor.id, quantity: new Prisma.Decimal(2) },
         ] });
         const channel = await prisma.issuanceChannel.create({ data: { code: `${RM_PREFIX}CH${n}`, name: `RMAN channel ${n}`, created_by: ACTOR } });
-        await prisma.fGIssuance.createMany({
+        await fx.fGIssuance.createMany({
             data: Array.from({ length: 14 }, (_, index) => {
                 const date = new Date(Date.UTC(2026, 8 - index, 1));
                 return { fg_id: fg.id, channel_id: channel.id, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, qty: 100, created_by: ACTOR };
@@ -520,9 +527,10 @@ describe("TESTER in RM_ENGINE mode", () => {
                 forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
             },
         });
-        const runRowsBefore = await prisma.rMForecast.count({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+        const runRowsBefore = await prisma.rMForecast.count({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
 
-        const engine = await rmForecastService.get({ visibility: "ALL", search: RM_PREFIX, ...PERIOD, horizon: 2 } as QueryForecastRmDTO);
+        // A member is an item of both roles whose SKU carries the FG prefix, so the search is the shared name stem.
+        const engine = await rmForecastService.get({ visibility: "ALL", search: "RMAN", ...PERIOD, horizon: 2 } as QueryForecastRmDTO);
         const engineRows = new Map(engine.items.map((row) => [row.rm_slug, row]));
         await setMode(true);
         const bom = await rmForecastService.get(testerQuery());
@@ -535,7 +543,7 @@ describe("TESTER in RM_ENGINE mode", () => {
         expect(firstMonth(engineRows.get(member.slug))).toEqual(firstMonth(bomRows.get(member.slug)));
         expect(engineRows.get(plain.slug)?.planning).toMatchObject({ source: "RM_ENGINE" });
         expect(engineRows.get(plain.slug)?.planning?.monthly[0]).toMatchObject({ source_need: 321 });
-        expect(await prisma.rMForecast.count({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } })).toBe(runRowsBefore);
+        expect(await prisma.rMForecast.count({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } })).toBe(runRowsBefore);
     });
 });
 
@@ -543,7 +551,7 @@ describe("AC6a open PO outside the horizon", () => {
     test("member need 232, yield 232, no stock, open PO 232 due after the horizon: member and anchor are both 0", async () => {
         await setMode(true);
         const { member, anchor } = await createTesterGroup({ yieldPerUnit: 232, forecast: 232 });
-        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } }, month: 11 } });
+        await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } }, month: 11 } });
         const supplier = await prisma.supplier.create({
             data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", currency: "IDR", updated_by: ACTOR },
         });
@@ -574,14 +582,14 @@ describe("AC6a open PO outside the horizon", () => {
 describe("anchor override on the row", () => {
     test("README handover-to-fg AC6: RM in QC (HOLD + GOOD, REJECT out) shows as in_qc_quantity and lowers the recommendation; stock is unchanged", async () => {
         const { anchor } = await createTesterGroup({ forecast: 0 });
-        const other = await prisma.finishGood.create({
+        const other = await fx.finishGood.create({
             data: { code: `${FG_PREFIX}Q${next()}`, slug: `${FG_PREFIX}q${next()}`, name: "RMAN in QC", is_others: false, status: "ACTIVE", updated_by: ACTOR },
         });
         await prisma.fGRecipe.create({ data: { fg_id: other.id, updated_by: ACTOR } });
         await prisma.fGRecipeItem.create({ data: { fg_id: other.id, rm_id: anchor.id, quantity: new Prisma.Decimal(1) } });
         await setForecast(other.id, 10, 2026, 200);
         const qc = await prisma.warehouse.create({ data: { slug: "rman-qc-wh", name: "RMAN QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
-        await prisma.rMStock.createMany({ data: [
+        await fx.rMStock.createMany({ data: [
             { rm_id: anchor.id, location_id: qc.id, stock_condition: "HOLD", period_month: monthDate(10, 2026), qty: 60 },
             { rm_id: anchor.id, location_id: qc.id, stock_condition: "GOOD", period_month: monthDate(10, 2026), qty: 30.25 },
             { rm_id: anchor.id, location_id: qc.id, stock_condition: "REJECT", period_month: monthDate(10, 2026), qty: 10 },
@@ -608,8 +616,8 @@ describe("anchor override on the row", () => {
     test("rm-stock BR9: a member row has no RM last balance; the anchor row carries its own", async () => {
         const { anchor, member } = await createTesterGroup();
         const september = new Date(Date.UTC(2026, 8, 1));
-        await prisma.rMStock.create({ data: { rm_id: member.id, location_id: "RMAN-LOC", period_month: september, qty: 500 } });
-        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: september, qty: 7 } });
+        await fx.rMStock.create({ data: { rm_id: member.id, location_id: "RMAN-LOC", period_month: september, qty: 500 } });
+        await fx.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: september, qty: 7 } });
 
         const rows = new Map((await rmForecastService.get(testerQuery())).items.map((row) => [row.rm_slug, row]));
 
@@ -628,7 +636,7 @@ describe("anchor override on the row", () => {
     test("the row carries the RM stock unit name (uom) for the unit labels", async () => {
         const { anchor } = await createTesterGroup();
         const unit = await prisma.unit.create({ data: { name: "KG", slug: "rman-kg" } });
-        await prisma.rawMaterial.update({ where: { id: anchor.id }, data: { unit_id: unit.id } });
+        await fx.rawMaterial.update({ where: { id: anchor.id }, data: { unit_id: unit.id } });
 
         const list = await rmForecastService.get(testerQuery());
 
@@ -638,14 +646,14 @@ describe("anchor override on the row", () => {
     test("audit #4: anchor coverage uses the anchor's effective need in KG (non-member need and override included) over its effective horizon", async () => {
         const { anchor } = await createTesterGroup({ forecast: 0 });
         // Non-member FG with a recipe line of the anchor: 100 × 1 = 100 KG per month.
-        const other = await prisma.finishGood.create({
+        const other = await fx.finishGood.create({
             data: { code: `${FG_PREFIX}NM${next()}`, slug: `${FG_PREFIX}nm${next()}`, name: "RMAN non-member", is_others: false, status: "ACTIVE", updated_by: ACTOR },
         });
         await prisma.fGRecipe.create({ data: { fg_id: other.id, updated_by: ACTOR } });
         await prisma.fGRecipeItem.create({ data: { fg_id: other.id, rm_id: anchor.id, quantity: new Prisma.Decimal(1) } });
         // The TESTER view uses its saved horizon (default 4).
         for (const [month, year] of [[10, 2026], [11, 2026], [12, 2026], [1, 2027]] as const) await setForecast(other.id, month, year, 100);
-        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 300 } });
+        await fx.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 300 } });
 
         const before = await rmForecastService.get(testerQuery());
         const anchorRow = () => before.items.find((row) => row.rm_slug === anchor.slug)!;
@@ -660,7 +668,7 @@ describe("anchor override on the row", () => {
 
     test("C4: anchor coverage above the BOM magnitude answers 400 and names the group", async () => {
         const { anchor, groupName } = await createTesterGroup({ forecast: 0 });
-        const other = await prisma.finishGood.create({
+        const other = await fx.finishGood.create({
             data: { code: `${FG_PREFIX}OV${next()}`, slug: `${FG_PREFIX}ov${next()}`, name: "RMAN overflow", is_others: false, status: "ACTIVE", updated_by: ACTOR },
         });
         await prisma.fGRecipe.create({ data: { fg_id: other.id, updated_by: ACTOR } });
@@ -668,7 +676,7 @@ describe("anchor override on the row", () => {
         // Need only in M1 of a 4-month horizon: mean 0.25 KG.
         await setForecast(other.id, 10, 2026, 1);
         // 9e15 KG ÷ mean 0.25 KG = 3.6e16 months, above the MAX_SAFE_INTEGER BOM limit.
-        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: new Prisma.Decimal("9000000000000000") } });
+        await fx.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: new Prisma.Decimal("9000000000000000") } });
 
         await expect(rmForecastService.get(testerQuery())).rejects.toMatchObject({
             statusCode: 400,
@@ -681,7 +689,7 @@ describe("anchor override on the row", () => {
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 100);
         await prisma.rawMaterialForecastParam.create({ data: { rm_id: member.id, total_need_horizon: 4 } });
         await prisma.rawMaterialForecastParam.create({ data: { rm_id: anchor.id, total_need_horizon: 2 } });
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 300 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 300 } });
 
         const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
         const anchorRow = list.items.find((row) => row.rm_slug === anchor.slug)!;
@@ -714,7 +722,7 @@ describe("anchor override on the row", () => {
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 1000);
         await prisma.rawMaterialForecastParam.create({ data: { rm_id: member.id, total_need_horizon: 4 } });
         await prisma.rawMaterialForecastParam.create({ data: { rm_id: anchor.id, total_need_horizon: 2 } });
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 200 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 200 } });
 
         const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
         const memberRow = list.items.find((row) => row.rm_slug === member.slug)!;

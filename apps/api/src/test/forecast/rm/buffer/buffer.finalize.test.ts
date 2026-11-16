@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import * as bufferService from "../../../../modules/application/forecast/rm/buffer/buffer.service.js";
 import {
     finalizeForecastRmPeriod,
@@ -19,7 +20,7 @@ const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month
 
 async function cleanup(): Promise<void> {
     await prisma.rMForecast.deleteMany({ where: { month: PERIOD.month, year: PERIOD.year } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.rmForecastBuffer.deleteMany({});
 }
 beforeEach(cleanup);
@@ -33,7 +34,7 @@ const seedBuffer = (percentage: number, name = "Normal", isActive = true) =>
 async function seedRows(count: number, status: "DRAFT" | "ADJUSTED" = "DRAFT") {
     const ids: string[] = [];
     for (let index = 0; index < count; index += 1) {
-        const rm = await prisma.rawMaterial.create({
+        const rm = await fx.rawMaterial.create({
             data: { barcode: `${PREFIX}${index}`, slug: `${PREFIX}${index}`.toLowerCase(), name: `RM ${index}`, is_others: false },
         });
         await prisma.rMForecast.create({

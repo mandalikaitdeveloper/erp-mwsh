@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { fetchRmPlanningScope } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 
@@ -11,16 +12,16 @@ const LATEST = { year: 2099, month: 12 };
 const FO_ALK_TEST_SLUG = "fo-alk-order-test";
 
 async function cleanup(): Promise<void> {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await fx.fGIssuance.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rMIssuance.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
     // Remove FO-ALK only when this file created it (its own slug); a seeded FO-ALK stays.
-    await prisma.rawMaterial.deleteMany({ where: { barcode: "FO-ALK", slug: FO_ALK_TEST_SLUG } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: "FO-ALK", slug: FO_ALK_TEST_SLUG } });
 }
 
 beforeEach(cleanup);
@@ -30,7 +31,7 @@ afterAll(async () => {
 });
 
 const createRm = async (suffix: string, isOthers = false) =>
-    prisma.rawMaterial.create({
+    fx.rawMaterial.create({
         data: { barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: isOthers, updated_by: ACTOR },
     });
 
@@ -42,11 +43,11 @@ async function linkRecipe(fgId: string, rmId: string, quantity: number): Promise
 }
 
 async function createFgWithIssuance(suffix: string, channelId: number, qty: number): Promise<string> {
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `FG ${suffix}`, status: "ACTIVE", updated_by: ACTOR },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
-    await prisma.fGIssuance.create({
+    await fx.fGIssuance.create({
         data: { fg_id: fg.id, channel_id: channelId, year: LATEST.year, month: LATEST.month, qty, created_by: ACTOR },
     });
     return fg.id;
@@ -102,7 +103,7 @@ describe("explicitly hidden RM barcode", () => {
         const visible = await createRm("VISIBLE");
         // FO-ALK is real seed data; upsert without deleting (recipe fixtures may
         // reference it, and it must never be mutated by this test).
-        await prisma.rawMaterial.upsert({
+        await fx.rawMaterial.upsert({
             where: { barcode: "FO-ALK" },
             update: {},
             create: { barcode: "FO-ALK", slug: FO_ALK_TEST_SLUG, name: "FO ALK", is_others: false, updated_by: ACTOR },
@@ -126,10 +127,10 @@ describe("Forecast Others default ordering by latest RM issuance", () => {
         const channel = await createChannel();
         const low = await createRm("OLOW", true);
         const high = await createRm("OHIGH", true);
-        await prisma.rMIssuance.create({
+        await fx.rMIssuance.create({
             data: { rm_id: high.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 50, created_by: ACTOR },
         });
-        await prisma.rMIssuance.create({
+        await fx.rMIssuance.create({
             data: { rm_id: low.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 5, created_by: ACTOR },
         });
 
@@ -156,10 +157,10 @@ describe("Forecast Others default ordering by latest RM issuance", () => {
                 generated_in: forecastFor,
             })),
         });
-        await prisma.rMIssuance.create({
+        await fx.rMIssuance.create({
             data: { rm_id: high.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 50, created_by: ACTOR },
         });
-        await prisma.rMIssuance.create({
+        await fx.rMIssuance.create({
             data: { rm_id: low.id, channel_id: channel.id, year: LATEST.year, month: LATEST.month, qty: 5, created_by: ACTOR },
         });
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import type { RequestRmWorkOrderCorrectionDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { listHistory } from "../../../modules/application/forecast/rm/history/history.service.js";
@@ -12,12 +13,12 @@ async function cleanup() {
   await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: RM_ID } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-  await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+  await fx.rawMaterial.deleteMany({ where: { id: RM_ID } });
 }
 
 beforeEach(async () => {
   await cleanup();
-  await prisma.rawMaterial.create({
+  await fx.rawMaterial.create({
     data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-WO-CORR", name: "RM WO Correction", is_others: false, updated_by: ACTOR },
   });
   await prisma.rMWorkOrder.create({

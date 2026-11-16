@@ -1,5 +1,6 @@
 import { describe, test, expect, afterAll, afterEach } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { fetchBomSalesMap } from "../../../modules/application/forecast/rm/internal/rm-forecast.bom.shared.js";
 
 const PREFIX = "BOM-TEST-";
@@ -9,7 +10,7 @@ const createdSizeIds: number[] = [];
 async function seedBom(opts: {
     quantity?: number;
     useSizeCalc?: boolean;
-    fgStatus?: "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
+    fgStatus?: "ACTIVE" | "DISCONTINUE" | "NEW_LAUNCHING";
     fgOthers?: boolean;
     fgDeleted?: boolean;
     issuanceQty?: number;
@@ -17,7 +18,7 @@ async function seedBom(opts: {
     recipeItems?: Array<{ quantity: number; useSizeCalc: boolean }>;
 } = {}) {
     const fixture = `${PREFIX}${fixtureSequence++}-`;
-    const rm = await prisma.rawMaterial.create({
+    const rm = await fx.rawMaterial.create({
         data: { barcode: `${fixture}RM`, slug: `${fixture}rm`.toLowerCase(), name: "BOM RM", is_others: false, updated_by: "bom-test@local" },
     });
     const items = opts.recipeItems ?? [{ quantity: opts.quantity ?? 2, useSizeCalc: opts.useSizeCalc ?? false }];
@@ -30,7 +31,7 @@ async function seedBom(opts: {
             createdSizeIds.push(size.id);
         }
     }
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${fixture}FG`,
             slug: `${fixture}FG`.toLowerCase(),
@@ -46,24 +47,24 @@ async function seedBom(opts: {
         data: items.map((item) => ({ fg_id: fg.id, rm_id: rm.id, quantity: item.quantity, use_size_calc: item.useSizeCalc })),
     });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${fixture}CH`, name: "BOM CH", created_by: "bom-test@local" } });
-    await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: opts.issuanceQty ?? 100, created_by: "bom-test@local" } });
-    await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 200, created_by: "bom-test@local" } });
+    await fx.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: opts.issuanceQty ?? 100, created_by: "bom-test@local" } });
+    await fx.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 11, qty: 200, created_by: "bom-test@local" } });
     if (opts.fgDeleted) {
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await fx.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
     }
     return { rm, fg };
 }
 
 afterEach(async () => {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await fx.fGIssuance.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     if (createdSizeIds.length > 0) {
         await prisma.finishGoodSize.deleteMany({ where: { id: { in: createdSizeIds } } });
         createdSizeIds.length = 0;
     }
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
 });
 
@@ -111,13 +112,14 @@ describe("fetchBomSalesMap", () => {
         expect(map.size).toBe(0);
     });
 
-    test("explodes FAVOURITE FG issuance like ACTIVE FG issuance", async () => {
-        const { rm } = await seedBom({ fgStatus: "FAVOURITE", quantity: 2 });
+    test("skips an FG whose FG role was removed (IM7)", async () => {
+        const { rm, fg } = await seedBom({ quantity: 2 });
+        await prisma.finishGoodDetail.update({ where: { item_id: fg.id }, data: { removed_at: new Date() } });
         const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
-        expect(map.get(`${rm.id}|2025|11`)).toBe(400);
+        expect(map.size).toBe(0);
     });
 
-    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("skips %s FG recipes entirely", async (status) => {
+    test.each(["DISCONTINUE", "NEW_LAUNCHING"] as const)("skips %s FG recipes entirely", async (status) => {
         const { rm } = await seedBom({ fgStatus: status });
         const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
         expect(map.size).toBe(0);

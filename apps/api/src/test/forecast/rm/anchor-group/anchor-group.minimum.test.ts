@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import * as anchorGroupService from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.service.js";
 import type { RequestRmAnchorGroupDTO } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.schema.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
@@ -33,14 +34,14 @@ afterAll(async () => {
 });
 
 async function cleanup(): Promise<void> {
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { sku: { startsWith: RM_PREFIX } } } });
     await prisma.supplier.deleteMany({ where: { code: SUP_CODE } });
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -51,13 +52,13 @@ let counter = 0;
 async function createFixture() {
     counter += 1;
     const n = counter;
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `AGM FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
     });
-    const anchor = await prisma.rawMaterial.create({
+    const anchor = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}A${n}`, slug: `${RM_PREFIX}A${n}`.toLowerCase(), name: `AGM anchor ${n}`, is_others: false },
     });
-    const member = await prisma.rawMaterial.create({
+    const member = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}M${n}`, slug: `${RM_PREFIX}M${n}`.toLowerCase(), name: `AGM member ${n}`, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });

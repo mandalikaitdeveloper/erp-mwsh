@@ -1,7 +1,9 @@
 import { readRmNotes } from "./rm-note.read.shared.js";
 import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
 import { Prisma } from "@prisma/client";
-import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { itemNotFound } from "../../../inventory/shared/item-access.shared.js";
+import { resolveItemId } from "../../../inventory/shared/item-resolve.shared.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import type {
@@ -28,7 +30,6 @@ export { fetchDirectIssuanceMap };
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
-import { pairedPlanningStock } from "./rm-planning.paired-stock.shared.js";
 import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import {
@@ -46,7 +47,10 @@ import {
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLastOperationalRmStock, loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
 import {
-    RM_SELECT,
+    eligibleRmItemSql,
+    eligibleRmItemWhere,
+    findRmItems,
+    liveRmItemWhere,
     makeZeroSalesHistory,
     type ForecastRmPeriod,
     type SalesHistory,
@@ -194,19 +198,19 @@ const fetchWorkOrderPoGapMap = async (
 
 export const buildRMSearchWhere = (
     query: QueryForecastRmDTO,
-): Prisma.RawMaterialWhereInput => ({
-    deleted_at: null,
+): Prisma.ItemWhereInput => ({
+    ...eligibleRmItemWhere(),
     is_others: query.is_others ?? false,
     ...(query.search && {
         OR: [
             { name: { contains: query.search, mode: "insensitive" as const } },
             {
-                barcode: { startsWith: query.search, mode: "insensitive" as const },
+                sku: { startsWith: query.search, mode: "insensitive" as const },
             },
         ],
     }),
     ...(query.category_slugs && {
-        raw_mat_category: { slug: { in: splitRmCategorySlugs(query.category_slugs) } },
+        category: { slug: { in: splitRmCategorySlugs(query.category_slugs) } },
     }),
 });
 
@@ -268,12 +272,16 @@ const fetchRmUsageSourceMap = async (
     return new Map([...bomMap, ...issuanceMap]);
 };
 
-/** Latest calendar month that has any RM issuance; drives the Others default ordering. */
+/** Latest calendar month that has any issuance of an Others item; drives the Others default ordering. */
 const fetchLatestRmIssuancePeriod = async (
     db: ForecastRmReadDb,
 ): Promise<{ year: number; month: number } | null> => {
     const rows = await db.$queryRaw<Array<{ year: number; month: number }>>(
-        Prisma.sql`SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1`,
+        Prisma.sql`
+            SELECT ii.year, ii.month FROM item_issuances ii
+            JOIN items oi ON oi.id = ii.item_id AND oi.is_others = TRUE
+            ORDER BY ii.year DESC, ii.month DESC LIMIT 1
+        `,
     );
     const row = rows[0];
     return row ? { year: Number(row.year), month: Number(row.month) } : null;
@@ -374,18 +382,18 @@ export const getForecastRm = async (
     // BA10: while the buffer applies, the Others need_produce sort runs in SQL on the buffered value.
     const bufferedOthersSort = useDirectIssuance && query.sortBy === "need_produce" && bufferContext.enabled;
     if ((report || bufferedOthersSort) && useDirectIssuance) {
-        const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')` : Prisma.empty;
+        const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.sku ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')` : Prisma.empty;
         const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
         const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
         const status = query.status ? Prisma.sql`AND f.status = ${query.status}::"ForecastStatus"` : Prisma.empty;
-        const predicate = Prisma.sql`WHERE rm.deleted_at IS NULL AND rm.is_others = TRUE ${search} ${categorySql} ${status} ${selectedSql}`;
-        const counts = await db.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM raw_materials rm ${forecastJoin} ${predicate}`;
+        const predicate = Prisma.sql`WHERE ${eligibleRmItemSql("rm")} AND rm.is_others = TRUE ${search} ${categorySql} ${status} ${selectedSql}`;
+        const counts = await db.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM items rm ${forecastJoin} ${predicate}`;
         total = counts[0]?.total ?? 0;
         validateCount(total);
         if (total === 0) return { items: [], total, page, take, query };
         const direction = query.sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
         const latest = query.sortBy === "need_produce" ? null : await fetchLatestRmIssuancePeriod(db);
-        const issuanceJoin = latest ? Prisma.sql`LEFT JOIN (SELECT rm_id, SUM(qty) AS qty FROM rm_issuances WHERE year=${latest.year} AND month=${latest.month} GROUP BY rm_id) iss ON iss.rm_id=rm.id` : Prisma.empty;
+        const issuanceJoin = latest ? Prisma.sql`LEFT JOIN (SELECT item_id AS rm_id, SUM(qty) AS qty FROM item_issuances WHERE year=${latest.year} AND month=${latest.month} GROUP BY item_id) iss ON iss.rm_id=rm.id` : Prisma.empty;
         const buffered = bufferedNeedProduceSql({
             forecast: Prisma.sql`f`,
             rmId: Prisma.sql`rm.id`,
@@ -393,8 +401,8 @@ export const getForecastRm = async (
             buffer: bufferContext,
             stored: Prisma.sql`f.need_produce`,
         });
-        const order = query.sortBy === "need_produce" ? Prisma.sql`${buffered.expr} ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.barcode ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
-        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${issuanceJoin} ${predicate} ORDER BY ${order} ${pagination}`;
+        const order = query.sortBy === "need_produce" ? Prisma.sql`${buffered.expr} ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.sku ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
+        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM items rm ${forecastJoin} ${buffered.join} ${issuanceJoin} ${predicate} ORDER BY ${order} ${pagination}`;
         rmIds = ids.map(row => row.id);
     } else if (!useDirectIssuance) {
         const scope = await fetchRmPlanningScope(db, {
@@ -422,7 +430,7 @@ export const getForecastRm = async (
             year: anchorYear,
             month: anchorMonth,
             ...(query.status && { status: query.status }),
-            rm: rmWhere,
+            rm: { item: rmWhere },
         };
         total = await db.rMForecast.count({ where: forecastWhere });
         validateCount(total);
@@ -445,31 +453,31 @@ export const getForecastRm = async (
         if (latest) {
             const isOthers = query.is_others ?? false;
             const searchSql = query.search
-                ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')`
+                ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.sku ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')`
                 : Prisma.empty;
             const statusJoin = query.status
                 ? Prisma.sql`JOIN rm_forecasts rmf ON rmf.rm_id = rm.id AND rmf.year = ${anchorYear} AND rmf.month = ${anchorMonth} AND rmf.status = ${query.status}::"ForecastStatus"`
                 : Prisma.empty;
             const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
                 SELECT COUNT(*)::int AS total
-                FROM raw_materials rm
+                FROM items rm
                 ${statusJoin}
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
+                WHERE ${eligibleRmItemSql("rm")} AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
             `);
             total = countRows[0]?.total ?? 0;
             validateCount(total);
         if (total === 0) return { items: [], total: 0, page, take, query };
             const pageRows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
                 SELECT rm.id AS id
-                FROM raw_materials rm
+                FROM items rm
                 ${statusJoin}
                 LEFT JOIN (
-                    SELECT rm_id, COALESCE(SUM(qty), 0) AS latest_qty
-                    FROM rm_issuances
+                    SELECT item_id AS rm_id, COALESCE(SUM(qty), 0) AS latest_qty
+                    FROM item_issuances
                     WHERE year = ${latest.year} AND month = ${latest.month}
-                    GROUP BY rm_id
+                    GROUP BY item_id
                 ) iss ON iss.rm_id = rm.id
-                WHERE rm.deleted_at IS NULL AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
+                WHERE ${eligibleRmItemSql("rm")} AND rm.is_others = ${isOthers} ${searchSql} ${categorySql} ${selectedSql}
                 ORDER BY COALESCE(iss.latest_qty, 0) DESC, rm.id ASC
                 ${pagination}
             `);
@@ -479,7 +487,7 @@ export const getForecastRm = async (
                 year: anchorYear,
                 month: anchorMonth,
                 status: query.status,
-                rm: rmWhere,
+                rm: { item: rmWhere },
             };
             total = await db.rMForecast.count({ where: forecastWhere });
             validateCount(total);
@@ -487,19 +495,19 @@ export const getForecastRm = async (
             const forecastPage = await db.rMForecast.findMany({
                 where: forecastWhere,
                 ...(report ? {} : { skip, take }),
-                orderBy: { rm: { barcode: query.sortOrder ?? "asc" } },
+                orderBy: { rm: { item: { sku: query.sortOrder ?? "asc" } } },
                 select: { rm_id: true },
             });
             rmIds = forecastPage.map((p) => p.rm_id);
         } else {
-            total = await db.rawMaterial.count({ where: rmWhere });
+            total = await db.item.count({ where: rmWhere });
             validateCount(total);
         if (total === 0) return { items: [], total: 0, page, take, query };
-            const rmPage = await db.rawMaterial.findMany({
+            const rmPage = await db.item.findMany({
                 where: rmWhere,
                 ...(report ? {} : { skip, take }),
                 orderBy: {
-                    [query.sortBy === "code" ? "barcode" : "updated_at"]:
+                    [query.sortBy === "code" ? "sku" : "updated_at"]:
                         query.sortOrder ?? "asc",
                 },
                 select: { id: true },
@@ -513,10 +521,7 @@ export const getForecastRm = async (
     const items: ResponseForecastRmDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
         const rmIds = orderedIds.slice(offset, offset + 1000);
-    const rms = await db.rawMaterial.findMany({
-        where: { id: { in: rmIds } },
-        select: { ...RM_SELECT },
-    });
+    const rms = await findRmItems(db, { id: { in: rmIds }, ...liveRmItemWhere() });
     const rmById = new Map(rms.map((r) => [r.id, r]));
     const orderedRms = rmIds
         .map((id) => rmById.get(id))
@@ -642,11 +647,8 @@ export const getForecastRm = async (
         const response = batchItems[index];
         if (!response) return;
         response.note = notesByRm.get(rm.id) ?? null;
-        // Paired-fg-stock N3: under PS1 the row stock is RM stock + FG contribution; applyRmPlanning below uses it.
-        const stock = pairedPlanningStock(response.current_stock, planning?.[2].get(rm.id)?.pairedFgStock);
-        response.current_stock = stock.stock;
-        if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
-        // rm-stock BR9: a Kertas Tester member shows the paired FG stock, so it has no RM last balance.
+        // IM13: the row stock is the one item balance (GOOD outside QC warehouses); a dual-role item counts once.
+        // rm-stock BR9: a Kertas Tester member shows its item balance, so it has no "last balance" hint.
         response.stock_last_balance = planning?.[2].get(rm.id)?.anchor?.role === "MEMBER" ? null : lastStockByRm.get(rm.id) ?? null;
     });
 
@@ -705,11 +707,10 @@ export const getForecastRmDetail = async (
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: { ...RM_SELECT },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+    // Canonical slug first, then the legacy RM slug (IM21).
+    const resolvedId = await resolveItemId(db, rmSlug, "RM");
+    const [rm] = resolvedId === null ? [] : await findRmItems(db, { id: resolvedId, ...eligibleRmItemWhere() });
+    if (!rm) throw itemNotFound("RM tidak ditemukan / tidak eligible forecast");
 
     const rm_id = rm.id;
     const salesHistoryMonths = DISPLAY_SALES_HISTORY_MONTHS;
@@ -825,10 +826,6 @@ export const getForecastRmDetail = async (
         fetchProdevSupplyMap(db, [rm_id]),
     ]);
     const sourceEntry = planningSource.get(rm_id);
-    // Paired-fg-stock N3: the same stock as the list row; applyRmPlanning below uses it.
-    const stock = pairedPlanningStock(response.current_stock, sourceEntry?.pairedFgStock);
-    response.current_stock = stock.stock;
-    if (stock.paired_fg_stock) response.paired_fg_stock = stock.paired_fg_stock;
     // rm-stock BR9: the same last balance as the list row.
     response.stock_last_balance = sourceEntry?.anchor?.role === "MEMBER"
         ? null
@@ -885,11 +882,11 @@ export const getForecastRmOpenPo = async (
     rmSlug: string,
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: { id: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+    const resolvedId = await resolveItemId(db, rmSlug, "RM");
+    const rm = resolvedId === null
+        ? null
+        : await db.item.findFirst({ where: { id: resolvedId, ...liveRmItemWhere() }, select: { id: true } });
+    if (!rm) throw itemNotFound("RM tidak ditemukan / tidak eligible forecast");
 
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 25));

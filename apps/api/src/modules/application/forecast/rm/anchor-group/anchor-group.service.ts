@@ -15,7 +15,11 @@ import {
     type ResponseRmAnchorGroupMaterialOptionDTO,
     type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
+import { itemNotFound } from "../../../inventory/shared/item-access.shared.js";
+import { resolveItemIds } from "../../../inventory/shared/item-resolve.shared.js";
 import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
+import { liveRmItemWhere } from "../internal/rm-forecast.types.shared.js";
 import type { ForecastRmReadDb } from "../internal/rm-forecast.db.shared.js";
 import { withRmPlanningSnapshot } from "../internal/rm-planning.snapshot.shared.js";
 import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
@@ -34,13 +38,16 @@ const GROUP_INCLUDE = {
         include: {
             rm: {
                 select: {
-                    slug: true,
-                    barcode: true,
-                    name: true,
-                    is_others: true,
-                    deleted_at: true,
-                    paired_fg_id: true,
-                    paired_fg: { select: { deleted_at: true } },
+                    item: {
+                        select: {
+                            slug: true,
+                            sku: true,
+                            name: true,
+                            is_others: true,
+                            deleted_at: true,
+                            fg_detail: { select: { removed_at: true } },
+                        },
+                    },
                 },
             },
         },
@@ -77,9 +84,9 @@ const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGrou
         is_valid: reasons.length === 0,
         invalid_reasons: reasons,
         items: group.items.map((item) => ({
-            rm_slug: item.rm.slug,
-            rm_barcode: item.rm.barcode,
-            rm_name: item.rm.name,
+            rm_slug: item.rm.item.slug,
+            rm_barcode: item.rm.item.sku,
+            rm_name: item.rm.item.name,
             role: item.role,
             yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? null,
         })),
@@ -101,7 +108,7 @@ export const list = async (query: QueryRmAnchorGroupDTO): Promise<PaginatedRespo
         ? {
               OR: [
                   { name: { contains: search, mode: "insensitive" } },
-                  { items: { some: { rm: { OR: [{ name: { contains: search, mode: "insensitive" } }, { barcode: { contains: search, mode: "insensitive" } }] } } } },
+                  { items: { some: { rm: { item: { OR: [{ name: { contains: search, mode: "insensitive" } }, { sku: { contains: search, mode: "insensitive" } }] } } } } },
               ],
           }
         : {};
@@ -125,21 +132,22 @@ export const materialOptions = async (
 ): Promise<PaginatedResponse<ResponseRmAnchorGroupMaterialOptionDTO, QueryRmAnchorGroupMaterialDTO>> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 50));
-    const where: Prisma.RawMaterialWhereInput = {
-        deleted_at: null,
+    const where: Prisma.ItemWhereInput = {
+        ...liveRmItemWhere(),
         is_others: false,
         ...(query.search ? { OR: [
             { name: { contains: query.search, mode: "insensitive" } },
-            { barcode: { contains: query.search, mode: "insensitive" } },
+            { sku: { contains: query.search, mode: "insensitive" } },
         ] } : {}),
     };
-    const [items, total] = await Promise.all([
-        prisma.rawMaterial.findMany({
+    const [rows, total] = await Promise.all([
+        prisma.item.findMany({
             where, skip, take, orderBy: [{ name: "asc" }, { id: "asc" }],
-            select: { slug: true, name: true, barcode: true },
+            select: { slug: true, name: true, sku: true },
         }),
-        prisma.rawMaterial.count({ where }),
+        prisma.item.count({ where }),
     ]);
+    const items = rows.map((row) => ({ slug: row.slug, name: row.name, barcode: row.sku }));
     return { items, total, page, take, query };
 };
 
@@ -177,7 +185,8 @@ const previewInSnapshot = async (
     );
     // FG demand before the recipe conversion: the gross forecast of the first month (BR7). The FG
     // stock is subtracted once, as member stock (BR8), so the net forecast would subtract it twice.
-    const memberFgIds = memberItems.flatMap((item) => (item.rm.paired_fg_id ? [item.rm.paired_fg_id] : []));
+    // A member is its own FG item (IM2): the FG id is the item id.
+    const memberFgIds = memberItems.map((item) => item.rm_id);
     const projection = await loadBomProjection(
         db,
         memberFgIds,
@@ -186,18 +195,18 @@ const previewInSnapshot = async (
         new Set(memberFgIds),
     );
     const fgNetDemand = new Map(memberItems.map((item) => {
-        const amount = item.rm.paired_fg_id ? projection.get(item.rm.paired_fg_id)?.projection.forecast[0]?.amount : undefined;
+        const amount = projection.get(item.rm_id)?.projection.forecast[0]?.amount;
         return [item.rm_id, amount?.available ? amount.value : 0];
     }));
 
     return ResponseRmAnchorGroupPreviewSchema.parse(buildAnchorPreview({
         group,
-        anchor: { id: anchorItem.rm_id, slug: anchorItem.rm.slug, barcode: anchorItem.rm.barcode, name: anchorItem.rm.name },
+        anchor: { id: anchorItem.rm_id, slug: anchorItem.rm.item.slug, barcode: anchorItem.rm.item.sku, name: anchorItem.rm.item.name },
         members: memberItems.map((item) => ({
             id: item.rm_id,
-            slug: item.rm.slug,
-            barcode: item.rm.barcode,
-            name: item.rm.name,
+            slug: item.rm.item.slug,
+            barcode: item.rm.item.sku,
+            name: item.rm.item.name,
             yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? 0,
         })),
         month: query.month,
@@ -215,35 +224,33 @@ const toSaveItems = (body: RequestRmAnchorGroupDTO): SaveItem[] => [
 ];
 
 /**
- * Resolves the RM of a save, locks them FOR SHARE in id order, and checks BR5, BR5b, and BR6.
- * 404 (missing, deleted RM, deleted member FG) comes before 409 (rule broken, RM already in a group).
+ * Resolves the RM of a save, locks the items (lib/item-lock.ts: ids ascending, one statement, N3), reads
+ * their roles after the lock, and checks BR5, BR5b, and BR6. 404 (missing, in Trash, no RM role, member
+ * without an FG role) comes before 409 (rule broken, RM already in a group).
  */
 const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[], groupId: number | null) => {
     const slugs = saveItems.map((item) => item.rm_slug);
-    // Lock first, read after: a writer that holds a row must commit before this save reads its eligibility (BR6, D14).
-    await tx.$queryRaw`SELECT id FROM raw_materials WHERE slug IN (${Prisma.join(slugs)}) ORDER BY id FOR SHARE`;
-    const rms = await tx.rawMaterial.findMany({
-        where: { slug: { in: slugs } },
-        select: {
-            id: true,
-            slug: true,
-            name: true,
-            is_others: true,
-            deleted_at: true,
-            paired_fg_id: true,
-            paired_fg: { select: { deleted_at: true } },
-        },
+    // Ids from the slugs first (no lock); the item lock below re-checks every one of them (L045).
+    const idBySlug = await resolveItemIds(tx, slugs, "RM");
+    const unknown = slugs.filter((slug) => !idBySlug.has(slug));
+    if (unknown.length > 0) throw itemNotFound(`RM tidak ditemukan: ${unknown.join(", ")}`);
+    // Lock first, read after: a writer that holds an item must commit before this save reads its roles (BR6, IM4, D14).
+    const locked = await lockItems(tx, [...idBySlug.values()]);
+    const missing = slugs.filter((slug) => {
+        const row = locked.get(idBySlug.get(slug)!);
+        return !row || row.deleted_at !== null || !row.rm_role;
     });
-    const bySlug = new Map(rms.map((rm) => [rm.slug, rm]));
-    const missing = slugs.filter((slug) => !bySlug.has(slug) || bySlug.get(slug)!.deleted_at !== null);
-    if (missing.length > 0) throw new NotFoundError(`RM tidak ditemukan: ${missing.join(", ")}`);
+    if (missing.length > 0) throw itemNotFound(`RM tidak ditemukan: ${missing.join(", ")}`);
+    const rms = await tx.item.findMany({
+        where: { id: { in: [...idBySlug.values()] } },
+        select: { id: true, name: true, is_others: true, deleted_at: true, fg_detail: { select: { removed_at: true } } },
+    });
+    const byId = new Map(rms.map((rm) => [rm.id, rm]));
 
     const checkItems: AnchorGroupCheckItem[] = saveItems.map((item) => {
-        const rm = bySlug.get(item.rm_slug)!;
-        return toCheckItem({ rm_id: rm.id, role: item.role, rm });
+        const id = idBySlug.get(item.rm_slug)!;
+        return toCheckItem({ rm_id: id, role: item.role, rm: { item: byId.get(id)! } });
     });
-    const deletedFg = checkItems.filter((item) => item.role === "MEMBER" && item.paired_fg_deleted);
-    if (deletedFg.length > 0) throw new NotFoundError(`FG pasangan sudah dihapus: ${deletedFg.map((item) => item.rm_name).join(", ")}`);
 
     const rmIds = checkItems.map((item) => item.rm_id).sort();
 
@@ -264,7 +271,7 @@ const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[],
     if (reasons.length > 0) throw new ConflictError(reasons.join("; "));
 
     return saveItems.map((item) => ({
-        rm_id: bySlug.get(item.rm_slug)!.id,
+        rm_id: idBySlug.get(item.rm_slug)!,
         role: item.role,
         yield_per_anchor_unit: item.yield_per_anchor_unit === null ? null : new Prisma.Decimal(item.yield_per_anchor_unit),
     }));

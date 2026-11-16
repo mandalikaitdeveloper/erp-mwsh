@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { env } from "../../../config/env.js";
 import {
     listWorkOrders,
@@ -24,12 +25,12 @@ async function cleanup() {
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fx.rawMaterial.deleteMany({ where: { id: RM_ID } });
 }
 
 beforeEach(async () => {
     await cleanup();
-    await prisma.rawMaterial.create({
+    await fx.rawMaterial.create({
         data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-WO-RACE", name: "RM WO Race", is_others: false, updated_by: ACTOR },
     });
 });
@@ -84,9 +85,9 @@ describe("Work Order on a finalized period", () => {
         expect(row.status).toBe("DRAFT");
     });
 
-    test("a finalized period rejects a Work Order save although a FAVOURITE FG now adds RM need", async () => {
-        const fg = await prisma.finishGood.create({
-            data: { code: "RM-WO-FAV-FG", slug: "rm-wo-fav-fg", name: "RM WO FAVOURITE FG", status: "FAVOURITE", updated_by: ACTOR },
+    test("a finalized period rejects a Work Order save although an ACTIVE FG now adds RM need", async () => {
+        const fg = await fx.finishGood.create({
+            data: { code: "RM-WO-FAV-FG", slug: "rm-wo-fav-fg", name: "RM WO ACTIVE FG", status: "ACTIVE", updated_by: ACTOR },
         });
         try {
             await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
@@ -109,7 +110,7 @@ describe("Work Order on a finalized period", () => {
             await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
             await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
             await prisma.fGRecipe.deleteMany({ where: { fg_id: fg.id } });
-            await prisma.finishGood.delete({ where: { id: fg.id } });
+            await fx.finishGood.delete({ where: { id: fg.id } });
         }
     });
 
@@ -174,10 +175,10 @@ describe("Work Order Purchase coverage and reset guard", () => {
         await seedPurchaseFixtures();
         await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
         await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
-        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await fx.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
         await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
 
-        const rm = await prisma.rawMaterial.create({
+        const rm = await fx.rawMaterial.create({
             data: { id: WO_RM_ID, slug: WO_RM_SLUG, barcode: "RM-WO-COV", name: "RM WO Coverage", is_others: false, updated_by: WO_ACTOR },
         });
         const supplier = await prisma.supplier.create({
@@ -234,7 +235,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
         await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: WO_RM_ID } });
         await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
         await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
-        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await fx.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
         await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
     });
 
