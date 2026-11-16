@@ -5,9 +5,9 @@ Module docs: [item master](../modules/inventory/item-master/README.md), [data.md
 
 The release is one atomic event (K10). The migration folders run in this order:
 
-1. `20261115030000_item_master_tables` (tables, enums, named CHECKs).
-2. `20261115030100_item_master_backfill` (preconditions BF-P1, BF-P3..BF-P12, mapping, registry, legacy refs, `KA-0.4MM` tombstone). One transaction: a failed precondition stops it and nothing is applied.
-3. `20261115030200_item_master_fk_retarget`.
+1. `20261116050000_item_master_tables` (tables, enums, named CHECKs).
+2. `20261116050100_item_master_backfill` (preconditions BF-P1, BF-P3..BF-P12, mapping, registry, legacy refs, `KA-0.4MM` tombstone). One transaction: a failed precondition stops it and nothing is applied.
+3. `20261116050200_item_master_fk_retarget`.
 
 The migrations have no down step. The rollback is a restore of the backup (see [Rollback](#rollback)).
 
@@ -57,7 +57,7 @@ Do both in the running old build, before the window starts.
 In `apps/api`: `bunx prisma migrate deploy`. Save the full output (the `NOTICE` lines list the summed pair keys of BF-P2 and the BF-P7 decisions).
 
 - Exit 0: continue.
-- A precondition error: the transaction rolled back. Read the message, fix the data in the app (BF-P1, BF-P4) or decide with the business owner (other BF). Then mark the failed migration as rolled back: `bunx prisma migrate resolve --rolled-back 20261115030100_item_master_backfill`. Run `migrate deploy` again. Without the resolve step, Prisma refuses the next deploy (P3009). Do not edit the migration.
+- A precondition error: the transaction rolled back. Read the message, fix the data in the app (BF-P1, BF-P4) or decide with the business owner (other BF). Then mark the failed migration as rolled back: `bunx prisma migrate resolve --rolled-back 20261116050100_item_master_backfill`. Run `migrate deploy` again. Without the resolve step, Prisma refuses the next deploy (P3009). Do not edit the migration.
 
 | ID | Stop case | Fix |
 |---|---|---|
@@ -266,7 +266,7 @@ psql <rehearsal url> -f precheck.sql        # expect BF-P1 rows and KA-0.4MM liv
 psql <rehearsal url> -f counts.sql > counts-before.txt
 (cd apps/api && env DATABASE_URL=<rehearsal url> bunx prisma migrate deploy)   # stops at BF-P1
 psql <rehearsal url> -v ON_ERROR_STOP=1 -f sim.sql
-(cd apps/api && env DATABASE_URL=<rehearsal url> bunx prisma migrate resolve --rolled-back 20261115030100_item_master_backfill)
+(cd apps/api && env DATABASE_URL=<rehearsal url> bunx prisma migrate resolve --rolled-back 20261116050100_item_master_backfill)
 psql <rehearsal url> -f precheck.sql
 (cd apps/api && env DATABASE_URL=<rehearsal url> bunx prisma migrate deploy)
 psql <rehearsal url> -f rc.sql
@@ -279,8 +279,8 @@ AC17 asks for a dry run of this runbook on a copy of production, recorded in the
 
 | Item | Result |
 |---|---|
-| Dry run on `flamboyan_item_master_rehearsal` (local), 2026-11-16 | Passed. Deploy 1 stopped at BF-P1 (A10M-GOR, A10M-HOL), as expected. After appendix D and `prisma migrate resolve --rolled-back 20261115030100_item_master_backfill`, deploy 2 applied all migrations in 2.1 s. |
+| Dry run on `flamboyan_item_master_rehearsal` (local), 2026-11-16 | Passed. Deploy 1 stopped at BF-P1 (A10M-GOR, A10M-HOL), as expected. After appendix D and `prisma migrate resolve --rolled-back 20261116050100_item_master_backfill`, deploy 2 applied all migrations in 2.1 s. |
 | Reconciliation | RC1 91/91. RC2 FG 42/42, RM 75/75. RC3 0 mismatching keys, total 33,053,327. RC4 0 mismatching keys. RC5 117/117. RC6 0/0. RC7 0 unvalidated FKs, 32 item FKs. |
 | Old tables | Counts equal before and after the release (K1). |
 | Restore notes | `pg_restore` ignores 2 errors: the hosted `prisma_postgres` extension is not available locally. No data effect. |
-| Step 4 note | A failed backfill stays marked as failed. Run `bunx prisma migrate resolve --rolled-back 20261115030100_item_master_backfill` before the next `migrate deploy`. |
+| Step 4 note | A failed backfill stays marked as failed. Run `bunx prisma migrate resolve --rolled-back 20261116050100_item_master_backfill` before the next `migrate deploy`. |

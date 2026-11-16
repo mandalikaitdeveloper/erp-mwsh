@@ -11,9 +11,9 @@ import { env } from "../../config/env.js";
 //   2. run step 2 of the FK retarget file (drop the moved FKs) to get back the pre-retarget shape;
 //   3. seed old-table rows; 4. run the backfill file; 5. run steps 3-4 of the retarget file.
 const MIGRATIONS = "../../../prisma/migrations/";
-const TABLES_SQL = new URL(`${MIGRATIONS}20261115030000_item_master_tables/migration.sql`, import.meta.url);
-const BACKFILL_SQL = new URL(`${MIGRATIONS}20261115030100_item_master_backfill/migration.sql`, import.meta.url);
-const RETARGET_SQL = new URL(`${MIGRATIONS}20261115030200_item_master_fk_retarget/migration.sql`, import.meta.url);
+const TABLES_SQL = new URL(`${MIGRATIONS}20261116050000_item_master_tables/migration.sql`, import.meta.url);
+const BACKFILL_SQL = new URL(`${MIGRATIONS}20261116050100_item_master_backfill/migration.sql`, import.meta.url);
+const RETARGET_SQL = new URL(`${MIGRATIONS}20261116050200_item_master_fk_retarget/migration.sql`, import.meta.url);
 const REMAP_MARKER = "-- Step 3:";
 
 const client = new Client({ connectionString: env.DATABASE_URL });

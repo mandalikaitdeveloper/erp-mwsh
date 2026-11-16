@@ -1,5 +1,5 @@
 -- Item master FK retarget (data.md "FK graph", retarget order steps 2-5; plan N2 file 3 of 3).
--- Hand-written folder (L072). Runs after 20261115030100_item_master_backfill filled items, the role
+-- Hand-written folder (L072). Runs after 20261116050100_item_master_backfill filled items, the role
 -- tables, and item_legacy_refs (step 1). FK names and composite columns stay (K5).
 -- The only DROP statements are the 25 child FKs and the 2 QC chain FKs, each added again below
 -- on its new target (L014). No table or column is dropped or renamed (K1).

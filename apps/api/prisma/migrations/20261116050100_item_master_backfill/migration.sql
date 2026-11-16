@@ -1,6 +1,6 @@
 -- Item master backfill (docs/modules/inventory/item-master/data.md "Backfill"; plan N2 file 2 of 3).
--- Hand-written folder (L072). Runs after 20261115030000_item_master_tables and before
--- 20261115030200_item_master_fk_retarget. One transaction: a failed precondition raises and nothing
+-- Hand-written folder (L072). Runs after 20261116050000_item_master_tables and before
+-- 20261116050200_item_master_fk_retarget. One transaction: a failed precondition raises and nothing
 -- is applied. Reads the old tables only; writes the new item tables and the new item_id columns of
 -- stock_movements and stock_condition_documents. No old table, column, or index is dropped,
 -- renamed, or written (K1, K9, L014). Set-based SQL only. Every statement uses the columns of the

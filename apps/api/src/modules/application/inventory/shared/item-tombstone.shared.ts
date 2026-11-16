@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
  * IM22 (data.md "Delete strategy"): before clean Trash or retention deletes an item that ever had the FG
  * role, store its integration catalog snapshot. The JSON keys are the integration FG catalog shape
  * (packages/shared/src/integration/catalog/fg/fg.schema.ts), the same expression as the KA-0.4MM
- * tombstone of the backfill (migration 20261115030100_item_master_backfill). The wire `code` is the SKU.
+ * tombstone of the backfill (migration 20261116050100_item_master_backfill). The wire `code` is the SKU.
  * `deleted_at` = the later of the Trash time and the FG role removal (api.md "Integration API").
  * A tombstone is immutable: an existing row is kept.
  */

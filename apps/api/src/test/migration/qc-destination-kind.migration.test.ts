@@ -28,7 +28,7 @@ describe("20261022091428_qc_destination_kind", () => {
         expect(kinds.rows.map((row) => row.value)).toEqual(["RM", "FG"]);
     });
 
-    // 20261115030200_item_master_fk_retarget moved the FK, with the same name and Restrict, to the FG role row.
+    // 20261116050200_item_master_fk_retarget moved the FK, with the same name and Restrict, to the FG role row.
     it("adds a nullable fg_id on handover items with a restrict FK to the FG role (finish_good_details)", async () => {
         const column = await client.query<{ is_nullable: string }>(
             `SELECT is_nullable FROM information_schema.columns WHERE table_name = 'qc_handover_items' AND column_name = 'fg_id'`,

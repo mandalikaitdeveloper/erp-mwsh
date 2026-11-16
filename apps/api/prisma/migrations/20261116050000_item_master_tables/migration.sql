@@ -1,6 +1,6 @@
 -- Item master tables (docs/modules/inventory/item-master/data.md; plan N2 file 1 of 3).
 -- Additive only: enums, new tables, the new item_id columns, the nullable purchase_receipts.warehouse_id
--- (IM25), their indexes, FKs to the new tables, and the named CHECKs. The child FK retarget is file 3 (20261115030200_item_master_fk_retarget),
+-- (IM25), their indexes, FKs to the new tables, and the named CHECKs. The child FK retarget is file 3 (20261116050200_item_master_fk_retarget),
 -- after the backfill (file 2). No old table, column, index, or constraint is dropped (K1, L014).
 
 -- CreateEnum
