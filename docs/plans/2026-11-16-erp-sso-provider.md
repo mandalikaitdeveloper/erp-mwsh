@@ -139,8 +139,16 @@ The user owns the server deploy. Constraints only:
 - QA report: `docs/qa/2026-11-16-erp-sso-provider.md` (black box AC1–AC22 with AC9b, AC11b, AC17b, AC17c; white box BR1–BR17)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `3e4e2473` (Orca run `run_11ad9d67116d`)
+- Environment per track (O3, 2026-11-16):
+
+  | Track | Worktree / branch | Dev database | Test database | `REDIS_DB` dev / test | Command scope |
+  |---|---|---|---|---|---|
+  | contract, then be | `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN-sso-be` / `feature/erp-sso-provider-be` | `flamboyan_sso_be` | `flamboyan_sso_be_test` | 6 / 7 | Prisma CLI, `bun test` of `apps/api` and `packages/shared` |
+  | fe | `/Users/mandalika/Documents/Mandalika/ERP-FLAMBOYAN-sso-fe` / `feature/erp-sso-provider-fe`, created from the contract SHA | none | none | none | Vitest only |
+
+  T4 runs in the be worktree. The orchestrator then fast-forwards `feature/erp-sso-provider` to the
+  contract SHA (`git merge --ff-only`), so the contract SHA lives on the plan branch before the fork.
 
 ## GitHub
 
@@ -159,3 +167,4 @@ The user owns the server deploy. Constraints only:
 | self-review ARC | – | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; contract first, every `fe` task after T6; §6.3 files have one owner (`app.ts`, `worker.ts`, `config/`, `lib/`, `package.json`, `bun.lock`: be; `routeTree.gen.ts`, `permission-scopes.ts`, sidebar: fe); BR/AC map in N6; every endpoint has a consumer (ui.md, external DRP) |
 | review-PLAN | r1 | codex:gpt-6-luna high | 1885f758 | `codex exec -s read-only` | REVISE · 1885f758 · 3 medium, 1 low | `docs/reviews/2026-11-16-erp-sso-provider-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | 1885f758 → 1c80c8dc | `codex exec -s read-only` (delta) | APPROVED · 1c80c8dc · 0 | `docs/reviews/2026-11-16-erp-sso-provider-plan-r2.md` |
+| launch | – | claude:sonnet (Claude 2.1.311, Orca 1.4.259) | 3e4e2473 | worker probe in `/tmp/erp-sso-provider/probe-wt` (throwaway `chore/sso-worker-probe`) | succeeded | two commits e5f7fdd0, ad9ae7fb verified; bun, git, pg_isready, redis-cli exit 0; worktree and branch removed |
