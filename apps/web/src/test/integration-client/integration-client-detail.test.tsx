@@ -11,6 +11,8 @@ const client: ResponseIntegrationClientDetailDTO = {
     active_key_count: 0, last_used_at: null, created_by: "a@test.local", updated_by: null,
     created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [],
     stock_outlets: [{ code: "BSD", name: "Mandalika BSD" }, { code: "MKG", name: "Mandalika Kemang" }],
+    sso_enabled: false, sso_access_permission: null, sso_redirect_uris: [], sso_backchannel_logout_uri: null,
+    sso_launch_url: null, sso_secrets: [],
 };
 
 // FQ03: a component test mocks the feature hook module, the boundary below the component.

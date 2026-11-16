@@ -11,7 +11,7 @@ import {
     type IntegrationApiKeyStatusDTO, type QueryIntegrationClientDTO, type QueryIntegrationStockLocationOptionDTO,
     type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO,
     type ResponseIntegrationApiKeyDTO, type ResponseIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
-    type ResponseIntegrationStockLocationOptionDTO, type ResponseIntegrationStockOutletDTO,
+    type ResponseIntegrationSsoSecretDTO, type ResponseIntegrationStockLocationOptionDTO, type ResponseIntegrationStockOutletDTO,
 } from "./integration-client.schema.js";
 
 const NOT_FOUND = "Client integrasi tidak ditemukan";
@@ -31,9 +31,18 @@ const CLIENT_INCLUDE = {
             last_used_at: true, last_used_ip: true, created_by: true, created_at: true,
         },
     },
+    sso_secrets: {
+        orderBy: { created_at: "desc" },
+        // secret_hash is never selected: the admin response never needs it.
+        select: {
+            secret_prefix: true, label: true, revoked_at: true, revoked_by: true,
+            last_used_at: true, created_by: true, created_at: true,
+        },
+    },
 } satisfies Prisma.IntegrationClientInclude;
 type ClientRow = Prisma.IntegrationClientGetPayload<{ include: typeof CLIENT_INCLUDE }>;
 type KeyRow = ClientRow["api_keys"][number];
+type SsoSecretRow = ClientRow["sso_secrets"][number];
 
 const keyStatus = (key: Pick<KeyRow, "revoked_at" | "expires_at">, now: Date): IntegrationApiKeyStatusDTO =>
     key.revoked_at ? "REVOKED" : key.expires_at && key.expires_at <= now ? "EXPIRED" : "ACTIVE";
@@ -42,6 +51,12 @@ const toKeyDTO = (key: KeyRow, now: Date): ResponseIntegrationApiKeyDTO => ({
     key_prefix: key.key_prefix, label: key.label, status: keyStatus(key, now),
     expires_at: key.expires_at, revoked_at: key.revoked_at, revoked_by: key.revoked_by,
     last_used_at: key.last_used_at, last_used_ip: key.last_used_ip, created_by: key.created_by, created_at: key.created_at,
+});
+
+const toSsoSecretDTO = (secret: SsoSecretRow): ResponseIntegrationSsoSecretDTO => ({
+    secret_prefix: secret.secret_prefix, label: secret.label, status: secret.revoked_at ? "REVOKED" : "ACTIVE",
+    revoked_at: secret.revoked_at, revoked_by: secret.revoked_by, last_used_at: secret.last_used_at,
+    created_by: secret.created_by, created_at: secret.created_at,
 });
 
 const toClientDTO = (row: ClientRow): ResponseIntegrationClientDTO => {
@@ -160,6 +175,12 @@ async function applyStockOutlets(
 const toClientDetailDTO = async (db: Prisma.TransactionClient, row: ClientRow): Promise<ResponseIntegrationClientDetailDTO> => ({
     ...toClientDTO(row),
     stock_outlets: await activeStockOutlets(db, row.id),
+    sso_enabled: row.sso_enabled,
+    sso_access_permission: row.sso_access_permission,
+    sso_redirect_uris: row.sso_redirect_uris,
+    sso_backchannel_logout_uri: row.sso_backchannel_logout_uri,
+    sso_launch_url: row.sso_launch_url,
+    sso_secrets: row.sso_secrets.map(toSsoSecretDTO),
 });
 
 const blankToNull = (value: string | null | undefined): string | null | undefined =>
