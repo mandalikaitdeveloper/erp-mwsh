@@ -1,6 +1,7 @@
 # Item master — impact checklist
 
-Status: draft (pre-design). Branch: `feature/item-master`. Tier: Full.
+Status: implemented on the branch (T25, 2026-11-16). Branch: `feature/item-master`. Tier: Full.
+Coverage evidence moved to the plan: the [Coverage table](2026-11-15-item-master.md#coverage-of-the-module-docs-l007) maps every `IM-*` rule to its task, and the [ledger](2026-11-15-item-master.md#ledger) holds the evidence per task. The boxes below are not ticked one by one: no report maps each box to a command. Read them as the original coverage list.
 Owner of this file: the orchestrator. Workers tick boxes only through their task reports.
 
 This file lists every module that the item master change touches. For each module, it states
