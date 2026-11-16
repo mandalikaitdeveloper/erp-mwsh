@@ -68,10 +68,12 @@ Notes (decisions a skill template cannot show):
 - N1 Migration: two `@@index([<col>(ops: raw("gin_trgm_ops"))], type: Gin, map: "finish_goods_<col>_trgm_idx")`
   lines on `FinishGood`, the form of `units_name_trgm_idx` (`schema.prisma:364`). Review the SQL:
   only two `CREATE INDEX` statements; no `DROP`.
-- N2 Contract: one query fields object shared by list, summary, and report `query`
-  (`tab`, the four period fields as all-or-none, `channel_codes` comma string, `search`,
-  `sort_by`, `sort_order`, `page`, `take`), strict, with the BR5 range refinements that do not
-  need "now". The service checks "end ≤ latest closed period" (needs the clock). The list response
+- N2 Contract: one set of query fields, picked per endpoint, each schema strict. List: `tab`,
+  the four period fields (all or none), `channel_codes` (comma string), `search`, `sort_by`,
+  `sort_order`, `page`, `take`. Summary: `tab`, the period fields, `channel_codes` only. Report
+  `query`: the list fields without `page` and `take`, with JSON numbers for the period fields, as
+  `issuanceReportQuery` (`packages/shared/src/inventory/issuance/fg/issuance.schema.ts:101-111`).
+  The BR5 range refinements that do not need "now" sit in the schemas. The service checks "end ≤ latest closed period" (needs the clock). The list response
   is `PaginatedResponse` plus `periods`. The print response is
   `ResponseTableReportSchema.safeExtend({ periods, total_row })`. The report request uses
   `createReportRequestSchema(fg slug, query, column)`.
@@ -136,3 +138,4 @@ mounts inside `forecast.route.ts`.
 | review-DESIGN | r1 | agy:gemini-4-hydrogen-high | 0394cba86 | `agy --mode plan --sandbox` | REVISE, 1 high / 5 medium open | [design-r1](../reviews/2026-11-16-forecast-sales-analytics-design-r1.md) |
 | review-DESIGN | r2 | agy:gemini-4-hydrogen-high | 982803988 | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [design-r2](../reviews/2026-11-16-forecast-sales-analytics-design-r2.md) |
 | self-review ARC | – | claude:claude-opus-5-5 | a2aa8b0a4 → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no two tracks share a path; no `fe` task before T6; BR/AC map N5; endpoints all consumed (`ui.md` Elements) |
+| review-PLAN | r1 | agy:gemini-4-hydrogen-high | f085cb9ea | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [plan-r1](../reviews/2026-11-16-forecast-sales-analytics-plan-r1.md); low F1 fixed in N2 |
