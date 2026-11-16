@@ -47,24 +47,27 @@ shell guard sends a user without a session to `/login?next=...` (existing open-r
 
 ```wireframe
 Sidebar @sidebar | Masuk ke aplikasi @primary
-Spinner "Mengarahkan ke DRP…" @muted
+Spinner "Mengarahkan ke aplikasi…" @muted
 Alert: message state (only when refused) @warning
 Kembali ke ERP @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Busy state | client `name` | on load → `POST /api/app/me/sso/authorize` with the query parameters | self-service | AC1, AC14, AC21 |
+| Busy state | none (generic text; the query is not trusted before the server answers) | on load → `POST /api/app/me/sso/authorize` with the query parameters | self-service | AC1, AC14, AC21 |
 | Redirect | `redirect_to` | navigate to the satellite callback | self-service | AC1, AC8, AC10 |
 | Message state: invalid request | error code (no client data when the client is unknown) | "Kembali ke ERP" → `/` | self-service | AC2, AC3 |
-| Message state: no access | client `name` | "Kembali ke ERP" → `/` | self-service | AC9 |
-| Message state: app not active | client `name` | "Kembali ke ERP" → `/` | self-service | AC20 |
+| Message state: no access | client `code` (server-confirmed) | "Kembali ke ERP" → `/` | self-service | AC9 |
+| Message state: app not active | client `code` (server-confirmed) | "Kembali ke ERP" → `/` | self-service | AC20 |
 | Login redirect | – | shell guard → `/login?next=/me/sso/authorize?...` | – | AC15, AC22 |
 
 Message texts (DS-W04, what happened and what to do):
 - invalid request: "Permintaan login dari aplikasi tidak valid. Hubungi admin aplikasi tersebut."
-- no access: "Anda tidak punya akses ke {name}. Minta admin ERP menambahkan akses ke Jabatan Anda."
-- not active: "{name} sedang tidak aktif di ERP. Hubungi admin ERP."
+- busy: "Mengarahkan ke aplikasi…"
+- no access: "Anda tidak punya akses ke {code}. Minta admin ERP menambahkan akses ke Jabatan Anda."
+- not active: "{code} sedang tidak aktif di ERP. Hubungi admin ERP."
+
+The authorize response carries no client name (api.md); the two refusal states name the app by its client `code`, which the server returns only for an existing client (fe security review 2026-11-16, finding 1).
 
 ### Sidebar group "Aplikasi"
 
