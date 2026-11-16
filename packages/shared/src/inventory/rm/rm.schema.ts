@@ -24,13 +24,14 @@ export const SupplierRefSchema = z.object({
 export type SupplierRefDTO = z.input<typeof SupplierRefSchema>;
 
 export const RequestSupplierMaterialSchema = z.object({
-  supplier_slug: z.string().trim().min(1).optional(),
+  supplier_slug: z.string().trim().min(1).max(255, "Slug supplier maksimal 255 karakter").optional(),
   supplier: SupplierRefSchema.optional(),
   unit_price: UnitPriceSchema,
   // Currency of unit_price (BR3). Required: a price is never written without its currency (H06).
   currency: z.enum(SupplierCurrency),
-  min_buy: z.number().min(0).nullable().optional(),
-  lead_time: z.number().int().positive().nullable().optional(),
+  // S06, S12: the ranges fit supplier_materials.min_buy Decimal(18,2) and lead_time Int, so an oversized value is a 422.
+  min_buy: z.number().min(0).max(1_000_000_000_000, "Minimal beli terlalu besar").nullable().optional(),
+  lead_time: z.number().int().positive().max(2_147_483_647, "Lead time terlalu besar").nullable().optional(),
   is_preferred: z.boolean().default(false),
 }).refine((v) => v.supplier_slug != null || v.supplier != null, {
   message: "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
