@@ -101,41 +101,54 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
         throw new UnauthorizedError("Invalid credentials");
     }
 
-    // Reset attempt counter on successful login
-    await redisClient.del(attemptKey);
-
     const jti = newJti();
     const familyId = newFamilyId();
     const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_SEC * 1000);
 
-    await prisma.refreshToken.create({
-        data: {
-            jti,
-            family_id: familyId,
-            account_id: account.id,
-            expires_at: expiresAt,
-            user_agent: device.userAgent.slice(0, 500),
-            ip: device.ip,
-        },
+    // D14 (r2a-F1): the password check above is slow and runs outside the lock. The token is created under the account
+    // lock that suspend, password reset, role change, and refresh take, after the account is read again. A suspend,
+    // a password change, or a Role change that committed in between is seen here, and no token is created for it.
+    const current = await prisma.$transaction(async (tx) => {
+        await lockAccountSessions(tx, account.id);
+        const row = await tx.account.findUnique({
+            where: { id: account.id },
+            include: { role: { select: SESSION_ROLE_SELECT }, user: true },
+        });
+        assertActiveAccount(row);
+        if (row.password !== account.password) throw new UnauthorizedError("Invalid credentials");
+        await tx.refreshToken.create({
+            data: {
+                jti,
+                family_id: familyId,
+                account_id: row.id,
+                expires_at: expiresAt,
+                user_agent: device.userAgent.slice(0, 500),
+                ip: device.ip,
+            },
+        });
+        return row;
     });
 
-    const access = sessionAccess(account.role);
+    // Reset the attempt counter only for a login that produced a session
+    await redisClient.del(attemptKey);
+
+    const access = sessionAccess(current.role);
 
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: account.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: account.email, fid: familyId }),
-        encryptRefresh({ sub: account.id, jti, fid: familyId }),
+        encryptAccess({ sub: current.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: current.email, fid: familyId }),
+        encryptRefresh({ sub: current.id, jti, fid: familyId }),
     ]);
 
     return {
         user: {
-            id: account.id,
-            email: account.email,
-            status: account.status,
+            id: current.id,
+            email: current.email,
+            status: current.status,
             ...access,
             profile: {
-                first_name: account.user?.first_name ?? "",
-                last_name: account.user?.last_name ?? null,
-                photo: account.user?.photo ?? null,
+                first_name: current.user?.first_name ?? "",
+                last_name: current.user?.last_name ?? null,
+                photo: current.user?.photo ?? null,
             },
         },
         accessToken,
