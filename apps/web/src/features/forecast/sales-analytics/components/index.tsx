@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { SALES_ANALYTICS_TABS, type ResponseSalesAnalyticsDTO } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -11,10 +11,12 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { SALES_ANALYTICS_COPY, SALES_ANALYTICS_TAB_LABELS } from "../sales-analytics.labels";
 import { useSalesAnalytics, useSalesAnalyticsChannels, useSalesAnalyticsSummary } from "../use.sales-analytics";
+import { toPreparedBy, useActionSalesAnalyticsReport, type SalesAnalyticsReportOptions } from "../use.sales-analytics-report";
 import { useSalesAnalyticsTableState } from "../use.sales-analytics-table-state";
 import { salesAnalyticsColumns } from "./columns";
 import { SalesAnalyticsEmpty } from "./empty-states";
 import { FilterRow } from "./filter-row";
+import { FilteredReportActions, SelectedReportAction } from "./report-actions";
 import { SalesAnalyticsToolbar } from "./toolbar";
 import { TotalCards } from "./total-cards";
 
@@ -43,12 +45,30 @@ export function SalesAnalyticsPage() {
     const rows = list.data?.items ?? [];
     const total = list.data?.total;
 
+    // The request is built at click time from the URL state. The filtered scope always sends ALL, also while rows are selected.
+    const report = useActionSalesAnalyticsReport();
+    const [columnIds, setColumnIds] = useState<string[] | undefined>();
+    const reportOptions = (scope: "ALL" | "SELECTED"): SalesAnalyticsReportOptions => ({
+        scope,
+        query: table.query,
+        columnIds,
+        selectedIds: selection.selectedIds,
+        preparedBy: toPreparedBy(user),
+    });
+
     const renderToolbar = (columnSettings?: ReactNode) => (
         <SalesAnalyticsToolbar
             total={total}
             selectedCount={selection.selectedCount}
             columnSettings={columnSettings}
-            allReports={null}
+            selectedActions={<SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />}
+            allReports={(
+                <FilteredReportActions
+                    isPending={report.isPending}
+                    onExport={() => void report.exportCsv(reportOptions("ALL"))}
+                    onPrint={() => void report.printPdf(reportOptions("ALL"))}
+                />
+            )}
             isFetching={list.isFetching || summary.isFetching}
             onClearSelection={selection.clearSelection}
             onRefresh={refresh}
@@ -120,6 +140,7 @@ export function SalesAnalyticsPage() {
                             rowSelection={selection.rowSelection}
                             onRowSelectionChange={selection.onRowSelectionChange}
                             renderToolbar={renderToolbar}
+                            onVisibleColumnIdsChange={setColumnIds}
                             getRowId={(row: ResponseSalesAnalyticsDTO) => row.fg_slug}
                         />
                     </ListBody>

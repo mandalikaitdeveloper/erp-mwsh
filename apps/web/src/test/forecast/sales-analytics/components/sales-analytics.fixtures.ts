@@ -1,9 +1,28 @@
+import { createElement, type ReactNode } from "react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
 import { vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
 import type {
     ResponseSalesAnalyticsDTO,
     ResponseSalesAnalyticsListDTO,
     ResponseSalesAnalyticsSummaryDTO,
 } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
+
+/** Renders children with a user that holds exactly these permissions. */
+export function withUser(permissions: AuthUser["permissions"], children: ReactNode): ReactNode {
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: "u1",
+        email: "a@b.com",
+        status: "ACTIVE",
+        role: "STAFF",
+        permissions,
+        profile: { first_name: "Mika", last_name: null, photo: null },
+    });
+    return createElement(JotaiProvider, { store }, children);
+}
 
 export const PERIODS = [
     { year: 2026, month: 4 },

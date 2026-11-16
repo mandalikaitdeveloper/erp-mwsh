@@ -5,7 +5,7 @@ import type {
 import type { SalesAnalyticsSearch } from "./sales-analytics-search.schema";
 
 /** The list query is the URL search as it stands. */
-export function toListQuery(search: SalesAnalyticsSearch): QuerySalesAnalyticsInput {
+export function toListQuery(search: SalesAnalyticsSearch): SalesAnalyticsSearch {
     return { ...search };
 }
 
