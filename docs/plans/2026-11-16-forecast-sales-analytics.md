@@ -127,8 +127,17 @@ mounts inside `forecast.route.ts`.
 - QA report: `docs/qa/2026-11-16-forecast-sales-analytics.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `c4d2bf3f8` (approved plan)
+- Environment per track (O3, 2026-11-16; Postgres on 127.0.0.1:5432, `REDIS_DB` indexes checked empty with `redis-cli -n <n> dbsize`):
+
+  | Owner | Worktree | Development database (`.env`) | Test database (`.env.test`) | `REDIS_DB` dev / test | Command scope |
+  |---|---|---|---|---|---|
+  | contract (Main executor) | `../ERP-FLAMBOYAN-sales-analytics` on `feature/forecast-sales-analytics` | `flamboyan_sales_analytics_contract` | `flamboyan_sales_analytics_contract_test` | 4 / 5 | prisma migrate deploy/status, `test:migration`, `packages/shared` gate, typechecks |
+  | be | `../ERP-FLAMBOYAN-sales-analytics-be` on `feature/forecast-sales-analytics-be` | `flamboyan_sales_analytics_be` | `flamboyan_sales_analytics_be_test` | 6 / 8 | `bun run --cwd apps/api test src/test/forecast/sales-analytics/` |
+  | fe | `../ERP-FLAMBOYAN-sales-analytics-fe` on `feature/forecast-sales-analytics-fe` | – | – | – | Vitest only |
+  | orchestrator (O7 baseline) | `../ERP-FLAMBOYAN-sales-analytics` | reuses the contract slot after the contract track settles | | 4 / 5 | full `backend-verify`, `frontend-verify` |
+
+  API port 3000, Vite 3001: only the QA black-box run starts the dev servers.
 
 ## Ledger
 
@@ -140,3 +149,5 @@ mounts inside `forecast.route.ts`.
 | self-review ARC | – | claude:claude-opus-5-5 | a2aa8b0a4 → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no two tracks share a path; no `fe` task before T6; BR/AC map N5; endpoints all consumed (`ui.md` Elements) |
 | review-PLAN | r1 | agy:gemini-4-hydrogen-high | f085cb9ea | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [plan-r1](../reviews/2026-11-16-forecast-sales-analytics-plan-r1.md); low F1 fixed in N2 |
 | start-bundle | – | user | 088fc2ecc | AskUserQuestion | approved | Design + plan approved as one set; mode 1 |
+| launch | O3 probe | agy 1.5.7:gemini-4-hydrogen-high | – (scratch worktree `chore/pipeline-probe-sa`) | reviewer probe, `--mode plan --sandbox` | pass | command auto-denied; no file left (L070) |
+| launch | O3 probe | claude 2.1.325:sonnet | c4d2bf3f8 → e6cfce02e (throwaway, deleted) | worker probe, `CLAUDE_WORKER_TOOLS` + `git rm`, `--max-budget-usd 2` | pass | both commits; bun 1.3.14; Postgres and Redis reachable; no file left; exit codes inferred |
