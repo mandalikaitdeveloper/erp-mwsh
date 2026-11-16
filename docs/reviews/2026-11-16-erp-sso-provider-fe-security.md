@@ -2,18 +2,18 @@
 
 Branch: `feature/erp-sso-provider-fe` · Plan: `docs/plans/2026-11-16-erp-sso-provider.md` · Tasks: T17–T21
 Reviewed range: `5f1600eb..e6e246c6` (37 files under `apps/web/src`) · Reviewer: Claude Code (`claude-sonnet-5-5`), building session
-Launch type: checkpoint. This launch records findings and fixes none. The continuation launch applies the accepted fixes.
+Launch type: checkpoint (findings recorded), then a continuation launch that applied both fixes.
 
 Skill: frontend-security-review
 Scope: apps/web/src/features/me/sso, apps/web/src/app/(application)/me/sso, apps/web/src/features/integration-client, apps/web/src/components/layout/sidebar-nav.tsx, apps/web/src/features/rbac/permission/permission-scopes.ts
-Findings: 2 open, both low. No high or medium finding.
-1. Low — `apps/web/src/features/me/sso/components/sso-authorize-page.tsx:60` (FS09 content spoofing). The busy text "Mengarahkan ke {client_id}…" shows the `client_id` query value before the server accepts it. A crafted link can show attacker text (up to 40 characters; the shared schema allows any text) on an ERP page for a short time. The access-denied and inactive messages also name the app by `client_id`, but the server returns those two codes only for an existing client, so that value is a real client code.
+Findings: 2 low, both fixed (see Remediation). No high or medium finding.
+1. Low — `apps/web/src/features/me/sso/components/sso-authorize-page.tsx:60` (FS09 content spoofing). The busy text "Mengarahkan ke {client_id}…" shows the `client_id` query value before the server accepts it. Before the fix, a crafted link could show attacker text (up to 40 characters; the shared schema allows any text) on an ERP page for a short time. The access-denied and inactive messages also name the app by `client_id`, but the server returns those two codes only for an existing client, so that value is a real client code.
 2. Low, not a security risk — `apps/web/src/features/me/sso/sso.navigation.ts:3` (correctness). `window.location.assign` keeps `/me/sso/authorize?...` in the history. Back from the satellite app returns to the page, which asks for a new code and redirects again. The user cannot go back. Each Back press also issues one unused code (60 s lifetime, single use).
-Remediation: not applied in this launch (checkpoint).
-1. Show the generic text "Mengarahkan ke aplikasi…" in the busy state, and name the app only in the two server-confirmed refusal states. Add a UI test that the busy state does not echo `client_id`. Option for the owner: the API could return the client `name` in the 403 body so the message uses the name of `ui.md`.
-2. Use `window.location.replace(url)` in `leaveToApp`. A jsdom test cannot spy on `location`, so the check stays visual (browser run needs the user's yes, FQ06).
-Re-review: pending the continuation launch. Checks run in this launch, all exit 0: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` (336 files, 2695 tests); `bun run --cwd apps/web test:ui -- src/test/me/sso src/test/layout src/test/integration-client` (14 files, 100 tests); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` ("no hit (6a-6i, 1467 added line(s))"); `bun run check:parity` (0 error, 2 warn: new FE module `me/sso` has no BE module until the `be` track merges).
-Status: OPEN — 2 low findings pending the fix launch. The scan needs `Status: PASS`, so `check:security` fails until the continuation updates this file.
+Remediation: both findings fixed in commit `7fe2e045c`.
+1. Fixed. The busy state shows the generic text "Mengarahkan ke aplikasi…" (`apps/web/src/features/me/sso/components/sso-authorize-page.tsx:60`). The two server-confirmed refusal states keep the client code (disposition: accepted, no contract change; `ui.md` on the plan branch uses `{code}`). New UI test: the busy state does not contain `client_id` (`apps/web/src/test/me/sso/sso-authorize-page.test.tsx`, failed first).
+2. Fixed. `leaveToApp` calls `window.location.replace` (`apps/web/src/features/me/sso/sso.navigation.ts:4`). New logic test with a stubbed `location` (`apps/web/src/test/me/sso/sso.navigation.test.ts`, failed first: `replace` was not called). No visual check is left for this item.
+Re-review: on commit `7fe2e045c`, all exit 0, no pipes. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` (337 files, 2696 tests); `bun run --cwd apps/web test:ui -- src/test/me/sso src/test/layout src/test/integration-client` (14 files, 100 tests); `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` ("no hit (6a-6i, 1487 added line(s))"); `bun run check:parity` (0 error, 2 warn: new FE module `me/sso` has no BE module until the `be` track merges). `bun run check:security` is the orchestrator gate and was not run here. Finding 1 also removed the unvalidated `client_id` echo that the A05 and A06 lines below refer to.
+Status: PASS
 
 ## Entry points reviewed: 6
 
@@ -32,7 +32,7 @@ None.
 
 ## 🟡 Should fix
 
-Findings 1 and 2 above.
+None open. Findings 1 and 2 above are fixed.
 
 ## Coverage (owasp.md)
 
@@ -43,8 +43,8 @@ Findings 1 and 2 above.
 - A02 Misconfiguration / API8: n/a — no env, proxy, or header change; no `VITE_*` value added.
 - A03 Supply chain: n/a — no dependency change.
 - A04 Cryptography: n/a — no crypto in the browser. PKCE values come from the satellite app and pass unchanged.
-- A05 Injection: not found — no `dangerouslySetInnerHTML`; every value renders as React text. See finding 1 for the text spoofing case. App links check `http:` / `https:` and use `target="_blank"` with `rel="noopener noreferrer"`.
-- A06 Insecure design / API6: found — finding 1 (low). Redirect target: only `redirect_to` from the API, and only after an `http:` / `https:` check (`isSafeRedirectTarget`); the page never redirects on an error.
+- A05 Injection: not found — no `dangerouslySetInnerHTML`; every value renders as React text. Finding 1 (text spoofing) is fixed. App links check `http:` / `https:` and use `target="_blank"` with `rel="noopener noreferrer"`.
+- A06 Insecure design / API6: found and fixed — finding 1 (low). Redirect target: only `redirect_to` from the API, and only after an `http:` / `https:` check (`isSafeRedirectTarget`); the page never redirects on an error.
 - A07 Authentication / API2: not found — no token in a URL, a storage, or a log. The one-time code travels only in `redirect_to`; the mutation has `gcTime: 0`, and a test proves the code is not in the mutation cache after `reset()`. The login `next` round trip keeps the authorize query and passes the existing same-origin check (FS04); a router test proves it.
 - A08 Data integrity: not found — the settings request is built by a typed converter from the form; the server validates the same shared schema (AC9b). No owner, role, status, or total goes to the API as an authority.
 - A09 Logging and alerting: n/a — no `console.*` added. The backend logs satellite logins (BR8).
