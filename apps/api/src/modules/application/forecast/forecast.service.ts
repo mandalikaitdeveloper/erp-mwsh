@@ -1,3 +1,4 @@
+import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast/model-label";
 import { BadRequestError } from "../../../lib/errors.js";
 import prisma from "../../../config/prisma.js";
 import type {
@@ -210,8 +211,8 @@ export const bulkResetOthers = async (
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);
 
-export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO, target: "PRINT" | "CSV" = "PRINT"): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastReportDTO> => {
-    const { ResponseForecastReportSchema } = await import("@erp/shared/forecast/forecast.schema");
+export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastPrintReportDTO, target: "PRINT" | "CSV" = "PRINT"): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastPrintReportDTO> => {
+    const { ResponseForecastPrintReportSchema } = await import("@erp/shared/forecast/forecast.schema");
     const { Prisma } = await import("@prisma/client");
     const query: QueryForecastDTO = { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year };
     return prisma.$transaction(async tx => {
@@ -226,7 +227,11 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         const history_periods = Array.from({ length: historyMonths }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - historyMonths + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"] as const;
         const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
+        const showModel = !query.is_others && canShowForecastModel("FG", settings);
         const plan = requested.flatMap(key => {
+            if (key === "model_used" && target === "PRINT") {
+                return [{ key, label: "Model", value: (row: ResponseForecastDTO) => showModel ? resolveForecastModel(row.monthly_data) : null }];
+            }
             if (key === "sales-history" || key === "forecast-values") {
                 return (key === "sales-history" ? history_periods : periods).map(period => ({ key: `${key}:${period.year}:${period.month}`, label: `${key === "sales-history" ? "ACT" : "FC"} ${CSV_MONTHS_SHORT[period.month - 1]} ${period.year}`, value: (row: ResponseForecastDTO) => {
                     if (key === "sales-history") return row.sales_history.find(p => p.year === period.year && p.month === period.month)?.actual_sales ?? null;
@@ -253,7 +258,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
             return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: column.value }));
         });
         if (!plan.length || new Set(plan.map(column => column.key)).size !== plan.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
-        return ResponseForecastReportSchema.parse({ title: query.is_others ? "Forecast Others" : "Forecast FG", columns: plan.map(p => ({ key: p.key, label: p.label })), rows: result.items.map(row => Object.fromEntries(plan.map(p => [p.key, p.value(row) ?? null]))), total: result.items.length, periods, history_periods, fg_forecast_active: settings?.fg_forecast_active ?? true, safety_window_months: settings?.safety_window_months ?? 4, export_mode: query.export_mode ?? "DISPLAY" });
+        return ResponseForecastPrintReportSchema.parse({ title: query.is_others ? "Forecast Others" : "Forecast FG", columns: plan.map(p => ({ key: p.key, label: p.label })), rows: result.items.map(row => Object.fromEntries(plan.map(p => [p.key, p.value(row) ?? null]))), total: result.items.length, periods, history_periods, fg_forecast_active: settings?.fg_forecast_active ?? true, safety_window_months: settings?.safety_window_months ?? 4, export_mode: query.export_mode ?? "DISPLAY" });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
 };
 export const reportOthersRows = (request: import("@erp/shared/forecast/forecast.schema").RequestForecastOthersReportDTO) => reportRows({ ...request, query: { ...request.query, is_others: true } });

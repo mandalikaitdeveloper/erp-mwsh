@@ -5,7 +5,8 @@ import * as rmForecast from "../../modules/application/forecast/rm/rm-forecast.s
 import * as recipe from "../../modules/application/forecast/recipe/recipe.service.js";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
-import type { RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
+import { ResponseForecastReportSchema, type RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
+import { resolveForecastModel } from "@erp/shared/forecast/model-label";
 import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 const PREFIX = "REPORT-C-";
 const period = { start_month: 1, start_year: 2026, horizon: 4 };
@@ -151,3 +152,47 @@ test("RM report preserves Master and group projections and valid 50k Others sele
         else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
     }
 }, 120_000);
+
+test("FG forecast model projection follows the saved horizon, settings, and report scope", async () => {
+    const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, forecast_method: "MODEL", fg_forecast_active: true },
+        update: { forecast_method: "MODEL", fg_forecast_active: true },
+    });
+    try {
+        const uniform = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+        const mixed = await prisma.finishGood.create({ data: { code: `${PREFIX}MIX`, slug: `${PREFIX}MIX`, name: `${PREFIX}MIX`, status: "ACTIVE" } });
+        const other = await prisma.finishGood.create({ data: { code: `${PREFIX}OTHER`, slug: `${PREFIX}OTHER`, name: `${PREFIX}OTHER`, status: "ACTIVE", is_others: true } });
+        const stored = { year: 2026, base_forecast: 100, final_forecast: 100, generated_in: new Date("2026-01-01") };
+        await prisma.forecast.createMany({ data: [
+            { ...stored, fg_id: uniform.id, month: 1, forecast_for: new Date("2026-01-01"), model_used: "HOLT_WINTERS" },
+            { ...stored, fg_id: uniform.id, month: 2, forecast_for: new Date("2026-02-01"), model_used: "HOLT_WINTERS" },
+            { ...stored, fg_id: mixed.id, month: 1, forecast_for: new Date("2026-01-01"), model_used: "LINEAR_REGRESSION" },
+            { ...stored, fg_id: mixed.id, month: 2, forecast_for: new Date("2026-02-01"), model_used: "HOLT_WINTERS" },
+            { ...stored, fg_id: other.id, month: 1, forecast_for: new Date("2026-01-01"), model_used: "LINEAR_REGRESSION" },
+        ] });
+        const query = { ...period, search: PREFIX, is_others: false };
+        const columns = ["fg_name", "model_used"] as const;
+        const all = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(all.rows).toEqual([
+            { fg_name: uniform.name, model_used: "HOLT_WINTERS" },
+            { fg_name: mixed.name, model_used: null },
+        ]);
+        const selected = await forecast.reportRows({ scope: "SELECTED", selected_ids: [uniform.slug], query, columns: [...columns] });
+        const list = await forecast.get(query);
+        expect(selected.rows[0]?.model_used).toBe(resolveForecastModel(list.items.find(row => row.fg_slug === uniform.slug)?.monthly_data ?? []));
+        const legacy = await forecast.reportRows({ scope: "ALL", query, columns: ["fg_name"] });
+        expect(ResponseForecastReportSchema.parse(legacy).rows[0]).not.toHaveProperty("model_used");
+        const others = await forecast.reportRows({ scope: "ALL", query: { ...query, is_others: true }, columns: [...columns] });
+        expect(others.rows).toEqual([{ fg_name: other.name, model_used: null }]);
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { forecast_method: "PERCENTAGE" } });
+        const percentage = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(percentage.rows.map(row => row.model_used)).toEqual([null, null]);
+    } finally {
+        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: {
+            forecast_method: originalSetting.forecast_method, fg_forecast_active: originalSetting.fg_forecast_active,
+        } });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+});
