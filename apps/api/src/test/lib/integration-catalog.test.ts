@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { QueryIntegrationCatalogSchema } from "@erp/shared/integration/catalog/catalog.schema";
-import { catalogFilterWhere, catalogListArgs, fullWhere, incrementalWhere, nextPage } from "../../lib/integration-catalog.js";
+import { catalogFgQuery, catalogFilterWhere, catalogListArgs, escapeLike, fullWhere, incrementalWhere, nextPage } from "../../lib/integration-catalog.js";
 
 const since = new Date("2099-01-01T00:00:00.000Z");
 const rows = [1, 2, 3].map((i) => ({ updated_at: new Date(`2099-01-01T00:00:0${i}.000Z`), slug: `s${i}` }));
@@ -44,4 +44,26 @@ test("list args choose where/order/take per mode and combine filters with AND", 
     expect(full).toEqual({ mode: "full", where: { AND: [{ deleted_at: null }, { code: { in: ["A"] } }] }, orderBy: [{ slug: "asc" }], take: 3 });
     const inc = catalogListArgs(QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString() }));
     expect(inc).toEqual({ mode: "incremental", where: { AND: [{ updated_at: { gt: since } }, {}] }, orderBy: [{ updated_at: "asc" }, { slug: "asc" }], take: 101 });
+});
+
+test("escapeLike makes LIKE wildcards literal", () => {
+    expect(escapeLike("50%_off\\x")).toBe("50\\%\\_off\\\\x");
+    expect(escapeLike("plain")).toBe("plain");
+});
+
+test("fg catalog query: full mode reads live FG only and pages by slug", () => {
+    const full = catalogFgQuery(QueryIntegrationCatalogSchema.parse({ take: "2", codes: "A,B", search: "ro_se" }));
+    expect(full.mode).toBe("full");
+    expect(full.sql.sql).not.toContain("item_catalog_tombstones");
+    expect(full.sql.values).toContain("%ro\\_se%");
+    expect(full.sql.values).toContainEqual(["A", "B"]);
+    expect(full.sql.values.at(-1)).toBe(3);
+});
+
+test("fg catalog query: incremental mode merges tombstones and keeps the keyset values", () => {
+    const incremental = catalogFgQuery(QueryIntegrationCatalogSchema.parse({ updated_since: since.toISOString() }));
+    expect(incremental.mode).toBe("incremental");
+    expect(incremental.sql.sql).toContain("item_catalog_tombstones");
+    expect(incremental.sql.values).toContainEqual(since);
+    expect(incremental.sql.values.at(-1)).toBe(101);
 });

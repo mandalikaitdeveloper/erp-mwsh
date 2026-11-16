@@ -1,5 +1,6 @@
 import { RequestIntegrationStockDocumentSchema, type RequestIntegrationStockDocumentDTO } from "@erp/shared/integration/stock-document/stock-document.schema";
 import prisma from "../../../config/prisma.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../../inventory/fg/fg-item.fixture.js";
 import { createIntegrationClientWithKey } from "../integration.fixture.js";
 
 // Shared by the service, race, and route tests of POST /stock-documents. Every code starts with ISD.
@@ -28,7 +29,7 @@ export type IsdFixture = {
 export async function cleanupStockDocumentRows(): Promise<void> {
     await prisma.integrationStockDocument.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
     await prisma.stockMovement.deleteMany({ where: { created_by: { startsWith: "integration:it_isd" } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "ISD-" } } } });
+    await prisma.itemStock.deleteMany({ where: { item: { sku: { startsWith: "ISD-" } } } });
 }
 
 export async function cleanupStockDocumentFixture(): Promise<void> {
@@ -36,7 +37,8 @@ export async function cleanupStockDocumentFixture(): Promise<void> {
     await prisma.integrationStockLocation.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
     await prisma.integrationApiKey.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: "it_isd" } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ISD-" } } });
+    await deleteItems({ sku: { startsWith: "ISD-" } });
+    await deleteItemLeftovers("ISD-");
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: "isd-" } } });
 }
 
@@ -47,9 +49,7 @@ export async function createStockDocumentFixture(): Promise<IsdFixture> {
     await prisma.outlet.create({ data: { slug: "isd-outlet-trash", code: ISD.trashedOutletCode, name: "ISD Trash", deleted_at: new Date() } });
     const fgIds = new Map<string, string>();
     for (const code of [...ISD.fg, ISD.trashedFg]) {
-        const fg = await prisma.finishGood.create({
-            data: { code, slug: code.toLowerCase(), name: code, deleted_at: code === ISD.trashedFg ? new Date() : null },
-        });
+        const fg = await seedItem({ sku: code, slug: code.toLowerCase(), roles: ["FG"], deleted_at: code === ISD.trashedFg ? new Date() : null });
         fgIds.set(code, fg.id);
     }
     const scopes = ["integration:stock:write"];
@@ -87,8 +87,8 @@ export const stockDocument = (overrides: Record<string, unknown> = {}): RequestI
 export const month = (value: string) => new Date(`${value}-01T00:00:00.000Z`);
 
 export async function goodQty(fgId: string, locationId: string, period: string): Promise<number | null> {
-    const row = await prisma.fGStock.findUnique({
-        where: { fg_stock_period_unique: { fg_id: fgId, location_id: locationId, stock_condition: "GOOD", period_month: month(period) } },
+    const row = await prisma.itemStock.findUnique({
+        where: { item_stock_period_unique: { item_id: fgId, location_id: locationId, stock_condition: "GOOD", period_month: month(period) } },
     });
-    return row ? row.qty : null;
+    return row ? Number(row.qty) : null;
 }

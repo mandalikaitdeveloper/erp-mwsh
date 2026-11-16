@@ -183,6 +183,11 @@ describe("detail", () => {
 
     test("maps the header, supplier, warehouse, and lines without money or actor fields", async () => {
         const po = await seedPo([10, 20]);
+        // The category of a line is the category name of the item (api.md Integration API); the fixture sets none.
+        const category = await prisma.itemCategory.upsert({
+            where: { slug: "purchase-receipt-test-category" }, update: {}, create: { slug: "purchase-receipt-test-category", name: "Purchase Receipt Test Category" },
+        });
+        await prisma.item.updateMany({ where: { id: { in: po.rm_ids } }, data: { category_id: category.id } });
 
         const result = await service.detail(po.po_number, ALL);
 
@@ -195,22 +200,15 @@ describe("detail", () => {
         expect(lineOf(result, po.po_item_slugs[0]!)).toMatchObject({ rm: { slug: po.rm_slugs[0], uom: "KG", category: "Purchase Receipt Test Category" }, ordered_qty: 10, open_qty: 10 });
     });
 
-    test("rm.code falls back to the RM barcode when the snapshot is null, and is null when both are null", async () => {
+    test("rm.code falls back to the item SKU when the snapshot is null (the SKU is never null)", async () => {
         const po = await seedPo([10, 20]);
-        const barcode = (await prisma.rawMaterial.findUniqueOrThrow({ where: { id: po.rm_ids[0]! } })).barcode;
-        const secondBarcode = (await prisma.rawMaterial.findUniqueOrThrow({ where: { id: po.rm_ids[1]! } })).barcode;
+        const skus = await prisma.item.findMany({ where: { id: { in: po.rm_ids } }, select: { id: true, sku: true } });
         await prisma.purchaseOrderItem.updateMany({ where: { po_id: po.po_id }, data: { rm_code_snapshot: null } });
-        await prisma.rawMaterial.update({ where: { id: po.rm_ids[1]! }, data: { barcode: null } });
 
-        try {
-            const result = await service.detail(po.po_number, ALL);
+        const result = await service.detail(po.po_number, ALL);
 
-            expect(lineOf(result, po.po_item_slugs[0]!).rm.code).toBe(barcode);
-            expect(lineOf(result, po.po_item_slugs[1]!).rm.code).toBeNull();
-        } finally {
-            // cleanupReceiptFixtures finds the fixture RMs by their barcode prefix.
-            await prisma.rawMaterial.update({ where: { id: po.rm_ids[1]! }, data: { barcode: secondBarcode } });
-        }
+        expect(lineOf(result, po.po_item_slugs[0]!).rm.code).toBe(skus.find((row) => row.id === po.rm_ids[0])!.sku);
+        expect(lineOf(result, po.po_item_slugs[1]!).rm.code).toBe(skus.find((row) => row.id === po.rm_ids[1])!.sku);
     });
 });
 

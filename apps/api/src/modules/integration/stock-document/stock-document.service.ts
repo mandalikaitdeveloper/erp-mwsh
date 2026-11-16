@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
+import { lockItems } from "../../../lib/item-lock.js";
 import { isPrismaTransactionStartTimeout, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import { lockOutletsForStockWrite, postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
 import type { IntegrationClientContext } from "../../../types/index.js";
@@ -115,11 +116,17 @@ async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: str
     return outlet.id;
 }
 
-// BR7: a known FG code; an FG in trash is accepted.
+// BR7, IM23: fg_code is the SKU of an item that still exists and ever had the FG role: an active or removed
+// finish_good_details row, or an item in Trash. The SKU resolves through item_sku_registry; a SKU of an item
+// cleaned from Trash has no item and answers 422, as does an item that never had the FG role (AC16).
+// The item rows are locked (sorted, one statement) before the role rows are read (N3, flow.md#locks step 3).
 async function resolveFinishGoodIds(tx: Prisma.TransactionClient, lines: StockDocumentLine[]): Promise<Map<string, string>> {
     const codes = [...new Set(lines.map((line) => line.fg_code))];
-    const rows = await tx.finishGood.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } });
-    const ids = new Map(rows.map((row) => [row.code, row.id]));
+    const registry = await tx.itemSkuRegistry.findMany({ where: { sku: { in: codes } }, select: { sku: true, item_id: true } });
+    const locked = await lockItems(tx, registry.map((row) => row.item_id));
+    const roles = await tx.finishGoodDetail.findMany({ where: { item_id: { in: [...locked.keys()] } }, select: { item_id: true } });
+    const eligible = new Set(roles.map((row) => row.item_id));
+    const ids = new Map(registry.filter((row) => eligible.has(row.item_id)).map((row) => [row.sku, row.item_id]));
     const issues = lines.flatMap((line, index) =>
         ids.has(line.fg_code) ? [] : [issue(["lines", index, "fg_code"], `FG code tidak dikenal: ${line.fg_code}`)]);
     if (issues.length > 0) throw invalid(issues);
