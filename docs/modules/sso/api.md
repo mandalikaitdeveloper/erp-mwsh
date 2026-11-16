@@ -1,6 +1,6 @@
 # SSO — API
 
-After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/sso/` and
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/me/sso/` and
 `packages/shared/src/integration/client/`) and the route files. This file lists endpoints,
 permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`. Decision record: `docs/architecture/0006-erp-oidc-provider.md`.

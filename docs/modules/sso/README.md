@@ -3,7 +3,7 @@
 Status: designed (branch `feature/erp-sso-provider`)
 Owner modules: backend `apps/api/src/modules/application/me/sso/` (self-service),
 `apps/api/src/modules/oidc/` (protocol), `apps/api/src/modules/application/integration-client/`
-(extended); contract `packages/shared/src/sso/`, `packages/shared/src/integration/client/`;
+(extended); contract `packages/shared/src/me/sso/`, `packages/shared/src/integration/client/`;
 frontend `apps/web/src/features/me/sso/`, `apps/web/src/features/integration-client/` (extended)
 Base path: `/api/app/me/sso`, `/api/oidc`, `/api/app/integration-clients/:code/sso`
 Decision record: [`0006-erp-oidc-provider`](../../architecture/0006-erp-oidc-provider.md)
