@@ -193,3 +193,5 @@ The user owns the server deploy. Constraints only:
 | review-CODE-be | r3 | codex:gpt-6-luna medium | 96244f04 → 91f12924 | 1 slice (delta) | REVISE · 91f12924 · 1 medium | `docs/reviews/2026-11-16-erp-sso-provider-code-be-r3.md` |
 | task | be fix r3-F1 | claude:sonnet (orca, ctx_cd478b112994) | 91f12924 → ce7a6839 | consume script GET → SET marker → DEL | succeeded | RED (code gone) → GREEN; oidc+auth 201 pass; parity 0. Orchestrator rerun: token.test 25 pass; check:security PASS |
 | review-CODE-be | r4 | codex:gpt-6-luna medium | 91f12924 → ce7a6839 | 1 slice (delta) | APPROVED · ce7a6839 · 0 | `docs/reviews/2026-11-16-erp-sso-provider-code-be-r4.md` |
+| task | T23, T24 | claude:claude-opus-5-5 (orchestrator, ARC) | b6902cbc → 7605ada56 | module docs implemented, PRD, ADR Accepted, product terms, Postman (+292 lines), `docs/integration/sso.md` | 0 | `bun run --cwd apps/api postman:validate` exit 0 |
+| hand-off | T25 | claude:claude-opus-5-5 (ARC) | 7605ada56 | records commit; next QA (Mikael Aditya N) | done | – |
