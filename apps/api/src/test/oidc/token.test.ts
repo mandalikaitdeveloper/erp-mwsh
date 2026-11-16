@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createLocalJWKSet, generateKeyPair, jwtVerify, SignJWT } from "jose";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
@@ -206,6 +206,36 @@ describe("token endpoint: the code (BR4)", () => {
         expect(await codeExists(badRedirect)).toBe(false);
         expect(await codeExists(badVerifier)).toBe(false);
         expect(await prisma.ssoSession.count()).toBe(0);
+    });
+
+    test("b5-F2: when the code-use record cannot be stored, no token is issued and no session is created (503)", async () => {
+        const code = await issueCode(drp.code, user.id);
+        const set = spyOn(redisClient, "set").mockRejectedValueOnce(new Error("redis down"));
+
+        const res = await exchange(code);
+
+        set.mockRestore();
+        expect(res.status).toBe(503);
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+        expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+        const data = await body(res);
+        expect(data).toMatchObject({ error: "temporarily_unavailable" });
+        expect(data).not.toHaveProperty("id_token");
+        expect(data).not.toHaveProperty("access_token");
+        expect(await prisma.ssoSession.count()).toBe(0);
+    });
+
+    test("the code-use record keeps the sid for 600 s so a replay finds the first session", async () => {
+        const code = await issueCode(drp.code, user.id);
+
+        const res = await exchange(code);
+
+        const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
+        const marker = `${authCodeKey(code)}:used`;
+        expect(await redisClient.get(marker)).toBe(String(payload["sid"]));
+        const ttl = await redisClient.ttl(marker);
+        expect(ttl).toBeGreaterThan(590);
+        expect(ttl).toBeLessThanOrEqual(600);
     });
 
     test("an account that is not ACTIVE, or whose ERP session ended, gets invalid_grant and no session", async () => {

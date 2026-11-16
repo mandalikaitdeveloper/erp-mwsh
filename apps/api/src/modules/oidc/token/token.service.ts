@@ -16,7 +16,7 @@ export class OAuthError extends Error {
     constructor(
         public readonly error: "invalid_request" | "invalid_client" | "invalid_grant" | "unsupported_grant_type" | "temporarily_unavailable",
         public readonly description: string,
-        public readonly statusCode: 400 | 401 | 429 = 400,
+        public readonly statusCode: 400 | 401 | 429 | 503 = 400,
         public readonly retryAfterSeconds?: number,
     ) {
         super(description);
@@ -129,13 +129,23 @@ async function createSessionOfLiveFamily(sid: string, clientId: string, subject:
     });
 }
 
-// Best effort: a failed bookkeeping write never blocks a login that already passed every check.
-async function recordUse(code: string, sid: string, secretId: string, clientCode: string): Promise<void> {
+// Best effort: a failed write never blocks a login that already passed every check.
+async function stampSecretUse(secretId: string, clientCode: string): Promise<void> {
     try {
-        await redisClient.set(usedCodeKey(code), sid, "EX", USED_CODE_TTL_SEC);
         await prisma.integrationSsoSecret.update({ where: { id: secretId }, data: { last_used_at: new Date() } });
     } catch (error) {
-        logger.error("OIDC token bookkeeping failed", { error, client: clientCode });
+        logger.error("OIDC secret use stamp failed", { error, client: clientCode });
+    }
+}
+
+// b5-F2: the record that lets a replay find this session is written BEFORE the session and the token exist.
+// When it cannot be stored, the exchange fails closed (the code is already consumed; the app starts again).
+async function recordCodeUse(code: string, sid: string, clientCode: string): Promise<void> {
+    try {
+        await redisClient.set(usedCodeKey(code), sid, "EX", USED_CODE_TTL_SEC);
+    } catch (error) {
+        logger.error("OIDC code-use record could not be stored", { error, client: clientCode });
+        throw new OAuthError("temporarily_unavailable", "The server cannot complete the exchange now", 503, 5);
     }
 }
 
@@ -181,10 +191,11 @@ export async function exchangeCode(
     if (!account || account.status !== "ACTIVE") throw new OAuthError("invalid_grant", "The account session is not active");
 
     const sid = randomBytes(32).toString("base64url");
+    await recordCodeUse(code, sid, client.code);
     if (!(await createSessionOfLiveFamily(sid, client.id, issued.account_id, issued.fid))) {
         throw new OAuthError("invalid_grant", "The account session is not active");
     }
-    await recordUse(code, sid, client.secretId, client.code);
+    await stampSecretUse(client.secretId, client.code);
 
     const name = [account.user?.first_name, account.user?.last_name].filter(Boolean).join(" ") || account.email;
     // BR15: the claims below are the only profile claims. No phone, address, photo, or permission list.
