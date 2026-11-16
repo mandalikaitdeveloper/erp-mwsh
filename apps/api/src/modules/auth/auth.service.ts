@@ -120,7 +120,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const access = sessionAccess(account.role);
 
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: account.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: account.email }),
+        encryptAccess({ sub: account.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: account.email, fid: familyId }),
         encryptRefresh({ sub: account.id, jti, fid: familyId }),
     ]);
 
@@ -228,6 +228,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             perms: account.role.permissions,
             is_system: account.role.position.is_system,
             email: account.email,
+            fid: claims.fid,
         }),
         encryptRefresh({ sub: account.id, jti: newJtiValue, fid: claims.fid }),
     ]);
