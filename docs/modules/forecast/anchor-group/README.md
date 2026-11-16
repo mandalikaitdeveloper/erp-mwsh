@@ -1,5 +1,7 @@
 # Forecast — Anchor groups
 
+> Item master (2026-11): an anchor member is an RM item. A dual-role member reads its one balance in `item_stocks`; the `paired_fg_id` link is gone ([item master](../../inventory/item-master/README.md), IM13). Text below that names `paired_fg`, `fg_stocks`, or `rm_stocks` describes the state before the release.
+
 Status: implemented ([plan](../../../plans/2026-10-21-rm-anchor-group.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/anchor-group/`, contract `packages/shared/src/forecast/rm/anchor-group.schema.ts`, frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (Recommendation tab)
 Base path: `/api/app/forecast/rm/anchor-groups`

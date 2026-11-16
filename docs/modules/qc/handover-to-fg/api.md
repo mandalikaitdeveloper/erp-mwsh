@@ -1,5 +1,7 @@
 # QC — Handover to FG — API
 
+> Item master (2026-11): the handover moves stock of one item from the QC warehouse to the FG warehouse in `item_stocks`; there is no paired RM and no `paired_fg_id`. BR2 reads "every PO item has the FG role" ([item master](../../inventory/item-master/README.md): IM8, IM9, IM10; [flow.md#qc-handover](../../inventory/item-master/flow.md#qc-handover)). Text below that names `paired_fg_id`, `fg_stocks`, or `rm_stocks` describes the state before the release.
+
 No new endpoint. Changed behavior of existing routes (paths from `qc.route.ts:12`, `handover.route.ts`, `po.route.ts`, `rm-forecast.route.ts`):
 
 | Method | Path | Change | Errors | Status |

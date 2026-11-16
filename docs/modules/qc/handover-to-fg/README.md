@@ -1,5 +1,7 @@
 # QC — Handover to FG (Kertas Tester)
 
+> Item master (2026-11): the handover moves stock of one item from the QC warehouse to the FG warehouse in `item_stocks`; there is no paired RM and no `paired_fg_id`. BR2 reads "every PO item has the FG role" ([item master](../../inventory/item-master/README.md): IM8, IM9, IM10; [flow.md#qc-handover](../../inventory/item-master/flow.md#qc-handover)). Text below that names `paired_fg_id`, `fg_stocks`, or `rm_stocks` describes the state before the release.
+
 Status: implemented ([2026-10-22-kt-receive-to-fg](../../../plans/2026-10-22-kt-receive-to-fg.md))
 Owner modules: purchase `apps/api/src/modules/application/purchase/po/`, qc `apps/api/src/modules/application/qc/handover/`, forecast `apps/api/src/modules/application/forecast/rm/`; contracts in `packages/shared/src/{purchase/po,qc/handover,forecast/rm}/`; web `apps/web/src/features/{purchase/po,qc/handover,forecast/rm}/`
 Related: [Kertas Tester anchor groups](../../forecast/anchor-group/README.md) (BR8)

@@ -1,5 +1,7 @@
 # FG data
 
+> Item master (2026-11): an FG is an item with an active FG role. `finish_goods` and `fg_stocks` are frozen; the menu reads `items`, `finish_good_details`, and `item_stocks`. The pair, `paired_fg_id`, the paired RM endpoints, the paired stock setting, and the FG statuses `PENDING` and `FAVOURITE` are removed ([item master](../item-master/README.md): IM1, IM2, IM3, IM8). Text below that names them describes the state before the release.
+
 Status of the model and enum is implemented. Prisma owns the models in `apps/api/prisma/schema.prisma`.
 
 ```mermaid

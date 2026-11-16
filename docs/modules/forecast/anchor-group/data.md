@@ -1,5 +1,7 @@
 # Forecast — Anchor groups — Data
 
+> Item master (2026-11): an anchor member is an RM item. A dual-role member reads its one balance in `item_stocks`; the `paired_fg_id` link is gone ([item master](../../inventory/item-master/README.md), IM13). Text below that names `paired_fg`, `fg_stocks`, or `rm_stocks` describes the state before the release.
+
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions.
 

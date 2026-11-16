@@ -1,6 +1,8 @@
 # Paired FG stock — API
 
-Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
+> Superseded by [item master](../../inventory/item-master/README.md) (2026-11). The pair, `paired_fg_id`, and the per-FG setting `count_fg_stock_in_rm_planning` are removed. A dual-role item counts once from `item_stocks` ([flow.md#rm-planning](../../inventory/item-master/flow.md#rm-planning), IM13). This document describes the state before the release.
+
+Status: superseded ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
 
 No new endpoint. The FG setting is on the FG edit endpoint ([FG api](../../inventory/fg/api.md#paired-fg-stock-setting)).
 

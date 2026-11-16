@@ -1,5 +1,7 @@
 # FG paired RM link FE UIT
 
+> Item master (2026-11): the screens and controls tested here changed or were removed (pair dialogs, paired stock setting, `FAVOURITE`). This record is history. The current UIT is [item-master-fe-uit.md](item-master-fe-uit.md).
+
 Status: 6 Pass, 0 Fail, 5 Not run on 2026-11-12 (U-01 to U-11). U-12 to U-18 (pair at create, delete option): 6 Pass, 1 Not run (U-16 needs a non-system account).
 FE source of the controls in this document: branch `feature/rm-fg-paired-link`, commit `c36a1d73`.
 Source of U-12 to U-18: branch `feature/fg-pair-create-delete-option`, commit `ea9a67db` (FE code unchanged since `7fb6193f`).

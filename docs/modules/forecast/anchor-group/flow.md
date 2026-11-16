@@ -1,5 +1,7 @@
 # Forecast — Anchor groups — Flow
 
+> Item master (2026-11): an anchor member is an RM item. A dual-role member reads its one balance in `item_stocks`; the `paired_fg_id` link is gone ([item master](../../inventory/item-master/README.md), IM13). Text below that names `paired_fg`, `fg_stocks`, or `rm_stocks` describes the state before the release.
+
 Anchor groups act on the Recommendation read in both modes. The RM of a valid group always use
 the FG forecast path below, as in legacy (README BR7). Other RM keep their mode: `FG_BOM` or the
 saved RM engine forecast in `RM_ENGINE`. The RM engine run and the RM history read recipes as

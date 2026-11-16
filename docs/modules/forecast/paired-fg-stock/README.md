@@ -1,6 +1,8 @@
 # Forecast — Paired FG stock in RM planning
 
-Status: implemented ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
+> Superseded by [item master](../../inventory/item-master/README.md) (2026-11). The pair, `paired_fg_id`, and the per-FG setting `count_fg_stock_in_rm_planning` are removed. A dual-role item counts once from `item_stocks` ([flow.md#rm-planning](../../inventory/item-master/flow.md#rm-planning), IM13). This document describes the state before the release.
+
+Status: superseded ([plan](../../../plans/2026-11-12-rm-paired-fg-stock.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/internal/` (planning source and read), `apps/api/src/modules/application/inventory/fg/` (the setting); contract `packages/shared/src/forecast/rm/`, `packages/shared/src/inventory/fg/fg.schema.ts`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/inventory/fg/components/form/`
 Files: [flow](flow.md) · [api](api.md) · [ui](ui.md) · the setting: [FG README](../../inventory/fg/README.md#business-rules) (F1–F3)
 

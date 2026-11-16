@@ -1,5 +1,7 @@
 # Forecast
 
+> Item master (2026-11): FG forecast eligibility is an active FG role with status `ACTIVE`. `FAVOURITE` and `PENDING` are removed; `NEW_LAUNCHING` and `DISCONTINUE` stay outside the run. The paired FG stock setting is removed: a dual-role item counts once from `item_stocks` ([item master](../inventory/item-master/README.md): IM3, IM13). Rows below that name `FAVOURITE` or the paired setting describe the state before the release.
+
 Status: implemented (legacy docs), with new features designed here
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 

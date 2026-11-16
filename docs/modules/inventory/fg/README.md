@@ -1,5 +1,7 @@
 # Finished goods
 
+> Item master (2026-11): an FG is an item with an active FG role. `finish_goods` and `fg_stocks` are frozen; the menu reads `items`, `finish_good_details`, and `item_stocks`. The pair, `paired_fg_id`, the paired RM endpoints, the paired stock setting, and the FG statuses `PENDING` and `FAVOURITE` are removed ([item master](../item-master/README.md): IM1, IM2, IM3, IM8). Text below that names them describes the state before the release.
+
 ## Purpose
 
 Update the lifecycle status of selected finished goods (FG) from Daftar Produk. Use the status options and write permission of the existing row action.
@@ -24,7 +26,7 @@ Pair at create in **Tambah Produk** too, in the same transaction as the FG (PC1â
 - **Not found.** The FG router has no bulk lifecycle status endpoint (`apps/api/src/modules/application/inventory/fg/fg.route.ts:89`).
 - **Practice.** Acquire row locks in a consistent order to reduce deadlock risk. [PostgreSQL 14 explicit locking](https://www.postgresql.org/docs/14/explicit-locking.html#LOCKING-DEADLOCKS).
 - **Recommendation.** Send the selected slugs in one request. Validate and write them in one transaction.
-- **Trash and the paired RM.** The codebase findings of that change are in its [plan](../../../plans/2026-11-11-fg-trash-paired-rm.md#codebase-findings).
+- **Trash and the paired RM.** The codebase findings of that change are in its [plan](../../../plans/2026-11-11-fg-trash-paired-rm.md#codebase-findings-docsconventionsdiscoverymd-5).
 
 ### Paired RM link
 

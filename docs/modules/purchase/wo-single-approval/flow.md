@@ -1,5 +1,7 @@
 # One approval at the WO — flows
 
+> Item master (2026-11): the lock step takes the item rows (sorted by id) instead of the RM row and the paired FG rows; the FG destination needs an active FG role on the line item ([item master flow](../../inventory/item-master/flow.md#locks)). Lines that name a paired FG describe the state before the release.
+
 ## WO to published PO
 
 ```mermaid

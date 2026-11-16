@@ -1,5 +1,7 @@
 # Purchase — One approval at the Work Order, PO completeness gate
 
+> Item master (2026-11): a PO line references `items` directly (RM, FG, or general). The FG-destination pair rule becomes a role rule: the line item needs an active FG role (`fg_role` in the PO detail). A `DISCONTINUE` item refuses a new line (`ITEM_DISCONTINUED`). Text below that names the RM–FG pair or `paired FG` rows describes the state before the release ([item master](../../inventory/item-master/README.md): IM2, IM15, IM25; [api.md](../../inventory/item-master/api.md)).
+
 Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md)); bulk WO approval from the selection toolbar and the Purchase print host: implemented ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/` and `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/purchase`

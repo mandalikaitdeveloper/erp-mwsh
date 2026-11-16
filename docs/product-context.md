@@ -26,9 +26,9 @@ middleware, dan test yang relevan tersedia.
 | ERP | Platform produk operasional bisnis yang didefinisikan dokumen ini. |
 | Deployment / organization | Instalasi atau organisasi yang menggunakan ERP; bukan brand atau tenant bawaan aplikasi. |
 | Master data | Data referensi bisnis yang dipakai lintas workflow, seperti produk/material dan unit terkait. |
-| FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. Setelah item master (planned, `docs/modules/inventory/item-master/`): peran FG dari sebuah item. |
-| RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. Setelah item master (planned): peran RM dari sebuah item. |
-| Item | (planned, `docs/modules/inventory/item-master/`) Satu barang fisik di master data. Item punya peran FG, peran RM, atau keduanya; stoknya satu saldo. |
+| FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. Sejak item master (implemented, `docs/modules/inventory/item-master/`): peran FG dari sebuah item. |
+| RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. Sejak item master (implemented): peran RM dari sebuah item. |
+| Item | (implemented, `docs/modules/inventory/item-master/`) Satu barang fisik di master data, dengan satu SKU. Item punya peran FG, peran RM, atau keduanya; stoknya satu saldo (`item_stocks`). Item tanpa peran adalah barang umum (menu Purchase, "Barang Umum"). Tabel lama FG dan RM dibekukan. |
 | Peran (role) | (planned) Penggunaan item: peran FG (dijual, di-forecast) atau peran RM (dibeli, dipakai di resep, direkomendasikan). |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
@@ -77,14 +77,14 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 ### Implemented and verified domains
 
 - Activity log, auth/me, user, dan RBAC.
-- Master data, inventory (FG dan RM), warehouse, outlet, dan suppliers.
+- Master data, inventory (item master dengan peran FG dan RM, barang umum), warehouse, outlet, dan suppliers.
 - Purchase dan purchase-order workflow yang terdokumentasi.
 - Forecast.
 - Shared Zod contracts untuk domain-domain yang berada di `packages/shared`.
 - Outlet Sales/BARDAT menggunakan upload JSON bulanan dan view grid read-only;
   capability ini tidak mencakup modul Sales umum, inventory sync, atau BARDAT Cycle.
 - Outlet stock view: tampilan read-only stok FG per outlet (ringkasan semua
-  outlet dan detail satu outlet) dari `fg_stocks`, dengan permission
+  outlet dan detail satu outlet) dari `item_stocks` (item dengan peran FG aktif), dengan permission
   `outlet:stock:read`. Capability ini tidak mencakup penulisan stok, reservasi,
   atau batas akses per outlet.
 - Integration API v1 (server-to-server, API key per client dengan scope) di
@@ -92,7 +92,7 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   incremental sync), stok outlet saat ini read-only per code outlet (scope
   `integration:outlet-stock:read`), serta admin client/key di
   `/api/app/integration-clients`. Kontrak consumer: `docs/integration/`. Stok
-  berasal dari `fg_stocks` dan berubah saat import atau adjust stok FG, serta
+  berasal dari `item_stocks` dan berubah saat import atau adjust stok FG, serta
   saat client mengirim dokumen stok (lihat entri berikut); tanpa dokumen stok,
   stok ini tidak live. Capability ini tidak mencakup transaksi uang penjualan,
   stok real-time, reservasi, HRIS, IP allowlist, atau webhook.

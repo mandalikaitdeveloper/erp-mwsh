@@ -1,5 +1,7 @@
 # Prodev — UI
 
+> Item master (2026-11): `FAVOURITE` is removed from the status labels ([item master](../inventory/item-master/README.md): IM3).
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/prodev/`. Routes:
 `apps/web/src/app/(application)/prodev/`. UIT document: `docs/testing/prodev-fe-uit.md`.
 Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).

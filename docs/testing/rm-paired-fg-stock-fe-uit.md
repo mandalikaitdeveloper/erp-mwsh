@@ -1,5 +1,7 @@
 # RM paired FG stock FE UIT
 
+> Item master (2026-11): the screens and controls tested here changed or were removed (pair dialogs, paired stock setting, `FAVOURITE`). This record is history. The current UIT is [item-master-fe-uit.md](item-master-fe-uit.md).
+
 Status: not run. Browser checks need the user's go-ahead (FQ06); the automated UI and logic tests of T6 and T7 pass.
 FE source of the controls in this document: branch `feature/rm-paired-fg-stock`, commit `a7352959` (merge of the fe track `bf523092`).
 If a control or a message changes after that commit, mark the case

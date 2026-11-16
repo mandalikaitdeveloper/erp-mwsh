@@ -1,5 +1,7 @@
 # Prodev (New Launching FG planning)
 
+> Item master (2026-11): a Prodev member is an FG-only item; adoption refuses an item with an active RM role, and the finish re-checks it under the item lock. `FAVOURITE` is removed ([item master](../inventory/item-master/README.md): IM3, IM12). Text below that names `FAVOURITE` or a paired RM describes the state before the release.
+
 Status: implemented ([2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md)); change implemented: new FG from the reference and group adoption (2026-11-06, BR1, BR17, BR23–BR27)
 Owner modules: backend `apps/api/src/modules/application/prodev/`, contract `packages/shared/src/prodev/`, frontend `apps/web/src/features/prodev/`
 Base path: `/api/app/prodev`

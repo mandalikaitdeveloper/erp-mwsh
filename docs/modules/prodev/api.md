@@ -1,5 +1,7 @@
 # Prodev — API
 
+> Item master (2026-11): `FAVOURITE` is removed from the status values; a Prodev member is an FG-only item ([item master](../inventory/item-master/README.md): IM3, IM12).
+
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/prodev/`) and
 the route files in `apps/api/src/modules/application/prodev/`. This file lists endpoints,
 permissions, and error cases. It does not copy Zod fields. Error envelope and codes:

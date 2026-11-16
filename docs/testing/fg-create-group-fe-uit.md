@@ -1,5 +1,7 @@
 # Finished Goods create and grouping UIT
 
+> Item master (2026-11): the screens and controls tested here changed or were removed (pair dialogs, paired stock setting, `FAVOURITE`). This record is history. The current UIT is [item-master-fe-uit.md](item-master-fe-uit.md).
+
 ## Create/Edit presentation parity — 2026-10-04
 
 Create and Edit now share product/planning fields, dialog framing and actions.
