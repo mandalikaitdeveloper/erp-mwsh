@@ -16,7 +16,7 @@ them in full.
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/` |
-| `sso` | ready | ERP as OpenID Connect provider for satellite apps (DRP first) | [`sso/`](sso/README.md) |
+| `sso` | designed | ERP as OpenID Connect provider for satellite apps (DRP first) | [`sso/`](sso/README.md) |
 | `integration` | implemented | Server-to-server Integration API v1 | legacy: `docs/integration/README.md`; new features: [`integration/stock-document/`](integration/stock-document/README.md) (plan 1 implemented, plan 2 planned), [`integration/purchase-order/`](integration/purchase-order/README.md) (PO read endpoints with a scope per PO category, implemented on branch `feature/integration-purchase-order`) |
 | `integration-client` | implemented | Integration clients and keys | legacy: `docs/integration/README.md`; outlet assignment for stock documents: [`integration/stock-document/`](integration/stock-document/README.md) (planned, plan 2) |
 | `master` | implemented | Units, sizes, categories, charge categories, exchange rates | legacy: `docs/App/master/`, `apps/api/docs/application/master/`; new features: [`master/unit/`](master/unit/README.md) (global lookup read, implemented), [`master/exchange-rate/`](master/exchange-rate/README.md) (global lookup read, refresh limits, implemented) |
