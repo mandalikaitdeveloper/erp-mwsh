@@ -1,13 +1,14 @@
 import { Prisma, type QCDestinationKind, type QCHandoverStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { BadRequestError } from "../../../../lib/errors.js";
+import type { LockedItem } from "../../../../lib/item-lock.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
-    assertFgWholeQuantities,
+    assertWholeForFgRole,
     approvalActorInvalid,
     assertLotCategories,
     quantityMismatch,
@@ -20,6 +21,7 @@ import {
     findQcReplay,
     insufficientBalance,
     isConcurrentUniqueViolation,
+    lockLotItems,
     lockLots,
     lotReferenceSelect,
     nextQcNumbers,
@@ -97,7 +99,7 @@ const REVISABLE: readonly QCHandoverStatus[] = [...ALLOCATING, "REJECTED"];
 const handoverInclude = {
     source_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
-    items: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { lot: { select: lotReferenceSelect }, fg: { select: { code: true, name: true } } } },
+    items: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { lot: { select: lotReferenceSelect }, fg: { select: { item: { select: { sku: true, name: true } } } } } },
     approvals: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
     audit_events: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
@@ -142,7 +144,10 @@ function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
             // README BR5: after receive, the FG the item posted; before receive, the FG the lot becomes.
             items: row.items.map((item) => {
                 const lot = toLotReference(item.lot);
-                return { slug: item.slug, lot, qty: toQty(item.qty), fg: item.fg ?? lot.fg ?? null };
+                // The FG is the same item: the stored fg_id after receive, the lot item before it.
+                const posted = item.fg ? { code: item.fg.item.sku, name: item.fg.item.name } : null;
+                const becomes = row.destination_kind === "FG" ? { code: lot.rm.code, name: lot.rm.name } : null;
+                return { slug: item.slug, lot, qty: toQty(item.qty), fg: posted ?? becomes };
             }),
             approvals: row.approvals.map((approval) => ({
                 slug: approval.slug,
@@ -285,18 +290,15 @@ function handoverKind(planned: readonly PlannedItem[]): QCDestinationKind {
     return [...kinds][0]!;
 }
 
-/** README BR7: the paired, not deleted FG of each RM, in one query; a missing pair answers 409. */
-async function resolvePairedFgs(tx: QCClient, rmIds: readonly string[]): Promise<Map<string, string>> {
-    const unique = [...new Set(rmIds)];
-    const rms = await tx.rawMaterial.findMany({
-        where: { id: { in: unique } },
-        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
-    });
-    const byRm = new Map(rms.flatMap((rm) => rm.paired_fg_id && rm.paired_fg?.deleted_at === null ? [[rm.id, rm.paired_fg_id] as const] : []));
-    if (byRm.size !== unique.length) {
-        throw new ConflictError("RM Kertas Tester tidak lagi punya FG pasangan yang aktif; perbaiki pasangannya dulu", "HANDOVER_FG_PAIR_INVALID");
+/**
+ * Item master BR2: an FG handover moves the same item, so every lot item needs an active FG role. Read from the
+ * roles that lockLotItems returned under the item lock (IM4); a role removed since the draft refuses the document.
+ */
+function assertFgRoleForFgHandover(kind: QCDestinationKind, roles: ReadonlyMap<string, LockedItem>, lots: ReadonlyArray<{ rm_id: string }>): void {
+    if (kind !== "FG") return;
+    if (lots.some((lot) => !roles.get(lot.rm_id)?.fg_role)) {
+        throw stateInvalid("Item tidak lagi berperan FG; penyerahan ke gudang FG tidak dapat dilanjutkan");
     }
-    return byRm;
 }
 
 /**
@@ -309,6 +311,7 @@ function planItems(
     warehouses: { sourceId: string; destinationId: string },
     ownAllocation: Map<string, Prisma.Decimal>,
     checkVersion: (lot: LockedLot, item: HandoverItemInput) => boolean,
+    roles: ReadonlyMap<string, LockedItem>,
 ): PlannedItem[] {
     return items.map((item) => {
         const lot = lotsBySlug.get(item.lot_slug);
@@ -318,7 +321,7 @@ function planItems(
         if (lot.destination_warehouse_id !== warehouses.destinationId) throw destinationMismatch(`Tujuan lot ${lot.lot_code} tidak sesuai gudang tujuan PO`);
         if (checkVersion(lot, item) && lot.version !== item.expected_lot_version) throw staleVersion();
         const qty = new Prisma.Decimal(item.qty);
-        assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
+        assertWholeForFgRole(roles, lot.rm_id, [qty]);
         const free = lot.good_qty.minus(lot.allocated_good_qty).plus(ownAllocation.get(lot.id) ?? 0);
         if (qty.gt(free)) throw insufficientBalance(`GOOD bebas lot ${lot.lot_code} tidak mencukupi`);
         return { lot, qty };
@@ -400,7 +403,10 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
         if (concurrent?.handover_id) return null;
         const [handoverNumber] = await nextQcNumbers(tx, "QCH");
         const warehouses = await resolveHandoverWarehouses(tx, data.source_warehouse_slug, data.destination_warehouse_slug);
-        const planned = planItems(data.items, new Map(lots.map((lot) => [lot.slug, lot])), warehouses, new Map(), () => true);
+        // IM4: the items are locked after the document and warehouse locks, and their roles are read afterwards.
+        const roles = await lockLotItems(tx, lots);
+        const planned = planItems(data.items, new Map(lots.map((lot) => [lot.slug, lot])), warehouses, new Map(), () => true, roles);
+        assertFgRoleForFgHandover(handoverKind(planned), roles, planned.map(({ lot }) => lot));
 
         const handover = await tx.qCHandover.create({
             data: {
@@ -477,7 +483,9 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
             );
             const items: HandoverItemInput[] = data.items
                 ?? current.map((item) => ({ lot_slug: item.lot.slug, expected_lot_version: 0, qty: item.qty.toNumber() }));
-            const planned = planItems(items, new Map([...lots.values()].map((lot) => [lot.slug, lot])), warehouses, ownAllocation, () => data.items !== undefined);
+            const roles = await lockLotItems(tx, [...lots.values()]);
+            const planned = planItems(items, new Map([...lots.values()].map((lot) => [lot.slug, lot])), warehouses, ownAllocation, () => data.items !== undefined, roles);
+            assertFgRoleForFgHandover(handoverKind(planned), roles, planned.map(({ lot }) => lot));
 
             // Net allocation change per lot: release the own allocation, then reserve the new plan.
             const changes = new Map<string, Prisma.Decimal>();
@@ -713,14 +721,15 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             if (lot.allocated_good_qty.lt(item.qty) || lot.good_qty.lt(item.qty)) throw insufficientBalance(`Alokasi GOOD lot ${lot.lot_code} tidak mencukupi`);
         }
         const surrenderer = await resolveSurrenderer(tx, data.surrendered_by_user_slug);
-        // README BR5, BR7: an FG handover posts the paired FG of each lot RM, read once under the lot locks.
-        const fgByRm = handover.destination_kind === "FG" ? await resolvePairedFgs(tx, items.map((item) => lots.get(item.lot_id)!.rm_id)) : new Map<string, string>();
         for (const id of [handover.source_warehouse_id, handover.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        // Item master BR5, IM4: an FG handover posts the same item into the FG view; its FG role is read under the item lock.
+        const roles = await lockLotItems(tx, [...lots.values()]);
+        assertFgRoleForFgHandover(handover.destination_kind, roles, items.map((item) => lots.get(item.lot_id)!));
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, items.flatMap((item) => {
             const lot = lots.get(item.lot_id)!;
             const inbound = handover.destination_kind === "FG"
-                ? { entity_type: "FG" as const, entity_id: fgByRm.get(lot.rm_id)! }
+                ? { entity_type: "FG" as const, entity_id: lot.rm_id }
                 : { entity_type: "RM" as const, entity_id: lot.rm_id };
             return [
                 { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.source_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
@@ -729,7 +738,7 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
         }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover receive" });
         if (handover.destination_kind === "FG") {
             // One statement for every item (D09, L145); items are capped at 100 by the shared schema.
-            const fgRows = items.map((item) => Prisma.sql`(${item.id}::uuid, ${fgByRm.get(lots.get(item.lot_id)!.rm_id)!})`);
+            const fgRows = items.map((item) => Prisma.sql`(${item.id}::uuid, ${lots.get(item.lot_id)!.rm_id})`);
             await tx.$executeRaw`
                 UPDATE qc_handover_items AS item
                 SET fg_id = paired.fg_id, updated_at = NOW() AT TIME ZONE 'UTC'

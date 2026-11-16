@@ -40,7 +40,7 @@ describe("QC Incoming create (QC-01)", () => {
         expect(incoming.timeline?.map((event) => event.event_type)).toEqual(["INCOMING_CREATED"]);
 
         // No stock, movement, receipt, or PO change (QC-01).
-        expect(await prisma.rMStock.count({ where: { rm_id: ctx.po.rm_ids[0]! } })).toBe(0);
+        expect(await prisma.itemStock.count({ where: { item_id: ctx.po.rm_ids[0]! } })).toBe(0);
         expect(await prisma.stockMovement.count({ where: { entity_id: ctx.po.rm_ids[0]! } })).toBe(0);
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id } });

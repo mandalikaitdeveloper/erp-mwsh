@@ -3,18 +3,17 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import { cleanupQcIncoming, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
+import { RECEIPT_PREFIX } from "../../../purchase/receipt/receipt.fixtures.js";
+import { createRmItem, rmItems } from "../../../purchase/purchase-item.fixture.js";
 import { receiveAndCount } from "../../../qc/qc-flow.fixture.js";
-import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
-// README handover-to-fg BR11, AC7: Kertas Tester member RM still in QC counts like the FG it becomes.
+// README handover-to-fg BR11, AC7: a dual-role member item still in QC counts like the FG it becomes (item master: own demand, line multiplier 1).
 const GROUP_PREFIX = "AGQC group";
 const ANCHOR_PREFIX = "AGQC-A-";
 const cleanup = async (): Promise<void> => {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: "QCKT-FG-" } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: "QCKT-FG-" } } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: "QCKT-FG-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: ANCHOR_PREFIX } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: RECEIPT_PREFIX } } } } });
+    await rmItems.deleteMany({ where: { barcode: { startsWith: ANCHOR_PREFIX } } });
     await cleanupQcIncoming();
 };
 beforeEach(cleanup);
@@ -30,11 +29,10 @@ const periodOf = (receivedOn: string | null | undefined, shift = 0) => {
 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
-/** A group whose member is the PO RM of the QC context and whose paired FG has the given forecast. */
-const groupOf = async (memberRmId: string, fgId: string, multiplier: number, forecast: number, period: { month: number; year: number }) => {
-    const anchor = await prisma.rawMaterial.create({ data: { barcode: `${ANCHOR_PREFIX}${crypto.randomUUID().slice(0, 6)}`, slug: `agqc-a-${crypto.randomUUID().slice(0, 8)}`, name: "AGQC anchor" } });
-    await prisma.fGRecipe.upsert({ where: { fg_id: fgId }, create: { fg_id: fgId, updated_by: "agqc" }, update: {} });
-    await prisma.fGRecipeItem.create({ data: { fg_id: fgId, rm_id: memberRmId, quantity: new Prisma.Decimal(multiplier) } });
+/** A group whose member is the PO item of the QC context (a dual-role item) and whose own FG role has the given forecast. */
+const groupOf = async (memberRmId: string, forecast: number, period: { month: number; year: number }) => {
+    const fgId = memberRmId;
+    const anchor = await createRmItem({ barcode: `${ANCHOR_PREFIX}${crypto.randomUUID().slice(0, 6)}`, slug: `agqc-a-${crypto.randomUUID().slice(0, 8)}`, name: "AGQC anchor" });
     await prisma.forecast.create({
         data: {
             fg_id: fgId, month: period.month, year: period.year, base_forecast: new Prisma.Decimal(forecast), final_forecast: new Prisma.Decimal(forecast),
@@ -55,17 +53,16 @@ const groupOf = async (memberRmId: string, fgId: string, multiplier: number, for
 };
 
 describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
-    test.each([
-        { multiplier: 1, sheets: 30, inQc: 100 },
-        { multiplier: 2, sheets: 20, inQc: 200 },
-        { multiplier: 0.5, sheets: 35, inQc: 50 },
-    ])("AC7: 100 member RM in QC of kind FG with multiplier $multiplier gives $sheets sheets", async ({ multiplier, sheets, inQc }) => {
+    test("AC7: 100 member item in QC of kind FG with line multiplier 1 gives 30 sheets", async () => {
+        const multiplier = 1;
+        const sheets = 30;
+        const inQc = 100;
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await receiveAndCount(ctx, 100);
         const memberRmId = ctx.po.rm_ids[0]!;
         const period = periodOf(incoming.received_on);
         // FG demand 400 ÷ multiplier → member RM need 400; covered by 100 in QC × multiplier.
-        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, multiplier, 400 / multiplier, period);
+        const anchor = await groupOf(memberRmId, 400 / multiplier, period);
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], period);
 
@@ -78,7 +75,7 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         const { incoming } = await receiveAndCount(ctx, 100);
         const memberRmId = ctx.po.rm_ids[0]!;
         const before = periodOf(incoming.received_on, -1);
-        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400, before);
+        const anchor = await groupOf(memberRmId, 400, before);
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], before);
 
@@ -90,7 +87,7 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         const { lotSlug, incoming } = await receiveAndCount(ctx, 100);
         const memberRmId = ctx.po.rm_ids[0]!;
         const received = periodOf(incoming.received_on);
-        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400, received);
+        const anchor = await groupOf(memberRmId, 400, received);
         // A handover in a later month empties the lot; the snapshot of the read month keeps 100.
         await prisma.qCLot.update({ where: { slug: lotSlug }, data: { hold_qty: 0, handed_over_qty: 100 } });
 
@@ -103,10 +100,9 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const { incoming } = await receiveAndCount(ctx, 100);
         const memberRmId = ctx.po.rm_ids[0]!;
-        const fg = await prisma.finishGood.create({ data: { code: `QCKT-FG-RM${crypto.randomUUID().slice(0, 6)}`, slug: `qckt-fg-rm${crypto.randomUUID().slice(0, 6)}`, name: "KT FG RM", status: "ACTIVE", updated_by: "agqc" } });
-        await prisma.rawMaterial.update({ where: { id: memberRmId }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
+        await prisma.finishGoodDetail.create({ data: { item_id: memberRmId } });
         const period = periodOf(incoming.received_on);
-        const anchor = await groupOf(memberRmId, fg.id, 1, 400, period);
+        const anchor = await groupOf(memberRmId, 400, period);
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], period);
 

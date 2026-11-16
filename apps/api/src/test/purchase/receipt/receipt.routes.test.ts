@@ -155,7 +155,7 @@ describe("receipt route lifecycle", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(0);
-    expect(await prisma.rMStock.count({ where: { rm_id: fixture.rm_ids[0]! } })).toBe(0);
+    expect(await prisma.itemStock.count({ where: { item_id: fixture.rm_ids[0]! } })).toBe(0);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id } });
     expect(po).toMatchObject({ status: "ORDERED", version: 1 });
   });
@@ -413,7 +413,7 @@ describe("receipt route lifecycle", () => {
       po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id }, select: { status: true, version: true } }),
       receipts: await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } }),
       movements: await prisma.stockMovement.count({ where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id } }),
-      stocks: (await prisma.rMStock.findMany({ where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id }, orderBy: { period_month: "asc" } }))
+      stocks: (await prisma.itemStock.findMany({ where: { item_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id }, orderBy: { period_month: "asc" } }))
         .map((row) => [row.period_month.toISOString(), Number(row.qty)]),
       activity: await prisma.loggingActivity.count({ where: { email: ACTOR } }),
     });

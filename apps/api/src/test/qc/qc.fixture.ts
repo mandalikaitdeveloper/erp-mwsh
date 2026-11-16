@@ -174,6 +174,6 @@ export const seedCountCorrectionReversal = async (seeded: SeededCountCorrection,
 /** Removes the QC warehouses that seedCountCorrection created. */
 export const cleanupQcCoverageWarehouses = async (): Promise<void> => {
     const warehouses = await prisma.warehouse.findMany({ where: { slug: { startsWith: "qc-cov-wh-" } }, select: { id: true } });
-    await prisma.rMStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
+    await prisma.itemStock.deleteMany({ where: { location_id: { in: warehouses.map(({ id }) => id) } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "qc-cov-wh-" } } });
 };

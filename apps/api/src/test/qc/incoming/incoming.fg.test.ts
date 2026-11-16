@@ -26,7 +26,7 @@ const receiveInput = (ctx: QcContext, qty: number) => ({
 });
 
 describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
-    test("AC2: create keeps the FG destination, stores kind FG, and receive posts RM HOLD in QC", async () => {
+    test("AC2: create keeps the FG destination, stores kind FG, and receive posts HOLD of the item in QC", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
         expect(incoming.destination_warehouse.slug).toBe(ctx.destination.slug);
@@ -36,7 +36,9 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
         const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, 100), SYSTEM_ACTOR);
         const lot = received.items?.[0]?.lots[0];
         expect(lot).toMatchObject({ hold_qty: 100 });
-        expect(lot?.fg).toMatchObject({ name: "KT FG 0" });
+        // The lot reference has no `fg` any more: the FG a lot becomes is the same item (shared contract).
+        expect(lot).not.toHaveProperty("fg");
+        expect(received.items?.[0]?.rm.slug).toBe((await prisma.item.findUniqueOrThrow({ where: { id: ctx.po.rm_ids[0]! }, select: { slug: true } })).slug);
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
     });
 
@@ -49,11 +51,11 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
         expect(updated.destination_kind).toBe("FG");
     });
 
-    test("AC5: an FG lot rejects a fractional receive with 422 QC_FG_QTY_NOT_WHOLE; an RM lot keeps decimals", async () => {
+    test("AC5: an FG lot rejects a fractional receive with 422 STOCK_QTY_NOT_WHOLE; an RM lot keeps decimals", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
         await expect(incomingService.receive(incoming.slug, receiveInput(ctx, 10.5), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+            .rejects.toMatchObject({ statusCode: 422, code: "STOCK_QTY_NOT_WHOLE" });
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
     });
 });
@@ -68,7 +70,7 @@ describe("QC whole quantities for an FG lot (README BR6, AB7)", () => {
         await expect(incomingService.recordCounts(received.slug, {
             expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
             count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
-        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_QTY_NOT_WHOLE" });
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(10);
     });
 
@@ -82,13 +84,13 @@ describe("QC whole quantities for an FG lot (README BR6, AB7)", () => {
         await expect(incomingService.recordDecisions(counted.slug, {
             expected_version: counted.version, idempotency_key: crypto.randomUUID(),
             decision_items: [{ lot_slug: lotSlug, expected_lot_version: lot.version, good_qty: 89.5, reject_qty: 10.5, reason: "fraction" }],
-        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_QTY_NOT_WHOLE" });
 
         await expect(issueService.create({
             type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab", reason: "Sample",
             idempotency_key: crypto.randomUUID(),
             items: [{ lot_slug: lotSlug, expected_lot_version: lot.version, source_condition: "HOLD", qty: 0.5 }],
-        } as Parameters<typeof issueService.create>[0], SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        } as Parameters<typeof issueService.create>[0], SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "STOCK_QTY_NOT_WHOLE" });
 
         const state = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotSlug } });
         expect(Number(state.hold_qty)).toBe(100);

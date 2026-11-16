@@ -64,7 +64,7 @@ describe("QC decisions per lot (QC-08, QC-09, QC-20, QC-25)", () => {
         // Consumption 5 of the sample, written directly: the Goods Issue service is Q07.
         const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotByBatch(counted, "B-1").slug } });
         await prisma.qCLot.update({ where: { id: lot.id }, data: { hold_qty: 95, issued_permanent_qty: 5 } });
-        await prisma.rMStock.updateMany({ where: { rm_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD" }, data: { qty: 95 } });
+        await prisma.itemStock.updateMany({ where: { item_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD" }, data: { qty: 95 } });
         const refreshed = await incomingService.detail(counted.slug, SYSTEM_ACTOR);
 
         const { incoming } = await decide(refreshed, [{ batch: "B-1", good: 80, reject: 10, reason: "Kemasan rusak" }]);
