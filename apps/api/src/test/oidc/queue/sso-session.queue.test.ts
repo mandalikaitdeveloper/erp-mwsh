@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createLocalJWKSet, jwtVerify } from "jose";
-import { Queue } from "bullmq";
+import { Queue, UnrecoverableError } from "bullmq";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { bullConnection, QUEUES } from "../../../config/queue.js";
@@ -234,6 +234,34 @@ describe("back-channel logout delivery (AC17, AC18, AB9)", () => {
         expect(meta).toContain(drp.code);
         expect(meta).toContain(session.sid);
         logged.mockRestore();
+    });
+
+    test.each([400, 401, 404, 410])("b2-F1: a %i answer ends the delivery as FAILED at once, with no retry", async (status) => {
+        respond = () => new Response("no", { status });
+        const session = await pending(drp);
+        const logged = spyOn(logger, "error");
+
+        const failure = await processBackchannelLogoutJob(deliveryJob(session.sid, 0)).catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(UnrecoverableError);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("FAILED");
+        expect(JSON.stringify(logged.mock.calls)).toContain(session.sid);
+        logged.mockRestore();
+    });
+
+    test("b2-F1: 5xx, a timeout, and a network error keep the retry (not unrecoverable)", async () => {
+        const session = await pending(drp);
+
+        respond = () => new Response("down", { status: 502 });
+        const serverError = await processBackchannelLogoutJob(deliveryJob(session.sid, 0)).catch((error: unknown) => error);
+        const timeout = await processBackchannelLogoutJob(deliveryJob(session.sid, 1), { post: async () => { throw new Error("request timed out"); } }).catch((error: unknown) => error);
+        const refused = await processBackchannelLogoutJob(deliveryJob(session.sid, 2), { post: async () => { throw new Error("ECONNREFUSED"); } }).catch((error: unknown) => error);
+
+        for (const failure of [serverError, timeout, refused]) {
+            expect(failure).toBeInstanceOf(Error);
+            expect(failure).not.toBeInstanceOf(UnrecoverableError);
+        }
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("PENDING");
     });
 
     test("a retry that succeeds after a failure ends as SENT", async () => {

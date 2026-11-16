@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { UnrecoverableError } from "bullmq";
 import http from "node:http";
 import https from "node:https";
 import { lookup } from "node:dns/promises";
@@ -213,6 +214,7 @@ export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAtt
     );
 
     let failure: string | null = null;
+    let permanent = false;
     const timeoutMs = attempt.timeoutMs ?? DELIVERY_TIMEOUT_MS;
     try {
         const checked = await checkDeliveryHost(uri, attempt.resolve ?? resolveHost, timeoutMs);
@@ -226,6 +228,8 @@ export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAtt
         });
         // OIDC Back-Channel Logout 1.0 §2.8: 200 is success. A 3xx is a failure: the redirect is never followed.
         if (response.status !== 200 && response.status !== 204) failure = `status ${response.status}`;
+        // b2-F1: a 4xx answer is not a temporary fault (Back-Channel Logout 1.0 §2.5): record FAILED and do not retry.
+        permanent = response.status >= 400 && response.status < 500;
     } catch (error) {
         failure = error instanceof Error ? error.message : "UnknownError";
     }
@@ -238,10 +242,12 @@ export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAtt
         return { status: "sent" };
     }
 
-    const final = attempt.attemptsMade + 1 >= attempt.maxAttempts;
+    const final = permanent || attempt.attemptsMade + 1 >= attempt.maxAttempts;
     await recordAttempt(sid, final);
     if (final) logger.error("SSO back-channel logout failed for good", { client: session.client.code, sid, reason: failure });
-    throw new Error(`SSO back-channel logout to ${session.client.code} failed: ${failure}`);
+    const message = `SSO back-channel logout to ${session.client.code} failed: ${failure}`;
+    // UnrecoverableError makes BullMQ skip the remaining attempts.
+    throw permanent ? new UnrecoverableError(message) : new Error(message);
 }
 
 /** Deletes rows ended more than 30 days ago, in batches (data.md → Delete strategy). */
