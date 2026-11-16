@@ -184,6 +184,7 @@ T1 adds the `inventory:item:*` keys, so `fe` owns `permission-scopes.ts` (T28). 
 - Finish: push + draft PR after every gate is green (user, 2026-11-15 22:45: "lanjutkan hingga PR selesai"); merge stays with the user
 - GitHub tracking: no
 - Team mode: solo
+- QA report: [2026-11-16-item-master](../qa/2026-11-16-item-master.md) (white box filled; black box PENDING the user)
 - Contract SHA: `f5e961160` (merge of `be` at T20 and the web compile fixes into `fe`; API and web typecheck 0, `check:parity --strict` 0 error 0 warn, shared gate green). A later contract change (the paged PO item picker of api.md) went through `be` (`3b831864b`) and into `fe` (`e17def075`).
 - Plan exceptions (decided during execution, recorded by T25):
   1. **Parallel `be`.** After T6 the `be` track ran in up to 3 worktrees (`feature/item-master-be`, `-be-t8`, `-be-t9`). Each had its own test database and Redis index. The orchestrator merged one task at a time into `feature/item-master-be`. This deviates from "one serial backend track" (Track shape).  2. **Sonnet executor.** From T8 on, `be` workers ran on `claude:sonnet` (user request "gunakan sonnet saja"). T0–T7 ran on `claude:opus`. The roster line "Main executor (be, T0–T20): `claude:opus`" holds for T0–T7 only.
