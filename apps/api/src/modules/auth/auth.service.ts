@@ -12,6 +12,7 @@ import {
 import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
 import { logger } from "../../lib/logger.js";
+import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 import type { RefreshClaims } from "../../lib/paseto.js";
 import type { Prisma } from "@prisma/client";
@@ -202,6 +203,8 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     });
 
     if (reuseDetected) {
+        // After the commit: a satellite that holds a session of this ERP session learns of the end (BR13).
+        await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw new UnauthorizedError("Refresh token reuse detected");
     }
 
@@ -218,6 +221,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             where: { family_id: claims.fid, revoked_at: null },
             data: { revoked_at: new Date() },
         });
+        await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw error;
     }
 
@@ -271,6 +275,7 @@ export async function logout(rawToken: string | undefined): Promise<string | und
         where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
         data: { revoked_at: new Date() },
     });
+    await enqueueEndSsoSessions({ kind: "family", fid: record.family_id });
     return account?.email;
 }
 

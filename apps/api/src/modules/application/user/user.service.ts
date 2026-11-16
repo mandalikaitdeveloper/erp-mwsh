@@ -1,4 +1,5 @@
 import prisma from "../../../config/prisma.js";
+import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -195,7 +196,7 @@ export async function changeRole(
     await fetchManageable(id, actorId);
 
     try {
-        return await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
             const account = await tx.account.update({
@@ -206,6 +207,8 @@ export async function changeRole(
             await revokeAllTokens(tx, id);
             return toUserDTO(account);
         });
+        await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
+        return result;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
@@ -233,6 +236,8 @@ export async function changeStatus(
             }
             return acc;
         });
+        // After the commit; suspend ends every SSO session of the account (BR13).
+        if (data.status === "SUSPENDED") await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
         return toUserDTO(result);
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
@@ -255,6 +260,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
+    await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
 
     return { success: true };
 }
