@@ -68,14 +68,6 @@ export function PoLineEditor({
         ? rms.find((item) => item.slug === rm)
             ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
         : undefined;
-    // The option of the line item for the label, the unit, and the picker, even when its page is not loaded (FD04, FU04):
-    // the loaded option, else the one picked in this session, else the stored one from the PO detail.
-    const pinnedItem = watch(`items.${index}.pinned_item`);
-    const heldItem: { slug: string; sku: string; name: string; unit: string | null } | undefined = rm
-        ? selectedRm
-            ?? (selectedRmOption?.option.slug === rm ? selectedRmOption.option : undefined)
-            ?? (pinnedItem?.slug === rm ? pinnedItem : undefined)
-        : undefined;
     const appliedMasterPriceRef = useRef<string | undefined>(undefined);
     useEffect(() => {
         onSupplierRmTransitionChange?.(lineId, supplierRmTransitionBlocking);
@@ -144,11 +136,21 @@ export function PoLineEditor({
             }
             return;
         }
-        // FD04, FU04: the picker is paged, so an item missing from the loaded pages is not proof that the new
-        // supplier cannot supply it. The client knows no such rule: keep the line, the server validates on save.
-        clearErrors(`items.${index}.rm_slug`);
+        if (!rm || rms.some((item) => item.slug === rm)) {
+            clearErrors(`items.${index}.rm_slug`);
+            setSettledSupplierSlug(supplierSlug);
+            return;
+        }
+        // WHY: wait for the supplier-filtered response before clearing, so a
+        // loading transition cannot erase an otherwise valid existing line.
+        setValue(`items.${index}.rm_slug`, "");
+        setValue(`items.${index}.sync_master_price`, false);
+        setValue(`items.${index}.master_unit_price`, null, { shouldDirty: false });
+        setIsPriceEditing(false);
+        priceEditSnapshotRef.current = null;
+        setSelectedRmOption(undefined);
         setSettledSupplierSlug(supplierSlug);
-    }, [clearErrors, errors?.rm_slug?.type, index, rm, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
+    }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
     const reasonKind = lineReasonKind({ orderedQty, allocations, woOpenQty: watch(`items.${index}.wo_open_qty`) });
     // Ordered below the Work Order allocation: the payload cuts the allocation (cutAllocationsToOrdered), the WO stays open.
@@ -167,8 +169,8 @@ export function PoLineEditor({
             value: item.slug,
             label: [item.sku, item.name].filter(Boolean).join(" - "),
         }));
-    const rmOptions = heldItem && !rmMasterOptions.some((option) => option.value === heldItem.slug)
-        ? [{ value: heldItem.slug, label: [heldItem.sku, heldItem.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
+    const rmOptions = selectedRm && !rmMasterOptions.some((option) => option.value === selectedRm.slug)
+        ? [{ value: selectedRm.slug, label: [selectedRm.sku, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
         : rmMasterOptions;
     const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
         ? formatCurrencyAmount(subtotal * exchangeRate, "IDR")
@@ -223,7 +225,7 @@ export function PoLineEditor({
                         onLoadMore={loadMore}
                         onSearchChange={setSearch}
                         allowCreate={false}
-                        hideUnresolvedValue={Boolean(rm && !heldItem)}
+                        hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
                     {errors?.rm_slug && (
@@ -241,7 +243,7 @@ export function PoLineEditor({
                         min="0.01"
                         blankNumberValue={null}
                         numberAsString
-                        suffix={heldItem?.unit}
+                        suffix={selectedRm?.unit}
                         error={errors?.ordered_qty}
                     />
                     {belowAllocation && (
@@ -305,7 +307,7 @@ export function PoLineEditor({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={!rm || !heldItem}
+                                disabled={!rm || !selectedRm}
                                 aria-label={`Edit harga baris ${index + 1}`}
                                 onClick={startPriceEditing}
                                 className="shrink-0 border-info/25 text-info hover:bg-info/10"

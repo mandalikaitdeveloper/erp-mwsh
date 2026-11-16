@@ -59,7 +59,6 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
                 fg_role: item.rm.fg_role,
-                pinned_item: { slug: item.rm.slug, sku: item.rm.code ?? "", name: item.rm.name, unit: item.rm.uom, item_kind: item.rm.item_kind },
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
                 // The item schema is strict and carries no reason; `item_extras` does (AC36). Without it the

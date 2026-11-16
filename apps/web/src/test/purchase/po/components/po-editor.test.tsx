@@ -1111,7 +1111,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByRole("option", { name: /RM-A - RM A/ })).toBeDefined();
     });
 
-    test("keeps a selected item that is not in the loaded picker pages after changing supplier (FD04/FU04)", async () => {
+    test("clears an RM that is no longer compatible after changing supplier", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [
                 { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1137,31 +1137,9 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
-        // FD04/FU04: the picker is paged, so a missing item is not proof of incompatibility. The server validates on save.
-        await waitFor(() => expect(listRmMock).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: "sup-b" })));
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/i));
+        await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull());
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/i);
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
-    });
-
-    test("an edited PO line whose item is outside the loaded picker page still shows its label (FD04/FU04)", async () => {
-        listRmMock.mockResolvedValue({
-            items: [{ slug: "rm-first-page", sku: "RM-P1", roles: ["RM"], item_kind: "ROLE", name: "Page One", unit: "KG" }],
-        });
-        const po = buildPurchaseOrder({ items: [{ rmSlug: "rm-far", code: "RM-FAR", name: "Far Item", qty: 5, price: 100 }] });
-        function EditPageHarness() {
-            const form = useForm<PurchaseOrderFormValues>({ defaultValues: { ...buildDefaultValues(po), supplier_slug: "sup-a" } });
-            return (
-                <FormProvider {...form}>
-                    <PoLineEditor index={0} lineId="line-far" selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" isEditing />
-                </FormProvider>
-            );
-        }
-        render(<EditPageHarness />, { wrapper });
-
-        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
-        const picker = screen.getByRole("combobox", { name: /^rm baris 1$/i });
-        await waitFor(() => expect(picker.textContent).toMatch(/RM-FAR - Far Item/));
-        expect(screen.getByRole("button", { name: /Edit harga baris 1/i }).hasAttribute("disabled")).toBe(false);
     });
 
     test("keeps a compatible RM visible after changing supplier", async () => {
@@ -1229,7 +1207,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByText(/Missing queryFn/i)).toBeNull();
     });
 
-    test("keeps the existing RM and blocks save until the new supplier query succeeds", async () => {
+    test("hides and blocks the existing RM until the new supplier query succeeds", async () => {
         let supplierBAttempts = 0;
         let supplierBShouldFail = true;
         listSuppliersMock.mockResolvedValue({
@@ -1270,10 +1248,9 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(syncCheckbox);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/));
         await waitFor(() => expect(supplierBAttempts).toBe(1));
-        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/);
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
-        await screen.findAllByText(/Tunggu daftar bahan baku supplier selesai dimuat/i);
         fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
         const retry = await screen.findByText(/Gagal memuat data/i);
         expect(retry.tagName).toBe("BUTTON");
@@ -1282,8 +1259,7 @@ describe("PurchaseOrderEditor", () => {
         supplierBShouldFail = false;
         fireEvent.click(retry);
         await waitFor(() => expect(supplierBAttempts).toBe(2));
-        // FD04/FU04: the line keeps RM A after the list loads; the buyer picks RM B by hand.
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/Pilih bahan baku/i));
         fireEvent.click(await screen.findByRole("option", { name: /RM B/i }));
         await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-B/));
         createDraftMock.mockResolvedValue({ slug: "po-1" });
@@ -1354,7 +1330,7 @@ describe("PurchaseOrderEditor", () => {
         ]);
     });
 
-    test("keeps the line item label but not the previous supplier master data while the new supplier query is pending", async () => {
+    test("does not show the previous supplier RM while the new supplier query is pending", async () => {
         let resolveSupplierB: ((value: {
             items: Array<{ slug: string; sku: string; roles: string[]; name: string; unit: string }>;
             total: number;
@@ -1393,7 +1369,7 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(listRmMock.mock.calls.some(([params]) =>
             (params as { supplier_slug?: string }).supplier_slug === "sup-b",
         )).toBe(true));
-        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/i);
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/i);
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
 
         resolveSupplierB?.({
