@@ -42,7 +42,8 @@ Modules: `-`
 | task | T1 | claude:sonnet | `54bbdd654` → `3f8a1071f` | `lessons.ts new`; `lessons.ts check`; `bun run check:workflow`; `git diff --check` | 0; 0; 0 error; clean | L172, `transports.md:155-156`, smoke row; the run itself used `Edit(//…)` rules and no edit was denied |
 | verify | T1 recheck | claude:claude-opus-5-5 | `3f8a1071f` | same checks; grep in `.agents` for an `Edit`, `Read`, or `Write` rule that starts with one slash | 0; only the two intended negative examples (`transports.md:156`, `:308`) | session output |
 | review-DESIGN | r1 | agy:gemini-3.8-flash-high (high) | `855462bb2` | `.agents/prompt-review.md` stage DESIGN (workflow docs), diff `5ac20974f..855462bb2` + plan mini | APPROVED, `855462bb2`, 0 high/medium; 2 low accepted as risks | `docs/reviews/2026-11-16-allowed-tools-absolute-path-design-r1.md` |
-| cleanup | lessons | claude:claude-opus-5-5 | `2ee0190c8` → L173 commit | `lessons.ts new`; `lessons.ts check` | ok | L173: the push of this branch ran before the go-ahead; the user kept it and chose the draft PR |
+| cleanup | lessons | claude:claude-opus-5-5 | `2ee0190c8` → `de20b5dff` | `lessons.ts new`; `lessons.ts check` | ok | L173: the push of this branch ran before the go-ahead; the user kept it and chose the draft PR |
+| review-DESIGN | r2 | agy:gemini-3.8-flash-high (high) | `de20b5dff` | `.agents/prompt-review.md` stage DESIGN, delta `2ee0190c8..de20b5dff` | APPROVED, `de20b5dff`, 0 high/medium; 1 low fixed in this ledger | `docs/reviews/2026-11-16-allowed-tools-absolute-path-design-r2.md` |
 
 ## Record
 
