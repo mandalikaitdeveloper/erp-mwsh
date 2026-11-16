@@ -7,11 +7,11 @@ Module docs: [auth README](../modules/auth/README.md) (BR1–BR8, AC1–AC14, AB
 Scope: apps/api (modules/auth/cleanup, config/env.ts, config/queue.ts, worker.ts, modules/auth/auth.service.ts comment, tests under src/test/auth)
 Skill: backend-security-review
 Findings: no 🔴 finding. Three 🟡 findings: F1 (lock TTL has no renewal), F2 (a skipped run has no retry), F3 (no automated test of the `worker.ts` wiring). Details below.
-Remediation: none applied. This launch is a checkpoint and fixes nothing. Each finding has a proposed fix and a proposed disposition. The orchestrator gives the final disposition.
-Re-review: pending. The orchestrator runs `bun run check:security` on the final commit (O7) and records its output here or in the ledger.
+Remediation: none needed: F1 and F2 rejected with evidence, F3 closed by the orchestrator smoke run
+Re-review: track checks on HEAD `e6f7928a7` all pass. `bun run --cwd apps/api gate`: 0 error, 1 warn (R007 outside this diff), arch 23 pass, 0 fail, `tsc` exit 0. `bun --cwd apps/api test --serial --timeout 60000 src/test/auth/`: 88 pass, 0 fail. `bun run check:parity`: 0 error, 0 warn. `bun run check:security` stays with the orchestrator (O7).
 Status: PASS
 
-`Status: PASS` follows the skill rule "PASS only when no 🔴 finding remains". The three 🟡 findings still wait for a disposition.
+`Status: PASS` follows the skill rule "PASS only when no 🔴 finding remains". The orchestrator gave a disposition for each 🟡 finding (see "Disposition:" under each finding).
 
 ## Routes reviewed
 
@@ -43,17 +43,20 @@ None.
    Risk: when one run lasts more than 900 s, the lock key expires and a second worker can start a second run at the same time. The two runs then delete the same rows. The `expires_at` guard on the delete keeps the result correct (each row is deleted once, `count` is exact per statement), so the risk is wasted work, not data loss or a wrong delete. At about 50–100 ms per batch, a first run over 1 million rows needs about 1,000 batches, so about 50–100 s [Likely]. The run stays far under 900 s.
    Proposed fix: none needed now. If a deployment runs very large backlogs, extend the lock with `PEXPIRE` after each batch, or raise the TTL.
    Proposed disposition: accept. The copy of the stock attachment purge pattern uses the same TTL.
+   Disposition: rejected as a fix need. Evidence: the delete repeats the `expires_at` guard (`apps/api/src/modules/auth/cleanup/cleanup.service.ts`, the `deleteMany` where clause), so a second run after a lock expiry repeats work and never deletes a row outside BR1. The first-run estimate is far under 900 s [Likely]. Recorded as an accepted low risk.
 
 2. **F2: `cleanup.worker.ts:19-28`: a run that cannot take the lock returns `skipped: true` and the job counts as complete, so BullMQ does not retry it (J05).**
    Risk: when a crashed run leaves the lock for up to 900 s at 04:00, the daily run does nothing and the rows wait one more day. The next run uses the cutoff, not a delta, so it deletes everything that is eligible. No data stays past one extra day.
    Proposed fix: none. Throwing on a skipped run would make BullMQ retry within the lock TTL and log a false failure (the retry delay is 60 s, 120 s, 240 s).
    Proposed disposition: accept. The behavior is BR5 as written ("deletes nothing and ends as skipped").
+   Disposition: rejected. Evidence: BR5 in `docs/modules/auth/README.md` says a run that cannot take the lock "deletes nothing and ends as skipped". The next daily run deletes every eligible row.
 
 3. **F3: `worker.ts:102-108`: the registration and the bootstrap lines have no automated test (T11, BR4).**
    Risk: a later edit could remove `attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, ...)` or `bootstrapRefreshTokenCleanup()`. No test fails. The schedule would then stop and the table would grow again with no error.
    `worker.ts` is a process entry point: importing it starts every worker, so a unit test cannot import it. AC9 tests the queue function, not the call from `worker.ts`.
    Proposed fix: the orchestrator or the QA position runs `bun run --cwd apps/api worker` once in the test slot, watches the line `Registered worker for queue: ...refresh-token-cleanup` and one repeatable job in Redis, then stops the process (`backend-jobs` step 9). This worker did not run it: the slot rules allow no long-running process, and `.env` points to the development database.
    Proposed disposition: accept with the manual smoke run recorded in the ledger.
+   Disposition: accepted, closed by an orchestrator smoke run on 2026-11-16 in the track dev slot (`flamboyan_rtr_be`, `REDIS_DB` 7). `bun src/worker.ts` logged "Registered worker for queue: refresh-token-cleanup". Redis held one repeatable job `bull:refresh-token-cleanup:repeat:9fdda22e737d6a4574f0face17c38a1f` with the next run 2026-11-16T21:00:00Z (2026-11-17 04:00 WIB). Log: `/tmp/refresh-token-retention/worker-smoke.log`.
 
 ## Coverage (owasp.md)
 
