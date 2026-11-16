@@ -1,0 +1,108 @@
+# Plan: Forecast Model Label
+
+Date: 2026-11-16 · Branch: `feature/forecast-fg-model-label` · Tier: Full · Status: draft
+Module: [Forecast Model Label](../modules/forecast/model-label/README.md)
+
+## Change brief
+
+Show the actual model once per row throughout the displayed forecast horizon.
+In Forecast FG, show it for active FG in Model mode. Omit it in Percentage mode.
+In Forecast RM, show it for RM engine results when FG is inactive in Model mode.
+On screen, use the existing Forecast cell above the months. In PDF, use the cell that holds Nama FG or Nama RM.
+Use the stored result and existing report snapshots. Preserve forecast calculations, CSV output, permissions, and navigation.
+See [rules and examples](../modules/forecast/model-label/README.md#business-rules), [UI](../modules/forecast/model-label/ui.md), and [API](../modules/forecast/model-label/api.md).
+
+## Discovery
+
+Source inspection found the model persisted for each month by both forecast runs.
+The FG and RM readers already expose it. The current PDF services project selected columns from server-side rows.
+Both report schemas enforce an exact set of keys per row. Use an explicit print selector to preserve existing requests.
+RM Recommendation can derive a row from FG/BOM even when FG is inactive. Check the source per row.
+A rerun preserves finalized months. A displayed horizon can therefore include different historical models.
+See the [module findings and assumptions](../modules/forecast/model-label/README.md#codebase-findings).
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+| --- | --- | --- | --- | --- |
+| SA | solo | T1–T3 | Scope and examples recorded | ARC |
+| ARC | solo | T4–T6, T15–T16 | Contract green and released to both tracks. Records updated after their hand-offs. | BE, FE, then QA |
+| BE | solo | T7–T10 | FG and RM print coverage passes. Backend security and code review complete. | ARC |
+| FE | solo | T11–T14 | Lists and PDFs match the accepted examples. Frontend security and code review complete. | ARC |
+| QA | solo | T17–T20 | QA evidence, final gates, and sign-off recorded | User |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| T1 | docs | SA | discovery | `docs/modules/forecast/model-label/README.md`, `ui.md` | feature-discovery, module-documentation | DS-G03, DS-P01 | Record user decisions, A1 and A2, and AC1–AC6. | – |
+| T2 | docs | SA | self-review | – | feature-discovery | – | Match every mode to a screen and PDF case. Record the checklist before hand-off. | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Record the requirements commit for ARC in this session. | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `rm/rm-forecast.schema.ts`, `table-report.schema.test.ts`, `model-label.ts`, `model-label.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H01, H06, H07, T01 | Start with failing tests for AC4 and AC6. Cover a uniform horizon, absent data, conflicting results, and print-only selection. Prove old requests and responses parse. Run `bun run --cwd packages/shared gate`. | T5 |
+| T5 | contract | ARC | self-review | – | feature-plan | – | Check API consumers, scope, row alignment, strict-schema compatibility, and the task map. | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record one contract SHA and hand it to BE and FE in this session. | T4 |
+| T7 | be | BE | FG print | `apps/api/src/modules/application/forecast/forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing FG service and route cases for AC1, AC2, AC5, and AC6. Test ALL and SELECTED, mode gating, row identity, and the existing FG access rules. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T6 |
+| T8 | be | BE | RM print | `apps/api/src/modules/application/forecast/rm/rm-forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing RM service and route cases for AC3–AC6. Cover Master RM, RM engine and BOM rows in Recommendation, ALL and SELECTED, and old requests. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T7 |
+| T9 | be | BE | self-review | – | backend-security-review | – | Check existing guards and report scope. Run the API typecheck and record the security review. | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Record the backend commit and review result for ARC. | T9 |
+| T11 | fe | FE | Forecast lists | `apps/web/src/features/forecast/components/{index.tsx,columns.tsx}`, `rm/components/{index.tsx,columns.tsx}`, `apps/web/src/test/forecast/**/components/` | frontend-dev-flow, frontend-design, frontend-ui, frontend-testing, sap-fiori | FT02, DS-G03 | Verify AC1–AC4 with UI tests for mode and source. Cover one label, a narrow viewport, and 12 months. Run `bun run --cwd apps/web test:ui src/test/forecast`. Use the selected mockup as visual reference. | T6 |
+| T12 | fe | FE | PDF rendering | `apps/web/src/features/forecast/{forecast.service.ts,use.forecast-report.ts,components/forecast-print.ts}`, `rm/{rm.service.ts,use.planning-report.ts,planning-report.ts}`, `apps/web/src/test/reports/forecast-reports{.test.tsx,.service.test.ts}` | frontend-dev-flow, frontend-api-client, frontend-testing, print-report | FT02, FD02, FS03, DS-P01 | Add failing client and renderer tests for AC1–AC5. Check name-cell placement, identity, omitted columns, escaping, and CSV. Run `bun run --cwd apps/web test:logic src/test/reports` and `bun run --cwd apps/web test:ui src/test/reports`. Run web typecheck and `bun scripts/check-parity.ts --strict`. | T8, T11 |
+| T13 | fe | FE | self-review | – | frontend-security-review | – | Verify print escaping and record security evidence. | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Record the frontend commit and review result for ARC. | T13 |
+| T15 | docs | ARC | records | `docs/modules/forecast/model-label/`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | module-documentation | H06 | Update status and print examples. Run `bun run --cwd apps/api postman:validate`. | T10, T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Record the records commit for QA. | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-16-forecast-model-label.md` | frontend-testing, backend-testing | DS-P01 | Check AC1–AC6. Compare FG and RM PDFs at A4 landscape. Check fit with a long model name and 12 months. | T16 |
+| T18 | qa | QA | white box | `docs/qa/2026-11-16-forecast-model-label.md` | backend-testing, frontend-testing | S01, FS03 | Link tests and security evidence to BR1–BR7. Check the source and mode branches and the report selection order. | T17 |
+| T19 | qa | QA | self-review | – | branch-finish | – | Verify the report, review records, and sign-off status. | T18 |
+| T20 | qa | QA | hand-off | – | none (hand-off) | – | Report final verification and request the user's black-box sign-off. | T19 |
+
+Run the full backend and frontend gates on the final commit at branch finish.
+Use the existing test database and isolated Redis index for backend tests.
+Run live browser or E2E steps only after the user approves that verification.
+
+## Implementation notes
+
+- Resolve one model from the item results in the requested horizon. Use the same shared resolver for the list and print.
+- Reject AUTO, PERCENTAGE, and conflicting persisted models as a single-model label. Keep monthly details available.
+- Use the print column protocol for an opted-in `model_used` projection. Return the canonical stored model or null.
+- Keep the print selector out of CSV and Forecast Others validators. The model selector does not become a visible PDF column.
+- Use the returned model in its report row's name cell. Keep a single UI formatter for full model names.
+- Resolve settings and rows in the same report snapshot. Reuse the existing authorization, scopes, and 50,000-row cap.
+- Deploy the report support before enabling the web selector. Existing clients keep their current request and response shapes.
+- Reuse the current Prisma Forecast, RMForecast, and ForecastSetting models. This work needs no migration or permission change.
+
+## Ownership
+
+| Track | Owner | Branch | May write |
+| --- | --- | --- | --- |
+| docs | SA and ARC in this session | `feature/forecast-fg-model-label` | Module docs, PRD row, plan, and the Postman records step |
+| contract | ARC | `feature/forecast-fg-model-label` | Shared Forecast report schemas, resolver, and related shared tests |
+| be | BE | `feature/forecast-fg-model-label` | Forecast FG and RM report backend and report tests |
+| fe | FE | `feature/forecast-fg-model-label` | Forecast FG and RM feature code and related web tests |
+| qa | QA | `feature/forecast-fg-model-label` | QA report and verification evidence |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: this Codex session
+- Doc reviewer: `PENDING` (proposed Claude Sonnet)
+- Main executor (contract and backend in solo mode): `PENDING`
+- Parallel executors: `fe = PENDING`
+- Code reviewer: `PENDING` (proposed Claude Sonnet)
+- Review cap: `PENDING`
+- Finish: `PENDING` (proposed stop before push)
+- GitHub tracking: `PENDING`
+- Team mode: solo
+- Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
+- QA report: `docs/qa/2026-11-16-forecast-model-label.md`
+- Contract SHA: `PENDING`
+- Fork SHA: `n/a` for inline transport
+- Base commit: `PENDING`
+- Environment per track: `PENDING` until execution preflight
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
