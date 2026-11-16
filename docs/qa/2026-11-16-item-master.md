@@ -3,7 +3,7 @@
 Date: 2026-11-16 · Branch: `feature/item-master` · Plan: [2026-11-15-item-master](../plans/2026-11-15-item-master.md)
 Modules: [inventory/item-master](../modules/inventory/item-master/README.md)
 Head commit: `e6578fdec` (the report commit follows it) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-sonnet-5-5 fills white box)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS (white box and automated tests). Black box skipped by user decision on 2026-11-16: "skip dulu saja BLACK BOX cukup dari TDD". The automated test in each BB row is the evidence. · Sign-off: Mikael Aditya N, 2026-11-16 (black box skipped)
 
 ## Environment
 
@@ -165,7 +165,7 @@ Code: runbook appendix B SQL. Test: the AC7 block of the same migration test fil
 
 `check:security` on the final commit and `check:arch` N1 on the final commit are not recorded yet. The backend security worker saw N1 time out under load and pass alone (3/3). A verify run is in progress on this worktree. The user must read its result before the end stop.
 
-CODE review (another model family): `codex:gpt-6-luna` (medium). Round 1 ran in 13 slices of the diff. Round 2 ran in 16 slices (7 APPROVED, 9 CHANGES_REQUESTED). Fix delta review fix2: all r4 fixes correct, residual G2 rejected (Q3). Docs fix-only review (dfix) found two docs defects, fixed in the next docs commit without a re-review. Records are the plan ledger rows and `/tmp/item-master/slice-*.out` (outside the repo). The branch has no single final APPROVED record.
+CODE review (another model family): `codex:gpt-6-luna` (medium). Round 1 ran in 13 slices of the diff. Round 2 ran in 16 slices (7 APPROVED, 9 CHANGES_REQUESTED). Fix delta review fix2: all r4 fixes correct, residual G2 rejected (Q3). Docs fix-only review (dfix) found two docs defects. They were fixed in a38bc5e5b, and the re-review dfix2 is APPROVED. A final review covers the delta after the last approvals (`docs/reviews/2026-11-16-item-master-code-final.md`). Records: `docs/reviews/2026-11-16-item-master-code-r1.md`, `-code-r2.md`, `-docs-r1.md`.
 
 ## Findings
 
@@ -185,8 +185,8 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Round 1 ran in 
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (BB rows: PENDING the user run. WB rows: 51 PASS, 2 GAP: WB31, WB32.)
+- [ ] Every BB and WB row is PASS. (BB rows: not run, skipped by user decision; the automated test of each row is the evidence. WB rows: 51 PASS, 2 GAP: WB31, WB32.)
 - [ ] No high or medium finding is open. (Open medium: Q6, Q11.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off (solo mode): pending the user.
+QA sign-off: Mikael Aditya N, 2026-11-16. Black box sign-off (solo mode): skipped by user decision. Not done: the BB rows, U-01..U-22 of `docs/testing/item-master-fe-uit.md`, and the component tests of WB31 and WB32. Close them on a follow-up branch (L150).
