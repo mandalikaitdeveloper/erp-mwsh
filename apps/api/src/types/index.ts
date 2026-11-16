@@ -4,6 +4,7 @@ export type RequestUser = {
     perms: string[];
     email: string;
     is_system: boolean;
+    fid?: string;
 };
 
 export type ApiResponse<T> =

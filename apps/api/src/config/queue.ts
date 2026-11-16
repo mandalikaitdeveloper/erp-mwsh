@@ -30,4 +30,7 @@ export const QUEUES = {
   RM_FORECAST_RUN:               `${prefix}rm-forecast-run`,
   RECIPE_IMPORT:                 `${prefix}recipe-import`,
   STOCK_ATTACHMENT_PURGE:        `${prefix}stock-attachment-purge`,
+  SSO_SESSION_END:               `${prefix}sso-session-end`,
+  SSO_BACKCHANNEL_LOGOUT:        `${prefix}sso-backchannel-logout`,
+  SSO_SESSION_CLEANUP:           `${prefix}sso-session-cleanup`,
 } as const;

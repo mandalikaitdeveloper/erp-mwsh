@@ -24,6 +24,10 @@ import { createForecastRmRunWorker } from './modules/application/forecast/rm/run
 import { createFGRecipeImportWorker } from './modules/application/forecast/recipe/import/queue/recipe-import.worker.js';
 import { createStockAttachmentPurgeWorker } from './modules/application/inventory/fg/stock/reject/purge/purge.worker.js';
 import { bootstrapStockAttachmentPurge } from './modules/application/inventory/fg/stock/reject/purge/purge.queue.js';
+import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
+import { createSsoLogoutWorker } from './modules/oidc/queue/sso-logout.worker.js';
+import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.js';
+import { bootstrapSsoSessionCleanup } from './queues/sso-session.queue.js';
 
 const workers: Worker[] = [];
 
@@ -89,6 +93,15 @@ attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
 attachWorkerLogging(QUEUES.STOCK_ATTACHMENT_PURGE, createStockAttachmentPurgeWorker());
 bootstrapStockAttachmentPurge().catch((error: unknown) =>
   logger.error('Stock attachment purge bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+
+attachWorkerLogging(QUEUES.SSO_SESSION_END, createSsoEndWorker());
+attachWorkerLogging(QUEUES.SSO_BACKCHANNEL_LOGOUT, createSsoLogoutWorker());
+attachWorkerLogging(QUEUES.SSO_SESSION_CLEANUP, createSsoCleanupWorker());
+bootstrapSsoSessionCleanup().catch((error: unknown) =>
+  logger.error('SSO session cleanup bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );
