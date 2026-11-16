@@ -84,6 +84,23 @@ describe("token endpoint: success", () => {
         expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(300);
     });
 
+    test("F6: the opaque access_token is random, not stored, and no route accepts it", async () => {
+        const first = await body(await exchange(await issueCode(drp.code, user.id)));
+        const second = await body(await exchange(await issueCode(drp.code, user.id)));
+        const accessToken = String(first["access_token"]);
+
+        expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(accessToken).not.toBe(String(second["access_token"]));
+        expect(accessToken).not.toBe(String(first["id_token"]));
+        const bearer = { Authorization: `Bearer ${accessToken}` };
+        for (const path of ["/api/app/me", "/api/app/me/sso/apps", "/api/app/integration-clients", "/api/integration/v1/catalog/outlets"]) {
+            expect((await app.request(path, { headers: bearer })).status).toBe(401);
+        }
+        const keys = [...(await redisClient.keys("*")), ...(await prisma.ssoSession.findMany({ select: { sid: true } })).map((row) => row.sid)];
+        expect(keys.some((key) => key.includes(accessToken))).toBe(false);
+        expect(await prisma.integrationSsoSecret.count({ where: { secret_hash: { contains: accessToken } } })).toBe(0);
+    });
+
     test("inserts the SsoSession bound to the ERP family and stamps the secret use", async () => {
         const res = await exchange(await issueCode(drp.code, user.id));
 
