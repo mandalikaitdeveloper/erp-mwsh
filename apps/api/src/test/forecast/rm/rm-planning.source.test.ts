@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import { fetchBomSalesMap } from "../../../modules/application/forecast/rm/internal/rm-forecast.bom.shared.js";
 
@@ -12,31 +13,31 @@ const ANCHOR = { month: 10, year: 2026, horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup(): Promise<void> {
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: FG_PREFIX } } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.fGSafetyStock.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.fGStock.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.fGIssuance.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
 let fgCounter = 0;
-async function createFg(options: { status?: "ACTIVE" | "FAVOURITE" | "PENDING" | "NEW_LAUNCHING" | "DISCONTINUE"; deleted?: boolean; size?: number; safety?: number } = {}) {
+async function createFg(options: { status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE"; deleted?: boolean; size?: number; safety?: number } = {}) {
     fgCounter += 1;
     let sizeId: number | undefined;
     if (options.size !== undefined) {
         const size = await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
         sizeId = size.id;
     }
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${FG_PREFIX}${fgCounter}`,
             slug: `${FG_PREFIX}${fgCounter}`.toLowerCase(),
@@ -57,7 +58,7 @@ async function createFg(options: { status?: "ACTIVE" | "FAVOURITE" | "PENDING" |
 }
 
 async function createRm(suffix: string) {
-    return prisma.rawMaterial.create({
+    return fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: false },
     });
 }
@@ -90,7 +91,7 @@ async function createIssuance(fgId: string, month: number, year: number, qty: nu
     if (!channel) {
         channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}ACTUAL`, name: "RM planning actual", created_by: ACTOR } });
     }
-    await prisma.fGIssuance.create({
+    await fx.fGIssuance.create({
         data: { fg_id: fgId, channel_id: channel.id, year, month, qty, created_by: ACTOR },
     });
 }
@@ -102,7 +103,7 @@ describe("loadRmPlanningSource", () => {
         await createRecipe(fg.id, [{ rm_id: rm.id, quantity: 2 }]);
         await createForecast(fg.id, 10, 2026, 100);
         await createForecast(fg.id, 11, 2026, 100);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMPS-LOC", period_month: monthDate(10, 2026), qty: 150 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "RMPS-LOC", period_month: monthDate(10, 2026), qty: 150 } });
         await createIssuance(fg.id, 7, 2026, 60);
         await createIssuance(fg.id, 8, 2026, 90);
         await createIssuance(fg.id, 9, 2026, 120);
@@ -178,11 +179,12 @@ describe("loadRmPlanningSource", () => {
     test("excludes deleted and ineligible FG", async () => {
         const rm = await createRm("EXCL");
         const deleted = await createFg({ deleted: true });
-        const pending = await createFg({ status: "PENDING" });
+        const roleRemoved = await createFg();
+        await prisma.finishGoodDetail.update({ where: { item_id: roleRemoved.id }, data: { removed_at: new Date() } });
         await createRecipe(deleted.id, [{ rm_id: rm.id, quantity: 2 }]);
-        await createRecipe(pending.id, [{ rm_id: rm.id, quantity: 2 }]);
+        await createRecipe(roleRemoved.id, [{ rm_id: rm.id, quantity: 2 }]);
         await createForecast(deleted.id, 10, 2026, 100);
-        await createForecast(pending.id, 10, 2026, 100);
+        await createForecast(roleRemoved.id, 10, 2026, 100);
         for (const status of ["NEW_LAUNCHING", "DISCONTINUE"] as const) {
             const fg = await createFg({ status, safety: 20 });
             await createRecipe(fg.id, [{ rm_id: rm.id, quantity: 2 }]);
@@ -196,18 +198,18 @@ describe("loadRmPlanningSource", () => {
         expect(history.has(`${rm.id}|2026|9`)).toBe(false);
     });
 
-    test("counts a FAVOURITE FG recipe like an ACTIVE FG recipe", async () => {
-        const rm = await createRm("FAV");
-        const favourite = await createFg({ status: "FAVOURITE" });
-        await createRecipe(favourite.id, [{ rm_id: rm.id, quantity: 2 }]);
-        await createForecast(favourite.id, 10, 2026, 100);
+    test("counts an ACTIVE FG recipe (the only status that plans, IM3)", async () => {
+        const rm = await createRm("ACT");
+        const active = await createFg({ status: "ACTIVE" });
+        await createRecipe(active.id, [{ rm_id: rm.id, quantity: 2 }]);
+        await createForecast(active.id, 10, 2026, 100);
 
         const source = await loadRmPlanningSource(prisma, [rm.id], ANCHOR);
 
         expect(source.get(rm.id)?.monthly.map((value) => value.toNumber())).toEqual([200, 0]);
     });
 
-    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG recipe from the source", async (status) => {
+    test.each(["DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG recipe from the source", async (status) => {
         const rm = await createRm(`EX-${status}`);
         const fg = await createFg({ status });
         await createRecipe(fg.id, [{ rm_id: rm.id, quantity: 2 }]);

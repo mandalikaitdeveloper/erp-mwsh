@@ -17,6 +17,7 @@ import {
 } from "../../../../../lib/planning/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { lockRmItem } from "./rm-item-lock.shared.js";
 
 export type ManualForecastRmRequest = Required<
     Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">
@@ -172,13 +173,6 @@ export const updateManualRmForecast = async (
     body: ManualForecastRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    const rm_id = rm.id;
-    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const final_forecast =
@@ -192,6 +186,10 @@ export const updateManualRmForecast = async (
 
     try {
         await db.$transaction(async (tx) => {
+            // N3: the item lock comes before the role and the forecast row are read.
+            const rm = await lockRmItem(tx, body.rm_slug);
+            const rm_id = rm.id;
+            const isOthers = rm.is_others;
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
@@ -309,19 +307,15 @@ export const updateSafetyRatioRm = async (
     body: SafetyRatioRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true, is_others: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    const rm_id = rm.id;
-    const isOthers = rm.is_others;
     const month = Number(body.month);
     const year = Number(body.year);
     const add_ss_ratio = Number(body.add_ss_ratio);
 
     try {
         await db.$transaction(async (tx) => {
+            const rm = await lockRmItem(tx, body.rm_slug);
+            const rm_id = rm.id;
+            const isOthers = rm.is_others;
             const existing = await lockRmForecast(tx, rm_id, month, year);
             if (!existing && !isOthers)
                 throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
@@ -490,16 +484,14 @@ export const upsertTotalNeedHorizonRm = async (
     body: TotalNeedHorizonRmRequest,
     actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const horizon = Number(body.total_need_horizon);
-    await db.rawMaterialForecastParam.upsert({
-        where: { rm_id: rm.id },
-        create: { rm_id: rm.id, total_need_horizon: horizon },
-        update: { total_need_horizon: horizon },
+    await db.$transaction(async (tx) => {
+        const rm = await lockRmItem(tx, body.rm_slug);
+        await tx.rawMaterialForecastParam.upsert({
+            where: { rm_id: rm.id },
+            create: { rm_id: rm.id, total_need_horizon: horizon },
+            update: { total_need_horizon: horizon },
+        });
     });
     return { message: "Horizon Total Need berhasil disimpan." };
 };
@@ -514,16 +506,14 @@ export const upsertSafetyPercentageRm = async (
     _actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
     // raw_material_forecast_params tidak punya updated_by; audit dicatat logActivity di controller.
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: body.rm_slug, deleted_at: null },
-        select: { id: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
     const safetyPercentage = Number(body.safety_percentage);
-    await db.rawMaterialForecastParam.upsert({
-        where: { rm_id: rm.id },
-        create: { rm_id: rm.id, safety_percentage: safetyPercentage },
-        update: { safety_percentage: safetyPercentage },
+    await db.$transaction(async (tx) => {
+        const rm = await lockRmItem(tx, body.rm_slug);
+        await tx.rawMaterialForecastParam.upsert({
+            where: { rm_id: rm.id },
+            create: { rm_id: rm.id, safety_percentage: safetyPercentage },
+            update: { safety_percentage: safetyPercentage },
+        });
     });
     return { message: "% Safety berhasil disimpan." };
 };

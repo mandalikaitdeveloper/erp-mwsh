@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+import { fx } from "./rm/rm-item.fixture.js";
 import { getForecastRm, getForecastRmDetail } from "../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { runRmForecast } from "../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import { updateManualRmForecast, updateSafetyRatioRm } from "../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
@@ -18,15 +19,15 @@ const ids = { rm: "", rmSlug: "", fg: "", channel: 0, supplier: 0, po: "", std: 
 async function cleanup() {
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: "sca-" } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: "sca-" } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { sku: { startsWith: PREFIX } } } });
+    await fx.fGIssuance.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "sca-" } } });
@@ -34,12 +35,12 @@ async function cleanup() {
 
 beforeAll(async () => {
     await cleanup();
-    const rm = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}RM`, slug: "sca-rm", name: "SCA RM" } });
+    const rm = await fx.rawMaterial.create({ data: { barcode: `${PREFIX}RM`, slug: "sca-rm", name: "SCA RM" } });
     ids.rm = rm.id;
     ids.rmSlug = rm.slug;
     ids.std = (await prisma.warehouse.create({ data: { slug: "sca-wh-std", name: "SCA Standard", type: ["RAW_MATERIAL"] } })).id;
     ids.qc = (await prisma.warehouse.create({ data: { slug: "sca-wh-qc", name: "SCA QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
-    await prisma.rMStock.createMany({ data: [
+    await fx.rMStock.createMany({ data: [
         { rm_id: rm.id, location_id: ids.std, stock_condition: "GOOD", period_month: OCTOBER, qty: new Prisma.Decimal(50) },
         { rm_id: rm.id, location_id: ids.std, stock_condition: "HOLD", period_month: OCTOBER, qty: new Prisma.Decimal(10) },
         { rm_id: rm.id, location_id: ids.std, stock_condition: "REJECT", period_month: OCTOBER, qty: new Prisma.Decimal(5) },
@@ -47,7 +48,7 @@ beforeAll(async () => {
     ] });
 
     // Demand: one FG uses 1 unit of the RM; 14 months of 100 issuance give a nonzero RM forecast.
-    const fg = await prisma.finishGood.create({ data: { code: `${PREFIX}FG`, slug: "sca-fg", name: "SCA FG", status: "ACTIVE" } });
+    const fg = await fx.finishGood.create({ data: { code: `${PREFIX}FG`, slug: "sca-fg", name: "SCA FG", status: "ACTIVE" } });
     ids.fg = fg.id;
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: [{ rm_id: rm.id, quantity: new Prisma.Decimal(1) }] } } });
     ids.channel = (await prisma.issuanceChannel.create({ data: { code: `${PREFIX}CH`, name: "SCA Channel", created_by: ACTOR } })).id;
@@ -55,7 +56,7 @@ beforeAll(async () => {
         const date = new Date(Date.UTC(2026, 8 - index, 1));
         return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
     });
-    await prisma.fGIssuance.createMany({ data: periods.map((p) => ({ fg_id: fg.id, channel_id: ids.channel, year: p.year, month: p.month, qty: 100, created_by: ACTOR })) });
+    await fx.fGIssuance.createMany({ data: periods.map((p) => ({ fg_id: fg.id, channel_id: ids.channel, year: p.year, month: p.month, qty: 100, created_by: ACTOR })) });
     const supplier = await prisma.supplier.create({ data: { code: `${PREFIX}SUP`, slug: "sca-sup", name: "SCA Supplier", source: "LOCAL" } });
     ids.supplier = supplier.id;
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 } });

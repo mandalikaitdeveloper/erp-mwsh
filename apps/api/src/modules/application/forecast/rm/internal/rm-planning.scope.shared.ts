@@ -17,6 +17,7 @@ import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
+import { eligibleRmItemSql } from "./rm-forecast.types.shared.js";
 import type { RmForecastBufferContext } from "../buffer/buffer.read.shared.js";
 import { monthDate } from "../../internal/forecast.period.utils.js";
 
@@ -45,8 +46,8 @@ export const bufferedNeedProduceSql = (input: {
     const join = Prisma.sql`
         LEFT JOIN LATERAL (
             SELECT SUM(s.qty) AS qty
-            FROM rm_stocks s
-            WHERE s.rm_id = ${input.rmId}
+            FROM item_stocks s
+            WHERE s.item_id = ${input.rmId}
               AND s.period_month = ${monthDate(input.anchor.year, input.anchor.month)}
               AND s.stock_condition = 'GOOD'
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
@@ -91,7 +92,7 @@ const PREFERRED_SUPPLIER_CTE = Prisma.sql`
 `;
 
 /**
- * RM barcodes intentionally excluded from the Forecast RM / Rekomendasi list.
+ * RM SKUs (the old barcodes) intentionally excluded from the Forecast RM / Rekomendasi list.
  * Kept as an explicit code-level exclusion (no master column exists for a
  * forecast-specific hide) so it is reviewable and single-sourced.
  */
@@ -107,11 +108,11 @@ export const splitRmCategorySlugs = (value: string | undefined): string[] | unde
  */
 export const rmCategorySql = (slugs: readonly string[] | undefined): Prisma.Sql =>
     slugs
-        ? Prisma.sql`AND rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(${[...slugs]}::text[]))`
+        ? Prisma.sql`AND rm.category_id IN (SELECT id FROM item_categories WHERE slug = ANY(${[...slugs]}::text[]))`
         : Prisma.empty;
 
 const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
-    ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
+    ? Prisma.sql`AND rm.sku NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
     : Prisma.empty;
 
 const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
@@ -134,38 +135,60 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
 };
 
 /**
- * Default-order join: per-RM demand derived from the latest FG-issuance month,
- * exploded through the recipe exactly like `fetchBomSalesMap` (BOM-eligible, non-deleted
- * FG; `use_size_calc` applies the FG size). Others RM add their latest-month RM
- * issuance instead (they have no recipe). Expressed as SQL so the page stays
- * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
- * back to base.id); the latest month is resolved by self-subquery.
+ * Default-order join: per-RM demand derived from the latest FG-issuance month, exploded through the
+ * recipe exactly like `fetchBomSalesMap` (BOM-eligible FG items with an active FG role; `use_size_calc`
+ * applies the FG size; a line of an item on itself adds nothing, IM14). Own sales come on top: an Others
+ * item adds its latest-month issuance, and an item with the FG role adds its own latest-month sales (it
+ * sells itself, flow.md#rm-planning). The latest month of each kind is resolved by self-subquery over
+ * `item_issuances`. Expressed as SQL so the page stays database-paginated. Missing issuance ⇒ every
+ * demand is NULL (order falls back to base.id).
  */
 const LATEST_DEMAND_JOIN = Prisma.sql`
     LEFT JOIN (
-        SELECT ri.rm_id,
-            SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
-        FROM fg_recipe_items ri
-        JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL
-            AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
-        LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id
-        JOIN (
-            SELECT fi.fg_id, SUM(fi.qty)::numeric AS qty
-            FROM fg_issuances fi
-            WHERE (fi.year, fi.month) = (
-                SELECT year, month FROM fg_issuances ORDER BY year DESC, month DESC LIMIT 1
+        SELECT u.rm_id, SUM(u.demand_qty) AS demand_qty
+        FROM (
+            SELECT ri.rm_id,
+                SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
+            FROM fg_recipe_items ri
+            JOIN items fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL
+                AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
+            JOIN finish_good_details fgd ON fgd.item_id = fg.id AND fgd.removed_at IS NULL
+            LEFT JOIN finish_good_sizes sz ON sz.id = fgd.size_id
+            JOIN (
+                SELECT ii.item_id, SUM(ii.qty)::numeric AS qty
+                FROM item_issuances ii
+                WHERE (ii.year, ii.month) = (
+                    SELECT x.year, x.month FROM item_issuances x
+                    JOIN finish_good_details xd ON xd.item_id = x.item_id AND xd.removed_at IS NULL
+                    ORDER BY x.year DESC, x.month DESC LIMIT 1
+                )
+                GROUP BY ii.item_id
+            ) iss ON iss.item_id = ri.fg_id
+            WHERE ri.fg_id <> ri.rm_id
+            GROUP BY ri.rm_id
+            UNION ALL
+            SELECT ii.item_id AS rm_id, SUM(ii.qty) AS demand_qty
+            FROM item_issuances ii
+            JOIN items oi ON oi.id = ii.item_id AND oi.is_others = true
+            WHERE (ii.year, ii.month) = (
+                SELECT x.year, x.month FROM item_issuances x
+                JOIN items xi ON xi.id = x.item_id AND xi.is_others = true
+                ORDER BY x.year DESC, x.month DESC LIMIT 1
             )
-            GROUP BY fi.fg_id
-        ) iss ON iss.fg_id = ri.fg_id
-        GROUP BY ri.rm_id
-        UNION ALL
-        SELECT ris.rm_id, SUM(ris.qty) AS demand_qty
-        FROM rm_issuances ris
-        JOIN raw_materials orm ON orm.id = ris.rm_id AND orm.is_others = true
-        WHERE (ris.year, ris.month) = (
-            SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1
-        )
-        GROUP BY ris.rm_id
+            GROUP BY ii.item_id
+            UNION ALL
+            SELECT ii.item_id AS rm_id, SUM(ii.qty) AS demand_qty
+            FROM item_issuances ii
+            JOIN items oi ON oi.id = ii.item_id AND oi.is_others = false
+            JOIN finish_good_details od ON od.item_id = oi.id AND od.removed_at IS NULL
+            WHERE (ii.year, ii.month) = (
+                SELECT x.year, x.month FROM item_issuances x
+                JOIN finish_good_details xd ON xd.item_id = x.item_id AND xd.removed_at IS NULL
+                ORDER BY x.year DESC, x.month DESC LIMIT 1
+            )
+            GROUP BY ii.item_id
+        ) u
+        GROUP BY u.rm_id
     ) demand ON demand.rm_id = base.id
 `;
 
@@ -195,7 +218,7 @@ export const fetchRmPlanningScope = async (
         ? Prisma.sql`SELECT * FROM unnest(${groupItems.map((item) => item.rm_id)}::text[], ${groupItems.map((item) => item.group_name)}::text[], ${groupItems.map((item) => item.role)}::int[], ${groupItems.map((item) => item.eligible)}::boolean[]) AS t(rm_id, group_name, role, eligible)`
         : Prisma.sql`SELECT NULL::text AS rm_id, NULL::text AS group_name, NULL::int AS role, NULL::boolean AS eligible WHERE false`;
     const search = input.search
-        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.barcode ILIKE ${`${input.search}%`} OR gi.group_name ILIKE ${`%${input.search}%`})`
+        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.sku ILIKE ${`${input.search}%`} OR gi.group_name ILIKE ${`%${input.search}%`})`
         : Prisma.empty;
     const groupFilter = input.group
         ? Prisma.sql`AND base.planning_group = ${input.group}`
@@ -234,7 +257,7 @@ export const fetchRmPlanningScope = async (
         ),
         group_items AS (${itemRows}),
         base AS (
-            SELECT rm.id, rm.name, rm.barcode, rm.updated_at,
+            SELECT rm.id, rm.name, rm.sku AS barcode, rm.updated_at,
                 CASE WHEN gi.rm_id IS NOT NULL THEN 'TESTER'
                      WHEN p.raw_material_id IS NOT NULL THEN p.preferred_group
                      WHEN cat.slug = ${FRAGRANCE_OIL_CATEGORY_SLUG} THEN 'FFO'
@@ -245,9 +268,9 @@ export const fetchRmPlanningScope = async (
                 wo.status::text AS wo_status,
                 (corr.quantity IS NOT NULL) AS has_correction,
                 ${buffered.expr} AS persisted_need
-            FROM raw_materials rm
+            FROM items rm
             LEFT JOIN preferred p ON p.raw_material_id = rm.id
-            LEFT JOIN raw_mat_categories cat ON cat.id = rm.raw_mat_categories_id
+            LEFT JOIN item_categories cat ON cat.id = rm.category_id
             LEFT JOIN visibility v ON v.rm_id = rm.id
             LEFT JOIN group_items gi ON gi.rm_id = rm.id
             LEFT JOIN rm_forecasts rmf
@@ -259,12 +282,15 @@ export const fetchRmPlanningScope = async (
                 ON wo.rm_id = rm.id AND wo.year = ${anchor.year} AND wo.month = ${anchor.month} AND ${generalWorkOrderSql("wo")}
             LEFT JOIN rm_recommendation_corrections corr
                 ON corr.rm_id = rm.id AND corr.year = ${anchor.year} AND corr.month = ${anchor.month}
-            WHERE rm.deleted_at IS NULL
+            WHERE ${eligibleRmItemSql("rm")}
             ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (rm.is_others OR COALESCE(gi.eligible, false) OR EXISTS (
                 SELECT 1 FROM fg_recipe_items ri
-                JOIN finish_goods fg ON fg.id = ri.fg_id
-                WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
+                JOIN items fg ON fg.id = ri.fg_id
+                JOIN finish_good_details fgd ON fgd.item_id = fg.id AND fgd.removed_at IS NULL
+                WHERE ri.rm_id = rm.id AND ri.fg_id <> ri.rm_id AND fg.deleted_at IS NULL
                     AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
+            ) OR EXISTS (
+                SELECT 1 FROM finish_good_details own WHERE own.item_id = rm.id AND own.removed_at IS NULL
             ))` : Prisma.empty}
             ${excludedBarcodeSql}
             ${search}
@@ -386,11 +412,11 @@ export const fetchPlanningGroupMap = async (
         orderBy: { id: "asc" },
     });
 
-    const categories = await db.rawMaterial.findMany({
+    const categories = await db.item.findMany({
         where: { id: { in: rmIds } },
-        select: { id: true, raw_mat_category: { select: { slug: true } } },
+        select: { id: true, category: { select: { slug: true } } },
     });
-    const categorySlugByRm = new Map(categories.map((row) => [row.id, row.raw_mat_category?.slug ?? null]));
+    const categorySlugByRm = new Map(categories.map((row) => [row.id, row.category?.slug ?? null]));
 
     const byRm = new Map<string, PreferredSupplierGroupRow[]>();
     for (const row of rows) {

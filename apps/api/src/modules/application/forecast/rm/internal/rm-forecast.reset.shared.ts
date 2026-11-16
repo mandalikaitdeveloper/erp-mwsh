@@ -1,11 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
-import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError } from "../../../../../lib/errors.js";
 import type {
     QueryForecastRmDTO,
     ResponseForecastRmResetDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmResetDb } from "./rm-forecast.db.shared.js";
+import { lockLiveRmIds, lockRmItem } from "./rm-item-lock.shared.js";
 import type { ForecastRmPeriodKey } from "./rm-forecast.types.shared.js";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 
@@ -164,13 +165,9 @@ export const resetForecastRmByRm = async (
     year: number,
     actorEmail: string,
 ): Promise<ResponseForecastRmResetDTO> => {
-    const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: { id: true },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
-    const rm_id = rm.id;
     return db.$transaction(async (tx) => {
+        // N3: the item lock comes before the role is read.
+        const { id: rm_id } = await lockRmItem(tx, rmSlug);
         await assertNoPurchaseAllocations(tx, month, year, [rm_id]);
         const scopedWhere: Prisma.RMForecastWhereInput = {
             rm_id,
@@ -218,12 +215,9 @@ export const bulkResetForecastRm = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmResetDTO> => {
     const requestedRmSlugs = [...new Set(rmSlugs)];
-    const rms = await db.rawMaterial.findMany({
-        where: { slug: { in: requestedRmSlugs }, deleted_at: null },
-        select: { id: true },
-    });
-    const requestedRmIds = rms.map((rm) => rm.id);
     return db.$transaction(async (tx) => {
+        // A slug that is unknown, in Trash, or without an RM role is skipped (counted in skipped_count).
+        const requestedRmIds = await lockLiveRmIds(tx, requestedRmSlugs);
         await assertNoPurchaseAllocations(tx, month, year, requestedRmIds);
         const where: Prisma.RMForecastWhereInput = {
             rm_id: { in: requestedRmIds },

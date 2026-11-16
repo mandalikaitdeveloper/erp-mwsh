@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 import { givePairUnit } from "../../../fixtures/pair-unit.js";
+import { itemActor } from "../../../inventory/fg/fg-item.fixture.js";
 
 const ACTOR = "anchor-group-read@test.local";
 const RM_PREFIX = "AGRD-";
@@ -14,16 +16,16 @@ const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month
 
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: FG_PREFIX } } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.fGStock.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -33,22 +35,22 @@ const next = () => (counter += 1);
 
 async function createFg() {
     const n = next();
-    return prisma.finishGood.create({
+    return fx.finishGood.create({
         data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `AGRD FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
     });
 }
 
 async function createRm(pairedFgId?: string) {
     const n = next();
-    return prisma.rawMaterial.create({
+    return fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${n}`, slug: `${RM_PREFIX}${n}`.toLowerCase(), name: `AGRD RM ${n}`, is_others: false, unit_id: pairedFgId ? await givePairUnit(pairedFgId) : null, paired_fg_id: pairedFgId ?? null },
     });
 }
 
 const setFgStock = (fgId: string, qty: number) =>
-    prisma.fGStock.create({ data: { fg_id: fgId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
+    fx.fGStock.create({ data: { fg_id: fgId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
 const setRmStock = (rmId: string, qty: number) =>
-    prisma.rMStock.create({ data: { rm_id: rmId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
+    fx.rMStock.create({ data: { rm_id: rmId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
 
 async function addRecipeLine(fgId: string, rmId: string, quantity: number) {
     await prisma.fGRecipe.upsert({ where: { fg_id: fgId }, create: { fg_id: fgId, updated_by: ACTOR }, update: {} });
@@ -106,7 +108,7 @@ describe("loadRmPlanningSource with an anchor group", () => {
         await prisma.rmAnchorGroupItem.create({ data: { group_id: group.id, rm_id: other.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(256) } });
         await setForecast(fg.id, 10, 2026, 512);
 
-        await rmService.softDelete(other.slug, ACTOR);
+        await rmService.softDelete(other.slug, itemActor(ACTOR));
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
         expect(source.get(member.id)!.anchor).toMatchObject({ role: "MEMBER" });
@@ -117,7 +119,7 @@ describe("loadRmPlanningSource with an anchor group", () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
         await setForecast(fg.id, 10, 2026, 512);
 
-        await rmService.softDelete(anchor.slug, ACTOR);
+        await rmService.softDelete(anchor.slug, itemActor(ACTOR));
         const source = await loadRmPlanningSource(prisma, [member.id], PERIOD);
 
         expect(source.get(member.id)!.anchor).toBeUndefined();
@@ -126,7 +128,7 @@ describe("loadRmPlanningSource with an anchor group", () => {
     test("AC2: the member need is the gross FG forecast, FG stock is in Stok RM, and the anchor need is sheets", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
         await setForecast(fg.id, 10, 2026, 562_500);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 62_500 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 62_500 } });
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
@@ -148,7 +150,7 @@ describe("loadRmPlanningSource with an anchor group", () => {
     test("AC3: member FG stock above the demand gives no member and no anchor need", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
         await setForecast(fg.id, 10, 2026, 1000);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 5000 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 5000 } });
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
@@ -158,7 +160,7 @@ describe("loadRmPlanningSource with an anchor group", () => {
         expect(source.get(anchor.id)!.safety.toNumber()).toBe(0);
     });
 
-    test("BR8: member RM stock is ignored; only the paired FG stock covers the member need", async () => {
+    test("BR8: the member item balance covers the member need once; it is one balance whichever role posted it (IM8, IM13)", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
         await setForecast(fg.id, 10, 2026, 500);
         await setRmStock(member.id, 250);
@@ -166,8 +168,8 @@ describe("loadRmPlanningSource with an anchor group", () => {
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
         expect(values(source.get(member.id))).toEqual([500, 0]);
-        expect(source.get(member.id)!.anchor).toMatchObject({ stock: 0, uncovered: [500, 0] });
-        expect(values(source.get(anchor.id))).toEqual([2, 0]);
+        expect(source.get(member.id)!.anchor).toMatchObject({ stock: 250, uncovered: [250, 0] });
+        expect(values(source.get(anchor.id))).toEqual([1, 0]);
     });
 
     test("BR8: paired FG stock covers the member need first, so the anchor need is lower", async () => {
@@ -224,15 +226,15 @@ describe("loadRmPlanningSource with an anchor group", () => {
         expect(anchorOnly.has(member.id)).toBe(false);
     });
 
-    test("AC5a: a group whose member recipe lost the paired RM line is inactive and follows the plain recipe path", async () => {
+    test("AC5a: a group whose member lost its FG role (IM7) is inactive and follows the plain recipe path", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, anchorLine: 3 });
         await setForecast(fg.id, 10, 2026, 500);
-        await prisma.fGRecipeItem.deleteMany({ where: { rm_id: member.id } });
+        await prisma.finishGoodDetail.update({ where: { item_id: member.id }, data: { removed_at: new Date() } });
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
-        expect(values(source.get(anchor.id))).toEqual([1500, 0]);
-        expect(source.get(anchor.id)!.anchor).toBeUndefined();
+        expect(source.get(member.id)?.anchor).toBeUndefined();
+        expect(source.get(anchor.id)?.anchor).toBeUndefined();
     });
 
     test("BR13: a config edit changes the next read", async () => {
@@ -272,12 +274,11 @@ describe("loadRmPlanningSource with an anchor group", () => {
         expect(after.workOrders.map((row) => [row.quantity.toNumber(), row.status])).toEqual([[1250, "APPROVED"]]);
     });
 
-    test("C4: the paired FG stock equivalent above the BOM magnitude answers 400", async () => {
+    test("C4: a member stock above the BOM magnitude answers 400", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 0.000001 });
         await setForecast(fg.id, 10, 2026, 0);
-        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(10) } });
-        // 1e9 stock × 10 ÷ 0.000001 = 1e16, above the 9e15 BOM limit.
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 1_000_000_000 } });
+        // 9.1e15 pieces in the one item balance, above the 9e15 BOM limit (Decimal(18,2) holds it).
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 9_100_000_000_000_000 } });
 
         await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
     });
@@ -297,8 +298,8 @@ describe("loadRmPlanningSource with an anchor group", () => {
 
     test("C4: a member need above the BOM magnitude answers 400 even when the sheets fit", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 1_000_000 });
-        await setForecast(fg.id, 10, 2026, 10_000_000_000);
-        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(1_000_000) } });
+        // The member line multiplier is 1 (BR7), so the forecast alone must pass the 9e15 limit.
+        await setForecast(fg.id, 10, 2026, 9_100_000_000_000_000);
 
         await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
     });
@@ -339,9 +340,9 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
 
     test.each([
         { multiplier: 1, expected: 5938 },
-        { multiplier: 2, expected: 11_876 },
-        { multiplier: 0.5, expected: 2969 },
-    ])("AC4a: member safety is round(mean gross forecast x 25%) pcs, then the recipe conversion (multiplier $multiplier)", async ({ multiplier, expected }) => {
+        { multiplier: 2, expected: 5938 },
+        { multiplier: 0.5, expected: 5938 },
+    ])("AC4a: member safety is round(mean gross forecast x 25%) pcs with multiplier 1; a stray self line of $multiplier is ignored (BR14, IM14)", async ({ multiplier, expected }) => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25, multiplier });
         await forecastFourMonths(fg.id, flat(23_750));
 
@@ -392,27 +393,26 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
     test("AC4c: member stock is the paired FG stock only, counted once; anchor stock excludes the FG stock", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
         await setForecast(fg.id, 10, 2026, 500);
-        await setRmStock(member.id, 100);
+        // One balance per item (IM8): the 150 below is the member's only stock, whichever role posted it.
         await setFgStock(fg.id, 150);
         await setRmStock(anchor.id, 10);
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
         expect(source.get(member.id)!.anchor).toMatchObject({ stock: 150, uncovered: [350, 0] });
-        // 350 / 250 sheets: the FG stock lowered the uncovered need once; the member RM stock is not counted.
+        // 350 / 250 sheets: the member stock lowered the uncovered need once.
         expect(source.get(anchor.id)!.anchor!.sheets[0]).toBe(1.4);
         expect(source.get(anchor.id)!.anchor).toMatchObject({ stock: 10 });
     });
 
-    test("AC4c: the member line multiplier scales the FG stock", async () => {
+    test("AC4c: the member stock is its item balance with multiplier 1; a stray self line of 2 does not scale it", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, multiplier: 2 });
         await setForecast(fg.id, 10, 2026, 500);
-        await setRmStock(member.id, 100);
         await setFgStock(fg.id, 50);
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
-        expect(source.get(member.id)!.anchor!.stock).toBe(100);
+        expect(source.get(member.id)!.anchor!.stock).toBe(50);
     });
 
     test("AC4b: no RM stock, FG stock 14,373, four months of 23,750, safety 5,938 gives 86,565", async () => {

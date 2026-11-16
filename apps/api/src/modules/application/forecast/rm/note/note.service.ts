@@ -1,7 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { itemNotFound } from "../../../inventory/shared/item-access.shared.js";
+import { resolveItemId } from "../../../inventory/shared/item-resolve.shared.js";
+import { lockRmItem } from "../internal/rm-item-lock.shared.js";
+import { liveRmItemWhere } from "../internal/rm-forecast.types.shared.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type {
     QueryRmNoteHistoryDTO,
@@ -21,11 +25,13 @@ const toResponse = (row: NoteRow) => ({ text: row.note, version: row.version, up
 export type RmNoteSaveOutcome = { note: ResponseRmNoteSaveDTO; changed: boolean };
 
 const changedByOther = () => new ConflictError("Catatan sudah diubah pengguna lain. Muat ulang data.");
-const rmNotFound = () => new NotFoundError("RM tidak ditemukan");
+const RM_NOT_FOUND = "RM tidak ditemukan";
 
+/** A read: canonical slug, then the legacy RM slug (IM21); the item must be live with an active RM role. */
 async function findRmId(rmSlug: string): Promise<string> {
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null }, select: { id: true } });
-    if (!rm) throw rmNotFound();
+    const id = await resolveItemId(prisma, rmSlug, "RM");
+    const rm = id === null ? null : await prisma.item.findFirst({ where: { id, ...liveRmItemWhere() }, select: { id: true } });
+    if (!rm) throw itemNotFound(RM_NOT_FOUND);
     return rm.id;
 }
 
@@ -36,11 +42,12 @@ async function findRmId(rmSlug: string): Promise<string> {
  * change gives 0 rows or P2002; both answer 409.
  */
 export const save = async (rmSlug: string, body: RequestRmNoteSaveDTO, actorEmail: string): Promise<RmNoteSaveOutcome> => {
-    const rmId = await findRmId(rmSlug);
     const text = body.text.trim();
     const { month, year, version } = body;
     try {
         return await prisma.$transaction(async (tx) => {
+            // N3: the item lock comes before the role is read; the note write follows under it.
+            const { id: rmId } = await lockRmItem(tx, rmSlug, RM_NOT_FOUND);
             const current = await tx.rmPlanningNote.findUnique({
                 where: { rm_id_month_year: { rm_id: rmId, month, year } },
                 select: NOTE_SELECT,

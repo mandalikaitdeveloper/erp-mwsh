@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import {
     getForecastRm,
     getForecastRmDetail,
 } from "../../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
-import { givePairUnit } from "../../../fixtures/pair-unit.js";
 
 const PREFIX = "RMBA-";
 const ANCHOR = { month: 10, year: 2026 };
@@ -38,14 +38,14 @@ afterAll(async () => {
 
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.rmForecastBuffer.deleteMany({});
 }
 beforeEach(async () => {
@@ -60,7 +60,7 @@ const seedBuffer = (percentage: number, name = "Normal") =>
     });
 
 const seedRm = async (suffix: string, isOthers = false) =>
-    prisma.rawMaterial.create({
+    fx.rawMaterial.create({
         data: { barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`, is_others: isOthers },
     });
 
@@ -93,7 +93,7 @@ const seedRow = (input: RowInput) =>
     });
 
 const seedStock = (rmId: string, qty: number) =>
-    prisma.rMStock.create({ data: { rm_id: rmId, location_id: "RMBA-LOC", period_month: monthDate(ANCHOR.month, ANCHOR.year), qty } });
+    fx.rMStock.create({ data: { rm_id: rmId, location_id: "RMBA-LOC", period_month: monthDate(ANCHOR.month, ANCHOR.year), qty } });
 
 const query = (extra: Record<string, unknown> = {}) => ({
     start_month: ANCHOR.month,
@@ -175,15 +175,12 @@ describe("RM forecast buffer on reads", () => {
 
     test("AA6: an RM in a valid anchor group never gets the buffer", async () => {
         await seedBuffer(10);
-        const fg = await prisma.finishGood.create({
+        const fg = await fx.finishGood.create({
             data: { code: `${PREFIX}FG`, slug: `${PREFIX}fg`.toLowerCase(), name: "RMBA FG", is_others: false, status: "ACTIVE", updated_by: "t" },
         });
         const anchor = await seedRm("A6A");
-        const member = await prisma.rawMaterial.create({
-            data: { barcode: `${PREFIX}A6M`, slug: `${PREFIX}a6m`.toLowerCase(), name: "RM A6M", is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
-        });
-        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "t" } });
-        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
+        // A member is one item with both roles (IM2): the FG item gets the RM role.
+        const member = await fx.rawMaterial.dualFromFg(fg.id);
         await prisma.rmAnchorGroup.create({
             data: {
                 name: `${PREFIX}group`,
@@ -226,10 +223,7 @@ describe("RM forecast buffer on reads", () => {
         expect(withBufferDetail.planning?.monthly.map((m) => m.source_need)).toEqual(withoutDetail.planning?.monthly.map((m) => m.source_need));
         expect(withBufferDetail.forecast_buffer ?? null).toBeNull();
         await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
-        await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
-        await prisma.fGRecipe.deleteMany({ where: { fg_id: fg.id } });
-        await prisma.rawMaterial.updateMany({ where: { id: member.id }, data: { paired_fg_id: null } });
-        await prisma.finishGood.deleteMany({ where: { id: fg.id } });
+        await fx.finishGood.deleteMany({ where: { id: fg.id } });
     });
 
     test("AA7: Others RM get the buffer like a regular RM_ENGINE RM, mapper totals buffered", async () => {

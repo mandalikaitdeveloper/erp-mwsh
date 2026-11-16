@@ -132,7 +132,6 @@ export const toAnchorRow = (
         group_name: anchor.groupName,
         sheets: sum(anchor.sheetsExact ?? anchor.sheets),
         packs: sum(anchor.packsExact ?? anchor.packs),
-        paired_fg_stock: anchor.pairedFgStock,
         coverage_months: anchor.coverageMonths,
         // BR10: an anchor override replaces the anchor need only.
         anchor_overridden: anchor.role === "ANCHOR"
@@ -159,7 +158,7 @@ export const applyRmPlanning = (
     const overrideArray = ctx.readMonths.map(
         (month) => ctx.overrides.get(planningKey(ctx.rm.id, month.year, month.month)) ?? null,
     );
-    // BR8: a member row shows and uses the paired FG stock × multiplier; the anchor row keeps its RM stock (BR9).
+    // BR8: a member row shows and uses its item balance (multiplier 1); the anchor row keeps its RM stock (BR9).
     const stock = ctx.anchor?.stock ?? response.current_stock;
     if (ctx.anchor) response.current_stock = stock;
     // README handover-to-fg BR9–BR11: "Di QC" lowers the recommendation like open PO. A member counts

@@ -27,9 +27,16 @@ import {
 } from "../../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { lockItems } from "../../../../../lib/item-lock.js";
+import { resolveItemId } from "../../../inventory/shared/item-resolve.shared.js";
 import {
-    RM_SELECT,
+    RM_ITEM_SELECT,
+    RM_PLANNING_ITEM_STATUS,
+    eligibleRmItemSql,
+    eligibleRmItemWhere,
+    toSelectedRm,
     type ForecastRmPeriod,
+    type RmItemRow,
     type SelectedRM,
 } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
@@ -213,13 +220,13 @@ export type ResolveEmptyBatchOutcomeArgs = {
 };
 
 type RmFindManyArgs = {
-    where: Prisma.RawMaterialWhereInput;
-    select: typeof RM_SELECT;
+    where: Prisma.ItemWhereInput;
+    select: typeof RM_ITEM_SELECT;
 };
 
 export type RmRunLookupDb = {
-    rawMaterial: {
-        findMany: (args: RmFindManyArgs) => Promise<SelectedRM[]>;
+    item: {
+        findMany: (args: RmFindManyArgs) => Promise<RmItemRow[]>;
     };
     $queryRaw: PrismaClient["$queryRaw"];
 };
@@ -231,44 +238,38 @@ export const findEligibleRmsForRun = async (
     db: RmRunLookupDb,
     rmSlug: string | undefined,
 ): Promise<{ rms: SelectedRM[]; skippedRmIds: string[] }> => {
-    const activeWhere = { deleted_at: null };
+    // IM3: a run takes the items that plan: not in Trash, active RM role, status ACTIVE.
+    const activeWhere = eligibleRmItemWhere();
     if (rmSlug) {
-        return {
-            rms: await db.rawMaterial.findMany({
-                where: { ...activeWhere, slug: rmSlug },
-                select: RM_SELECT,
-            }),
-            skippedRmIds: [],
-        };
+        // Canonical slug first, then the legacy RM slug (IM21).
+        const id = await resolveItemId(db, rmSlug, "RM");
+        if (id === null) return { rms: [], skippedRmIds: [] };
+        const rows = await db.item.findMany({ where: { ...activeWhere, id }, select: RM_ITEM_SELECT });
+        return { rms: rows.map(toSelectedRm), skippedRmIds: [] };
     }
 
     try {
-        return {
-            rms: await db.rawMaterial.findMany({
-                where: activeWhere,
-                select: RM_SELECT,
-            }),
-            skippedRmIds: [],
-        };
+        const rows = await db.item.findMany({ where: activeWhere, select: RM_ITEM_SELECT });
+        return { rms: rows.map(toSelectedRm), skippedRmIds: [] };
     } catch (err) {
         if (!isInvalidByteSequenceError(err)) throw err;
     }
 
-    const ids = await db.$queryRaw<Array<{ id: string }>>`
-        SELECT id
-        FROM "raw_materials"
-        WHERE deleted_at IS NULL
-        ORDER BY id ASC
-    `;
+    const ids = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT i.id
+        FROM items i
+        WHERE ${eligibleRmItemSql("i")}
+        ORDER BY i.id ASC
+    `);
     const rms: SelectedRM[] = [];
     const skippedRmIds: string[] = [];
     for (const { id } of ids) {
         try {
-            const [row] = await db.rawMaterial.findMany({
+            const [row] = await db.item.findMany({
                 where: { ...activeWhere, id },
-                select: RM_SELECT,
+                select: RM_ITEM_SELECT,
             });
-            if (row) rms.push(row);
+            if (row) rms.push(toSelectedRm(row));
         } catch (err) {
             if (!isInvalidByteSequenceError(err)) throw err;
             skippedRmIds.push(id);
@@ -357,18 +358,11 @@ export const processRmRunChunk = async ({
     actorEmail,
     fgForecastActive,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
-    const lockedRms = await tx.$queryRaw<
-        Array<{ id: string; deleted_at: Date | null }>
-    >`
-        SELECT id, deleted_at
-        FROM "raw_materials"
-        WHERE id IN (${Prisma.join(chunkRmIds)})
-        ORDER BY id ASC
-        FOR UPDATE
-    `;
+    // N3: every item of the chunk locks FOR UPDATE, ids ascending in one statement, before its role is read.
+    const lockedRms = await lockItems(tx, chunkRmIds);
     const eligibleRmIds = new Set(
-        lockedRms
-            .filter((rm) => rm.deleted_at === null)
+        [...lockedRms.values()]
+            .filter((rm) => rm.deleted_at === null && rm.rm_role && rm.status === RM_PLANNING_ITEM_STATUS)
             .map((rm) => rm.id),
     );
     const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));

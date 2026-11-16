@@ -6,21 +6,19 @@ import {
     type RecipeLine,
 } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.read.shared.js";
 
-const member = (index: number): AnchorGroupCheckItem => ({
-    rm_id: `rm-${index}`, rm_name: `RM ${index}`, role: "MEMBER", is_others: false, rm_deleted: false,
-    paired_fg_id: `fg-${index}`, paired_fg_deleted: false,
+// Item master: a member is one item with both roles, so its id is both the RM id and the FG id of its lines.
+const member = (index: number, fgRole = true): AnchorGroupCheckItem => ({
+    rm_id: `item-${index}`, rm_name: `RM ${index}`, role: "MEMBER", is_others: false, rm_deleted: false, fg_role: fgRole,
 });
 const anchor: AnchorGroupCheckItem = {
-    rm_id: "anchor", rm_name: "Anchor", role: "ANCHOR", is_others: false, rm_deleted: false, paired_fg_id: null, paired_fg_deleted: false,
+    rm_id: "anchor", rm_name: "Anchor", role: "ANCHOR", is_others: false, rm_deleted: false, fg_role: false,
 };
 
 describe("evaluateGroupItems", () => {
     test("C8: the validity check indexes recipe lines once (200 members, 200,000 lines)", () => {
         const members = Array.from({ length: 200 }, (_, index) => member(index));
-        const lines: RecipeLine[] = members.flatMap((item) => [
-            { fg_id: item.paired_fg_id!, rm_id: item.rm_id },
-            { fg_id: item.paired_fg_id!, rm_id: "anchor" },
-        ]);
+        // The only line a member recipe may hold is the group anchor (BR5b).
+        const lines: RecipeLine[] = members.map((item) => ({ fg_id: item.rm_id, rm_id: "anchor" }));
         // Lines of other FG and RM that the groups of a full deployment would add to the same batch.
         for (let index = 0; index < 200_000; index += 1) lines.push({ fg_id: `other-fg-${index}`, rm_id: `other-rm-${index}` });
 
@@ -42,19 +40,30 @@ describe("evaluateGroupItems", () => {
         const first = member(1);
         const second = member(2);
         const lines: RecipeLine[] = [
-            { fg_id: "fg-1", rm_id: "rm-1" },
-            { fg_id: "fg-1", rm_id: "stranger" },
-            { fg_id: "fg-2", rm_id: "rm-1" },
+            { fg_id: "item-1", rm_id: "stranger" },
+            { fg_id: "item-2", rm_id: "item-1" },
         ];
 
         const reasons = evaluateGroupItems([anchor, first, second], lines);
 
         expect(reasons).toEqual([
-            "Resep FG pasangan RM RM 1 memuat RM selain RM anggota dan anchor grup",
+            "Resep FG RM RM 1 memuat RM selain anchor grup",
             "RM RM 1 dipakai di resep FG lain",
-            "Resep FG pasangan tidak memuat RM RM 2",
-            "Resep FG pasangan RM RM 2 memuat RM selain RM anggota dan anchor grup",
+            "Resep FG RM RM 2 memuat RM selain anchor grup",
         ]);
+    });
+
+    test("a member recipe with no line, or with the anchor line only, is valid (the member is its own FG)", () => {
+        expect(evaluateGroupItems([anchor, member(1)], [])).toEqual([]);
+        expect(evaluateGroupItems([anchor, member(1)], [{ fg_id: "item-1", rm_id: "anchor" }])).toEqual([]);
+    });
+
+    test("a line of the item on itself is ignored (IM14)", () => {
+        expect(evaluateGroupItems([anchor, member(1)], [{ fg_id: "item-1", rm_id: "item-1" }])).toEqual([]);
+    });
+
+    test("a member without an active FG role is refused: it cannot sell itself", () => {
+        expect(evaluateGroupItems([anchor, member(3, false)], [])).toEqual(["RM RM 3 belum memiliki peran FG"]);
     });
 });
 

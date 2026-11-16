@@ -9,24 +9,44 @@ import type { ForecastRmMutationDb } from "../../../modules/application/forecast
 
 const mutationDelegates = { $executeRaw: async () => 1 };
 
+type SqlArg = TemplateStringsArray | { sql: string; values: unknown[] };
+type FakeRm = { id: string; is_others: boolean } | null;
+
+/**
+ * Answers the item resolution and item lock statements (lib/item-lock.ts, N3) for one RM and gives every
+ * other statement the `otherwise` rows. The planning writers lock the item before they read its role.
+ */
+const itemAwareQueryRaw = (rm: FakeRm, otherwise: unknown[]) => async (arg: SqlArg, ...rest: unknown[]) => {
+    const text = Array.isArray(arg) ? (arg as TemplateStringsArray).join("?") : (arg as { sql: string }).sql;
+    if (text.includes("FROM items i WHERE i.slug")) {
+        const slugs = (Array.isArray(arg) ? rest[0] : (arg as { values: unknown[] }).values[0]) as string[];
+        return rm ? slugs.map((slug) => ({ slug, id: rm.id, canonical: true })) : [];
+    }
+    if (text.includes("SELECT id FROM items WHERE id IN")) return rm ? [{ id: rm.id }] : [];
+    if (text.includes("LEFT JOIN finish_good_details")) {
+        return rm ? [{ id: rm.id, status: "ACTIVE", deleted_at: null, is_others: rm.is_others, fg_role: false, rm_role: true }] : [];
+    }
+    return otherwise;
+};
+
 function fakeDb(
     overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
 ): ForecastRmMutationDb {
     const status = overrides.status ?? "FINALIZED";
     return {
-        rawMaterial: { findFirst: async () => ({ id: "rm-1", is_others: false }) } as never,
+        item: {} as never,
         rawMaterialForecastParam: { upsert: async () => ({}) } as never,
         $transaction: (async (fn: (tx: unknown) => unknown) =>
             fn({
                 ...mutationDelegates,
-                $queryRaw: async () => [
+                $queryRaw: itemAwareQueryRaw({ id: "rm-1", is_others: false }, [
                     {
                         base_forecast: 100,
                         additional_ratio: 0,
                         is_actionable: true,
                         status,
                     },
-                ],
+                ]),
                 rMSafetyStock: {
                     findFirst: async () => null,
                     updateMany: async () => ({ count: 1 }),
@@ -75,14 +95,12 @@ const fakeOthersDb = (
     existingRow = false,
     existingPeriods: ReadonlyMap<string, "DRAFT" | "ADJUSTED" | "FINALIZED"> = new Map(),
 ): ForecastRmMutationDb => ({
-    rawMaterial: {
-        findFirst: async () => ({ id: "rm-others-1", is_others: true }),
-    } as never,
+    item: {} as never,
     rawMaterialForecastParam: { upsert: async () => ({}) } as never,
     $transaction: (async (fn: (tx: unknown) => unknown) => fn({
-        $queryRaw: async () => existingRow
+        $queryRaw: itemAwareQueryRaw({ id: "rm-others-1", is_others: true }, existingRow
             ? [{ base_forecast: 100, additional_ratio: 0, is_actionable: true, status: "DRAFT" }]
-            : [],
+            : []),
         rMSafetyStock: {
             findFirst: async () => null,
             findUnique: async () => null,
@@ -160,7 +178,7 @@ describe("updateManualRmForecast — Others", () => {
             ...db,
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
                 ...mutationDelegates,
-                        $queryRaw: async () => [],
+                $queryRaw: itemAwareQueryRaw({ id: "rm-others-1", is_others: true }, []),
                 rawMaterialForecastParam: { upsert: async () => ({}) },
                 rMSafetyStock: { findFirst: async () => null, findUnique: async () => null, upsert: async () => ({}) },
                 rMForecast: {
@@ -186,7 +204,7 @@ describe("updateManualRmForecast — Others", () => {
             ...fakeOthersDb([]),
             $transaction: (async (fn: (tx: unknown) => unknown) => fn({
                 ...mutationDelegates,
-                        $queryRaw: async () => [],
+                $queryRaw: itemAwareQueryRaw({ id: "rm-others-1", is_others: true }, []),
                 rMSafetyStock: { findUnique: async () => null, upsert: async () => ({}) },
                 rMForecast: {
                     updateMany: async () => ({ count: 0 }),
@@ -210,14 +228,17 @@ describe("upsertSafetyPercentageRm", () => {
     test("upserts the RM forecast parameter", async () => {
         const captured: { value: { where: unknown; create: unknown; update: unknown } | null } = { value: null };
         const db = {
-            rawMaterial: { findFirst: async () => ({ id: "rm-others-1" }) } as never,
-            rawMaterialForecastParam: {
-                upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
-                    captured.value = args;
-                    return {};
+            item: {} as never,
+            rawMaterialForecastParam: {} as never,
+            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
+                $queryRaw: itemAwareQueryRaw({ id: "rm-others-1", is_others: true }, []),
+                rawMaterialForecastParam: {
+                    upsert: async (args: { where: unknown; create: unknown; update: unknown }) => {
+                        captured.value = args;
+                        return {};
+                    },
                 },
-            } as never,
-            $transaction: (async () => undefined) as never,
+            })) as never,
         } satisfies ForecastRmMutationDb;
 
         const result = await upsertSafetyPercentageRm(
@@ -235,19 +256,23 @@ describe("upsertSafetyPercentageRm", () => {
         });
     });
 
-    test("throws NotFoundError for a missing RM", async () => {
+    test("throws 404 ITEM_NOT_FOUND for a missing RM item", async () => {
         const db = {
-            rawMaterial: { findFirst: async () => null } as never,
-            rawMaterialForecastParam: { upsert: async () => ({}) } as never,
-            $transaction: (async () => undefined) as never,
+            item: {} as never,
+            rawMaterialForecastParam: {} as never,
+            $transaction: (async (fn: (tx: unknown) => unknown) => fn({
+                $queryRaw: itemAwareQueryRaw(null, []),
+                rawMaterialForecastParam: { upsert: async () => ({}) },
+            })) as never,
         } satisfies ForecastRmMutationDb;
 
-        await expect(
-            upsertSafetyPercentageRm(
-                db,
-                { rm_slug: "tidak-ada", safety_percentage: 25 },
-                "actor@test.local",
-            ),
-        ).rejects.toBeInstanceOf(NotFoundError);
+        const failure = await upsertSafetyPercentageRm(
+            db,
+            { rm_slug: "tidak-ada", safety_percentage: 25 },
+            "actor@test.local",
+        ).catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(NotFoundError);
+        expect(failure).toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 });
