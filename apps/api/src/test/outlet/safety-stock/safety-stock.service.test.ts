@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import prisma from "../../../config/prisma.js";
 import { QueryOutletSafetyStockSchema, type QueryOutletSafetyStockDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { detail, summary } from "../../../modules/application/outlet/safety-stock/safety-stock.service.js";
 import { jakartaToday } from "../../../modules/application/outlet/safety-stock/safety-stock.utils.js";
 
@@ -38,21 +39,19 @@ beforeAll(async () => {
         { code: `${prefix}B`, slug: "oss-b", name: "Toko B" },
         { code: `${prefix}DEL`, slug: "oss-del", name: "Toko Tutup", deleted_at: new Date() },
     ] });
-    const category = await prisma.finishGoodCategory.upsert({ where: { slug: categorySlug }, update: {}, create: { slug: categorySlug, name: "OSS Category" } });
+    const category = await prisma.itemCategory.upsert({ where: { slug: categorySlug }, update: {}, create: { slug: categorySlug, name: "OSS Category" } });
     categoryId = category.id;
-    await prisma.finishGood.createMany({ data: [
-        { code: `${prefix}FG-1`, slug: "oss-fg-1", name: "FG Satu", status: "ACTIVE", category_id: categoryId },
-        { code: `${prefix}FG-2`, slug: "oss-fg-2", name: "FG Dua", status: "DISCONTINUE" },
-        { code: `${prefix}FG-3`, slug: "oss-fg-3", name: "FG Tiga", status: "ACTIVE", is_others: true, deleted_at: new Date() },
-    ] });
+    await createFgItem({ sku: `${prefix}FG-1`, slug: "oss-fg-1", name: "FG Satu", status: "ACTIVE", category_id: categoryId });
+    await createFgItem({ sku: `${prefix}FG-2`, slug: "oss-fg-2", name: "FG Dua", status: "DISCONTINUE" });
+    await createFgItem({ sku: `${prefix}FG-3`, slug: "oss-fg-3", name: "FG Tiga", status: "ACTIVE", is_others: true, deleted_at: new Date() });
 });
 
 afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: categorySlug } });
+    await deleteItemsBySkuPrefix(prefix);
+    await prisma.itemCategory.deleteMany({ where: { slug: categorySlug } });
     await rm(root, { recursive: true, force: true });
 });
 
@@ -112,7 +111,7 @@ test("unknown and soft-deleted FG codes are excluded and counted", async () => {
     const extra = [...novRows, { outlet_code: `${prefix}A`, product_code: `${prefix}MISSING`, date: "2026-11-06", quantity: 1 }];
     await writeFile(join(orphanDir, "2026-11.json"), JSON.stringify(extra));
     try {
-        const result = await detail(query({ status: "ACTIVE,FAVOURITE,DISCONTINUE,NEW_LAUNCHING,PENDING", include_others: "true" }));
+        const result = await detail(query({ status: "ACTIVE,DISCONTINUE,NEW_LAUNCHING", include_others: "true" }));
         expect(result.excluded_unknown_products).toBe(2);
         expect(result.data.some((row) => row.product_code === `${prefix}MISSING`)).toBe(false);
     } finally {

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import prisma from "../../../config/prisma.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { BadRequestError, PayloadTooLargeError } from "../../../lib/errors.js";
 import { OUTLET_UPLOAD_MAX_FILE_BYTES, OUTLET_UPLOAD_MAX_ROWS } from "../../../modules/application/outlet/upload/upload.schema.js";
 import { prepareUpload } from "../../../modules/application/outlet/upload/upload.service.js";
@@ -26,7 +27,7 @@ const validRow = (over: Record<string, unknown> = {}) => ({
 
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteItemsBySkuPrefix(PREFIX);
 }
 
 beforeAll(async () => {
@@ -36,11 +37,9 @@ beforeAll(async () => {
     await prisma.outlet.create({
         data: { code: OUT_DEL, slug: "upv-out-del", name: "Upload Outlet Deleted", deleted_at: new Date() },
     });
-    await prisma.finishGood.create({ data: { code: FG_A, slug: "upv-fg-a", name: "Upload FG A" } });
-    await prisma.finishGood.create({ data: { code: FG_B, slug: "upv-fg-b", name: "Upload FG B" } });
-    await prisma.finishGood.create({
-        data: { code: FG_DEL, slug: "upv-fg-del", name: "Upload FG Deleted", deleted_at: new Date() },
-    });
+    await createFgItem({ sku: FG_A, slug: "upv-fg-a", name: "Upload FG A" });
+    await createFgItem({ sku: FG_B, slug: "upv-fg-b", name: "Upload FG B" });
+    await createFgItem({ sku: FG_DEL, slug: "upv-fg-del", name: "Upload FG Deleted", deleted_at: new Date() });
 });
 
 afterAll(cleanup);

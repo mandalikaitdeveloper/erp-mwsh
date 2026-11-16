@@ -6,6 +6,7 @@ import { redisClient } from "../../../config/redis.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { ResponseOutletStockSchema, ResponseOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
 
 const P = "OSTKR-";
@@ -20,8 +21,8 @@ const get = (path: string, auth?: string) =>
 
 async function cleanupBig() {
     const outlets = await prisma.outlet.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
-    await prisma.fGStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await prisma.itemStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
+    await deleteItemsBySkuPrefix(P);
 }
 
 beforeAll(async () => {
@@ -72,10 +73,10 @@ test("detail keeps a year below 0100 literal in period_month", async () => {
 test("two GOOD rows of 600,000,000 return 200 and pass the shared response schemas", async () => {
     await cleanupBig();
     const outlet = await prisma.outlet.create({ data: { code: `${P}BIG`, slug: "ostkr-big", name: "OSTKR BIG" } });
-    const fg = (code: string) => prisma.finishGood.create({ data: { code: `${P}${code}`, slug: `ostkr-${code.toLowerCase()}`, name: `OSTKR ${code}` } });
+    const fg = (code: string) => createFgItem({ sku: `${P}${code}`, slug: `ostkr-${code.toLowerCase()}`, name: `OSTKR ${code}` });
     const [fg1, fg2] = [await fg("FG1"), await fg("FG2")];
     const period_month = new Date("2026-10-01T00:00:00.000Z");
-    await prisma.fGStock.createMany({ data: [fg1, fg2].map((row) => ({ fg_id: row.id, location_id: outlet.id, stock_condition: "GOOD" as const, period_month, qty: 600_000_000 })) });
+    await prisma.itemStock.createMany({ data: [fg1, fg2].map((row) => ({ item_id: row.id, location_id: outlet.id, stock_condition: "GOOD" as const, period_month, qty: 600_000_000 })) });
 
     const summary = await get(`?search=${P}BIG&period_month=2026-10`, stock);
     expect(summary.status).toBe(200);

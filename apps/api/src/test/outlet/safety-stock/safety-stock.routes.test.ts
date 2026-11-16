@@ -7,6 +7,7 @@ import { env } from "../../../config/env.js";
 import { redisClient } from "../../../config/redis.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import prisma from "../../../config/prisma.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponseOutletSafetyStockSchema, ResponseOutletSafetyStockSummarySchema } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
@@ -59,7 +60,7 @@ beforeAll(async () => {
     await mkdir(join(root, "sales"));
     await writeFile(join(root, "sales/2026-11.json"), JSON.stringify(rows));
     await prisma.outlet.create({ data: { code: `${prefix}A`, slug: "ossr-a", name: "Toko Rute" } });
-    await prisma.finishGood.create({ data: { code: `${prefix}FG-1`, slug: "ossr-fg-1", name: "FG Rute", status: "ACTIVE" } });
+    await createFgItem({ sku: `${prefix}FG-1`, slug: "ossr-fg-1", name: "FG Rute", status: "ACTIVE" });
     sales = await token(["outlet:sales:read"]);
     upload = await token(["outlet:sales:upload", "outlet:bardat:upload"]);
     bardat = await token(["outlet:bardat:read"]);
@@ -69,7 +70,7 @@ afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
+    await deleteItemsBySkuPrefix(prefix);
     await rm(root, { recursive: true, force: true });
 });
 

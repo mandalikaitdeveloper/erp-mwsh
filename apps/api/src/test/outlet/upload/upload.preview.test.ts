@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { NotFoundError } from "../../../lib/errors.js";
 import { OUTLET_UPLOAD_PREVIEW_TTL_SECONDS } from "../../../modules/application/outlet/upload/upload.schema.js";
 import {
@@ -32,7 +33,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteItemsBySkuPrefix(PREFIX);
 }
 
 async function preparedWithInvalid() {
@@ -57,7 +58,7 @@ function sessionFor(prepared: Awaited<ReturnType<typeof prepareUpload>>, uploadI
 beforeAll(async () => {
     await cleanup();
     await prisma.outlet.create({ data: { code: OUT, slug: "upw-out", name: "Preview Outlet" } });
-    await prisma.finishGood.create({ data: { code: FG, slug: "upw-fg", name: "Preview FG" } });
+    await createFgItem({ sku: FG, slug: "upw-fg", name: "Preview FG" });
 });
 
 afterAll(cleanup);

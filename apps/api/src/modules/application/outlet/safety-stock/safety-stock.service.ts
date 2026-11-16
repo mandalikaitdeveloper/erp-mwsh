@@ -1,20 +1,20 @@
 import prisma from "../../../../config/prisma.js";
 import { ResponseOutletSafetyStockSchema, ResponseOutletSafetyStockSummarySchema, SAFETY_STOCK_DETAIL_SORT_KEYS, SAFETY_STOCK_SUMMARY_SORT_KEYS, SAFETY_STOCK_Z_BY_LEVEL, type OutletSafetyStockDetailRowDTO, type OutletSafetyStockSummaryRowDTO, type OutletSafetyStockWeekDTO, type ResponseOutletSafetyStockDTO, type ResponseOutletSafetyStockSummaryDTO, type QueryOutletSafetyStockDTO, type QueryOutletSafetyStockEchoDTO } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
-import type { FGStatusEnumDTO } from "@erp/shared/enums";
+import type { ItemStatusEnumDTO } from "@erp/shared/enums";
 import { periodStamp, type OutletSnapshot } from "../outlet.shared.js";
 import { loadOutletSalesWindow, type PeriodWindow } from "../../../../lib/outlet-sales-window.js";
 import { calculateSafetyStock, isWeekIncomplete, jakartaToday, ownedWeeks, summarizeRatio, matchesSafetyStockSearch } from "./safety-stock.utils.js";
 
 type OutletSalesRow = OutletSnapshot["rows"][number];
 type OutletMaster = { name: string };
-type ProductMaster = { name: string; status: FGStatusEnumDTO; category_slug: string | null; is_others: boolean };
+type ProductMaster = { name: string; status: ItemStatusEnumDTO; category_slug: string | null; is_others: boolean };
 type Pair = {
-    outlet_code: string; outlet_name: string; product_code: string; product_name: string; product_status: FGStatusEnumDTO;
+    outlet_code: string; outlet_name: string; product_code: string; product_name: string; product_status: ItemStatusEnumDTO;
     weeks: number[]; hasRows: boolean;
 };
 
 const CHUNK = 1000;
-const STATUS_RANK: Record<FGStatusEnumDTO, number> = { ACTIVE: 0, FAVOURITE: 0, NEW_LAUNCHING: 1, DISCONTINUE: 2, PENDING: 2 };
+const STATUS_RANK: Record<ItemStatusEnumDTO, number> = { ACTIVE: 0, NEW_LAUNCHING: 1, DISCONTINUE: 2 };
 
 const pairKey = (outletCode: string, productCode: string): string => JSON.stringify([outletCode, productCode]);
 const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
@@ -26,10 +26,14 @@ const loadMasters = async (outletCodes: string[], productCodes: string[]) => {
     for (let offset = 0; offset < Math.max(outletCodes.length, productCodes.length); offset += CHUNK) {
         const [outletRows, productRows] = await Promise.all([
             prisma.outlet.findMany({ where: { code: { in: outletCodes.slice(offset, offset + CHUNK) }, deleted_at: null }, select: { code: true, name: true } }),
-            prisma.finishGood.findMany({ where: { code: { in: productCodes.slice(offset, offset + CHUNK) }, deleted_at: null }, select: { code: true, name: true, status: true, category: { select: { slug: true } }, is_others: true } }),
+            // Item master IM3: a product is an item with an active FG role; the sales file keys it by sku.
+            prisma.item.findMany({
+                where: { sku: { in: productCodes.slice(offset, offset + CHUNK) }, deleted_at: null, fg_detail: { is: { removed_at: null } } },
+                select: { sku: true, name: true, status: true, category: { select: { slug: true } }, is_others: true },
+            }),
         ]);
         for (const row of outletRows) outlets.set(row.code, { name: row.name });
-        for (const row of productRows) products.set(row.code, { name: row.name, status: row.status, category_slug: row.category?.slug ?? null, is_others: row.is_others });
+        for (const row of productRows) products.set(row.sku, { name: row.name, status: row.status, category_slug: row.category?.slug ?? null, is_others: row.is_others });
     }
     return { outlets, products };
 };
@@ -122,7 +126,7 @@ const summarySortValue = (row: OutletSafetyStockSummaryRowDTO, key: string): str
 };
 
 // Status groups come before any sort key, so the user's chosen sort never mixes Discontinue into active rows.
-const sortRows = <T extends { product_status: FGStatusEnumDTO; product_code: string }>(
+const sortRows = <T extends { product_status: ItemStatusEnumDTO; product_code: string }>(
     rows: T[], key: string, order: "asc" | "desc", value: (row: T, key: string) => string | number | null, tieBreak: (left: T, right: T) => number,
 ): T[] => rows.sort((left, right) =>
     STATUS_RANK[left.product_status] - STATUS_RANK[right.product_status]
