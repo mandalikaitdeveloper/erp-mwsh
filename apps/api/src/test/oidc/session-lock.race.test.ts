@@ -9,7 +9,7 @@ import { processEndSsoSessionsJob } from "../../modules/oidc/queue/sso-end.worke
 import * as UserService from "../../modules/application/user/user.service.js";
 import * as RbacAccountService from "../../modules/application/rbac/account/account.service.js";
 import * as MeService from "../../modules/application/me/me.service.js";
-import { getSsoEndQueue } from "../../queues/sso-session.queue.js";
+import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { flushRedis } from "../setup.js";
 import { basicAuth, cleanupOidc, createOidcClient, issueCode, VERIFIER, REDIRECT_URI, type OidcClientFixture } from "./oidc.fixture.js";
@@ -222,5 +222,57 @@ describe("b5-F1/b7-F1: the token exchange and a revocation of its family cannot 
         expect(pending).toEqual([true, true]);
         expect(results[1]).toMatchObject({ status: "rejected", reason: { error: "invalid_grant" } });
         expect(await prisma.ssoSession.count({ where: { subject: account.id } })).toBe(0);
+    });
+});
+
+describe("W-F1: a replayed code and the first exchange cannot interleave", () => {
+    const exchange = (code: string) =>
+        exchangeCode(basicAuth(drp.code, drp.clientSecret), {
+            grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, code_verifier: VERIFIER,
+        }, "127.0.0.1");
+    const settle = (work: Promise<unknown>) => work.then(
+        (value) => ({ status: "fulfilled", value }) as const,
+        (reason: unknown) => ({ status: "rejected", reason }) as const,
+    );
+
+    test("a replay that arrives while the first exchange waits for the lock ends the session that the first exchange creates", async () => {
+        const account = await newAccount();
+        const session = await newSession(account.id, account.email);
+        const code = await issueCode(drp.code, account.id, { fid: session.fid });
+        let first: Promise<PromiseSettledResult<unknown>> | undefined;
+        let replay: Promise<PromiseSettledResult<unknown>> | undefined;
+        const done = [false, false];
+
+        await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, account.id);
+            // The first exchange has consumed the code and waits for the lock; its session does not exist yet.
+            first = settle(exchange(code)).finally(() => { done[0] = true; });
+            await Bun.sleep(STEP_MS);
+            replay = settle(exchange(code)).finally(() => { done[1] = true; });
+            await Bun.sleep(STEP_MS);
+            expect(done).toEqual([false, false]);
+            expect(await prisma.ssoSession.count({ where: { subject: account.id } })).toBe(0);
+        });
+        const [firstResult, replayResult] = await Promise.all([first, replay]);
+
+        expect(firstResult).toMatchObject({ status: "fulfilled" });
+        expect(replayResult).toMatchObject({ status: "rejected", reason: { error: "invalid_grant" } });
+        const created = await prisma.ssoSession.findFirstOrThrow({ where: { subject: account.id } });
+        expect(created.ended_at).not.toBeNull();
+        expect(created.logout_status).toBe("PENDING");
+        expect((await getSsoLogoutQueue().getJob(`sid-${created.sid}`))?.data).toEqual({ sid: created.sid });
+    });
+
+    test("a replay long after the first exchange still ends its session and queues the logout", async () => {
+        const account = await newAccount();
+        const session = await newSession(account.id, account.email);
+        const code = await issueCode(drp.code, account.id, { fid: session.fid });
+        await exchange(code);
+
+        await expect(exchange(code)).rejects.toMatchObject({ error: "invalid_grant" });
+
+        const created = await prisma.ssoSession.findFirstOrThrow({ where: { subject: account.id } });
+        expect(created.ended_at).not.toBeNull();
+        expect(await getSsoLogoutQueue().getJob(`sid-${created.sid}`)).toBeDefined();
     });
 });

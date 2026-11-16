@@ -210,11 +210,14 @@ describe("token endpoint: the code (BR4)", () => {
 
     test("b5-F2: when the code-use record cannot be stored, no token is issued and no session is created (503)", async () => {
         const code = await issueCode(drp.code, user.id);
-        const set = spyOn(redisClient, "set").mockRejectedValueOnce(new Error("redis down"));
+        // The code is consumed and its use recorded in one atomic script; that script fails, the rate counters do not.
+        const original = redisClient.eval.bind(redisClient) as (...args: unknown[]) => Promise<unknown>;
+        const evalSpy = spyOn(redisClient, "eval").mockImplementation(((...args: unknown[]) =>
+            String(args[0]).includes("GETDEL") ? Promise.reject(new Error("redis down")) : original(...args)) as never);
 
         const res = await exchange(code);
 
-        set.mockRestore();
+        evalSpy.mockRestore();
         expect(res.status).toBe(503);
         expect(res.headers.get("Cache-Control")).toBe("no-store");
         expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
@@ -223,16 +226,19 @@ describe("token endpoint: the code (BR4)", () => {
         expect(data).not.toHaveProperty("id_token");
         expect(data).not.toHaveProperty("access_token");
         expect(await prisma.ssoSession.count()).toBe(0);
+        // Fail closed and nothing lost: the code was not consumed, so the app can try the same code again.
+        expect(await codeExists(code)).toBe(true);
+        expect((await exchange(code)).status).toBe(200);
     });
 
-    test("the code-use record keeps the sid for 600 s so a replay finds the first session", async () => {
+    test("the code-use record keeps the sid and the account for 600 s so a replay finds the first session", async () => {
         const code = await issueCode(drp.code, user.id);
 
         const res = await exchange(code);
 
         const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
         const marker = `${authCodeKey(code)}:used`;
-        expect(await redisClient.get(marker)).toBe(String(payload["sid"]));
+        expect(JSON.parse((await redisClient.get(marker)) ?? "{}")).toEqual({ sid: String(payload["sid"]), account_id: user.id });
         const ttl = await redisClient.ttl(marker);
         expect(ttl).toBeGreaterThan(590);
         expect(ttl).toBeLessThanOrEqual(600);

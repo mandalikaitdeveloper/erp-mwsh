@@ -9,6 +9,7 @@ import { countWithinWindow } from "../../../lib/rate-counter.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
+import { z } from "zod";
 import { TokenRequestSchema } from "./token.schema.js";
 
 // OAuth 2.0 error (RFC 6749 §5.2). The token endpoint answers in this format, not in the ERP envelope.
@@ -102,16 +103,53 @@ const pkceMatches = (verifier: string, challenge: string): boolean => {
     return computed.length === expected.length && timingSafeEqual(computed, expected);
 };
 
-// A replayed code ends the session that its first use created (RFC 9700 §4.5, AB2).
+// W-F1: one Lua script consumes the code and records its use in the same step. A replay that finds the code gone is
+// therefore sure to find the record, even while the first exchange has not yet created its session. The record holds
+// the sid and the account, so the replay can wait for the account lock (see endSessionOfUsedCode).
+const CONSUME_CODE_SCRIPT = `
+local raw = redis.call('GETDEL', KEYS[1])
+if not raw then return false end
+local ok, payload = pcall(cjson.decode, raw)
+local accountId = ''
+if ok and type(payload) == 'table' and type(payload['account_id']) == 'string' then accountId = payload['account_id'] end
+redis.call('SET', KEYS[2], cjson.encode({ sid = ARGV[1], account_id = accountId }), 'EX', ARGV[2])
+return raw
+`;
+
+// b5-F2: when the script fails, nothing is consumed and no token is issued (fail closed, 503). The app can use the code again.
+async function consumeCode(code: string, sid: string, clientCode: string): Promise<string | null> {
+    try {
+        const raw = (await redisClient.eval(CONSUME_CODE_SCRIPT, 2, authCodeKey(code), usedCodeKey(code), sid, String(USED_CODE_TTL_SEC))) as string | null;
+        return raw ?? null;
+    } catch (error) {
+        logger.error("OIDC code could not be consumed", { error, client: clientCode });
+        throw new OAuthError("temporarily_unavailable", "The server cannot complete the exchange now", 503, 5);
+    }
+}
+
+const UsedCodeMarkerSchema = z.object({ sid: z.string().min(1), account_id: z.string() });
+
+// A replayed code ends the session that its first use created (RFC 9700 §4.5, AB2). D14 (W-F1): the replay takes the
+// account lock first, so it waits until the first exchange has committed its session, and then ends it.
 async function endSessionOfUsedCode(code: string): Promise<void> {
-    const sid = await redisClient.get(usedCodeKey(code));
-    if (!sid) return;
-    const ended = await prisma.ssoSession.updateMany({
-        where: { sid, ended_at: null },
-        data: { ended_at: new Date(), logout_status: "PENDING" },
+    const text = await redisClient.get(usedCodeKey(code));
+    if (!text) return;
+    let marker: z.infer<typeof UsedCodeMarkerSchema>;
+    try {
+        marker = UsedCodeMarkerSchema.parse(JSON.parse(text));
+    } catch {
+        return; // a record in an older format: nothing to find
+    }
+    if (!marker.account_id) return;
+    const ended = await prisma.$transaction(async (tx) => {
+        await lockAccountSessions(tx, marker.account_id);
+        return tx.ssoSession.updateMany({
+            where: { sid: marker.sid, ended_at: null },
+            data: { ended_at: new Date(), logout_status: "PENDING" },
+        });
     });
     // The satellite that got the first token learns of the end through the same back-channel job (BR13).
-    if (ended.count > 0) await enqueueBackchannelLogout(sid);
+    if (ended.count > 0) await enqueueBackchannelLogout(marker.sid);
 }
 
 // D14 (b5-F1, b7-F1): the family check and the insert run under the account lock that every revocation takes, so a
@@ -138,17 +176,6 @@ async function stampSecretUse(secretId: string, clientCode: string): Promise<voi
     }
 }
 
-// b5-F2: the record that lets a replay find this session is written BEFORE the session and the token exist.
-// When it cannot be stored, the exchange fails closed (the code is already consumed; the app starts again).
-async function recordCodeUse(code: string, sid: string, clientCode: string): Promise<void> {
-    try {
-        await redisClient.set(usedCodeKey(code), sid, "EX", USED_CODE_TTL_SEC);
-    } catch (error) {
-        logger.error("OIDC code-use record could not be stored", { error, client: clientCode });
-        throw new OAuthError("temporarily_unavailable", "The server cannot complete the exchange now", 503, 5);
-    }
-}
-
 export async function exchangeCode(
     authorization: string | undefined,
     params: Record<string, string>,
@@ -166,7 +193,8 @@ export async function exchangeCode(
     const { code, redirect_uri: redirectUri, code_verifier: verifier } = request.data;
 
     // BR4: GETDEL is atomic, so parallel exchanges of one code give one winner.
-    const raw = await redisClient.getdel(authCodeKey(code));
+    const sid = randomBytes(32).toString("base64url");
+    const raw = await consumeCode(code, sid, client.code);
     if (!raw) {
         await endSessionOfUsedCode(code);
         throw new OAuthError("invalid_grant", "The code is unknown, used, or expired");
@@ -190,8 +218,6 @@ export async function exchangeCode(
     });
     if (!account || account.status !== "ACTIVE") throw new OAuthError("invalid_grant", "The account session is not active");
 
-    const sid = randomBytes(32).toString("base64url");
-    await recordCodeUse(code, sid, client.code);
     if (!(await createSessionOfLiveFamily(sid, client.id, issued.account_id, issued.fid))) {
         throw new OAuthError("invalid_grant", "The account session is not active");
     }
