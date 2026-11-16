@@ -100,6 +100,36 @@ describe("POST /api/app/me/sso/authorize", () => {
         expect(res.headers.get("Cache-Control")).toBe("no-store");
     });
 
+    test("413 for a body over 8 KiB, before the service runs and without counting a code", async () => {
+        const big = body({ padding: "x".repeat(9 * 1024) });
+
+        const res = await authorizeAs(keyedToken, big);
+
+        expect(res.status).toBe(413);
+        expect(await redisClient.keys("oidc:code:*")).toEqual([]);
+        expect((await authorizeAs(keyedToken)).status).toBe(200);
+    });
+
+    test("413 holds for a streamed body that has no Content-Length", async () => {
+        const bytes = new TextEncoder().encode(JSON.stringify(body({ padding: "x".repeat(9 * 1024) })));
+        const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(bytes.slice(0, 4096));
+                controller.enqueue(bytes.slice(4096));
+                controller.close();
+            },
+        });
+
+        const res = await app.request(`${BASE}/authorize`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${keyedToken}` },
+            body: stream,
+            duplex: "half",
+        } as RequestInit);
+
+        expect(res.status).toBe(413);
+    });
+
     test("422 SSO_INVALID_REQUEST for a refused parameter, an unregistered redirect_uri, and an unknown client", async () => {
         const bad = [
             body({ code_challenge_method: "plain" }),

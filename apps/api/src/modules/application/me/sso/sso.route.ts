@@ -1,5 +1,7 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { authorizeHandler, listAppsHandler } from "./sso.controller.js";
 
@@ -10,7 +12,13 @@ const ssoRoute = new Hono();
 // refusal of a parameter, a client, or a redirect URI answers 422 SSO_INVALID_REQUEST (api.md → Error cases).
 const AuthorizeBodySchema = z.record(z.string(), z.unknown());
 
-ssoRoute.post("/authorize", validate("json", AuthorizeBodySchema), authorizeHandler);
+// A real authorize request is under 2 KiB. The limit runs before validate parses the body (S06).
+const authorizeBodyLimit = bodyLimit({
+    maxSize: 8 * 1024,
+    onError: () => { throw new PayloadTooLargeError("Ukuran permintaan melebihi batas"); },
+});
+
+ssoRoute.post("/authorize", authorizeBodyLimit, validate("json", AuthorizeBodySchema), authorizeHandler);
 ssoRoute.get("/apps", listAppsHandler);
 
 export default ssoRoute;
