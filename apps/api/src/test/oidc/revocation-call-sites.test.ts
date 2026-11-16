@@ -3,7 +3,7 @@ import { Node, Project, SyntaxKind, type SourceFile } from "ts-morph";
 
 // N5 and code review be r1 b7-F2: every write of refresh_tokens.revoked_at in apps/api/src ends the SSO sessions that
 // it cuts off (BR13). The scan reads source text through ts-morph. A write is any `<client>.refreshToken.update` or
-// `.updateMany` whose `data` names revoked_at (or is not an object literal), through any client name (prisma, tx, db, ...),
+// `.updateMany` whose `data` names revoked_at (or is not an object literal, or has a spread), through any client name (prisma, tx, db, ...),
 // and any raw UPDATE of refresh_tokens that sets revoked_at. A new site without an enqueue of the end-session job fails.
 const ENQUEUE = "enqueueEndSsoSessions";
 
@@ -18,6 +18,8 @@ const isRevocationWrite = (call: Node): boolean => {
         if (!data) return false;
         const initializer = Node.isPropertyAssignment(data) ? data.getInitializer() : undefined;
         if (!initializer || !Node.isObjectLiteralExpression(initializer)) return true;
+        // A spread can carry revoked_at from elsewhere: treat it as a possible write (W-F3).
+        if (initializer.getProperties().some((property) => Node.isSpreadAssignment(property))) return true;
         return initializer.getText().includes("revoked_at");
     }
     if (Node.isTaggedTemplateExpression(call)) {
@@ -91,6 +93,16 @@ describe("the scanner itself (b7-F2)", () => {
         });
 
         expect(uncovered(project)).toEqual(["a.ts:1 (viaUpdate)", "b.ts:1 (viaClient)", "c.ts:1 (viaArrow)", "d.ts:1 (viaRaw)"]);
+    });
+
+    test("W-F3: a data object with a spread is a possible revocation write and fails without an enqueue", () => {
+        const project = fixture({
+            "/a.ts": `export async function viaSpread(tx: any, extra: object) { await tx.refreshToken.updateMany({ where: {}, data: { ...extra } }); }`,
+            "/b.ts": `export async function viaSpreadAndField(tx: any, extra: object) { await tx.refreshToken.update({ where: { id: "1" }, data: { user_agent: "ua", ...extra } }); }`,
+            "/c.ts": `export async function spreadWithEnqueue(tx: any, extra: object) { await tx.refreshToken.updateMany({ where: {}, data: { ...extra } }); await ${ENQUEUE}({ kind: "family", fid: "f" }); }`,
+        });
+
+        expect(uncovered(project)).toEqual(["a.ts:1 (viaSpread)", "b.ts:1 (viaSpreadAndField)"]);
     });
 
     test("passes when the same function enqueues, or when every caller of a private helper enqueues", () => {
