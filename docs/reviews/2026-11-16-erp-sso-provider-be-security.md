@@ -57,6 +57,23 @@ No other writer: no seed, script, or raw SQL inserts into `refresh_tokens`.
 
 Commands on the fix commit: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/auth src/test/user src/test/me src/test/oidc` exit 0 (351 pass, 0 fail); `bun run check:parity` exit 0 (0 error, 0 warn). `check:security` was run by the orchestrator gate and not in this launch.
 
+## Re-review after CODE review be r2 (Additional findings W-F1 to W-F4)
+
+Record: `docs/reviews/2026-11-16-erp-sso-provider-code-be-r2.md` (section Additional findings). Result: no new finding.
+
+| r2 item | Fix | Where | Test |
+|---|---|---|---|
+| W-F1 (medium, D14) | A replayed code could read the code-use record before the first exchange had created its `SsoSession`, and end nothing. Now one Lua script consumes the code (`GETDEL`) and writes the use record in the same step, so a replay that finds the code gone always finds the record. The record holds the sid and the account id. The replay takes `lockAccountSessions` for that account first, so it waits for the first exchange to commit its session, then ends it and queues its back-channel job. When the script fails, nothing is consumed and the exchange answers 503 (the app can use the same code again). | `modules/oidc/token/token.service.ts` (`CONSUME_CODE_SCRIPT`, `consumeCode`, `endSessionOfUsedCode`) | `src/test/oidc/session-lock.race.test.ts` (held lock: first exchange waits after consuming the code, the replay arrives, then the first session is ended with its job queued; a late replay), `src/test/oidc/token.test.ts` (record holds sid and account; 503 leaves the code usable). RED first: 4 failed |
+| W-F2 (medium, S21) | `isBlockedAddress` decodes the IPv4 inside NAT64 `64:ff9b::/96` (last 32 bits), NAT64 `64:ff9b:1::/48` (octets 6, 7, 9, 10, RFC 6052 §2.2), and the IPv4-compatible form `::a.b.c.d`, and applies the IPv4 rules (metadata, link-local, `0.0.0.0/8`, multicast, loopback always refused; private refused unless the host is listed). `::ffff:` mapped stays. | `modules/oidc/queue/sso-session.service.ts` (`embeddedIpv4`, `isBlockedAddress`) | `sso-session.queue.test.ts`: metadata, loopback, multicast, and `0.0.0.0` through both NAT64 forms, private addresses through NAT64 and the compatible form (refused unless listed), public addresses through NAT64 (allowed). RED first: 14 failed |
+| W-F3 (low) | The call-site scanner treats a `data` object with a spread as a possible `revoked_at` write. | `src/test/oidc/revocation-call-sites.test.ts` | the same file (fixtures with a spread fail without an enqueue and pass with one). RED first: 1 failed |
+| W-F4 (low) | Stale claims removed: `listApps` has `take` 100 (F5 text), `endSessions` enqueues in chunks of 100 (checklist and N+1 line). | this file | – |
+
+Extra: the IPv4-compatible form `::a9fe:a9fe` passed the old check; it is covered by the same decoding.
+
+Commands on HEAD `ca8f3bb4` before this evidence commit: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0;
+`bun run --cwd apps/api test src/test/auth src/test/oidc src/test/me src/test/user` exit 0 (372 pass, 0 fail); `bun run check:parity` exit 0
+(0 error, 0 warn). `check:security` is the orchestrator gate and was not run.
+
 ## Routes reviewed
 
 9 registrations: 8 new and 1 with a changed response.
@@ -114,7 +131,7 @@ Sibling routes of the touched modules (`integration-client`: 9 existing registra
 
 - Idempotency: n/a — no endpoint posts stock, money, or a document. Authorize issues one code per call (a repeat is harmless); the token exchange is single use by design; secret creation is not an idempotent effect (the cap and the row lock bound it).
 - Race conditions: not found — checked the code exchange (`GETDEL`, 6 parallel calls, 1 token), the secret cap (5 parallel creates, 2 pass), the second end of a session (`ended_at: null` guard), and two parallel end jobs (the sid job id dedupes the delivery).
-- N+1: not found — checked `listApps` (2 queries), `endSessions` (1 select, 1 update, enqueues in parallel), `cleanupSessions` (batches), the detail DTO (one include).
+- N+1: not found — checked `listApps` (2 queries), `endSessions` (1 select, 1 update, enqueues in chunks of 100), `cleanupSessions` (batches), the detail DTO (one include).
 - A01 Access control / API1 / API5 / API7: not found — admin routes keep their key; me routes are own-account only; token endpoint authenticates the client before the code; the public-input limit finding F3 is fixed.
 - A02 Misconfiguration / API8: found — F5 (proxy address), deferred to the Rollout note. OIDC env values validated at start; production refuses http and empty keys.
 - A03 Supply chain: not found — `jose` 6.2.17 added; `bun audit` lists only existing advisories, none for `jose`.
