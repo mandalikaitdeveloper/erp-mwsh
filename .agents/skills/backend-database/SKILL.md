@@ -80,7 +80,7 @@ Every new model:
    (follow the neighbors); a public `slug String @unique` when users or URLs address the record.
 3. `created_at DateTime @default(now())`, `updated_at DateTime @updatedAt`; `updated_by String?`
    for master data (the actor's email, S10).
-4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (FG piece counts are `Int`); status as a Prisma `enum` with the
+4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (stock and issuance quantities are `Decimal(18,2)` for every item; whole FG pieces are a service check, IM9); status as a Prisma `enum` with the
    same values in `packages/shared/src/enums.ts` (D07, G12, D06).
 5. Relations with `onDelete: Restrict` for history and posted records; an `@@index` on every FK column (D02).
 6. Indexes for the list query and every filter and sort column; a GIN trigram index for `contains`

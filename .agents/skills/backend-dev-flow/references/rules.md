@@ -110,7 +110,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | D04 | MUST write raw SQL only as tagged templates (`$queryRaw\`…\``, `Prisma.sql`, `Prisma.join`); never `$queryRawUnsafe`/`$executeRawUnsafe`; `Prisma.raw` only for code constants | sec (BSEC003) + review |
 | D05 | MUST take dynamic sort columns from a `z.enum` whitelist in `@erp/shared` and map them in code, never from raw input | review |
 | D06 | MUST keep the Prisma schema valid and the client generated, and keep Prisma enums equal to `@erp/shared/enums` | verify (`prisma validate`, `parity`) |
-| D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), fractional quantities as `Decimal` (whole-unit FG stock is `Int`), calendar dates as `@db.Date`, and never do float arithmetic on them | review |
+| D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), every stock and issuance quantity as `Decimal(18,2)` (an item with the FG role takes whole values by a service check, IM9, not by an `Int` column), calendar dates as `@db.Date`, and never do float arithmetic on them | review |
 | D08 | MUST update counters and stock atomically (`{ increment }`/`{ decrement }` with a `where` guard, or a single SQL statement), never read-modify-write | test + review |
 | D09 | MUST NOT run a query inside a loop over rows (N+1); batch with `include`, `in`, `Prisma.join`, or `unnest`. Never loop a per-row database helper in a bulk writer (L145) | review |
 | D10 | MUST paginate lists with `GetPagination(page, take)`, a hard `take` maximum in the Query schema, a stable tie-break order, and `PaginatedResponse<T, Q>` | review |
@@ -128,7 +128,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | H03 | MUST take path and query input only through `validate("param"\|"query", Schema)` with `zQueryNumber`/`zQueryBool`; never read `c.req.param()`/`c.req.query()` raw | review |
 | H04 | MUST return DTOs mapped from rows (`mapResponse`), never a raw Prisma row; no credential or token field in a response schema | sec (BSEC004) + review |
 | H05 | MUST return through `sendSuccess(c, data, status)` or `csvResponse`; status codes: 200 read/update, 201 create, 202 job enqueued, 4xx from `AppError` | conv (R004) + test |
-| H06 | MUST NOT make a breaking contract change without telling the user and updating `apps/web` in the same change. Never add a key to a `.strict()` response schema a deployed client parses; add the data in a new field elsewhere (L034) | verify (`web` typecheck) |
+| H06 | MUST NOT make a breaking contract change without telling the user and updating `apps/web` in the same change. Never add a key to a `.strict()` response schema a deployed client parses; add the data in a new field elsewhere (L034). Removing an enum or status value is breaking (item master removed `PENDING`, `FAVOURITE`, and the pair fields with the web fix in one branch). A contract change after the contract lock goes through `be`, then into `fe` by merge | verify (`web` typecheck) |
 | H07 | MUST commit the migration (when the schema changes), shared schemas, enums, and permission keys as the contract lock before consumers start; register a route only with its real handler; enum parity green at the lock, module parity (`--strict`) green after the `be` track merges | parity + review |
 
 ## S — Security (detail: `rules/security.md`)

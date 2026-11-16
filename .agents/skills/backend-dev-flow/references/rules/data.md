@@ -107,8 +107,8 @@ switch (query.sortBy) { case "name": column = Prisma.sql`"row"."name"`; break; /
 | Data | Prisma | Why |
 |---|---|---|
 | Money, price, rate | `Decimal @db.Decimal(p, s)` (`unit_price` 20,4; amounts 18,2) → `Prisma.Decimal` | Floats round; `0.1 + 0.2 !== 0.3` |
-| Fractional quantity (RM stock, movements, documents) | `Decimal @db.Decimal(18, 2)` | Same reason |
-| Whole-unit quantity (FG stock) | `Int` | FG counts pieces; follow the existing column |
+| Quantity (stock, issuance, movements, documents) | `Decimal @db.Decimal(18, 2)` | Same reason. `item_stocks` and `item_issuances` hold every item, so the column cannot be `Int` |
+| Whole-unit quantity (an item with the FG role) | the same `Decimal(18, 2)` column; the service refuses a fractional value with `STOCK_QTY_NOT_WHOLE` (IM9) | The role decides, not the column type. Do not add an `Int` column for FG pieces |
 | Timestamp | `DateTime @default(now())`, `updated_at DateTime @updatedAt` | Set by the database or Prisma, never by the client (S10) |
 | Calendar date (period, occurred on) | `DateTime @db.Date` | A date is not a timestamp |
 | Internal id | `String @id @default(uuid())` (newer tables) or `Int @id @default(autoincrement())` | Follow the neighbor table |
@@ -133,8 +133,9 @@ if (r.count === 0) throw new BadRequestError("Stok tidak cukup");
 ```
 
 Stock postings go through `postStockEntries` (`src/lib/stock-ledger.ts`). It locks the rows in
-a fixed order and writes the balance and the movement together. Do not write `fg_stocks` or
-`rm_stocks` directly.
+a fixed order and writes the balance and the movement together. Lock the item rows first with
+`lockItems` (`src/lib/item-lock.ts`, D14). Write `item_stocks` only through the ledger. The old
+`fg_stocks` and `rm_stocks` tables are frozen (IM16): no code writes them.
 
 ## D09 — No N+1
 
@@ -259,7 +260,7 @@ model Supplier {
 
 ```sql
 -- migration.sql (created with --create-only): named CHECK constraints
-ALTER TABLE "fg_stocks" ADD CONSTRAINT "fg_stocks_qty_nonnegative_check" CHECK ("qty" >= 0);
+ALTER TABLE "item_stocks" ADD CONSTRAINT "item_stocks_qty_check" CHECK ("qty" >= 0 OR "stock_condition" = 'GOOD');
 ```
 
 - Name every constraint and partial index (`map:` or `ADD CONSTRAINT <name>`).
