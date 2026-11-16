@@ -98,7 +98,7 @@ Notes (decisions a skill template cannot show):
 Filled by `github-tracking` after the approval.
 
 - Milestone: 23 (`auth-hardening`, exists)
-- Issues: #341 (`track:be`, exists)
+- Issues: #341 (`track:be`, exists; the track checklist T6–T8, G1–G2 was appended to its body on 2026-11-16)
 - Branch cleanup: `PENDING`
 
 ## Ledger
