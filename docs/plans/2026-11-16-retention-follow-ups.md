@@ -1,0 +1,57 @@
+# Plan: retention follow-ups
+
+Date: 2026-11-16 · Branch: `docs/retention-follow-ups` (flow §2.0) · Tier: Fast · Job: docs
+Modules: [auth](../modules/auth/README.md)
+
+## Brief
+
+- Goal: close the follow-ups of PR #342 (refresh token retention). Lessons L170 and L171 have no
+  guard yet, and `docs/modules/auth/flow.md` does not name two details of the built job.
+- Expected result: the rule of L170 is in `feature-discovery` step 6, and the rule of L171 is in
+  `backend-testing` → Environment and isolation. Both lessons name that line as their guard.
+  `flow.md` names the `batches` result field and the BullMQ `lockDuration`.
+- Non-goals: no fold of other lessons (13 active, under the threshold of 15); no code change;
+  no change to issue #340.
+
+## Design
+
+- T1: add one rule line to `.agents/skills/feature-discovery/SKILL.md` step 6 item 2, after the
+  sentence on the recommended default. It ends with `(L170)`. Set the L170 `Guard` to that line.
+- T2: add one rule line to the `Rules:` list of `.agents/skills/backend-testing/SKILL.md` →
+  Environment and isolation. It ends with `(L171)`. Set the L171 `Guard` to that line.
+- T3: in `docs/modules/auth/flow.md`, add `batches` to the two result labels of the sequence
+  diagram, and name `lockDuration` 600 s in the Jobs row. Source: `cleanup.worker.ts` on `main`
+  (`5ac20974f`), and the low finding of `docs/reviews/2026-11-16-refresh-token-retention-code-branch-r1.md`.
+- Reason: a lesson without a guard repeats (`lessons-learned` → How to write one, step 4).
+- Coverage: Clear — the rules, their evidence, and the code facts are in L170, L171, and PR #342; no question open.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `.agents/skills/feature-discovery/SKILL.md`, `docs/lessons/L170-cite-read-neighbor-behavior.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow` | – |
+| T2 | docs | ARC | docs | `.agents/skills/backend-testing/SKILL.md`, `docs/lessons/L171-env-test-child-cwd.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | – |
+| T3 | docs | ARC | docs | `docs/modules/auth/flow.md` | `module-documentation` | `git diff --check`; each changed fact matches `apps/api/src/modules/auth/cleanup/cleanup.worker.ts` | – |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; `.agents/` changes, flow §2.0; one DESIGN-stage review of `git diff <base>..<head>` plus this plan mini)
+- Review cap: 2
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — docs-only change.
+
+Lessons: PENDING
