@@ -55,9 +55,12 @@ Modules: [auth](../modules/auth/README.md)
 | task | T2 | claude:sonnet | `3c3b5389c` → `052d1a82d` | `lessons.ts check` | 0 | rule bullet in `backend-testing` → Environment and isolation; L171 Guard |
 | task | T3 | claude:sonnet | `052d1a82d` → `a851c93e4` | `git diff --check`; facts against `cleanup.worker.ts:14,19,35-36` | 0 | `docs/modules/auth/flow.md` |
 | verify | T1–T3 recheck | claude:claude-opus-5-5 | `a851c93e4` | `lessons.ts check`; `check:workflow`; `git diff --check`; sentence length; twin grep in `.agents`, `AGENTS.md`, `docs/conventions`, the flow | 0; 0 error; clean; 16 and 18 words; each rule once | session output |
+| review-DESIGN | r1 | agy:gemini-3.8-flash-high (high) | `e75afdd74` | `.agents/prompt-review.md` stage DESIGN (workflow docs), diff `5ac20974f..e75afdd74` + plan mini | APPROVED, `e75afdd74`, 0 high/medium; 1 low accepted as a risk | `docs/reviews/2026-11-16-retention-follow-ups-design-r1.md` |
 
 ## Record
 
 QA report: n/a — docs-only change.
 
-Lessons: PENDING
+Verify (docs-only, no build or app test): `lessons.ts check` ok; `bun run check:workflow` 0 error; `git diff --check` clean.
+
+Lessons: L172 (an absolute `Edit` rule needs `//`), written on its own `docs/` branch with the `transports.md` fix (user decision); L170 and L171 now have their skill guards
