@@ -154,9 +154,20 @@ Exports and a read of issuance data apply.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Read without permission | A token without `forecast:read` calls the list or a report | 403 `FORBIDDEN`; no token: 401 | S01 | planned | planned |
-| AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 report cap | S18 | planned | planned |
+| AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 `BAD_REQUEST` report cap | S18 | planned | planned |
 | AB3 | Sort or column injection | `sort_by` or a report column outside the whitelist | 422 `VALIDATION_ERROR` | S06 | planned | planned |
-| AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 400/422 membership error; the FG never appears | S09, `table-reports.md` | planned | planned |
+| AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 409 `CONFLICT` membership error (`apps/api/src/lib/table-report.ts:10-15`); the FG never appears | S09, `table-reports.md` | planned | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D10, FD04 | List mode `paged`, take 1–100, default 25 | user Q7; [ui.md](ui.md) |
+| S01, S05 | `forecast:read` on every endpoint; no row scope | user Q4; FG and issuance data have no warehouse or outlet scope |
+| S18 | Range ≤ 24 months; reports ≤ 50,000 rows; 16 MiB report body | user Q2, Q8; `docs/modules/table-reports.md` |
+| H06 | Additive contract only; the inventory issuance contract does not change | [api.md](api.md) |
+| A-rules (no cross-feature service import) | Own service reads inventory tables through Prisma; own channel endpoint | design D1; [flow.md](flow.md) |
+| D11 | N/A: read-only, no model | [data.md](data.md) |
 
 ## Coverage
 
@@ -192,6 +203,8 @@ Exports and a read of issuance data apply.
 - Q6: Row order? → A: total qty descending, user-sortable by name, code, total (user, default)
 - Q7: List mode? → A: paged (user, default)
 - Q8: Reports? → A: CSV and print through table reports (user, default)
+- D1 (design): Channel options source? → A: new `GET /api/app/forecast/sales-analytics/channels` with `forecast:read`; the inventory channel route keeps its keys (user, default)
+- D2 (design): Summary in the list response or apart? → A: separate `GET .../summary`; search, sort, and page do not refetch it (user, default)
 - ASSUMPTION: page size default 25, maximum 100, like the other lists → `feature-design` confirms against the FG issuance contract
 - ASSUMPTION: search matches FG name or code, case-insensitive → as the FG issuance list
 - ASSUMPTION: the menu item "Sales Analytics" sits in the Forecast group after "Forecast Others" → `ui.md` shows it
