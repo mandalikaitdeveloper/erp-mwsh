@@ -38,6 +38,7 @@ import { Route as applicationMasterChargeCategoryIndexRouteImport } from './app/
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationMeSsoAuthorizeRouteImport } from './app/(application)/me/sso/authorize'
 import { Route as applicationOutletSlugIndexRouteImport } from './app/(application)/outlet/$slug/index'
 import { Route as applicationOutletBardatIndexRouteImport } from './app/(application)/outlet/bardat/index'
 import { Route as applicationOutletBardatUploadRouteImport } from './app/(application)/outlet/bardat/upload'
@@ -250,6 +251,12 @@ const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
     path: '/me/address/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMeSsoAuthorizeRoute =
+  applicationMeSsoAuthorizeRouteImport.update({
+    id: '/me/sso/authorize',
+    path: '/me/sso/authorize',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOutletSlugIndexRoute =
@@ -567,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
@@ -645,6 +653,7 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
@@ -726,6 +735,7 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
+  '/(application)/me/sso/authorize': typeof applicationMeSsoAuthorizeRoute
   '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/(application)/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
@@ -807,6 +817,7 @@ export interface FileRouteTypes {
     | '/user/'
     | '/warehouse/'
     | '/forecast/recipe/import'
+    | '/me/sso/authorize'
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
@@ -885,6 +896,7 @@ export interface FileRouteTypes {
     | '/user'
     | '/warehouse'
     | '/forecast/recipe/import'
+    | '/me/sso/authorize'
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
@@ -965,6 +977,7 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/forecast/recipe/import'
+    | '/(application)/me/sso/authorize'
     | '/(application)/outlet/bardat/upload'
     | '/(application)/outlet/sales/safety-stock'
     | '/(application)/outlet/sales/upload'
@@ -1232,6 +1245,13 @@ declare module '@tanstack/react-router' {
       path: '/me/address'
       fullPath: '/me/address/'
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/me/sso/authorize': {
+      id: '/(application)/me/sso/authorize'
+      path: '/me/sso/authorize'
+      fullPath: '/me/sso/authorize'
+      preLoaderRoute: typeof applicationMeSsoAuthorizeRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/outlet/$slug/': {
@@ -1618,6 +1638,7 @@ interface applicationRouteRouteChildren {
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
+  applicationMeSsoAuthorizeRoute: typeof applicationMeSsoAuthorizeRoute
   applicationOutletBardatUploadRoute: typeof applicationOutletBardatUploadRoute
   applicationOutletSalesSafetyStockRoute: typeof applicationOutletSalesSafetyStockRoute
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
@@ -1695,6 +1716,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
+  applicationMeSsoAuthorizeRoute: applicationMeSsoAuthorizeRoute,
   applicationOutletBardatUploadRoute: applicationOutletBardatUploadRoute,
   applicationOutletSalesSafetyStockRoute:
     applicationOutletSalesSafetyStockRoute,
