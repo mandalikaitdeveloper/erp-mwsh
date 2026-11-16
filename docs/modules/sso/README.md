@@ -245,6 +245,8 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | A08 | `auth` and `user` enqueue the end-session job; they import no `sso` service | No cross-feature service import |
 | H06 | Integration client detail response: additive SSO fields only | Existing admin screen keeps working |
 | S02 | Every issued code and every refused satellite login writes an activity log row | BR8, Q12 |
+| D14 | One transaction-scoped advisory lock per account serialises refresh, logout, every refresh revocation, and the `SsoSession` insert | BR13: a revocation must see every token and session of the account (CODE review be r1, b6-F1, b5-F1) |
+| S21 (exception) | The back-channel logout URI may resolve to a private address only when its host is in the operator env allowlist `OIDC_BACKCHANNEL_ALLOWED_HOSTS`; loopback, link-local, metadata, and multicast stay blocked; the connection is pinned to the checked address | Satellite apps run on the internal network (user decision 2026-11-16) |
 
 ## Coverage
 

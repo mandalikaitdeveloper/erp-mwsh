@@ -47,9 +47,9 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 - Signing key rotation is an operator step: add the new key, deploy, wait at least the ID token
   lifetime, remove the old key. The user owns the deploy; the plan writes it as a Rollout note.
 - The back-channel logout delivery refuses loopback, link-local, metadata, and multicast addresses
-  after DNS resolution at each attempt. DNS rebinding between that check and the connect stays a
-  residual low risk, because `fetch` cannot pin the resolved address; only an integration admin can
-  set the logout URI (be security review 2026-11-16, F2).
+  after DNS resolution at each attempt, and pins the connection to the checked address. A private
+  address is allowed only for a host in the operator allowlist `OIDC_BACKCHANNEL_ALLOWED_HOSTS`
+  (S21 exception, user decision 2026-11-16).
 - If the "End SSO sessions" enqueue fails, the satellite session lasts until its own expiry.
   The error is logged.
 - The Integration API (server-to-server) keeps API keys (spec 2026-10-15 D4). The next
