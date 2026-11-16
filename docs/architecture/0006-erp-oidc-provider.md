@@ -18,7 +18,9 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 
 1. ERP is an OpenID Connect provider for the authorization code grant with PKCE `S256` only,
    for confidential clients only (RFC 9700). No implicit grant, no access token for the ERP
-   API, no refresh token, no dynamic client registration.
+   API, no refresh token, no dynamic client registration. The token response still carries a
+   random opaque `access_token`, because RFC 6749 §5.1 requires the field; ERP never stores or
+   accepts it.
 2. The provider is a small module on `jose`, not `oidc-provider`. It covers only the
    discovery document, JWKS, the token endpoint, the authorize step, and the back-channel
    logout token.

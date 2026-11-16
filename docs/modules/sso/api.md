@@ -29,8 +29,11 @@ Under `apps/api/src/modules/oidc/`, outside `/api/app/*`, like `modules/integrat
 
 The token endpoint answers in the OAuth error format (RFC 6749 §5.2: `error`,
 `error_description`), not the ERP envelope, because satellite apps use standard OIDC libraries.
-It sends `Cache-Control: no-store`. It returns no access token for the ERP API and no refresh
-token (Q4).
+It sends `Cache-Control: no-store`. It returns no refresh token. RFC 6749 §5.1 requires
+`access_token` in every token response, and `openid-client` v6 refuses a response without it, so
+the response carries a random opaque `access_token` with `token_type: Bearer`. ERP never stores it
+and no route accepts it: there is still no access token for the ERP API (Q4; be security review
+2026-11-16, F6).
 
 ## Integration client admin (extended)
 
