@@ -45,7 +45,7 @@ See the [module findings and assumptions](../modules/forecast/model-label/README
 | T8 | be | BE | RM print | `apps/api/src/modules/application/forecast/rm/rm-forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing RM service and route cases for AC3–AC6. Cover Master RM, Recommendation sources, FG active suppression, Others queries, and old requests. Compare the model with list data for the same horizon. Assert 422 on the RM CSV route for the selector. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T7 |
 | T9 | be | BE | self-review | – | backend-security-review | – | Check existing guards and report scope. Run the API typecheck and record the security review. | T8 |
 | T10 | be | BE | hand-off | – | none (hand-off) | – | Record the backend commit and review result for ARC. | T9 |
-| T11 | fe | FE | Forecast lists | `apps/web/src/features/forecast/components/{index.tsx,columns.tsx}`, `rm/components/{index.tsx,columns.tsx}`, `apps/web/src/test/forecast/**/components/` | frontend-dev-flow, frontend-design, frontend-ui, frontend-testing | FT02, DS-G03 | Verify AC1–AC4 with UI tests for mode and source. Cover a single model, mixed saved models, missing months, a narrow viewport, and 12 months. Run `bun run --cwd apps/web test:ui src/test/forecast`. Use the selected mockup as visual reference. | T6 |
+| T11 | fe | FE | Forecast lists | `apps/web/src/features/forecast/components/{index.tsx,columns.tsx}`, `rm/components/{index.tsx,columns.tsx,recommendation-columns.tsx}, `model-label.ts`, `components/forecast-model-summary.tsx``, `apps/web/src/test/forecast/**/components/` | frontend-dev-flow, frontend-design, frontend-ui, frontend-testing | FT02, DS-G03 | Verify AC1–AC4 with UI tests for mode and source. Cover a single model, mixed saved models, missing months, a narrow viewport, and 12 months. Run `bun run --cwd apps/web test:ui src/test/forecast`. Use the selected mockup as visual reference. | T6 |
 | T12 | fe | FE | PDF rendering | `apps/web/src/features/forecast/{forecast.service.ts,use.forecast-report.ts,components/forecast-print.ts}`, `rm/{rm.service.ts,use.planning-report.ts,planning-report.ts}`, `apps/web/src/test/reports/forecast-reports{.test.tsx,.service.test.ts}` | frontend-dev-flow, frontend-api-client, frontend-testing, print-report | FT02, FD02, FS03, DS-P01 | Add failing client and renderer tests for AC1–AC5. Check name-cell placement, identity, omitted columns, escaping, and CSV. Run `bun run --cwd apps/web test:logic src/test/reports` and `bun run --cwd apps/web test:ui src/test/reports`. Run web typecheck and `bun scripts/check-parity.ts --strict`. | T8, T11 |
 | T13 | fe | FE | self-review | – | frontend-security-review | – | Verify print escaping and record security evidence. | T12 |
 | T14 | fe | FE | hand-off | – | none (hand-off) | – | Record the frontend commit and review result for ARC. | T13 |
@@ -100,7 +100,7 @@ Run live browser or E2E steps only after the user approves that verification.
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
 - QA report: `docs/qa/2026-11-16-forecast-model-label.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `4577cbbde`
 - Fork SHA: `n/a` for inline transport
 - Base commit: `411a3d81b394b1ab0333fb9ed75cf5ff03202c63`
 - Environment per track: local `erp_forecast_model_label_development` and `erp_forecast_model_label_test`, isolated Redis on port 56391, indexes 0 and 2
@@ -112,3 +112,6 @@ Run live browser or E2E steps only after the user approves that verification.
 | self-review SA | T2 | Codex | 370426e18 to 9b72e5105 | User scope and AC mapping | 0 | BR1–BR7 and screen and print cases |
 | self-review ARC | T5 | Codex | 223231621 to 2e49ca26e | Plan and contract review | 0 | Claude Sonnet DESIGN and PLAN approvals |
 | preflight | T4 | Codex | 411a3d81b | Shared gate, strict parity, API gate, and report tests | 0 | 1344 shared tests, 23 API architecture tests, 13 report tests |
+| contract | T4 | Codex | 138b5a8e8 to 4577cbbde | Shared gate, API and web typechecks, strict parity | 0 | 1349 shared tests passed. New schema and resolver tests failed before the change. |
+| baseline | T6 | Codex | 411a3d81b | Web conventions, arch, typecheck, and logic | 0 | Retried Vitest with the supported host runtime. 2695 logic tests passed. |
+| build | T7 | Codex | 4577cbbde to 3728789b9 | Focused FG report tests | 0 | Two focused cases passed after observing the expected rejection before the change. |
