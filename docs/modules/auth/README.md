@@ -5,6 +5,7 @@ Status: implemented (login, refresh, logout); refresh token retention planned
 Owner modules: backend `apps/api/src/modules/auth/`; contract `packages/shared/src/auth/`
 Base path: `/api/auth`
 Legacy docs: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` (behavior before this folder)
+Design: [data.md](data.md), [flow.md](flow.md) (no `api.md`, no `ui.md`: the change adds no endpoint and no screen)
 Plans: [2026-11-16-refresh-token-retention](../../plans/2026-11-16-refresh-token-retention.md)
 
 ## Purpose
@@ -159,7 +160,12 @@ The change touches session data. Each row becomes one test (T11).
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Hard delete after the retention period, in batches | The row has no use after `expires_at` + 30 days, and UU 27/2022 Article 9(h) asks for deletion after retention |
-| J01–J03 | Repeatable BullMQ job with a Redis `SET NX` lock released in `finally` | ADR 0003; the SSO session cleanup pattern |
+| J01–J03 | Repeatable BullMQ job in the worker process, with a Redis `SET NX` lock released in `finally`; a retry deletes nothing twice | ADR 0003; the SSO session cleanup pattern |
+| J06 | The processor parses the empty payload, then makes one service call | BSEC005 |
+| J07 | New queue name `REFRESH_TOKEN_CLEANUP` in `QUEUES` | Queue names live in one place |
+| J09 | Fixed `jobId` `refresh-token-cleanup-cron`, pattern `0 4 * * *`, `tz: Asia/Jakarta` | One schedule across worker restarts (BR4) |
+| C05 | Batches of at most 1,000 ids, run one after another; worker `concurrency` 1 | Bounded work on a large first run |
+| A08 | No cross-module import: the job touches only `refresh_tokens` | [flow.md](flow.md#jobs-and-cross-module-calls) |
 
 ## Coverage
 
