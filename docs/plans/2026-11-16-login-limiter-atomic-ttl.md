@@ -42,8 +42,20 @@ Modules: [auth](../modules/auth/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet | `81306fb1e` → `2126a2277` | `bun --cwd apps/api test src/test/auth/auth.login-limiter.test.ts`; `src/test/auth/` + `rate-counter.test.ts`; `typecheck:heap` | RED 1 pass 4 fail → GREEN 5 pass; 98 pass; 0 | `/tmp/login-limiter/out.txt` |
+| verify | T1 recheck | claude:claude-opus-5-5 | `2126a2277` | `src/test/auth/` + `rate-counter.test.ts`; the new test against the service of `81306fb1e` | 98 pass 0 fail; old service: 1 pass 4 fail | session output; the probe swapped `auth.service.ts` in the checkout and restored it (`git status` clean); next time in a `/tmp` worktree (flow §8.1) |
+| security | T1 | claude:claude-opus-5-5 | `2126a2277` → `6cb1ab2fb` | `backend-security-review`; `check:security` (merge base `5ac20974f`) twice | 0 findings; PASS (4 files, 1 scope), same line on rerun | `docs/reviews/2026-11-16-login-limiter-atomic-ttl-be-security.md` |
 
 ## Record
+
+Bug: a login counter `login_attempts:*` can exist without a TTL; past its limit, every login of that account and IP pair (10) or IP (30) gets 429 with no end.
+Root cause: `assertLoginRateLimit` ran `INCR` and `EXPIRE` as two commands and called `EXPIRE` only at count 1, so a failed `EXPIRE` or a key without a TTL was never repaired — evidence: `apps/api/src/modules/auth/auth.service.ts:69-75` at `5ac20974f`; RED test output (4× `Received: -1`).
+Fix: `assertLoginRateLimit` counts with `countWithinWindow(key, LOGIN_ATTEMPT_WINDOW_SEC)`, one Lua script that also repairs a missing TTL (`2126a2277`).
+Test: `apps/api/src/test/auth/auth.login-limiter.test.ts` — 1 pass 4 fail before, 5 pass after.
+Verification: `src/test/auth/` + `src/test/lib/rate-counter.test.ts` 98 pass 0 fail; `typecheck:heap` 0; `check:security` PASS (4 changed files, 1 security scope). The full gate follows in `branch-finish` §2.
+Security: none — checked: the 4 auth routes, the Lua script inputs (sha256 key, constant window), the limits, the 429 message, the check order, the reset after a successful login, and every OWASP row (`docs/reviews/2026-11-16-login-limiter-atomic-ttl-be-security.md`).
+Review: PENDING (CODE, `agy:gemini-3.8-flash-high` high)
+Related risks: a key that is stuck today in a deployment heals on its next login attempt, then expires 900 s later; no manual Redis cleanup is needed.
 
 QA report: n/a — solo mode, and the fix adds no endpoint, screen, or form.
 
