@@ -35,11 +35,11 @@ Modules: [auth](../modules/auth/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-16 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; `.agents/` changes, flow §2.0; one DESIGN-stage review of `git diff <base>..<head>` plus this plan mini)
+- Main executor: `claude:sonnet` (user, Plan stop); headless `claude -p --model sonnet` in this worktree, `--max-budget-usd 5` (the cap the user set for this executor on PR #342)
+- Code reviewer: `agy:gemini-3.8-flash-high`, effort `high` (user, Plan stop); one DESIGN-stage review of `git diff 5ac20974f..<head>` plus this plan mini (flow §2.0, `.agents/` changes)
 - Review cap: 2
 - Finish: stop before push
 - Team mode: solo
