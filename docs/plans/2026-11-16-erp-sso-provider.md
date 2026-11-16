@@ -201,3 +201,4 @@ The user owns the server deploy. Constraints only:
 | review-CODE-branch | r2 | codex:gpt-6-luna medium | 5ee0da8ef | 1 slice (docs delta) | APPROVED · 5ee0da8ef · 0 | `docs/reviews/2026-11-16-erp-sso-provider-code-branch-r2.md` |
 | qa | T26, T27 | claude:claude-opus-5-5 (QA, read-only on code) | a87a9c36 | QA report: BB1–BB22 pending the user run, WB1–WB18 PASS | PENDING | `docs/qa/2026-11-16-erp-sso-provider.md` |
 | review-QA-final | r1 | codex:gpt-6-luna medium | a87a9c36 | `codex exec -s read-only` | REVISE · a87a9c36 · 2 medium | `docs/reviews/2026-11-16-erp-sso-provider-qa-final-r1.md` |
+| review-QA-final | r2 | codex:gpt-6-luna medium | a87a9c36 → d6d6f7051 | `codex exec -s read-only` (delta) | APPROVED · d6d6f7051 · 0 | `docs/reviews/2026-11-16-erp-sso-provider-qa-final-r2.md` |
