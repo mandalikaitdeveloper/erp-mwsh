@@ -5,6 +5,7 @@ import * as projectionService from "../../../modules/application/prodev/projecti
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "../../../modules/application/prodev/forecast/forecast.schema.js";
 import { runForecastEngine, type ForecastModelKey } from "../../../lib/planning/forecast.engine.js";
 import { leadTimeFactor, normalizeEngineForecast, resolveMae, safetyStockQty } from "../../../lib/planning/forecast.formula.utils.js";
+import { lockWaiters, waitUntil } from "../../forecast/discontinue/discontinue.fixtures.js";
 import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinForecastSetting } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
@@ -267,5 +268,31 @@ describe("read", () => {
       [2031, 6, 70, false], [2031, 7, 80, false], [2031, 8, 90, false],
     ]);
     await expect(forecastService.read(UNKNOWN_ID)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("N3, IM4: the member forecast parameters are read after the item lock", () => {
+  test("a run that waits for the item lock uses the z value committed while it waited", async () => {
+    const { projection, newMain } = await seedProjection();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${newMain.id} FOR UPDATE`;
+      taken();
+      await gate;
+      await tx.finishGoodForecastParam.update({ where: { fg_id: newMain.id }, data: { z_value: 3.3 } });
+    }, { timeout: 20_000 });
+    await lockTaken;
+
+    const running = forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
+    await waitUntil(async () => (await lockWaiters()) >= 1);
+    release();
+    await holder;
+    await running;
+
+    const expected = expectedRun(MAIN_SERIES, "LINEAR_REGRESSION", { z: 3.3 });
+    expect(Number((await rowsOf(newMain.id))[0]!.safety_quantity)).toBeCloseTo(expected.safety, 2);
   });
 });

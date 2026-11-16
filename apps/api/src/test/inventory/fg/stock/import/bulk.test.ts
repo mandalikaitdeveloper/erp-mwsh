@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import { applyFGStockImport } from "../../../../../modules/application/inventory/fg/stock/import/bulk/bulk.upsert.js";
+import { lockWaiters, waitUntil } from "../../../../forecast/discontinue/discontinue.fixtures.js";
 import { deleteItems, seedItem } from "../../fg-item.fixture.js";
 
 const ACTOR = "bulk-test@test.local";
@@ -263,14 +264,14 @@ describe("applyFGStockImport — item state under the item lock", () => {
 });
 
 describe("applyFGStockImport zero rows", () => {
-  test("QTY 0 with no stock history is a no-op: unchanged, no row, no movement", async () => {
+  test("QTY 0 with no stock history is unchanged: the period row is created (IM8), no movement", async () => {
     const item = await seedFg("8");
     const wh = await seedWh("8");
 
     const result = await applyFGStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
-    expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(0);
+    expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(1);
     expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
   });
 
@@ -320,7 +321,7 @@ describe("applyFGStockImport zero rows", () => {
     const result = await applyFGStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1 });
-    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(0);
+    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(1);
   });
 
   test("mixed batch: no-op zeros are counted unchanged while real rows apply", async () => {
@@ -420,18 +421,47 @@ describe("applyFGStockImport — unchanged qty in a month without its own row", 
     expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(2);
   });
 
-  test("QTY 0 on a carried balance of 0 writes no period row", async () => {
-    // A month without a row already reads 0, so the batched no-op shortcut stays (README BR6).
+  test("IM8, D14: QTY 0 on a carried balance of 0 still creates the period row (a confirmed count), without a movement", async () => {
     const item = await seedFg("5");
     const wh = await seedWh("zfg");
+    const lastMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
     await prisma.itemStock.create({
-      data: { item_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
+      data: { item_id: item.id, location_id: wh.id, period_month: lastMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
     });
 
     const result = await applyFGStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
-    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(0);
+    const created = await stockOf(item.id, wh.id, "GOOD");
+    expect([Number(created?.qty), Number(created?.qty_before)]).toEqual([0, 0]);
     expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
+  });
+
+  test("IM8, D14: a post that commits after the preview cannot leave a nonzero balance when the CSV says 0", async () => {
+    const item = await seedFg("6");
+    const wh = await seedWh("zfg-race");
+    await prisma.itemStock.create({
+      data: { item_id: item.id, location_id: wh.id, period_month: periodMonth, qty: 0, qty_before: 0, updated_by: ACTOR },
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${item.id} FOR UPDATE`;
+      taken();
+      await gate;
+      await tx.itemStock.updateMany({ where: { item_id: item.id, location_id: wh.id, period_month: periodMonth }, data: { qty: 5 } });
+    }, { timeout: 20_000 });
+    await lockTaken;
+
+    const importing = applyFGStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
+    await Promise.race([importing, waitUntil(async () => (await lockWaiters()) >= 1)]);
+    release();
+    await holder;
+    const result = await importing;
+
+    expect(result).toMatchObject({ applied: 1, skipped: 0 });
+    expect(Number((await stockOf(item.id, wh.id, "GOOD"))?.qty)).toBe(0);
   });
 });

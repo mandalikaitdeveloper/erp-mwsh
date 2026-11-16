@@ -3,20 +3,40 @@ import {
   ITEM_OPTIONS_MAX_TAKE,
   QueryItemOptionsSchema,
   ResponseItemOptionSchema,
+  ResponseItemOptionsSchema,
 } from "./item-options.schema.js";
 
-describe("PO line picker query (IM15)", () => {
-  test("defaults to 25 and trims the search", () => {
-    expect(QueryItemOptionsSchema.parse({})).toEqual({ take: 25 });
-    expect(QueryItemOptionsSchema.parse({ search: "  atomizer ", supplier_slug: "sup-a", take: "10" })).toEqual({
-      search: "atomizer", supplier_slug: "sup-a", take: 10,
+describe("PO line picker query (IM15, api.md)", () => {
+  test("defaults to page 1 and take 25 and trims the search", () => {
+    expect(QueryItemOptionsSchema.parse({})).toEqual({ page: 1, take: 25 });
+    expect(QueryItemOptionsSchema.parse({ search: "  atomizer ", supplier_slug: "sup-a", page: "2", take: "10" })).toEqual({
+      search: "atomizer", supplier_slug: "sup-a", page: 2, take: 10,
     });
   });
 
-  test("caps take and refuses unknown keys", () => {
-    expect(QueryItemOptionsSchema.safeParse({ take: String(ITEM_OPTIONS_MAX_TAKE + 1) }).success).toBe(false);
+  test("take is capped at 100 and page starts at 1", () => {
+    expect(ITEM_OPTIONS_MAX_TAKE).toBe(100);
+    expect(QueryItemOptionsSchema.parse({ take: "100" }).take).toBe(100);
+    expect(QueryItemOptionsSchema.safeParse({ take: "101" }).success).toBe(false);
     expect(QueryItemOptionsSchema.safeParse({ take: "0" }).success).toBe(false);
-    expect(QueryItemOptionsSchema.safeParse({ page: "2" }).success).toBe(false);
+    expect(QueryItemOptionsSchema.safeParse({ page: "0" }).success).toBe(false);
+    expect(QueryItemOptionsSchema.safeParse({ page: "1.5" }).success).toBe(false);
+  });
+
+  test("refuses an unknown key and a long search", () => {
+    expect(QueryItemOptionsSchema.safeParse({ sortBy: "name" }).success).toBe(false);
+    expect(QueryItemOptionsSchema.safeParse({ search: "x".repeat(101) }).success).toBe(false);
+  });
+});
+
+describe("PO line picker paged response", () => {
+  const row = { slug: "atomizer", sku: "ATM-5", name: "Atomizer 5ml", unit: null, item_kind: "GENERAL", roles: [], suppliers: [] };
+
+  test("uses the PaginatedResponse envelope", () => {
+    const parsed = ResponseItemOptionsSchema.parse({ items: [row], total: 1, page: 1, take: 25, query: { page: 1, take: 25 } });
+    expect(parsed.items).toHaveLength(1);
+    expect(ResponseItemOptionsSchema.safeParse([row]).success).toBe(false);
+    expect(ResponseItemOptionsSchema.safeParse({ items: [row], total: -1, page: 1, take: 25, query: { page: 1, take: 25 } }).success).toBe(false);
   });
 });
 

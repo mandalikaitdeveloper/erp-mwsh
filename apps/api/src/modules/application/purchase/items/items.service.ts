@@ -1,11 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryItemOptionsDTO, ResponseItemOptionDTO } from "./items.schema.js";
 
 /*
  * PO line picker (docs/modules/inventory/item-master IM15, IM26): the items a PO line can take, of any
- * kind. A DISCONTINUE item and an item in Trash are left out (IM15: a new line refuses them). Supplier
- * rows follow the supplier read access of the caller (IM19): a fragrance supplier needs the fragrance key.
+ * kind, paged. A DISCONTINUE item is listed (a PO save refuses it with ITEM_DISCONTINUED, IM15); an item in
+ * Trash is left out. Supplier rows follow the supplier read access of the caller (IM19): a fragrance
+ * supplier needs the fragrance key.
  */
 
 export type SupplierReadAccess = { general: boolean; fragrance: boolean };
@@ -26,22 +28,23 @@ const roleActive = (detail: { removed_at: Date | null } | null): boolean => deta
 export const listItemOptions = async (
     query: QueryItemOptionsDTO,
     access: SupplierReadAccess,
-): Promise<ResponseItemOptionDTO[]> => {
+): Promise<PaginatedResponse<ResponseItemOptionDTO, QueryItemOptionsDTO>> => {
     const supplierWhere: Prisma.SupplierWhereInput = {
         deleted_at: null,
         ...supplierAccessWhere(access),
         ...(query.supplier_slug ? { slug: query.supplier_slug } : {}),
     };
-    const rows = await prisma.item.findMany({
-        where: {
-            deleted_at: null,
-            status: { not: "DISCONTINUE" },
-            ...(query.search
-                ? { OR: [{ name: { contains: query.search, mode: "insensitive" } }, { sku: { contains: query.search, mode: "insensitive" } }] }
-                : {}),
-            ...(query.supplier_slug ? { supplier_materials: { some: { supplier: supplierWhere } } } : {}),
-        },
+    const where: Prisma.ItemWhereInput = {
+        deleted_at: null,
+        ...(query.search
+            ? { OR: [{ name: { contains: query.search, mode: "insensitive" } }, { sku: { contains: query.search, mode: "insensitive" } }] }
+            : {}),
+        ...(query.supplier_slug ? { supplier_materials: { some: { supplier: supplierWhere } } } : {}),
+    };
+    const [total, rows] = await Promise.all([prisma.item.count({ where }), prisma.item.findMany({
+        where,
         orderBy: [{ name: "asc" }, { id: "asc" }],
+        skip: (query.page - 1) * query.take,
         take: query.take,
         select: {
             slug: true,
@@ -62,8 +65,8 @@ export const listItemOptions = async (
                 },
             },
         },
-    });
-    return rows.map((row) => {
+    })]);
+    const items = rows.map((row): ResponseItemOptionDTO => {
         const roles: ResponseItemOptionDTO["roles"] = [
             ...(roleActive(row.fg_detail) ? (["FG"] as const) : []),
             ...(roleActive(row.rm_detail) ? (["RM"] as const) : []),
@@ -85,4 +88,5 @@ export const listItemOptions = async (
             })),
         };
     });
+    return { items, total, page: query.page, take: query.take, query };
 };

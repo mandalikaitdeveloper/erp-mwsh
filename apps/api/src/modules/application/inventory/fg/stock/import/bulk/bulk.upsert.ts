@@ -53,28 +53,6 @@ async function resolveExactOrAsOf(
   return { qty: carried, qty_before: carried, exists: false };
 }
 
-const ZERO_LOOKUP_CHUNK = 1000;
-
-// QTY 0 where the stock as of the period is already 0 (or never existed) changes nothing;
-// resolve those with one batched read instead of a locked transaction per row.
-async function findNoOpZeroKeys(rows: BulkFGStockRow[], periodMonth: Date): Promise<Set<string>> {
-  const zeroRows = rows.filter((row) => row.qty === 0);
-  const noOp = new Set(zeroRows.map(rowKey));
-  for (let index = 0; index < zeroRows.length; index += ZERO_LOOKUP_CHUNK) {
-    const chunk = zeroRows.slice(index, index + ZERO_LOOKUP_CHUNK);
-    const latest = await prisma.$queryRaw<Array<Omit<BulkFGStockRow, "qty"> & { qty: Prisma.Decimal | number }>>`
-      SELECT DISTINCT ON (item_id, location_id, stock_condition) item_id, location_id, stock_condition, qty FROM item_stocks
-      WHERE period_month <= ${periodMonth}
-        AND (item_id, location_id, stock_condition) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.item_id}, ${row.location_id}, ${row.stock_condition}::"StockCondition")`))})
-      ORDER BY item_id, location_id, stock_condition, period_month DESC
-    `;
-    for (const stock of latest) {
-      if (Number(stock.qty) !== 0) noOp.delete(rowKey(stock));
-    }
-  }
-  return noOp;
-}
-
 export async function applyFGStockImport(
   rows: BulkFGStockRow[],
   actorEmail: string,
@@ -97,11 +75,9 @@ export async function applyFGStockImport(
   const managedRows: BulkFGStockRow[] = [];
   const goneRows: BulkFGStockRow[] = [];
 
-  const noOpZeroKeys = await findNoOpZeroKeys([...grouped.values()], periodMonth);
-  unchanged += noOpZeroKeys.size;
-
-  for (const [key, row] of grouped) {
-    if (noOpZeroKeys.has(key)) continue;
+  // No unlocked shortcut for QTY 0 (IM8, D14): every row is judged inside its transaction, after the warehouse
+  // and item locks. A zero row writes nothing only when the period row already exists with 0.
+  for (const row of grouped.values()) {
     try {
       await prisma.$transaction(async (tx) => {
         // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time

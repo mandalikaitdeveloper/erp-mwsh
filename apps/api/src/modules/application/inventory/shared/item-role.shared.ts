@@ -170,27 +170,35 @@ export const isProdevProtectedFg = async (tx: Prisma.TransactionClient, itemId: 
  * a QC incoming item, lot, or count of an incoming that is not final, or a lot with custody left; a QC
  * handover that is not REJECTED, CANCELLED, or REVERSED; a QC issue that is not REVERSED.
  */
-export const hasFractionalObligation = async (tx: Prisma.TransactionClient, itemId: string): Promise<boolean> => exists(tx, Prisma.sql`
+export const hasFractionalObligation = async (tx: Prisma.TransactionClient, itemId: string): Promise<boolean> =>
+    (await findFractionalObligationItems(tx, [itemId])).has(itemId);
+
+/** The same predicate for many items in one read (D09): the ids of the given items that hold a fractional obligation. */
+export const findFractionalObligationItems = async (tx: Prisma.TransactionClient, itemIds: readonly string[]): Promise<Set<string>> => {
+    if (itemIds.length === 0) return new Set();
+    const ids = [...itemIds];
+    const rows = await tx.$queryRaw<Array<{ item_id: string }>>(Prisma.sql`
     WITH open_incoming AS (
         SELECT id FROM qc_incomings WHERE status NOT IN ('INSPECTION_COMPLETED', 'CANCELLED')
     ),
-    item_lots AS (SELECT * FROM qc_lots WHERE rm_id = ${itemId})
-    SELECT 1 FROM item_stocks s WHERE s.item_id = ${itemId} AND (s.qty <> trunc(s.qty) OR s.qty_before <> trunc(s.qty_before))
+    item_lots AS (SELECT * FROM qc_lots WHERE rm_id = ANY(${ids}::text[])),
+    hits AS (
+    SELECT s.item_id FROM item_stocks s WHERE s.item_id = ANY(${ids}::text[]) AND (s.qty <> trunc(s.qty) OR s.qty_before <> trunc(s.qty_before))
     UNION ALL
-    SELECT 1 FROM item_issuances iss WHERE iss.item_id = ${itemId} AND iss.qty <> trunc(iss.qty)
+    SELECT iss.item_id FROM item_issuances iss WHERE iss.item_id = ANY(${ids}::text[]) AND iss.qty <> trunc(iss.qty)
     UNION ALL
-    SELECT 1 FROM purchase_order_items poi
+    SELECT poi.rm_id AS item_id FROM purchase_order_items poi
     JOIN purchase_orders po ON po.id = poi.po_id AND po.status NOT IN ('RECEIVED', 'CANCELLED')
-    WHERE poi.rm_id = ${itemId}
+    WHERE poi.rm_id = ANY(${ids}::text[])
       AND (poi.ordered_qty <> trunc(poi.ordered_qty) OR poi.cancelled_qty <> trunc(poi.cancelled_qty)
            OR EXISTS (SELECT 1 FROM purchase_receipt_items pri WHERE pri.po_item_id = poi.id
                         AND (pri.qty <> trunc(pri.qty) OR pri.missing_qty <> trunc(pri.missing_qty))))
     UNION ALL
-    SELECT 1 FROM qc_incoming_items qi
-    WHERE qi.rm_id = ${itemId} AND qi.incoming_id IN (SELECT id FROM open_incoming)
+    SELECT qi.rm_id AS item_id FROM qc_incoming_items qi
+    WHERE qi.rm_id = ANY(${ids}::text[]) AND qi.incoming_id IN (SELECT id FROM open_incoming)
       AND (qi.sj_qty <> trunc(qi.sj_qty) OR qi.allocated_qty <> trunc(qi.allocated_qty) OR qi.received_qty <> trunc(qi.received_qty))
     UNION ALL
-    SELECT 1 FROM item_lots l
+    SELECT l.rm_id AS item_id FROM item_lots l
     WHERE (l.incoming_id IN (SELECT id FROM open_incoming)
            OR l.good_qty + l.hold_qty + l.allocated_good_qty + l.loan_outstanding_qty <> 0)
       AND (l.received_qty <> trunc(l.received_qty) OR l.accepted_qty <> trunc(l.accepted_qty)
@@ -199,20 +207,24 @@ export const hasFractionalObligation = async (tx: Prisma.TransactionClient, item
            OR l.issued_permanent_qty <> trunc(l.issued_permanent_qty)
            OR l.loan_outstanding_qty <> trunc(l.loan_outstanding_qty) OR l.handed_over_qty <> trunc(l.handed_over_qty))
     UNION ALL
-    SELECT 1 FROM qc_counts c JOIN item_lots l ON l.id = c.lot_id
+    SELECT l.rm_id AS item_id FROM qc_counts c JOIN item_lots l ON l.id = c.lot_id
     WHERE c.incoming_id IN (SELECT id FROM open_incoming)
       AND (c.expected_qty <> trunc(c.expected_qty) OR c.previous_qty <> trunc(c.previous_qty)
            OR c.actual_qty <> trunc(c.actual_qty) OR c.delta_qty <> trunc(c.delta_qty))
     UNION ALL
-    SELECT 1 FROM qc_handover_items hi
+    SELECT l.rm_id AS item_id FROM qc_handover_items hi
     JOIN qc_handovers h ON h.id = hi.handover_id AND h.status NOT IN ('REJECTED', 'CANCELLED', 'REVERSED')
     JOIN item_lots l ON l.id = hi.lot_id
     WHERE hi.qty <> trunc(hi.qty)
     UNION ALL
-    SELECT 1 FROM qc_issue_items ii
+    SELECT l.rm_id AS item_id FROM qc_issue_items ii
     JOIN qc_issues qs ON qs.id = ii.issue_id AND qs.status <> 'REVERSED'
     JOIN item_lots l ON l.id = ii.lot_id
     WHERE ii.issued_qty <> trunc(ii.issued_qty) OR ii.returned_qty <> trunc(ii.returned_qty)
        OR ii.settled_qty <> trunc(ii.settled_qty)
        OR EXISTS (SELECT 1 FROM qc_returns rt WHERE rt.issue_item_id = ii.id AND rt.qty <> trunc(rt.qty))
-       OR EXISTS (SELECT 1 FROM qc_loan_settlements st WHERE st.issue_item_id = ii.id AND st.qty <> trunc(st.qty))`);
+       OR EXISTS (SELECT 1 FROM qc_loan_settlements st WHERE st.issue_item_id = ii.id AND st.qty <> trunc(st.qty))
+    )
+    SELECT DISTINCT item_id FROM hits`);
+    return new Set(rows.map((row) => row.item_id));
+};

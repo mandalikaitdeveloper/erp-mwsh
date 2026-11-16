@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { generateUniqueFGSlugs } from "../../../../../../lib/fg-slug.js";
 import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
 import type { ItemActor, ItemRoleFlags } from "../../../shared/item-access.shared.js";
-import { hasFractionalObligation } from "../../../shared/item-role.shared.js";
+import { findFractionalObligationItems } from "../../../shared/item-role.shared.js";
 import {
     IMPORT_ROW_MESSAGE,
     decideImportRow,
@@ -119,14 +119,15 @@ const guardUpdates = async (
     const ids = updates.map((plan) => plan.target.id);
     const openProdev = await findOpenProdevMemberFgIds(tx, ids);
     const fragrance = actor.can(PERMISSIONS.supplier.fragranceRead) ? new Set<string>() : await readFragranceLinkedItems(tx, ids);
+    // Only rows that add the FG role need the fractional check; one batched read for all of them.
+    const fractional = await findFractionalObligationItems(tx, updates.filter((plan) => plan.addRole).map((plan) => plan.target.id));
     const allowed: PlannedUpdate[] = [];
     for (const plan of updates) {
         const reason = openProdev.has(plan.target.id)
             ? PRODEV_OPEN_FG_MESSAGE
             : fragrance.has(plan.target.id)
                 ? FRAGRANCE_FORBIDDEN
-                // Only rows that add the FG role run this check, so the loop stays small.
-                : plan.addRole && await hasFractionalObligation(tx, plan.target.id)
+                : plan.addRole && fractional.has(plan.target.id)
                     ? IMPORT_ROW_MESSAGE.fractional
                     : null;
         if (reason) skipped.push({ sku: plan.row.sku, reason });

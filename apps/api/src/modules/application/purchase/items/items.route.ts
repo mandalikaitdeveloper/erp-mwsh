@@ -8,11 +8,11 @@ import { listItemOptionsHandler } from "./items.controller.js";
 
 const itemsRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-// The PO line picker serves the PO editors: the key of a PO write in any category (IM15).
+// The PO line picker serves the PO screens: any PO category read key, as api.md says (IM15).
 itemsRoute.get(
     "/options",
-    requireAnyPerm(PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.localWrite),
-    validate("query", QueryItemOptionsSchema),
+    requireAnyPerm(PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead),
+    validate("query", QueryItemOptionsSchema, 400),
     listItemOptionsHandler,
 );
 
