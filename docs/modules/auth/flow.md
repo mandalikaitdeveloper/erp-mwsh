@@ -23,7 +23,7 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| expired → deleted | System (cleanup job) | `expires_at` earlier than the run time minus `REFRESH_TOKEN_RETENTION_DAYS` days; the run holds the cleanup lock | Worker log entry with the deleted count (README BR7); no activity log entry | planned |
+| expired → deleted | System (cleanup job) | `expires_at` earlier than the run time minus `REFRESH_TOKEN_RETENTION_DAYS` days; the run holds the cleanup lock | Worker log entry with the deleted count (README BR7); no activity log entry | implemented |
 
 The other transitions exist today and do not change.
 
@@ -59,7 +59,7 @@ statements.
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Refresh token cleanup | `REFRESH_TOKEN_CLEANUP` (new, repeatable daily at 04:00, `tz: Asia/Jakarta`) | cron (README BR4) | fixed `jobId` `refresh-token-cleanup-cron` (J03, J09); Redis `SET NX` lock `refresh-token:cleanup:lock` with a per-run token and a TTL, released in `finally` (README BR5) | 3 attempts, exponential backoff; a retry is safe because a delete of an already deleted row is a no-op | planned |
+| Refresh token cleanup | `REFRESH_TOKEN_CLEANUP` (new, repeatable daily at 04:00, `tz: Asia/Jakarta`) | cron (README BR4) | fixed `jobId` `refresh-token-cleanup-cron` (J03, J09); Redis `SET NX` lock `refresh-token:cleanup:lock` with a per-run token and a TTL, released in `finally` (README BR5) | 3 attempts, exponential backoff; a retry is safe because a delete of an already deleted row is a no-op | implemented |
 
 No cross-module call. The job reads and deletes only `refresh_tokens`. The producer, the
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,

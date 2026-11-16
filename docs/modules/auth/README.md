@@ -1,8 +1,8 @@
 # Auth — login, token refresh, logout
 
-Status: implemented (login, refresh, logout); refresh token retention planned
+Status: implemented (login, refresh, logout, refresh token retention)
 ([2026-11-16-refresh-token-retention](../../plans/2026-11-16-refresh-token-retention.md), branch `feature/refresh-token-retention`)
-Owner modules: backend `apps/api/src/modules/auth/`; contract `packages/shared/src/auth/`
+Owner modules: backend `apps/api/src/modules/auth/` (cleanup job: `apps/api/src/modules/auth/cleanup/`); contract `packages/shared/src/auth/`
 Base path: `/api/auth`
 Legacy docs: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` (behavior before this folder)
 Design: [data.md](data.md), [flow.md](flow.md) (no `api.md`, no `ui.md`: the change adds no endpoint and no screen)
@@ -70,7 +70,7 @@ per issued refresh token. This folder starts with the refresh token retention ch
   (`schema.prisma:312-323`). The activity log is wiped in full on 1 Jan and 1 Jul
   (`activity-log.processor.ts:63`). `refresh_tokens` is the only store of the IP and the user
   agent per login.
-- Not found: no code deletes a `RefreshToken` row today (grep `refreshToken.delete` under
+- Not found (before this change): no code deleted a `RefreshToken` row (grep `refreshToken.delete` under
   `apps/api/src`). No `docs/modules/auth/` existed before this change.
 - Practice: UU 27/2022 Article 9(h): personal data is destroyed or deleted after its retention
   period ends, unless another law says otherwise. The law sets no number of days
@@ -90,7 +90,7 @@ per issued refresh token. This folder starts with the refresh token retention ch
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| System (worker process) | Delete expired `RefreshToken` rows on the schedule | none (no endpoint) | all rows | planned |
+| System (worker process) | Delete expired `RefreshToken` rows on the schedule | none (no endpoint) | all rows | implemented |
 
 The change adds no endpoint, no screen, and no permission key. No user can start or stop the
 job.
@@ -112,14 +112,14 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The job deletes a `RefreshToken` row only when its `expires_at` is earlier than the run time minus `REFRESH_TOKEN_RETENTION_DAYS` days. | Issue #341; user Q1 (Session 2026-11-16) | service | planned |
-| BR2 | The value of `revoked_at` and `replaced_by_id` does not make a row eligible. A revoked or rotated row stays until BR1 applies. | `auth.service.ts:174-202` (reuse detection) | service | planned |
-| BR3 | `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number of days, with the default 30. The API and the worker refuse to start with any other value. | User Q1; `env.ts:55` | `env.ts` | planned |
-| BR4 | The job runs every day at 04:00 Asia/Jakarta. | User Q6 (Session 2026-11-16) | queue bootstrap | planned |
-| BR5 | One run at a time: a run that cannot take the Redis lock deletes nothing and ends as skipped. The lock is released when the run ends, also after an error. | ADR 0003; J01–J03; `sso-cleanup.worker.ts:17-24` | worker | planned |
-| BR6 | One delete statement removes at most 1,000 rows. A run repeats the batches until no eligible row is left. | Issue #341; `sso-session.service.ts:16` | service | planned |
-| BR7 | Each run writes the deleted count to the worker log. It writes no activity log entry. | User Q7 (Session 2026-11-16) | worker | planned |
-| BR8 | Login, refresh, logout, and reuse detection give the same results as before the change. | Issue #341; `apps/api/src/test/auth/`, `apps/api/src/test/oidc/` | auth service | planned |
+| BR1 | The job deletes a `RefreshToken` row only when its `expires_at` is earlier than the run time minus `REFRESH_TOKEN_RETENTION_DAYS` days. | Issue #341; user Q1 (Session 2026-11-16) | service | implemented |
+| BR2 | The value of `revoked_at` and `replaced_by_id` does not make a row eligible. A revoked or rotated row stays until BR1 applies. | `auth.service.ts:174-202` (reuse detection) | service | implemented |
+| BR3 | `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number of days, with the default 30. The API and the worker refuse to start with any other value. | User Q1; `env.ts:55` | `env.ts` | implemented |
+| BR4 | The job runs every day at 04:00 Asia/Jakarta. | User Q6 (Session 2026-11-16) | queue bootstrap | implemented |
+| BR5 | One run at a time: a run that cannot take the Redis lock deletes nothing and ends as skipped. The lock is released when the run ends, also after an error. | ADR 0003; J01–J03; `sso-cleanup.worker.ts:17-24` | worker | implemented |
+| BR6 | One delete statement removes at most 1,000 rows. A run repeats the batches until no eligible row is left. | Issue #341; `sso-session.service.ts:16` | service | implemented |
+| BR7 | Each run writes the deleted count to the worker log. It writes no activity log entry. | User Q7 (Session 2026-11-16) | worker | implemented |
+| BR8 | Login, refresh, logout, and reuse detection give the same results as before the change. | Issue #341; `apps/api/src/test/auth/`, `apps/api/src/test/oidc/` | auth service | implemented |
 
 ## Acceptance criteria
 
@@ -128,19 +128,19 @@ cutoff is 2026-12-01 04:00 WIB.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given a revoked row with `expires_at` 2026-11-30 03:59 WIB, when the job runs, then the row is gone. | - | service test |
-| AC2 | BR1 | Given a row with `expires_at` 2026-12-01 04:01 WIB, when the job runs, then the row stays. | - | service test |
-| AC3 | BR1 | Given a row with `expires_at` exactly 2026-12-01 04:00 WIB (the cutoff), when the job runs, then the row stays. | - | service test |
-| AC4 | BR1 | Given a live row (`revoked_at` null, `replaced_by_id` null) with `expires_at` 2027-01-15, when the job runs, then the row stays. | - | service test |
-| AC5 | BR2 | Given a rotated row (`revoked_at` and `replaced_by_id` set) with `expires_at` 2026-12-20 (expired, but inside the retention period), when the job runs, then the row stays. | - | service test |
-| AC6 | BR2, BR8 | Given a rotated row whose token has not expired (`expires_at` 2027-01-10), when the job runs and then that refresh token is sent to `POST /api/auth/refresh`, then the reply is 401 "Refresh token reuse detected" and every row of its family has `revoked_at` set. | - | route test |
-| AC7 | BR3 | Given `REFRESH_TOKEN_RETENTION_DAYS` is not set, when the job runs, then the cutoff is 30 days before the run. | - | env or service test |
-| AC8 | BR3 | Given `REFRESH_TOKEN_RETENTION_DAYS=0`, or `-5`, or `abc`, when the API or the worker starts, then it stops with an env validation error. | - | env test |
-| AC9 | BR4 | Given the worker starts, when the cleanup bootstrap runs, then one repeatable job exists with the pattern `0 4 * * *`, `tz` `Asia/Jakarta`, and a fixed job id. A second bootstrap adds no second job. | - | queue test |
-| AC10 | BR5 | Given another run holds the lock, when a run starts, then it deletes 0 rows, returns `skipped: true`, and the lock value of the other run is unchanged. | - | worker test |
-| AC11 | BR5 | Given the delete throws an error, when the run ends, then the lock key is gone. | - | worker test |
-| AC12 | BR6 | Given 2,500 eligible rows and 3 rows that are not eligible, when the job runs, then 3 delete batches run, `deleted` is 2,500, and the 3 rows stay. | - | service test |
-| AC13 | BR7 | Given a run deleted 2,500 rows, when it completes, then the worker log has one entry with the count 2,500, and `logging_activities` has no new row. | - | worker test |
+| AC1 | BR1 | Given a revoked row with `expires_at` 2026-11-30 03:59 WIB, when the job runs, then the row is gone. | - | `refresh-token-cleanup.service.test.ts` |
+| AC2 | BR1 | Given a row with `expires_at` 2026-12-01 04:01 WIB, when the job runs, then the row stays. | - | `refresh-token-cleanup.service.test.ts` |
+| AC3 | BR1 | Given a row with `expires_at` exactly 2026-12-01 04:00 WIB (the cutoff), when the job runs, then the row stays. | - | `refresh-token-cleanup.service.test.ts` |
+| AC4 | BR1 | Given a live row (`revoked_at` null, `replaced_by_id` null) with `expires_at` 2027-01-15, when the job runs, then the row stays. | - | `refresh-token-cleanup.service.test.ts` |
+| AC5 | BR2 | Given a rotated row (`revoked_at` and `replaced_by_id` set) with `expires_at` 2026-12-20 (expired, but inside the retention period), when the job runs, then the row stays. | - | `refresh-token-cleanup.service.test.ts` |
+| AC6 | BR2, BR8 | Given a rotated row whose token has not expired (`expires_at` 2027-01-10), when the job runs and then that refresh token is sent to `POST /api/auth/refresh`, then the reply is 401 "Refresh token reuse detected" and every row of its family has `revoked_at` set. | - | `refresh-token-cleanup.route.test.ts` |
+| AC7 | BR3 | Given `REFRESH_TOKEN_RETENTION_DAYS` is not set, when the job runs, then the cutoff is 30 days before the run. | - | `refresh-token-retention.env.test.ts` |
+| AC8 | BR3 | Given `REFRESH_TOKEN_RETENTION_DAYS=0`, or `-5`, or `abc`, when the API or the worker starts, then it stops with an env validation error. | - | `refresh-token-retention.env.test.ts` |
+| AC9 | BR4 | Given the worker starts, when the cleanup bootstrap runs, then one repeatable job exists with the pattern `0 4 * * *`, `tz` `Asia/Jakarta`, and a fixed job id. A second bootstrap adds no second job. | - | `refresh-token-cleanup.queue.test.ts` |
+| AC10 | BR5 | Given another run holds the lock, when a run starts, then it deletes 0 rows, returns `skipped: true`, and the lock value of the other run is unchanged. | - | `refresh-token-cleanup.worker.test.ts` |
+| AC11 | BR5 | Given the delete throws an error, when the run ends, then the lock key is gone. | - | `refresh-token-cleanup.worker.test.ts` |
+| AC12 | BR6 | Given 2,500 eligible rows and 3 rows that are not eligible, when the job runs, then 3 delete batches run, `deleted` is 2,500, and the 3 rows stay. | - | `refresh-token-cleanup.service.test.ts` |
+| AC13 | BR7 | Given a run deleted 2,500 rows, when it completes, then the worker log has one entry with the count 2,500, and `logging_activities` has no new row. | - | `refresh-token-cleanup.worker.test.ts` |
 | AC14 | BR8 | Given the change is built, when the auth and OIDC suites run, then every test passes, `oidc/session-lock.race.test.ts` included. | - | existing suites |
 
 QA scope: `QA report: n/a — solo mode, and the change adds no endpoint, screen, or form` (`docs/qa/README.md:12`).
@@ -152,9 +152,9 @@ The change touches session data. Each row becomes one test (T11).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Replay of a deleted token | A stolen refresh token, expired and deleted by the job, is sent to `POST /api/auth/refresh` | 401; no 500, no new token | BR1, BR8 | route test | planned |
-| AB2 | Replay of a rotated token in the retention window | A stolen rotated token that has not expired is sent after a cleanup run | 401 reuse detected; the family is revoked (AC6) | BR2 | route test | planned |
-| AB3 | Parallel runs | Two workers start the job at the same time | One run deletes; the other ends as skipped (AC10) | BR5 | worker race test | planned |
+| AB1 | Replay of a deleted token | A stolen refresh token, expired and deleted by the job, is sent to `POST /api/auth/refresh` | 401; no 500, no new token | BR1, BR8 | `refresh-token-cleanup.route.test.ts` | implemented |
+| AB2 | Replay of a rotated token in the retention window | A stolen rotated token that has not expired is sent after a cleanup run | 401 reuse detected; the family is revoked (AC6) | BR2 | `refresh-token-cleanup.route.test.ts` | implemented |
+| AB3 | Parallel runs | Two workers start the job at the same time | One run deletes; the other ends as skipped (AC10) | BR5 | `refresh-token-cleanup.worker.test.ts` | implemented |
 
 ## SOP decisions
 

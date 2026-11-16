@@ -51,4 +51,4 @@ No new model. `RefreshToken` is unchanged.
   the newer row expired first. The kept row is then expired too, and auth reads `replaced_by_id`
   only on a row that has not expired (`auth.service.ts:174-193`, `auth.service.ts:296-302`).
 - `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number (README BR3), validated in
-  `apps/api/src/config/env.ts` like `STOCK_ATTACHMENT_RETENTION_DAYS`. Status: planned.
+  `apps/api/src/config/env.ts` like `STOCK_ATTACHMENT_RETENTION_DAYS`. Status: implemented.
