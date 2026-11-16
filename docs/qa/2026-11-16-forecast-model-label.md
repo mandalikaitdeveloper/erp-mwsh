@@ -4,6 +4,7 @@
 - Branch: `feature/forecast-fg-model-label`
 - Source commit: `f974b2a28`
 - Scope: [Forecast Model Label](../modules/forecast/model-label/README.md)
+
 Result: PASS
 
 ## Environment
