@@ -6,7 +6,7 @@ import {
   encodeRecipeCsvText,
   FG_RECIPE_IMPORT_HEADERS,
 } from "@erp/shared/forecast/recipe/import/import.schema";
-import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
+import { FG_RECIPE_INCLUDE, RECIPE_FROM_SQL, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 
 export const EXPORT_MAX_ROWS = 50_000;
@@ -40,14 +40,13 @@ const readReportRows = async (
   const orderSql = recipeOrderSql(query);
   const ids = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT fg.id
-    FROM "finish_goods" fg
-    LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
+    ${RECIPE_FROM_SQL}
     ${whereSql}
     ORDER BY ${orderSql}
   `);
   if (ids.length === 0) return [];
 
-  const rows = await tx.finishGood.findMany({
+  const rows = await tx.item.findMany({
     where: { id: { in: ids.map((row) => row.id) } },
     include: FG_RECIPE_INCLUDE,
   });
@@ -95,8 +94,8 @@ export const exportRows = async (
   await tx.$executeRaw`SET TRANSACTION READ ONLY`;
   const whereSql = recipeWhereSql(query.recipe_state === "with_recipe" ? { ...query, recipe_state: "all" } : query);
   const countQuery = query.recipe_state === "with_recipe"
-    ? Prisma.sql`SELECT COUNT(*)::bigint AS total FROM "finish_goods" fg JOIN "fg_recipe_items" ri ON ri.fg_id = fg.id ${whereSql}`
-    : Prisma.sql`SELECT COUNT(*)::bigint AS total FROM "finish_goods" fg ${whereSql}`;
+    ? Prisma.sql`SELECT COUNT(*)::bigint AS total ${RECIPE_FROM_SQL} JOIN "fg_recipe_items" ri ON ri.fg_id = fg.id ${whereSql}`
+    : Prisma.sql`SELECT COUNT(*)::bigint AS total ${RECIPE_FROM_SQL} ${whereSql}`;
   const [count] = await tx.$queryRaw<Array<{ total: bigint }>>(countQuery);
   if (Number(count?.total ?? 0) > EXPORT_MAX_ROWS) {
     throw new BadRequestError("Data terlalu besar. Persempit pencarian; maksimal 50.000 baris.");

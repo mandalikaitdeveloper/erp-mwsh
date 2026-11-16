@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
 import { Client } from "pg";
+import { cleanupRecipeFixtures, fgItem, fixtureUnit, rmItem } from "./recipe-item.fixture.js";
 
 const ACTOR = "recipe.svc@test.local";
 const FG_PREFIX = "RCP-SVC-FG-";
@@ -11,57 +12,33 @@ const FG_CATEGORY_SLUGS = ["rcp-svc-fg-cat-a", "rcp-svc-fg-cat-b"];
 const FG_SIZES = [7331, 7332];
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX.toLowerCase() } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-svc-cat" } });
+  await cleanupRecipeFixtures("RCP-SVC-");
   await prisma.unit.deleteMany({ where: { slug: { in: ["rcp-svc-unit-fg", "rcp-svc-unit-rm"] } } });
-  await prisma.finishGoodCategory.deleteMany({ where: { slug: { in: FG_CATEGORY_SLUGS } } });
+  await prisma.itemCategory.deleteMany({ where: { slug: { in: FG_CATEGORY_SLUGS } } });
   await prisma.finishGoodSize.deleteMany({ where: { size: { in: FG_SIZES } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
+// An FG item (FG role only). `code` is the SKU: the wire name of the recipe API keeps `fg_code`.
 async function createFG(suffix: string, isOthers = false, product?: { category_slug?: string; size?: number }) {
   const category = product?.category_slug
-    ? await prisma.finishGoodCategory.upsert({ where: { slug: product.category_slug }, create: { slug: product.category_slug, name: product.category_slug.toUpperCase() }, update: {} })
+    ? await prisma.itemCategory.upsert({ where: { slug: product.category_slug }, create: { slug: product.category_slug, name: product.category_slug.toUpperCase() }, update: {} })
     : null;
   const size = product?.size !== undefined
     ? await prisma.finishGoodSize.upsert({ where: { size: product.size }, create: { size: product.size }, update: {} })
     : null;
-  return prisma.finishGood.create({
-    data: {
-      code: `${FG_PREFIX}${suffix}`,
-      slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-      name: `Recipe Svc FG ${suffix}`,
-      is_others: isOthers,
-      updated_by: ACTOR,
-      ...(category ? { category_id: category.id } : {}),
-      ...(size ? { size_id: size.id } : {}),
-    },
-  });
+  const item = await fgItem(`${FG_PREFIX}${suffix}`, { name: `Recipe Svc FG ${suffix}`, is_others: isOthers });
+  if (category) await prisma.item.update({ where: { id: item.id }, data: { category_id: category.id } });
+  if (size) await prisma.finishGoodDetail.update({ where: { item_id: item.id }, data: { size_id: size.id } });
+  return { ...item, code: item.sku };
 }
 
+// An RM item (RM role only). `barcode` is the SKU.
 async function createRM(suffix: string, isOthers = false) {
-  const unit = await prisma.unit.upsert({
-    where: { slug: "rcp-svc-unit-rm" },
-    create: { name: "RCP-SVC-Unit-RM", slug: "rcp-svc-unit-rm" },
-    update: {},
-  });
-  const cat = await prisma.rawMatCategories.upsert({
-    where: { slug: "rcp-svc-cat" },
-    create: { name: "RCP-SVC-Cat", slug: "rcp-svc-cat" },
-    update: {},
-  });
-  return prisma.rawMaterial.create({
-    data: {
-      name: `Recipe Svc RM ${suffix}`,
-      slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-      unit_id: unit.id,
-      raw_mat_categories_id: cat.id,
-      is_others: isOthers,
-      updated_by: ACTOR,
-    },
-  });
+  const unit = await fixtureUnit("rcp-svc-unit-rm", "RCP-SVC-Unit-RM");
+  const item = await rmItem(`${RM_PREFIX}${suffix}`, { name: `Recipe Svc RM ${suffix}`, is_others: isOthers, unit_id: unit });
+  return { ...item, barcode: item.sku };
 }
 
 describe("recipeService.list", () => {
@@ -75,11 +52,11 @@ describe("recipeService.list", () => {
     await recipeService.upsert(visible.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(discontinued.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(launching.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
-    await prisma.finishGood.updateMany({
+    await prisma.item.updateMany({
       where: { id: { in: [discontinued.id, discontinuedEmpty.id] } },
       data: { status: "DISCONTINUE" },
     });
-    await prisma.finishGood.updateMany({
+    await prisma.item.updateMany({
       where: { id: { in: [launching.id, launchingEmpty.id] } },
       data: { status: "NEW_LAUNCHING" },
     });
@@ -95,10 +72,10 @@ describe("recipeService.list", () => {
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: launching.id } })).toBe(1);
   });
 
-  test("keeps Pending, Active and Favourite FG visible", async () => {
-    for (const status of ["PENDING", "ACTIVE", "FAVOURITE"] as const) {
+  test("keeps an Active FG visible (PENDING and FAVOURITE are gone, IM3)", async () => {
+    for (const status of ["ACTIVE"] as const) {
       const fg = await createFG(`VISIBLE-${status}`);
-      await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
+      await prisma.item.update({ where: { id: fg.id }, data: { status } });
       const result = await recipeService.list({ search: fg.code });
       expect(result.items.map((row) => row.fg_code)).toEqual([fg.code]);
       expect((await recipeService.detail(fg.slug)).fg_code).toBe(fg.code);
@@ -129,7 +106,7 @@ describe("recipeService.list", () => {
     await prisma.fGRecipe.create({ data: { fg_id: empty.id } });
     await recipeService.upsert(has.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(others.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
-    await prisma.finishGood.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
 
     const withRecipe = await recipeService.list({ search: `${FG_PREFIX}SCOPE`, recipe_state: "with_recipe" });
     const withoutRecipe = await recipeService.list({ search: `${FG_PREFIX}SCOPE`, recipe_state: "without_recipe" });
@@ -147,7 +124,8 @@ describe("recipeService.list", () => {
     const other = await createFG("SEARCH-OTHER");
     const rmHit = await createRM("SEARCH-HIT");
     const rmMiss = await createRM("SEARCH-MISS");
-    await prisma.rawMaterial.update({ where: { id: rmHit.id }, data: { barcode: "RCPSVC-BAR-9901" } });
+    // The SKU keeps the fixture prefix so the prefix cleanup still finds the row (L081).
+    await prisma.item.update({ where: { id: rmHit.id }, data: { sku: "RCP-SVC-BAR-9901" } });
     await recipeService.upsert(target.slug, { items: [{ rm_slug: rmHit.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(other.slug, { items: [{ rm_slug: rmMiss.slug, quantity: 1 }] }, ACTOR);
 
@@ -198,7 +176,7 @@ describe("recipeService.detail", () => {
     const rm = await createRM("DETAIL-NEW-LAUNCHING");
     await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     expect((await recipeService.detail(fg.slug)).item_count).toBe(1);
-    await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
+    await prisma.item.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
     await expect(recipeService.detail(fg.slug)).rejects.toThrow("FG tidak ditemukan");
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
   });
@@ -207,7 +185,7 @@ describe("recipeService.detail", () => {
     const rm = await createRM("DETAIL-DISCONTINUE");
     await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     expect((await recipeService.detail(fg.slug)).item_count).toBe(1);
-    await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+    await prisma.item.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
     await expect(recipeService.detail(fg.slug)).rejects.toThrow("FG tidak ditemukan");
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
   });
@@ -369,9 +347,9 @@ describe("recipeService.upsert", () => {
     const locked = new Promise<void>((resolve) => { ready = resolve; });
     const deletion = prisma.$transaction(async (tx) => {
       if (target === "FG") {
-        await tx.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        await tx.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
       } else {
-        await tx.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
+        await tx.item.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
       }
       ready();
       await released;
@@ -408,7 +386,7 @@ describe("recipeService.materialOptions", () => {
     const active = await createRM("OPT-A");
     await createRM("OPT-OTH", true);
     const deleted = await createRM("OPT-DEL");
-    await prisma.rawMaterial.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
     const result = await recipeService.materialOptions({ search: "Recipe Svc RM OPT-", take: 1 });
     expect(result.total).toBe(1);
     expect(result.items).toEqual([{ slug: active.slug, name: active.name, barcode: active.barcode }]);
@@ -421,7 +399,7 @@ describe("recipeService.destroy", () => {
     const fg = await createFG("DEL-INACTIVE");
     const rm = await createRM("DEL-INACTIVE");
     await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
-    await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
     await expect(recipeService.destroy(fg.slug)).rejects.toThrow();
     expect(await prisma.fGRecipe.count({ where: { fg_id: fg.id } })).toBe(1);
   });

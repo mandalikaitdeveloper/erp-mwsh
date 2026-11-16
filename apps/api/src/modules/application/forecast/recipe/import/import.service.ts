@@ -23,6 +23,7 @@ import { parseRecipeCsv } from "./import-parse.shared.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";
 import { getImportResult } from "./import-result.service.js";
+import { OWN_FG_COMPONENT_MESSAGE } from "./import-messages.shared.js";
 import { FGRecipeImportJobPayloadSchema, RecipeImportSnapshotSchema, type RecipeImportSnapshotGroupDTO } from "./import.schema.js";
 import { RECIPE_IMPORT_CACHE_PREFIX as PREFIX, getRecipeImportSnapshot, saveRecipeImportSnapshot } from "./import-cache.shared.js";
 
@@ -32,7 +33,7 @@ type PreviewRowWork = {
   parsed: z.output<typeof FGRecipeImportRowSchema> | null;
 };
 
-const normalizedCell = (value: string): string => decodeRecipeCsvText(value).trim();
+const normalizedCell =(value: string): string => decodeRecipeCsvText(value).trim();
 
 const issue = (rowNumber: number, message: string): RecipeImportIssueDTO =>
   RecipeImportIssueSchema.parse({ row_number: rowNumber, message });
@@ -59,17 +60,17 @@ export const preview = async (
   const orphanErrors: RecipeImportIssueDTO[] = [];
 
   for (const source of csv.rows) {
-    const rawFgCode = source.values["FG CODE"] ?? "";
-    const rawBarcode = source.values["RM BARCODE"] ?? "";
+    const rawFgCode = source.values["FG SKU"] ?? "";
+    const rawBarcode = source.values["RM SKU"] ?? "";
     const normalizedFgCode = normalizedCell(rawFgCode);
     const normalizedBarcode = normalizedCell(rawBarcode);
     const rawDescription = normalizedCell(source.values.DESCRIPTION ?? "");
     const rawQuantity = source.values.QUANTITY ?? "";
     const rawFlag = source.values["USE SIZE CALC"] ?? "";
     const parsed = FGRecipeImportRowSchema.safeParse({
-      "FG CODE": rawFgCode,
+      "FG SKU": rawFgCode,
       DESCRIPTION: source.values.DESCRIPTION ?? "",
-      "RM BARCODE": rawBarcode,
+      "RM SKU": rawBarcode,
       QUANTITY: rawQuantity,
       "USE SIZE CALC": rawFlag,
     });
@@ -87,8 +88,8 @@ export const preview = async (
     const groupable = normalizedFgCode.length > 0 && normalizedFgCode.length <= 255;
     if (!groupable) {
       const message = normalizedFgCode.length > 255
-        ? "FG CODE melebihi batas 255 karakter"
-        : "FG CODE wajib diisi";
+        ? "FG SKU melebihi batas 255 karakter"
+        : "FG SKU wajib diisi";
       const orphan = issue(source.row_number, message);
       orphanErrors.push(orphan);
       previewRow.errors.push(orphan);
@@ -133,26 +134,26 @@ export const preview = async (
   const barcodes = [...new Set(workRows.map((row) => row.preview.rm_barcode).filter((barcode) => barcode.length > 0))];
   const [finishGoods, materials] = await Promise.all([
     fgCodes.length > 0
-      ? prisma.finishGood.findMany({ where: { code: { in: fgCodes }, deleted_at: null }, select: { id: true, code: true } })
+      ? prisma.item.findMany({ where: { sku: { in: fgCodes }, deleted_at: null, fg_detail: { is: { removed_at: null } } }, select: { id: true, sku: true } })
       : Promise.resolve([]),
     barcodes.length > 0
-      ? prisma.rawMaterial.findMany({
-          where: { barcode: { in: barcodes }, deleted_at: null, is_others: false },
-          select: { id: true, barcode: true },
+      ? prisma.item.findMany({
+          where: { sku: { in: barcodes }, deleted_at: null, is_others: false, rm_detail: { is: { removed_at: null } } },
+          select: { id: true, sku: true },
         })
       : Promise.resolve([]),
   ]);
-  const finishGoodByCode = new Map(finishGoods.map((fg) => [fg.code, fg]));
+  const finishGoodByCode = new Map(finishGoods.map((fg) => [fg.sku, fg]));
   // Preview takes no row lock: execute re-checks under the FG lock (BR12, SEC-05).
   const openMemberIds = await findOpenProdevMemberFgIds(prisma, finishGoods.map((fg) => fg.id));
-  const materialByBarcode = new Map(materials.flatMap((material) => material.barcode ? [[material.barcode, material] as const] : []));
+  const materialByBarcode = new Map(materials.map((material) => [material.sku, material] as const));
 
   for (const group of groupsByCode.values()) {
     const finishGood = finishGoodByCode.get(group.fg_code);
     if (!finishGood) {
       group.errors.push(...group.row_numbers.map((rowNumber) => {
         const row = previewRowByNumber.get(rowNumber);
-        const rowIssue = issue(rowNumber, `FG dengan CODE '${group.fg_code}' tidak ditemukan`);
+        const rowIssue = issue(rowNumber, `FG dengan SKU '${group.fg_code}' tidak ditemukan`);
         if (row) row.errors.push(rowIssue);
         return rowIssue;
       }));
@@ -176,8 +177,13 @@ export const preview = async (
     if (row.preview.rm_barcode.length === 0) continue;
     const material = materialByBarcode.get(row.preview.rm_barcode);
     if (!material) {
-      const rowIssue = addRowIssue(row.preview, `RM dengan BARCODE '${row.preview.rm_barcode}' tidak ditemukan atau tidak valid`);
+      const rowIssue = addRowIssue(row.preview, `RM dengan SKU '${row.preview.rm_barcode}' tidak ditemukan atau tidak valid`);
       group.errors.push(rowIssue);
+      continue;
+    }
+    // IM14: a recipe item is never the recipe's own FG item.
+    if (group.fg_id !== null && material.id === group.fg_id) {
+      group.errors.push(addRowIssue(row.preview, OWN_FG_COMPONENT_MESSAGE));
       continue;
     }
     if (!row.parsed) continue;
