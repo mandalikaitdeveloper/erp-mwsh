@@ -1,0 +1,138 @@
+# Plan: forecast sales analytics
+
+Date: 2026-11-16 · Branch: `feature/forecast-sales-analytics` (flow §2.0) · Tier: Full
+Modules: [forecast/sales-analytics](../modules/forecast/sales-analytics/README.md)
+
+## Change brief
+
+- Adds the read-only sub-module `forecast/sales-analytics`. It ports the legacy page
+  "Sales/ACT Analytics" (`/forecasts/sales-analytics` of the legacy ERP).
+- It shows the FG issuance per month, with MoM per FG, monthly totals, and tabs "Semua FG" and
+  "Hampers": [README](../modules/forecast/sales-analytics/README.md) BR1–BR13, AC1–AC18, AB1–AB5.
+- The screen: [ui.md](../modules/forecast/sales-analytics/ui.md).
+- Five `forecast:read` endpoints (list, summary, channels, CSV, print):
+  [api.md](../modules/forecast/sales-analytics/api.md).
+- Data: no new table. One migration adds GIN trigram indexes on `finish_goods(name)` and
+  `(code)` ([data.md](../modules/forecast/sales-analytics/data.md)).
+- Read path and reports: [flow.md](../modules/forecast/sales-analytics/flow.md).
+- Design reviews: [`design-r1`](../reviews/2026-11-16-forecast-sales-analytics-design-r1.md)
+  REVISE, [`design-r2`](../reviews/2026-11-16-forecast-sales-analytics-design-r2.md) APPROVED.
+- Non-goals: no edit of issuance data, no new permission key, no change to the inventory
+  issuance contract. Sales Ranking, Inventory Turnover, Accuracy, and Compare are other jobs.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one developer holds every
+position; the executors are agents under the orchestrator (`Execution Context`).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`fb10185b7`); `ui.md` written; `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T18–T19 | Start bundle approved, `self-review ARC` row, contract SHA with the shared gate and both type checks green. Records: module docs `implemented`, PRD row, Postman, table-reports row | BE, FE (Mikael Aditya N); after T18: QA (Mikael Aditya N) |
+| BE | Mikael Aditya N | T7–T11 | `be` tasks in the ledger, affected tests and API type check green, security evidence file, track merged into `feature/forecast-sales-analytics` | ARC (records) |
+| FE | Mikael Aditya N | T12–T17 | `fe` tasks in the ledger, affected tests and web type check green, security evidence file, track merged | ARC (records) |
+| QA | Mikael Aditya N | T20–T23 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/sales-analytics/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded `fb10185b7`; design `0394cba86`…`a2aa8b0a4` (done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC, every `ui.md` element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Solo: hand-off to ARC in the same session, commit `a2aa8b0a4` | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma` (`FinishGood` two `@@index` lines), `apps/api/prisma/migrations/<ts>_finish_goods_search_trgm/migration.sql`, `packages/shared/src/forecast/sales-analytics/sales-analytics.schema.ts`, `sales-analytics.schema.test.ts`, `index.ts` | `backend-database`, `backend-module`, `export-csv`, `print-report` | D01, D02, D05, D10, H01, H06, H07, S18, S22 | One contract-lock commit (L111). Phase A: schema edit, `Outcome: checkpoint`. Orchestrator: `migrate dev --create-only` (or `migrate diff`, L085). Phase B, from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `cd packages/shared && bun test src/forecast/sales-analytics` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N1, N2 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint has a consumer; every BR and AC maps to a Verification (table under N5) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; Fork SHA = contract SHA; next BE and FE | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/sales-analytics/sales-analytics.schema.ts` (re-export), `sales-analytics.service.ts`, `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.fixtures.ts` | `backend-module`, `backend-database`, `backend-testing` | A01, A02, A04, A05, D04, D05, D09, D10, H04, T01 | `bun run --cwd apps/api test src/test/forecast/sales-analytics/sales-analytics.service.test.ts` (fails first). Covers AC1–AC15 and BR1–BR11 at service level. See N3, N4 | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/forecast/sales-analytics/sales-analytics.controller.ts`, `sales-analytics.route.ts`, `apps/api/src/modules/application/forecast/forecast.route.ts` (mount `/sales-analytics` before `/:fg_slug`), `apps/api/src/test/forecast/sales-analytics/sales-analytics.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H03, H05, S01, S20, T02 | `bun run --cwd apps/api test src/test/forecast/sales-analytics/sales-analytics.routes.test.ts` (401 and 403 on list, summary, channels fail first; 422 for AC5, AC6, AC8, AC14); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | endpoint (reports) | `sales-analytics.report.service.ts`, controller and route files of T8 (report handlers), `apps/api/src/test/forecast/sales-analytics/sales-analytics.report.test.ts` | `backend-endpoint`, `export-csv`, `print-report`, `backend-testing` | H02, S02, S06, S15, S18, D09, T02 | `bun run --cwd apps/api test src/test/forecast/sales-analytics/sales-analytics.report.test.ts` (fails first): AC16, 401/403, 400 cap, 400 period column, 409 SELECTED membership, 413 body, activity log row; the route file shows `rateLimiter` 30/min (AC18 is QA black box, N6). See N4 | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | `bun run --cwd apps/api test src/test/forecast/sales-analytics/` and `bun run --cwd apps/api typecheck` green; evidence file `docs/reviews/2026-11-16-forecast-sales-analytics-backend-security.md`; ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track `feature/forecast-sales-analytics-be` settled; CODE review loop per track (Full) `APPROVED`; merged by the orchestrator; next ARC | T10 |
+| T12 | fe | FE | api-client | `apps/web/src/features/forecast/sales-analytics/sales-analytics.service.ts`, `sales-analytics.queries.ts`, `use.sales-analytics.ts`, `apps/web/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.queries.test.ts`, `use.sales-analytics.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FA06, FD02, FD10, FT02, FQ01, FQ03 | `bun run --cwd apps/web test:logic src/test/forecast/sales-analytics` (fails first): exact `apiFetch` call per endpoint; summary query key without `search`, `sort_*`, `page`, `take` (BR8, D2) | T6 |
+| T13 | fe | FE | route | `apps/web/src/app/(application)/forecast/sales-analytics.tsx`, `apps/web/src/features/forecast/sales-analytics/sales-analytics-search.schema.ts`, `use.sales-analytics-table-state.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/routeTree.gen.ts`, tests `apps/web/src/test/forecast/sales-analytics/sales-analytics-search.test.ts`, `route-guard.test.ts`, `sidebar.test.ts`, `use.sales-analytics-table-state.test.tsx` | `frontend-route`, `frontend-auth`, `frontend-testing` | FD04, FD07, FS01, FA05 | `bun run --cwd apps/web test:logic src/test/forecast/sales-analytics` (fails first): URL state of `ui.md` → List state, page reset on filter change, guard needs `forecast:read`, sidebar item after "Forecast Others"; `bun run --cwd apps/web typecheck` | T12 |
+| T14 | fe | FE | ui | `apps/web/src/features/forecast/sales-analytics/components/` (page, total cards, columns, filter row, empty states), `sales-analytics.labels.ts`, `apps/web/src/test/forecast/sales-analytics/components/sales-analytics-columns.test.tsx`, `sales-analytics-page.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU01–FU10, FA08, FD08, FD09, FT08, DS-F02, DS-B02, DS-G06, DS-W05 | `bun run --cwd apps/web test:ui src/test/forecast/sales-analytics/components` (fails first): "—" for null MoM (AC9), trend colors, footer from summary (AC15), each empty state text; `visual: /forecast/sales-analytics` both tabs | T13 |
+| T15 | fe | FE | ui (reports) | `apps/web/src/features/forecast/sales-analytics/use.sales-analytics-report.ts`, report wiring in `components/`, tests `apps/web/src/test/forecast/sales-analytics/use.sales-analytics-report.test.tsx` | `frontend-api-client`, `export-csv`, `print-report`, `frontend-testing` | FA02, FS03, FT09, FQ01 | `bun run --cwd apps/web test:logic src/test/forecast/sales-analytics` (fails first): ALL and SELECTED request built from the URL state, selection cleared on filter change, print uses `total_row`; `bun run check:parity` (no `--strict` before the `be` merge) | T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:logic src/test/forecast/sales-analytics`, `bun run --cwd apps/web test:ui src/test/forecast/sales-analytics`, `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-11-16-forecast-sales-analytics-frontend-security.md`; ledger row `self-review FE` | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Track `feature/forecast-sales-analytics-fe` settled; CODE review loop per track `APPROVED`; merged; next ARC | T16 |
+| T18 | docs | ARC | docs | `docs/modules/forecast/sales-analytics/` (status `implemented`), `docs/modules/forecast/README.md` row, `docs/prd/README.md` row (`implemented`, solo), `docs/modules/table-reports.md` (dataset row), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T11, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-11-16-forecast-sales-analytics.md` → Black box | `frontend-testing`, `backend-testing` | – | `docs/qa/README.md` → Black box: one BB case per AC1–AC18, with negative, boundary, and permission cases; every row PASS; solo: user black-box sign-off at the end stop | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-11-16-forecast-sales-analytics.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR13 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-11-16-forecast-sales-analytics.md` → Sign-off | none (hand-off) | – | Sign-off, then `branch-finish` (stop before push), end stop | T22 |
+
+Notes (decisions a skill template cannot show):
+- N1 Migration: two `@@index([<col>(ops: raw("gin_trgm_ops"))], type: Gin, map: "finish_goods_<col>_trgm_idx")`
+  lines on `FinishGood`, the form of `units_name_trgm_idx` (`schema.prisma:364`). Review the SQL:
+  only two `CREATE INDEX` statements; no `DROP`.
+- N2 Contract: one query fields object shared by list, summary, and report `query`
+  (`tab`, the four period fields as all-or-none, `channel_codes` comma string, `search`,
+  `sort_by`, `sort_order`, `page`, `take`), strict, with the BR5 range refinements that do not
+  need "now". The service checks "end ≤ latest closed period" (needs the clock). The list response
+  is `PaginatedResponse` plus `periods`. The print response is
+  `ResponseTableReportSchema.safeExtend({ periods, total_row })`. The report request uses
+  `createReportRequestSchema(fg slug, query, column)`.
+- N3 Query shape: one CTE per request. Window = BR4/BR5 periods plus the month before. Σ `qty` per
+  FG and month joined to the tab scope (BR2/BR3) and the channel ids (BR6). Count, sort
+  (`total_quantity` then `fg_name`, `fg_code`), and `LIMIT/OFFSET` in SQL. MoM in TypeScript from
+  the grouped rows (no query per row, D09). The summary reuses the same CTE without search and
+  paging.
+- N4 MoM and totals: `percentage` rounded to one decimal on the server; `null` when the previous
+  month is 0; trend from the sign of the difference (BR7, BR8). The report TOTAL ALL row reuses the
+  summary function; CSV writes it last, print sets `total_row`.
+- N5 BR and AC map: BR1–BR11 → T7 (service) and T8 (route 422 cases); BR12 → T9, T15; BR13 →
+  T8, T9; BR7 display ("—", colors) → T14; AC18 → T20 (QA black box, N6); AB1–AB4 → T8, T9; AB5 → T20.
+- N6 Rate limit: `rateLimiter` skips under `NODE_ENV=test` (`apps/api/src/middleware/rate.limit.ts:110`),
+  so no automated test proves AC18. T9 adds the middleware; QA proves it on a dev server.
+- N7 Period helpers: the service reuses `latestClosedPeriod` and the period math of
+  `@erp/shared/lib/period-month`. It must not import the inventory internal
+  `issuance-period.shared.ts` (A02).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | feature worktree on `feature/forecast-sales-analytics` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/sales-analytics/` | `apps/web/`, `apps/api/src/` |
+| be | `be` executor | `feature/forecast-sales-analytics-be` | `apps/api/src/modules/application/forecast/sales-analytics/`, `apps/api/src/modules/application/forecast/forecast.route.ts`, `apps/api/src/test/forecast/sales-analytics/`, `docs/reviews/2026-11-16-forecast-sales-analytics-backend-security.md`; after the lock: the contract paths above (pauses `fe`) | `apps/web/`, other `packages/` paths |
+| fe | `fe` executor | `feature/forecast-sales-analytics-fe` | `apps/web/src/features/forecast/sales-analytics/`, `apps/web/src/app/(application)/forecast/sales-analytics.tsx`, `apps/web/src/test/forecast/sales-analytics/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/routeTree.gen.ts`, `docs/reviews/2026-11-16-forecast-sales-analytics-frontend-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (ARC) | `feature/forecast-sales-analytics`, after the tracks merge | `docs/modules/forecast/`, `docs/modules/table-reports.md`, `docs/prd/README.md`, Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session as QA | `feature/forecast-sales-analytics`, after the records commit | `docs/qa/2026-11-16-forecast-sales-analytics.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No permission key is added, so `permission-scopes.ts` does not change. The §6.3 files the plan
+touches have one owner each: `schema.prisma` and `migrations/` (contract), `sidebar.config.ts` and
+`routeTree.gen.ts` (fe). `apps/api/src/rpc.ts` and `app.routes.ts` do not change: the new route
+mounts inside `forecast.route.ts`.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `agy:gemini-4-hydrogen-high`, effort high
+- Main executor (contract; solo: also `be`): `claude:sonnet` (user answer "sonnet claude", 2026-11-16)
+- Parallel executors: `be = claude:sonnet` (user answer for contract + be); `fe = claude:sonnet` (user answer, 2026-11-16)
+- Cost cap per Claude worker launch: USD 25 (`--max-budget-usd`)
+- Code reviewer: `agy:gemini-4-hydrogen-high`, effort high
+- Review cap: 5 per stage (Full)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-16-forecast-sales-analytics.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | fb10185b7 → a2aa8b0a4 | discovery + design checklist (`feature-design` step 6 part A) | 0 | BR1–BR13 each have an AC; rejecting rules BR5, BR6, BR10 have negative ACs (AC5, AC6, AC8, AC14); every `ui.md` element names an `api.md` field |
+| review-DESIGN | r1 | agy:gemini-4-hydrogen-high | 0394cba86 | `agy --mode plan --sandbox` | REVISE, 1 high / 5 medium open | [design-r1](../reviews/2026-11-16-forecast-sales-analytics-design-r1.md) |
+| review-DESIGN | r2 | agy:gemini-4-hydrogen-high | 982803988 | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [design-r2](../reviews/2026-11-16-forecast-sales-analytics-design-r2.md) |
+| self-review ARC | – | claude:claude-opus-5-5 | a2aa8b0a4 → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no two tracks share a path; no `fe` task before T6; BR/AC map N5; endpoints all consumed (`ui.md` Elements) |
