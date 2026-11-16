@@ -11,7 +11,7 @@ them in full.
 
 | Module | Status | Purpose | Docs |
 |---|---|---|---|
-| `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` |
+| `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`; new features: [`auth/`](auth/README.md) (refresh token retention, planned) |
 | `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
