@@ -88,6 +88,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). be track r4 APP
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | WB17 | AC21 has no test with a 29-day-old session; the rule is proved through the live refresh family | BE | accepted (the refresh TTL is the existing auth rule) |
+| Q3 | medium | QA final review r1 | AB9 (forged logout token) and AB10 (login CSRF, `state`) are satellite-side rules; this branch proves only the ERP side (signed logout token, PKCE). The DRP repo must test both before DRP goes live | DRP team (outside ERP) | accepted as an ERP-side limit: README rows marked "DRP side pending"; not a defect of this branch |
 | Q2 | low | Environment | The developer dev database does not have migration `20261116043337_sso_provider`; the black box run needs it | USER | open (apply before BB1) |
 
 ## Sign-off

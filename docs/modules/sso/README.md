@@ -230,8 +230,8 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | AB6 | Self-granted app access | A user without the DRP key edits the authorize request to name DRP | No code issued (BR6 runs at the server) | BR6 | `me/sso/sso.service.test.ts` → AC9/AB6/AC11b | implemented |
 | AB7 | Stolen app secret replay | An attacker with a code but no app secret calls the token endpoint | Refused | BR9 | `oidc/token.test.ts` → AC12/AB7 | implemented |
 | AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | `oidc/token.test.ts` → AB8 (ERP side: JWKS verify) | implemented |
-| AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | `oidc/queue/sso-session.queue.test.ts` → signed logout token verifies with the JWKS (ERP side); DRP verifies | implemented |
-| AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | ERP side: PKCE check in `oidc/token.test.ts`; `state` check is a DRP rule (`docs/integration/sso.md`) | implemented |
+| AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | `oidc/queue/sso-session.queue.test.ts` → signed logout token verifies with the JWKS (ERP side); DRP verifies | ERP side implemented; DRP side pending (DRP repo test, `docs/integration/sso.md`) |
+| AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | ERP side: PKCE check in `oidc/token.test.ts`; `state` check is a DRP rule (`docs/integration/sso.md`) | ERP side implemented; DRP side pending (DRP repo test, `docs/integration/sso.md`) |
 
 ## SOP decisions
 
