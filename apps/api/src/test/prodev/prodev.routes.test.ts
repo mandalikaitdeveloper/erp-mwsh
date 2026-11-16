@@ -29,7 +29,7 @@ import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../setup.js";
-import { ACTOR, PRDV, cleanupProdev, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths } from "./prodev.fixtures.js";
+import { ACTOR, PRDV, cleanupProdev, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths, fgx } from "./prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "./prodev.seed.js";
 
 const BASE = "/api/app/prodev";
@@ -340,7 +340,7 @@ describe("projection writes with prodev:manage", () => {
     const group = { ...world.body.group, status: "ACTIVE" };
     expect((await call("POST", "/projections", { token: manage, body: { ...world.body, group } })).status).toBe(422);
     expect(await prisma.prodevProjection.count()).toBe(0);
-    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+    expect(await fgx.count({ where: { code: NEW_CODE } })).toBe(0);
   });
 
   test("AC26, S02: an edit and a delete soft delete the created FG, and each log names the FG codes", async () => {
@@ -359,8 +359,8 @@ describe("projection writes with prodev:manage", () => {
 
     expect(editLog.description).toContain(`soft deleted FG: ${second}`);
     expect(deleteLog.description).toContain(`soft deleted FG: ${NEW_CODE}`);
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: second } })).deleted_at).not.toBeNull();
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: NEW_CODE } })).deleted_at).not.toBeNull();
+    expect((await fgx.findUniqueOrThrow({ where: { code: second } })).deleted_at).not.toBeNull();
+    expect((await fgx.findUniqueOrThrow({ where: { code: NEW_CODE } })).deleted_at).not.toBeNull();
   });
 
   test("the delete response keeps the shared shape and leaks no FG codes", async () => {
@@ -387,8 +387,8 @@ describe("projection writes with prodev:manage", () => {
 
     expect(marked.status).toBe(422);
     expect(removed.status).toBe(400);
-    expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: world.fg.id } })).deleted_at).toBeNull();
-    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+    expect((await fgx.findUniqueOrThrow({ where: { id: world.fg.id } })).deleted_at).toBeNull();
+    expect(await fgx.count({ where: { code: NEW_CODE } })).toBe(0);
   });
 
   test("AC31: a body with 21 members returns 422", async () => {

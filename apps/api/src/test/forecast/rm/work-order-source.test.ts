@@ -35,7 +35,7 @@ afterAll(async () => {
 });
 
 async function cleanup() {
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
+  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { item: { slug: { startsWith: "prdv-" } } } } });
   await cleanupProdev();
 }
 beforeEach(cleanup);
@@ -297,7 +297,7 @@ describe("BR10 (Discontinue): General paths never read or change a Discontinue r
 describe("BR10, BR21: approve by id and RM", () => {
   const approve = (rmId: string, order: { id: number; version: number }, actorEmail: string) =>
     prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${rmId} FOR UPDATE`;
       return approveWorkOrderWithClient(tx, { id: rmId }, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, actorEmail);
     });
 
@@ -367,7 +367,7 @@ describe("AB8: approve and Prodev upsert of one Work Order (held-lock race)", ()
     let taken!: () => void;
     const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
     const approver = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${rm.id} FOR UPDATE`;
       const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER);
       taken();
       await gate;
@@ -419,7 +419,7 @@ describe("AB8: approve and Prodev upsert of one Work Order (held-lock race)", ()
 
     const [approve, upsert] = await Promise.allSettled([
       prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM items WHERE id = ${rm.id} FOR UPDATE`;
         return approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER);
       }),
       prodevWorkOrderService.upsert(projection.id, upsertBody(rm.slug, prodev, 55), actor()),

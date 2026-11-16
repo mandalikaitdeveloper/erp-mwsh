@@ -24,9 +24,9 @@ afterAll(async () => {
 });
 
 async function cleanup() {
-  await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { contains: "PRDV" } } } });
-  await prisma.forecast.deleteMany({ where: { fg: { code: { contains: "PRDV" } } } });
-  await prisma.fGIssuance.deleteMany({ where: { fg: { code: { contains: "PRDV" } } } });
+  await prisma.fGSafetyStock.deleteMany({ where: { fg: { item: { sku: { contains: "PRDV" } } } } });
+  await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { contains: "PRDV" } } } } });
+  await prisma.itemIssuance.deleteMany({ where: { item: { sku: { contains: "PRDV" } } } });
   await cleanupProdev();
 }
 beforeEach(cleanup);
@@ -117,8 +117,8 @@ describe("BR14, AC9: the General FG run uses the copied sales of a finished Proj
     const counting = new Proxy(prisma, {
       get(target, prop, receiver) {
         if (prop === "$queryRaw") return (...args: Parameters<typeof prisma.$queryRaw>) => { raw += 1; return Reflect.get(target, prop, receiver).apply(target, args); };
-        if (prop === "fGIssuance") {
-          return new Proxy(target.fGIssuance, {
+        if (prop === "itemIssuance") {
+          return new Proxy(target.itemIssuance, {
             get(model, method, modelReceiver) {
               if (method === "groupBy") return (...args: unknown[]) => { groupBy += 1; return (Reflect.get(model, method, modelReceiver) as (...a: unknown[]) => unknown).apply(model, args); };
               return Reflect.get(model, method, modelReceiver);

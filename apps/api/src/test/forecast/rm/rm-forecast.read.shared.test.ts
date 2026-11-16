@@ -11,6 +11,7 @@ import {
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
 import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
+import { deleteItems } from "../../inventory/fg/fg-item.fixture.js";
 import {
     cleanupQcRows,
     seedCountCorrection,
@@ -45,12 +46,12 @@ describe("buildRMSearchWhere", () => {
 });
 
 describe("fetchDirectIssuanceMap", () => {
-    test("sums rm_issuances per rm/period across all channels", async () => {
+    test("sums item_issuances per rm/period across all channels", async () => {
         const db = {
-            rMIssuance: {
+            itemIssuance: {
                 groupBy: async () => [
-                    { rm_id: "rm-1", year: 2026, month: 8, _sum: { qty: new Prisma.Decimal(40) } },
-                    { rm_id: "rm-1", year: 2026, month: 7, _sum: { qty: new Prisma.Decimal(60) } },
+                    { item_id: "rm-1", year: 2026, month: 8, _sum: { qty: new Prisma.Decimal(40) } },
+                    { item_id: "rm-1", year: 2026, month: 7, _sum: { qty: new Prisma.Decimal(60) } },
                 ],
             },
         } as unknown as ForecastRmReadDb;
@@ -66,7 +67,7 @@ describe("fetchDirectIssuanceMap", () => {
 
     test("returns an empty map when there are no rm ids", async () => {
         const db = {
-            rMIssuance: { groupBy: async () => { throw new Error("must not query"); } },
+            itemIssuance: { groupBy: async () => { throw new Error("must not query"); } },
         } as unknown as ForecastRmReadDb;
 
         const map = await fetchDirectIssuanceMap(db, [], [{ month: 8, year: 2026 }]);
@@ -106,8 +107,8 @@ const cleanup = async (): Promise<void> => {
     // QC coverage rows reference the receipts and warehouses below (RESTRICT FKs).
     await cleanupQcRows();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "qc-cov-wh-" } } });
-    const rmIds = await prisma.rawMaterial.findMany({
-        where: { barcode: { startsWith: OPEN_PREFIX } },
+    const rmIds = await prisma.item.findMany({
+        where: { sku: { startsWith: OPEN_PREFIX } },
         select: { id: true },
     });
     const rmIdSet = new Set(rmIds.map(({ id }) => id));
@@ -138,11 +139,10 @@ const cleanup = async (): Promise<void> => {
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.rMForecast.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
-    await prisma.rMStock.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
-    await prisma.supplierMaterial.deleteMany({
-        where: { raw_material: { barcode: { startsWith: OPEN_PREFIX } } },
-    });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: OPEN_PREFIX } } });
+    await prisma.itemStock.deleteMany({ where: { item_id: { in: [...rmIdSet] } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [...rmIdSet] } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
+    await deleteItems({ sku: { startsWith: OPEN_PREFIX } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: OPEN_PREFIX } } });
     await prisma.unit.deleteMany({ where: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase() } });
     await prisma.warehouse.deleteMany({ where: { slug: `${OPEN_PREFIX}WH`.toLowerCase() } });
@@ -157,26 +157,15 @@ export const seedOpenForecast = async (
     const unit = await prisma.unit.create({
         data: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase(), name: "KG" },
     });
-    const rmA = await prisma.rawMaterial.create({
-        data: {
-            id: "rm-open-a",
-            barcode: `${OPEN_PREFIX}A`,
-            slug: "rm-open-a",
-            name: "RM Open A",
-            unit_id: unit.id,
-            is_others: false,
-        },
-    });
-    const rmB = await prisma.rawMaterial.create({
-        data: {
-            id: "rm-open-b",
-            barcode: `${OPEN_PREFIX}B`,
-            slug: "rm-open-b",
-            name: "RM Open B",
-            unit_id: unit.id,
-            is_others: false,
-        },
-    });
+    // An RM is an item with an RM role row and a registry row (IM1, IM2).
+    const createRmItem = async (id: string, sku: string, slug: string, name: string) => {
+        const item = await prisma.item.create({ data: { id, sku, slug, name, unit_id: unit.id, is_others: false } });
+        await prisma.itemSkuRegistry.create({ data: { sku, item_id: id } });
+        await prisma.rawMaterialDetail.create({ data: { item_id: id } });
+        return item;
+    };
+    const rmA = await createRmItem("rm-open-a", `${OPEN_PREFIX}A`, "rm-open-a", "RM Open A");
+    const rmB = await createRmItem("rm-open-b", `${OPEN_PREFIX}B`, "rm-open-b", "RM Open B");
     const supplier = await prisma.supplier.create({
         data: { code: `${OPEN_PREFIX}SUP`, slug: `${OPEN_PREFIX}sup`.toLowerCase(), name: "Open Supplier", currency: "IDR", updated_by: ACTOR },
     });
@@ -405,8 +394,8 @@ describe("Forecast RM Open PO batched read", () => {
 
     test("rm-notes AC8: reads the notes of the page in one query for the read month", async () => {
         await seedOpenForecast();
-        const rmA = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: "rm-open-a" } });
-        const rmB = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: "rm-open-b" } });
+        const rmA = await prisma.item.findUniqueOrThrow({ where: { slug: "rm-open-a" } });
+        const rmB = await prisma.item.findUniqueOrThrow({ where: { slug: "rm-open-b" } });
         await prisma.rmPlanningNote.createMany({
             data: [
                 { rm_id: rmA.id, month: ANCHOR.month, year: ANCHOR.year, note: "Catatan A", created_by: "t@test.local", updated_by: "t@test.local" },

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { runForecastEngine, type ForecastAccuracyMetric } from "../../../../lib/planning/forecast.engine.js";
 import {
     leadTimeFactor,
@@ -32,9 +33,9 @@ const readForecast = async (db: Db, projectionId: string): Promise<ResponseProde
         where: { id: projectionId },
         select: {
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
                 select: {
-                    fg: { select: { slug: true, code: true, name: true, forecast_param: { select: { forecast_role: true } } } },
+                    fg: { select: { item: { select: { slug: true, sku: true, name: true } }, forecast_param: { select: { forecast_role: true } } } },
                     forecasts: { orderBy: [{ year: "asc" }, { month: "asc" }] },
                 },
             },
@@ -43,9 +44,9 @@ const readForecast = async (db: Db, projectionId: string): Promise<ResponseProde
     if (!row) throw projectionNotFound();
     return {
         members: row.members.map((member) => ({
-            fg_slug: member.fg.slug,
-            fg_code: member.fg.code,
-            fg_name: member.fg.name,
+            fg_slug: member.fg.item.slug,
+            fg_code: member.fg.item.sku,
+            fg_name: member.fg.item.name,
             role: member.fg.forecast_param?.forecast_role ?? null,
             model_used: member.forecasts[0]?.model_used ?? null,
             months: member.forecasts.map((forecast) => ({
@@ -86,6 +87,8 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
             orderBy: { fg_id: "asc" },
             select: { fg_id: true, fg: { select: { forecast_param: { select: { z_value: true, lead_time: true } } } } },
         });
+        // The run reads the forecast parameters of the members: hold their item rows (D14, N3).
+        await lockItems(tx, members.map((member) => member.fg_id));
         const copies = await tx.prodevSalesCopy.findMany({
             where: { projection_id: projectionId },
             orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
@@ -155,7 +158,7 @@ export const adjust = async (
 ): Promise<ResponseProdevForecastDTO> =>
     prisma.$transaction(async (tx) => {
         await lockOpenProjection(tx, projectionId);
-        const target = { projection_id: projectionId, year: data.year, month: data.month, member: { fg: { slug: data.fg_slug } } };
+        const target = { projection_id: projectionId, year: data.year, month: data.month, member: { fg: { item: { slug: data.fg_slug } } } };
         const updated = await tx.prodevForecast.updateMany({
             where: { ...target, version: data.version },
             data: { final_forecast: data.final_forecast, adjusted_at: new Date(), adjusted_by: actorEmail, version: { increment: 1 } },

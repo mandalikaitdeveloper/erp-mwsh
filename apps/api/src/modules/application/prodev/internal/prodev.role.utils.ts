@@ -9,12 +9,6 @@ export type RoleCandidate = {
     size: { size: number } | null;
 };
 
-export const ROLE_CANDIDATE_SELECT = {
-    slug: true, code: true, name: true,
-    category: { select: { slug: true, name: true } },
-    size: { select: { size: true } },
-} as const;
-
 /**
  * Role per FG slug, from the same suggestion the Forecast group bootstrap uses (`resolveRole`).
  * FG with the same normalized name are group mates for the anchor rules.

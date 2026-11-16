@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
@@ -7,10 +8,14 @@ import { bulkUpsertFG, type BulkFGRow } from "../../../modules/application/inven
 import { processFGImportJob } from "../../../modules/application/inventory/fg/import/queue/import.worker.js";
 import type { FGImportPreviewRow } from "../../../modules/application/inventory/fg/import/import.schema.js";
 import { ImportCacheService } from "../../../lib/utils/import.cache.js";
-import { ACTOR, cleanupProdev, createFg, createGroup, createRm, fgCode, PRDV } from "../../prodev/prodev.fixtures.js";
+import { ACTOR, cleanupProdev, createFg, createGroup, createRm, fgCode, PRDV, fgx } from "../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
+import { itemActor } from "./fg-item.fixture.js";
 
 const KEY = "T14";
+// Item master (T15): the FG service takes an actor with permission keys; the import worker takes the keys held at execute.
+const actor = itemActor(ACTOR);
+const ACTOR_KEYS = [PERMISSIONS.inventory.fgWrite, PERMISSIONS.inventory.fgDelete, PERMISSIONS.inventory.rmWrite, PERMISSIONS.inventory.rmDelete];
 const OPEN_FG_MESSAGE = "FG dipakai Proyeksi Prodev yang masih OPEN";
 const IMPORT_ID = "14141414-2222-4333-8444-555555555555";
 
@@ -18,6 +23,7 @@ beforeEach(cleanupProdev);
 afterEach(async () => {
   vi.restoreAllMocks();
   await cleanupProdev();
+  await prisma.finishGoodSize.deleteMany({ where: { size: { in: [7414, 7415] } } });
 });
 
 async function seedOpenMember(suffix: string) {
@@ -29,13 +35,13 @@ async function seedOpenMember(suffix: string) {
   return { projection, member, param, group };
 }
 
-const stored = (id: string) => prisma.finishGood.findUniqueOrThrow({ where: { id }, include: { forecast_param: true } });
+const stored = (id: string) => fgx.findUniqueOrThrow({ where: { id }, include: { forecast_param: true } });
 
 describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
   test("refuses a status change with 409 and keeps the status", async () => {
     const { member } = await seedOpenMember("STA");
 
-    await expect(fgService.changeStatus(member.slug, "ACTIVE", ACTOR)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
+    await expect(fgService.changeStatus(member.slug, "ACTIVE", actor)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
 
     expect((await stored(member.id)).status).toBe("NEW_LAUNCHING");
   });
@@ -43,28 +49,28 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
   test("accepts a status write that keeps the same status", async () => {
     const { member } = await seedOpenMember("SAME");
 
-    const response = await fgService.changeStatus(member.slug, "NEW_LAUNCHING", ACTOR);
+    const response = await fgService.changeStatus(member.slug, "NEW_LAUNCHING", actor);
 
     expect(response.status).toBe("NEW_LAUNCHING");
   });
 
   test("reports both protected and unavailable selections and leaves the entire batch unchanged", async () => {
     const { member } = await seedOpenMember("BULK");
-    const free = await createFg({ code: fgCode(`${KEY}BULKFREE`), name: `${PRDV} free`, status: "FAVOURITE" });
+    const free = await createFg({ code: fgCode(`${KEY}BULKFREE`), name: `${PRDV} free`, status: "ACTIVE" });
     const missing = "bulk-prodev-missing";
 
-    await expect(fgService.changeBulkStatus({ slugs: [member.slug, free.slug, missing], status: "ACTIVE" }, ACTOR))
+    await expect(fgService.changeBulkStatus({ slugs: [member.slug, free.slug, missing], status: "ACTIVE" }, actor))
       .rejects.toMatchObject({
         statusCode: 409,
         code: FG_BULK_STATUS_BLOCKED,
         details: { blocked: [
-          { slug: member.slug, code: member.code, reason: "PRODEV_OPEN_MEMBER" },
-          { slug: missing, code: null, reason: "UNAVAILABLE" },
+          { slug: member.slug, sku: member.code, reason: "PRODEV_OPEN_MEMBER" },
+          { slug: missing, sku: null, reason: "UNAVAILABLE" },
         ] },
       });
 
     expect((await stored(member.id)).status).toBe("NEW_LAUNCHING");
-    expect((await stored(free.id)).status).toBe("FAVOURITE");
+    expect((await stored(free.id)).status).toBe("ACTIVE");
   });
 
   test("allows an unchanged protected selection in a bulk status assignment", async () => {
@@ -72,7 +78,7 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     const free = await createFg({ code: fgCode(`${KEY}BULKSAMEFREE`), name: `${PRDV} free`, status: "ACTIVE" });
     const before = await stored(member.id);
 
-    const result = await fgService.changeBulkStatus({ slugs: [member.slug, free.slug], status: "NEW_LAUNCHING" }, ACTOR);
+    const result = await fgService.changeBulkStatus({ slugs: [member.slug, free.slug], status: "NEW_LAUNCHING" }, actor);
 
     expect(result).toEqual({ changed_count: 1, firstChangedSlug: free.slug });
     expect(await stored(member.id)).toEqual(before);
@@ -82,9 +88,9 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
   test("refuses an edit that changes the status or the Others flag, but allows a name edit", async () => {
     const { member } = await seedOpenMember("EDIT");
 
-    await expect(fgService.update(member.slug, { status: "ACTIVE" }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(fgService.update(member.slug, { is_others: true }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
-    await fgService.update(member.slug, { name: `${PRDV} renamed` }, ACTOR);
+    await expect(fgService.update(member.slug, { status: "ACTIVE" }, actor)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(fgService.update(member.slug, { is_others: true }, actor)).rejects.toMatchObject({ statusCode: 409 });
+    await fgService.update(member.slug, { name: `${PRDV} renamed` }, actor);
 
     const row = await stored(member.id);
     expect([row.status, row.is_others, row.name]).toEqual(["NEW_LAUNCHING", false, `${PRDV} renamed`]);
@@ -94,11 +100,11 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     const { member, param, group } = await seedOpenMember("GRP");
     const otherRole = param.forecast_role === "SINGLE" ? "MAIN_BOTTLE" : "SINGLE";
 
-    await expect(fgService.update(member.slug, { forecast_group_change: { current: { id: group.id, version: group.version }, next: null } }, ACTOR))
+    await expect(fgService.update(member.slug, { forecast_group_change: { current: { id: group.id, version: group.version }, next: null } }, actor))
       .rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
     await expect(fgService.update(member.slug, {
       forecast_group_change: { current: { id: group.id, version: group.version }, next: { id: group.id, version: group.version, role: otherRole } },
-    }, ACTOR)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
+    }, actor)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
 
     const row = await stored(member.id);
     expect([row.forecast_param?.forecast_group_id, row.forecast_param?.forecast_role]).toEqual([group.id, param.forecast_role]);
@@ -109,7 +115,7 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     const { member } = await seedOpenMember("OTH");
     const free = await createFg({ code: fgCode(`${KEY}OTHFREE`), name: `${PRDV} free`, status: "ACTIVE" });
 
-    await expect(fgService.setForecastEligibility([free.slug, member.slug], true, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(fgService.setForecastEligibility([free.slug, member.slug], true, actor)).rejects.toMatchObject({ statusCode: 409 });
 
     expect((await stored(free.id)).is_others).toBe(false);
     expect((await stored(member.id)).is_others).toBe(false);
@@ -118,7 +124,7 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
   test("refuses a delete and keeps the FG", async () => {
     const { member } = await seedOpenMember("DEL");
 
-    await expect(fgService.softDelete(member.slug, ACTOR)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
+    await expect(fgService.softDelete(member.slug, actor)).rejects.toMatchObject({ statusCode: 409, message: OPEN_FG_MESSAGE });
 
     expect((await stored(member.id)).deleted_at).toBeNull();
   });
@@ -127,9 +133,9 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     const { projection, member } = await seedOpenMember("FIN");
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
 
-    await fgService.changeStatus(member.slug, "ACTIVE", ACTOR);
-    await fgService.setForecastEligibility([member.slug], true, ACTOR);
-    await fgService.softDelete(member.slug, ACTOR);
+    await fgService.changeStatus(member.slug, "ACTIVE", actor);
+    await fgService.setForecastEligibility([member.slug], true, actor);
+    await fgService.softDelete(member.slug, actor);
 
     const row = await stored(member.id);
     expect([row.status, row.is_others, row.deleted_at === null]).toEqual(["ACTIVE", true, false]);
@@ -138,9 +144,9 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
   test("leaves an FG outside Prodev unchanged by the guard", async () => {
     const free = await createFg({ code: fgCode(`${KEY}FREE`), name: `${PRDV} free`, status: "ACTIVE" });
 
-    await fgService.changeStatus(free.slug, "DISCONTINUE", ACTOR);
-    await fgService.setForecastEligibility([free.slug], true, ACTOR);
-    await fgService.softDelete(free.slug, ACTOR);
+    await fgService.changeStatus(free.slug, "DISCONTINUE", actor);
+    await fgService.setForecastEligibility([free.slug], true, actor);
+    await fgService.softDelete(free.slug, actor);
 
     expect((await stored(free.id)).deleted_at).not.toBeNull();
   });
@@ -148,7 +154,7 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
 
 describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
   const bulkRow = (code: string, slug: string | null, isOthers: boolean | undefined): BulkFGRow => ({
-    slug, code, name: `${PRDV} import ${code}`, gender: "UNISEX", category_id: null, size_id: 1, unit_id: null,
+    slug, sku: code, name: `${PRDV} import ${code}`, gender: "UNISEX", category_id: null, size_id: 1, unit_id: null,
     safety_percentage: 0, distribution_percentage: 0, is_others: isOthers, z_value: null, lead_time: null, updated_by: ACTOR,
   });
 
@@ -161,27 +167,26 @@ describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
       { ...bulkRow(free.code, null, true), size_id: size.id },
     ];
 
-    const result = await prisma.$transaction((tx) => bulkUpsertFG(tx, rows, "update"));
+    const result = await prisma.$transaction((tx) => bulkUpsertFG(tx, rows, "update", actor));
 
-    expect(result.skipped).toEqual([{ code: member.code, reason: OPEN_FG_MESSAGE }]);
-    expect(result.saved.map((row) => row.code)).toEqual([free.code]);
+    expect(result.skipped).toEqual([{ sku: member.code, reason: OPEN_FG_MESSAGE }]);
+    expect(result.saved.map((row) => row.sku)).toEqual([free.code]);
     expect((await stored(member.id)).is_others).toBe(false);
     expect((await stored(free.id)).is_others).toBe(true);
-    await prisma.finishGoodSize.deleteMany({ where: { size: 7414 } });
   });
 
   test("the job skips the member row, saves the valid rows, reports the reason, and succeeds", async () => {
     const { member } = await seedOpenMember("JOB");
     const free = await createFg({ code: fgCode(`${KEY}JOBFREE`), name: `${PRDV} free`, status: "ACTIVE" });
     const previewRow = (code: string): FGImportPreviewRow => ({
-      slug: null, code, name: `${PRDV} job ${code}`, gender: "UNISEX", size: 7415, category: null, uom: "PCS",
+      slug: null, sku: code, name: `${PRDV} job ${code}`, gender: "UNISEX", size: 7415, category: null, uom: "PCS",
       distribution_percentage: 0, safety_percentage: 0, is_others: true, z_value: null, lead_time: null, errors: [], warnings: [],
     } as FGImportPreviewRow);
     const rows = [previewRow(member.code), previewRow(free.code), previewRow(fgCode(`${KEY}JOBNEW`))];
     vi.spyOn(ImportCacheService, "get").mockResolvedValueOnce({ rows, total: rows.length, valid: rows.length, invalid: 0 });
     vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce();
     vi.spyOn(ImportCacheService, "remove").mockResolvedValueOnce();
-    const job = { data: { import_id: IMPORT_ID, mode: "update", actorEmail: "owner@test.local" }, updateProgress: vi.fn() };
+    const job = { data: { import_id: IMPORT_ID, mode: "update", actorEmail: "owner@test.local", actor_keys: ACTOR_KEYS }, updateProgress: vi.fn() };
 
     const result = await processFGImportJob(job as never);
 
@@ -191,7 +196,6 @@ describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
     expect(result.warnings).toContain(`FG ${member.code}: ${OPEN_FG_MESSAGE}`);
     expect((await stored(member.id)).is_others).toBe(false);
     expect((await stored(free.id)).is_others).toBe(true);
-    await prisma.finishGoodSize.deleteMany({ where: { size: 7415 } });
   });
 });
 
@@ -214,8 +218,8 @@ describe("FG guard races (BR19, AB12, N2)", () => {
           members: [{ fg_slug: candidate.slug, reference_fg_slug: reference.slug, bom: [{ rm_slug: rm.slug, quantity: 1, use_size_calc: false }] }],
         }, ACTOR),
         mode === "bulk"
-          ? fgService.changeBulkStatus({ slugs: [candidate.slug], status: "ACTIVE" }, ACTOR)
-          : fgService.changeStatus(candidate.slug, "ACTIVE", ACTOR),
+          ? fgService.changeBulkStatus({ slugs: [candidate.slug], status: "ACTIVE" }, actor)
+          : fgService.changeStatus(candidate.slug, "ACTIVE", actor),
       ]);
 
       expect([created.status, changed.status].filter((status) => status === "fulfilled")).toHaveLength(1);
@@ -239,13 +243,13 @@ describe("FG guard races (BR19, AB12, N2)", () => {
       await tx.$queryRaw`SELECT id FROM forecast_groups WHERE id = ${source.id} FOR UPDATE`;
       groupLocked();
       await released;
-      await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg.id} FOR UPDATE`;
     }, { timeout: 20_000 });
     await held;
 
     const edit = fgService.update(fg.slug, {
       forecast_group_change: { current: { id: source.id, version: source.version }, next: { id: target.id, version: target.version, role: "SINGLE" } },
-    }, ACTOR);
+    }, actor);
     const settled = edit.then(() => "saved" as const, (error: Error) => error.message);
     let waiterSeen = false;
     const deadline = Date.now() + 10_000;
