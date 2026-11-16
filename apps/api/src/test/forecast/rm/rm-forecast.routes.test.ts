@@ -4,6 +4,7 @@ import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:te
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     QueryForecastRmSchema,
@@ -83,25 +84,25 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rmPlanningNote.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rmPlanningNote.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PO_PREFIX } } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
     await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PO_PREFIX } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.rMIssuance.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await fx.rMStock.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
     await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: RECIPE_SIZE } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: SUPPLIER_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
@@ -148,19 +149,19 @@ beforeAll(async () => {
 
 async function seedRmWithHistory(suffix: string) {
     const supplier = await prisma.supplier.create({ data: { code: `${SUPPLIER_PREFIX}${suffix}`, name: `Supplier RT ${suffix}`, slug: `${SUPPLIER_PREFIX}${suffix}`.toLowerCase(), country: "Indonesia" } });
-    const rm = await prisma.rawMaterial.create({
+    const rm = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
     });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
-        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+        await fx.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
     }
     return rm;
 }
 
 async function seedOthersRm(suffix: string) {
-    const rm = await prisma.rawMaterial.create({
+    const rm = await fx.rawMaterial.create({
         data: {
             barcode: `${RM_PREFIX}OTH-${suffix}`,
             slug: `box-kemasan-${suffix.toLowerCase()}`,
@@ -178,7 +179,7 @@ async function seedOthersRm(suffix: string) {
         { year: 2026, month: 1 },
         { year: 2026, month: 2 },
     ]) {
-        await prisma.rMIssuance.create({
+        await fx.rMIssuance.create({
             data: {
                 rm_id: rm.id,
                 channel_id: channel.id,
@@ -200,13 +201,13 @@ async function seedRecipeLinkedRm(suffix: string, opts: {
     quantity?: number;
     seedOwnRmIssuance?: boolean;
 } = {}) {
-    const rm = await prisma.rawMaterial.create({
+    const rm = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: `recipe-test-rm-${suffix}`, name: `Recipe RM ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
     });
     const size = opts.useSizeCalc
         ? await prisma.finishGoodSize.upsert({ where: { size: RECIPE_SIZE }, create: { size: RECIPE_SIZE }, update: {} })
         : null;
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${FG_PREFIX}${suffix}`,
             slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
@@ -224,11 +225,11 @@ async function seedRecipeLinkedRm(suffix: string, opts: {
     });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 200 + m, created_by: ROUTE_ACTOR_EMAIL } });
+        await fx.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 200 + m, created_by: ROUTE_ACTOR_EMAIL } });
     }
     if (opts.seedOwnRmIssuance) {
         for (let m = 1; m <= 12; m++) {
-            await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+            await fx.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
         }
     }
     return { rm, fg };
@@ -937,9 +938,9 @@ describe("GET /api/app/forecast/rm/workorders", () => {
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: WOL_PO_PREFIX } } } });
         await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: WOL_PO_PREFIX } } });
         await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
-        await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: WOL_PREFIX } } } });
+        await prisma.rMWorkOrder.deleteMany({ where: { rm: { item: { sku: { startsWith: WOL_PREFIX } } } } });
         await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: WOL_SUP_PREFIX } } } });
-        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: WOL_PREFIX } } });
+        await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: WOL_PREFIX } } });
         await prisma.supplier.deleteMany({ where: { code: { startsWith: WOL_SUP_PREFIX } } });
     }
 
@@ -947,7 +948,7 @@ describe("GET /api/app/forecast/rm/workorders", () => {
     afterEach(cleanupWol);
 
     test("lists approved Work Orders with a canonical envelope", async () => {
-        const rm = await prisma.rawMaterial.create({
+        const rm = await fx.rawMaterial.create({
             data: { barcode: `${WOL_PREFIX}1`, slug: `rm-wol-1`, name: "WOL RM 1", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
         });
         await prisma.rMWorkOrder.create({
@@ -978,7 +979,7 @@ describe("GET /api/app/forecast/rm/workorders", () => {
     });
 
     test("allocated Workorder reset returns 409 with the blocking draft reference", async () => {
-        const rm = await prisma.rawMaterial.create({
+        const rm = await fx.rawMaterial.create({
             data: { barcode: `${WOL_PREFIX}2`, slug: `rm-wol-2`, name: "WOL RM 2", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
         });
         const supplier = await prisma.supplier.create({
@@ -1052,7 +1053,7 @@ describe("GET /api/app/forecast/rm/workorders", () => {
             method: "DELETE", headers: auth(superToken),
         });
         expect(later.status).toBe(200);
-        const unrelated = await prisma.rawMaterial.create({ data: {
+        const unrelated = await fx.rawMaterial.create({ data: {
             slug: "rm-wol-unrelated", barcode: `${WOL_PREFIX}UNRELATED`, name: "Unrelated RM",
         } });
         const bulk = await app.request("/api/app/forecast/rm/bulk-reset", {

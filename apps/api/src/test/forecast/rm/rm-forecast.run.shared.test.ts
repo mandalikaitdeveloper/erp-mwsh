@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, test, expect } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 import {
     processRmRunChunk,
@@ -24,6 +25,9 @@ const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
     ...overrides,
 });
 
+/** One row of the item select the run reads (RM_ITEM_SELECT): the SKU is the wire `barcode`. */
+const itemRow = (id: string) => ({ id, slug: id, sku: id, name: "Kain Katun", is_others: false, unit: null, rm_detail: null });
+
 const anchor = { month: 1, year: 2026 };
 const histPeriods = Array.from({ length: 14 }, (_, i) => ({ month: (i % 12) + 1, year: 2025 }));
 const monthsRange = [{ month: 1, year: 2026 }];
@@ -36,7 +40,7 @@ const PROCESS_RM_ID = "rm-non-uuid-mape";
 async function cleanupProcessFixtures() {
     await prisma.rMForecast.deleteMany({ where: { rm_id: PROCESS_RM_ID } });
     await prisma.rMSafetyStock.deleteMany({ where: { rm_id: PROCESS_RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: PROCESS_RM_ID } });
+    await fx.rawMaterial.deleteMany({ where: { id: PROCESS_RM_ID } });
 }
 
 beforeEach(cleanupProcessFixtures);
@@ -234,7 +238,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
 describe("findEligibleRmsForRun", () => {
     test("global run isolates and skips RM rows that fail SELECT decoding", async () => {
         const db: RmRunLookupDb = {
-            rawMaterial: {
+            item: {
                 findMany: async (args) => {
                     const id = typeof args?.where === "object" && args.where !== null && "id" in args.where
                         ? String(args.where.id)
@@ -245,7 +249,7 @@ describe("findEligibleRmsForRun", () => {
                     if (id === "rm-bad") {
                         throw new Error("Invalid byte sequence");
                     }
-                    return [rm({ id, barcode: id })];
+                    return [itemRow(id)];
                 },
             },
             $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],
@@ -259,11 +263,11 @@ describe("findEligibleRmsForRun", () => {
 
     test("matches invalid-byte decoding errors without case sensitivity", async () => {
         const db: RmRunLookupDb = {
-            rawMaterial: {
+            item: {
                 findMany: async (args) => {
                     const id = "id" in args.where ? String(args.where.id) : undefined;
                     if (!id || id === "rm-bad") throw new Error("invalid BYTE sequence for encoding UTF8");
-                    return [rm({ id, barcode: id })];
+                    return [itemRow(id)];
                 },
             },
             $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],
@@ -277,7 +281,7 @@ describe("findEligibleRmsForRun", () => {
 
     test("global run returns a skipped result when every RM row is corrupt", async () => {
         const db = {
-            rawMaterial: { findMany: async () => { throw new Error("invalid byte sequence"); } },
+            item: { findMany: async () => { throw new Error("invalid byte sequence"); } },
             $queryRaw: async () => [{ id: "rm-corrupt" }],
         };
 
@@ -297,7 +301,7 @@ describe("findEligibleRmsForRun", () => {
 
     test("rejects a run whose last period passes year 2100 before any query", async () => {
         const db = {
-            rawMaterial: { findMany: async () => { throw new Error("must not query"); } },
+            item: { findMany: async () => { throw new Error("must not query"); } },
             $queryRaw: async () => { throw new Error("must not query"); },
         };
 
@@ -310,12 +314,13 @@ describe("findEligibleRmsForRun", () => {
 
     test("targeted run does not swallow SELECT decoding failures", async () => {
         const db: RmRunLookupDb = {
-            rawMaterial: {
+            item: {
                 findMany: async () => {
                     throw new Error("Invalid byte sequence");
                 },
             },
-            $queryRaw: (() => Promise.resolve([])) as RmRunLookupDb["$queryRaw"],
+            // The slug resolves to an item id first (canonical slug, IM21); the decoding failure comes after.
+            $queryRaw: (() => Promise.resolve([{ slug: "rm-bad", id: "rm-bad", canonical: true }])) as RmRunLookupDb["$queryRaw"],
         };
 
         await expect(findEligibleRmsForRun(db, "rm-bad")).rejects.toThrow("Invalid byte sequence");
@@ -324,7 +329,7 @@ describe("findEligibleRmsForRun", () => {
 
 describe("processRmRunChunk", () => {
     test("revalidates deleted_at while holding the RM row lock", async () => {
-        await prisma.rawMaterial.create({
+        await fx.rawMaterial.create({
             data: {
                 id: PROCESS_RM_ID,
                 barcode: "RM-NON-UUID-MAPE",
@@ -352,7 +357,7 @@ describe("processRmRunChunk", () => {
     });
 
     test("persists forecast MAPE and RM safety stock values for string RM IDs", async () => {
-        await prisma.rawMaterial.create({
+        await fx.rawMaterial.create({
             data: {
                 id: PROCESS_RM_ID,
                 barcode: "RM-NON-UUID-MAPE",

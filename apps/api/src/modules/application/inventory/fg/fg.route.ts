@@ -35,6 +35,7 @@ import importRoute from "./import/import.route.js";
 import fgStockRoute from "./stock/stock.route.js";
 import builderRoute from "./builder/builder.route.js";
 import rmRoleRoute from "./rm-role/rm-role.route.js";
+import fgSupplierRoute from "./supplier/fg-supplier.route.js";
 
 const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -60,6 +61,8 @@ fgRoute.route("/import", importRoute);
 fgRoute.route("/stock", fgStockRoute);
 // POST and DELETE /:slug/rm-role (item master api.md "New endpoints"; replaces POST /:slug/paired-rm).
 fgRoute.route("/", rmRoleRoute);
+// GET and PUT /:slug/suppliers: supplier prices of an FG-only item (IM26).
+fgRoute.route("/", fgSupplierRoute);
 
 fgRoute.get(
     "/",

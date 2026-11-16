@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { fx } from "./rm-item.fixture.js";
 import { getForecastRm } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 
@@ -12,13 +13,13 @@ const CH_PREFIX = "RMCFCH-";
 const LATEST = { year: 2099, month: 12 };
 
 async function cleanup(): Promise<void> {
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.rawMatCategories.deleteMany({ where: { slug: { startsWith: CAT_PREFIX } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await fx.rMIssuance.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { item: { sku: { startsWith: PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: CAT_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
 beforeEach(cleanup);
@@ -28,11 +29,11 @@ afterAll(async () => {
 });
 
 async function category(name: string) {
-    return prisma.rawMatCategories.create({ data: { name, slug: `${CAT_PREFIX}${name.toLowerCase()}` } });
+    return prisma.itemCategory.create({ data: { name, slug: `${CAT_PREFIX}${name.toLowerCase()}` } });
 }
 
 async function createRm(suffix: string, categoryId: number | null, isOthers = false) {
-    return prisma.rawMaterial.create({
+    return fx.rawMaterial.create({
         data: {
             barcode: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: `RM ${suffix}`,
             is_others: isOthers, raw_mat_categories_id: categoryId, updated_by: ACTOR,
@@ -51,7 +52,7 @@ async function seed(isOthers = false) {
     const d = await createRm(`${isOthers ? "O" : ""}D`, null, isOthers);
     // The regular scope keeps an RM only when an eligible FG recipe uses it (rm-planning.scope.shared.ts:247-252).
     if (!isOthers) {
-        const fg = await prisma.finishGood.create({ data: { code: `${PREFIX}FG`, slug: `${PREFIX}fg`.toLowerCase(), name: "FG filter", status: "ACTIVE", updated_by: ACTOR } });
+        const fg = await fx.finishGood.create({ data: { code: `${PREFIX}FG`, slug: `${PREFIX}fg`.toLowerCase(), name: "FG filter", status: "ACTIVE", updated_by: ACTOR } });
         await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
         await prisma.fGRecipeItem.createMany({ data: [a, b, c, d].map((rm) => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1, use_size_calc: false })) });
     }
@@ -134,7 +135,7 @@ describe("report, export, and planning report (AC2)", () => {
 describe("Others RM paths (BR6)", () => {
     test("default path without an issuance period (Prisma)", async () => {
         const { a, b, filter } = await seed(true);
-        expect(await prisma.rMIssuance.count()).toBe(0);
+        expect(await fx.rMIssuance.count()).toBe(0);
         const result = await getForecastRm(prisma, { is_others: true, search: PREFIX, category_slugs: filter, ...PERIOD, page: 1, take: 25 });
         expect(slugsOf(result.items)).toEqual([a.slug, b.slug].sort());
     });
@@ -158,7 +159,7 @@ describe("Others RM paths (BR6)", () => {
         const { a, b, c, d, filter } = await seed(true);
         const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}CH`, name: "Filter CH", created_by: ACTOR } });
         for (const rm of [a, b, c, d]) {
-            await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, ...LATEST, qty: 5, created_by: ACTOR } });
+            await fx.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, ...LATEST, qty: 5, created_by: ACTOR } });
         }
         const result = await getForecastRm(prisma, { is_others: true, search: PREFIX, category_slugs: filter, ...PERIOD, page: 1, take: 25 });
         expect(result.total).toBe(2);

@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../internal/forecast.types.shared.js";
+import { FORECAST_ELIGIBLE_ITEM_STATUS } from "../../internal/forecast.types.shared.js";
 
 export type AnchorGroupReadDb = Pick<PrismaClient, "rmAnchorGroup" | "fGRecipeItem">;
 
@@ -9,8 +9,8 @@ export type AnchorGroupCheckItem = {
     role: "ANCHOR" | "MEMBER";
     is_others: boolean;
     rm_deleted: boolean;
-    paired_fg_id: string | null;
-    paired_fg_deleted: boolean;
+    /** The member item holds an active FG role (item master: a member is an item with both roles). */
+    fg_role: boolean;
 };
 
 export type RecipeLine = { fg_id: string; rm_id: string };
@@ -32,7 +32,7 @@ export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: R
     // Index the lines once: by FG (the RM it holds) and by RM (the FG that use it), so each member costs O(its own lines).
     const rmIdsByFg = new Map<string, Set<string>>();
     const fgIdsByRm = new Map<string, Set<string>>();
-    const memberFgIds = new Set(items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : [])));
+    const memberFgIds = new Set(items.filter((item) => item.role === "MEMBER" && item.fg_role).map((item) => item.rm_id));
     const memberRmIds = new Set(items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id));
     for (const line of recipeLines) {
         if (!memberFgIds.has(line.fg_id) && !memberRmIds.has(line.rm_id)) continue;
@@ -41,20 +41,17 @@ export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: R
     }
 
     for (const member of items.filter((item) => item.role === "MEMBER")) {
-        if (!member.paired_fg_id) {
-            reasons.push(`RM ${member.rm_name} belum terhubung ke FG (paired_fg_id kosong)`);
+        if (!member.fg_role) {
+            reasons.push(`RM ${member.rm_name} belum memiliki peran FG`);
             continue;
         }
-        if (member.paired_fg_deleted) reasons.push(`FG pasangan RM ${member.rm_name} sudah dihapus`);
 
-        const ownRmIds = rmIdsByFg.get(member.paired_fg_id) ?? new Set<string>();
-        if (!ownRmIds.has(member.rm_id)) {
-            reasons.push(`Resep FG pasangan tidak memuat RM ${member.rm_name}`);
-        }
+        // The member is its own FG: its recipe holds only the group anchor (BR5b). A line of the item on itself is ignored (IM14).
+        const ownRmIds = rmIdsByFg.get(member.rm_id) ?? new Set<string>();
         if ([...ownRmIds].some((rmId) => rmId !== member.rm_id && rmId !== anchor?.rm_id)) {
-            reasons.push(`Resep FG pasangan RM ${member.rm_name} memuat RM selain RM anggota dan anchor grup`);
+            reasons.push(`Resep FG RM ${member.rm_name} memuat RM selain anchor grup`);
         }
-        if ([...(fgIdsByRm.get(member.rm_id) ?? [])].some((fgId) => fgId !== member.paired_fg_id)) {
+        if ([...(fgIdsByRm.get(member.rm_id) ?? [])].some((fgId) => fgId !== member.rm_id)) {
             reasons.push(`RM ${member.rm_name} dipakai di resep FG lain`);
         }
     }
@@ -64,10 +61,10 @@ export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: R
 /** Recipe lines that touch the member RM or the member FG of the given items, in one query. */
 export const loadGroupRecipeLines = async (db: AnchorGroupReadDb, items: AnchorGroupCheckItem[]): Promise<RecipeLine[]> => {
     const memberRmIds = items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id);
-    const memberFgIds = items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : []));
     if (memberRmIds.length === 0) return [];
+    // A member is its own FG, so its item id is both the RM id and the FG id of its lines.
     return db.fGRecipeItem.findMany({
-        where: { OR: [{ rm_id: { in: memberRmIds } }, { fg_id: { in: memberFgIds } }] },
+        where: { OR: [{ rm_id: { in: memberRmIds } }, { fg_id: { in: memberRmIds } }] },
         select: { fg_id: true, rm_id: true },
     });
 };
@@ -75,17 +72,16 @@ export const loadGroupRecipeLines = async (db: AnchorGroupReadDb, items: AnchorG
 type StoredItem = {
     rm_id: string;
     role: "ANCHOR" | "MEMBER";
-    rm: { name: string; is_others: boolean; deleted_at: Date | null; paired_fg_id: string | null; paired_fg: { deleted_at: Date | null } | null };
+    rm: { item: { name: string; is_others: boolean; deleted_at: Date | null; fg_detail: { removed_at: Date | null } | null } };
 };
 
 export const toCheckItem = (item: StoredItem): AnchorGroupCheckItem => ({
     rm_id: item.rm_id,
-    rm_name: item.rm.name,
+    rm_name: item.rm.item.name,
     role: item.role,
-    is_others: item.rm.is_others,
-    rm_deleted: item.rm.deleted_at !== null,
-    paired_fg_id: item.rm.paired_fg_id,
-    paired_fg_deleted: item.rm.paired_fg?.deleted_at != null,
+    is_others: item.rm.item.is_others,
+    rm_deleted: item.rm.item.deleted_at !== null,
+    fg_role: item.rm.item.fg_detail !== null && item.rm.item.fg_detail.removed_at === null,
 });
 
 /**
@@ -120,10 +116,8 @@ export type RmPlanningSourceAnchor = {
     /** Unrounded sheets and packs per read month; the row totals sum these and round once (audit #14). */
     sheetsExact?: number[];
     packsExact?: number[];
-    /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
-    pairedFgStock: number;
     /**
-     * Stock of the row, in the RM stock unit. Member: paired FG stock × recipe multiplier only (BR8).
+     * Stock of the row, in the RM stock unit. Member: its item balance, GOOD outside QC warehouses (BR8, IM13).
      * Anchor: anchor RM stock only (BR9).
      */
     stock: number;
@@ -199,7 +193,7 @@ export type AnchorGroupContextMember = {
     yieldPerUnit: Prisma.Decimal;
     /** Saved `total_need_horizon` of the member RM; null when unset. */
     horizon: number | null;
-    /** The paired FG is ACTIVE or FAVOURITE (BR11: the anchor is eligible when one member FG is). */
+    /** The member item is ACTIVE with an active FG role (BR11: the anchor is eligible when one member is). */
     fgActive: boolean;
 };
 
@@ -234,11 +228,15 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
                 include: {
                     rm: {
                         select: {
-                            name: true,
-                            is_others: true,
-                            deleted_at: true,
-                            paired_fg_id: true,
-                            paired_fg: { select: { deleted_at: true, status: true } },
+                            item: {
+                                select: {
+                                    name: true,
+                                    is_others: true,
+                                    deleted_at: true,
+                                    status: true,
+                                    fg_detail: { select: { removed_at: true } },
+                                },
+                            },
                             forecast_param: { select: { total_need_horizon: true } },
                         },
                     },
@@ -254,13 +252,15 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
         const anchor = group.items.find((item) => item.role === "ANCHOR");
         if (!anchor) return [];
         const members = group.items.flatMap((item) =>
-            item.role === "MEMBER" && item.rm.paired_fg_id && item.yield_per_anchor_unit
+            item.role === "MEMBER" && item.rm.item.fg_detail && item.yield_per_anchor_unit
                 ? [{
                     rm_id: item.rm_id,
-                    fg_id: item.rm.paired_fg_id,
+                    fg_id: item.rm_id,
                     yieldPerUnit: item.yield_per_anchor_unit,
                     horizon: item.rm.forecast_param?.total_need_horizon ?? null,
-                    fgActive: FORECAST_ELIGIBLE_FG_STATUSES.some((status) => status === item.rm.paired_fg?.status),
+                    fgActive: item.rm.item.fg_detail.removed_at === null
+                        && item.rm.item.deleted_at === null
+                        && item.rm.item.status === FORECAST_ELIGIBLE_ITEM_STATUS,
                 }]
                 : [],
         );

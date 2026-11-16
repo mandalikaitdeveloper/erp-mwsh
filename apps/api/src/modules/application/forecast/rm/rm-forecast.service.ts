@@ -53,6 +53,7 @@ import {
 } from "./internal/rm-planning.report.shared.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { applyRecommendationSettings } from "./internal/rm-recommendation-settings.shared.js";
+import { lockRmItem } from "./internal/rm-item-lock.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
@@ -220,15 +221,10 @@ export const setPlanningVisibility = async (
 
 type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO;
 
+// N3: the item lock (ids ascending, one statement) comes before the role is read; 404 ITEM_NOT_FOUND otherwise.
 const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id FROM "raw_materials"
-        WHERE slug = ${rmSlug} AND deleted_at IS NULL
-        FOR UPDATE
-    `);
-    const rm = rows[0];
-    if (!rm) throw new NotFoundError("RM tidak ditemukan");
-    return rm;
+    const { id } = await lockRmItem(tx, rmSlug, "RM tidak ditemukan");
+    return { id };
 };
 
 
@@ -368,33 +364,51 @@ export const listWorkOrders = async (
         ...(query.status ? { status: query.status } : {}),
         ...(query.month ? { month: query.month } : {}),
         ...(query.year ? { year: query.year } : {}),
-        ...(query.rm_slug ? { rm: { slug: query.rm_slug } } : {}),
+        ...(query.rm_slug ? { rm: { item: { slug: query.rm_slug } } } : {}),
         ...(query.search
             ? {
                   OR: [
-                      { rm: { name: { contains: query.search, mode: "insensitive" as const } } },
-                      { rm: { barcode: { contains: query.search, mode: "insensitive" as const } } },
+                      { rm: { item: { name: { contains: query.search, mode: "insensitive" as const } } } },
+                      { rm: { item: { sku: { contains: query.search, mode: "insensitive" as const } } } },
                   ],
               }
             : {}),
     };
 
-    const rows = await prisma.rMWorkOrder.findMany({
+    const stored = await prisma.rMWorkOrder.findMany({
         where,
         include: {
             rm: {
-                include: {
-                    unit: true,
-                    supplier_materials: {
-                        where: { is_preferred: true },
-                        include: { supplier: true },
-                        take: 1,
+                select: {
+                    item: {
+                        select: {
+                            slug: true,
+                            sku: true,
+                            name: true,
+                            unit: { select: { name: true } },
+                            supplier_materials: {
+                                where: { is_preferred: true },
+                                include: { supplier: true },
+                                take: 1,
+                            },
+                        },
                     },
                 },
             },
         },
         orderBy: { id: "asc" },
     });
+    // Flat RM shape for the mapper; `barcode` is the item SKU (wire name `rm_code` kept, IM1).
+    const rows = stored.map((row) => ({
+        ...row,
+        rm: {
+            slug: row.rm.item.slug,
+            barcode: row.rm.item.sku,
+            name: row.rm.item.name,
+            unit: row.rm.item.unit,
+            supplier_materials: row.rm.item.supplier_materials,
+        },
+    }));
 
     const allItems = await mapWorkOrderCoverage(rows);
     const coverageFiltered =

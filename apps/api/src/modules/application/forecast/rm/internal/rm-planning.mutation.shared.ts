@@ -14,6 +14,7 @@ import type {
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ForecastRmPlanningMutationDb } from "./rm-forecast.db.shared.js";
+import { lockRmItemsBySlug } from "./rm-item-lock.shared.js";
 
 export type PlanningHorizonRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "total_need_horizon">
@@ -28,27 +29,17 @@ export type PlanningVisibilityRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">
 >;
 
-type LockedRmRow = { id: string };
-
 /**
- * Lock the selected RMs (regular and Others) in deterministic id order. Missing
- * or deleted RMs fail the whole request — no partial write reaches the DB.
+ * Lock the selected RM items (regular and Others) with lib/item-lock.ts: ids ascending, one statement
+ * (N3, IM4). A missing item, an item in Trash, or an item without an active RM role fails the whole
+ * request (404 ITEM_NOT_FOUND) — no partial write reaches the DB.
  */
 const lockPlanningRms = async (
     tx: Prisma.TransactionClient,
     slugs: string[],
 ): Promise<string[]> => {
-    const unique = [...new Set(slugs)];
-    const rows = await tx.$queryRaw<LockedRmRow[]>(Prisma.sql`
-        SELECT id FROM raw_materials
-        WHERE slug IN (${Prisma.join(unique)}) AND deleted_at IS NULL
-        ORDER BY id
-        FOR UPDATE
-    `);
-    if (rows.length !== unique.length) {
-        throw new NotFoundError("Satu atau lebih RM tidak ditemukan / sudah dihapus");
-    }
-    return rows.map((row) => row.id);
+    const bySlug = await lockRmItemsBySlug(tx, slugs, "Satu atau lebih RM tidak ditemukan / sudah dihapus");
+    return [...bySlug.values()].map((row) => row.id).sort();
 };
 
 /** Lock the RM lifecycle row (if any) and reject finalized periods. */
@@ -86,6 +77,14 @@ const lockOverridePeriod = async (
     const rmIds = [...new Set([rmId, ...anchors.map((row) => row.rm_id)])].sort();
     for (const id of rmIds) await lockForecastStatus(tx, id, month, year);
 };
+
+/**
+ * READ COMMITTED on purpose (item master IM4, plan N3). A writer waits on the item lock (lib/item-lock.ts) and then
+ * reads the role: under SERIALIZABLE the snapshot starts at the first statement, before the wait, so a role
+ * removal committed meanwhile would stay invisible. The item row lock and the forecast row lock serialize the
+ * writers; a concurrent first insert is a unique violation that maps to 409 below.
+ */
+const OVERRIDE_ISOLATION = Prisma.TransactionIsolationLevel.ReadCommitted;
 
 const mapOverrideError = (err: unknown): never => {
     if (
@@ -144,7 +143,7 @@ export const savePlanningOverride = async (
                 });
                 return { message: "Need override berhasil disimpan." };
             },
-            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+            { isolationLevel: OVERRIDE_ISOLATION },
         );
     } catch (err) {
         return mapOverrideError(err);
@@ -167,7 +166,7 @@ export const resetPlanningOverride = async (
                 await tx.rMNeedOverride.deleteMany({ where: { rm_id: rmId, month, year } });
                 return { message: "Need override berhasil direset." };
             },
-            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+            { isolationLevel: OVERRIDE_ISOLATION },
         );
     } catch (err) {
         return mapOverrideError(err);

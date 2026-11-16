@@ -5,6 +5,7 @@ import { env } from "../../../../config/env.js";
 import { Prisma } from "@prisma/client";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { ResponseFGRecipeMaterialListSchema } from "@erp/shared/forecast/recipe/recipe.schema";
@@ -45,13 +46,13 @@ let anchorGroupsToken: string;
 
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
-    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.fGStock.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { item: { sku: { startsWith: RM_PREFIX } } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { startsWith: FG_PREFIX } } } } });
+    await fx.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await fx.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
 }
 
@@ -69,13 +70,13 @@ afterEach(cleanup);
 let counter = 0;
 async function fixture() {
     counter += 1;
-    const anchor = await prisma.rawMaterial.create({
+    const anchor = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}A${counter}`, slug: `${RM_PREFIX}a${counter}`.toLowerCase(), name: `AGR anchor ${counter}`, is_others: false },
     });
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: { code: `${FG_PREFIX}${counter}`, slug: `${FG_PREFIX}${counter}`.toLowerCase(), name: `AGR FG ${counter}`, is_others: false, status: "ACTIVE" },
     });
-    const member = await prisma.rawMaterial.create({
+    const member = await fx.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}M${counter}`, slug: `${RM_PREFIX}m${counter}`.toLowerCase(), name: `AGR member ${counter}`, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id },
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
@@ -183,7 +184,7 @@ describe("anchor groups: CRUD", () => {
 
     test("409 for a member without paired_fg_id and nothing is stored", async () => {
         const { anchor } = await fixture();
-        const unpaired = await prisma.rawMaterial.create({
+        const unpaired = await fx.rawMaterial.create({
             data: { barcode: `${RM_PREFIX}U${counter}`, slug: `${RM_PREFIX}u${counter}`.toLowerCase(), name: "AGR unpaired", is_others: false },
         });
 
@@ -285,8 +286,8 @@ describe("anchor groups: lookup materials", () => {
 
     test("200 lists regular, non-deleted RM in the recipe lookup shape and the path is not taken as an id", async () => {
         const { anchor } = await fixture();
-        await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}OTH`, slug: `${RM_PREFIX}oth`.toLowerCase(), name: "AGR others", is_others: true } });
-        await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}DEL`, slug: `${RM_PREFIX}del`.toLowerCase(), name: "AGR deleted", is_others: false, deleted_at: new Date() } });
+        await fx.rawMaterial.create({ data: { barcode: `${RM_PREFIX}OTH`, slug: `${RM_PREFIX}oth`.toLowerCase(), name: "AGR others", is_others: true } });
+        await fx.rawMaterial.create({ data: { barcode: `${RM_PREFIX}DEL`, slug: `${RM_PREFIX}del`.toLowerCase(), name: "AGR deleted", is_others: false, deleted_at: new Date() } });
 
         const res = await app.request(`${LOOKUP}?search=${RM_PREFIX}&take=50`, { headers: auth(anchorGroupsToken) });
 
@@ -306,7 +307,8 @@ describe("anchor groups: lookup materials", () => {
         expect(byBarcode.items.map((item) => item.slug)).toEqual([anchor.slug]);
         const byName = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=${encodeURIComponent(member.name)}`, { headers: auth(superToken) })).json()).data;
         expect(byName.items.map((item) => item.slug)).toEqual([member.slug]);
-        const paged = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=${RM_PREFIX}&take=1&page=2`, { headers: auth(superToken) })).json()).data;
+        // The member is an item of both roles with the FG prefix, so the shared name stem finds both items.
+        const paged = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=AGR&take=1&page=2`, { headers: auth(superToken) })).json()).data;
         expect(paged.items).toHaveLength(1);
         expect(paged.total).toBeGreaterThanOrEqual(2);
     });
@@ -359,16 +361,18 @@ describe("anchor groups: preview", () => {
     });
 
     test.each([
-        { label: "recipe multiplier 2", quantity: 2, useSize: false, multiplier: 2 },
-        { label: "use_size_calc with size 3 and quantity 2", quantity: 2, useSize: true, multiplier: 6 },
-    ])("C3: fg_net_demand is the FG demand before the recipe conversion ($label)", async ({ quantity, useSize, multiplier }) => {
+        { label: "a stored line of quantity 2 on the member itself", quantity: 2, useSize: false },
+        { label: "a stored line of quantity 2 with use_size_calc and size 3 on the member itself", quantity: 2, useSize: true },
+    ])("C3: fg_net_demand is the gross FG demand and the member multiplier is 1; $label is ignored (BR7, IM14)", async ({ quantity, useSize }) => {
         await setMode(true);
         const { member, fg, created } = await createGroupWithForecast(512);
+        const multiplier = 1;
         if (useSize) {
             const size = await prisma.finishGoodSize.upsert({ where: { size: 3 }, create: { size: 3 }, update: {} });
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { size_id: size.id } });
+            await fx.finishGood.update({ where: { id: fg.id }, data: { size_id: size.id } });
         }
-        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(quantity), use_size_calc: useSize } });
+        await prisma.fGRecipe.upsert({ where: { fg_id: fg.id }, create: { fg_id: fg.id }, update: {} });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(quantity), use_size_calc: useSize } });
 
         const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
 
@@ -380,7 +384,7 @@ describe("anchor groups: preview", () => {
     test("audit #13: the preview FG demand is the gross forecast, so the FG stock is subtracted once (BR7, BR8)", async () => {
         await setMode(true);
         const { fg, created } = await createGroupWithForecast(562_500);
-        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGPV-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: 62_500 } });
+        await fx.fGStock.create({ data: { fg_id: fg.id, location_id: "AGPV-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: 62_500 } });
 
         const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
 
@@ -450,7 +454,8 @@ describe("anchor groups: preview", () => {
 
     test("409 for an invalid group", async () => {
         const { member, created } = await createGroupWithForecast(100);
-        await prisma.fGRecipeItem.deleteMany({ where: { rm_id: member.id } });
+        // The member lost its FG role (IM7): it can no longer sell itself, so the group is invalid.
+        await prisma.finishGoodDetail.update({ where: { item_id: member.id }, data: { removed_at: new Date() } });
 
         const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
 

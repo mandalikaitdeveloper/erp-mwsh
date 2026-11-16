@@ -15,13 +15,8 @@ import {
     type BomTotals,
 } from "../../../../../lib/planning/recipe-bom.utils.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOpeningFgStock, loadOperationalRmStock, loadQcFgLotStock } from "../../internal/forecast.stock.shared.js";
-import {
-    coverMemberNeed,
-    convertSheets,
-    fgStockEquivalentSheets,
-    type FgStockEquivalentInput,
-} from "../anchor-group/anchor-group.calc.utils.js";
+import { loadOperationalRmStock, loadQcFgLotStock } from "../../internal/forecast.stock.shared.js";
+import { coverMemberNeed, convertSheets } from "../anchor-group/anchor-group.calc.utils.js";
 import {
     loadValidAnchorGroups,
     type AnchorGroupContext,
@@ -31,12 +26,7 @@ import {
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { fetchOpenPoQuantityMap, fetchProdevSupplyMap, prodevSupplyAdjustment } from "./rm-open-po.shared.js";
 import { fetchPlanningOverrideMap, planningKey } from "./rm-planning.read.shared.js";
-import {
-    loadPairedFgStock,
-    loadPairedFgStockPairs,
-    recipeLineMultiplier,
-    type RmPlanningSourcePairedStock,
-} from "./rm-planning.paired-stock.shared.js";
+import { OWN_DEMAND_LINE } from "./rm-planning.line-multiplier.shared.js";
 
 export type PlanningSourceOptions = { ignoreOverrides?: boolean };
 
@@ -49,19 +39,23 @@ export type RmPlanningSourceEntry = {
     safety: Prisma.Decimal;
     /** Present only for an RM of a valid anchor group. */
     anchor?: RmPlanningSourceAnchor;
-    /** Present only where paired-fg-stock PS1 applies; never with `anchor` (PS2). */
-    pairedFgStock?: RmPlanningSourcePairedStock;
 };
 
 type GroupedRecipeLine = { fg_id: string; rm_id: string; lines: BomLine[] };
 
 const ZERO = new Prisma.Decimal(0);
+const ONE = new Prisma.Decimal(1);
 
 /**
  * Active-mode material demand: derive RM need from FG production requirements
  * using the same Recipes projection/allocation/conversion semantics. Never
  * recomputes FG allocation or Safety — reuses `loadBomProjection` and the
  * recipe conversion helpers.
+ *
+ * Item master (IM13, flow.md#rm-planning): an RM item with an active FG role also sells itself. In
+ * FG_BOM mode its own demand is its gross FG forecast (line multiplier 1, its stock is counted once as the
+ * item balance) and its own FG safety line, one time; the BOM need of other FG recipes is added. A recipe
+ * line of an item on itself is ignored (IM14).
  *
  * Anchor groups (BR7, BR9): `rmIds` expands with every RM of each valid group that one of
  * them belongs to. The recipe anchor line of a member FG is dropped, and the anchor need
@@ -77,10 +71,7 @@ export const loadRmPlanningSource = async (
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
 
-    const [anchorGroups, pairs] = await Promise.all([
-        loadValidAnchorGroups(db, rmIds),
-        loadPairedFgStockPairs(db, rmIds),
-    ]);
+    const anchorGroups = await loadValidAnchorGroups(db, rmIds);
     const memberAnchorLines = new Set(
         anchorGroups.flatMap((group) => group.members.map((member) => `${member.fg_id}|${group.anchorRmId}`)),
     );
@@ -89,20 +80,37 @@ export const loadRmPlanningSource = async (
         ...anchorGroups.flatMap((group) => [group.anchorRmId, ...group.members.map((member) => member.rm_id)]),
     ])];
 
-    const storedItems = await db.fGRecipeItem.findMany({
-        where: {
-            rm_id: { in: loadIds },
-            recipe: {
-                fg: {
-                    deleted_at: null,
-                    status: { in: [...BOM_ELIGIBLE_FG_STATUSES] },
+    const [storedItems, ownFgItems] = await Promise.all([
+        db.fGRecipeItem.findMany({
+            where: {
+                rm_id: { in: loadIds },
+                recipe: {
+                    fg: {
+                        removed_at: null,
+                        item: { deleted_at: null, status: { in: [...BOM_ELIGIBLE_FG_STATUSES] } },
+                    },
                 },
             },
-        },
-        select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true },
-    });
-    const recipeItems = storedItems.filter((item) => !memberAnchorLines.has(`${item.fg_id}|${item.rm_id}`));
-    if (recipeItems.length === 0 && anchorGroups.length === 0 && pairs.size === 0) return result;
+            select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true },
+        }),
+        // An item with an active FG role and a forecastable status sells itself (IM13). Others RM have no FG path.
+        db.item.findMany({
+            where: {
+                id: { in: loadIds },
+                is_others: false,
+                deleted_at: null,
+                status: { in: [...BOM_ELIGIBLE_FG_STATUSES] },
+                fg_detail: { is: { removed_at: null } },
+            },
+            select: { id: true },
+        }),
+    ]);
+    const ownIds = ownFgItems.map((item) => item.id);
+    // IM14: a stored line of an item on itself adds nothing; the member FG line of the anchor is replaced by the uncovered need (BR8).
+    const recipeItems = storedItems.filter(
+        (item) => item.fg_id !== item.rm_id && !memberAnchorLines.has(`${item.fg_id}|${item.rm_id}`),
+    );
+    if (recipeItems.length === 0 && anchorGroups.length === 0 && ownIds.length === 0) return result;
 
     const groups = new Map<string, GroupedRecipeLine>();
     for (const item of recipeItems) {
@@ -115,16 +123,18 @@ export const loadRmPlanningSource = async (
         });
         groups.set(groupKey, group);
     }
+    // The own demand line of each item with an FG role: the item as FG and as RM, multiplier 1.
+    for (const id of ownIds) groups.set(`${id}|${id}`, { fg_id: id, rm_id: id, lines: [OWN_DEMAND_LINE] });
 
     const readHorizon = Math.max(period.horizon, 2);
-    const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
+    const fgIds = [...new Set([...recipeItems.map((item) => item.fg_id), ...ownIds])];
     // BR7: member FG use the gross forecast; their FG stock moves to the member Stok RM (BR8), so it counts once.
     const memberByFg = new Map(anchorGroups.flatMap((group) => group.members.map((member) => [member.fg_id, { group, member }] as const)));
     const projection = await loadBomProjection(db, fgIds, {
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    }, outletSafetyStock, new Set(memberByFg.keys()), new Set([...pairs.values()].map((pair) => pair.fgId)));
+    }, outletSafetyStock, new Set(memberByFg.keys()), new Set(ownIds.filter((id) => !memberByFg.has(id))));
     // BR14: member safety comes from the group percentage.
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);
@@ -145,8 +155,9 @@ export const loadRmPlanningSource = async (
     for (const group of groups.values()) {
         const entry: BomFgProjectionEntry | undefined = projection.get(group.fg_id);
         if (!entry) continue;
-        // PS4: only the paired line of a PS1 FG reads the gross forecast; the safety line stays shared (PS4a).
-        const grossForecast = pairs.get(group.rm_id)?.fgId === group.fg_id ? entry.grossForecast : undefined;
+        // IM13: the own line of a non-member item reads the gross forecast (its stock is the item balance, counted once);
+        // its recipe lines keep the net forecast, and the safety line stays shared. A member is gross on every line (BR7).
+        const grossForecast = group.fg_id === group.rm_id ? entry.grossForecast : undefined;
         const lineProjection = grossForecast ? { ...entry.projection, forecast: grossForecast } : entry.projection;
         const allocation = convertFgAllocation(group.lines, lineProjection, entry.size);
         const totals = totalsByRm.get(group.rm_id) ?? createBomTotals([], monthlyPeriods);
@@ -162,17 +173,7 @@ export const loadRmPlanningSource = async (
     }
 
     if (anchorGroups.length > 0) {
-        await applyAnchorGroups(db, result, anchorGroups, groups, projection, period, monthlyPeriods, options.ignoreOverrides === true);
-    }
-
-    if (pairs.size > 0) {
-        const pairedStock = await loadPairedFgStock(db, pairs, period, (rmId, fgId) =>
-            recipeLineMultiplier(groups.get(`${fgId}|${rmId}`)?.lines ?? [], projection.get(fgId)?.size ?? null));
-        for (const [rmId, stock] of pairedStock) {
-            const entry = result.get(rmId) ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO };
-            entry.pairedFgStock = stock;
-            result.set(rmId, entry);
-        }
+        await applyAnchorGroups(db, result, anchorGroups, period, monthlyPeriods, options.ignoreOverrides === true);
     }
 
     for (const rmId of [...result.keys()]) {
@@ -222,21 +223,18 @@ const applyAnchorGroups = async (
     db: ForecastRmReadDb,
     result: Map<string, RmPlanningSourceEntry>,
     anchorGroups: AnchorGroupContext[],
-    recipeGroups: Map<string, GroupedRecipeLine>,
-    projection: Map<string, BomFgProjectionEntry>,
     period: RmPlanningSourcePeriod,
     monthlyPeriods: Array<{ month: number; year: number }>,
     ignoreOverrides: boolean,
 ): Promise<void> => {
     const memberRmIds = anchorGroups.flatMap((group) => group.members.map((member) => member.rm_id));
-    const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
     const anchorRmIds = anchorGroups.map((group) => group.anchorRmId);
-    const [stockByRm, openPoByRm, prodevSupplyByRm, fgStockByFg, overrideMap, qcFgByRm] = await Promise.all([
-        loadOperationalRmStock(db, anchorRmIds, period.month, period.year),
+    const [stockByRm, openPoByRm, prodevSupplyByRm, overrideMap, qcFgByRm] = await Promise.all([
+        // BR8, BR9: the anchor and every member read their one item balance, GOOD outside QC warehouses (IM13).
+        loadOperationalRmStock(db, [...anchorRmIds, ...memberRmIds], period.month, period.year),
         fetchOpenPoQuantityMap(db, memberRmIds),
         // BR8, BR16: the member coverage uses the same supply as the General recommendation.
         fetchProdevSupplyMap(db, memberRmIds),
-        loadOpeningFgStock(db, memberFgIds, period.month, period.year),
         ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
         // README handover-to-fg BR11: member RM in QC that becomes FG (kind FG) counts like the FG.
         loadQcFgLotStock(db, memberRmIds, period.month, period.year),
@@ -245,7 +243,6 @@ const applyAnchorGroups = async (
     for (const group of anchorGroups) {
         const sheetsMonthly = monthlyPeriods.map(() => ZERO);
         let safetySheets = ZERO;
-        const equivalents: FgStockEquivalentInput[] = [];
 
         for (const member of group.members) {
             const own = result.get(member.rm_id);
@@ -262,13 +259,10 @@ const applyAnchorGroups = async (
                 bomDecimalToNumber(safety);
             });
             const horizon = memberCoverHorizon(member, group, period.horizon);
-            const fgStock = fgStockByFg.get(member.fg_id) ?? 0;
-            const size = projection.get(member.fg_id)?.size ?? null;
-            const lines = recipeGroups.get(`${member.fg_id}|${member.rm_id}`)?.lines ?? [];
-            const lineMultiplier = recipeLineMultiplier(lines, size);
-            // BR8: member stock = paired FG stock × recipe multiplier only. Cut pieces arrive as FG stock,
-            // so the member RM stock is not counted. It counts once everywhere.
-            const memberStock = new Prisma.Decimal(fgStock).mul(lineMultiplier);
+            // BR7, BR14: a member is its own FG, so its line multiplier is 1.
+            const lineMultiplier = ONE;
+            // BR8: member stock = its item balance, counted once (one balance per item, IM8, IM13).
+            const memberStock = new Prisma.Decimal(stockByRm.get(member.rm_id) ?? 0).mul(lineMultiplier);
             // README handover-to-fg BR11: member RM in QC of kind FG is FG-to-be, so a handover does not
             // change the cover. It joins the cover order and the coverage, shown apart as "Di QC".
             const memberInQc = new Prisma.Decimal(qcFgByRm.get(member.rm_id) ?? 0).mul(lineMultiplier);
@@ -296,8 +290,6 @@ const applyAnchorGroups = async (
             const meanNeed = horizonNeed.length === 0 ? ZERO : horizonNeed.reduce((total, value) => total.add(value), ZERO).div(horizonNeed.length);
             const coverageMonths = meanNeed.lte(0) ? null : guardGroup(group, () => bomDecimalToNumber(memberStock.add(memberInQc).div(meanNeed).toDecimalPlaces(2)));
 
-            equivalents.push({ fgStock: new Prisma.Decimal(fgStock), lineMultiplier, yieldPerUnit: member.yieldPerUnit });
-
             // C14: a member whose FG is not eligible has no demand entry; it still belongs to the group, so it gets a zero entry.
             const memberEntry = result.get(member.rm_id)
                 ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO };
@@ -310,7 +302,6 @@ const applyAnchorGroups = async (
                 packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
                 sheetsExact: covered.sheetsMonthly.map((value) => value.toNumber()),
                 packsExact: covered.sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
-                pairedFgStock: fgStock,
                 stock,
                 inQc: guardGroup(group, () => bomDecimalToNumber(memberInQc.toDecimalPlaces(2))),
                 coverageMonths,
@@ -335,7 +326,6 @@ const applyAnchorGroups = async (
             monthly.forEach((value) => bomDecimalToNumber(value));
             bomDecimalToNumber(safety);
         });
-        const pairedFgStock = guardGroup(group, () => bomDecimalToNumber(fgStockEquivalentSheets(equivalents)));
         result.set(group.anchorRmId, {
             monthly,
             safety,
@@ -348,8 +338,7 @@ const applyAnchorGroups = async (
                 sheetsExact: sheetsMonthly.map((value) => value.toNumber()),
                 packsExact: sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
                 monthlyExact: monthlyExact.map((value) => value.toNumber()),
-                pairedFgStock: new Prisma.Decimal(pairedFgStock).toDecimalPlaces(2).toNumber(),
-                // BR9: anchor stock is the anchor RM stock only; the member FG stock reached it through the uncovered need.
+                // BR9: anchor stock is the anchor RM stock only; the member stock reached it through the uncovered need.
                 stock: stockByRm.get(group.anchorRmId) ?? 0,
                 // Computed on read from the anchor effective need (overrides, non-member need, horizon).
                 coverageMonths: null,
