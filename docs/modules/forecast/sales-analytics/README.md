@@ -25,7 +25,7 @@ legacy page `/forecasts/sales-analytics` of the legacy ERP (`erp/app`) to this E
 - Non-goals: no edit of issuance data (stays in `inventory/issuance`); no forecast change; no
   Sales Ranking, Inventory Turnover, Accuracy, or Compare (other legacy pages, separate jobs).
 - Affected modules and data: reads `fg_issuances`, `issuance_channels`, `finish_goods`,
-  `finish_good_categories`, `finish_good_sizes`. Writes nothing.
+  `finish_good_categories`, `finish_good_sizes`, `units`. Writes no business data; each report POST writes one activity log row (S02, S18). Adds two GIN trigram indexes on `finish_goods` (review F5).
 
 ## Codebase findings
 
@@ -118,8 +118,8 @@ Out of scope:
 | BR9 | The total column of an FG is Σ qty over the period months; the month before the period does not count. | legacy `:296-300` | service | planned |
 | BR10 | Default sort: total qty descending, then FG name ascending, then code. The user can sort by name, code, or total, ascending or descending. | user Q6 | contract whitelist, service | planned |
 | BR11 | The table is paged (list mode `paged`). The footer and the cards show BR8 totals, not the page sum. | user Q7 | web, service | planned |
-| BR12 | CSV and print follow `docs/modules/table-reports.md`: the rows of the tab, filters, and sort (ALL or SELECTED), month qty and MoM columns, total, and a TOTAL ALL row; at most 50,000 rows. | user Q8; `table-reports.md:42-53` | service | planned |
-| BR13 | Only an actor with `forecast:read` reads the list and the reports. | user Q4 | route `requirePerm` | planned |
+| BR12 | CSV and print follow `docs/modules/table-reports.md`: the FG rows of the tab, filters, and sort (ALL or SELECTED), at most 50,000 FG rows; month qty and MoM columns and the total. The TOTAL ALL row (BR8 totals) comes after the FG rows: the last CSV line, and `total_row` in the print response, outside `rows`. Each report writes one activity log row. An account gets at most 30 reports per minute. | user Q8; `table-reports.md:42-53`; S02, S15, S18; review F1, F6 | service, controller, route | planned |
+| BR13 | Only an actor with `forecast:read` reads the list, the summary, the channel options, and the reports. | user Q4 | route `requirePerm` | planned |
 
 ## Acceptance criteria
 
@@ -142,10 +142,11 @@ Today in the examples: 2026-11-16 (latest closed period 2026-10).
 | AC13 | BR10 | Given FG A total 780 and FG B total 900, when no sort is set, then B is above A; with sort name ascending, A is above B when A's name sorts first. | same | planned |
 | AC14 | BR10 | Given `sort_by=price`, when the list is read, then 422. | `-` | planned |
 | AC15 | BR11 | Given 30 FG in scope and page size 25, when page 2 is read, then 5 rows show and the footer totals equal the totals of page 1. | same | planned |
-| AC16 | BR12 | Given the "Hampers" tab with channel X, when the user downloads CSV (ALL), then the CSV has every hampers row of channel X, the month and MoM columns, the total, and a TOTAL ALL row equal to the cards. | same | planned |
-| AC17 | BR13 | Given a token without `forecast:read`, when the list, CSV, or print is requested, then 403; without a token, 401. | `-` | planned |
+| AC16 | BR12 | Given the "Hampers" tab with channel X, when the user downloads CSV (ALL), then the CSV has every hampers row of channel X, the month and MoM columns, the total, and a last TOTAL ALL line equal to the cards; one activity log row exists. | same | planned |
+| AC18 | BR12 | Given an account sent 30 reports in the current minute, when it sends the 31st, then 429 `RATE_LIMIT_EXCEEDED`. | `-` | QA black box (the limiter is off under `NODE_ENV=test`, `apps/api/src/middleware/rate.limit.ts:110`) |
+| AC17 | BR13 | Given a token without `forecast:read`, when the list, summary, channels, CSV, or print is requested, then 403; without a token, 401. | `-` | planned |
 
-QA scope: black box AC1–AC17, white box BR1–BR13 (`docs/qa/README.md`; solo mode may sign at the end stop).
+QA scope: black box AC1–AC18, white box BR1–BR13 (`docs/qa/README.md`; solo mode may sign at the end stop).
 
 ## Abuse cases
 
@@ -153,9 +154,10 @@ Exports and a read of issuance data apply.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Read without permission | A token without `forecast:read` calls the list or a report | 403 `FORBIDDEN`; no token: 401 | S01 | planned | planned |
+| AB1 | Read without permission | A token without `forecast:read` calls the list, summary, channels, or a report | 403 `FORBIDDEN`; no token: 401 | S01 | planned | planned |
 | AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 `BAD_REQUEST` report cap | S18 | planned | planned |
 | AB3 | Sort or column injection | `sort_by` or a report column outside the whitelist | 422 `VALIDATION_ERROR` | S06 | planned | planned |
+| AB5 | Export flood | A script sends reports in a loop | 429 after 30 reports per minute per account | S15 | planned | planned |
 | AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 409 `CONFLICT` membership error (`apps/api/src/lib/table-report.ts:10-15`); the FG never appears | S09, `table-reports.md` | planned | planned |
 
 ## SOP decisions
@@ -164,7 +166,9 @@ Exports and a read of issuance data apply.
 |---|---|---|
 | D10, FD04 | List mode `paged`, take 1–100, default 25 | user Q7; [ui.md](ui.md) |
 | S01, S05 | `forecast:read` on every endpoint; no row scope | user Q4; FG and issuance data have no warehouse or outlet scope |
-| S18 | Range ≤ 24 months; reports ≤ 50,000 rows; 16 MiB report body | user Q2, Q8; `docs/modules/table-reports.md` |
+| S18, S02 | Range ≤ 24 months; reports ≤ 50,000 FG rows; 16 MiB report body; activity log per report | user Q2, Q8; `docs/modules/table-reports.md`; review F6 |
+| S15 | Report POSTs: `rateLimiter` 30 per minute per account, as the Discontinue material report (`forecast/discontinue/material/material.route.ts:19`) | review F6 |
+| D02, S22 | Migration: GIN `gin_trgm_ops` indexes on `finish_goods(name)` and `finish_goods(code)` for the search; `pg_trgm` exists (`migrations/20260708062748_outlet_crud/migration.sql:74`) | user, review F5; [data.md](data.md) |
 | H06 | Additive contract only; the inventory issuance contract does not change | [api.md](api.md) |
 | A-rules (no cross-feature service import) | Own service reads inventory tables through Prisma; own channel endpoint | design D1; [flow.md](flow.md) |
 | D11 | N/A: read-only, no model | [data.md](data.md) |
@@ -176,7 +180,7 @@ Exports and a read of issuance data apply.
 | C1 | Problem and outcome | Clear | legacy code; user picked the module |
 | C2 | Actors, permissions, scope | Clear | user Q4: `forecast:read`, all FG |
 | C3 | Scope and non-goals | Clear | user Q1, Q5, Q6 |
-| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC17 |
+| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC18 |
 | C5 | Data, lifecycle, delete strategy | N/A | read-only; no new data |
 | C6 | States and transitions | N/A | read-only; no status |
 | C7 | UX flow and list mode | Clear | user Q7 (paged); screens in `ui.md` (`feature-design`) |
@@ -185,7 +189,7 @@ Exports and a read of issuance data apply.
 | C10 | Non-functional, privacy, compliance | Clear | user Q2 (24 months), Q8 (50,000-row report cap); no personal data |
 | C11 | Impact on modules and contract | Clear | new `@erp/shared` contract; reads inventory tables only |
 | C12 | Terminology | Clear | "Sales" = FG issuance (pengeluaran FG); UI label "Sales Analytics" kept from legacy |
-| C13 | Completion signal | Clear | AC1–AC17 |
+| C13 | Completion signal | Clear | AC1–AC18 |
 
 ## Clarifications
 
@@ -205,13 +209,14 @@ Exports and a read of issuance data apply.
 - Q8: Reports? → A: CSV and print through table reports (user, default)
 - D1 (design): Channel options source? → A: new `GET /api/app/forecast/sales-analytics/channels` with `forecast:read`; the inventory channel route keeps its keys (user, default)
 - D2 (design): Summary in the list response or apart? → A: separate `GET .../summary`; search, sort, and page do not refetch it (user, default)
-- ASSUMPTION: page size default 25, maximum 100, like the other lists → `feature-design` confirms against the FG issuance contract
-- ASSUMPTION: search matches FG name or code, case-insensitive → as the FG issuance list
-- ASSUMPTION: the menu item "Sales Analytics" sits in the Forecast group after "Forecast Others" → `ui.md` shows it
+- ASSUMPTION: page size default 25, maximum 100 (D10 hard maximum); the FG issuance list differs (default 10, maximum 500, `packages/shared/src/inventory/issuance/fg/issuance.schema.ts:45`)
+- ASSUMPTION: search matches FG name or code, case-insensitive, as the FG master list (`apps/api/src/modules/application/inventory/fg/fg.service.ts:117-118`)
+- ASSUMPTION: the menu item "Sales Analytics" sits in sidebar PPIC → Forecast FG, after "Forecast Others" (`apps/web/src/components/layout/sidebar.config.ts:155-178`)
+- DESIGN r1 F5 (2026-11-16): add GIN trigram indexes on `finish_goods(name)` and `(code)` → A: yes, migration in the contract lock (user)
 
 ## Ready
 
-Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A).
+Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). `ui.md` written 2026-11-16 (`feature-design`); solo mode, so no SA hand-off note. Next: ARC (plan).
 
 ## Open questions
 

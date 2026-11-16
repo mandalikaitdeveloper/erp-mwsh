@@ -12,8 +12,8 @@ cases; it copies no Zod fields. Error envelope: `apps/api/docs/ERROR_HANDLING.md
 | GET | `/api/app/forecast/sales-analytics` | Paged FG rows of the tab: months with qty and MoM, total; `periods` of the window (BR1–BR7, BR9–BR11). Consumer: `ui.md` table | `forecast:read` | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/forecast/sales-analytics/summary` | Monthly totals of the tab with MoM (BR8). No search, sort, or page. Consumer: `ui.md` cards and footer | `forecast:read` | 200 | 401, 403, 422 | planned |
 | GET | `/api/app/forecast/sales-analytics/channels` | Every issuance channel: code, name, active flag (BR6, D1). Consumer: `ui.md` channel filter | `forecast:read` | 200 | 401, 403 | planned |
-| POST | `/api/app/forecast/sales-analytics/report/csv` | CSV of the tab, scope `ALL` or `SELECTED` by `fg_slug` (BR12). Consumer: Export, CSV Terpilih | `forecast:read` | 200 `text/csv` | 400, 401, 403, 409, 413, 422 | planned |
-| POST | `/api/app/forecast/sales-analytics/report/print` | Table report JSON for print, same scope (BR12). Consumer: Print | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422 | planned |
+| POST | `/api/app/forecast/sales-analytics/report/csv` | CSV of the tab, scope `ALL` or `SELECTED` by `fg_slug` (BR12). Consumer: Export, CSV Terpilih | `forecast:read` | 200 `text/csv` | 400, 401, 403, 409, 413, 422, 429 | planned |
+| POST | `/api/app/forecast/sales-analytics/report/print` | Table report JSON for print, same scope (BR12). Consumer: Print | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422, 429 | planned |
 
 All query validation uses the default status 422 of `validate(...)` (`apps/api/src/lib/validator.ts:10`).
 The report POSTs keep the 16 MiB body limit (`docs/modules/table-reports.md`).
@@ -36,19 +36,26 @@ The query schema is strict: an unknown key gets 422.
 
 | Endpoint | Data (names) |
 |---|---|
-| list | `data[]`: `fg_slug`, `fg_code`, `fg_name`, `category_name`, `fg_size`, `unit_name`, `months[]` (`year`, `month`, `quantity`, `percentage` or null, `trend`), `total_quantity`; `periods[]` (`year`, `month`); `meta` (`page`, `take`, `total`) |
+| list | `PaginatedResponse` (`packages/shared/src/types.ts:1-7`, D10): `items[]`, `total`, `page`, `take`, `query`, plus `periods[]` (`year`, `month`). Each item: `fg_slug`, `fg_code`, `fg_name`, `category_name` (null when the FG has no category), `fg_size` (null), `unit_name` (null), `months[]` (`year`, `month`, `quantity`, `percentage` or null, `trend`), `total_quantity` |
 | summary | `periods[]`; `summary[]`: `year`, `month`, `quantity`, `previous_quantity`, `difference`, `percentage` or null, `trend` |
 | channels | `data[]`: `code`, `name`, `is_active` |
-| report print | `ResponseTableReportSchema` plus `periods`; the last row is TOTAL ALL |
+| report print | `ResponseTableReportSchema.safeExtend({ periods, total_row })`, as the FG issuance report (`packages/shared/src/inventory/issuance/fg/issuance.schema.ts:121`). `rows` holds FG rows only (≤ 50,000, `total === rows.length`); `total_row` holds the TOTAL ALL cells |
+| report csv | FG rows, then one TOTAL ALL line |
 
 `trend` is `UP`, `DOWN`, or `STABLE` (BR7). `percentage` is rounded to one decimal on the server.
 
 ## Report columns
 
-Fixed keys: `fg_code`, `fg_name`, `category_name`, `fg_size`, then per period `qty_<yyyy>_<mm>`
-and `mom_<yyyy>_<mm>`, then `total_quantity`. A `columns` request may name a subset; a key
-outside the declared set gets 422 (`docs/modules/table-reports.md` → dynamic period keys).
+Fixed keys: `fg_code`, `fg_name`, `category_name`, `fg_size`, `unit_name`, then per period
+`qty_<yyyy>_<mm>` and `mom_<yyyy>_<mm>`, then `total_quantity`. A `columns` request may name a
+subset. An unknown static key fails the shared schema with 422. A period key outside the
+resolved window gets 400 (`docs/modules/table-reports.md` → Errors).
+Cell types: `qty_*` and `total_quantity` integers; `mom_*` a number with one decimal, or null
+(CSV: empty cell; print: "—"); text cells string or null.
 The TOTAL ALL row has `fg_code` = "TOTAL ALL FG" or "TOTAL ALL HAMPERS" and the BR8 totals.
+
+Each report handler writes one activity log row after the service succeeds (S02, S18). Both
+report POSTs run behind `rateLimiter` 30 per minute per account (S15).
 
 ## Error cases
 
@@ -56,7 +63,8 @@ The TOTAL ALL row has `fg_code` = "TOTAL ALL FG" or "TOTAL ALL HAMPERS" and the 
 |---|---|---|---|
 | 422 | `VALIDATION_ERROR` | Range over 24 months, start after end, end after the latest closed period, partial period, `take` > 100, `sort_by` or column outside the whitelist, unknown key | planned |
 | 422 | `VALIDATION_ERROR` | `channel_codes` names a code that does not exist (service check) | planned |
-| 400 | `BAD_REQUEST` | Report rows over 50,000 (`assertReportSize`, `apps/api/src/lib/table-report.ts:4-6`) | planned |
+| 400 | `BAD_REQUEST` | Report FG rows over 50,000 (`assertReportSize`, `apps/api/src/lib/table-report.ts:4-6`), or a period column outside the resolved window | planned |
+| 429 | `RATE_LIMIT_EXCEEDED` | More than 30 reports per minute per account (`apps/api/src/middleware/rate.limit.ts:163`; the limiter is off under `NODE_ENV=test`, `:110`) | planned |
 | 409 | `CONFLICT` | A `SELECTED` slug is outside the current tab scope or filter (`assertSelectedMembership`, `table-report.ts:10-15`) | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | Report body over 16 MiB | planned |
 

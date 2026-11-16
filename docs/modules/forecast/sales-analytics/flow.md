@@ -1,6 +1,6 @@
 # Sales Analytics — Flow
 
-No status, no job, no write. One synchronous read path, shared by the list, the summary, and
+No status, no job, no business write. Each report writes one activity log row. One synchronous read path, shared by the list, the summary, and
 the reports. Rules: [README.md](README.md). Endpoints: [api.md](api.md).
 
 ## Read path
@@ -35,5 +35,7 @@ reuses only business-agnostic helpers:
 ## Report path
 
 The CSV and print endpoints run the list query without `page` and `take` on the same scope,
-check the row count (≤ 50,000) and the `SELECTED` membership, add the TOTAL ALL row from the
-summary, and return CSV or the table report JSON (`docs/modules/table-reports.md`).
+check the FG row count (≤ 50,000) and the `SELECTED` membership, compute the TOTAL ALL row from
+the summary, and return CSV (TOTAL ALL as the last line) or the table report JSON (TOTAL ALL in
+`total_row`) (`docs/modules/table-reports.md`). The route runs `rateLimiter` (30 per minute per
+account) before validation. The controller writes `logActivity` after the service succeeds.
