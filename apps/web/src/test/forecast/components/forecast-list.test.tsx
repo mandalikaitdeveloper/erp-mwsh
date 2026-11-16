@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { ForecastMethodDTO } from "@erp/shared/enums";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 class ResizeObserverMock {
@@ -54,11 +55,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
-const settingsState = vi.hoisted(() => ({ fgForecastActive: true, fgHorizonMonths: 4 }));
+const settingsState = vi.hoisted(() => ({ fgForecastActive: true, fgHorizonMonths: 4, forecastMethod: "MODEL" as ForecastMethodDTO }));
 const horizonState = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
-    useGlobalSettings: () => ({ data: { fg_forecast_active: settingsState.fgForecastActive, fg_horizon_months: settingsState.fgHorizonMonths } }),
+    useGlobalSettings: () => ({ data: { forecast_method: settingsState.forecastMethod, fg_forecast_active: settingsState.fgForecastActive, fg_horizon_months: settingsState.fgHorizonMonths } }),
     useActionForecastHorizon: () => horizonState,
 }));
 
@@ -179,6 +180,7 @@ function renderWithRow(row: ResponseForecastDTO = FIXTURE_ROW) {
 describe("ForecastList", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        settingsState.forecastMethod = "MODEL";
         permissionState.permissions = new Set([
             "forecast:read",
             "forecast:run",
@@ -187,6 +189,28 @@ describe("ForecastList", () => {
         ]);
         vi.mocked(hooks.useForecastQuery).mockReturnValue(mockQuery() as never);
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
+    });
+
+    test("shows one model above the entire FG horizon and hides it in Percentage mode", () => {
+        const result = renderWithRow({
+            ...FIXTURE_ROW,
+            monthly_data: Array.from({ length: 12 }, (_, index) => ({ ...FIXTURE_ROW.monthly_data[0]!, month: index + 1, model_used: "LINEAR_REGRESSION" })),
+        });
+        expect(screen.getAllByText("Model · Regresi linear")).toHaveLength(1);
+        const label = screen.getByText("Model · Regresi linear");
+        const months = label.parentElement;
+        expect(months?.firstElementChild).toBe(label);
+        expect(months?.textContent).toContain("Des 2026");
+
+        settingsState.forecastMethod = "PERCENTAGE";
+        result.rerender(<ForecastList />);
+        expect(screen.queryByText("Model · Regresi linear")).toBeNull();
+    });
+
+    test("hides the FG label when saved months have different models", () => {
+        const month = FIXTURE_ROW.monthly_data[0]!;
+        renderWithRow({ ...FIXTURE_ROW, monthly_data: [month, { ...month, month: 2, model_used: "HOLT_WINTERS" }] });
+        expect(screen.queryByText(/Model ·/)).toBeNull();
     });
 
     test("renders the final shared response shape (period grid + sales history + %SAFETY)", () => {

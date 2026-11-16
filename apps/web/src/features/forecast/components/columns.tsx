@@ -10,6 +10,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastPeriodsHeader, M1_SAFETY_LEGEND } from "./forecast-periods-header";
 import { ForecastMonthCell } from "./forecast-month-cell";
+import { ForecastModelSummary } from "./forecast-model-summary";
 import { getMutableSafetyAnchor } from "./safety-ratio-state";
 import { formatForecastQty, formatQty } from "./period-label";
 import { ForecastProductLabel } from "./forecast-product-label";
@@ -109,6 +110,7 @@ export function getForecastColumns({
     salesHistoryView = 3,
     salesHistoryLabel,
     onSalesHistoryViewChange,
+    showModel = false,
     showGrowth = false,
     showPercentages = false,
     growthByPeriod,
@@ -131,6 +133,7 @@ export function getForecastColumns({
     /** States the months the calculation reads (Forecast Settings). */
     salesHistoryLabel?: string;
     onSalesHistoryViewChange?: (view: SalesHistoryView) => void;
+    showModel?: boolean;
     showGrowth?: boolean;
     showPercentages?: boolean;
     growthByPeriod?: ReadonlyMap<string, number | null>;
@@ -216,12 +219,14 @@ export function getForecastColumns({
                 </div>
             ),
             cell: ({ row }) => (
-                <div className="flex items-start gap-2">
-                    {periods.map((p, index) => (
-                        <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
-                            readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
-                    ))}
-                </div>
+                <ForecastModelSummary showModel={showModel} months={row.original.monthly_data}>
+                    <div className="flex items-start gap-2">
+                        {periods.map((p, index) => (
+                            <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original}
+                                readOnly={readOnly} showPeriod={!showGrowth} safetyHighlighted={showGrowth && safetyWindowMonths !== undefined && index < safetyWindowMonths} />
+                        ))}
+                    </div>
+                </ForecastModelSummary>
             ),
         },
         {

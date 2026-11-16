@@ -1,3 +1,4 @@
+import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
@@ -112,6 +113,7 @@ export function ForecastList() {
         [table.horizon, table.start_month, table.start_year],
     );
 
+    const showModel = !table.queryParams.is_others && canShowForecastModel("FG", setting);
     const showGrowth = fgForecastActive && setting?.forecast_method === "PERCENTAGE";
     const growth = useForecastGrowth(periods, showGrowth);
 
@@ -131,12 +133,13 @@ export function ForecastList() {
                 onSalesHistoryViewChange: setSalesHistoryView,
                 safetyWindowMonths,
                 groupColors,
+                showModel,
                 showGrowth,
                 showPercentages: showGrowth,
                 growthByPeriod: growth.growthByPeriod,
                 growthLoading: growth.isLoading,
             }),
-        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showGrowth, growth.growthByPeriod, growth.isLoading],
+        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showModel, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
     // A report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
     const reportColumnIds = [...new Set(withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))

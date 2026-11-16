@@ -48,6 +48,7 @@ const onReviewWorkOrder = vi.fn();
 type TableProps = {
     locked?: boolean;
     readOnly?: boolean;
+    modelSource?: "RM_ENGINE" | "FG_BOM";
     correction?: ResponseForecastRmDTO["recommendation_correction"];
     workOrder?: { status: "DRAFT" | "APPROVED"; quantity: number } | null;
     purchaseCategory?: "FRAGRANCE" | "IMPORT" | "LOCAL" | null;
@@ -56,21 +57,27 @@ type TableProps = {
     withSelect?: boolean;
     openPo?: { gaps?: ResponseForecastRmDTO["work_order_po_gaps"]; onOpenPoCell?: () => void };
 };
-function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
+function Table({ modelSource, locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
     const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
+        monthly_data: modelSource ? [{
+            month: 1, year: 2026, model_used: "HOLT_WINTERS", status: "DRAFT", trend: "STABLE", base_forecast: 0.5,
+            final_forecast: 0.5, is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, actual_sales: null, need_buy: false,
+        }] : rowData.monthly_data,
         open_po_monthly: openPo ? [{ month: 1, year: 2026, quantity: 40 }, { month: 2, year: 2026, quantity: 5 }] : [],
         work_order_po_gaps: openPo?.gaps,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder?.quantity ?? null,
         work_order_id: workOrder ? 7 : null,
         work_order_version: workOrder ? 2 : null,
-        planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, purchase_category: purchaseCategory, work_order_id: workOrder ? 7 : null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
+        planning: { source: modelSource ?? "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: purchaseCategory, work_order_id: workOrder ? 7 : null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
     };
     const columns = getRmRecommendationColumns({
         periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
+        fgForecastActive: !modelSource,
+        showModel: Boolean(modelSource),
         onEditSafetyRatio: vi.fn(),
         onRunRow: vi.fn(),
         onResetRow: vi.fn(),
@@ -449,4 +456,11 @@ test("rm-stock BR9: Net Stock shows \"Belum SO bulan ini\" with the last balance
 
     rerender(<StockTable row={{ ...rowData, stock_last_balance: null }} />);
     expect(within(screen.getByTestId("net_stock")).queryByText("Belum SO bulan ini")).toBeNull();
+});
+
+test("shows the Recommendation model only for an RM engine source", () => {
+    const { rerender } = render(<Table modelSource="RM_ENGINE" />);
+    expect(screen.getAllByText("Model · Holt-Winters")).toHaveLength(1);
+    rerender(<Table modelSource="FG_BOM" />);
+    expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
 });

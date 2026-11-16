@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getPlanningColumns } from "@/features/forecast/rm/components/planning-columns";
@@ -36,8 +37,8 @@ const rowData: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function TestTable({ planningColumns = false, readOnly = false, planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { planningColumns?: boolean; readOnly?: boolean; planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
-    const columns = planningColumns ? getPlanningColumns({ readOnly, periodsLength: periods.length, onWorkOrder: vi.fn() }) : getForecastRmColumns({ readOnly, planningMode, periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
+function TestTable({ showModel = false, planningColumns = false, readOnly = false, planningMode = false, fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { showModel?: boolean; planningColumns?: boolean; readOnly?: boolean; planningMode?: boolean; fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
+    const columns = planningColumns ? getPlanningColumns({ readOnly, periodsLength: periods.length, onWorkOrder: vi.fn() }) : getForecastRmColumns({ readOnly, planningMode, periods, showModel, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
     const table = useReactTable({ data: [{ ...rowData, moq, current_stock: currentStock, work_order_status: workOrderStatus, work_order_quantity: workOrderQuantity, mape, monthly_data: monthlyData, ...rowOverrides }], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -66,6 +67,18 @@ function TestTable({ planningColumns = false, readOnly = false, planningMode = f
 }
 
 describe("getForecastRmColumns", () => {
+    test("shows one RM model for all saved months", () => {
+        const month = { ...rowData.monthly_data[0]!, model_used: "HOLT_WINTERS" as const };
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+        const { rerender } = render(
+            <TestTable showModel fgForecastActive={false} periods={[{ month: 1, year: 2026 }, { month: 2, year: 2026 }]} monthlyData={[month, { ...month, month: 2 }]} />, { wrapper },
+        );
+        expect(screen.getAllByText("Model · Holt-Winters")).toHaveLength(1);
+        rerender(<TestTable showModel fgForecastActive={false} monthlyData={[month, { ...month, month: 2, model_used: "LINEAR_REGRESSION" }]} />);
+        expect(screen.queryByText(/Model ·/)).toBeNull();
+    });
+
     test("keeps independent engine controls when optional planning is absent", () => {
         const client = new QueryClient();
         const view = render(<QueryClientProvider client={client}><TestTable planningMode fgForecastActive={false} /></QueryClientProvider>);
