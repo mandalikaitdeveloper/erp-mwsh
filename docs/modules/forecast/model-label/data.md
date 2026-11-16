@@ -1,6 +1,6 @@
 # Forecast Model Label Data
 
-Status: planned ([plan](../../../plans/2026-11-16-forecast-model-label.md)).
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-16-forecast-model-label.md)).
 
 Reuse the stored `model_used` in Forecast and RMForecast rows and the mode in ForecastSetting.
 Resolve the model from the returned `monthly_data` of the item. This data spans its resolved forecast horizon.

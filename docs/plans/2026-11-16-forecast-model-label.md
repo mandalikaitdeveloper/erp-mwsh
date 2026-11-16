@@ -115,3 +115,7 @@ Run live browser or E2E steps only after the user approves that verification.
 | contract | T4 | Codex | 138b5a8e8 to 4577cbbde | Shared gate, API and web typechecks, strict parity | 0 | 1349 shared tests passed. New schema and resolver tests failed before the change. |
 | baseline | T6 | Codex | 411a3d81b | Web conventions, arch, typecheck, and logic | 0 | Retried Vitest with the supported host runtime. 2695 logic tests passed. |
 | build | T7 | Codex | 4577cbbde to 3728789b9 | Focused FG report tests | 0 | Two focused cases passed after observing the expected rejection before the change. |
+| build | T8 | Codex | 3728789b9 to f9e394e78 | API typecheck and Forecast report tests | 0 | 17 passed. |
+| build | T11 | Codex | 8ebdc73f4 to 2126ede6c | Forecast list component tests | 0 | One full-horizon label. Mixed models, Percentage, and BOM cases omit it. |
+| build | T12 | Codex | 2126ede6c to e9d386e0f | Report service and UI tests | 0 | 9 transport and 9 report UI cases passed. 631 targeted UI tests passed. |
+| code review fix | T7, T8 | Codex | f9e394e78 to c751af6a9 | Focused forecast model projection tests | 0 | Four passed, including inactive anchor group, missing settings, and mixed Percentage history. |

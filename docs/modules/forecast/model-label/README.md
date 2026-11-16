@@ -1,6 +1,6 @@
 # Forecast Model Label
 
-Status: planned ([plan](../../../plans/2026-11-16-forecast-model-label.md)).
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-16-forecast-model-label.md)).
 
 ## Problem and impact
 
