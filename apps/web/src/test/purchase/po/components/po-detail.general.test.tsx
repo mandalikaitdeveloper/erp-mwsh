@@ -45,7 +45,7 @@ vi.mock("jotai", async (importOriginal) => {
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { buildPurchaseOrder } from "../fixtures";
 
-type Item = ResponsePurchaseOrderDTO["items"][number];
+type Item = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 
 const generalReceipt: Receipt = {
@@ -64,7 +64,7 @@ function mixedPo(options: { generalOpen?: number; roleOpen?: number; receipts?: 
         items: [{ rmSlug: "kertas", name: "Kertas A4", qty: 10, price: 5 }, { rmSlug: "alkohol", name: "Alkohol", qty: 10, price: 8 }],
     });
     const { generalOpen = 10, roleOpen = 10 } = options;
-    const items = base.items.map((item): Item => item.rm.slug === "kertas"
+    const items = (base.items ?? []).map((item): Item => item.rm.slug === "kertas"
         ? { ...item, open_qty: generalOpen, rm: { ...item.rm, item_kind: "GENERAL" } }
         : { ...item, open_qty: roleOpen });
     return { ...base, category: "LOCAL", version: 4, items, receipts: options.receipts ?? [] };

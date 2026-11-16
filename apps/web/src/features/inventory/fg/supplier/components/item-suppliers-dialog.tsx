@@ -18,7 +18,7 @@ import { RMFormSchema, toRMSupplierFormRow, toSupplierRequests } from "@/feature
 
 // The form holds only the supplier rows; the RM form schema owns the row shape (IM26 reuses it).
 const SuppliersFormSchema = RMFormSchema.pick({ suppliers: true });
-type SuppliersFormValues = Required<z.input<typeof SuppliersFormSchema>>;
+type SuppliersFormValues = z.input<typeof SuppliersFormSchema>;
 
 interface Props {
     open: boolean;
@@ -85,7 +85,7 @@ function SuppliersBody({ suppliers, onSave, isPending, onClose }: BodyProps) {
 
     const onSubmit = async (values: SuppliersFormValues) => {
         setFormError(null);
-        const rows = toSupplierRequests(values.suppliers, "suppliers");
+        const rows = toSupplierRequests(values.suppliers ?? [], "suppliers");
         if (!rows.ok) {
             for (const issue of rows.issues) form.setError(issue.path as `suppliers.${number}.currency`, { type: "validate", message: issue.message });
             return;

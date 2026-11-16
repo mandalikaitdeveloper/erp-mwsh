@@ -22,7 +22,7 @@ vi.mock("@/features/purchase/po/receipt/use.general-receipt", () => ({
 
 import { GeneralReceiveDialog } from "@/features/purchase/po/receipt/components/general-receive-dialog";
 
-type Item = ResponsePurchaseOrderDTO["items"][number];
+type Item = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 const line = (slug: string, name: string, kind: "ROLE" | "GENERAL", open: number): Item => ({
     slug,
     rm: { slug: `item-${slug}`, code: slug.toUpperCase(), name, uom: "pcs", item_kind: kind, fg_role: false },

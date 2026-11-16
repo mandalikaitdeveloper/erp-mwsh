@@ -15,8 +15,8 @@ describe("Purchase menu entry Barang Umum (IM24)", () => {
     const purchasing = SIDEBAR_GROUPS.find((group) => group.label === "Purchasing");
     const entry = purchasing?.items.find((item) => item.title === "Barang Umum");
 
-    it("links /purchase/general-items and is gated by inventory:item:read", () => {
-        expect(entry).toMatchObject({ url: "/purchase/general-items", perm: PERMISSIONS.inventory.itemRead });
+    it("links /purchase/general-item and is gated by inventory:item:read", () => {
+        expect(entry).toMatchObject({ url: "/purchase/general-item", perm: PERMISSIONS.inventory.itemRead });
     });
 
     it("shows for a user with the read key and hides without it", () => {

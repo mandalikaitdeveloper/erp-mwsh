@@ -1,7 +1,7 @@
 import type { PurchaseOrderStatusDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
-type Items = ResponsePurchaseOrderDTO["items"];
+type Items = NonNullable<ResponsePurchaseOrderDTO["items"]>;
 type Item = Items[number];
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 

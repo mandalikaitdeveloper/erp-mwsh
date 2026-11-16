@@ -44,7 +44,7 @@ describe("ItemSuppliersDialog (IM26)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(props.onOpenChange).toHaveBeenCalledWith(false));
-        expect(props.onSave.mock.calls).toEqual([[{
+        expect(vi.mocked(props.onSave).mock.calls).toEqual([[{
             suppliers: [{ supplier_slug: "sup-a", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: null, is_preferred: true }],
         }]]);
     });

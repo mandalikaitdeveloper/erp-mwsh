@@ -9,7 +9,7 @@ import {
     roleLines,
 } from "@/features/purchase/po/po-general-lines";
 
-type Item = ResponsePurchaseOrderDTO["items"][number];
+type Item = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 
 const line = (slug: string, kind: "ROLE" | "GENERAL", open: number): Item => ({

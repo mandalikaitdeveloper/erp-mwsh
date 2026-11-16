@@ -4,7 +4,7 @@ import type { ResponseSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.sc
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 // The RM–supplier link of a PO line, as the RM detail response gives it. A response link always has `currency`.
-type MasterLink = Pick<ResponseSupplierMaterialDTO, "unit_price" | "supplier_currency" | "currency">;
+type MasterLink = Pick<ResponseSupplierMaterialDTO, "unit_price" | "currency">;
 
 // BR6: a line uses its master price only when the link currency equals the PO currency.
 // Compared per line, never against the supplier currency. A line without a loaded link has no mismatch.

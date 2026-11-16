@@ -6,7 +6,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { InputForm } from "@/components/ui/form/input";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
+import { usePurchaseOrderItemOptions } from "../../use.po";
 import { useDebounce } from "@/shared/hooks";
 import { CURRENCY_SYMBOL, formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
@@ -54,15 +54,8 @@ export function PoLineEditor({
     const rmWasChangedRef = useRef(false);
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search, 300);
-    const rmQueryParams = supplierSlug
-        ? {
-              take: 50,
-              search: debouncedSearch || undefined,
-              supplier_slug: supplierSlug,
-          }
-        : undefined;
-    const { data: queriedRms, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(rmQueryParams);
-    const rms = supplierSlug ? queriedRms : [];
+    // IM15, IM26: the picker lists RM, FG, and general items of the supplier (GET /purchase/items/options).
+    const { data: rms, isLoading, isFetching, isError, refetch } = usePurchaseOrderItemOptions(supplierSlug, debouncedSearch);
     const [selectedRmOption, setSelectedRmOption] = useState<{
         supplierSlug: string;
         option: (typeof rms)[number];

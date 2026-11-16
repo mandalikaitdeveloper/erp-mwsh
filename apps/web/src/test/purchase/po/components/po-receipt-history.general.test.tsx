@@ -12,7 +12,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 
 import { PurchaseOrderReceiptHistory } from "@/features/purchase/po/components/po-receipt-history";
 
-type Item = ResponsePurchaseOrderDTO["items"][number];
+type Item = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 
 const poItems = [

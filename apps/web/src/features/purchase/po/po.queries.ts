@@ -4,6 +4,7 @@ import type {
     QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { QueryItemOptionsDTO } from "@erp/shared/purchase/item/item-options.schema";
 import * as poService from "./po.service";
 
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
@@ -12,6 +13,7 @@ export const PO_LINES_PAGE_SIZE = 25;
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
     prodevSources: (slugs: readonly string[]) => [...purchasePoKeys.all, "prodev-sources", slugs] as const,
+    itemOptions: (query: ItemOptionsQuery) => [...purchasePoKeys.all, "item-options", query] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
     feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) => [...purchasePoKeys.all, "feed", query] as const,
     lines: (query: QueryPurchaseOrderLineDTO) => [...purchasePoKeys.all, "lines", query] as const,
@@ -24,7 +26,14 @@ export const purchasePoKeys = {
     approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
 };
 
+type ItemOptionsQuery = Pick<QueryItemOptionsDTO, "supplier_slug" | "search">;
+
 export const poQueries = {
+    itemOptions: (query: ItemOptionsQuery) =>
+        queryOptions({
+            queryKey: purchasePoKeys.itemOptions(query),
+            queryFn: () => poService.itemOptions(query),
+        }),
     prodevSources: (slugs: readonly string[]) =>
         queryOptions({
             queryKey: purchasePoKeys.prodevSources(slugs),

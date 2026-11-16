@@ -7,7 +7,7 @@ import { generalItemQueries } from "@/features/purchase/general-item/general-ite
 import { GeneralItemList } from "@/features/purchase/general-item/components";
 
 // validateSearch comes first: TypeScript infers `deps.search` from the options in source order.
-export const Route = createFileRoute("/(application)/purchase/general-items/")({
+export const Route = createFileRoute("/(application)/purchase/general-item/")({
     validateSearch: (search) => QueryGeneralItemSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

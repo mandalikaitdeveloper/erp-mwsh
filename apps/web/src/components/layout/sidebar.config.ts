@@ -362,7 +362,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Barang Umum",
         keywords: ["barang umum", "general item", "atk", "item tanpa qc"],
-        url: "/purchase/general-items",
+        url: "/purchase/general-item",
         icon: Paperclip,
         perm: PERMISSIONS.inventory.itemRead,
       },

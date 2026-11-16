@@ -23,7 +23,7 @@ describe("general item query factory", () => {
     });
 
     it("calls the service from the query function", async () => {
-        vi.mocked(service.list).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 });
+        vi.mocked(service.list).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query });
         const options = generalItemQueries.list(query);
         const fn = options.queryFn;
         if (typeof fn !== "function") throw new Error("queryFn is not a function");

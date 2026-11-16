@@ -9,7 +9,7 @@ vi.mock("@/features/purchase/po/use.po", () => ({
 
 import { PurchaseOrderLinesTable } from "@/features/purchase/po/components/po-lines-table";
 
-type Item = ResponsePurchaseOrderDTO["items"][number];
+type Item = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 const line = (slug: string, name: string, kind: "ROLE" | "GENERAL", open: number): Item => ({
     slug,
     rm: { slug: `item-${slug}`, code: slug.toUpperCase(), name, uom: "pcs", item_kind: kind, fg_role: false },

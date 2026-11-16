@@ -29,7 +29,7 @@ type PurchaseOrderLinesTableProps = {
     /** Per-line extras keyed by item slug (manual-quantity reason). */
     itemExtras?: ResponsePurchaseOrderDTO["item_extras"];
     /** Terima action of a general line (IM25). Pass it only when the user may receive on this PO. */
-    onReceiveGeneral?: (item: ResponsePurchaseOrderDTO["items"][number]) => void;
+    onReceiveGeneral?: (item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]) => void;
 };
 
 export function PurchaseOrderLinesTable({

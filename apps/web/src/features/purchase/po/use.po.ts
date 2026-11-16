@@ -7,6 +7,7 @@ import type {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import type { ResponseItemOptionsDTO } from "@erp/shared/purchase/item/item-options.schema";
 import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { useAtomValue } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -220,6 +221,21 @@ export function usePurchaseOrderProdevSources(pages: ReadonlyArray<readonly stri
         queries: chunks.map((slugs) => poQueries.prodevSources(slugs)),
         combine: combineProdevSources,
     });
+}
+
+const NO_ITEM_OPTIONS: ResponseItemOptionsDTO = [];
+
+/** The PO line picker: items a line can take from one supplier (IM15, IM26). No request before a supplier is chosen. */
+export function usePurchaseOrderItemOptions(supplierSlug: string | undefined, search?: string) {
+    const options = poQueries.itemOptions({ supplier_slug: supplierSlug, search: search || undefined });
+    const query = useQuery({ ...options, queryFn: supplierSlug ? options.queryFn : skipToken });
+    return {
+        data: query.data ?? NO_ITEM_OPTIONS,
+        isLoading: Boolean(supplierSlug) && query.isLoading,
+        isFetching: query.isFetching,
+        isError: query.isError,
+        refetch: query.refetch,
+    };
 }
 
 /** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */

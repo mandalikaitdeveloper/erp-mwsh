@@ -10,6 +10,12 @@ import {
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
 import type { PaginatedResponse } from "@erp/shared";
 import {
+    ITEM_OPTIONS_MAX_TAKE,
+    ResponseItemOptionsSchema,
+    type QueryItemOptionsDTO,
+    type ResponseItemOptionsDTO,
+} from "@erp/shared/purchase/item/item-options.schema";
+import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderLineSchema,
@@ -43,6 +49,12 @@ export const prodevSources = (slugs: readonly string[]): Promise<ResponsePurchas
     apiFetch<ResponsePurchaseOrderProdevSourceDTO>(`${BASE}/prodev-sources`, {
         searchParams: { po_item_slugs: slugs.join(",") },
     }).then((response) => ResponsePurchaseOrderProdevSourceSchema.parse(response));
+
+/** PO line picker: RM, FG, and general items a PO line can take (IM15, IM26). The list is not paged; take is capped at 50. */
+export const itemOptions = (query: Pick<QueryItemOptionsDTO, "supplier_slug" | "search">): Promise<ResponseItemOptionsDTO> =>
+    apiFetch<ResponseItemOptionsDTO>("/purchase/items/options", {
+        searchParams: { supplier_slug: query.supplier_slug, search: query.search, take: ITEM_OPTIONS_MAX_TAKE },
+    }).then((response) => ResponseItemOptionsSchema.parse(response));
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {

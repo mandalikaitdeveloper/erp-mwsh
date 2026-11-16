@@ -18,8 +18,8 @@ import {
 import { GENERAL_ITEM_KEY, generalItemQueries } from "./general-item.queries";
 import * as service from "./general-item.service";
 
-const ROUTE_ID = "/(application)/purchase/general-items/";
-const ROUTE_PATH = "/purchase/general-items/";
+const ROUTE_ID = "/(application)/purchase/general-item/";
+const ROUTE_PATH = "/purchase/general-item/";
 const TITLE = "Barang Umum";
 
 export function useGeneralItemQuery(params: QueryGeneralItemDTO) {

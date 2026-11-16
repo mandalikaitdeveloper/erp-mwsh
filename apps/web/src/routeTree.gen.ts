@@ -46,7 +46,7 @@ import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(ap
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
-import { Route as applicationPurchaseGeneralItemsIndexRouteImport } from './app/(application)/purchase/general-items/index'
+import { Route as applicationPurchaseGeneralItemIndexRouteImport } from './app/(application)/purchase/general-item/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationQcHandoverIndexRouteImport } from './app/(application)/qc/handover/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
@@ -301,10 +301,10 @@ const applicationPurchaseDraftIndexRoute =
     path: '/purchase/draft/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationPurchaseGeneralItemsIndexRoute =
-  applicationPurchaseGeneralItemsIndexRouteImport.update({
-    id: '/purchase/general-items/',
-    path: '/purchase/general-items/',
+const applicationPurchaseGeneralItemIndexRoute =
+  applicationPurchaseGeneralItemIndexRouteImport.update({
+    id: '/purchase/general-item/',
+    path: '/purchase/general-item/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchasePoIndexRoute =
@@ -590,7 +590,7 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
-  '/purchase/general-items/': typeof applicationPurchaseGeneralItemsIndexRoute
+  '/purchase/general-item/': typeof applicationPurchaseGeneralItemIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/qc/incoming/': typeof applicationQcIncomingIndexRoute
@@ -669,7 +669,7 @@ export interface FileRoutesByTo {
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
-  '/purchase/general-items': typeof applicationPurchaseGeneralItemsIndexRoute
+  '/purchase/general-item': typeof applicationPurchaseGeneralItemIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/qc/handover': typeof applicationQcHandoverIndexRoute
   '/qc/incoming': typeof applicationQcIncomingIndexRoute
@@ -751,7 +751,7 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
-  '/(application)/purchase/general-items/': typeof applicationPurchaseGeneralItemsIndexRoute
+  '/(application)/purchase/general-item/': typeof applicationPurchaseGeneralItemIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
@@ -833,7 +833,7 @@ export interface FileRouteTypes {
     | '/outlet/sales/'
     | '/outlet/stock/'
     | '/purchase/draft/'
-    | '/purchase/general-items/'
+    | '/purchase/general-item/'
     | '/purchase/po/'
     | '/qc/handover/'
     | '/qc/incoming/'
@@ -912,7 +912,7 @@ export interface FileRouteTypes {
     | '/outlet/sales'
     | '/outlet/stock'
     | '/purchase/draft'
-    | '/purchase/general-items'
+    | '/purchase/general-item'
     | '/purchase/po'
     | '/qc/handover'
     | '/qc/incoming'
@@ -993,7 +993,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
     | '/(application)/purchase/draft/'
-    | '/(application)/purchase/general-items/'
+    | '/(application)/purchase/general-item/'
     | '/(application)/purchase/po/'
     | '/(application)/qc/handover/'
     | '/(application)/qc/incoming/'
@@ -1303,11 +1303,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchaseDraftIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/purchase/general-items/': {
-      id: '/(application)/purchase/general-items/'
-      path: '/purchase/general-items'
-      fullPath: '/purchase/general-items/'
-      preLoaderRoute: typeof applicationPurchaseGeneralItemsIndexRouteImport
+    '/(application)/purchase/general-item/': {
+      id: '/(application)/purchase/general-item/'
+      path: '/purchase/general-item'
+      fullPath: '/purchase/general-item/'
+      preLoaderRoute: typeof applicationPurchaseGeneralItemIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/po/': {
@@ -1653,7 +1653,7 @@ interface applicationRouteRouteChildren {
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
-  applicationPurchaseGeneralItemsIndexRoute: typeof applicationPurchaseGeneralItemsIndexRoute
+  applicationPurchaseGeneralItemIndexRoute: typeof applicationPurchaseGeneralItemIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
   applicationQcIncomingIndexRoute: typeof applicationQcIncomingIndexRoute
@@ -1735,8 +1735,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
-  applicationPurchaseGeneralItemsIndexRoute:
-    applicationPurchaseGeneralItemsIndexRoute,
+  applicationPurchaseGeneralItemIndexRoute:
+    applicationPurchaseGeneralItemIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,
   applicationQcIncomingIndexRoute: applicationQcIncomingIndexRoute,

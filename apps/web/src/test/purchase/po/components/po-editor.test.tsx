@@ -44,6 +44,11 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
+    // The picker (GET /purchase/items/options) returns the bare array; the fixtures below keep the `{ items }` envelope of listRmMock.
+    itemOptions: async (query: { supplier_slug?: string; search?: string }) => {
+        const page = await listRmMock({ ...query, take: 50 });
+        return page?.items ?? [];
+    },
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({
     list: (...args: unknown[]) => listSuppliersMock(...args),
@@ -1077,10 +1082,33 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(listRmMock.mock.calls.some(([params]) =>
             (params as { supplier_slug?: string }).supplier_slug === "sup-a",
         )).toBe(true));
+        // The picker is disabled while the items load.
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).hasAttribute("disabled")).toBe(false));
         fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
 
         expect(await screen.findByRole("option", { name: /RM A/i })).toBeDefined();
         expect(screen.queryByRole("option", { name: /RM B/i })).toBeNull();
+    });
+
+    test("the line picker offers a general item next to RM and FG items (IM15)", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        listRmMock.mockResolvedValue({
+            items: [
+                { slug: "rm-a", sku: "RM-A", roles: ["RM"], item_kind: "ROLE", name: "RM A", unit: "KG" },
+                { slug: "kertas-a4", sku: "GEN-1", roles: [], item_kind: "GENERAL", name: "Kertas A4", unit: "rim" },
+            ],
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+
+        expect(await screen.findByRole("option", { name: /GEN-1 - Kertas A4/ })).toBeDefined();
+        expect(screen.getByRole("option", { name: /RM-A - RM A/ })).toBeDefined();
     });
 
     test("clears an RM that is no longer compatible after changing supplier", async () => {

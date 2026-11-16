@@ -24,6 +24,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: vi.fn(),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }),
+    itemOptions: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
 vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
