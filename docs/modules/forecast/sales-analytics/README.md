@@ -184,7 +184,7 @@ Exports and a read of issuance data apply.
 | C5 | Data, lifecycle, delete strategy | N/A | read-only; no new data |
 | C6 | States and transitions | N/A | read-only; no status |
 | C7 | UX flow and list mode | Clear | user Q7 (paged); screens in `ui.md` (`feature-design`) |
-| C8 | Edge, failure, abuse | Clear | AB1–AB4; BR5, BR6 |
+| C8 | Edge, failure, abuse | Clear | AB1–AB5; BR5, BR6 |
 | C9 | Integrations and background work | N/A | no queue, sheet, or S3; synchronous read |
 | C10 | Non-functional, privacy, compliance | Clear | user Q2 (24 months), Q8 (50,000-row report cap); no personal data |
 | C11 | Impact on modules and contract | Clear | new `@erp/shared` contract; reads inventory tables only |
