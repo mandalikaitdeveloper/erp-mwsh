@@ -132,6 +132,7 @@ vi.mock("@/features/inventory/rm/use.rm", async (importOriginal) => ({
     useInventoryRMTableState: () => ({ queryParams: rmView.trash ? { trash: true } : {}, search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc", onSort: vi.fn(), isTrashMode: rmView.trash, toggleTrashMode: vi.fn(), resetFilters: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), patch: patchRMFilters }),
     useInventoryRMQuery: () => ({ data: [{ slug: "material", name: "Material", is_others: false }], meta: { total: 1 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
     useActionInventoryRM: () => ({ softDelete: { mutate: vi.fn() }, restore: { mutate: vi.fn() }, hardDelete: { mutate: vi.fn() }, clean: { mutate: vi.fn(), isPending: false }, exportCsv: {}, printAll: {}, bulkForecast: { mutateAsync: rmBulkOthers, isPending: false } }),
+    useActionRMRole: () => ({ addFgRole: { mutateAsync: vi.fn(), isPending: false }, removeFgRole: { mutateAsync: vi.fn(), isPending: false } }),
 }));
 
 it.each([true, false])("RM Trash only offers cleanup when delete is permitted (delete=%s)", (canDelete) => {
