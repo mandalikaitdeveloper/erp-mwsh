@@ -22,6 +22,7 @@ export const authenticate: MiddlewareHandler<{
             perms: claims.perms,
             is_system: claims.is_system,
             email: claims.email,
+            ...(claims.fid ? { fid: claims.fid } : {}),
         });
     } catch {
         throw new UnauthorizedError("Invalid or expired access token");

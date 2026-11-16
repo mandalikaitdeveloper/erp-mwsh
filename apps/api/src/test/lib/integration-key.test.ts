@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { redisClient } from "../../config/redis.js";
-import { generateIntegrationKey, hashIntegrationSecret, parseIntegrationKey } from "../../lib/integration-key.js";
+import {
+    generateIntegrationKey, generateSsoSecret, hashIntegrationSecret, parseIntegrationKey, parseSsoSecret,
+} from "../../lib/integration-key.js";
 import {
     INTEGRATION_AUTH_GEN_KEY, INTEGRATION_REGISTRY_TTL_SEC, bumpIntegrationAuthGeneration, integrationRegistryKey,
     lookupIntegrationRegistry, writeIntegrationRegistry, type IntegrationKeyEntry,
@@ -25,6 +27,28 @@ describe("integration key format", () => {
     test("malformed keys and PASETO tokens are rejected without throwing", () => {
         for (const raw of ["", "erp_", "erp_ABCDEFGH_" + "a".repeat(43), "erp_abcdefgh_short", "v3.local.abc", `erp_abcdefgh_${"a".repeat(43)}x`]) {
             expect(parseIntegrationKey(raw)).toBeNull();
+        }
+    });
+});
+
+describe("SSO secret format", () => {
+    test("generate → parse → hash round-trips with the erpsso_ pattern", () => {
+        const secret = generateSsoSecret();
+        expect(secret.clientSecret).toMatch(/^erpsso_[a-z0-9]{8}_[A-Za-z0-9_-]{43}$/);
+        expect(parseSsoSecret(secret.clientSecret)).toEqual({ prefix: secret.prefix, secret: secret.secret });
+        expect(secret.hash).toBe(hashIntegrationSecret(secret.secret));
+    });
+
+    test("an API key never parses as an SSO secret and the reverse (BR10)", () => {
+        const sso = generateSsoSecret();
+        const apiKey = generateIntegrationKey();
+        expect(parseIntegrationKey(sso.clientSecret)).toBeNull();
+        expect(parseSsoSecret(apiKey.apiKey)).toBeNull();
+    });
+
+    test("malformed secrets are rejected without throwing", () => {
+        for (const raw of ["", "erpsso_", "erpsso_ABCDEFGH_" + "a".repeat(43), "erpsso_abcdefgh_short", `erpsso_abcdefgh_${"a".repeat(43)}x`]) {
+            expect(parseSsoSecret(raw)).toBeNull();
         }
     });
 });

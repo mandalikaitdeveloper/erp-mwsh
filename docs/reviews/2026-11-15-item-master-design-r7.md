@@ -22,7 +22,7 @@ Findings:
 - id: F2
   severity: medium
   rule: IM2, IM15, D13
-  path: docs/architecture/0006-item-master.md:55
+  path: docs/architecture/0007-item-master.md:55
   evidence: Extension baru mengizinkan general item tanpa role. Namun keputusan ADR:19 masih menyatakan “An item has one or two roles”. ADR:24–25 dan `README.md:37` masih menjamin PO hanya mereferensikan RM. `flow.md:92` juga mewajibkan active role untuk pembuatan dokumen PO. Selain itu, `data.md:93,198` masih memvalidasi semua child terhadap role row, walaupun PO dan supplier sekarang menunjuk `items`.
   fix: Perbarui cardinality ADR dan pengecualian FK PO/supplier. Pisahkan guard pembuatan PO dari guard QC. Nyatakan RC7 berdasarkan target aktual setiap FK dan rantai komposit.
 
@@ -68,7 +68,7 @@ Findings:
   evidence: Form general menambahkan “Deskripsi”. Namun model hanya menempatkan `description` pada `FinishGoodDetail` (`data.md:56`). General tidak pernah memiliki role row. Penyimpanan dan kontrak field tersebut belum ditentukan.
   fix: Tentukan pemilik field description untuk general, atau hapus field tersebut dari form desain.
 
-Coverage: Seluruh diff tersimpan diperiksa terhadap lima dokumen modul, ADR 0006, dan konteks review r1–r6. Pemeriksaan mencakup IM rules, permission matrix, FK graph, urutan drop–remap–add, mapping backfill, RC1–RC8, rantai QC, kedua Integration API PO readers, IM19, preferred-supplier partial unique, lifecycle general, SKU registry, dan status. FD04 mencatat mode paged 25; implementasi URL state belum dinilai.
+Coverage: Seluruh diff tersimpan diperiksa terhadap lima dokumen modul, ADR 0007, dan konteks review r1–r6. Pemeriksaan mencakup IM rules, permission matrix, FK graph, urutan drop–remap–add, mapping backfill, RC1–RC8, rantai QC, kedua Integration API PO readers, IM19, preferred-supplier partial unique, lifecycle general, SKU registry, dan status. FD04 mencatat mode paged 25; implementasi URL state belum dinilai.
 
 - Idempotency: found — F4.
 - Race conditions: not found pada urutan lock desain; coverage supplier perlu dilengkapi melalui F6.

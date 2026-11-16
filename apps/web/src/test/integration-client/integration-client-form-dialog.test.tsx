@@ -24,6 +24,8 @@ const baseClient: ResponseIntegrationClientDetailDTO = {
     code: "pos", name: "POS", domain: null, description: null, scopes: ["integration:catalog:read"], status: "ACTIVE",
     active_key_count: 1, last_used_at: null, created_by: "a@test.local", updated_by: null,
     created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [], stock_outlets: [],
+    sso_enabled: false, sso_access_permission: null, sso_redirect_uris: [], sso_backchannel_logout_uri: null,
+    sso_launch_url: null, sso_secrets: [],
 };
 const stockClient: ResponseIntegrationClientDetailDTO = {
     ...baseClient, scopes: ["integration:stock:write"], stock_outlets: [{ code: "MKG", name: "Mandalika Kemang" }],

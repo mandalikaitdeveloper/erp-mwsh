@@ -67,6 +67,14 @@ describe("permission scope hierarchy", () => {
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
     });
 
+    test("places the DRP access key in the SSO scope, not in Lainnya", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("sso:"));
+        expect(items.map((item) => item.key)).toEqual(["sso:drp:access"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({ id: "sso", module: "sso", label: "SSO — Aplikasi", breadcrumb: ["SSO", "Aplikasi"] });
+    });
+
     test("places the three Prodev keys in the Prodev scope, none in Lainnya (AC20)", () => {
         const items = getAllPermissions().filter((item) => item.key.startsWith("prodev:"));
         expect(items.map((item) => item.key).sort()).toEqual(["prodev:finish", "prodev:manage", "prodev:read"]);
