@@ -82,13 +82,18 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
         const mapeThreshold = setting?.auto_mape_threshold == null ? null : Number(setting.auto_mape_threshold);
         const useLeadTime = setting?.use_lead_time ?? false;
 
+        const memberIds = await tx.prodevProjectionMember.findMany({
+            where: { projection_id: projectionId },
+            orderBy: { fg_id: "asc" },
+            select: { fg_id: true },
+        });
+        // The run reads the forecast parameters of the members: hold their item rows first, then read them (D14, N3, IM4).
+        await lockItems(tx, memberIds.map((member) => member.fg_id));
         const members = await tx.prodevProjectionMember.findMany({
             where: { projection_id: projectionId },
             orderBy: { fg_id: "asc" },
             select: { fg_id: true, fg: { select: { forecast_param: { select: { z_value: true, lead_time: true } } } } },
         });
-        // The run reads the forecast parameters of the members: hold their item rows (D14, N3).
-        await lockItems(tx, members.map((member) => member.fg_id));
         const copies = await tx.prodevSalesCopy.findMany({
             where: { projection_id: projectionId },
             orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
