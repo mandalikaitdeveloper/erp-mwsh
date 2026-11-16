@@ -11,7 +11,7 @@ import {
   type RequestProdevProjectionDTO,
 } from "../../../modules/application/prodev/projection/projection.schema.js";
 import * as fgSheetQueue from "../../../queues/fg-sheet.queue.js";
-import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths, setRecipe } from "../prodev.fixtures.js";
+import { ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, fgCode, pinSalesHistoryMonths, setRecipe, fgx } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -40,7 +40,7 @@ async function seedWorld() {
   });
   const referenceGroup = await createGroup("PRDV Ref World");
   const refMain = await createFg({ code: fgCode("REFMAIN"), name: "PRDV REF 100", status: "ACTIVE", group_id: referenceGroup.id, role: "MAIN_BOTTLE" });
-  const refVial = await createFg({ code: fgCode("REFVIAL"), name: "PRDV REF 2", status: "FAVOURITE", group_id: referenceGroup.id, role: "VIAL" });
+  const refVial = await createFg({ code: fgCode("REFVIAL"), name: "PRDV REF 2", status: "ACTIVE", group_id: referenceGroup.id, role: "VIAL" });
   // Window of a June 2031 launch with 3 history months: March, April, May 2031.
   await addIssuance(refMain.id, channelA.id, { year: 2031, month: 3 }, 10);
   await addIssuance(refMain.id, channelB.id, { year: 2031, month: 3 }, 5);
@@ -96,8 +96,8 @@ const writeCounts = async () => ({
   members: await prisma.prodevProjectionMember.count(),
   copies: await prisma.prodevSalesCopy.count(),
   groups: await prisma.forecastGroup.count({ where: { name_key: { startsWith: PRDV } } }),
-  fgs: await prisma.finishGood.count({ where: { code: { contains: PRDV } } }),
-  recipes: await prisma.fGRecipe.count({ where: { fg: { code: { contains: PRDV } } } }),
+  fgs: await fgx.count({ where: { code: { contains: PRDV } } }),
+  recipes: await prisma.fGRecipe.count({ where: { fg: { item: { sku: { contains: PRDV } } } } }),
 });
 
 const salesOf = async (fgId: string) =>
@@ -105,8 +105,8 @@ const salesOf = async (fgId: string) =>
     .map((row) => [row.year, row.month, row.qty]);
 
 const bomOf = async (fgId: string) =>
-  (await prisma.fGRecipeItem.findMany({ where: { fg_id: fgId }, include: { rm: true }, orderBy: { id: "asc" } }))
-    .map((item) => [item.rm.slug, Number(item.quantity)]);
+  (await prisma.fGRecipeItem.findMany({ where: { fg_id: fgId }, include: { rm: { include: { item: true } } }, orderBy: { id: "asc" } }))
+    .map((item) => [item.rm.item.slug, Number(item.quantity)]);
 
 const addForecast = (projectionId: string, fgId: string) =>
   prisma.prodevForecast.create({
@@ -114,19 +114,19 @@ const addForecast = (projectionId: string, fgId: string) =>
   });
 
 const fgByCode = (code: string) =>
-  prisma.finishGood.findUniqueOrThrow({ where: { code }, include: { forecast_param: true, prodev_member: true, size: true, category: true, unit: true } });
+  fgx.findUniqueOrThrow({ where: { code }, include: { forecast_param: true, prodev_member: true, size: true, category: true, unit: true } });
 
 describe("create with a new group (BR23, BR24)", () => {
   test("AC22: creates the FG from the reference with every copied attribute, in the new group", async () => {
     const world = await seedWorld();
     const unit = await prisma.unit.upsert({ where: { slug: "prdv-unit-fg" }, create: { name: "PRDV Unit FG", slug: "prdv-unit-fg" }, update: {} });
-    await prisma.finishGood.update({ where: { id: world.refMain.id }, data: { description: "Reference description", unit_id: unit.id } });
+    await fgx.update({ where: { id: world.refMain.id }, data: { description: "Reference description", unit_id: unit.id } });
     await prisma.finishGoodForecastParam.update({
       where: { fg_id: world.refMain.id },
       data: { z_value: 1.96, lead_time: 45, reference_distribution_percentage: 12.5, distribution_percentage: 7.25, safety_percentage: 3 },
     });
     const refSized = await createFg({ code: fgCode("REFSIZE"), name: "PRDV REF SIZED", status: "ACTIVE", size: 110, category_slug: "edp", group_id: world.referenceGroup.id, role: "MAIN_BOTTLE" });
-    await prisma.finishGood.update({ where: { id: refSized.id }, data: { description: "Sized", unit_id: unit.id } });
+    await fgx.update({ where: { id: refSized.id }, data: { description: "Sized", unit_id: unit.id } });
 
     const created = await projectionService.create(newGroupRequest(world, {
       members: [
@@ -241,7 +241,7 @@ describe("create with a new group (BR23, BR24)", () => {
 
     await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
-    expect(await prisma.finishGood.count({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } } })).toBe(0);
+    expect(await fgx.count({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } } })).toBe(0);
   });
 
   test("AB16: two parallel creates with one code give one success and one 400 with the row path", async () => {
@@ -278,14 +278,14 @@ describe("create with a new group (BR23, BR24)", () => {
     ]);
 
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
-    const slugs = (await prisma.finishGood.findMany({ where: { code: { in: [`SLUGA-${PRDV}`, `SLUGB-${PRDV}`] } }, select: { slug: true } })).map((row) => row.slug).sort();
+    const slugs = (await fgx.findMany({ where: { code: { in: [`SLUGA-${PRDV}`, `SLUGB-${PRDV}`] } }, select: { slug: true } })).map((row) => row.slug).sort();
     expect(slugs).toEqual(["prdv-same-slug", "prdv-same-slug-2"]);
   });
 
   test("N3: a slug that is taken after the read makes the create run again with a new read", async () => {
     const world = await seedWorld();
     await createFg({ code: fgCode("SLUGTAKEN"), name: "PRDV Retry Slug" });
-    await prisma.finishGood.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
+    await fgx.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
     const pick = spyOn(fgSlugLib, "generateUniqueFGSlugs");
     pick.mockImplementationOnce(async () => ["prdv-retry-slug"]);
 
@@ -304,7 +304,7 @@ describe("create with a new group (BR23, BR24)", () => {
   test("N3: a slug that stays taken after 3 attempts returns 400 and writes nothing", async () => {
     const world = await seedWorld();
     await createFg({ code: fgCode("SLUGTAKEN"), name: "PRDV Retry Slug" });
-    await prisma.finishGood.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
+    await fgx.update({ where: { code: fgCode("SLUGTAKEN") }, data: { slug: "prdv-retry-slug" } });
     const before = await writeCounts();
     const pick = spyOn(fgSlugLib, "generateUniqueFGSlugs").mockImplementation(async () => ["prdv-retry-slug"]);
 
@@ -340,7 +340,7 @@ describe("create with an adopted group (BR1, BR25)", () => {
     expect(await salesOf(world.newVial.id)).toEqual([[2031, 3, 1], [2031, 4, 0], [2031, 5, 3]]);
     expect(await bomOf(world.newMain.id)).toEqual([[world.rm1.slug, 2], [world.rm2.slug, 1]]);
     expect(await bomOf(world.newVial.id)).toEqual([[world.rm1.slug, 0.5]]);
-    expect(await prisma.finishGood.count({ where: { code: { contains: PRDV } } })).toBe(5);
+    expect(await fgx.count({ where: { code: { contains: PRDV } } })).toBe(5);
   });
 
   test("adds a new FG by code to the adopted group; the adopted FG keep their role, the new FG gets the row role and the group name", async () => {
@@ -364,7 +364,7 @@ describe("create with an adopted group (BR1, BR25)", () => {
 
   test("N10, BR23: a new FG of an adopted group takes the body gender, not the gender of the group FG", async () => {
     const world = await seedWorld();
-    await prisma.finishGood.updateMany({ where: { id: { in: [world.newMain.id, world.newVial.id] } }, data: { gender: "WOMEN" } });
+    await fgx.updateMany({ where: { id: { in: [world.newMain.id, world.newVial.id] } }, data: { gender: "WOMEN" } });
 
     await projectionService.create(request(world, {
       group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "MEN" },
@@ -379,7 +379,7 @@ describe("create with an adopted group (BR1, BR25)", () => {
 
   test("AC2, AB1: an ACTIVE FG in the group makes the group not eligible: 400 and nothing is written", async () => {
     const world = await seedWorld();
-    await prisma.finishGood.update({ where: { id: world.newVial.id }, data: { status: "ACTIVE" } });
+    await fgx.update({ where: { id: world.newVial.id }, data: { status: "ACTIVE" } });
     const before = await writeCounts();
 
     await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
@@ -393,9 +393,9 @@ describe("create with an adopted group (BR1, BR25)", () => {
     const before = await writeCounts();
 
     for (const data of [{ deleted_at: new Date() }, { is_others: true }]) {
-      await prisma.finishGood.update({ where: { id: world.newVial.id }, data });
+      await fgx.update({ where: { id: world.newVial.id }, data });
       await expect(projectionService.create(request(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-      await prisma.finishGood.update({ where: { id: world.newVial.id }, data: { deleted_at: null, is_others: false } });
+      await fgx.update({ where: { id: world.newVial.id }, data: { deleted_at: null, is_others: false } });
     }
 
     expect(await writeCounts()).toEqual(before);
@@ -425,7 +425,7 @@ describe("create with an adopted group (BR1, BR25)", () => {
   test("AC25: a group of 21 FG, an empty group, and an unknown group return 400, 400, and 404", async () => {
     const world = await seedWorld();
     const big = await createGroup("PRDV Big Adopt");
-    const fgs = await prisma.finishGood.createManyAndReturn({
+    const fgs = await fgx.createManyAndReturn({
       data: Array.from({ length: 21 }, (_, index) => ({ code: `BIG${index}-${PRDV}`, slug: `big${index}-${PRDV}`.toLowerCase(), name: "PRDV Big", status: "NEW_LAUNCHING" as const, updated_by: ACTOR })),
       select: { id: true },
     });
@@ -468,10 +468,10 @@ describe("create with an adopted group (BR1, BR25)", () => {
     let locked!: () => void;
     const lockedSignal = new Promise<void>((resolve) => { locked = resolve; });
     const writer = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${world.newMain.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${world.newMain.id} FOR UPDATE`;
       locked();
       await released;
-      await tx.finishGood.update({ where: { id: world.newMain.id }, data: { status: "ACTIVE" } });
+      await tx.item.update({ where: { id: world.newMain.id }, data: { status: "ACTIVE" } });
     });
     await lockedSignal;
 
@@ -542,7 +542,7 @@ describe("create, shared rules (BR2, BR15)", () => {
     const world = await seedWorld();
     const otherGroup = await createGroup("PRDV Ref Other");
     const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
-    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
+    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "ACTIVE" });
     const before = await writeCounts();
 
     for (const reference of [otherRef.slug, ungroupedRef.slug]) {
@@ -612,7 +612,7 @@ describe("create, the FG sheet sync after commit (BR27, N5)", () => {
     log.mockRestore();
 
     expect(created.member_count).toBe(2);
-    const ids = (await prisma.finishGood.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
+    const ids = (await fgx.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
     expect(ids).toHaveLength(2);
     expect(logged.map((meta) => meta.fgId).sort()).toEqual(ids);
     expect(logged.every((meta) => meta.error === "queue down")).toBe(true);
@@ -708,7 +708,7 @@ describe("update", () => {
     const { world, created } = await createBase();
     const otherGroup = await createGroup("PRDV Ref Other");
     const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
-    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
+    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "ACTIVE" });
     const before = await writeCounts();
 
     for (const reference of [otherRef.slug, ungroupedRef.slug]) {
@@ -917,7 +917,7 @@ describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
 
   test("N10: an edit gives its body gender to the FG it adds only; saved FG keep theirs", async () => {
     const { world, created, createdFg } = await createMixed();
-    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
+    await fgx.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
 
     await projectionService.update(created.id, {
       ...request(world), version: 1,
@@ -1038,7 +1038,7 @@ describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
 
     expect(result.message).toBeString();
     expect(await prisma.prodevProjection.count({ where: { id: fresh.id } })).toBe(0);
-    const ids = (await prisma.finishGood.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
+    const ids = (await fgx.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
     expect(logged.map((meta) => meta.fgId).sort()).toEqual(ids);
   });
 
@@ -1099,15 +1099,15 @@ describe("detail defaults for the edit modal (N10, BR24)", () => {
   test("the gender is UNISEX when the members tie", async () => {
     const world = await seedWorld();
     const fresh = await projectionService.create(mgbRequest(world), ACTOR);
-    await prisma.finishGood.update({ where: { code: MGB_VIAL }, data: { gender: "MEN" } });
+    await fgx.update({ where: { code: MGB_VIAL }, data: { gender: "MEN" } });
 
     expect((await projectionService.detail(fresh.id)).gender).toBe("UNISEX");
   });
 
   test("the gender is the majority of three members", async () => {
     const { created, createdFg } = await createMixed();
-    await prisma.finishGood.updateMany({ where: { code: { in: [`PP100E-${PRDV}`, `V2E-${PRDV}`] } }, data: { gender: "MEN" } });
-    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
+    await fgx.updateMany({ where: { code: { in: [`PP100E-${PRDV}`, `V2E-${PRDV}`] } }, data: { gender: "MEN" } });
+    await fgx.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
 
     expect((await projectionService.detail(created.id)).gender).toBe("MEN");
   });

@@ -5,10 +5,11 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { abbreviationOf, suggestFgCode } from "../internal/prodev.code.utils.js";
 import {
-    REFERENCE_FG_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths,
+    ADOPTED_PARAM_SELECT, REFERENCE_FG_WHERE, REFERENCE_ITEM_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths,
+    toAdoptedFg, type AdoptedFg,
 } from "../internal/prodev.fg.shared.js";
 import { currentPeriod, periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
-import { ROLE_CANDIDATE_SELECT, suggestRoles } from "../internal/prodev.role.utils.js";
+import { suggestRoles } from "../internal/prodev.role.utils.js";
 import {
     MAX_PRODEV_BOM_ITEMS,
     type QueryProdevAdoptableGroupDTO,
@@ -37,7 +38,7 @@ const assertReferenceGroup = async (groupId: string): Promise<void> => {
     if (!group) throw referenceGroupNotFound();
 };
 
-/** Lists groups that have at least one ACTIVE or FAVOURITE member. Two queries per page. */
+/** Lists groups that have at least one ACTIVE member (an item with an active FG role). Two queries per page. */
 export const listReferenceGroups = async (
     query: QueryProdevReferenceGroupDTO,
 ): Promise<ResponseListProdevReferenceGroupDTO> => {
@@ -97,8 +98,8 @@ export const listReferenceMembers = async (
     const [params, total, months] = await Promise.all([
         prisma.finishGoodForecastParam.findMany({
             where, skip, take,
-            orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-            select: { forecast_role: true, fg: { select: { id: true, slug: true, code: true, name: true, status: true, gender: true } } },
+            orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
+            select: { forecast_role: true, fg: { select: { gender: true, item: { select: { id: true, slug: true, sku: true, name: true } } } } },
         }),
         prisma.finishGoodForecastParam.count({ where }),
         loadSalesHistoryMonths(prisma),
@@ -108,25 +109,26 @@ export const listReferenceMembers = async (
     const periods = periodsBefore(currentPeriod(), months);
     const sums = params.length === 0
         ? []
-        : await prisma.fGIssuance.groupBy({
-            by: ["fg_id", "year", "month"],
+        : await prisma.itemIssuance.groupBy({
+            by: ["item_id", "year", "month"],
             _sum: { qty: true },
             where: {
-                fg_id: { in: params.map((param) => param.fg.id) },
+                item_id: { in: params.map((param) => param.fg.item.id) },
                 OR: periods.map((period) => ({ year: period.year, month: period.month })),
             },
         });
-    const qtyByKey = new Map(sums.map((row) => [`${row.fg_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
+    const qtyByKey = new Map(sums.map((row) => [`${row.item_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
 
     return {
         items: params.map((param) => ({
-            fg_slug: param.fg.slug,
-            fg_code: param.fg.code,
-            fg_name: param.fg.name,
+            fg_slug: param.fg.item.slug,
+            fg_code: param.fg.item.sku,
+            fg_name: param.fg.item.name,
             role: param.forecast_role,
-            status: param.fg.status === "FAVOURITE" ? "FAVOURITE" : "ACTIVE",
+            // FAVOURITE is gone (IM3): every reference member is an ACTIVE item.
+            status: "ACTIVE" as const,
             gender: param.fg.gender,
-            sales: periods.map((period) => ({ ...period, qty: qtyByKey.get(`${param.fg.id}|${periodKey(period)}`) ?? 0 })),
+            sales: periods.map((period) => ({ ...period, qty: qtyByKey.get(`${param.fg.item.id}|${periodKey(period)}`) ?? 0 })),
         })),
         total, page, take, query,
     };
@@ -137,24 +139,24 @@ type ReferenceMember = {
     fg: { slug: string; code: string; name: string; is_others: boolean };
 };
 
+type ReferenceMemberRow = { forecast_role: ReferenceMember["forecast_role"]; fg: { item: { slug: string; sku: string; name: string; is_others: boolean } } };
+const toReferenceMember = (row: ReferenceMemberRow): ReferenceMember => ({
+    forecast_role: row.forecast_role,
+    fg: { slug: row.fg.item.slug, code: row.fg.item.sku, name: row.fg.item.name, is_others: row.fg.item.is_others },
+});
+
 const loadReferenceMembers = async (referenceGroupId: string): Promise<ReferenceMember[]> => {
     await assertReferenceGroup(referenceGroupId);
     const references = await prisma.finishGoodForecastParam.findMany({
         where: { forecast_group_id: referenceGroupId, fg: referenceFgWhere },
-        orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+        orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
         take: MAX_REFERENCE_ROWS + 1,
-        select: { forecast_role: true, fg: { select: { slug: true, code: true, name: true, is_others: true } } },
+        select: { forecast_role: true, fg: { select: { item: { select: { slug: true, sku: true, name: true, is_others: true } } } } },
     });
     // One row more than the limit proves the limit is passed: a silent cut would hide members (S22).
     if (references.length > MAX_REFERENCE_ROWS) throw new BadRequestError(`Grup referensi punya lebih dari ${MAX_REFERENCE_ROWS} anggota`);
-    return references;
+    return references.map(toReferenceMember);
 };
-
-const ADOPTED_FG_SELECT = {
-    ...ROLE_CANDIDATE_SELECT, status: true, deleted_at: true, is_others: true,
-} satisfies Prisma.FinishGoodSelect;
-
-type AdoptedFg = Prisma.FinishGoodGetPayload<{ select: typeof ADOPTED_FG_SELECT }>;
 
 /** Loads the group to adopt and checks BR25. 404 unknown group, 409 a Projection uses it, 400 not eligible. */
 const loadAdoptedGroup = async (groupId: string): Promise<AdoptedFg[]> => {
@@ -163,18 +165,18 @@ const loadAdoptedGroup = async (groupId: string): Promise<AdoptedFg[]> => {
         select: {
             prodev_projection: { select: { id: true } },
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
                 // One row more than the limit proves the limit is passed (S22).
                 take: MAX_PRODEV_MEMBERS + 1,
-                select: { fg: { select: ADOPTED_FG_SELECT } },
+                select: ADOPTED_PARAM_SELECT,
             },
         },
     });
     if (!group) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
     if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
-    const fgs = group.members.map((member) => member.fg);
+    const fgs = group.members.map(toAdoptedFg);
     if (!hasAdoptableMembers(fgs)) {
-        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
+        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching tanpa peran RM`);
     }
     return fgs;
 };
@@ -245,27 +247,32 @@ export const listFgOptions = async (query: QueryProdevFgOptionDTO): Promise<Resp
 
 /** Returns the BOM of one reference FG. Throws BadRequestError over 200 lines and NotFoundError for an FG that cannot be a reference. */
 export const referenceBom = async (fgSlug: string): Promise<ResponseProdevReferenceBomDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { ...referenceFgWhere, slug: fgSlug },
+    const row = await prisma.item.findFirst({
+        where: { ...REFERENCE_ITEM_WHERE, slug: fgSlug },
         select: {
-            slug: true, code: true, name: true,
-            recipe: {
+            slug: true, sku: true, name: true,
+            fg_detail: {
                 select: {
-                    _count: { select: { items: true } },
-                    items: {
-                        orderBy: { id: "asc" },
-                        take: MAX_PRODEV_BOM_ITEMS,
+                    recipe: {
                         select: {
-                            quantity: true,
-                            use_size_calc: true,
-                            rm: { select: { slug: true, name: true, barcode: true, unit: { select: { name: true } } } },
+                            _count: { select: { items: true } },
+                            items: {
+                                orderBy: { id: "asc" },
+                                take: MAX_PRODEV_BOM_ITEMS,
+                                select: {
+                                    quantity: true,
+                                    use_size_calc: true,
+                                    rm: { select: { item: { select: { slug: true, name: true, sku: true, unit: { select: { name: true } } } } } },
+                                },
+                            },
                         },
                     },
                 },
             },
         },
     });
-    if (!fg) throw new NotFoundError("FG referensi tidak ditemukan");
+    if (!row) throw new NotFoundError("FG referensi tidak ditemukan");
+    const fg = { slug: row.slug, code: row.sku, name: row.name, recipe: row.fg_detail?.recipe ?? null };
     const itemCount = fg.recipe?._count.items ?? 0;
     if (itemCount > MAX_PRODEV_BOM_ITEMS) {
         throw new BadRequestError(`BOM FG referensi punya ${itemCount} bahan baku, maksimal ${MAX_PRODEV_BOM_ITEMS}`);
@@ -276,40 +283,41 @@ export const referenceBom = async (fgSlug: string): Promise<ResponseProdevRefere
         fg_name: fg.name,
         item_count: itemCount,
         items: (fg.recipe?.items ?? []).map((item) => ({
-            rm_slug: item.rm.slug,
-            rm_name: item.rm.name,
-            rm_barcode: item.rm.barcode,
-            rm_unit: item.rm.unit?.name ?? null,
+            rm_slug: item.rm.item.slug,
+            rm_name: item.rm.item.name,
+            rm_barcode: item.rm.item.sku,
+            rm_unit: item.rm.item.unit?.name ?? null,
             quantity: Number(item.quantity),
             use_size_calc: item.use_size_calc,
         })),
     };
 };
 
-/** Lists RM for the BOM combobox: not deleted, not Others. Two queries per page. */
+/** Lists RM for the BOM combobox: items with an active RM role, not in Trash, not Others. Two queries per page. */
 export const listRmOptions = async (query: QueryProdevRmOptionDTO): Promise<ResponseListProdevRmOptionDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const where: Prisma.RawMaterialWhereInput = {
+    const where: Prisma.ItemWhereInput = {
         deleted_at: null,
         is_others: false,
+        rm_detail: { is: { removed_at: null } },
         ...(query.search ? {
             OR: [
                 { name: { contains: query.search, mode: "insensitive" } },
-                { barcode: { contains: query.search, mode: "insensitive" } },
+                { sku: { contains: query.search, mode: "insensitive" } },
             ],
         } : {}),
     };
     const [rows, total] = await Promise.all([
-        prisma.rawMaterial.findMany({
+        prisma.item.findMany({
             where, skip, take,
             orderBy: [{ name: "asc" }, { id: "asc" }],
-            select: { slug: true, name: true, barcode: true, unit: { select: { name: true } } },
+            select: { slug: true, name: true, sku: true, unit: { select: { name: true } } },
         }),
-        prisma.rawMaterial.count({ where }),
+        prisma.item.count({ where }),
     ]);
     return {
-        items: rows.map((row) => ({ slug: row.slug, name: row.name, barcode: row.barcode, unit: row.unit?.name ?? null })),
+        items: rows.map((row) => ({ slug: row.slug, name: row.name, barcode: row.sku, unit: row.unit?.name ?? null })),
         total, page, take, query,
     };
 };

@@ -140,7 +140,7 @@ describe("list", () => {
   test("N10: EXPLAIN of the page query", async () => {
     const { projection } = await seedAc4();
     const plan = await prisma.$queryRaw<Array<{ "QUERY PLAN": string }>>`
-      EXPLAIN SELECT r.id FROM "raw_materials" r
+      EXPLAIN SELECT r.id FROM "items" r
       WHERE r.id IN (
         SELECT i.rm_id FROM "fg_recipe_items" i JOIN "prodev_projection_members" m ON m.fg_id = i.fg_id WHERE m.projection_id = ${projection.id}
         UNION SELECT rm_id FROM "prodev_recommendation_corrections" WHERE projection_id = ${projection.id}
