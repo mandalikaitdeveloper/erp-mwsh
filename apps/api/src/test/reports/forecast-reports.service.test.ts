@@ -190,10 +190,16 @@ test("FG forecast model projection follows the saved horizon, settings, and repo
         await prisma.forecastSetting.update({ where: { id: 1 }, data: { forecast_method: "PERCENTAGE" } });
         const percentage = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
         expect(percentage.rows.map(row => row.model_used)).toEqual([null, null]);
+
+        await prisma.forecastSetting.delete({ where: { id: 1 } });
+        const defaults = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(defaults.rows[0]?.model_used).toBe("HOLT_WINTERS");
+
+        await prisma.forecast.updateMany({ where: { fg_id: uniform.id, year: 2026, month: 2 }, data: { model_used: "PERCENTAGE" } });
+        const mixedMethod = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(mixedMethod.rows[0]?.model_used).toBeNull();
     } finally {
-        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: {
-            forecast_method: originalSetting.forecast_method, fg_forecast_active: originalSetting.fg_forecast_active,
-        } });
+        if (originalSetting) await prisma.forecastSetting.upsert({ where: { id: 1 }, create: originalSetting, update: originalSetting });
         else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
     }
 });
