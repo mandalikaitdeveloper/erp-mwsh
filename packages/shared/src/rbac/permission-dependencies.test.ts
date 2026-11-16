@@ -62,3 +62,10 @@ describe("permission dependencies", () => {
         expect(permissionDependents(PERMISSIONS.purchase.localApprove)).toEqual([]);
     });
 });
+
+describe("sso:drp:access dependencies", () => {
+    test("needs no prerequisite and no key lists it as a prerequisite", () => {
+        expect(permissionPrerequisites("sso:drp:access")).toEqual([]);
+        expect(permissionDependents("sso:drp:access")).toEqual([]);
+    });
+});

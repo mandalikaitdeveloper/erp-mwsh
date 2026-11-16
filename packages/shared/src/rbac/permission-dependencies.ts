@@ -159,6 +159,7 @@ export const PERMISSION_PREREQUISITES = {
   "qc:handover:cancel": ["qc:handover:read"],
   "qc:handover:reverse": ["qc:handover:read"],
   "qc:handover:print": ["qc:handover:read"],
+  "sso:drp:access": [],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],

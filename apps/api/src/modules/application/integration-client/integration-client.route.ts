@@ -4,11 +4,12 @@ import { validate } from "../../../lib/validator.js";
 import { PERMISSIONS } from "../../../lib/permissions.js";
 import type { RequestUser } from "../../../types/index.js";
 import {
-    ParamIntegrationApiKeySchema, ParamIntegrationClientSchema, QueryIntegrationClientSchema, QueryIntegrationStockLocationOptionSchema,
+    ParamIntegrationApiKeySchema, ParamIntegrationClientSchema, ParamIntegrationSsoSecretSchema,
+    RequestIntegrationSsoSecretSchema, RequestIntegrationSsoSettingsSchema, QueryIntegrationClientSchema, QueryIntegrationStockLocationOptionSchema,
     RequestIntegrationApiKeySchema, RequestIntegrationClientSchema,
 } from "./integration-client.schema.js";
 import {
-    activateHandler, createHandler, createKeyHandler, detailHandler, listHandler, revokeKeyHandler, stockLocationOptionsHandler,
+    activateHandler, createHandler, createKeyHandler, createSsoSecretHandler, revokeSsoSecretHandler, updateSsoHandler, detailHandler, listHandler, revokeKeyHandler, stockLocationOptionsHandler,
     suspendHandler, updateHandler,
 } from "./integration-client.controller.js";
 
@@ -24,5 +25,8 @@ integrationClientRoute.post("/:code/suspend", requirePerm(PERMISSIONS.system.int
 integrationClientRoute.post("/:code/activate", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), activateHandler);
 integrationClientRoute.post("/:code/keys", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationApiKeySchema), createKeyHandler);
 integrationClientRoute.post("/:code/keys/:prefix/revoke", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationApiKeySchema), revokeKeyHandler);
+integrationClientRoute.put("/:code/sso", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationSsoSettingsSchema), updateSsoHandler);
+integrationClientRoute.post("/:code/sso/secrets", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationSsoSecretSchema), createSsoSecretHandler);
+integrationClientRoute.post("/:code/sso/secrets/:prefix/revoke", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationSsoSecretSchema), revokeSsoSecretHandler);
 
 export default integrationClientRoute;

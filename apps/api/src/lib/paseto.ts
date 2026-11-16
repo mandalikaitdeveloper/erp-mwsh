@@ -9,6 +9,8 @@ export type AccessClaims = {
     perms: string[];
     is_system: boolean;
     email: string;
+    // ERP session family (RefreshToken.family_id); binds an SSO session to this login. Missing on tokens issued before SSO.
+    fid?: string;
     type: "access";
 };
 export type RefreshClaims = {

@@ -20,6 +20,7 @@ import { redisClient } from "./config/redis.js";
 import authRoute from "./modules/auth/auth.route.js";
 import appRoutes from "./modules/application/app.routes.js";
 import integrationRoutes from "./modules/integration/integration.routes.js";
+import oidcRoutes from "./modules/oidc/oidc.routes.js";
 
 type Variables = {
     requestId: string;
@@ -130,7 +131,8 @@ app.get("/health", async (c) => {
 const routes = app
     .route("/api/auth", authRoute)
     .route("/api/app", appRoutes)
-    .route("/api/integration/v1", integrationRoutes);
+    .route("/api/integration/v1", integrationRoutes)
+    .route("/api/oidc", oidcRoutes);
 
 export type AppType = typeof routes;
 

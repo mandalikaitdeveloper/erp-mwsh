@@ -3,9 +3,14 @@ import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { IntegrationClientStatusEnumSchema } from "../../enums.js";
 import { IntegrationScopeSchema } from "../scope.js";
 import { integrationOutletCode } from "../catalog/catalog.schema.js";
+import { getAllPermissions } from "../../rbac/permissions.js";
 
 export const INTEGRATION_CLIENT_CODE_REGEX = /^[a-z0-9_]+$/;
 export const MAX_ACTIVE_INTEGRATION_KEYS = 2;
+// SSO (docs/modules/sso/data.md → Data rules, api.md → AC9b).
+export const MAX_ACTIVE_INTEGRATION_SSO_SECRETS = 2;
+export const MAX_SSO_REDIRECT_URIS = 5;
+export const INTEGRATION_SSO_SECRET_STATUS = ["ACTIVE", "REVOKED"] as const;
 export const INTEGRATION_API_KEY_STATUS = ["ACTIVE", "EXPIRED", "REVOKED"] as const;
 // Outlets one client writes stock at (docs/modules/integration/stock-document BR5, S22).
 export const MAX_INTEGRATION_STOCK_OUTLETS = 500;
@@ -76,6 +81,78 @@ export const ResponseIntegrationApiKeyCreatedSchema = ResponseIntegrationApiKeyS
 }).strict();
 export type ResponseIntegrationApiKeyCreatedDTO = z.infer<typeof ResponseIntegrationApiKeyCreatedSchema>;
 
+const SSO_ACCESS_PERMISSION_KEYS: ReadonlySet<string> = new Set(
+  getAllPermissions().filter((permission) => permission.module === "sso").map((permission) => permission.key),
+);
+
+// N3: https, or http on localhost; no fragment, no credentials. The service also refuses localhost in production.
+function isAllowedSsoUrl(value: string): boolean {
+  if (value.length > 500 || value.includes("#") || /\s/.test(value)) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username !== "" || url.password !== "") return false;
+  return url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost");
+}
+
+const SsoUrlSchema = z.string().refine(isAllowedSsoUrl, "URL harus https (atau http://localhost), tanpa fragment, maksimal 500 karakter");
+
+export const RequestIntegrationSsoSettingsSchema = z.object({
+  sso_enabled: z.boolean(),
+  // A registry key of module "sso". Required when SSO is on.
+  sso_access_permission: z.string().refine((key) => SSO_ACCESS_PERMISSION_KEYS.has(key), "Hak akses aplikasi tidak valid")
+    .nullable().optional(),
+  sso_redirect_uris: z.array(SsoUrlSchema)
+    .max(MAX_SSO_REDIRECT_URIS, `Maksimal ${MAX_SSO_REDIRECT_URIS} redirect URI`)
+    .refine((uris) => new Set(uris).size === uris.length, "Redirect URI tidak boleh duplikat"),
+  sso_backchannel_logout_uri: SsoUrlSchema.nullable().optional(),
+  sso_launch_url: SsoUrlSchema.nullable().optional(),
+}).superRefine((value, ctx) => {
+  if (!value.sso_enabled) return;
+  if (value.sso_access_permission == null) {
+    ctx.addIssue({ code: "custom", path: ["sso_access_permission"], message: "Pilih hak akses aplikasi" });
+  }
+  if (value.sso_redirect_uris.length === 0) {
+    ctx.addIssue({ code: "custom", path: ["sso_redirect_uris"], message: "Isi minimal 1 redirect URI" });
+  }
+});
+export type RequestIntegrationSsoSettingsDTO = z.input<typeof RequestIntegrationSsoSettingsSchema>;
+
+export const ParamIntegrationSsoSecretSchema = ParamIntegrationClientSchema.extend({
+  prefix: z.string().regex(/^[a-z0-9]{8}$/, "Prefix secret tidak valid"),
+});
+export type ParamIntegrationSsoSecretDTO = z.infer<typeof ParamIntegrationSsoSecretSchema>;
+
+export const RequestIntegrationSsoSecretSchema = z.object({
+  label: z.string().trim().min(1, "Label wajib diisi").max(100, "Label maksimal 100 karakter"),
+});
+export type RequestIntegrationSsoSecretDTO = z.input<typeof RequestIntegrationSsoSecretSchema>;
+
+export const IntegrationSsoSecretStatusSchema = z.enum(INTEGRATION_SSO_SECRET_STATUS);
+export type IntegrationSsoSecretStatusDTO = z.infer<typeof IntegrationSsoSecretStatusSchema>;
+
+export const ResponseIntegrationSsoSecretSchema = z.object({
+  secret_prefix: z.string(),
+  label: z.string(),
+  status: IntegrationSsoSecretStatusSchema,
+  revoked_at: zDate.nullable(),
+  revoked_by: z.string().nullable(),
+  last_used_at: zDate.nullable(),
+  created_by: z.string(),
+  created_at: zDate,
+}).strict();
+export type ResponseIntegrationSsoSecretDTO = z.infer<typeof ResponseIntegrationSsoSecretSchema>;
+
+// The only response with the plain secret — only from POST /:code/sso/secrets. client_id is the client code.
+export const ResponseIntegrationSsoSecretCreatedSchema = ResponseIntegrationSsoSecretSchema.extend({
+  client_id: z.string(),
+  client_secret: z.string(),
+}).strict();
+export type ResponseIntegrationSsoSecretCreatedDTO = z.infer<typeof ResponseIntegrationSsoSecretCreatedSchema>;
+
 export const ResponseIntegrationClientSchema = z.object({
   code: z.string(),
   name: z.string(),
@@ -100,9 +177,16 @@ export const ResponseIntegrationStockOutletSchema = z.object({
 }).strict();
 export type ResponseIntegrationStockOutletDTO = z.infer<typeof ResponseIntegrationStockOutletSchema>;
 
-// Detail, POST, and PUT answers. The list keeps ResponseIntegrationClientSchema (no outlets per row).
+// Detail, POST, and PUT answers. The list keeps ResponseIntegrationClientSchema (no outlets or SSO per row).
+// The sso_* fields are additive (H06): the secret list carries no hash.
 export const ResponseIntegrationClientDetailSchema = ResponseIntegrationClientSchema.extend({
   stock_outlets: z.array(ResponseIntegrationStockOutletSchema).max(MAX_INTEGRATION_STOCK_OUTLETS),
+  sso_enabled: z.boolean(),
+  sso_access_permission: z.string().nullable(),
+  sso_redirect_uris: z.array(z.string()),
+  sso_backchannel_logout_uri: z.string().nullable(),
+  sso_launch_url: z.string().nullable(),
+  sso_secrets: z.array(ResponseIntegrationSsoSecretSchema),
 }).strict();
 export type ResponseIntegrationClientDetailDTO = z.infer<typeof ResponseIntegrationClientDetailSchema>;
 

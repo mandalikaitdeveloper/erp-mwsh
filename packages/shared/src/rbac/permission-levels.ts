@@ -23,6 +23,7 @@ export const PERMISSION_LEVEL_OVERRIDES: Partial<Record<PermissionKey, { level: 
   "purchase:po:fragrance:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
   "purchase:po:import:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
   "purchase:po:local:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
+  "sso:drp:access": { level: "view", reason: "App access only lets the account sign in to DRP; it grants no ERP data and changes no ERP record." },
   "prodev:manage": { level: "manage", reason: "Editing a Projection and saving draft Work Orders is daily Prodev work; the finish has its own full key." },
 };
 
@@ -182,6 +183,7 @@ export const PERMISSION_LEVELS = {
   "qc:handover:cancel": "full",
   "qc:handover:reverse": "full",
   "qc:handover:print": "view",
+  "sso:drp:access": "view",
   "user:read": "view",
   "user:create": "manage",
   "user:update": "manage",

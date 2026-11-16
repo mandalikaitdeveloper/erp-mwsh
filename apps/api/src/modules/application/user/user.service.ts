@@ -1,4 +1,6 @@
 import prisma from "../../../config/prisma.js";
+import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
+import { lockAccountSessions } from "../../../lib/account-session-lock.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -195,7 +197,8 @@ export async function changeRole(
     await fetchManageable(id, actorId);
 
     try {
-        return await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
             const account = await tx.account.update({
@@ -206,6 +209,8 @@ export async function changeRole(
             await revokeAllTokens(tx, id);
             return toUserDTO(account);
         });
+        await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
+        return result;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
@@ -221,6 +226,7 @@ export async function changeStatus(
 
     try {
         const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await recheckManageableLocked(tx, id);
 
             const acc = await tx.account.update({
@@ -233,6 +239,8 @@ export async function changeStatus(
             }
             return acc;
         });
+        // After the commit; suspend ends every SSO session of the account (BR13).
+        if (data.status === "SUSPENDED") await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
         return toUserDTO(result);
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
@@ -247,6 +255,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     try {
         await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await recheckManageableLocked(tx, id);
             await tx.account.update({ where: { id }, data: { password: hashedPw } });
             await revokeAllTokens(tx, id);
@@ -255,6 +264,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
+    await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
 
     return { success: true };
 }
@@ -301,6 +311,8 @@ async function revokeAllTokens(
     tx: Prisma.TransactionClient,
     accountId: string,
 ): Promise<void> {
+    // D14: serialize with refresh, logout, and the SSO token exchange of this account (b6-F1).
+    await lockAccountSessions(tx, accountId);
     await tx.refreshToken.updateMany({
         where: { account_id: accountId, revoked_at: null },
         data: { revoked_at: new Date() },
