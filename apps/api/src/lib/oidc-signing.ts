@@ -11,6 +11,7 @@ export type PublicJwks = { keys: JWK[] };
 export type SignOptions = {
     issuer: string;
     audience: string;
+    // A jose duration such as "5m", or a number of seconds from now (jose alone reads a number as an absolute time).
     expiresIn: string | number;
     jti?: string;
 };
@@ -75,7 +76,7 @@ export const loadSigningKeys = async (raw: string): Promise<SigningKeys> => {
                 .setIssuer(issuer)
                 .setAudience(audience)
                 .setIssuedAt()
-                .setExpirationTime(expiresIn);
+                .setExpirationTime(typeof expiresIn === "number" ? Math.floor(Date.now() / 1000) + expiresIn : expiresIn);
             if (jti) jwt.setJti(jti);
             return jwt.sign(signingKey);
         },

@@ -118,15 +118,14 @@ describe("authorize: a code is issued (AC1, AC8, AC10, AC11)", () => {
         expect(payload.is_system).toBe(true);
     });
 
-    test("writes one activity row for the issued code with account, app, and is_system (AC11)", async () => {
-        await authorize({ id: system, fid: FID }, request(), IP);
+    test("returns the audit text of the issued code with account scope, app, is_system, and IP (AC11); the controller logs it", async () => {
+        const result = await authorize({ id: system, fid: FID }, request(), IP);
 
-        const rows = await logsOf(`${PREFIX}-sys@test.local`);
-        expect(rows.length).toBe(1);
-        expect(rows[0]?.activity).toBe("LOGIN");
-        expect(rows[0]?.description).toContain(CLIENT);
-        expect(rows[0]?.description).toContain("is_system");
-        expect(rows[0]?.description).toContain(IP);
+        expect(result.audit).toContain(CLIENT);
+        expect(result.audit).toContain("is_system true");
+        expect(result.audit).toContain(IP);
+        expect(result.audit).not.toContain(new URL(result.redirect_to).searchParams.get("code") ?? "x");
+        expect((await logsOf(`${PREFIX}-sys@test.local`)).length).toBe(0);
     });
 });
 

@@ -42,7 +42,11 @@ export async function assertAuthorizeRateLimit(accountId: string): Promise<void>
     if (attempts > AUTHORIZE_RATE_MAX) throw new TooManyRequestsError("Terlalu banyak permintaan login aplikasi. Coba lagi nanti.");
 }
 
-export async function authorize(actor: SsoActor, input: RequestSsoAuthorizeDTO, ip: string): Promise<ResponseSsoAuthorizeDTO> {
+// The audit text is for the controller: it writes the BR8 row of an issued code. A refusal throws, so the service
+// writes the refusal rows itself.
+export type SsoAuthorizeResult = ResponseSsoAuthorizeDTO & { audit: string };
+
+export async function authorize(actor: SsoActor, input: RequestSsoAuthorizeDTO, ip: string): Promise<SsoAuthorizeResult> {
     // The route validates too. This check keeps BR1 true for any caller of the service (AB3).
     const parsed = RequestSsoAuthorizeSchema.safeParse(input);
     if (!parsed.success) throw invalidRequest("Permintaan SSO tidak valid", parsed.error.issues);
@@ -100,16 +104,10 @@ export async function authorize(actor: SsoActor, input: RequestSsoAuthorizeDTO, 
         throw new ServiceUnavailableError("SSO sedang tidak tersedia", "SSO_UNAVAILABLE");
     }
 
-    await logActivityFor(
-        account.email,
-        "LOGIN",
-        `SSO kode diterbitkan: ${client.code}, is_system ${isSystem}, ip ${ip}`,
-    );
-
     const redirectTo = new URL(request.redirect_uri);
     redirectTo.searchParams.set("code", code);
     redirectTo.searchParams.set("state", request.state);
-    return { redirect_to: redirectTo.toString() };
+    return { redirect_to: redirectTo.toString(), audit: `SSO kode diterbitkan: ${client.code}, is_system ${isSystem}, ip ${ip}` };
 }
 
 // BR12: only the apps that BR6 and BR7 allow, so the sidebar never offers a login that authorize would refuse.

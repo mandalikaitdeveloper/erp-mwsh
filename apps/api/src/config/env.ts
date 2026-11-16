@@ -98,10 +98,16 @@ const _env = cleanEnv(process.env, {
     OIDC_ISSUER: str({ devDefault: "http://localhost:3000/api/oidc", default: "" }),
     OIDC_AUTHORIZE_URL: str({ devDefault: "http://localhost:3001/me/sso/authorize", default: "" }),
     OIDC_SIGNING_KEYS: str({ default: "" }),
+    // Token endpoint: requests per authenticated client per minute.
+    OIDC_TOKEN_RATE_LIMIT_PER_MIN: num({ default: 120 }),
 });
 
 if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
     throw new Error("ACCESS_TOKEN_TTL_SEC and REFRESH_TOKEN_TTL_SEC must be positive");
+}
+
+if (_env.OIDC_TOKEN_RATE_LIMIT_PER_MIN <= 0) {
+    throw new Error("OIDC_TOKEN_RATE_LIMIT_PER_MIN must be positive");
 }
 
 if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {

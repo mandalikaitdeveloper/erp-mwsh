@@ -25,6 +25,15 @@ describe("loadSigningKeys", () => {
         expect(payload.exp).toBeNumber();
     });
 
+    test("reads a numeric expiresIn as seconds from now", async () => {
+        const keys = await loadSigningKeys(setOf(await makeJwk("k1")));
+
+        const token = await keys.sign({ sub: "acc-1" }, { issuer: "i", audience: "a", expiresIn: 300 });
+
+        const { payload } = await jwtVerify(token, createLocalJWKSet(keys.publicJwks()), { issuer: "i", audience: "a" });
+        expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(300);
+    });
+
     test("signs with the first key and publishes every key during a rotation", async () => {
         const keys = await loadSigningKeys(setOf(await makeJwk("new"), await makeJwk("old")));
 

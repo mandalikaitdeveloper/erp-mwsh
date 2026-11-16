@@ -87,6 +87,19 @@ describe("POST /api/app/me/sso/authorize", () => {
         expect(new URL(data.redirect_to).searchParams.get("state")).toBe("s1");
     });
 
+    test("AC11: one activity row names the account, the app, and is_system for an issued code; no row holds the code", async () => {
+        const res = await authorizeAs(keyedToken);
+
+        const code = new URL(ResponseSsoAuthorizeSchema.parse((await json(res)).data).redirect_to).searchParams.get("code") ?? "";
+        const rows = await prisma.loggingActivity.findMany({ where: { email: `${PREFIX}-keyed@test.local`, description: { contains: "SSO" } } });
+        expect(rows.length).toBe(1);
+        expect(rows[0]?.activity).toBe("LOGIN");
+        expect(rows[0]?.description).toContain(CLIENT);
+        expect(rows[0]?.description).toContain("is_system false");
+        expect(rows[0]?.description).not.toContain(code);
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
     test("422 SSO_INVALID_REQUEST for a refused parameter, an unregistered redirect_uri, and an unknown client", async () => {
         const bad = [
             body({ code_challenge_method: "plain" }),
