@@ -389,6 +389,41 @@ describe("outbound address check before a delivery (S21 exception, b5-F3 and b5-
         },
     );
 
+    test.each([
+        ["64:ff9b::a9fe:a9fe", "metadata through NAT64 /96"],
+        ["64:ff9b::169.254.169.254", "metadata through NAT64 /96, dotted form"],
+        ["64:ff9b::7f00:1", "loopback through NAT64 /96"],
+        ["64:ff9b::e000:1", "multicast through NAT64 /96"],
+        ["64:ff9b::", "0.0.0.0 through NAT64 /96"],
+        ["64:ff9b:1:a9fe:a9:fe00:0:0", "metadata through NAT64 /48"],
+        ["64:ff9b:1:7f00:0:100:0:0", "loopback through NAT64 /48"],
+        ["::a9fe:a9fe", "metadata as an IPv4-compatible address"],
+        ["::7f00:2", "loopback as an IPv4-compatible address"],
+    ])("refuses %s always (%s)", (address) => {
+        expect(isBlockedAddress(address, strict)).toBe(true);
+        expect(isBlockedAddress(address, { allowLoopback: true, allowPrivate: true })).toBe(true);
+    });
+
+    test.each([
+        ["64:ff9b::a00:5", "10.0.0.5 through NAT64 /96"],
+        ["64:ff9b::c0a8:101", "192.168.1.1 through NAT64 /96"],
+        ["64:ff9b::100.64.0.1", "100.64.0.1 through NAT64 /96"],
+        ["64:ff9b:1:a00:0:500:0:0", "10.0.0.5 through NAT64 /48"],
+        ["::a00:5", "10.0.0.5 as an IPv4-compatible address"],
+    ])("refuses %s unless the host is listed (%s)", (address) => {
+        expect(isBlockedAddress(address, strict)).toBe(true);
+        expect(isBlockedAddress(address, { allowLoopback: false, allowPrivate: true })).toBe(false);
+    });
+
+    test.each([
+        ["64:ff9b::808:808", "8.8.8.8 through NAT64 /96"],
+        ["64:ff9b:1:808:8:800:0:0", "8.8.8.8 through NAT64 /48"],
+        ["64:ff9b:2::1", "another prefix is an ordinary public address"],
+        ["64:ff9b::1:0:0:1", "not a /96 address (bits 64 to 95 are not zero)"],
+    ])("allows %s (%s)", (address) => {
+        expect(isBlockedAddress(address, strict)).toBe(false);
+    });
+
     test("loopback passes only when the caller allows it, and link-local never does", () => {
         expect(isBlockedAddress("127.0.0.1", { allowLoopback: true, allowPrivate: false })).toBe(false);
         expect(isBlockedAddress("::1", { allowLoopback: true, allowPrivate: false })).toBe(false);

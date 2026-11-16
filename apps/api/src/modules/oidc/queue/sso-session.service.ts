@@ -63,6 +63,18 @@ const ipv6Bytes = (address: string): number[] | null => {
     return groups.flatMap((group) => [group >> 8, group & 0xff]);
 };
 
+// IPv4 inside IPv6 (W-F2): NAT64 64:ff9b::/96 (RFC 6052, the IPv4 is the last 32 bits), NAT64 64:ff9b:1::/48 (RFC 8215; per
+// RFC 6052 §2.2 the IPv4 is octets 6, 7, 9, and 10, octet 8 is zero), and the old IPv4-compatible form ::a.b.c.d.
+// The ::ffff: mapped form is handled by the caller.
+const embeddedIpv4 = (bytes: number[]): string | null => {
+    const zero = (from: number, to: number) => bytes.slice(from, to).every((byte) => byte === 0);
+    const nat64 = bytes[0] === 0x00 && bytes[1] === 0x64 && bytes[2] === 0xff && bytes[3] === 0x9b;
+    if (nat64 && zero(4, 12)) return bytes.slice(12, 16).join(".");
+    if (nat64 && bytes[4] === 0x00 && bytes[5] === 0x01) return [bytes[6], bytes[7], bytes[9], bytes[10]].join(".");
+    if (zero(0, 12)) return bytes.slice(12, 16).join(".");
+    return null;
+};
+
 /**
  * S21 with the exception of code review be r1 (b5-F3). Always refused: loopback (unless the caller allows it),
  * link-local (169.254.0.0/16 with the cloud metadata address, fe80::/10), 0.0.0.0/8, multicast, fd00:ec2::254.
@@ -86,6 +98,9 @@ export function isBlockedAddress(address: string, options: { allowLoopback: bool
         if (bytes.every((byte) => byte === 0)) return true;
         const isLoopback = bytes.slice(0, 15).every((byte) => byte === 0) && bytes[15] === 1;
         if (isLoopback) return !options.allowLoopback;
+        // An IPv4 address that rides inside an IPv6 address is judged by the IPv4 rules. Loopback never passes this way.
+        const embedded = embeddedIpv4(bytes);
+        if (embedded) return isBlockedAddress(embedded, { allowLoopback: false, allowPrivate: options.allowPrivate });
         if (bytes[0] === 0xff) return true;
         if (bytes[0] === 0xfe && ((bytes[1] ?? 0) & 0xc0) === 0x80) return true;
         const metadata = [0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54];
