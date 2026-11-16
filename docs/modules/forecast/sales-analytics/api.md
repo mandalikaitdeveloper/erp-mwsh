@@ -72,4 +72,4 @@ report POSTs run behind `rateLimiter` 30 per minute per account (S15).
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-16 | New `packages/shared/src/forecast/sales-analytics/` contract and five endpoints | no (additive) | pending |
+| 2026-11-16 | New `packages/shared/src/forecast/sales-analytics/` contract and five endpoints | no (additive) | [2026-11-16-forecast-sales-analytics](../../../plans/2026-11-16-forecast-sales-analytics.md) |

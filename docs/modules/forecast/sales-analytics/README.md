@@ -1,9 +1,9 @@
 # Sales Analytics
 
-Status: planned (plan pending; discovery 2026-11-16)
+Status: planned (`docs/plans/2026-11-16-forecast-sales-analytics.md`)
 Owner modules: backend `apps/api/src/modules/application/forecast/sales-analytics/`, contract `packages/shared/src/forecast/sales-analytics/`, frontend `apps/web/src/features/forecast/sales-analytics/`
 Base path: `/api/app/forecast/sales-analytics`
-Plans: pending (`feature-plan`)
+Plans: [2026-11-16-forecast-sales-analytics](../../../plans/2026-11-16-forecast-sales-analytics.md)
 
 ## Purpose
 

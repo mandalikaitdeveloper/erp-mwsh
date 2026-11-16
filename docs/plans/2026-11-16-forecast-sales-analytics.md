@@ -110,7 +110,7 @@ mounts inside `forecast.route.ts`.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, start bundle 2026-11-16)
 - Transport: `cli`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -139,3 +139,4 @@ mounts inside `forecast.route.ts`.
 | review-DESIGN | r2 | agy:gemini-4-hydrogen-high | 982803988 | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [design-r2](../reviews/2026-11-16-forecast-sales-analytics-design-r2.md) |
 | self-review ARC | – | claude:claude-opus-5-5 | a2aa8b0a4 → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no two tracks share a path; no `fe` task before T6; BR/AC map N5; endpoints all consumed (`ui.md` Elements) |
 | review-PLAN | r1 | agy:gemini-4-hydrogen-high | f085cb9ea | `agy --mode plan --sandbox` | APPROVED, 0 high / 0 medium | [plan-r1](../reviews/2026-11-16-forecast-sales-analytics-plan-r1.md); low F1 fixed in N2 |
+| start-bundle | – | user | 088fc2ecc | AskUserQuestion | approved | Design + plan approved as one set; mode 1 |
