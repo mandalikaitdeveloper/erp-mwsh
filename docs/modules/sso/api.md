@@ -13,7 +13,7 @@ BR7) runs in the service against the database, not the token claims.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/me/sso/authorize` | Validate an authorize request, check the account and the app access, issue a one-time code, return `redirect_to` (consumer: `/sso/authorize`) | self-service | 200 | 401, 403, 422, 429, 503 | planned |
+| POST | `/api/app/me/sso/authorize` | Validate an authorize request, check the account and the app access, issue a one-time code, return `redirect_to` (consumer: `/me/sso/authorize`) | self-service | 200 | 401, 403, 422, 429, 503 | planned |
 | GET | `/api/app/me/sso/apps` | Apps the account may open: `code`, `name`, `sso_launch_url` (consumer: sidebar group "Aplikasi") | self-service | 200 | 401 | planned |
 
 ## Protocol (satellite server, client secret)
@@ -45,7 +45,7 @@ Existing module `apps/api/src/modules/application/integration-client/`.
 
 ## Authorize request parameters
 
-The `/sso/authorize` page passes these query parameters to `POST /api/app/me/sso/authorize`
+The `/me/sso/authorize` page passes these query parameters to `POST /api/app/me/sso/authorize`
 unchanged. Required: `client_id`, `redirect_uri`, `response_type=code`, `scope` containing
 `openid`, `state`, `nonce`, `code_challenge`, `code_challenge_method=S256`. Any other
 `response_type` or a `plain` method is refused (BR1).

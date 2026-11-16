@@ -22,7 +22,7 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 2. The provider is a small module on `jose`, not `oidc-provider`. It covers only the
    discovery document, JWKS, the token endpoint, the authorize step, and the back-channel
    logout token.
-3. The authorize step is an ERP web page (`/sso/authorize`) inside the app shell. It reuses the
+3. The authorize step is an ERP web page (`/me/sso/authorize`) inside the app shell. It reuses the
    existing session bootstrap and login, then calls a self-service API route with the Bearer
    access token. The refresh cookie does not change.
 4. ID tokens and logout tokens are signed with `ES256`. The private keys come from the

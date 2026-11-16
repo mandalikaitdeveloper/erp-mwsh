@@ -6,15 +6,15 @@
 sequenceDiagram
     actor U as User (browser)
     participant D as DRP server
-    participant W as ERP web /sso/authorize
+    participant W as ERP web /me/sso/authorize
     participant A as ERP API
     participant R as Redis
     U->>D: open DRP
-    D-->>U: 302 to ERP /sso/authorize (client_id, redirect_uri, state, nonce, S256 challenge)
-    U->>W: GET /sso/authorize?...
+    D-->>U: 302 to ERP /me/sso/authorize (client_id, redirect_uri, state, nonce, S256 challenge)
+    U->>W: GET /me/sso/authorize?...
     W->>A: POST /api/auth/refresh (same-site; existing bootstrap)
     alt no ERP session
-        W-->>U: /login?next=/sso/authorize?... (shell guard)
+        W-->>U: /login?next=/me/sso/authorize?... (shell guard)
     end
     W->>A: POST /api/app/me/sso/authorize (Bearer)
     A->>A: client SSO on and ACTIVE; redirect_uri exact match; S256; account ACTIVE; access key or is_system

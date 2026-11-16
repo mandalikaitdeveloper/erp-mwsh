@@ -1,0 +1,153 @@
+# Plan: ERP SSO provider for DRP
+
+Date: 2026-11-16 · Branch: `feature/erp-sso-provider` (flow §2.0) · Tier: Full
+Modules: [sso](../modules/sso/README.md) (new), integration-client (extended), auth and user (enqueue hooks)
+Decision record: [0006 ERP as OpenID Connect provider](../architecture/0006-erp-oidc-provider.md)
+
+## Change brief
+
+ERP becomes an OpenID Connect provider for satellite apps; DRP is the first
+([README → Scope](../modules/sso/README.md#scope)). A satellite server sends the user to the ERP
+page `/me/sso/authorize`. The page reuses the ERP session and calls a self-service route, and the
+satellite server exchanges the code for an `ES256` ID token at `/api/oidc/token`
+([flow.md](../modules/sso/flow.md#login-to-a-satellite-app)). Access is one static permission key
+per app (`sso:drp:access`); an `is_system` Jabatan passes it. An integration client gets an SSO
+part and its own SSO secret ([data.md](../modules/sso/data.md)). ERP logout, refresh revocation,
+suspend, role change, and password reset end the satellite sessions through back-channel logout
+jobs ([flow.md → Jobs](../modules/sso/flow.md#jobs-and-cross-module-calls)).
+
+Non-goals: SSO for the QC app; access tokens for the ERP API; any change to the Integration API
+auth (BR10); OAuth client credentials or mTLS; RBAC inside DRP; MFA.
+
+Design delta after the DESIGN approval (r2 at `3c9963f2`): the authorize page moved from
+`/sso/authorize` to `/me/sso/authorize`, and the frontend feature folder to
+`apps/web/src/features/me/sso/`, so that the folder matches the backend module path for
+`check:parity --strict` (L135). The PLAN review covers this delta.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo mode:
+one developer holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-16); self-review row copied into the ledger | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T23–T25 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green. Records: module docs `implemented`, PRD row, Postman, product terms, DRP integration guide | BE, FE (Mikael Aditya N); after T25: QA |
+| BE | Mikael Aditya N | T7–T16 | `be` tasks in the ledger, affected tests and API type check green, security checklist self-review, track merged into `feature/erp-sso-provider` | ARC (records) |
+| FE | Mikael Aditya N | T17–T22 | `fe` tasks in the ledger, logic and UI tests and web type check green, security checklist self-review, track merged | ARC (records) |
+| QA | Mikael Aditya N | T26–T29 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/sso/README.md`, `docs/modules/sso/ui.md` (Screen flow, Elements) | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`8054d387`, done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC, every screen element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: commit `0d42968f`, next ARC (Mikael Aditya N) | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_sso_provider/migration.sql` (CHECK of N4), `packages/shared/src/me/sso/sso.schema.ts`, `packages/shared/src/me/sso/sso.schema.test.ts`, `packages/shared/src/integration/client/client.schema.ts`, `packages/shared/src/integration/client/client.schema.test.ts`, `packages/shared/src/enums.ts` (`SSO_LOGOUT_STATUS`), `packages/shared/src/rbac/permissions.ts` (`sso:drp:access`), `packages/shared/src/rbac/permission-levels.ts`, `packages/shared/src/rbac/permission-dependencies.ts` (only when its test needs a row) | `backend-database`, `backend-module`, `backend-auth` | D01, D11, H01, H06, S01, H07 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only --name sso_provider` by the main session → SQL reviewed (no unintended `DROP`; CHECK added by hand). Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `cd packages/shared && bun test src/me/sso src/integration/client src/rbac` (fails first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint has a consumer; every BR and AC maps to a Verification (table N6) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE (Mikael Aditya N) | T4, T5 |
+| T7 | be | BE | config, lib | `apps/api/package.json` (`jose`), `bun.lock`, `apps/api/src/config/env.ts` (`OIDC_ISSUER`, `OIDC_AUTHORIZE_URL`, `OIDC_SIGNING_KEYS`), `apps/api/.env.example`, `apps/api/src/lib/oidc-signing.ts`, `apps/api/src/test/lib/oidc-signing.test.ts` | `backend-dev-flow`, `backend-auth`, `backend-testing` | A08, S03, S04, S08, C01 | `bun run --cwd apps/api test src/test/lib/oidc-signing.test.ts` (fails first: sign, verify with the public JWKS, `kid`, refuse a private key in the public set, refuse a non-EC key at start); `bun audit` | T6 |
+| T8 | be | BE | auth | `apps/api/src/lib/paseto.ts` (`fid` access claim), `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/middleware/auth.ts`, `apps/api/src/types/index.ts`, `apps/api/src/test/auth/` | `backend-auth`, `backend-testing` | S01, S03 | `bun run --cwd apps/api test src/test/auth/` (fails first: login and refresh tokens carry the family of their refresh token) | T6 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/integration-client/integration-client.{schema,service,controller,route}.ts`, `apps/api/src/lib/integration-key.ts` (SSO secret format, see N2), `apps/api/src/test/integration-client/`, `apps/api/src/test/lib/integration-key.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, S02, D14, H06, S11 | `bun run --cwd apps/api test src/test/integration-client/ src/test/lib/integration-key.test.ts` (fails first: 401, 403, 422 per AC9b, 409 third secret with a parallel race, secret shown once and stored as hash, detail is additive) | T7 |
+| T10 | be | BE | service | `apps/api/src/modules/application/me/sso/sso.{schema,service}.ts`, `apps/api/src/test/me/sso/sso.service.test.ts` | `backend-module`, `backend-auth`, `backend-testing` | S01, S05, S02, D14, S09 | `bun run --cwd apps/api test src/test/me/sso/sso.service.test.ts` (fails first: AC1–AC4, AC8–AC11b, AC16, AC20, AB1, AB3, AB5, AB6; account status and key read from the DB, not the token) | T7, T8, T9 |
+| T11 | be | BE | endpoint | `apps/api/src/modules/application/me/sso/sso.{controller,route}.ts`, `apps/api/src/modules/application/me/me.route.ts`, `apps/api/src/test/me/sso/sso.route.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, S05, H01, R009 | `bun run --cwd apps/api test src/test/me/sso/` (fails first: 401 without a token, own-row scope, 422/403/503 envelopes, per-account rate limit 429) | T10 |
+| T12 | be | BE | endpoint | `apps/api/src/modules/oidc/` (discovery, JWKS, token: `*.{schema,service,controller,route}.ts`), `apps/api/src/app.ts` (mount `/api/oidc`), `apps/api/src/test/oidc/` | `backend-module`, `backend-auth`, `backend-security-review`, `backend-testing` | S01, S03, S11, D14, H01 | `bun run --cwd apps/api test src/test/oidc/` (fails first: AC5, AC6, AC7, AC12, AC19, AB2, AB4, AB7, AB8; client auth before `GETDEL`; OAuth error format with `Cache-Control: no-store`; parallel code exchange gives one token; discovery lists `backchannel_logout_session_supported`) | T10 |
+| T13 | be | BE | jobs | `apps/api/src/config/queue.ts` (3 queues), `apps/api/src/queues/sso-session.queue.ts` (producer), `apps/api/src/modules/oidc/queue/` (processors: end sessions, deliver logout, cleanup), `apps/api/src/worker.ts`, `apps/api/src/test/oidc/queue/` | `backend-jobs`, `backend-testing` | J01, J02, J03, D14 | `bun run --cwd apps/api test src/test/oidc/queue/` (fails first: AC17, AC17b, AC18, AB9 logout token signed and verifiable; retry then `FAILED`; delivery never follows a redirect; second end is a no-op; cleanup removes rows ended more than 30 days ago) | T12 |
+| T14 | be | BE | auth | `apps/api/src/modules/auth/auth.service.ts` (logout, reuse detection), `apps/api/src/modules/application/user/user.service.ts` (`revokeAllTokens` callers), `apps/api/src/test/auth/`, `apps/api/src/test/user/`, `apps/api/src/test/oidc/revocation-call-sites.test.ts` | `backend-auth`, `backend-jobs`, `backend-testing` | A08, J02, S11 | `bun run --cwd apps/api test src/test/auth/ src/test/user/ src/test/oidc/revocation-call-sites.test.ts` (fails first: AC17c; each refresh revocation enqueues after commit; a failed enqueue does not fail the request; the call-site test lists every `refreshToken.updateMany` with `revoked_at` in `apps/api/src`, N5) | T13 |
+| T15 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: security checklist and evidence file `docs/reviews/2026-11-16-erp-sso-provider-be-security.md` | T7, T8, T9, T10, T11, T12, T13, T14 |
+| T16 | be | BE | hand-off | – | none (hand-off) | – | Track head SHA; next ARC | T15 |
+| T17 | fe | FE | api-client | `apps/web/src/features/me/sso/{sso.service,sso.queries,use.sso}.ts`, `apps/web/src/features/integration-client/{integration-client.service,integration-client.queries,use.integration-client}.ts`, `apps/web/src/test/me/sso/`, `apps/web/src/test/integration-client/` | `frontend-api-client`, `frontend-testing` | FA02, FD02, FT09, FQ01 | `bun run --cwd apps/web test:logic -- src/test/me/sso src/test/integration-client` (fails first: exact `apiFetch` call list; no retry on the authorize mutation; error mapping per code) | T6 |
+| T18 | fe | FE | route, ui | `apps/web/src/app/(application)/me/sso/authorize.tsx`, `apps/web/src/features/me/sso/components/sso-authorize-page.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/me/sso/sso-authorize-page.test.tsx` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-testing` | FS04, FS11, FD07, DS-M01, DS-W04 | `bun run --cwd apps/web test:ui -- src/test/me/sso` (fails first: busy state, navigate to `redirect_to`, the three message states of ui.md, no navigation on error); login `next` round trip keeps the query (AC15) | T17 |
+| T19 | fe | FE | ui | `apps/web/src/components/layout/sidebar.tsx`, `apps/web/src/components/layout/sidebar-nav.tsx`, `apps/web/src/features/me/sso/components/sso-app-group.tsx`, `apps/web/src/test/layout/sso-app-group.test.tsx` | `frontend-ui`, `frontend-testing` | DS-N01, FU04, FU05 | `bun run --cwd apps/web test:ui -- src/test/layout/sso-app-group.test.tsx` (fails first: hidden when empty, loading, or error; opens `sso_launch_url` in a new tab with `noopener`) | T17 |
+| T20 | fe | FE | form, ui | `apps/web/src/features/integration-client/components/{sso-section,sso-settings-dialog,sso-secret-create-dialog}.tsx`, `integration-client-detail.tsx`, `integration-client-form.schema.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/integration-client/`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF01, FF06, FF08, FS01, DS-F04, DS-B01 | `bun run --cwd apps/web test:ui -- src/test/integration-client` and `test:logic -- src/test/rbac src/test/integration-client` (fails first: 422 mapped to fields, 409 root message, secret shown once, controls hidden without `system:integration:manage`); `bun run check:parity` | T17 |
+| T21 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; evidence file `docs/reviews/2026-11-16-erp-sso-provider-fe-security.md` (redirect only to `redirect_to` from the API, no token in URL or storage) | T17–T20 |
+| T22 | fe | FE | hand-off | – | none (hand-off) | – | Track head SHA; next ARC | T21 |
+| T23 | docs | ARC | docs | `docs/modules/sso/` (status `implemented`), `docs/modules/README.md`, `docs/prd/README.md`, `docs/architecture/0006-erp-oidc-provider.md` (Accepted), `docs/architecture/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/product-context.md` (DRP, satellite app, SSO; Q15) | `module-documentation` | – | `bun run --cwd apps/api postman:validate`; docs and code agree (route list against `api.md`) | T16, T22 |
+| T24 | docs | ARC | docs | `docs/integration/sso.md` (DRP integration guide: discovery URL, `openid-client` v6 example in TypeScript, logout endpoint contract, claims) | `module-documentation` | – | Each endpoint, claim, and parameter in the guide matches `docs/modules/sso/api.md` | T23 |
+| T25 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit SHA; next QA | T24 |
+| T26 | qa | QA | black box | `docs/qa/2026-11-16-erp-sso-provider.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC (AC1–AC22, AC9b, AC11b, AC17b, AC17c) with negative and permission cases; every row PASS | T25 |
+| T27 | qa | QA | white box | `docs/qa/2026-11-16-erp-sso-provider.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR (BR1–BR17) with `path:line` and its test; AB1–AB10 each with a test; security evidence files PASS; CODE branch review `APPROVED` | T25 |
+| T28 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T26, T27 |
+| T29 | qa | QA | hand-off | `docs/qa/2026-11-16-erp-sso-provider.md` → Sign-off | none (hand-off) | – | QA sign-off (solo: the user signs the black box part at the end stop), then `branch-finish` | T28 |
+
+T4 is the contract lock: one task and one commit for the migration, the enum, the shared schemas,
+and the permission key (L111).
+
+Notes (only decisions a skill template cannot show):
+- N1: Authorization code: random 32 bytes base64url; Redis key `oidc:code:<sha256(code)>`, TTL
+  60 s, JSON payload of flow.md; read with `GETDEL` only after client authentication.
+- N2: SSO secret format `erpsso_<prefix>_<secret>` (prefix 8 chars, secret 32 bytes base64url),
+  SHA-256 hash; reuse the generator and hash helpers of `apps/api/src/lib/integration-key.ts`
+  with a second pattern. `parseIntegrationKey` must keep refusing an SSO secret (BR10).
+- N3: Redirect URI rule: exact string match against the registered list; registration accepts only
+  `https://` URIs without a fragment, and `http://localhost` only when `NODE_ENV` is not
+  production.
+- N4: Migration CHECK on `integration_clients`: `NOT sso_enabled OR (sso_access_permission IS NOT
+  NULL AND cardinality(sso_redirect_uris) > 0)`.
+- N5: The revocation call-site test scans `apps/api/src` for `refreshToken.updateMany` writes of
+  `revoked_at` and fails when a call site has no enqueue of the end-session job (flow.md, review r1 F1).
+- N6: BR and AC to task: BR1–BR7, BR11, BR12, BR16, BR17 → T10, T11, T18; BR4, BR5, BR9, BR15 →
+  T12; BR8 → T10; BR10 → T9 (N2) and the existing `src/test/integration/` suite; BR13, BR14 →
+  T13, T14; AC9b → T9, T20; AC16 → T10, T19; AC13 → existing tests in `backend-verify`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:sonnet` (Main executor) | `feature/erp-sso-provider` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/me/sso/`, `packages/shared/src/integration/client/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts` (no route) | `apps/web/`, `apps/api/src/` |
+| be | `claude:sonnet` (Main executor, solo: contract + be) | `feature/erp-sso-provider-be` | `apps/api/src/modules/application/me/sso/`, `me.route.ts`, `apps/api/src/modules/application/integration-client/`, `apps/api/src/modules/oidc/`, `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/application/user/user.service.ts`, `apps/api/src/lib/oidc-signing.ts`, `apps/api/src/lib/integration-key.ts`, `apps/api/src/lib/paseto.ts`, `apps/api/src/middleware/auth.ts`, `apps/api/src/types/index.ts`, `apps/api/src/config/env.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/queues/sso-session.queue.ts`, `apps/api/src/worker.ts`, `apps/api/src/app.ts`, `apps/api/.env.example`, `apps/api/package.json`, `bun.lock`, `apps/api/src/test/{lib,auth,user,integration-client,me/sso,oidc}/`; after the lock, the contract files | `apps/web/`, `docs/` |
+| fe | `claude:sonnet` | `feature/erp-sso-provider-fe` | `apps/web/src/features/me/sso/`, `apps/web/src/app/(application)/me/sso/`, `apps/web/src/features/integration-client/`, `apps/web/src/components/layout/sidebar.tsx`, `sidebar-nav.tsx`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/{me/sso,integration-client,layout,rbac}/` | `apps/api/`, `packages/`, `docs/` |
+| docs | orchestrator (`claude:opus`, ARC) | `feature/erp-sso-provider`, after the tracks merge | `docs/modules/sso/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/architecture/`, `docs/product-context.md`, `docs/integration/sso.md`, the Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session (QA, read-only on code) | `feature/erp-sso-provider`, after the records commit | `docs/qa/2026-11-16-erp-sso-provider.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+`apps/api/package.json` and `bun.lock` (§6.3) are written only by `be` (T7). The `fe` track adds
+no dependency.
+
+## Rollout
+
+The user owns the server deploy. Constraints only:
+
+- Set `OIDC_ISSUER`, `OIDC_AUTHORIZE_URL`, and `OIDC_SIGNING_KEYS` (an EC P-256 private JWK set with
+  `kid`) before the API and the worker start; the API refuses to start without them.
+- Key rotation: add the new key first in the set, deploy, wait at least 5 minutes (ID token
+  lifetime), then remove the old key.
+- Register DRP as an integration client, turn on SSO, create the SSO secret, and give the Jabatan
+  the key `sso:drp:access`.
+- Integration API (Q5): add a network boundary (IP allowlist at the reverse proxy or a private
+  network) when the production topology is known (spec 2026-10-15 D5). No code change here.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract; solo: also `be`): `claude:sonnet`
+- Parallel executors: `be = claude:sonnet (Main executor); fe = claude:sonnet`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: `5` (Full)
+- Cost cap per Claude worker: USD 25 (guidance under `orca`; roster line 7b applies to `cli` only)
+- Finish: `stop before push`
+- GitHub tracking: `PENDING` (ask at the start bundle)
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-16-erp-sso-provider.md` (black box AC1–AC22 with AC9b, AC11b, AC17b, AC17c; white box BR1–BR17)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| launch | – | codex:gpt-6-luna (Codex 0.169.0) | – | reviewer probe `codex exec -s read-only` | 0 | write and `git log --output` refused, no file left (2026-11-16) |
+| review-DESIGN | r1 | codex:gpt-6-luna high | 57bb9ef1 | `codex exec -s read-only` | REVISE · 57bb9ef1 · 4 medium | `docs/reviews/2026-11-16-erp-sso-provider-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna high | 57bb9ef1 → 3c9963f2 | `codex exec -s read-only` (delta) | APPROVED · 3c9963f2 · 0 | `docs/reviews/2026-11-16-erp-sso-provider-design-r2.md` |
+| self-review SA | – | claude:claude-opus-5-5 | 8054d387 | discovery DoR checklist | pass | every BR has an AC; rejecting rules have negative ACs (AC2, AC3, AC4, AC9, AC12, AC20); 13/13 coverage Clear |
+| self-review ARC | – | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; contract first, every `fe` task after T6; §6.3 files have one owner (`app.ts`, `worker.ts`, `config/`, `lib/`, `package.json`, `bun.lock`: be; `routeTree.gen.ts`, `permission-scopes.ts`, sidebar: fe); BR/AC map in N6; every endpoint has a consumer (ui.md, external DRP) |

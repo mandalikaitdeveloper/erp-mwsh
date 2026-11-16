@@ -1,8 +1,8 @@
 # SSO — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/sso/` (new) and
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/sso/` (new) and
 `apps/web/src/features/integration-client/` (extended). Routes:
-`apps/web/src/app/(application)/sso/` (new) and `apps/web/src/app/(application)/integration-client/`
+`apps/web/src/app/(application)/me/sso/` (new) and `apps/web/src/app/(application)/integration-client/`
 (extended). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-erp-sso-provider.md`.
 
 ## Screen flow
@@ -12,12 +12,12 @@ SSO for a client on the existing client detail page.
 
 ```mermaid
 flowchart LR
-  drp(["DRP (satellite app)"]) -->|"redirect: authorize request"| authz["/sso/authorize"]
+  drp(["DRP (satellite app)"]) -->|"redirect: authorize request"| authz["/me/sso/authorize"]
   sidebar["Sidebar: Aplikasi"] -->|"DRP"| drp
-  authz -->|"no ERP session"| login["/login?next=/sso/authorize..."]
+  authz -->|"no ERP session"| login["/login?next=/me/sso/authorize..."]
   login -->|"Masuk"| authz
   authz -->|"code issued"| drp
-  authz -->|"refused"| refused["/sso/authorize: message state"]
+  authz -->|"refused"| refused["/me/sso/authorize: message state"]
   refused -->|"Kembali ke ERP"| home["/"]
 
   detail["/integration-client/$code"] -->|"Atur SSO"| ssoDialog{{"Atur SSO dialog"}}
@@ -33,13 +33,13 @@ Entry points: ERP user → DRP or the sidebar group "Aplikasi"; integration admi
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/sso/authorize` (`app/(application)/sso/authorize.tsx`) | Finish a satellite login: issue a code and go back to the app, or show why not | any active session (self-service) | none | planned |
+| `/me/sso/authorize` (`app/(application)/me/sso/authorize.tsx`) | Finish a satellite login: issue a code and go back to the app, or show why not | any active session (self-service) | none | planned |
 | Sidebar group "Aplikasi" (app shell) | Open a satellite app the user may use | any active session; items filtered by BR6, BR7 | open app | planned |
 | `/integration-client/$code` (existing) | Client detail; new section "SSO" | `system:integration:read` | Atur SSO, Buat secret, Cabut secret (`system:integration:manage`) | planned |
 
 ## Elements
 
-### Authorize `/sso/authorize`
+### Authorize `/me/sso/authorize`
 
 Floorplan: initial page with one message region (no table, no form). The page is a busy state
 in the normal case and redirects without a click. It is inside the `(application)` shell, so the
@@ -59,7 +59,7 @@ Kembali ke ERP @primary
 | Message state: invalid request | error code (no client data when the client is unknown) | "Kembali ke ERP" → `/` | self-service | AC2, AC3 |
 | Message state: no access | client `name` | "Kembali ke ERP" → `/` | self-service | AC9 |
 | Message state: app not active | client `name` | "Kembali ke ERP" → `/` | self-service | AC20 |
-| Login redirect | – | shell guard → `/login?next=/sso/authorize?...` | – | AC15, AC22 |
+| Login redirect | – | shell guard → `/login?next=/me/sso/authorize?...` | – | AC15, AC22 |
 
 Message texts (DS-W04, what happened and what to do):
 - invalid request: "Permintaan login dari aplikasi tidak valid. Hubungi admin aplikasi tersebut."
