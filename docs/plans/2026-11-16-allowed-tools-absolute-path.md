@@ -1,0 +1,47 @@
+# Plan: allowed tools absolute path
+
+Date: 2026-11-16 · Branch: `docs/allowed-tools-absolute-path` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: a Claude worker allowlist rule `Edit(/<absolute path>)` never matches, so the worker gets every edit denied. `orchestrator/references/transports.md:155` tells the orchestrator to write that form.
+- Expected result: `transports.md` gives the `//` form for an absolute path, its smoke table records the probe, and lesson L172 holds the incident with that line as its guard.
+- Non-goals: no change to the other allowlist rules (`Bash(...)` rules match command text, not paths); no change to `.claude/settings.json` (it has no path rule).
+
+## Design
+
+- Evidence: the follow-ups executor (`docs/plans/2026-11-16-retention-follow-ups.md`, ledger row "T1–T3 run 1") had every Edit denied with `Edit(/Users/…)` rules.
+- Probe (2026-11-16, Claude CLI 2.1.311, `claude -p --permission-mode default`, model `sonnet`): `Edit(/tmp/retention-follow-ups/p1.txt)` denied; `Edit(//tmp/retention-follow-ups/p2.txt)` allowed, the file changed.
+- Fix: `transports.md:155` → `Edit(//tmp/<topic>/**)`, with one sentence on the rule: a single `/` is relative to the project root, `//` starts an absolute path. Add the probe as a row of the §4 smoke table.
+- Lesson: L172 (`lessons.ts new`), area `tooling`, source `execution`, guard = the `transports.md` line. Same commit as the fix (L032).
+- Coverage: Clear — the grep of `.agents`, `.claude`, `docs`, `AGENTS.md`, `CLAUDE.md`, and `scripts` finds no other single-slash absolute path rule (history folders excluded).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `.agents/skills/orchestrator/references/transports.md`, `docs/lessons/L172-<slug>.md`, `docs/lessons/README.md` | `lessons-learned`, `orchestrator` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; `bun run check:workflow`; `git diff --check`; grep finds no `Edit(/` followed by a non-slash in `.agents` | – |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; `.agents/` changes, flow §2.0; one DESIGN-stage review of `git diff <base>..<head>` plus this plan mini)
+- Review cap: 2
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — docs-only change.
+
+Lessons: PENDING
