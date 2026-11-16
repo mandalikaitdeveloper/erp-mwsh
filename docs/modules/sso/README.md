@@ -1,0 +1,294 @@
+# SSO — ERP as identity provider for satellite apps
+
+Status: ready (branch `feature/erp-sso-provider`)
+Owner modules: to be set in `feature-design`
+Base path: to be set in `feature-design`
+Plans: none yet
+
+## Purpose
+
+ERP stays the source of truth for the login and the account of each person. Separate internal
+apps (satellite apps) send the user to ERP to log in, and get the identity back. DRP is the
+first satellite app; the QC app and later apps follow in their own changes.
+Each satellite app keeps its own RBAC. This change also checks the server-to-server
+integration auth that satellite apps use today.
+
+## Problem and impact
+
+- Problem: each new internal app needs a login. Without SSO, each app keeps its own passwords
+  and account list, and an account that ERP suspends stays active in the other apps.
+- Who has it: every ERP user who also works in DRP (later: the QC app); the admin who creates and
+  suspends accounts.
+- Outcome: one login at ERP. A user with access to a satellite app goes to that app without a
+  second password. The satellite app sets the permissions inside it.
+- Success signal: a user logs in to DRP through ERP only; an account suspended in ERP cannot
+  start a new DRP session, and its open DRP session ends through back-channel logout (Q8).
+- Non-goals (proposed, see Clarifications): ERP does not manage the RBAC inside a satellite app;
+  no login with an external identity (Google, Microsoft); no change to the ERP web login screen
+  flow for ERP itself.
+- Affected modules and data: `auth` (login, session), `rbac` (accounts, Jabatan, permission
+  keys), `integration-client` (clients, keys). New: satellite app registration. Data:
+  `Account`, `User`, `Role`, `Position.is_system`, `RefreshToken`, `IntegrationClient`.
+
+## Codebase findings
+
+- Exists: ERP login issues a PASETO **v3.local** access token (15 min) and a refresh token
+  (30 days, rotation by family) (`apps/api/src/lib/paseto.ts:30-46`,
+  `apps/api/src/config/env.ts:35-36`). v3.local is symmetric encryption: the same key creates
+  and reads a token. [Certain]
+- Consequence: a satellite app cannot verify an ERP access token without `PASETO_LOCAL_KEY`. An
+  app that holds that key can also create ERP tokens with any permission, `is_system`
+  included. So the current token cannot be shared with satellite apps. [Certain]
+- Exists: `authenticate` trusts the token claims and does not read the database
+  (`apps/api/src/middleware/auth.ts:15-25`). A suspended account keeps access until the access
+  token expires (max 15 min); the refresh step checks the account. [Certain]
+- Exists: `is_system` on `Position` passes every `requirePerm` check
+  (`apps/api/src/middleware/permission.ts:12,25`). Account status is `PENDING | ACTIVE |
+  SUSPENDED` (`apps/api/prisma/schema.prisma`, `enum STATUS`).
+- Exists: Integration API v1, server-to-server, one opaque API key per client
+  (`erp_<prefix>_<secret>`, 256-bit secret, SHA-256 hash), scopes per client, two active keys
+  for rotation, revoke at once through a Redis generation counter, rate limit per client
+  (`apps/api/src/lib/integration-key.ts`, `apps/api/src/middleware/integration-auth.ts`,
+  `apps/api/src/lib/integration-auth-registry.ts`). Design record:
+  `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md` D1–D14.
+- Exists: the QC app is already an integration client (PO read endpoints, `docs/prd/README.md`
+  row "Purchase orders for integration clients (QC app first)").
+- Exists: integration clients do not use `Account` (spec D7), so an API key cannot reach
+  `/api/app/*`. [Certain]
+- Deferred: IP allowlist and mTLS (spec D5, until the production proxy topology is known);
+  OAuth client credentials and HMAC signing were refused (spec D4).
+- Context (Q6): DRP is Delivery Resource Planning, a separate repo on the same stack (Bun,
+  Hono, TanStack Start). DRP will probably remove its own login and rely on ERP only. The DRP
+  server, not the browser, is the confidential client: the app secret stays on the server.
+- Exists: the integration client admin is gated by `system:integration:read` and
+  `system:integration:manage` (`packages/shared/src/rbac/permissions.ts:7-8`); a client has
+  `ACTIVE | SUSPENDED` status and is never hard-deleted (`onDelete: Restrict` on keys).
+- Exists: the permission registry is static code; `isValidPermissionKey` refuses any key that
+  is not in `CATALOG` (`packages/shared/src/rbac/permissions.ts:240`). A key per app cannot
+  appear when an admin registers an app at runtime. Q14: one static key per app in the
+  registry; the integration client links to it.
+- Practice: log authentication successes and failures, with who, what, when, and where. OWASP
+  Logging Cheat Sheet, <https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html>.
+- Not found: any OIDC or OAuth code, asymmetric signing key, JWKS endpoint, or library
+  (`paseto` is the only token library in `apps/api/package.json`). No DRP term in
+  `docs/product-context.md`.
+- Practice: use the authorization code grant; the authorization server MUST support PKCE with
+  `S256`; PKCE is RECOMMENDED for confidential clients too; do not use the implicit grant.
+  RFC 9700 (BCP 240, January 2025), <https://www.rfc-editor.org/rfc/rfc9700>.
+- Practice: bearer tokens must be limited to one audience; the server must not act as an open
+  redirector; refresh tokens need rotation or sender binding. OWASP OAuth 2.0 Cheat Sheet,
+  <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html>.
+- Practice: the identity token for a relying party is the OIDC ID token, verified with the
+  provider's published keys. OpenID Connect Core 1.0,
+  <https://openid.net/specs/openid-connect-core-1_0.html>.
+- Practice: a provider ends sessions in relying parties with a logout token sent server to
+  server. OpenID Connect Back-Channel Logout 1.0 (Final, errata set 1, 2023-12-15),
+  <https://openid.net/specs/openid-connect-backchannel-1_0.html>.
+- Practice: no implicit trust from network location ("internal" is not a security boundary).
+  NIST SP 800-207 Zero Trust Architecture (2020), <https://csrc.nist.gov/pubs/sp/800/207/final>.
+- Practice: mTLS client authentication and certificate-bound tokens stop the replay of a stolen
+  token. RFC 8705 (2020), <https://www.rfc-editor.org/rfc/rfc8705>.
+- Practice (library): `oidc-provider` (panva) is an OAuth 2.0 / OIDC server for Node.js, mounted
+  on connect, express, fastify, hapi, or koa; no source states Bun support
+  (<https://www.npmjs.com/package/oidc-provider>). `openid-client` v6 and `oauth4webapi`
+  (relying-party side) list Bun as a supported runtime
+  (<https://github.com/panva/openid-client>). [Likely]: `oidc-provider` on Bun needs a probe.
+- Recommendation (accepted in Q1–Q5): ERP becomes an OpenID Connect provider in `apps/api`
+  with the authorization code grant + PKCE, confidential clients only, ID tokens signed with an
+  asymmetric key and published as JWKS. Use a tested library if a Bun probe passes; otherwise a
+  minimal provider on `jose`. Satellite apps verify the ID token and run their own session and
+  RBAC. ERP issues no access token for its own API. Keep the Integration API keys for
+  server-to-server calls; add a network boundary when the topology is known (spec D5).
+
+### Weak points of the request
+
+1. `is_system` bypass across apps: if DEV skips RBAC in every satellite app, one stolen
+   `is_system` session opens every system. Evidence: `permission.ts:12,25` already gives full
+   ERP access; SSO extends it. Q3 answer: ERP sends the claim, each app decides, and ERP logs
+   every DEV login to a satellite app. The risk stays; the log makes it visible.
+2. Single point of failure: when ERP is down, no one can start a session in DRP.
+   Evidence: the request makes ERP the only login. No mitigation question yet (round 2).
+3. A hand-built OIDC provider is a security-critical surface (redirect URI checks, code
+   replay, PKCE downgrade, key rotation). Evidence: RFC 9700 §2, §4. Q1 asks the build route.
+4. "Internal system" does not remove the need for strong server-to-server auth. Evidence:
+   NIST SP 800-207. The current API keys already follow this; the gap is key replay from any
+   network location (spec D5).
+5. No weak point found in the API key design itself (hash, scope, rotation, revoke, rate limit).
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| ERP user | Log in to a satellite app through ERP | one static registry key per app; this change adds the DRP key only, for example `sso:drp:access` (final name in design) | own account only | planned |
+| ERP user with an `is_system` Jabatan (DEV) | Log in to every registered app; the app may skip its RBAC | none (`is_system` bypass, as `requirePerm`) | own account only | planned |
+| Integration admin | Turn on SSO for an integration client: redirect URIs, logout URI, client secret; suspend the client (Q10) | `system:integration:manage` (existing); read with `system:integration:read` | all clients | planned |
+
+A system position passes every permission check. Do not use it to show a 403 or a hidden
+control.
+
+## Scope
+
+In scope:
+- ERP as OIDC provider for registered satellite apps: login redirect, no consent screen for
+  internal apps (Q7), ID token, JWKS, discovery document.
+- Silent SSO: an active ERP session is reused for a satellite login without the password (Q7).
+- An app list in ERP that shows the apps the user may open (Q7; placement set in design).
+- Back-channel logout to each app with a session, on ERP logout and on account suspend, sent by
+  a BullMQ job with retry (Q8).
+- ID token claims: `sub`, `email`, `name`, `erp_is_system`, and the division and Jabatan slugs
+  (Q9).
+- App access per user through one ERP permission key per app, given to a Jabatan (Q2).
+- The `is_system` claim and an activity log row for every DEV login to a satellite app (Q3).
+- DRP as the first and only satellite app of this change (user, Ready stop 2026-11-16).
+- An SSO part in the existing integration client admin: redirect URIs, back-channel logout
+  URI, client secret (Q10). One integration client = one satellite app.
+- Review of the Integration API auth (server-to-server): no code change; a Rollout note for
+  the network boundary (Q5).
+
+Out of scope:
+- RBAC inside each satellite app (user request).
+- SSO for the QC app: a later change, after DRP works (user, Ready stop 2026-11-16). The QC app
+  keeps its Integration API key.
+- Access tokens for the ERP API on behalf of a user (Q4). Satellite apps read ERP data through
+  the Integration API with their own key.
+- OAuth client credentials, mTLS, and HMAC for the Integration API (Q5; spec D4, D5).
+- External identity providers and MFA (separate change).
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | A satellite app gets a user identity from ERP only through the authorization code grant with PKCE `S256`; ERP refuses the implicit grant and a missing or `plain` challenge | RFC 9700 §2.1.1; Q1 | service | planned |
+| BR2 | ERP redirects only to a redirect URI registered for that app, by exact string match | RFC 9700 §4.1; OWASP OAuth 2.0 | service | planned |
+| BR3 | ERP issues an authorization code only to an `ACTIVE` account | `enum STATUS`; Q2 | service | planned |
+| BR4 | An authorization code works once and expires after a short time; a second use is refused | RFC 9700 §4.5 | service | planned |
+| BR5 | Each ID token names one app as its audience | OWASP OAuth 2.0 | service | planned |
+| BR6 | Each integration client with SSO on links to exactly one access key from the permission registry; ERP issues an authorization code for that app only when the account's Jabatan holds the key | Q2, Q14 | service + shared registry | planned |
+| BR7 | An account with an `is_system` Jabatan passes BR6 for every active app, and its ID token carries `erp_is_system: true`; other ID tokens carry `false` | Q3; `permission.ts:12,25` | service | planned |
+| BR8 | ERP writes one activity log row for each code issued, with the account, the app, the time, the IP, and the `is_system` flag; and one row for each refused satellite login (no access, account not active) | Q3, Q12; OWASP Logging | service | planned |
+| BR9 | ERP authenticates the satellite app at the token endpoint with the app's secret; an unknown app or a wrong secret gets no token | RFC 9700 §2.5 (confidential clients); Q1 | service | planned |
+| BR10 | The Integration API keeps the API key scheme of spec D4; this change does not alter it | Q5 | - | planned |
+| BR11 | A satellite login that finds an active ERP session issues the code without asking for the password, and shows no consent screen | Q7 | service | planned |
+| BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | planned |
+| BR13 | When an account logs out of ERP or is suspended, ERP sends a back-channel logout token to every app where that account has a session from ERP | Q8; OIDC Back-Channel Logout 1.0 | job | planned |
+| BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | planned |
+| BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | planned |
+| BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | planned |
+| BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | planned |
+
+## Acceptance criteria
+
+Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in design.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given app DRP is registered, when DRP sends an authorize request with `response_type=code` and a `S256` challenge, then ERP shows the login (or uses the ERP session) and redirects back with a code | ERP login | QA black box |
+| AC2 | BR1 | Given app DRP, when the authorize request has no `code_challenge`, or `code_challenge_method=plain`, or `response_type=token`, then ERP returns an error and issues no code | - | test |
+| AC3 | BR2 | Given DRP registered `https://drp.example/callback`, when the request has `https://drp.example/callback/x`, then ERP shows an error page and does not redirect | ERP error page | test |
+| AC4 | BR3 | Given account A is `SUSPENDED`, when A tries to log in for DRP, then ERP refuses the login and issues no code | ERP login | test |
+| AC5 | BR4 | Given DRP exchanged code C once, when DRP sends C again, then the token endpoint refuses it | - | test |
+| AC6 | BR4 | Given code C has expired, when DRP sends C, then the token endpoint refuses it | - | test |
+| AC7 | BR5 | Given DRP and a second test app X, when ERP issues an ID token for X, then its `aud` is X's client id only, and DRP's verifier refuses it | - | test |
+| AC8 | BR6 | Given account B's Jabatan holds the DRP access key, when B logs in for DRP, then ERP issues a code | - | test |
+| AC9 | BR6 | Given account C's Jabatan does not hold the DRP access key, when C logs in for DRP, then ERP refuses with an access message and issues no code | ERP login | test |
+| AC9b | BR6 | Given an admin turns on SSO for client X, when the form names no access key or a key not in the registry, then the save is refused with a field error | integration client dialog | test |
+| AC10 | BR7 | Given account D has an `is_system` Jabatan and no DRP key, when D logs in for DRP, then ERP issues a code and the ID token has `erp_is_system: true` | - | test |
+| AC11 | BR8 | Given AC10, when the code is issued, then one activity log row names D, DRP, and `is_system` | - | test |
+| AC11b | BR8 | Given AC9, when ERP refuses C, then one activity log row names C, DRP, and the reason | - | test |
+| AC20 | BR16 | Given DRP's integration client is `SUSPENDED`, when B logs in for DRP, then ERP shows an error and issues no code | ERP error page | test |
+| AC21 | BR17 | Given B logged in to ERP 29 days ago and the refresh session is live, when B opens DRP, then ERP issues a code without the password | - | test |
+| AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | ERP login | test |
+| AC12 | BR9 | Given DRP has a valid code, when DRP calls the token endpoint with a wrong secret, then ERP refuses and the code stays unused | - | test |
+| AC13 | BR10 | Given the current Integration API tests, when this branch is complete, then they pass unchanged | - | existing tests |
+| AC14 | BR11 | Given account B logged in to ERP and holds the DRP key, when B opens DRP, then ERP redirects back to DRP with a code and shows no password field and no consent screen | - | QA black box |
+| AC15 | BR11 | Given no active ERP session, when B opens DRP, then ERP shows the login form first | ERP login | QA black box |
+| AC16 | BR12 | Given B does not hold the DRP key, when B opens the app list, then DRP is not in the list; given B holds it, DRP is in the list | ERP app list | test |
+| AC17 | BR13 | Given B has sessions in DRP and in a second test app X from ERP, when an admin suspends B, then ERP sends one logout token to DRP and one to X | - | test |
+| AC18 | BR14 | Given the DRP logout endpoint is down, when B logs out of ERP, then the ERP logout succeeds, the job retries, and the last failure is recorded | - | test |
+| AC19 | BR15 | Given any account, when ERP issues an ID token, then the token has exactly the claims of BR15 plus the protocol claims (`iss`, `aud`, `exp`, `iat`, `nonce`) | - | test |
+
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b), white box BR1–BR17.
+
+## Abuse cases
+
+Required: this change touches permissions and authentication. Rows are drafts until design.
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Open redirect | Attacker sends a `redirect_uri` not registered for the app | ERP shows an error page; no redirect, no code | BR2 | - | draft |
+| AB2 | Code replay | The same authorization code is sent twice to the token endpoint | Second call refused; tokens from the first call revoked | BR4 | - | draft |
+| AB3 | PKCE downgrade | Request without `code_challenge`, or with `plain` | Refused | BR1 | - | draft |
+| AB4 | Token for another app | An ID token issued for another registered app is sent to DRP | DRP refuses it (audience) | BR5 | - | draft |
+| AB5 | Suspended account | Admin suspends an account, the user starts a new DRP login | No code issued | BR3 | - | draft |
+| AB6 | Self-granted app access | A user without the DRP key edits the authorize request to name DRP | No code issued (BR6 runs at the server) | BR6 | - | draft |
+| AB7 | Stolen app secret replay | An attacker with a code but no app secret calls the token endpoint | Refused | BR9 | - | draft |
+| AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | - | draft |
+| AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | - | draft |
+| AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | - | draft |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user request; Q8 |
+| C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240` |
+| C3 | Scope and non-goals | Clear | Q4, Q5 (user) |
+| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC19 |
+| C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); signing keys and SSO session records: retention set in design |
+| C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); signing key rotation in design |
+| C7 | UX flow and list mode | Clear | Q7, Q10: ERP login (existing) and error page, app list (a short menu, not a list screen), SSO part in the existing integration client dialog (its list mode is unchanged); placement in `ui.md` |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB10; Q11: ERP downtime accepted |
+| C9 | Integrations and background work | Clear | Q5, Q8 (user): no Integration API change; logout by BullMQ job (BR13, BR14) |
+| C10 | Non-functional, privacy, compliance | Clear | Q9 (claims, UU 27/2022), Q12 (audit), Q13 (session age) |
+| C11 | Impact on modules and the contract | Clear | `auth` (session reuse, logout hook), `rbac` registry (static app keys, Q14), `integration-client` (SSO part, Q10), new OIDC endpoints; `@erp/shared` changes for the client schema and the keys |
+| C12 | Terminology | Clear | Q6, Q15 (user): DRP, satellite app, SSO; a plan task adds them to `docs/product-context.md` |
+| C13 | Completion signal | Clear | AC1–AC22 (tests and QA black box) |
+
+## Clarifications
+
+### Session 2026-11-16
+
+- Q: Run shape and roster → A: pipeline, transport `orca`; doc author this session
+  (`claude:opus`); doc reviewer `codex:gpt-6-luna` high; main executor (contract + be)
+  `claude:sonnet`; fe `claude:sonnet`; code reviewer `codex:gpt-6-luna` medium; review cap 5;
+  cost cap USD 25 per Claude worker; finish: stop before push; GitHub tracking: PENDING (ask at
+  the start bundle). (user)
+- Q1: How does ERP become the identity provider? → A: standard OIDC in `apps/api`
+  (library if the Bun probe passes, else a minimal provider on `jose`). (user)
+- Q2: Who decides that a user may enter DRP? → A: one ERP permission key per app, given to a
+  Jabatan. (user)
+- Q3: What is the rule for DEV (`is_system`) in a satellite app? → A: ERP sends the claim and
+  passes the app access check; each app decides its own bypass; ERP logs every DEV login. (user)
+- Q4: Do satellite apps call the ERP API on behalf of a user? → A: no; login only. (user)
+- Q5: Server-to-server: keep the API key or change it? → A: keep the API key; add a network
+  boundary when the topology is known (Rollout note, no code change here). (user)
+- Q6: What is DRP and its stack? → A: Delivery Resource Planning; same stack, separate repo;
+  DRP will probably remove its own login. (user)
+- Q7: Where does a user start a DRP login? → A: from DRP and from an ERP app list; reuse the
+  active ERP session; no consent screen. (user)
+- Q8: What happens to a DRP session on ERP logout or suspend? → A: back-channel logout. (user)
+- Q9: Which user data goes in the ID token? → A: minimal plus division and Jabatan slugs. (user)
+- Q10: Is one satellite app one registration for the API key and SSO? → A: yes; extend the
+  integration client. (user)
+- Q11: DRP has no own login; is ERP downtime accepted? → A: accepted. (user)
+- Q12: Which satellite logins go to the activity log? → A: every issued code and every refused
+  satellite login. (user)
+- Q13: How long may an ERP session be reused for a satellite login? → A: as long as the ERP
+  refresh session (30 days). (user)
+- Q14: How is the access key per app created? → A: one static key per app in the permission
+  registry, linked from the integration client. (user)
+- Q15: Approve the terms "satellite app" (aplikasi satelit), "SSO", and DRP (Delivery Resource
+  Planning)? → A: approved. (user)
+- Q (Ready stop): Ready for design? → A: change: focus on DRP first; the QC app later, after
+  DRP works. (user) Applied: scope, actors, AC7, AC16, AC17, AB4.
+- ASSUMPTION: ERP picks the OIDC library after a Bun probe in design → if `oidc-provider` fails
+  the probe, a minimal provider on `jose` covers BR1–BR17 only; the start bundle shows it.
+
+## Ready
+
+Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA
+writes the `ui.md` requirements (`feature-design` step 6 part A).
+
+## Open questions
+
+None. Every coverage category is Clear.
