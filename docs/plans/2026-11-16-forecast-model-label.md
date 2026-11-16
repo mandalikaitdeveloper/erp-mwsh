@@ -1,6 +1,6 @@
 # Plan: Forecast Model Label
 
-Date: 2026-11-16 · Branch: `feature/forecast-fg-model-label` · Tier: Full · Status: scope approved
+Date: 2026-11-16 · Branch: `feature/forecast-fg-model-label` · Tier: Full · Status: approved for execution
 Module: [Forecast Model Label](../modules/forecast/model-label/README.md)
 
 ## Change brief
@@ -102,10 +102,13 @@ Run live browser or E2E steps only after the user approves that verification.
 - QA report: `docs/qa/2026-11-16-forecast-model-label.md`
 - Contract SHA: `PENDING`
 - Fork SHA: `n/a` for inline transport
-- Base commit: `PENDING`
+- Base commit: `411a3d81b394b1ab0333fb9ed75cf5ff03202c63`
 - Environment per track: local `erp_forecast_model_label_development` and `erp_forecast_model_label_test`, isolated Redis on port 56391, indexes 0 and 2
 
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
+| self-review SA | T2 | Codex | 370426e18 to 9b72e5105 | User scope and AC mapping | 0 | BR1–BR7 and screen and print cases |
+| self-review ARC | T5 | Codex | 223231621 to 2e49ca26e | Plan and contract review | 0 | Claude Sonnet DESIGN and PLAN approvals |
+| preflight | T4 | Codex | 411a3d81b | Shared gate, strict parity, API gate, and report tests | 0 | 1344 shared tests, 23 API architecture tests, 13 report tests |
