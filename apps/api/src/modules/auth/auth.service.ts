@@ -11,6 +11,7 @@ import {
 } from "../../lib/paseto.js";
 import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
+import { countWithinWindow } from "../../lib/rate-counter.js";
 import { logger } from "../../lib/logger.js";
 import { lockAccountSessions } from "../../lib/account-session-lock.js";
 import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
@@ -67,8 +68,7 @@ const loginIpAttemptKey = (ip: string): string =>
     `login_attempts:ip:${hashKeyPart(ip)}`;
 
 async function assertLoginRateLimit(key: string, max: number): Promise<void> {
-    const attempts = await redisClient.incr(key);
-    if (attempts === 1) await redisClient.expire(key, LOGIN_ATTEMPT_WINDOW_SEC);
+    const { count: attempts } = await countWithinWindow(key, LOGIN_ATTEMPT_WINDOW_SEC);
     if (attempts > max) {
         throw new TooManyRequestsError("Too many login attempts. Try again later.");
     }
