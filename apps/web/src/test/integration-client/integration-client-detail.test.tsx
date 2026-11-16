@@ -19,8 +19,8 @@ const client: ResponseIntegrationClientDetailDTO = {
 const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false, data: undefined });
 vi.mock("@/features/integration-client/use.integration-client", () => ({
     useIntegrationClient: () => ({ client, isLoading: false, isError: false, error: null }),
-    useActionIntegrationClient: () => ({ suspend: mutation(), activate: mutation(), createKey: mutation(), revokeKey: mutation() }),
-    useFormIntegrationClient: () => ({ create: mutation(), update: mutation() }),
+    useActionIntegrationClient: () => ({ suspend: mutation(), activate: mutation(), createKey: mutation(), revokeKey: mutation(), createSsoSecret: mutation(), revokeSsoSecret: mutation() }),
+    useFormIntegrationClient: () => ({ create: mutation(), update: mutation(), updateSso: mutation() }),
     useIntegrationStockLocationOptions: () => ({ options: [], isLoading: false, isFetching: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {

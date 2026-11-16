@@ -14,6 +14,7 @@ import { useActionIntegrationClient, useIntegrationClient } from "../use.integra
 import { lastUsedLabel, pill } from "./table/columns";
 import { ApiKeyTable } from "./api-key-table";
 import { ApiKeyCreateDialog } from "./api-key-create-dialog";
+import { SsoSection } from "./sso-section";
 import { IntegrationClientFormDialog } from "./integration-client-form-dialog";
 import { IntegrationDocs } from "./integration-docs";
 
@@ -108,6 +109,8 @@ export function IntegrationClientDetail({ code }: { code: string }) {
                     <ApiKeyTable code={client.code} keys={client.api_keys} />
                 </CardContent>
             </Card>
+
+            <SsoSection client={client} />
 
             <IntegrationDocs scopes={client.scopes} />
 
