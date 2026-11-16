@@ -148,6 +148,34 @@ describe("end sessions job (AC17, AC17b)", () => {
         expect((await getSsoLogoutQueue().getJobs(["waiting", "delayed", "active"])).length).toBe(2);
     });
 
+    test("b7-F3: queues the deliveries in chunks of at most 100 at the same time (C05)", async () => {
+        const total = 250;
+        await prisma.ssoSession.createMany({
+            data: Array.from({ length: total }, (_, index) => ({
+                sid: `chunk-${index}-${crypto.randomUUID()}`, client_id: drp.clientId, subject: SUBJECT, erp_family_id: FAMILY,
+            })),
+        });
+        let inFlight = 0;
+        let peak = 0;
+        let added = 0;
+        const add = spyOn(getSsoLogoutQueue(), "add").mockImplementation((async () => {
+            inFlight += 1;
+            peak = Math.max(peak, inFlight);
+            await Bun.sleep(5);
+            inFlight -= 1;
+            added += 1;
+            return undefined;
+        }) as never);
+
+        const result = await processEndSsoSessionsJob({ data: { kind: "family", fid: FAMILY } });
+
+        add.mockRestore();
+        expect(result.ended).toBe(total);
+        expect(added).toBe(total);
+        expect(peak).toBeLessThanOrEqual(100);
+        expect(peak).toBeGreaterThan(1);
+    });
+
     test("an account target keeps a session that the user opened after the revocation", async () => {
         const revokedAt = new Date(Date.now() - 60_000);
         const before = await makeSession(drp, { created_at: new Date(revokedAt.getTime() - 1000) });

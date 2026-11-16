@@ -214,8 +214,19 @@ describe("authorize: the request is refused", () => {
         expect(await codeKeys()).toEqual([]);
     });
 
-    test("another account's family does not count (fid is checked against the account)", async () => {
-        await expect(authorize({ id: withKey, fid: "someone-elses-family" }, request(), IP)).rejects.toMatchObject({ statusCode: 401 });
+    test("b6-F2: a live family of ANOTHER account is refused for this account (fid is bound to the account)", async () => {
+        const foreignFid = "foreignfam0123456789abcdef01234";
+        const ownerRole = await createRoleFixture(PREFIX, "owner", { permissions: [ACCESS_KEY] });
+        const ownerId = await createAccountFixture(PREFIX, "owner", ownerRole.roleId);
+        await liveFamily(ownerId, foreignFid);
+        expect(await prisma.refreshToken.count({ where: { family_id: foreignFid, account_id: ownerId, revoked_at: null } })).toBe(1);
+
+        // The family is live and real, but it belongs to the owner: withKey must not use it.
+        await expect(authorize({ id: withKey, fid: foreignFid }, request(), IP)).rejects.toMatchObject({ statusCode: 401 });
+        expect(await codeKeys()).toEqual([]);
+
+        // The owner is served with the same family, so the refusal above is about ownership and not about the family.
+        await expect(authorize({ id: ownerId, fid: foreignFid }, request(), IP)).resolves.toMatchObject({ redirect_to: expect.any(String) });
     });
 
     test("Redis down gives 503 SSO_UNAVAILABLE and no activity row for an issued code", async () => {
@@ -252,6 +263,21 @@ describe("listApps (AC16)", () => {
 
         await prisma.integrationClient.update({ where: { code: CLIENT }, data: { sso_launch_url: "https://drp.example.test/", sso_enabled: false } });
         expect(await listApps(system)).toEqual([]);
+    });
+
+    test("b3-F1: lists at most 100 apps, in code order", async () => {
+        await prisma.integrationClient.createMany({
+            data: Array.from({ length: 105 }, (_, index) => ({
+                code: `it_ssosvc_m${String(index).padStart(3, "0")}`, name: `Many ${index}`, scopes: [], created_by: "fixture@test.local",
+                sso_enabled: true, sso_access_permission: ACCESS_KEY, sso_redirect_uris: [REDIRECT], sso_launch_url: `https://m${index}.example.test/`,
+            })),
+        });
+
+        const apps = await listApps(system);
+
+        expect(apps.length).toBe(100);
+        expect(apps.map((app) => app.code)).toEqual([...apps.map((app) => app.code)].sort());
+        expect(apps[0]?.code).toBe(CLIENT);
     });
 
     test("an account that is not ACTIVE sees nothing", async () => {

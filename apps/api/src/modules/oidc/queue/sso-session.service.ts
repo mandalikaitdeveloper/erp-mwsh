@@ -14,6 +14,7 @@ export const LOGOUT_TOKEN_TTL_SEC = 120;
 export const DELIVERY_TIMEOUT_MS = 5_000;
 export const SESSION_RETENTION_DAYS = 30;
 const CLEANUP_BATCH = 1000;
+const ENQUEUE_CHUNK = 100;
 const BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
 export type DeliveryResult = { status: "sent" | "skipped" | "failed" };
@@ -169,7 +170,10 @@ export async function endSessions(target: EndSsoSessionsPayload): Promise<{ ende
         return claimed;
     });
     // After the commit; the sid job id dedupes a delivery that a parallel end queued as well.
-    await Promise.all(sids.map((sid) => enqueueBackchannelLogout(sid)));
+    // C05: at most ENQUEUE_CHUNK Redis calls at the same time; an account with many sessions cannot spike Redis.
+    for (let start = 0; start < sids.length; start += ENQUEUE_CHUNK) {
+        await Promise.all(sids.slice(start, start + ENQUEUE_CHUNK).map((sid) => enqueueBackchannelLogout(sid)));
+    }
     return { ended: sids.length };
 }
 

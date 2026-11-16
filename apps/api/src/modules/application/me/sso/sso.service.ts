@@ -33,6 +33,7 @@ const logRefusal = (account: AccountRow, clientCode: string, reason: string, ip:
 
 // Per-account limit on the authorize step. A normal login needs one call; the cap stops a script from probing clients.
 // It also counts in the test environment, unlike the global limiter, so the 429 is testable.
+export const LIST_APPS_MAX = 100;
 export const AUTHORIZE_RATE_MAX = 20;
 export const AUTHORIZE_RATE_WINDOW_SEC = 60;
 
@@ -117,6 +118,8 @@ export async function listApps(accountId: string): Promise<ResponseSsoAppDTO[]> 
         where: { status: "ACTIVE", sso_enabled: true, sso_launch_url: { not: null } },
         select: { code: true, name: true, sso_launch_url: true, sso_access_permission: true },
         orderBy: { code: "asc" },
+        // D10 (b3-F1): a menu of a few apps; the cap keeps one request bounded however many clients exist.
+        take: LIST_APPS_MAX,
     });
     return clients.flatMap((client) =>
         client.sso_launch_url !== null && mayOpen(account, client.sso_access_permission)
