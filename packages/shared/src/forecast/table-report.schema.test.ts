@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { RequestForecastReportSchema, ResponseForecastReportSchema, RequestForecastOthersReportSchema, ResponseForecastOthersReportSchema } from "./forecast.schema.ts";
-import { RequestForecastRmReportSchema, ResponseForecastRmReportSchema } from "./rm/rm-forecast.schema.ts";
+import { RequestForecastReportSchema, ResponseForecastReportSchema, RequestForecastPrintReportSchema, ResponseForecastPrintReportSchema, RequestForecastOthersReportSchema, ResponseForecastOthersReportSchema } from "./forecast.schema.ts";
+import { RequestForecastRmReportSchema, ResponseForecastRmReportSchema, RequestForecastRmPrintReportSchema, ResponseForecastRmPrintReportSchema } from "./rm/rm-forecast.schema.ts";
 import { RequestFGRecipeTableReportSchema, ResponseFGRecipeTableReportSchema } from "./recipe/recipe.schema.ts";
 
 const period = { year: 2026, month: 10 };
@@ -73,4 +73,37 @@ test("validates RM presentation metadata and aligns it with report rows", () => 
     expect(ResponseForecastRmReportSchema.safeParse({ ...report, presentation: [] }).success).toBe(false);
     expect(ResponseForecastRmReportSchema.safeParse({ ...report, presentation: [{ ...presentation, forecast_cells: [{ ...presentation.forecast_cells[0], month: 11 }] }] }).success).toBe(false);
     expect(ResponseForecastRmReportSchema.safeParse({ ...report, source_modes: ["unknown"] }).success).toBe(false);
+});
+
+test("only FG and RM print requests accept the model selector beside the name", () => {
+    const sets = [
+        { schema: RequestForecastPrintReportSchema, key: "fg_name" },
+        { schema: RequestForecastRmPrintReportSchema, key: "rm_name" },
+    ] as const;
+    for (const { schema, key } of sets) {
+        expect(schema.safeParse({ scope: "ALL", columns: [key, "model_used"] }).success).toBe(true);
+        expect(schema.safeParse({ scope: "ALL", columns: ["model_used"] }).success).toBe(false);
+        expect(schema.safeParse({ scope: "ALL", columns: [key] }).success).toBe(true);
+    }
+    for (const schema of [RequestForecastReportSchema, RequestForecastOthersReportSchema, RequestForecastRmReportSchema]) {
+        expect(schema.safeParse({ scope: "ALL", columns: ["model_used"] }).success).toBe(false);
+    }
+});
+
+test("print projections accept actual models and preserve old strict report payloads", () => {
+    const sets = [
+        { key: "fg_name", print: ResponseForecastPrintReportSchema, legacy: ResponseForecastReportSchema, extra: {} },
+        { key: "rm_name", print: ResponseForecastRmPrintReportSchema, legacy: ResponseForecastRmReportSchema, extra: { po_periods: [] } },
+    ] as const;
+    for (const { key, print, legacy, extra } of sets) {
+        const columns = [{ key, label: "Name" }];
+        const report = { title: "Forecast", columns, rows: [{ [key]: "Item" }], total: 1, periods: [period], history_periods: [], ...extra };
+        expect(print.safeParse(report).success).toBe(true);
+        expect(legacy.safeParse(report).success).toBe(true);
+        for (const model_used of ["HOLT_WINTERS", null, "AUTO", "PERCENTAGE", 42] as const) {
+            const projected = { ...report, columns: [...columns, { key: "model_used", label: "Model" }], rows: [{ [key]: "Item", model_used }] };
+            expect(print.safeParse(projected).success).toBe(model_used === "HOLT_WINTERS" || model_used === null);
+            expect(legacy.safeParse(projected).success).toBe(false);
+        }
+    }
 });

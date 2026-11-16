@@ -1,6 +1,7 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 import { z } from "zod";
+import { validateForecastModelProjection } from "../model-label.js";
 import {
   ForecastModelEnumSchema,
   ForecastRunModelEnumSchema,
@@ -329,8 +330,17 @@ const rmReportQuery = z.object({
 });
 export const RequestForecastRmReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), rmReportQuery, rmReportColumn);
 export type RequestForecastRmReportDTO = z.input<typeof RequestForecastRmReportSchema>;
-export const ResponseForecastRmReportSchema = ResponseTableReportSchema.safeExtend({
-  columns: z.array(z.object({ key: rmReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+
+const rmPrintReportColumn = z.union([rmReportColumn, z.literal("model_used")]);
+export const RequestForecastRmPrintReportSchema = createReportRequestSchema(z.string().trim().min(1).max(150), rmReportQuery, rmPrintReportColumn)
+  .refine(({ columns }) => !columns?.includes("model_used") || columns.includes("rm_name"), {
+    path: ["columns"],
+    message: "Model requires the name column",
+  });
+export type RequestForecastRmPrintReportDTO = z.input<typeof RequestForecastRmPrintReportSchema>;
+
+const rmTableReport = ResponseTableReportSchema.safeExtend({
+  columns: z.array(z.object({ key: rmPrintReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
   periods: z.array(rmReportPeriod).max(12),
   history_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1999).max(2100) }).strict()).max(12),
   po_periods: z.array(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(1998).max(2100) }).strict()).max(36),
@@ -367,4 +377,9 @@ export const ResponseForecastRmReportSchema = ResponseTableReportSchema.safeExte
     if (column.key.includes(":") && !dynamic.has(column.key)) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown RM period column" });
   });
 });
+export const ResponseForecastRmReportSchema = rmTableReport.safeExtend({
+  columns: z.array(z.object({ key: rmReportColumn, label: z.string().min(1).max(150) }).strict()).min(1),
+});
 export type ResponseForecastRmReportDTO = z.infer<typeof ResponseForecastRmReportSchema>;
+export const ResponseForecastRmPrintReportSchema = rmTableReport.superRefine(validateForecastModelProjection);
+export type ResponseForecastRmPrintReportDTO = z.infer<typeof ResponseForecastRmPrintReportSchema>;
