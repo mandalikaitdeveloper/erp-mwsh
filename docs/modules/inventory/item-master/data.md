@@ -52,18 +52,18 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `Item` (`items`) | One physical good; shared fields | `slug` unique; `sku` unique (Trash included, IM1) | partial active `updated_at`; GIN trigram `name`, `sku`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | planned |
-| `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | planned |
-| `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | planned |
-| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and old FG code or RM barcode to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | planned |
-| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `sku` (served as the wire `code`), `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `sku`; GIN trigram `sku`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | planned |
-| `ItemSkuRegistry` (`item_sku_registry`) | Every SKU ever used (IM1): `sku`, `item_id` (no FK, kept after the item is deleted), `created_at` | PK `sku` | `item_id` | planned |
-| `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | planned |
-| `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | planned |
-| `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | planned |
-| `ItemArchive` (`items_archive`) | Retention target: the item row and its role rows as one snapshot | PK `id` | `archived_at` | planned |
-| `StockMovement` (`stock_movements`) | Adds `item_id` FK → `items`; `entity_type`, `entity_id` stay as posted history | — | `(item_id, created_at)`, `(item_id, period_month)` | planned |
-| `StockConditionDocument` (`stock_condition_documents`) | Adds `item_id` FK → `items`; `entity_id` stays as posted history | — | `item_id` | planned |
+| `Item` (`items`) | One physical good; shared fields | `slug` unique; `sku` unique (Trash included, IM1) | partial active `updated_at`; GIN trigram `name`, `sku`; `category_id`; `unit_id`; `(status, deleted_at)`; `(is_others, deleted_at)` | implemented |
+| `FinishGoodDetail` (`finish_good_details`) | FG role: gender, size, description, `removed_at` | PK = FK `item_id` → `items` | `size_id`; `gender`; `removed_at` | implemented |
+| `RawMaterialDetail` (`raw_material_details`) | RM role: minimum stock, `removed_at` | PK = FK `item_id` → `items` | `removed_at` | implemented |
+| `ItemLegacyRef` (`item_legacy_refs`) | Maps every old FG and RM id, slug, and old FG code or RM barcode to its item (IM18) | PK `source_id`; unique `(source, source_slug)`; FK `item_id` → `items` (Cascade) | `item_id`, `source_slug` | implemented |
+| `ItemCatalogTombstone` (`item_catalog_tombstones`) | Integration catalog tombstone that outlives the item (IM22). Typed columns for every filter and keyset field: FG id, `sku` (served as the wire `code`), `slug`, `name`, `deleted_at`. An immutable `Json` snapshot holds the other catalog fields (`packages/shared/src/integration/catalog/fg/fg.schema.ts`) | PK FG id; no FK | `sku`; GIN trigram `sku`, `name` (as the live catalog search); `(deleted_at, slug)` for the incremental keyset; `slug` for the full keyset | implemented |
+| `ItemSkuRegistry` (`item_sku_registry`) | Every SKU ever used (IM1): `sku`, `item_id` (no FK, kept after the item is deleted), `created_at` | PK `sku` | `item_id` | implemented |
+| `ItemCategory` (`item_categories`) | One category list | `slug` unique | `name` | implemented |
+| `ItemStock` (`item_stocks`) | One balance per item, location, condition, period | unique `(item_id, location_id, stock_condition, period_month)`; CHECK (Data rules) | `(period_month, location_id, stock_condition, item_id)`, `(period_month, item_id)`, `location_id` | implemented |
+| `ItemIssuance` (`item_issuances`) | Monthly issuance per item and channel | unique `(item_id, channel_id, year, month)`; CHECK `qty >= 0` | `(year, month)`, `(channel_id, year, month)` | implemented |
+| `ItemArchive` (`items_archive`) | Retention target: the item row and its role rows as one snapshot | PK `id` | `archived_at` | implemented |
+| `StockMovement` (`stock_movements`) | Adds `item_id` FK → `items`; `entity_type`, `entity_id` stay as posted history | — | `(item_id, created_at)`, `(item_id, period_month)` | implemented |
+| `StockConditionDocument` (`stock_condition_documents`) | Adds `item_id` FK → `items`; `entity_id` stays as posted history | — | `item_id` | implemented |
 
 ## FK graph
 
@@ -98,8 +98,8 @@ Columns with no FK stay without one: `fg_sheet_sync_failures.fg_id`, `raw_materi
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ItemStatus` | `ITEM_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` | planned |
-| `ItemLegacySource` | internal (not on the wire) | `FG`, `RM` | planned |
+| `ItemStatus` | `ITEM_STATUS` in `packages/shared/src/enums.ts` | `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE` | implemented |
+| `ItemLegacySource` | internal (not on the wire) | `FG`, `RM` | implemented |
 | `FGStatus`, `MovementEntityType` | kept for the frozen columns | unchanged | implemented |
 
 ## Normalization
@@ -156,6 +156,7 @@ Preconditions (the migration raises an error and applies nothing when one fails)
 | BF-P9 | No canonical item slug equals a legacy slug (`item_legacy_refs.source_slug`) of another item | review r2 F5, IM21 |
 | BF-P10 | After the mapping: every member of an `OPEN` Prodev projection is FG-only (no active RM role). Legacy adoption did not refuse a paired RM (`prodev/projection/projection.service.ts:367-393`) | review r3 F22, IM12 |
 | BF-P11 | After the mapping: no item with an active FG role has a fractional obligation ([flow.md#fractional-obligation](flow.md#fractional-obligation)) | review r3 F30, r4 F30, IM9 |
+| BF-P12 | After the suffixing of duplicate category slugs, no final category slug equals another final category slug. The check runs before the insert into `item_categories` and lists every colliding pair. Example: slug `x` appears twice and becomes `x-2`, while another category already uses `x-2`. | CODE review r1 F1, D13 |
 
 Merge matrix for a pair (FG row F, RM row R; the item keeps F's id):
 

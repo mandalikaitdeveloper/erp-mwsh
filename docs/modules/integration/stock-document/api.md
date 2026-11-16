@@ -1,5 +1,7 @@
 # Integration — Stock documents — API
 
+> Item master (2026-11): a stock document posts to `item_stocks` through the ledger under the item lock. The SKU resolves through `item_sku_registry`; the wire shape is unchanged. The quantity bound is `Decimal(18,2)`, no longer a 32-bit integer ([item master](../../inventory/item-master/README.md): IM8, IM23). Text below that names `fg_stocks` describes the state before the release.
+
 After the contract lock, the source of truth is `@erp/shared`
 (`packages/shared/src/integration/stock-document/`, `packages/shared/src/integration/client/`,
 `packages/shared/src/integration/scope.ts`) and the route files. This file lists endpoints,
@@ -50,7 +52,7 @@ Request body (names only; types in `@erp/shared`): `document_id`, `kind`, `part`
 Only `document_id`, `kind`, `location`, `occurred_at`, `lines[].movement_id`,
 `lines[].fg_code`, and `lines[].qty` are required. Unknown fields are ignored (BR15).
 Limits live in `stock-document.schema.ts`. Two choices of the build: a line `qty` is bounded
-like the FG adjust qty (±1,000,000,000, so `fg_stocks.qty` stays a 32-bit integer), and
+like the FG adjust qty (±1,000,000,000), and
 `tenders[].method` is free text, because tenders are information only.
 
 Response `200`: `{ "status": "success", "data": { "document_id", "status": "applied" | "replayed", "movement_ids": [...] } }`.
@@ -61,7 +63,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 | Status | `code` | When | Plan |
 |---|---|---|---|
 | 400 | `HTTP_EXCEPTION` | Malformed JSON. The global error handler answers it for every route; the design said `INVALID_INPUT` (corrected at T5) | 1 |
-| 400 | `STOCK_QTY_OUT_OF_RANGE` | A balance of the posting would leave the 32-bit range of `fg_stocks.qty`; nothing is written (security review F1, 2026-10-26) | 1 |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | A balance of the posting would leave the `Decimal(18,2)` range of `item_stocks.qty` (absolute value above 9,999,999,999,999,999.99, IM8); nothing is written (security review F1, 2026-10-26) | 1 |
 | 401 | `INTEGRATION_UNAUTHORIZED` | Missing, unknown, revoked, or expired key; a user token (S20) | existing |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client suspended | existing |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | 1 |

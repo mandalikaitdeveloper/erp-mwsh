@@ -18,11 +18,11 @@ Create and transitions:
 
 | Path | Allowed values | Permission | Guard | Status |
 |---|---|---|---|---|
-| Create FG item (form, builder, import) | any `ItemStatus`, default `ACTIVE` (as `fg.schema.ts:36` today, minus the removed values) | `inventory:fg:write` | — | planned |
-| Create RM item (form, import) | `ACTIVE` | `inventory:rm:write` | — | planned |
-| Status change, bulk status | any → any `ItemStatus` (today's FG endpoints accept every value) | write key of every active role (IM5) | Prodev BR12 (IM12), after the item lock (IM4) | planned |
-| Prodev projection create | `NEW_LAUNCHING` | Prodev keys | Prodev rules | planned |
-| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5. It is safe because a Prodev member stays FG-only (IM12): the backfill checks it (BF-P10), adoption takes only items without an active RM role, adding the RM role to an open member is refused, and finish re-checks under the item lock that no RM role is active (409 otherwise) | Prodev rules | planned |
+| Create FG item (form, builder, import) | any `ItemStatus`, default `ACTIVE` (as `fg.schema.ts:36` today, minus the removed values) | `inventory:fg:write` | — | implemented |
+| Create RM item (form, import) | `ACTIVE` | `inventory:rm:write` | — | implemented |
+| Status change, bulk status | any → any `ItemStatus` (today's FG endpoints accept every value) | write key of every active role (IM5) | Prodev BR12 (IM12), after the item lock (IM4) | implemented |
+| Prodev projection create | `NEW_LAUNCHING` | Prodev keys | Prodev rules | implemented |
+| Prodev finish | `NEW_LAUNCHING` → `ACTIVE` | Prodev finish key only: an exception to IM5. It is safe because a Prodev member stays FG-only (IM12): the backfill checks it (BF-P10), adoption takes only items without an active RM role, adding the RM role to an open member is refused, and finish re-checks under the item lock that no RM role is active (409 otherwise) | Prodev rules | implemented |
 
 Effects (user decision D12):
 
@@ -47,7 +47,7 @@ sequenceDiagram
     Op->>API: let the old worker drain every queue, discard a job that fails during the drain
     Op->>API: stop the old worker, delete the import preview keys in Redis, obliterate the remaining old jobs
     Op->>DB: back up the database
-    Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..BF-P11), backfill, FK retarget
+    Op->>DB: prisma migrate deploy: new tables, preconditions (BF-P1..BF-P12), backfill, FK retarget
     Op->>DB: run the reconciliation queries (RC1..RC8), stop and restore on a mismatch
     Op->>API: start the new API and worker build
 ```
@@ -93,8 +93,8 @@ A removed role keeps its child rows. Readers of a role ignore an item whose role
 
 ## Locks
 
-1. Domain and document locks (unchanged).
-2. Warehouse row `FOR SHARE`, outlet rows `FOR SHARE` (unchanged).
+1. Domain and document locks (unchanged). In QC: the document (or number) lock comes first.
+2. Warehouse row `FOR SHARE`, outlet rows `FOR SHARE` (unchanged). In QC, every path that posts stock locks the warehouse before the items: receive, count record, QC decision, issue create, issue return. The QC order is document → warehouse → item → balance (CODE review r1 F2).
 3. Item rows `FOR UPDATE`, **all item ids of the operation sorted ascending, in one statement**, before any other item-level read. This covers stock postings, issuance writes, role add and removal, status, bulk status, Trash, restore, clean Trash, imports, recipe save (header and every component), Prodev writes, and PO line writes. After the lock, read the roles and check permissions and guards (IM4).
 4. `item_stocks` rows in `item_id`, `location_id`, `stock_condition`, `period_month` order.
 
@@ -141,11 +141,11 @@ At the release, a one-time rekey job rewrites both sheets from `items`, so the r
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Item retention | new repeatable job (name in the plan) | daily | Redis `SET NX` per run | `backend-jobs` retention pattern | planned |
-| FG import, RM import | existing queues | upload | existing locks + item lock (IM4) | existing | planned |
-| FG sheet sync, RM sheet sync | existing queues | IM20 | existing locks | existing | planned |
-| FG stock import, RM stock import | existing queues | upload | existing locks; ledger | existing | planned |
-| Issuance import FG, RM | existing queues | upload | existing locks + item lock (IM9) | existing | planned |
+| Item retention | new repeatable job (name in the plan) | daily | Redis `SET NX` per run | `backend-jobs` retention pattern | implemented |
+| FG import, RM import | existing queues | upload | existing locks + item lock (IM4) | existing | implemented |
+| FG sheet sync, RM sheet sync | existing queues | IM20 | existing locks | existing | implemented |
+| FG stock import, RM stock import | existing queues | upload | existing locks; ledger | existing | implemented |
+| Issuance import FG, RM | existing queues | upload | existing locks + item lock (IM9) | existing | implemented |
 
 ## PO receipt by item kind (IM25)
 

@@ -1,7 +1,7 @@
 # Inventory — Item master — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/inventory/fg/`, `apps/web/src/features/inventory/rm/`.
-Routes: `apps/web/src/app/(application)/inventory/fg/`, `.../inventory/rm/`. UIT document: `docs/testing/item-master-fe-uit.md` (planned).
+Routes: `apps/web/src/app/(application)/inventory/fg/`, `.../inventory/rm/`. UIT document: `docs/testing/item-master-fe-uit.md`.
 
 Two menus stay (user decision Q6). Each menu is a role filter on `items`. A dual-role item is one row in both
 menus; a change in one menu shows in the other (IM20, [flow.md#refresh-both-views-im20](flow.md#refresh-both-views-im20)).
@@ -10,9 +10,9 @@ menus; a change in one menu shows in the other (IM20, [flow.md#refresh-both-view
 
 | Route | Floorplan (DS-F01) | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|---|
-| `/inventory/fg` ("Daftar Produk") | list report | Items with an active FG role | `inventory:fg:read` | Tambah Produk (`fg:write`); row: Ubah, Ubah status, Tambah peran RM (`rm:write`), Hapus peran RM (`rm:delete`), Pindahkan ke Sampah (matrix, api.md) | planned (changed) |
-| `/inventory/rm` ("Daftar RM") | list report | Items with an active RM role | `inventory:rm:read` | Tambah RM (`rm:write`); row: Ubah, Ubah status, Tambah peran FG (`fg:write`), Hapus peran FG (`fg:delete`), Pindahkan ke Sampah | planned (changed) |
-| `/inventory/fg/builder`, `/import`, `/stock`; `/inventory/rm/import`, `/stock` | unchanged | Existing flows on `items` | existing | existing | planned (changed) |
+| `/inventory/fg` ("Daftar Produk") | list report | Items with an active FG role | `inventory:fg:read` | Tambah Produk (`fg:write`); row: Ubah, Ubah status, Tambah peran RM (`rm:write`), Hapus peran RM (`rm:delete`), Pindahkan ke Sampah (matrix, api.md) | implemented (changed) |
+| `/inventory/rm` ("Daftar RM") | list report | Items with an active RM role | `inventory:rm:read` | Tambah RM (`rm:write`); row: Ubah, Ubah status, Tambah peran FG (`fg:write`), Hapus peran FG (`fg:delete`), Pindahkan ke Sampah | implemented (changed) |
+| `/inventory/fg/builder`, `/import`, `/stock`; `/inventory/rm/import`, `/stock` | unchanged | Existing flows on `items` | existing | existing | implemented (changed) |
 
 Keys are written without the `inventory:` prefix in the actions column. A row action is hidden when the user lacks
 every key it needs; the server stays the authority.
@@ -93,8 +93,8 @@ Only `ACTIVE`, `NEW_LAUNCHING`, `DISCONTINUE`: `features/outlet/safety-stock/for
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Create FG / Create RM | current fields; status values from `ItemStatus` | 409 SKU → `sku` | planned |
-| Add role | fields of the added role | 409 → toast; 404 → toast and list refresh; 403 → toast | planned |
+| Create FG / Create RM | current fields; status values from `ItemStatus` | 409 SKU → `sku` | implemented |
+| Add role | fields of the added role | 409 → toast; 404 → toast and list refresh; 403 → toast | implemented |
 
 ## States
 
@@ -103,7 +103,7 @@ menu; the role badge still shows "FG + RM".
 
 ## Barang Umum (Purchase menu)
 
-General items (IM24). Floorplan: list report (DS-F01). Route under the Purchase menu, for example `/purchase/general-items` (final path in the plan). Read `inventory:item:read`; actions Tambah, Ubah, Ubah status, Pindahkan ke Sampah with `inventory:item:write` and `inventory:item:delete`. No role badge, no stock column. Create dialog: SKU, Nama, Satuan, Kategori, Status (one group, DS-F04). Row action "Supplier & Harga" (IM26).
+General items (IM24). Floorplan: list report (DS-F01). Route under the Purchase menu: `/purchase/general-item` (singular; the path `check-parity` expects. The plan T28 first named `/purchase/general-items`). Read `inventory:item:read`; actions Tambah, Ubah, Ubah status, Pindahkan ke Sampah with `inventory:item:write` and `inventory:item:delete`. No role badge, no stock column. Create dialog: SKU, Nama, Satuan, Kategori, Status (one group, DS-F04). Row action "Supplier & Harga" (IM26).
 
 | Screen | Mode | Page size | Decided |
 |---|---|---|---|
