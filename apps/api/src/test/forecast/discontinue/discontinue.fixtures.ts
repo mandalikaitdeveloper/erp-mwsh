@@ -1,17 +1,23 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { deleteItems, seedItem } from "../../inventory/fg/fg-item.fixture.js";
 
 // Fixtures of the forecast/discontinue tests. Every row carries the FDISC prefix, so cleanup stays scoped.
 export const PREFIX = "FDISC";
 export const ACTOR = "fdisc.test@test.local";
 export const PERIOD = { month: 3, year: 2032 };
 const SLUG = PREFIX.toLowerCase();
+const DELETE_CHUNK = 5_000;
 // Rates sort after every real snapshot, so they are "the latest valid snapshot" in a test.
 const RATE_FETCHED_FROM = new Date("2095-01-01T00:00:00.000Z");
 
+// Item master (plan T14): an FG and an RM are items with a role row (IM2). Both kinds share one SKU space
+// (IM1), so the SKU of an RM carries `-RM-` and cannot collide with the SKU of an FG of the same key.
 export async function cleanupDiscontinue(): Promise<void> {
-  const rmWhere = { rm: { slug: { startsWith: `${SLUG}-` } } };
-  await prisma.discontinueAnchor.deleteMany({ where: { fg: { code: { startsWith: `${PREFIX}-` } } } });
+  // Some tests give an RM a plain SKU (`FO-ALK`), so the slug prefix finds the items as well.
+  const itemWhere = { OR: [{ sku: { startsWith: `${PREFIX}-` } }, { slug: { startsWith: `${SLUG}-` } }] };
+  const rmWhere = { rm: { item: { slug: { startsWith: `${SLUG}-` } } } };
+  await prisma.discontinueAnchor.deleteMany({ where: { fg: { item: itemWhere } } });
   await prisma.discontinueWorkOrderBatch.deleteMany({ where: { created_by: { startsWith: "fdisc." } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: rmWhere } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
@@ -21,50 +27,61 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.rMForecast.deleteMany({ where: rmWhere });
   await prisma.rmPlanningNoteRevision.deleteMany({ where: rmWhere });
   await prisma.rmPlanningNote.deleteMany({ where: rmWhere });
-  await prisma.rMStock.deleteMany({ where: rmWhere });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: `${SLUG}-` } } } });
+  await prisma.fGRecipe.deleteMany({ where: { fg: { item: itemWhere } } });
+  await prisma.supplierMaterial.deleteMany({ where: { supplier: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
   await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: PREFIX } } });
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: `${PREFIX}-` } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
+  // deleteItems also removes the item_stocks and supplier_materials rows of these items and the registry rows.
+  // The over-cap report test seeds 50k RM: chunk the ids so one statement stays under the bind-parameter limit.
+  const ids = (await prisma.item.findMany({ where: itemWhere, select: { id: true } })).map((item) => item.id);
+  for (let start = 0; start < ids.length; start += DELETE_CHUNK) await deleteItems({ id: { in: ids.slice(start, start + DELETE_CHUNK) } });
   await prisma.unit.deleteMany({ where: { slug: `${SLUG}-unit` } });
   await prisma.exchangeRateHistory.deleteMany({ where: { fetched_at: { gte: RATE_FETCHED_FROM } } });
   await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "fdisc." } } });
 }
 
-export async function createRm(key: string, options: { barcode?: string | null; is_others?: boolean; deleted?: boolean } = {}) {
+/** An RM item. `barcode` is the SKU under its old test name (the wire name stays `rm_code`, IM1). */
+export async function createRm(
+  key: string,
+  options: { barcode?: string; is_others?: boolean; deleted?: boolean; roleRemoved?: boolean; status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE" } = {},
+) {
   const unit = await prisma.unit.upsert({ where: { slug: `${SLUG}-unit` }, create: { slug: `${SLUG}-unit`, name: "KG" }, update: {} });
-  return prisma.rawMaterial.create({
-    data: {
-      slug: `${SLUG}-rm-${key}`.toLowerCase(),
-      barcode: options.barcode === undefined ? `${PREFIX}-${key}` : options.barcode,
-      name: `${PREFIX} RM ${key}`,
-      unit_id: unit.id,
-      is_others: options.is_others ?? false,
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: ACTOR,
-    },
+  const item = await seedItem({
+    sku: options.barcode ?? `${PREFIX}-RM-${key}`,
+    slug: `${SLUG}-rm-${key}`.toLowerCase(),
+    name: `${PREFIX} RM ${key}`,
+    roles: ["RM"],
+    status: options.status,
+    unit_id: unit.id,
+    is_others: options.is_others,
+    deleted_at: options.deleted ? new Date() : null,
   });
+  if (options.roleRemoved) await prisma.rawMaterialDetail.update({ where: { item_id: item.id }, data: { removed_at: new Date() } });
+  return { ...item, barcode: item.sku };
 }
 
+/** An FG item (default status DISCONTINUE). `code` is the SKU under its old test name. */
 export async function createFg(
   key: string,
-  options: { status?: "ACTIVE" | "DISCONTINUE" | "FAVOURITE"; size?: number; deleted?: boolean; name?: string } = {},
+  options: { status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE"; size?: number; deleted?: boolean; name?: string; roleRemoved?: boolean } = {},
 ) {
   const size = options.size === undefined
     ? null
     : await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
-  return prisma.finishGood.create({
-    data: {
-      code: `${PREFIX}-${key}`,
-      slug: `${SLUG}-fg-${key}`.toLowerCase(),
-      name: options.name ?? `${PREFIX} FG ${key}`,
-      status: options.status ?? "DISCONTINUE",
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: ACTOR,
-      ...(size ? { size_id: size.id } : {}),
-    },
+  const item = await seedItem({
+    sku: `${PREFIX}-${key}`,
+    slug: `${SLUG}-fg-${key}`.toLowerCase(),
+    name: options.name ?? `${PREFIX} FG ${key}`,
+    roles: ["FG"],
+    status: options.status ?? "DISCONTINUE",
+    forecastParam: false,
+    deleted_at: options.deleted ? new Date() : null,
   });
+  await prisma.finishGoodDetail.update({
+    where: { item_id: item.id },
+    data: { ...(size ? { size_id: size.id } : {}), ...(options.roleRemoved ? { removed_at: new Date() } : {}) },
+  });
+  return { ...item, code: item.sku };
 }
 
 export async function setRecipe(fgId: string, items: Array<{ rm_id: string; quantity: number | string; use_size_calc?: boolean }>) {
@@ -92,8 +109,8 @@ export async function createAnchorGroup(key: string, anchorRmId: string, stockPe
 
 /** Operational GOOD stock of the month on a non-QC location (`loadOperationalRmStock`). */
 export async function setStock(rmId: string, qty: number, period = PERIOD) {
-  await prisma.rMStock.create({
-    data: { rm_id: rmId, location_id: `${SLUG}-loc`, period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
+  await prisma.itemStock.create({
+    data: { item_id: rmId, location_id: `${SLUG}-loc`, period_month: new Date(Date.UTC(period.year, period.month - 1, 1)), qty, updated_by: ACTOR },
   });
 }
 
