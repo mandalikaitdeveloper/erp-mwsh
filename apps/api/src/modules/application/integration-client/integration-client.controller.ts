@@ -5,7 +5,8 @@ import { logActivity } from "../../../lib/activity-logger.js";
 import type { RequestUser } from "../../../types/index.js";
 import * as integrationClientService from "./integration-client.service.js";
 import type {
-    ParamIntegrationApiKeyDTO, ParamIntegrationClientDTO, QueryIntegrationClientDTO, QueryIntegrationStockLocationOptionDTO,
+    ParamIntegrationApiKeyDTO, ParamIntegrationClientDTO, ParamIntegrationSsoSecretDTO, RequestIntegrationSsoSecretDTO,
+    RequestIntegrationSsoSettingsDTO, QueryIntegrationClientDTO, QueryIntegrationStockLocationOptionDTO,
     RequestIntegrationApiKeyDTO, RequestIntegrationClientDTO,
 } from "./integration-client.schema.js";
 
@@ -79,5 +80,31 @@ export const revokeKeyHandler = async (c: Context) => {
     const { code, prefix } = getValidated<ParamIntegrationApiKeyDTO>(c, "param");
     const data = await integrationClientService.revokeKey(code, prefix, actorOf(c));
     await logActivity(c, "UPDATE", `Revoke API key integrasi ${code}: ${prefix}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const updateSsoHandler = async (c: Context) => {
+    const { code } = getValidated<ParamIntegrationClientDTO>(c, "param");
+    const body = getValidated<RequestIntegrationSsoSettingsDTO>(c, "json");
+    const data = await integrationClientService.updateSso(code, body, actorOf(c));
+    await logActivity(c, "UPDATE", `Atur SSO client integrasi: ${code} (${body.sso_enabled ? "aktif" : "nonaktif"})`);
+    return sendSuccess(c, data, 200);
+};
+
+export const createSsoSecretHandler = async (c: Context) => {
+    const { code } = getValidated<ParamIntegrationClientDTO>(c, "param");
+    const body = getValidated<RequestIntegrationSsoSecretDTO>(c, "json");
+    const data = await integrationClientService.createSsoSecret(code, body, actorOf(c));
+    // Only the prefix is logged: the secret and its hash never reach the log.
+    await logActivity(c, "CREATE", `SSO secret integrasi ${code}: ${data.secret_prefix}`);
+    // The only response with the plain secret: no browser or proxy cache.
+    c.header("Cache-Control", "no-store");
+    return sendSuccess(c, data, 201);
+};
+
+export const revokeSsoSecretHandler = async (c: Context) => {
+    const { code, prefix } = getValidated<ParamIntegrationSsoSecretDTO>(c, "param");
+    const data = await integrationClientService.revokeSsoSecret(code, prefix, actorOf(c));
+    await logActivity(c, "UPDATE", `Revoke SSO secret integrasi ${code}: ${prefix}`);
     return sendSuccess(c, data, 200);
 };
