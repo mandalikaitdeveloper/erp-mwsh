@@ -122,7 +122,7 @@ The user owns the server deploy. Constraints only:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-16)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
@@ -133,7 +133,7 @@ The user owns the server deploy. Constraints only:
 - Review cap: `5` (Full)
 - Cost cap per Claude worker: USD 25 (guidance under `orca`; roster line 7b applies to `cli` only)
 - Finish: `stop before push`
-- GitHub tracking: `PENDING` (ask at the start bundle)
+- GitHub tracking: `yes` (user, start bundle 2026-11-16)
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-16-erp-sso-provider.md` (black box AC1–AC22 with AC9b, AC11b, AC17b, AC17c; white box BR1–BR17)
