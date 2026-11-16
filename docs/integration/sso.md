@@ -72,7 +72,7 @@ ERP posts a form field `logout_token` to your back-channel logout URI when the E
    seen, the `events` member `http://schemas.openid.net/event/backchannel-logout`, and no
    `nonce`.
 2. End every session of yours with that `sid`.
-3. Answer `200`. A `4xx` answer ends the delivery as failed without retry. A timeout or a `5xx`
+3. Answer `200` (or `204`). A `4xx` answer ends the delivery as failed without retry. A timeout or a `5xx`
    answer is retried.
 
 The ERP operator must list your logout host in `OIDC_BACKCHANNEL_ALLOWED_HOSTS` when the host
@@ -96,6 +96,7 @@ export async function loginUrl(session: { state: string; nonce: string; verifier
   session.state = client.randomState();
   session.nonce = client.randomNonce();
   return client.buildAuthorizationUrl(config, {
+    client_id: process.env.ERP_CLIENT_ID!,
     redirect_uri: process.env.ERP_REDIRECT_URI!,
     scope: "openid",
     state: session.state,

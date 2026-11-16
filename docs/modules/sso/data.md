@@ -48,7 +48,7 @@ erDiagram
 | `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and revocation (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; `subject` = account id without a FK, so an account hard delete cannot remove a row whose logout is still pending | `@@index([client_id])` (D02), `@@index([erp_family_id, ended_at])`, `@@index([subject, ended_at])`, `@@index([ended_at])` | implemented |
 
 Not in Postgres: the authorization code. It lives in Redis under a hash of the code, with a
-60 s TTL, and is read once with `GETDEL` (BR4, atomic single use). Signing keys live in the
+60 s TTL, and is consumed once by one Lua script (`GET` the code, `SET` a used-code marker with the account and `sid`, then `DEL` the code) (BR4, atomic single use; review r3 F1). Signing keys live in the
 environment (ADR 0006).
 
 ## Enums

@@ -240,7 +240,7 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | S01, S05 | `/api/app/me/sso/*` is self-service: no `requirePerm`; the service checks the app access key (BR6, BR7) from the database | The key depends on the client in the request, so a static route gate cannot express it |
 | S01 | `/api/oidc/*` uses client authentication (SSO secret), not a user token, like `/api/integration/*` uses API keys | Caller is a satellite server (D2) |
 | D11 | `IntegrationSsoSecret`: revoke, never delete; `SsoSession`: hard delete 30 days after `ended_at` | Audit of secrets; sessions only route logout (`data.md`) |
-| D14 | Authorization code single use by Redis `GETDEL`; SSO secret cap by a row lock on the client | No check-then-act race (AB2) |
+| D14 | Authorization code single use by one Lua script (`GET` the code, `SET` a used-code marker with the account and `sid`, then `DEL` the code); SSO secret cap by a row lock on the client | No check-then-act race (AB2) |
 | J02 | Back-channel logout and session end run as BullMQ jobs, never in the request | BR14: a satellite never blocks ERP logout or suspend |
 | A08 | `auth` and `user` enqueue the end-session job; they import no `sso` service | No cross-feature service import |
 | H06 | Integration client detail response: additive SSO fields only | Existing admin screen keeps working |

@@ -25,7 +25,7 @@ Under `apps/api/src/modules/oidc/`, outside `/api/app/*`, like `modules/integrat
 |---|---|---|---|---|---|---|
 | GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported: true`, `backchannel_logout_session_supported: true` (`sid` in every ID and logout token) | none | 200 | – | implemented |
 | GET | `/api/oidc/jwks` | External caller: DRP server. Public signing keys (current and previous) | none | 200 | – | implemented |
-| POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429 | implemented |
+| POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429, 503 | implemented |
 
 The token endpoint answers in the OAuth error format (RFC 6749 §5.2: `error`,
 `error_description`), not the ERP envelope, because satellite apps use standard OIDC libraries.
@@ -73,6 +73,7 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 | 403 | `SSO_ACCESS_DENIED` | The account's Jabatan lacks the app access key and is not `is_system` (BR6) | implemented |
 | 403 | `SSO_CLIENT_INACTIVE` | The client is `SUSPENDED` or has SSO off (BR16) | implemented |
 | 401 | `UNAUTHORIZED` | The account is not `ACTIVE` at the database read (BR3), or the token is invalid | implemented |
+| 503 (token) | `temporarily_unavailable` | The code-use record cannot be stored; the code stays usable (review be r3 F1) | implemented |
 | 503 | `SSO_UNAVAILABLE` | Redis cannot store the code | implemented |
 | 400 (token) | `invalid_grant` | Code unknown, used, or expired; `redirect_uri` or `code_verifier` mismatch (BR4) | implemented |
 | 401 (token) | `invalid_client` | Unknown client, SSO off, client suspended, or wrong or revoked secret (BR9, BR16) | implemented |
