@@ -46,6 +46,7 @@ Modules: [auth](../modules/auth/README.md)
 | verify | T1 recheck | claude:claude-opus-5-5 | `2126a2277` | `src/test/auth/` + `rate-counter.test.ts`; the new test against the service of `81306fb1e` | 98 pass 0 fail; old service: 1 pass 4 fail | session output; the probe swapped `auth.service.ts` in the checkout and restored it (`git status` clean); next time in a `/tmp` worktree (flow §8.1) |
 | security | T1 | claude:claude-opus-5-5 | `2126a2277` → `6cb1ab2fb` | `backend-security-review`; `check:security` (merge base `5ac20974f`) twice | 0 findings; PASS (4 files, 1 scope), same line on rerun | `docs/reviews/2026-11-16-login-limiter-atomic-ttl-be-security.md` |
 | review-CODE branch | r1 | agy:gemini-3.8-flash-high (high) | `30eecde75` | `.agents/prompt-review.md` stage CODE (Bug tier) | APPROVED, `30eecde75`, 0 high/medium | `docs/reviews/2026-11-16-login-limiter-atomic-ttl-code-branch-r1.md` |
+| verify | branch-finish §2 | claude:claude-opus-5-5 | `951f6a8d0` | `backend-verify.ts` (all default steps); arch without env files (L065); `test:migration`; `check:bun` | 0: 5706 pass 0 fail, parity 0 error, `check:security` PASS (5 files, 1 scope); arch 23 pass; 255 pass 3 old skips; pin ok | `/tmp/login-limiter/verify.log` |
 
 ## Record
 
@@ -53,11 +54,11 @@ Bug: a login counter `login_attempts:*` can exist without a TTL; past its limit,
 Root cause: `assertLoginRateLimit` ran `INCR` and `EXPIRE` as two commands and called `EXPIRE` only at count 1, so a failed `EXPIRE` or a key without a TTL was never repaired — evidence: `apps/api/src/modules/auth/auth.service.ts:69-75` at `5ac20974f`; RED test output (4× `Received: -1`).
 Fix: `assertLoginRateLimit` counts with `countWithinWindow(key, LOGIN_ATTEMPT_WINDOW_SEC)`, one Lua script that also repairs a missing TTL (`2126a2277`).
 Test: `apps/api/src/test/auth/auth.login-limiter.test.ts` — 1 pass 4 fail before, 5 pass after.
-Verification: `src/test/auth/` + `src/test/lib/rate-counter.test.ts` 98 pass 0 fail; `typecheck:heap` 0; `check:security` PASS (4 changed files, 1 security scope). The full gate follows in `branch-finish` §2.
+Verification: `src/test/auth/` + `src/test/lib/rate-counter.test.ts` 98 pass 0 fail; `typecheck:heap` 0; `check:security` PASS (4 changed files, 1 security scope). `branch-finish` §2 at `951f6a8d0`: `backend-verify` exit 0 (5706 pass, 0 fail; `check:security` PASS, 5 files); arch without env files 23 pass; `test:migration` 255 pass, 3 old skips.
 Security: none — checked: the 4 auth routes, the Lua script inputs (sha256 key, constant window), the limits, the 429 message, the check order, the reset after a successful login, and every OWASP row (`docs/reviews/2026-11-16-login-limiter-atomic-ttl-be-security.md`).
 Review: `docs/reviews/2026-11-16-login-limiter-atomic-ttl-code-branch-r1.md` — APPROVED at `30eecde75` (`agy:gemini-3.8-flash-high` high), 0 findings
 Related risks: a key that is stuck today in a deployment heals on its next login attempt, then expires 900 s later; no manual Redis cleanup is needed.
 
 QA report: n/a — solo mode, and the fix adds no endpoint, screen, or form.
 
-Lessons: PENDING
+Lessons: none — the one incident (a RED probe that swapped `auth.service.ts` in the checkout and restored it) breaks a rule that flow §8.1 already states; a one-step slip, restored at once
