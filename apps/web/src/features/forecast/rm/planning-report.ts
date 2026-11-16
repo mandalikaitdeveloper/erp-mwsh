@@ -1,9 +1,10 @@
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { ResponseForecastRmPrintReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint } from "../components/forecast-print";
+import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint, type PrintReportCell } from "../components/forecast-print";
+import { formatForecastModelLabel } from "../model-label";
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
@@ -136,18 +137,27 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 
 /** Render server-projected cells without rebuilding planning calculations. */
 export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
-    const report = ResponseForecastRmReportSchema.parse(input);
+    const report = ResponseForecastRmPrintReportSchema.parse(input);
     const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", in_qc: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
     const legacyLabels: Record<string, string> = { rm_name: "Material / Barcode", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
     // anchor-group BR19: the TESTER report keeps the server label "Final Rekomendasi".
     const legacyLabel = (key: string): string | undefined => report.group === "TESTER" && key === "recommendation" ? undefined : legacyLabels[key];
-    const headers = report.columns.map(column => ({ value: report.group ? legacyLabel(column.key) ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
-    const cells = report.rows.map((row, rowIndex) => report.columns.map(column => {
+    const columns = report.columns.filter(column => column.key !== "model_used");
+    const headers = columns.map(column => ({ value: report.group ? legacyLabel(column.key) ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));
+    const cells = report.rows.map((row, rowIndex) => columns.map((column): PrintReportCell => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];
         const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
-        if (column.key === "rm_name" && report.group) return { className: "name", parts: [{ value, bold: true }, { value: presentation?.rm_code ?? "—" }] };
+        if (column.key === "rm_name") {
+            const model = formatForecastModelLabel(row.model_used);
+            if (report.group || model) {
+                const parts: NonNullable<PrintReportCell["parts"]> = [{ value, bold: true }];
+                if (model) parts.push({ value: model, modelLabel: true });
+                if (report.group) parts.push({ value: presentation?.rm_code ?? "—" });
+                return { className: "name", parts };
+            }
+        }
         if (column.key === "recommendation" && report.group && typeof raw === "number") return {
             value: raw > 0 ? value : "CUKUP", className: `num quantity ${raw > 0 ? "recommendation-positive" : "recommendation-enough"}`,
         };

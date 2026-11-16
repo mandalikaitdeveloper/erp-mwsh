@@ -1,4 +1,4 @@
-import { RequestForecastRmReportSchema, ResponseForecastRmReportSchema, type RequestForecastRmReportDTO, type ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { RequestForecastRmPrintReportSchema, RequestForecastRmReportSchema, ResponseForecastRmPrintReportSchema, type RequestForecastRmReportDTO, type ResponseForecastRmPrintReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
@@ -228,5 +228,12 @@ export const listOpenPo = (
 export const exportReportCsv = async (body: RequestForecastRmReportDTO): Promise<Blob> =>
     apiFetchBlob(`/forecast/rm/report/csv`, { method: "POST", json: RequestForecastRmReportSchema.parse(body) });
 
-export const report = async (body: RequestForecastRmReportDTO): Promise<ResponseForecastRmReportDTO> =>
-    ResponseForecastRmReportSchema.parse(await apiFetch<unknown>(`/forecast/rm/report/print`, { method: "POST", json: RequestForecastRmReportSchema.parse(body) }));
+export const report = async (body: RequestForecastRmReportDTO): Promise<ResponseForecastRmPrintReportDTO> => {
+    const request = !body.query?.is_others && body.columns?.includes("rm_name")
+        ? { ...body, columns: [...body.columns, "model_used" as const] }
+        : body;
+    return ResponseForecastRmPrintReportSchema.parse(await apiFetch<unknown>(`/forecast/rm/report/print`, {
+        method: "POST",
+        json: RequestForecastRmPrintReportSchema.parse(request),
+    }));
+};

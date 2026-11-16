@@ -1,5 +1,5 @@
 import { RequestForecastOthersReportSchema, ResponseForecastOthersReportSchema, type RequestForecastOthersReportDTO, type ResponseForecastOthersReportDTO } from "@erp/shared/forecast/forecast.schema";
-import { RequestForecastReportSchema, ResponseForecastReportSchema, type RequestForecastReportDTO, type ResponseForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
+import { RequestForecastPrintReportSchema, RequestForecastReportSchema, ResponseForecastPrintReportSchema, type RequestForecastReportDTO, type ResponseForecastPrintReportDTO } from "@erp/shared/forecast/forecast.schema";
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import {
     QueryForecastSchema,
@@ -132,8 +132,15 @@ export const bulkResetOthers = (
 export const exportReportCsv = async (body: RequestForecastReportDTO): Promise<Blob> =>
     apiFetchBlob(`/forecast/report/csv`, { method: "POST", json: RequestForecastReportSchema.parse(body) });
 
-export const report = async (body: RequestForecastReportDTO): Promise<ResponseForecastReportDTO> =>
-    ResponseForecastReportSchema.parse(await apiFetch<unknown>(`/forecast/report/print`, { method: "POST", json: RequestForecastReportSchema.parse(body) }));
+export const report = async (body: RequestForecastReportDTO): Promise<ResponseForecastPrintReportDTO> => {
+    const request = !body.query?.is_others && body.columns?.includes("fg_name")
+        ? { ...body, columns: [...body.columns, "model_used" as const] }
+        : body;
+    return ResponseForecastPrintReportSchema.parse(await apiFetch<unknown>(`/forecast/report/print`, {
+        method: "POST",
+        json: RequestForecastPrintReportSchema.parse(request),
+    }));
+};
 
 export const exportOthersReportCsv = async (body: RequestForecastOthersReportDTO): Promise<Blob> =>
     apiFetchBlob(`/forecast/others/report/csv`, { method: "POST", json: RequestForecastOthersReportSchema.parse(body) });

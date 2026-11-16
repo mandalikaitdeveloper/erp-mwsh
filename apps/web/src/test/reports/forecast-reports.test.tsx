@@ -114,3 +114,25 @@ it("keeps decimal stock and historical sales while rounding forecast and safety 
     expect(html).toContain(">91<");
     expect(html).toContain(">21<");
 });
+
+it("prints the saved model as one line under the correct FG or RM name", () => {
+    for (const item of [
+        { key: "fg_name", render: renderForecastTableReport, metadata: {}, title: "Forecast FG", label: "Nama FG" },
+        { key: "rm_name", render: renderRmPlanningTableReport, metadata: { po_periods: [] }, title: "Master RM", label: "Nama RM" },
+        { key: "rm_name", render: renderRmPlanningTableReport, metadata: { po_periods: [], group: "FFO" }, title: "Rekomendasi FFO", label: "Nama RM" },
+    ]) {
+        const report = {
+            title: item.title, columns: [{ key: item.key, label: item.label }, { key: "model_used", label: "Model" }],
+            rows: [{ [item.key]: "Produk <script>", model_used: "HOLT_WINTERS" }, { [item.key]: "Produk B", model_used: null }],
+            total: 2, periods: [], history_periods: [], ...item.metadata,
+        };
+        const doc = new DOMParser().parseFromString(item.render(report), "text/html");
+        const names = doc.querySelectorAll("tbody td.name");
+        expect(names[0]?.textContent).toContain("Produk <script>");
+        expect(names[0]?.querySelector(".forecast-model-label")?.textContent).toBe("Model · Holt-Winters");
+        expect(names[0]?.querySelector("script")).toBeNull();
+        expect(names[1]?.textContent).toContain("Produk B");
+        expect(names[1]?.querySelector(".forecast-model-label")).toBeNull();
+        expect(doc.querySelectorAll("thead th")).toHaveLength(2);
+    }
+});
