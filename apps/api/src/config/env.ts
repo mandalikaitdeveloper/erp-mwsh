@@ -35,6 +35,8 @@ const _env = cleanEnv(process.env, {
     ACCESS_TOKEN_TTL_SEC: num({ default: 900 }),
     REFRESH_TOKEN_TTL_SEC: num({ default: 2592000 }),
     REFRESH_COOKIE_NAME: str({ default: "REFRESH-TOKEN" }),
+    // Days a refresh token row stays after its expires_at before the cleanup job deletes it (#341).
+    REFRESH_TOKEN_RETENTION_DAYS: positiveInt({ default: 30 }),
 
     // CORS
     CORS_ORIGINS: str({ default: "http://localhost:3001,http://localhost:3002" }),
