@@ -200,3 +200,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L170 | 2026-11-14 | process | Before you tell the user what a flag does, read every reader of it; a setter name is no evidence. | flag, claim, is_others, others, forecast, setter, reader, domain | active |
 | L171 | 2026-11-14 | docs | Never write a semicolon inside a Mermaid statement; use a comma, because Mermaid ends the statement there. | mermaid, semicolon, sequenceDiagram, syntax, design-board, flow.md | active |
 | L172 | 2026-11-15 | process | When you map tests to tasks by imports, also grep the tests for source files read with Bun.file or readFileSync. | audit, import, Bun.file, readFileSync, N9, test-mapping, plan | active |
+| L173 | 2026-11-16 | database | In a runbook retry after a failed migration precondition, run prisma migrate resolve --rolled-back first. | runbook, migrate resolve, rolled-back, P3009, precondition, backfill, retry | active |

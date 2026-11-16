@@ -52,6 +52,9 @@ bunx prisma migrate status                                           # nothing p
 Before a migration reuses a data statement of an older migration, read that table in the current `schema.prisma` (L096).
 A later migration can move a column to another table, and the old statement then fails halfway.
 
+A migration with precondition checks needs a retry step in its release runbook (L173).
+Run `bunx prisma migrate resolve --rolled-back <migration>` before the next `migrate deploy`, or Prisma refuses it (P3009).
+
 **MUST: read every generated `migration.sql` before you apply or commit it (L014).** Delete every
 `DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
 `--create-only`, so you can read the file before it runs. Known drift: two raw-SQL indexes exist
