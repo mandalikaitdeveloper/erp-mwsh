@@ -46,6 +46,10 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 - An `is_system` account reaches every satellite app; the activity log records each login (Q3).
 - Signing key rotation is an operator step: add the new key, deploy, wait at least the ID token
   lifetime, remove the old key. The user owns the deploy; the plan writes it as a Rollout note.
+- The back-channel logout delivery refuses loopback, link-local, metadata, and multicast addresses
+  after DNS resolution at each attempt. DNS rebinding between that check and the connect stays a
+  residual low risk, because `fetch` cannot pin the resolved address; only an integration admin can
+  set the logout URI (be security review 2026-11-16, F2).
 - If the "End SSO sessions" enqueue fails, the satellite session lasts until its own expiry.
   The error is logged.
 - The Integration API (server-to-server) keeps API keys (spec 2026-10-15 D4). The next
