@@ -49,6 +49,12 @@ Modules: [auth](../modules/auth/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| launch | T1–T3 run 1 | claude:sonnet | `ee0161ebf` → – | `/tmp/retention-follow-ups/run.sh`, `--max-budget-usd 5` | `Outcome: failed`: every Edit denied, no file changed | `/tmp/retention-follow-ups/out.txt`; cause: `Edit(/<abs path>)` is project-relative, an absolute rule needs `//`; probe: `Edit(/tmp/…/p1.txt)` denied, `Edit(//tmp/…/p2.txt)` allowed. Lesson: L172 on its own `docs/` branch (user decision) |
+| launch | T1–T3 run 2 | claude:sonnet | `ee0161ebf` → `a851c93e4` | same runner with `Edit(//<abs path>)` rules | 0, `Outcome: succeeded` | `/tmp/retention-follow-ups/out2.txt` |
+| task | T1 | claude:sonnet | `ee0161ebf` → `3c3b5389c` | `lessons.ts check`; `bun run check:workflow` | 0; 0 error | rule line in `feature-discovery` step 6 item 2; L170 Guard |
+| task | T2 | claude:sonnet | `3c3b5389c` → `052d1a82d` | `lessons.ts check` | 0 | rule bullet in `backend-testing` → Environment and isolation; L171 Guard |
+| task | T3 | claude:sonnet | `052d1a82d` → `a851c93e4` | `git diff --check`; facts against `cleanup.worker.ts:14,19,35-36` | 0 | `docs/modules/auth/flow.md` |
+| verify | T1–T3 recheck | claude:claude-opus-5-5 | `a851c93e4` | `lessons.ts check`; `check:workflow`; `git diff --check`; sentence length; twin grep in `.agents`, `AGENTS.md`, `docs/conventions`, the flow | 0; 0 error; clean; 16 and 18 words; each rule once | session output |
 
 ## Record
 
