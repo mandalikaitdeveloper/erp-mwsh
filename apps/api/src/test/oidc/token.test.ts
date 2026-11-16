@@ -5,6 +5,7 @@ import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { redisClient } from "../../config/redis.js";
 import { authCodeKey } from "../../lib/oidc-code.js";
+import { consumeCode, OAuthError } from "../../modules/oidc/token/token.service.js";
 import { generateSsoSecret } from "../../lib/integration-key.js";
 import { getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { flushRedis } from "../setup.js";
@@ -210,10 +211,10 @@ describe("token endpoint: the code (BR4)", () => {
 
     test("b5-F2: when the code-use record cannot be stored, no token is issued and no session is created (503)", async () => {
         const code = await issueCode(drp.code, user.id);
-        // The code is consumed and its use recorded in one atomic script; that script fails, the rate counters do not.
+        // The code is consumed and its use recorded in one atomic script (the only one with a second key); that script fails, the rate counters do not.
         const original = redisClient.eval.bind(redisClient) as (...args: unknown[]) => Promise<unknown>;
         const evalSpy = spyOn(redisClient, "eval").mockImplementation(((...args: unknown[]) =>
-            String(args[0]).includes("GETDEL") ? Promise.reject(new Error("redis down")) : original(...args)) as never);
+            String(args[0]).includes("KEYS[2]") ? Promise.reject(new Error("redis down")) : original(...args)) as never);
 
         const res = await exchange(code);
 
@@ -229,6 +230,35 @@ describe("token endpoint: the code (BR4)", () => {
         // Fail closed and nothing lost: the code was not consumed, so the app can try the same code again.
         expect(await codeExists(code)).toBe(true);
         expect((await exchange(code)).status).toBe(200);
+    });
+
+    test("r3-F1: when the use marker cannot be written, the code is still there and the answer is 503", async () => {
+        const code = await issueCode(drp.code, user.id);
+        const marker = `${authCodeKey(code)}:used`;
+
+        // A TTL that Redis refuses makes the SET of the marker fail inside the script, after the code was read.
+        // No part of consumeCode is replaced: only the TTL argument is invalid.
+        const failure = await consumeCode(code, "sid-x", drp.code, Number.NaN).catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(OAuthError);
+        expect(failure).toMatchObject({ error: "temporarily_unavailable", statusCode: 503 });
+        expect(await codeExists(code)).toBe(true);
+        expect(await redisClient.exists(marker)).toBe(0);
+        // The same code still works, and once it works it is single use.
+        expect((await exchange(code)).status).toBe(200);
+        expect((await exchange(code)).status).toBe(400);
+    });
+
+    test("consumeCode returns the payload once, writes the marker with the account, and removes the code", async () => {
+        const code = await issueCode(drp.code, user.id);
+
+        const raw = await consumeCode(code, "sid-1", drp.code);
+
+        expect(JSON.parse(raw ?? "{}")).toMatchObject({ account_id: user.id, client_code: drp.code });
+        expect(JSON.parse((await redisClient.get(`${authCodeKey(code)}:used`)) ?? "{}")).toEqual({ sid: "sid-1", account_id: user.id });
+        expect(await codeExists(code)).toBe(false);
+        expect(await consumeCode(code, "sid-2", drp.code)).toBeNull();
+        expect(JSON.parse((await redisClient.get(`${authCodeKey(code)}:used`)) ?? "{}").sid).toBe("sid-1");
     });
 
     test("the code-use record keeps the sid and the account for 600 s so a replay finds the first session", async () => {

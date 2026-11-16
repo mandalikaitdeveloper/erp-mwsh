@@ -106,20 +106,24 @@ const pkceMatches = (verifier: string, challenge: string): boolean => {
 // W-F1: one Lua script consumes the code and records its use in the same step. A replay that finds the code gone is
 // therefore sure to find the record, even while the first exchange has not yet created its session. The record holds
 // the sid and the account, so the replay can wait for the account lock (see endSessionOfUsedCode).
+// r3-F1: Redis does not roll back the writes of a script that fails. So the order is read, write the record, then delete
+// the code: a failing SET (for example out of memory) leaves the code in place, and the code is removed only after
+// the record exists. The script is atomic, so no other call sees the code between the SET and the DEL.
 const CONSUME_CODE_SCRIPT = `
-local raw = redis.call('GETDEL', KEYS[1])
+local raw = redis.call('GET', KEYS[1])
 if not raw then return false end
 local ok, payload = pcall(cjson.decode, raw)
 local accountId = ''
 if ok and type(payload) == 'table' and type(payload['account_id']) == 'string' then accountId = payload['account_id'] end
 redis.call('SET', KEYS[2], cjson.encode({ sid = ARGV[1], account_id = accountId }), 'EX', ARGV[2])
+redis.call('DEL', KEYS[1])
 return raw
 `;
 
 // b5-F2: when the script fails, nothing is consumed and no token is issued (fail closed, 503). The app can use the code again.
-async function consumeCode(code: string, sid: string, clientCode: string): Promise<string | null> {
+export async function consumeCode(code: string, sid: string, clientCode: string, ttlSec = USED_CODE_TTL_SEC): Promise<string | null> {
     try {
-        const raw = (await redisClient.eval(CONSUME_CODE_SCRIPT, 2, authCodeKey(code), usedCodeKey(code), sid, String(USED_CODE_TTL_SEC))) as string | null;
+        const raw = (await redisClient.eval(CONSUME_CODE_SCRIPT, 2, authCodeKey(code), usedCodeKey(code), sid, String(ttlSec))) as string | null;
         return raw ?? null;
     } catch (error) {
         logger.error("OIDC code could not be consumed", { error, client: clientCode });
