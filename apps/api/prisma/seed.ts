@@ -11,6 +11,7 @@ import type { ItemStatus, WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
 import { seedRbac } from "./seed-data/rbac.js";
+import { registryOwnerOfMissingItem } from "./seed-data/item-sku-registry.js";
 import fgFixture from "./seed-data/fg.json" with { type: "json" };
 import rmFixture from "./seed-data/rm.json" with { type: "json" };
 import supplierFixture from "./seed-data/suppliers.json" with { type: "json" };
@@ -206,7 +207,7 @@ async function main() {
         const upsertItem = async (input: {
             sku: string; slug: string; name: string; status: ItemStatus; is_others: boolean;
             category: string | null; unit: string | null;
-        }): Promise<string> => {
+        }): Promise<string | null> => {
             const category = input.category ? await getOrCreateCategory(tx, input.category) : null;
             const unit = input.unit ? await getOrCreateUnit(tx, input.unit) : null;
             const data = {
@@ -224,9 +225,15 @@ async function main() {
                 if (!same) await tx.item.update({ where: { id: existing.id }, data });
                 return existing.id;
             }
+            // IM1: the registry is permanent. A SKU registered to an item that no longer exists is not reused.
+            const owner = await registryOwnerOfMissingItem(tx, input.sku);
+            if (owner) {
+                console.warn("Seed: SKU %s sudah terdaftar di item_sku_registry untuk item %s, item dilewati", input.sku, owner);
+                return null;
+            }
             const id = crypto.randomUUID();
             // IM1: every SKU ever used is registered with its item.
-            await tx.itemSkuRegistry.upsert({ where: { sku: input.sku }, update: {}, create: { sku: input.sku, item_id: id } });
+            await tx.itemSkuRegistry.create({ data: { sku: input.sku, item_id: id } });
             await tx.item.create({ data: { id, sku: input.sku, slug: input.slug, ...data } });
             return id;
         };
@@ -244,6 +251,7 @@ async function main() {
                 sku: fg.code, slug: fg.slug, name: fg.name, status: fg.status,
                 is_others: rm?.is_others ?? false, category: fg.category, unit: fg.unit,
             });
+            if (itemId === null) continue;
             const size = fg.size === null ? null : await getOrCreateSize(tx, fg.size);
             const fgData = { gender: fg.gender, size_id: size?.id ?? null, description: fg.description };
             await tx.finishGoodDetail.upsert({
@@ -260,6 +268,7 @@ async function main() {
                 sku: rm.barcode!, slug: rm.slug, name: rm.name, status: "ACTIVE", is_others: rm.is_others,
                 category: rm.category, unit: rm.unit,
             });
+            if (itemId === null) continue;
             await upsertRmRole(itemId, rm);
         }
     }, { timeout: 120_000 });
@@ -312,7 +321,9 @@ async function main() {
     console.log("Seeding FG forecast parameters (%d)...", FINISH_GOODS.length);
     await prisma.$transaction(async (tx) => {
         for (const item of FINISH_GOODS) {
-            const fg = { id: fgIdByCode.get(item.code)! };
+            const fgId = fgIdByCode.get(item.code);
+            if (!fgId) continue; // skipped above: its SKU belongs to a cleaned item (IM1)
+            const fg = { id: fgId };
             const param = item.forecast_param;
             // fg.json uses legacy fractions; store percentage points and zero
             // EDAR for non-eligible FGs.

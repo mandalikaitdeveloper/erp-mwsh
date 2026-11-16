@@ -192,29 +192,34 @@ const findReplay = async (
  * role or status is read: the anchored FG, the RM of their recipes, and the RM of the Discontinue Work
  * Orders of the month. Roles, status, and Trash are then judged by `loadMaterialRows` on stable rows.
  */
-const MAX_LOCK_PASSES = 3;
+const MAX_LOCK_ATTEMPTS = 3;
 
+/** The lock set changed between the discovery and the lock; the caller restarts the whole transaction. */
+class LockSetChanged extends Error {}
+
+const discoverSaveItemIds = async (tx: Prisma.TransactionClient, period: Period): Promise<string[]> => {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT a.fg_id AS id FROM discontinue_anchors a WHERE a.month = ${period.month} AND a.year = ${period.year}
+        UNION
+        SELECT r.rm_id FROM fg_recipe_items r
+        JOIN discontinue_anchors a ON a.fg_id = r.fg_id AND a.month = ${period.month} AND a.year = ${period.year}
+        UNION
+        SELECT w.rm_id FROM rm_work_orders w WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
+    `);
+    return rows.map((row) => row.id);
+};
+
+/**
+ * One sorted lockItems call over the discovered set, never a second call that adds locks (D14: a later pass
+ * can deadlock with a writer that holds the new RM and waits for ours). A recipe change committed between the
+ * discovery and the lock can add an RM: the set is read again under the locks, and a new id throws
+ * LockSetChanged so that `saveWorkOrders` restarts the whole transaction and locks every id in one call.
+ */
 const lockSaveItems = async (tx: Prisma.TransactionClient, period: Period): Promise<void> => {
-    const locked = new Set<string>();
-    // Pass 1 locks the discovered set in one sorted statement (the order of the recipe writers, which lock the FG
-    // and its RM together). A recipe change committed between the discovery and the lock can add an RM, so the
-    // set is read again under the FG locks: a recipe writer needs the FG lock, so the recipe is frozen from pass 1
-    // on and pass 2 is the last one that finds anything. The loop is bounded all the same.
-    for (let pass = 0; pass < MAX_LOCK_PASSES; pass += 1) {
-        const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            SELECT a.fg_id AS id FROM discontinue_anchors a WHERE a.month = ${period.month} AND a.year = ${period.year}
-            UNION
-            SELECT r.rm_id FROM fg_recipe_items r
-            JOIN discontinue_anchors a ON a.fg_id = r.fg_id AND a.month = ${period.month} AND a.year = ${period.year}
-            UNION
-            SELECT w.rm_id FROM rm_work_orders w WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
-        `);
-        const fresh = rows.map((row) => row.id).filter((id) => !locked.has(id));
-        if (fresh.length === 0) return;
-        await lockItems(tx, fresh);
-        for (const id of fresh) locked.add(id);
-    }
-    throw new ConflictError("Resep berubah terus saat penguncian item, ulangi simpan");
+    const discovered = await discoverSaveItemIds(tx, period);
+    await lockItems(tx, discovered);
+    const known = new Set(discovered);
+    if ((await discoverSaveItemIds(tx, period)).some((id) => !known.has(id))) throw new LockSetChanged();
 };
 
 /**
@@ -313,21 +318,14 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
     const replay = await findReplay(prisma, scope, key, requestHash);
     if (replay) return replay;
     try {
-        return await prisma.$transaction(async (tx): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
-            await lockDiscontinuePeriod(tx, period.month, period.year);
-            // A parallel identical request that held the month lock first has stored its result by now.
-            const concurrent = await findReplay(tx, scope, key, requestHash);
-            if (concurrent) return concurrent;
-            await lockSaveItems(tx, period);
-            const rows = await loadMaterialRows(tx, period);
-            const plan = planSave(rows, await lockSaveRows(tx, rows, period), period);
-            await applySave(tx, plan, period, actor.email);
-            const result = { created: plan.creates.length, updated: plan.updates.length, deleted: plan.deletes.length, skipped: plan.skipped, replayed: false };
-            await tx.discontinueWorkOrderBatch.create({
-                data: { ...period, idempotency_scope: scope, idempotency_key: key, request_hash: requestHash, result, created_by: actor.email },
-            });
-            return result;
-        }, TX_OPTIONS);
+        for (let attempt = 1; ; attempt += 1) {
+            try {
+                return await saveInTransaction(period, scope, key, requestHash, actor);
+            } catch (error) {
+                if (!(error instanceof LockSetChanged)) throw error;
+                if (attempt >= MAX_LOCK_ATTEMPTS) throw new ConflictError("Resep berubah terus saat penguncian item, ulangi simpan");
+            }
+        }
     } catch (error) {
         // The same key of another month ran in parallel under another month lock: its batch row won.
         if (isPrismaUniqueErrorOn(error, "idempotency_key")) {
@@ -337,6 +335,30 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
         }
         throw error;
     }
+};
+
+const saveInTransaction = async (
+    period: Period,
+    scope: string,
+    key: string,
+    requestHash: string,
+    actor: SaveActor,
+): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
+    return prisma.$transaction(async (tx): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
+        await lockDiscontinuePeriod(tx, period.month, period.year);
+        // A parallel identical request that held the month lock first has stored its result by now.
+        const concurrent = await findReplay(tx, scope, key, requestHash);
+        if (concurrent) return concurrent;
+        await lockSaveItems(tx, period);
+        const rows = await loadMaterialRows(tx, period);
+        const plan = planSave(rows, await lockSaveRows(tx, rows, period), period);
+        await applySave(tx, plan, period, actor.email);
+        const result = { created: plan.creates.length, updated: plan.updates.length, deleted: plan.deletes.length, skipped: plan.skipped, replayed: false };
+        await tx.discontinueWorkOrderBatch.create({
+            data: { ...period, idempotency_scope: scope, idempotency_key: key, request_hash: requestHash, result, created_by: actor.email },
+        });
+        return result;
+    }, TX_OPTIONS);
 };
 
 type ReportColumn = (typeof DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS)[number];

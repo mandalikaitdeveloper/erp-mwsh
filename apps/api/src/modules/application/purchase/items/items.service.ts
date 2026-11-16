@@ -76,7 +76,8 @@ export const listItemOptions = async (
             sku: row.sku,
             name: row.name,
             unit: row.unit?.name ?? null,
-            item_kind: roles.length > 0 ? "ROLE" : "GENERAL",
+            // IM2: GENERAL means no role row ever; a removed role row keeps the item ROLE (as po.service lineItemKind).
+            item_kind: row.fg_detail !== null || row.rm_detail !== null ? "ROLE" : "GENERAL",
             roles,
             suppliers: row.supplier_materials.map((material) => ({
                 supplier_slug: material.supplier.slug,
