@@ -23,7 +23,7 @@ Under `apps/api/src/modules/oidc/`, outside `/api/app/*`, like `modules/integrat
 
 | Method | Path | Purpose | Auth | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported` | none | 200 | – | planned |
+| GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported: true`, `backchannel_logout_session_supported: true` (`sid` in every ID and logout token) | none | 200 | – | planned |
 | GET | `/api/oidc/jwks` | External caller: DRP server. Public signing keys (current and previous) | none | 200 | – | planned |
 | POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429 | planned |
 

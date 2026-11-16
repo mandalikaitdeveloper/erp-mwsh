@@ -175,7 +175,7 @@ Out of scope:
 | BR10 | The Integration API keeps the API key scheme of spec D4; this change does not alter it | Q5 | - | planned |
 | BR11 | A satellite login that finds an active ERP session issues the code without asking for the password, and shows no consent screen | Q7 | service | planned |
 | BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | planned |
-| BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when an account is suspended, ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | planned |
+| BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when ERP revokes every refresh family of an account (suspend, role change, password reset), ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | planned |
 | BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | planned |
 | BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | planned |
 | BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | planned |
@@ -207,13 +207,14 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC16 | BR12 | Given B does not hold the DRP key, when B opens the app list, then DRP is not in the list; given B holds it, DRP is in the list | sidebar "Aplikasi" | test |
 | AC17 | BR13 | Given B has sessions in DRP and in a second test app X from ERP, when an admin suspends B, then ERP sends one logout token to DRP and one to X | - | test |
 | AC17b | BR13 | Given B has a DRP session from the laptop ERP session and another from the phone ERP session, when B logs out of ERP on the laptop, then ERP sends a logout token for the laptop `sid` only | - | test |
+| AC17c | BR13 | Given B has a live DRP session, when an admin resets B's password or changes B's Jabatan, then ERP sends a logout token for that session | - | test |
 | AC18 | BR14 | Given the DRP logout endpoint is down, when B logs out of ERP, then the ERP logout succeeds, the job retries, and the last failure is recorded | - | test |
 | AC19 | BR15 | Given any account, when ERP issues an ID token, then the token has exactly the claims of BR15 plus the protocol claims (`iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `sid`) | - | test |
 | AC20 | BR16 | Given DRP's integration client is `SUSPENDED`, when B logs in for DRP, then ERP shows an error and issues no code | `/sso/authorize` | test |
 | AC21 | BR17 | Given B logged in to ERP 29 days ago and the refresh session is live, when B opens DRP, then ERP issues a code without the password | - | test |
 | AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | `/login` | test |
 
-QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b), white box BR1–BR17.
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c), white box BR1–BR17.
 
 ## Abuse cases
 

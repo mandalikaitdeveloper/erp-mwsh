@@ -10,7 +10,6 @@ type.
 erDiagram
     INTEGRATION_CLIENT ||--o{ INTEGRATION_SSO_SECRET : "authenticates with"
     INTEGRATION_CLIENT ||--o{ SSO_SESSION : "has"
-    ACCOUNT ||--o{ SSO_SESSION : "has"
     INTEGRATION_CLIENT {
         string code UK "client_id"
         boolean sso_enabled
@@ -32,7 +31,7 @@ erDiagram
         string id PK
         string sid UK "random, sent to the app"
         string client_id FK
-        string account_id FK
+        string subject "account id, no FK"
         string erp_family_id "RefreshToken.family_id"
         datetime created_at
         datetime ended_at
@@ -46,7 +45,7 @@ erDiagram
 |---|---|---|---|---|
 | `IntegrationClient` (`integration_clients`), extended | One satellite app = one client (Q10). New SSO columns; `sso_redirect_uris` empty when SSO is off | existing `code` unique | existing | planned |
 | `IntegrationSsoSecret` (`integration_sso_secrets`) | Client secret for the token endpoint (D2), separate from `IntegrationApiKey` so the Integration API auth does not change (BR10) | `secret_prefix` unique, `secret_hash` unique; FK `client_id` `onDelete: Restrict` | `@@index([client_id, revoked_at])` | planned |
-| `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and suspend (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; FK `account_id` `onDelete: Cascade` | `@@index([erp_family_id, ended_at])`, `@@index([account_id, ended_at])`, `@@index([ended_at])` | planned |
+| `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and revocation (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; `subject` = account id without a FK, so an account hard delete cannot remove a row whose logout is still pending | `@@index([erp_family_id, ended_at])`, `@@index([subject, ended_at])`, `@@index([ended_at])` | planned |
 
 Not in Postgres: the authorization code. It lives in Redis under a hash of the code, with a
 60 s TTL, and is read once with `GETDEL` (BR4, atomic single use). Signing keys live in the
@@ -66,7 +65,7 @@ environment (ADR 0006).
 |---|---|---|---|
 | `IntegrationClient` SSO columns | `id`, `code` | Each SSO column depends on the client only. `sso_redirect_uris` is a Postgres array: the URIs are matched as a set and never queried alone, like the existing `scopes` column | BCNF |
 | `IntegrationSsoSecret` (`integration_sso_secrets`) | `id`, `secret_prefix`, `secret_hash` | Every column depends on the secret; the client name is not copied | BCNF |
-| `SsoSession` (`sso_sessions`) | `id`, `sid` | `erp_family_id` is a stored link to the ERP session, not a derived value; the refresh rows rotate and may be deleted, so a FK to one `RefreshToken` row is not possible | BCNF |
+| `SsoSession` (`sso_sessions`) | `id`, `sid` | `erp_family_id` is a stored link to the ERP session, not a derived value; the refresh rows rotate and may be deleted, so a FK to one `RefreshToken` row is not possible. `subject` is the account id, kept without a FK for the same reason: the logout token needs it after the account is gone | BCNF |
 
 ## Reference check
 
@@ -82,7 +81,7 @@ environment (ADR 0006).
 | `IntegrationClient` | never deleted (existing); `SUSPENDED` stops SSO (BR16) | – | existing rule |
 | `IntegrationSsoSecret` | revoke (`revoked_at`), never deleted | kept for audit | same as API keys |
 | `SsoSession` | hard delete of rows ended more than 30 days ago, by a daily repeatable job | 30 days after `ended_at` | the row only routes logout; the activity log keeps the login history (BR8) |
-| `Account` hard delete (existing) | `SsoSession` rows cascade | – | the account is already `SUSPENDED` first, so its sessions already ended |
+| `Account` hard delete (existing) | `SsoSession` rows stay (no FK); the 30-day cleanup removes them | 30 days after `ended_at` | the account is `SUSPENDED` first, and its end-session job may still run after the delete (review F2) |
 
 ## Data rules
 
