@@ -137,8 +137,8 @@ The user owns the server deploy. Constraints only:
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-16-erp-sso-provider.md` (black box AC1–AC22 with AC9b, AC11b, AC17b, AC17c; white box BR1–BR17)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `5f1600eb` (T4; `feature/erp-sso-provider` fast-forwarded)
+- Fork SHA (track worktrees start here): `5f1600eb`
 - Base commit: `3e4e2473` (Orca run `run_11ad9d67116d`)
 - Environment per track (O3, 2026-11-16):
 
@@ -168,3 +168,7 @@ The user owns the server deploy. Constraints only:
 | review-PLAN | r1 | codex:gpt-6-luna high | 1885f758 | `codex exec -s read-only` | REVISE · 1885f758 · 3 medium, 1 low | `docs/reviews/2026-11-16-erp-sso-provider-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna high | 1885f758 → 1c80c8dc | `codex exec -s read-only` (delta) | APPROVED · 1c80c8dc · 0 | `docs/reviews/2026-11-16-erp-sso-provider-plan-r2.md` |
 | launch | – | claude:sonnet (Claude 2.1.311, Orca 1.4.259) | 3e4e2473 | worker probe in `/tmp/erp-sso-provider/probe-wt` (throwaway `chore/sso-worker-probe`) | succeeded | two commits e5f7fdd0, ad9ae7fb verified; bun, git, pg_isready, redis-cli exit 0; worktree and branch removed |
+| launch | T4 phase A | claude:sonnet (orca) | 2fe0bd40 | dispatch ctx_c28ba81272da, fix ctx_83416e250437 (format noise undone, `@@index([client_id])` per D02) | succeeded | schema diff 57 insertions, 0 deletions |
+| task | T4 migration create | claude:claude-opus-5-5 (orchestrator) | 2fe0bd40 | `env DATABASE_URL=<flamboyan_sso_be> bunx prisma migrate dev --create-only --name sso_provider` | 0 | `20261116043337_sso_provider`, additive only |
+| task | T4 | claude:sonnet (orca, ctx_1507717297b8) | 2fe0bd40 → 5f1600eb | phase B + contract; caller fix of 4 files approved (option C, flow §6.2 step 4) | succeeded | migrate dev+test; `test:migration` 255 pass; shared gate 1344 pass; `check:parity` 0; turbo typecheck api+web 0; api integration-client 27 pass; web logic 46, ui 16 pass. Orchestrator rerun: shared gate exit 0; checksum 103e1bd9… equal in file, dev, test db. Expected red for T20: `apps/web/src/test/rbac/permission-scopes.test.ts` |
+| hand-off | T6 | claude:claude-opus-5-5 (ARC) | 5f1600eb | contract SHA recorded; next BE, FE (Mikael Aditya N) | done | worker note: piped one gate run once, then reran unpiped (candidate lesson) |

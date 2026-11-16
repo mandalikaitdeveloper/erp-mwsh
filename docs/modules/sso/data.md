@@ -45,7 +45,7 @@ erDiagram
 |---|---|---|---|---|
 | `IntegrationClient` (`integration_clients`), extended | One satellite app = one client (Q10). New SSO columns; `sso_redirect_uris` empty when SSO is off | existing `code` unique | existing | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
 | `IntegrationSsoSecret` (`integration_sso_secrets`) | Client secret for the token endpoint (D2), separate from `IntegrationApiKey` so the Integration API auth does not change (BR10) | `secret_prefix` unique, `secret_hash` unique; FK `client_id` `onDelete: Restrict` | `@@index([client_id, revoked_at])` | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and revocation (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; `subject` = account id without a FK, so an account hard delete cannot remove a row whose logout is still pending | `@@index([erp_family_id, ended_at])`, `@@index([subject, ended_at])`, `@@index([ended_at])` | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and revocation (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; `subject` = account id without a FK, so an account hard delete cannot remove a row whose logout is still pending | `@@index([client_id])` (D02), `@@index([erp_family_id, ended_at])`, `@@index([subject, ended_at])`, `@@index([ended_at])` | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
 
 Not in Postgres: the authorization code. It lives in Redis under a hash of the code, with a
 60 s TTL, and is read once with `GETDEL` (BR4, atomic single use). Signing keys live in the
