@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import http from "node:http";
+import https from "node:https";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import prisma from "../../../config/prisma.js";
@@ -15,9 +17,30 @@ const BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-lo
 
 export type DeliveryResult = { status: "sent" | "skipped" | "failed" };
 export type HostResolver = (host: string) => Promise<string[]>;
-export type DeliveryAttempt = { attemptsMade: number; maxAttempts: number; timeoutMs?: number; resolve?: HostResolver };
+export type PostTarget = { uri: string; address: string; body: string; timeoutMs: number };
+export type PinnedPost = (target: PostTarget) => Promise<{ status: number }>;
+export type DeliveryAttempt = {
+    attemptsMade: number;
+    maxAttempts: number;
+    timeoutMs?: number;
+    resolve?: HostResolver;
+    post?: PinnedPost;
+};
 
 const resolveHost: HostResolver = async (host) => (await lookup(host, { all: true })).map((entry) => entry.address);
+
+const withTimeout = <T>(work: Promise<T>, ms: number, what: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
+        work.then(
+            (value) => { clearTimeout(timer); resolve(value); },
+            (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
+        );
+    });
+
+/** OIDC_BACKCHANNEL_ALLOWED_HOSTS: a comma list of host names, trimmed and lower-case. */
+export const parseAllowedHosts = (raw: string): string[] =>
+    raw.split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
 
 // IPv6 text to 16 bytes, or null. Handles "::" and a trailing dotted IPv4.
 const ipv6Bytes = (address: string): number[] | null => {
@@ -39,16 +62,19 @@ const ipv6Bytes = (address: string): number[] | null => {
 };
 
 /**
- * F2, S21: the addresses that a back-channel logout must never reach: loopback (unless allowed), link-local
- * (169.254.0.0/16 with the cloud metadata address, fe80::/10), 0.0.0.0/8, multicast, and fd00:ec2::254.
- * Other private ranges stay allowed: satellite apps are internal.
+ * S21 with the exception of code review be r1 (b5-F3). Always refused: loopback (unless the caller allows it),
+ * link-local (169.254.0.0/16 with the cloud metadata address, fe80::/10), 0.0.0.0/8, multicast, fd00:ec2::254.
+ * Private ranges (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) are refused unless `allowPrivate` is set,
+ * which the caller sets only for a host in OIDC_BACKCHANNEL_ALLOWED_HOSTS.
  */
-export function isBlockedAddress(address: string, options: { allowLoopback: boolean }): boolean {
+export function isBlockedAddress(address: string, options: { allowLoopback: boolean; allowPrivate: boolean }): boolean {
     const family = isIP(address);
     if (family === 4) {
         const [a = 0, b = 0] = address.split(".").map(Number);
         if (a === 0 || (a === 169 && b === 254) || (a >= 224 && a <= 239)) return true;
-        return a === 127 && !options.allowLoopback;
+        if (a === 127) return !options.allowLoopback;
+        const isPrivate = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+        return isPrivate && !options.allowPrivate;
     }
     if (family === 6) {
         const bytes = ipv6Bytes(address);
@@ -61,21 +87,66 @@ export function isBlockedAddress(address: string, options: { allowLoopback: bool
         if (bytes[0] === 0xff) return true;
         if (bytes[0] === 0xfe && ((bytes[1] ?? 0) & 0xc0) === 0x80) return true;
         const metadata = [0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54];
-        return metadata.every((byte, index) => bytes[index] === byte);
+        if (metadata.every((byte, index) => bytes[index] === byte)) return true;
+        return ((bytes[0] ?? 0) & 0xfe) === 0xfc && !options.allowPrivate;
     }
     return true;
 }
 
-// Resolves the host of the logout URI and refuses the attempt when any address is blocked. A literal IP is checked as is.
-async function assertDeliverableHost(uri: string, resolve: HostResolver): Promise<string | null> {
+// Resolves the host of the logout URI once and checks every address. The caller connects to the returned address.
+// IPv4 comes first: the pinned connection uses one address. A literal IP is checked as is, without a lookup.
+async function checkDeliveryHost(uri: string, resolve: HostResolver, timeoutMs: number): Promise<{ address: string } | { refused: string }> {
     const url = new URL(uri);
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const allowLoopback = url.protocol === "http:" && host === "localhost" && !env.isProduction;
-    const addresses = isIP(host) ? [host] : await resolve(host);
-    if (addresses.length === 0) return "no address";
-    const blocked = addresses.find((address) => isBlockedAddress(address, { allowLoopback }));
-    return blocked === undefined ? null : `blocked address ${blocked}`;
+    const allowPrivate = parseAllowedHosts(env.OIDC_BACKCHANNEL_ALLOWED_HOSTS).includes(host.toLowerCase());
+    const found = isIP(host) ? [host] : await withTimeout(resolve(host), timeoutMs, "DNS lookup");
+    if (found.length === 0) return { refused: "no address" };
+    const blocked = found.find((address) => isBlockedAddress(address, { allowLoopback, allowPrivate }));
+    if (blocked !== undefined) return { refused: `blocked address ${blocked}` };
+    const ordered = [...found.filter((address) => isIP(address) === 4), ...found.filter((address) => isIP(address) === 6)];
+    return { address: ordered[0] ?? found[0] ?? "" };
 }
+
+type LookupCallback = (error: Error | null, address: string | Array<{ address: string; family: number }>, family?: number) => void;
+
+/** The options of the pinned request: the URL host stays the Host header and the TLS server name; `lookup` returns the checked address. */
+export function pinnedRequestOptions(target: PostTarget) {
+    const url = new URL(target.uri);
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const family = isIP(target.address) === 6 ? 6 : 4;
+    return {
+        host,
+        port: url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80,
+        path: `${url.pathname}${url.search}`,
+        method: "POST" as const,
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Length": String(Buffer.byteLength(target.body)),
+            "Cache-Control": "no-store",
+        },
+        // TLS checks the certificate against the original host name; an IP literal has no server name.
+        servername: isIP(host) ? undefined : host,
+        lookup: (_hostname: string, options: { all?: boolean }, callback: LookupCallback) => {
+            if (options.all) callback(null, [{ address: target.address, family }]);
+            else callback(null, target.address, family);
+        },
+    };
+}
+
+/** One POST over node:http(s) to the checked address. No redirect is followed. The timeout covers connect and answer. */
+export const postPinned: PinnedPost = (target) =>
+    new Promise((resolve, reject) => {
+        const options = pinnedRequestOptions(target);
+        const send = new URL(target.uri).protocol === "https:" ? https.request : http.request;
+        const request = send({ ...options, signal: AbortSignal.timeout(target.timeoutMs), timeout: target.timeoutMs }, (response) => {
+            response.resume();
+            resolve({ status: response.statusCode ?? 0 });
+        });
+        request.on("timeout", () => request.destroy(new Error("request timed out")));
+        request.on("error", reject);
+        request.end(target.body);
+    });
 
 /**
  * live → ending (flow.md): sets ended_at once and queues one delivery per ended session.
@@ -142,26 +213,21 @@ export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAtt
     );
 
     let failure: string | null = null;
+    const timeoutMs = attempt.timeoutMs ?? DELIVERY_TIMEOUT_MS;
     try {
-        // No request leaves for a blocked address. DNS can still change between this lookup and the connect: fetch
-        // cannot pin the address, so a rebinding attack stays a residual risk of an admin-set URI.
-        const refused = await assertDeliverableHost(uri, attempt.resolve ?? resolveHost);
-        if (refused) {
-            logger.warn("SSO back-channel logout refused: host address not allowed", { client: session.client.code, sid, reason: refused });
-            throw new Error(refused);
+        const checked = await checkDeliveryHost(uri, attempt.resolve ?? resolveHost, timeoutMs);
+        if ("refused" in checked) {
+            logger.warn("SSO back-channel logout refused: host address not allowed", { client: session.client.code, sid, reason: checked.refused });
+            throw new Error(checked.refused);
         }
-        const response = await fetch(uri, {
-            method: "POST",
-            redirect: "manual",
-            signal: AbortSignal.timeout(attempt.timeoutMs ?? DELIVERY_TIMEOUT_MS),
-            headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-store" },
-            body: new URLSearchParams({ logout_token: logoutToken }).toString(),
+        // The connection goes to the address that was checked: DNS cannot change between the check and the connect (b5-F4).
+        const response = await (attempt.post ?? postPinned)({
+            uri, address: checked.address, timeoutMs, body: new URLSearchParams({ logout_token: logoutToken }).toString(),
         });
         // OIDC Back-Channel Logout 1.0 §2.8: 200 is success. A 3xx is a failure: the redirect is never followed.
         if (response.status !== 200 && response.status !== 204) failure = `status ${response.status}`;
-        await response.body?.cancel();
     } catch (error) {
-        failure = error instanceof Error ? error.name : "UnknownError";
+        failure = error instanceof Error ? error.message : "UnknownError";
     }
 
     if (failure === null) {

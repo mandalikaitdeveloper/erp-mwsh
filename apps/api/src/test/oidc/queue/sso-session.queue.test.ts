@@ -9,7 +9,7 @@ import { oidcSigning } from "../../../lib/oidc-signing.js";
 import {
     bootstrapSsoSessionCleanup, enqueueBackchannelLogout, enqueueEndSsoSessions, getSsoCleanupQueue, getSsoEndQueue, getSsoLogoutQueue,
 } from "../../../queues/sso-session.queue.js";
-import { isBlockedAddress } from "../../../modules/oidc/queue/sso-session.service.js";
+import { isBlockedAddress, parseAllowedHosts, pinnedRequestOptions, postPinned, type PinnedPost } from "../../../modules/oidc/queue/sso-session.service.js";
 import { processEndSsoSessionsJob } from "../../../modules/oidc/queue/sso-end.worker.js";
 import { processBackchannelLogoutJob } from "../../../modules/oidc/queue/sso-logout.worker.js";
 import { processSsoCleanupJob } from "../../../modules/oidc/queue/sso-cleanup.worker.js";
@@ -300,38 +300,58 @@ describe("back-channel logout delivery (AC17, AC18, AB9)", () => {
     });
 });
 
-describe("outbound address check before a delivery (F2, S21)", () => {
+describe("outbound address check before a delivery (S21 exception, b5-F3 and b5-F4)", () => {
     const pending = (client: OidcClientFixture) => makeSession(client, { ended_at: new Date(), logout_status: "PENDING" });
     const resolveTo = (...addresses: string[]) => async () => addresses;
+    const strict = { allowLoopback: false, allowPrivate: false };
+    type Target = { uri: string; address: string; body: string; timeoutMs: number };
+    let posts: Target[] = [];
+    const okPost: PinnedPost = async (target) => { posts.push(target); return { status: 200 }; };
+
+    beforeEach(() => { posts = []; });
+    afterEach(() => { env.OIDC_BACKCHANNEL_ALLOWED_HOSTS = ""; });
 
     test.each([
-        "169.254.169.254", "169.254.0.1", "169.254.255.255", "0.0.0.0", "0.1.2.3", "224.0.0.1", "239.255.255.250",
-        "127.0.0.1", "127.255.255.254", "::1", "::", "fe80::1", "febf::1", "ff02::1", "fd00:ec2::254", "::ffff:169.254.169.254", "::ffff:127.0.0.1",
-    ])("refuses %s", (address) => {
-        expect(isBlockedAddress(address, { allowLoopback: false })).toBe(true);
+        "169.254.169.254", "169.254.0.1", "0.0.0.0", "0.1.2.3", "224.0.0.1", "239.255.255.250",
+        "127.0.0.1", "::1", "::", "fe80::1", "febf::1", "ff02::1", "fd00:ec2::254", "::ffff:169.254.169.254", "::ffff:127.0.0.1",
+    ])("refuses %s always", (address) => {
+        expect(isBlockedAddress(address, strict)).toBe(true);
+        expect(isBlockedAddress(address, { allowLoopback: false, allowPrivate: true })).toBe(true);
     });
 
     test.each([
-        "10.0.0.5", "172.16.4.9", "192.168.1.20", "100.64.0.1", "8.8.8.8", "169.253.1.1", "223.255.255.255",
-        "fd12:3456::1", "fc00::1", "2606:4700::1111", "::ffff:10.0.0.5", "fec0::1",
-    ])("allows %s (internal satellite apps live in private ranges)", (address) => {
-        expect(isBlockedAddress(address, { allowLoopback: false })).toBe(false);
+        "10.0.0.5", "10.255.255.255", "172.16.4.9", "172.31.255.255", "192.168.1.20", "100.64.0.1", "100.127.255.255",
+        "fc00::1", "fd12:3456::1", "::ffff:10.0.0.5", "::ffff:192.168.0.1",
+    ])("refuses the private address %s unless the host is listed", (address) => {
+        expect(isBlockedAddress(address, strict)).toBe(true);
+        expect(isBlockedAddress(address, { allowLoopback: false, allowPrivate: true })).toBe(false);
     });
 
-    test("loopback passes only when the caller allows it, and the link-local ranges never do", () => {
-        expect(isBlockedAddress("127.0.0.1", { allowLoopback: true })).toBe(false);
-        expect(isBlockedAddress("::1", { allowLoopback: true })).toBe(false);
-        expect(isBlockedAddress("169.254.169.254", { allowLoopback: true })).toBe(true);
-        expect(isBlockedAddress("fe80::1", { allowLoopback: true })).toBe(true);
+    test.each(["8.8.8.8", "169.253.1.1", "172.15.0.1", "172.32.0.1", "100.63.255.255", "100.128.0.1", "223.255.255.255", "2606:4700::1111", "fec0::1"])(
+        "allows the public address %s", (address) => {
+            expect(isBlockedAddress(address, strict)).toBe(false);
+        },
+    );
+
+    test("loopback passes only when the caller allows it, and link-local never does", () => {
+        expect(isBlockedAddress("127.0.0.1", { allowLoopback: true, allowPrivate: false })).toBe(false);
+        expect(isBlockedAddress("::1", { allowLoopback: true, allowPrivate: false })).toBe(false);
+        expect(isBlockedAddress("169.254.169.254", { allowLoopback: true, allowPrivate: true })).toBe(true);
+        expect(isBlockedAddress("fe80::1", { allowLoopback: true, allowPrivate: true })).toBe(true);
     });
 
-    test("a host that resolves to the metadata address gets no request, stays PENDING, and logs a warn with the client and the sid", async () => {
+    test("the allowlist is a comma list, trimmed, case-insensitive, and empty by default", () => {
+        expect(parseAllowedHosts("")).toEqual([]);
+        expect(parseAllowedHosts(" Drp.Internal , qc.internal,,")).toEqual(["drp.internal", "qc.internal"]);
+    });
+
+    test("a private address is refused when the host is not listed: no request, the attempt fails, a warn names the client and the sid", async () => {
         const session = await pending(drp);
         const warned = spyOn(logger, "warn");
 
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("169.254.169.254") })).rejects.toThrow();
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40"), post: okPost })).rejects.toThrow();
 
-        expect(received.length).toBe(0);
+        expect(posts).toEqual([]);
         const row = await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } });
         expect(row.logout_status).toBe("PENDING");
         expect(row.logout_attempted_at).not.toBeNull();
@@ -341,62 +361,127 @@ describe("outbound address check before a delivery (F2, S21)", () => {
         warned.mockRestore();
     });
 
-    test("one blocked address among several refuses the attempt", async () => {
+    test("the same private address is delivered to when the host is listed, and the request goes to that checked address", async () => {
+        env.OIDC_BACKCHANNEL_ALLOWED_HOSTS = "LocalHost";
         const session = await pending(drp);
 
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.0.0.5", "fe80::1") })).rejects.toThrow();
+        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40"), post: okPost })).toEqual({ status: "sent" });
 
-        expect(received.length).toBe(0);
+        expect(posts.length).toBe(1);
+        expect(posts[0]).toMatchObject({ uri: drp.logoutUri, address: "10.20.30.40", timeoutMs: 5000 });
+        expect(posts[0]?.body).toContain("logout_token=");
+    });
+
+    test("the metadata, link-local, and multicast addresses are refused even when the host is listed", async () => {
+        env.OIDC_BACKCHANNEL_ALLOWED_HOSTS = "localhost";
+        for (const address of ["169.254.169.254", "fd00:ec2::254", "fe80::1", "224.0.0.1", "0.0.0.0"]) {
+            const session = await pending(drp);
+            await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo(address), post: okPost })).rejects.toThrow();
+        }
+        expect(posts).toEqual([]);
+    });
+
+    test("one blocked address among several refuses the attempt, and the first public address is the one used otherwise", async () => {
+        const blocked = await pending(drp);
+        await expect(processBackchannelLogoutJob(deliveryJob(blocked.sid), { resolve: resolveTo("8.8.8.8", "fe80::1"), post: okPost })).rejects.toThrow();
+        expect(posts).toEqual([]);
+
+        const fine = await pending(drp);
+        await processBackchannelLogoutJob(deliveryJob(fine.sid), { resolve: resolveTo("2606:4700::1111", "8.8.8.8"), post: okPost });
+        expect(posts[0]?.address).toBe("8.8.8.8");
     });
 
     test("the last refused attempt records FAILED", async () => {
         const session = await pending(drp);
 
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 4, 5), { resolve: resolveTo("169.254.169.254") })).rejects.toThrow();
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 4, 5), { resolve: resolveTo("169.254.169.254"), post: okPost })).rejects.toThrow();
 
         expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("FAILED");
     });
 
-    test("a private address is delivered to", async () => {
+    test("http://localhost may resolve to loopback outside production, and IPv4 is preferred", async () => {
         const session = await pending(drp);
 
-        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40") })).toEqual({ status: "sent" });
+        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("::1", "127.0.0.1"), post: okPost })).toEqual({ status: "sent" });
 
-        expect(received.length).toBe(1);
+        expect(posts[0]?.address).toBe("127.0.0.1");
     });
 
-    test("http://localhost may resolve to loopback outside production", async () => {
-        const session = await pending(drp);
-
-        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("127.0.0.1", "::1") })).toEqual({ status: "sent" });
-    });
-
-    test("an IP literal in loopback is refused when the host is not localhost", async () => {
+    test("an IP literal in loopback is refused when the host is not localhost, and a metadata literal is refused without a lookup", async () => {
         const literal = await createOidcClient("qloop", { sso_backchannel_logout_uri: `https://127.0.0.1:${server.port}/logout` });
-        const session = await pending(literal);
-
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid))).rejects.toThrow();
-
-        expect(received.length).toBe(0);
-    });
-
-    test("an IP literal in the metadata range is refused without a lookup", async () => {
-        const literal = await createOidcClient("qmeta", { sso_backchannel_logout_uri: "https://169.254.169.254/logout" });
-        const session = await pending(literal);
+        const meta = await createOidcClient("qmeta", { sso_backchannel_logout_uri: "https://169.254.169.254/logout" });
         let lookedUp = false;
+        const resolve = async () => { lookedUp = true; return ["8.8.8.8"]; };
 
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => { lookedUp = true; return ["10.0.0.5"]; } })).rejects.toThrow();
+        for (const client of [literal, meta]) {
+            const session = await pending(client);
+            await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve, post: okPost })).rejects.toThrow();
+        }
 
         expect(lookedUp).toBe(false);
+        expect(posts).toEqual([]);
     });
 
-    test("a failed lookup fails the attempt without a request", async () => {
+    test("a failed or slow lookup fails the attempt without a request", async () => {
         const session = await pending(drp);
 
-        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => { throw new Error("ENOTFOUND"); } })).rejects.toThrow();
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => { throw new Error("ENOTFOUND"); }, post: okPost })).rejects.toThrow();
+        const started = Date.now();
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { timeoutMs: 100, resolve: () => new Promise<string[]>(() => undefined), post: okPost })).rejects.toThrow();
 
-        expect(received.length).toBe(0);
+        expect(Date.now() - started).toBeLessThan(1000);
+        expect(posts).toEqual([]);
         expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("PENDING");
+    });
+});
+
+describe("pinned transport (b5-F4)", () => {
+    test("connects to the checked address and keeps the original Host header", async () => {
+        const seen: string[] = [];
+        respond = (req) => { seen.push(req.headers.get("host") ?? ""); return new Response("ok"); };
+
+        const result = await postPinned({ uri: `http://pinned.example.test:${server.port}/logout`, address: "127.0.0.1", body: "logout_token=x", timeoutMs: 2000 });
+
+        expect(result.status).toBe(200);
+        expect(seen).toEqual([`pinned.example.test:${server.port}`]);
+        expect(received[0]).toMatchObject({ path: "/logout", body: "logout_token=x" });
+        expect(received[0]?.contentType).toContain("application/x-www-form-urlencoded");
+    });
+
+    test("does not follow a redirect", async () => {
+        let followed = false;
+        const trap = Bun.serve({ port: 0, fetch: () => { followed = true; return new Response("trap"); } });
+        respond = () => new Response(null, { status: 302, headers: { Location: `http://127.0.0.1:${trap.port}/steal` } });
+
+        const result = await postPinned({ uri: `http://pinned.example.test:${server.port}/logout`, address: "127.0.0.1", body: "a=1", timeoutMs: 2000 });
+
+        await trap.stop(true);
+        expect(result.status).toBe(302);
+        expect(followed).toBe(false);
+    });
+
+    test("times out", async () => {
+        respond = () => new Promise((resolve) => setTimeout(() => resolve(new Response("late")), 1500));
+
+        const started = Date.now();
+        await expect(postPinned({ uri: `http://pinned.example.test:${server.port}/logout`, address: "127.0.0.1", body: "a=1", timeoutMs: 100 })).rejects.toThrow();
+
+        expect(Date.now() - started).toBeLessThan(1400);
+    });
+
+    test("the connection options carry the checked address in both lookup forms and the TLS server name", () => {
+        const https = pinnedRequestOptions({ uri: "https://drp.internal.test:8443/logout?x=1", address: "10.0.0.5", body: "a=1", timeoutMs: 5000 });
+        expect(https).toMatchObject({ host: "drp.internal.test", port: 8443, path: "/logout?x=1", method: "POST", servername: "drp.internal.test" });
+        const answers: unknown[] = [];
+        https.lookup("drp.internal.test", { all: true }, (...args: unknown[]) => answers.push(args));
+        https.lookup("drp.internal.test", {}, (...args: unknown[]) => answers.push(args));
+        expect(answers).toEqual([[null, [{ address: "10.0.0.5", family: 4 }]], [null, "10.0.0.5", 4]]);
+
+        const literal = pinnedRequestOptions({ uri: "https://[2606:4700::1111]/logout", address: "2606:4700::1111", body: "a=1", timeoutMs: 5000 });
+        expect(literal.servername).toBeUndefined();
+        const v6: unknown[] = [];
+        literal.lookup("2606:4700::1111", {}, (...args: unknown[]) => v6.push(args));
+        expect(v6).toEqual([[null, "2606:4700::1111", 6]]);
     });
 });
 

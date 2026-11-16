@@ -11,7 +11,7 @@ export const VERIFIER = "v".repeat(64);
 export const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 export const FID = "oidcfam0123456789abcdef012345678";
 
-export type OidcClientFixture = { code: string; clientSecret: string; secretPrefix: string; clientId: string };
+export type OidcClientFixture = { code: string; clientSecret: string; secretPrefix: string; clientId: string; logoutUri: string | null };
 
 export async function createOidcClient(suffix: string, patch: Record<string, unknown> = {}): Promise<OidcClientFixture> {
     const code = `${OIDC_CLIENT_PREFIX}_${suffix}`;
@@ -27,7 +27,7 @@ export async function createOidcClient(suffix: string, patch: Record<string, unk
     await prisma.integrationSsoSecret.create({
         data: { client_id: client.id, secret_prefix: secret.prefix, secret_hash: secret.hash, label: "fixture", created_by: "fixture@test.local" },
     });
-    return { code, clientSecret: secret.clientSecret, secretPrefix: secret.prefix, clientId: client.id };
+    return { code, clientSecret: secret.clientSecret, secretPrefix: secret.prefix, clientId: client.id, logoutUri: client.sso_backchannel_logout_uri };
 }
 
 export type OidcAccountFixture = { id: string; email: string };
