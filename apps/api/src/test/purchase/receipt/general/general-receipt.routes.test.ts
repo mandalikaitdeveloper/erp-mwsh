@@ -42,7 +42,7 @@ afterEach(cleanupGeneralReceiptFixtures);
 
 type Fixture = GeneralPoFixture;
 
-const receive = (token: string, fixture: Fixture, body: Record<string, unknown>) =>
+const receive = async (token: string, fixture: Fixture, body: Record<string, unknown>) =>
     app.request(`/api/app/purchase/po/${fixture.po_slug}/general-receipts`, {
         method: "POST", headers: auth(token), body: JSON.stringify(body),
     });

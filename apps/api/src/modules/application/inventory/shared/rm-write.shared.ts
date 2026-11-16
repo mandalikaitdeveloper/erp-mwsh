@@ -1,29 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import {
-    DEFAULT_RM_Z_VALUE,
     MAX_RM_SUPPLIERS,
     type RequestSupplierMaterialDTO,
 } from "@erp/shared/inventory/rm/rm.schema";
 import { getOrCreateSupplier } from "./supplier-resolve.shared.js";
-
-// Slugs must be unique; collisions append an incrementing suffix. The cap
-// prevents an unbounded scan when a name is pathologically duplicated.
-export const generateRMSlug = async (
-    tx: Prisma.TransactionClient,
-    name: string,
-): Promise<string> => {
-    const base = normalizeSlug(name);
-    let slug = base;
-    let counter = 2;
-    while (await tx.rawMaterial.findFirst({ where: { slug } })) {
-        if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
-        slug = `${base}-${counter++}`;
-    }
-    return slug;
-};
 
 // Resolves every supplier_slug in one query, with the same errors as
 // resolveSupplierBySlug, reported for the first failing entry.
@@ -125,9 +107,8 @@ export const syncSuppliers = async (
     rawMaterialId: string,
     { rows, createdSupplierSlugs }: ResolvedSuppliers,
 ): Promise<string[]> => {
-    await tx.$queryRaw(Prisma.sql`
-        SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
-    `);
+    // N3: the one item lock (IM4). The old raw_materials table is frozen (IM16).
+    await lockItems(tx, [rawMaterialId]);
     await tx.$queryRaw(Prisma.sql`
         SELECT sm.id
         FROM "supplier_materials" sm
@@ -175,52 +156,4 @@ export const syncSuppliers = async (
     });
 
     return createdSupplierSlugs;
-};
-
-export type CreateRMInput = {
-    name: string;
-    unit: string;
-    barcode?: string | null;
-    min_stock?: number | null;
-    raw_mat_category?: string | null;
-    is_others?: boolean;
-    z_value?: number | null;
-    paired_fg_id?: string | null;
-    // The exact unit row of a paired FG (FG README P4), so a unit name with another slug cannot pick another row.
-    unit_id?: number;
-};
-
-// Creates an RM plus its forecast param in one place so every caller
-// (RM module, FG builder) produces structurally identical rows.
-export const createRMWithParams = async (
-    tx: Prisma.TransactionClient,
-    input: CreateRMInput,
-    actorEmail: string,
-): Promise<{ id: string; slug: string }> => {
-    const slug = await generateRMSlug(tx, input.name);
-    const unitId = input.unit_id ?? (await getOrCreateUnit(tx, input.unit)).id;
-    const catId = input.raw_mat_category
-        ? (await getOrCreateRMCategory(tx, input.raw_mat_category)).id
-        : null;
-
-    const created = await tx.rawMaterial.create({
-        data: {
-            slug,
-            barcode: input.barcode ?? null,
-            name: input.name,
-            min_stock: input.min_stock != null ? Number(input.min_stock) : null,
-            unit_id: unitId,
-            raw_mat_categories_id: catId,
-            is_others: input.is_others ?? false,
-            paired_fg_id: input.paired_fg_id ?? null,
-            updated_by: actorEmail,
-        },
-        select: { id: true, slug: true },
-    });
-
-    await tx.rawMaterialForecastParam.create({
-        data: { rm_id: created.id, z_value: input.z_value ?? DEFAULT_RM_Z_VALUE },
-    });
-
-    return created;
 };

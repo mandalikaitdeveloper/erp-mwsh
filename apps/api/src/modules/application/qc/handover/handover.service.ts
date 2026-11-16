@@ -146,7 +146,7 @@ function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
                 const lot = toLotReference(item.lot);
                 // The FG is the same item: the stored fg_id after receive, the lot item before it.
                 const posted = item.fg ? { code: item.fg.item.sku, name: item.fg.item.name } : null;
-                const becomes = row.destination_kind === "FG" ? { code: lot.rm.code, name: lot.rm.name } : null;
+                const becomes = row.destination_kind === "FG" && lot.rm.code !== null ? { code: lot.rm.code, name: lot.rm.name } : null;
                 return { slug: item.slug, lot, qty: toQty(item.qty), fg: posted ?? becomes };
             }),
             approvals: row.approvals.map((approval) => ({

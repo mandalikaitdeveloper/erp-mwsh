@@ -566,6 +566,7 @@ const serializeReportCsv = (report: ResponseTableReportDTO): Buffer => {
     const escape = (value: ReportCellDTO): string => { const text = value === null ? "" : String(value); const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text; return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe; };
     return Buffer.from(`﻿${[report.columns.map(column => escape(column.label)).join(","), ...report.rows.map(row => report.columns.map(column => escape(row[column.key] ?? null)).join(","))].join("\r\n")}\r\n`, "utf8");
 };
+export const reportRekapCsv = async (request: RequestRMIssuanceRekapReportDTO): Promise<Buffer> => serializeReportCsv(await reportRekap(request));
 export const reportCsv = async (request: RequestRMIssuanceReportDTO): Promise<Buffer> => {
     if (request.columns) return serializeReportCsv(await report(request));
     const scoped = await report({ ...request, columns: ["rm_sku", "total_qty"] });

@@ -48,7 +48,7 @@ describe("item retention archive", () => {
         expect(await prisma.itemLegacyRef.count({ where: { item_id: item.id } })).toBe(0);
         const archive = await prisma.itemArchive.findUniqueOrThrow({ where: { id: item.id } });
         expect(archive).toMatchObject({ sku: item.sku, slug: item.slug, name: item.name, status: "ACTIVE", is_others: false });
-        expect(archive.deleted_at.toISOString()).toBe(item.deleted_at?.toISOString());
+        expect(archive.deleted_at.toISOString()).toBe(item.deleted_at?.toISOString() ?? "no deleted_at");
         const snapshot = archive.snapshot as { fg_detail: { item_id: string } | null; rm_detail: { item_id: string } | null; legacy_refs: Array<{ source: string; source_slug: string }> };
         expect(snapshot.fg_detail?.item_id).toBe(item.id);
         expect(snapshot.rm_detail?.item_id).toBe(item.id);

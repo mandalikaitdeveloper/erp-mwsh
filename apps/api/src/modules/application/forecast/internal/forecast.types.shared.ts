@@ -45,13 +45,6 @@ export const FG_ITEM_SELECT = {
     },
 } as const;
 
-/**
- * Plan N1: kept for modules that have not moved yet (recipe T12, rm T13, discontinue T14). Each of
- * them removes its import when it moves; T20 deletes both names. Do not use them in new code.
- */
-export const FORECAST_ELIGIBLE_FG_STATUSES = [FORECAST_ELIGIBLE_ITEM_STATUS] as const;
-export const FG_SELECT = FG_ITEM_SELECT;
-
 type FgItemRow =Prisma.ItemGetPayload<{ select: typeof FG_ITEM_SELECT }>;
 
 /** Flat FG shape the forecast engines read. `code` is the item SKU (wire name kept, IM1). */

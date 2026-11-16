@@ -47,7 +47,8 @@ export type ReverseReceiptInput = {
 
 type ReversalTarget = {
   id: string;
-  receipt: { po_id: string; warehouse_id: string };
+  // null for a general receipt (IM25); it is reversed as a whole through the general receipt endpoint.
+  receipt: { po_id: string; warehouse_id: string | null };
   po_item: { rm_id: string };
 };
 
@@ -167,6 +168,12 @@ const postReversalTransaction = async (
 ): Promise<ReceiptPostResult> => {
   const poId = reversalTarget.receipt.po_id;
   const warehouseId = reversalTarget.receipt.warehouse_id;
+  if (warehouseId === null) {
+    throw new NotFoundError(
+      "Gudang receipt tidak ditemukan",
+      "PURCHASE_RECEIPT_WAREHOUSE_NOT_FOUND",
+    );
+  }
   const sortedRmIds = [reversalTarget.po_item.rm_id].sort();
   const reversalDate = new Date();
   // Reversals are current-period corrections, never historical repostings.

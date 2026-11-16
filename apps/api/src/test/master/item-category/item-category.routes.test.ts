@@ -70,8 +70,8 @@ describe("master category lookups read item_categories", () => {
             }),
         );
 
-        expect(fg.data.items).toEqual(rm.data.items);
-        expect(fg.data.total).toBe(2);
+        expect(fg?.data.items).toEqual(rm?.data.items);
+        expect(fg?.data.total).toBe(2);
     });
 
     test("paginates the one list with take and page", async () => {

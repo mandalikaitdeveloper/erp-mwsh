@@ -61,7 +61,8 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-type Rm = Awaited<ReturnType<typeof createRm>>;
+// A dual-role item (an anchor member, IM2) is passed as the RM too, so only the id is the contract.
+type Rm = Pick<Awaited<ReturnType<typeof createRm>>, "id" | "slug" | "barcode">;
 
 /** One RM in RM_ENGINE mode: anchor forecast of NEED, a stock row, and a Projection that has the RM in its BOM. */
 async function seedRm(stock: number, label = "sup") {
@@ -333,7 +334,7 @@ describe("AC12 for an anchor-group member", () => {
     // The old FG/RM pair is one item with both roles (IM2): its own FG forecast is its own demand (own line, multiplier 1).
     const fg = await createFg({ code: fgCode(`AN${n}`), name: `PRDV Anchor FG ${n}`, status: "ACTIVE", rm_role: true });
     await givePairUnit(fg.id);
-    const member = fg;
+    const member: Rm = { id: fg.id, slug: fg.slug, barcode: fg.sku };
     await prisma.rmAnchorGroup.create({
       data: {
         name: `PRDV Anchor ${n}`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: new Prisma.Decimal(2), safety_percentage: new Prisma.Decimal(0),

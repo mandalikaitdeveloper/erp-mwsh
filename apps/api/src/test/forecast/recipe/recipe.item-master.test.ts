@@ -175,7 +175,7 @@ describe("recipe CSV and print carry the SKU term (IM1b)", () => {
         await recipeService.upsert(fg.slug, { description: "d", items: [{ rm_slug: rm.slug, quantity: 2.5 }] }, ACTOR);
 
         const sheet = (await recipeService.reportCsv({ scope: "ALL", query: { search: `${P}CSV-FG`, recipe_state: "with_recipe" } })).toString("utf8").replace("﻿", "").split("\r\n");
-        const legacy = (await recipeExportService.exportCsv({ search: `${P}CSV-FG`, recipe_state: "with_recipe" })).toString("utf8").replace("﻿", "").split("\r\n");
+        const legacy = (await recipeExportService.exportCsv({ search: `${P}CSV-FG`, recipe_state: "with_recipe", sortBy: "fg_code", sortOrder: "asc" })).toString("utf8").replace("﻿", "").split("\r\n");
 
         for (const lines of [sheet, legacy]) {
             expect(lines[0]).toBe("FG SKU,FG NAME,FG UNIT,DESCRIPTION,RM SKU,RM NAME,RM UNIT,QUANTITY,USE SIZE CALC");

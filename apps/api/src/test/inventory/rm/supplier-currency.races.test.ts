@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { lockItems } from "../../../lib/item-lock.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { bulkUpsertSupplierMaterials } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
@@ -94,12 +95,16 @@ const lockLink = () => Prisma.sql`SELECT id FROM supplier_materials WHERE suppli
 const formWrite = (unitPrice: number, currency: "IDR" | "USD") => () =>
     rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: unitPrice, currency, is_preferred: true }] }, itemActor(ACTOR));
 const formDelete = () => rmService.update(RM.slug, { suppliers: [] }, itemActor(ACTOR));
-const importWrite = (price: number) => () => prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
-    tx,
-    [{ id: RM.id, sku: RM.barcode, op: "update" }],
-    [{ slug: RM.slug, sku: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
-    { [SUPPLIER.code]: supplierId },
-));
+// The import chunk locks its items first (bulkUpsertRawMaterials, IM4); the supplier link write relies on that lock.
+const importWrite = (price: number) => () => prisma.$transaction(async (tx) => {
+    await lockItems(tx, [RM.id]);
+    await bulkUpsertSupplierMaterials(
+        tx,
+        [{ id: RM.id, sku: RM.barcode, op: "update" }],
+        [{ slug: RM.slug, sku: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
+        { [SUPPLIER.code]: supplierId },
+    );
+});
 const draftSync = (unitPrice: number) => () => createDraft({
     supplier_slug: SUPPLIER.slug, po_date: poDate,
     items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }],

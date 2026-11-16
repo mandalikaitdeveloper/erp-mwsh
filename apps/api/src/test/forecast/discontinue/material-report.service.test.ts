@@ -20,7 +20,6 @@ async function seed() {
 }
 
 const CAP = 50_000;
-const BATCH = 1000;
 
 /**
  * One anchored FG with CAP + 1 counted recipe RMs: CAP + 1 real material rows, each with need 1.
@@ -32,17 +31,19 @@ async function seedOverCap(): Promise<string[]> {
   const anchor = await createRm("cap-anchor");
   await setRecipe(fg.id, [{ rm_id: anchor.id, quantity: 1 }]);
   await setAnchor(fg.id, anchor.id, 1);
-  const slugs: string[] = [];
-  for (let start = 0; start < CAP; start += BATCH) {
-    const keys = Array.from({ length: Math.min(BATCH, CAP - start) }, (_, offset) => `cap-${String(start + offset).padStart(5, "0")}`);
-    const rms = await prisma.item.createManyAndReturn({
-      data: keys.map((key) => ({ slug: `fdisc-rm-${key}`, sku: `FDISC-RM-${key}`, name: `FDISC RM ${key}`, unit_id: anchor.unit_id, updated_by: ACTOR })),
-      select: { id: true, slug: true },
-    });
-    await prisma.rawMaterialDetail.createMany({ data: rms.map((rm) => ({ item_id: rm.id })) });
-    await prisma.fGRecipeItem.createMany({ data: rms.map((rm) => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1 })) });
-    slugs.push(...rms.map((rm) => rm.slug));
-  }
+  // Set-based insert: 50,000 batched Prisma writes took 30 s and timed out under load (D09).
+  await prisma.$executeRaw`
+    INSERT INTO items(id, slug, sku, name, unit_id, updated_by, created_at, updated_at)
+    SELECT 'fdisc-cap-' || n, 'fdisc-rm-cap-' || LPAD(n::text, 5, '0'), 'FDISC-RM-cap-' || LPAD(n::text, 5, '0'),
+           'FDISC RM cap-' || LPAD(n::text, 5, '0'), ${anchor.unit_id}, ${ACTOR}, NOW(), NOW()
+    FROM generate_series(0, ${CAP - 1}) AS n`;
+  await prisma.$executeRaw`
+    INSERT INTO raw_material_details(item_id, created_at, updated_at)
+    SELECT id, NOW(), NOW() FROM items WHERE id LIKE 'fdisc-cap-%'`;
+  await prisma.$executeRaw`
+    INSERT INTO fg_recipe_items(fg_id, rm_id, quantity, created_at, updated_at)
+    SELECT ${fg.id}, id, 1, NOW(), NOW() FROM items WHERE id LIKE 'fdisc-cap-%'`;
+  const slugs = Array.from({ length: CAP }, (_, n) => `fdisc-rm-cap-${String(n).padStart(5, "0")}`);
   return slugs;
 }
 
@@ -87,7 +88,7 @@ describe("BR12 material CSV", () => {
 
   test("S18 on real rows: ALL over 50,000 is 400 before any row read; SELECTED 50,000 succeeds", async () => {
     const selected = await seedOverCap();
-
+   
     // The Prisma call count shows the count is the only call: no row read starts.
     const over = createPrismaCallCounter(prisma);
     const refused = buildMaterialReportCsv(over.db, { scope: "ALL", query: { ...PERIOD } });

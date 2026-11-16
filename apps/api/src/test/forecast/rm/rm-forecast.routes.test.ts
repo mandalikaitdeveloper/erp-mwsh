@@ -197,7 +197,7 @@ async function seedRecipeLinkedRm(suffix: string, opts: {
     useSizeCalc?: boolean;
     fgDeleted?: boolean;
     fgIsOthers?: boolean;
-    fgStatus?: "ACTIVE" | "PENDING";
+    fgStatus?: "ACTIVE" | "NEW_LAUNCHING";
     quantity?: number;
     seedOwnRmIssuance?: boolean;
 } = {}) {

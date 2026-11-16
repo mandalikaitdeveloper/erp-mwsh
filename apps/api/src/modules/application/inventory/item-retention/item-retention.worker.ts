@@ -54,7 +54,7 @@ export async function processItemRetentionJob(
 }
 
 export function createItemRetentionWorker(): Worker<ItemRetentionJobData> {
-    return new Worker<ItemRetentionJobData>(QUEUES.ITEM_RETENTION, processItemRetentionJob, {
+    return new Worker<ItemRetentionJobData>(QUEUES.ITEM_RETENTION, (job) => processItemRetentionJob(job), {
         connection: bullConnection,
         concurrency: 1,
         lockDuration: 600_000,

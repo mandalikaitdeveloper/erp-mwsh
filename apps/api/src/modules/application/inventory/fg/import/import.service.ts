@@ -169,7 +169,7 @@ const annotateRows = async (validRows: FGImportPreviewRow[]): Promise<void> => {
             continue;
         }
         if (decision.kind === "create") pr.warnings.push("SKU baru — akan di-create");
-        else {
+        else if (decision.kind === "update") {
             // A slug match is the exact row of an export: no warning, as before.
             if (!pr.slug) pr.warnings.push("SKU sudah ada — akan di-update");
             if (decision.addRole) pr.warnings.push("Barang belum punya peran FG — peran FG akan ditambahkan");

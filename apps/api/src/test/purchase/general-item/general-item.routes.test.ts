@@ -19,7 +19,7 @@ import { GI_PREFIX, GI_SLUG, cleanupGeneralFixtures, linkSupplier, seedGeneral, 
  */
 
 const BASE = "/api/app/purchase/general-items";
-const ALL_PERMS = getAllPermissions().map((p) => p.key);
+const ALL_PERMS: PermissionKey[] = getAllPermissions().map((p) => p.key as PermissionKey);
 
 const token = (perms: readonly PermissionKey[], isSystem = false) => encryptAccess({
     sub: isSystem ? TEST_SUPERADMIN_ID : TEST_STAFF_ID,
@@ -57,7 +57,7 @@ const dataOf = async <T>(res: Response) => ((await res.json()) as { data: T }).d
 
 const create = (body: unknown, t = writerToken) => app.request(BASE, { method: "POST", headers: json(t), body: JSON.stringify(body) });
 const patch = (slug: string, body: unknown, t = writerToken) => app.request(`${BASE}/${slug}`, { method: "PATCH", headers: json(t), body: JSON.stringify(body) });
-const setStatus = (slug: string, status: string, t = writerToken) => app.request(`${BASE}/status/${slug}`, { method: "PATCH", headers: json(t), body: JSON.stringify({ status }) });
+const setStatus = async (slug: string, status: string, t = writerToken) => app.request(`${BASE}/status/${slug}`, { method: "PATCH", headers: json(t), body: JSON.stringify({ status }) });
 const trash = (slug: string, t = deleterToken) => app.request(`${BASE}/${slug}`, { method: "DELETE", headers: auth(t) });
 const restore = (slug: string, t = deleterToken) => app.request(`${BASE}/restore/${slug}`, { method: "PATCH", headers: auth(t) });
 const clean = (t = deleterToken) => app.request(`${BASE}/clean`, { method: "DELETE", headers: auth(t) });

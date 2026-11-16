@@ -13,6 +13,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import fgFixture from "../prisma/seed-data/fg.json" with { type: "json" };
 import prisma from "../src/config/prisma.js";
+import { lockItems } from "../src/lib/item-lock.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import {
     buildForecastGroupSeedPlans,
@@ -129,21 +130,22 @@ const readSnapshot = async (
     tx: Prisma.TransactionClient,
     codes: string[],
 ): Promise<PercentageRepairSnapshot[]> => {
-    const rows = await tx.finishGood.findMany({
-        where: { code: { in: codes } },
-        select: { id: true, code: true, status: true, deleted_at: true,
-            forecast_param: { select: {
+    // An FG is an item with the FG role (IM1): the code is the SKU, the params hang on the role row.
+    const rows = await tx.item.findMany({
+        where: { sku: { in: codes }, fg_detail: { isNot: null } },
+        select: { id: true, sku: true, status: true, deleted_at: true,
+            fg_detail: { select: { forecast_param: { select: {
                 distribution_percentage: true, reference_distribution_percentage: true,
                 safety_percentage: true, forecast_group_id: true, forecast_role: true,
                 forecast_group: { select: { name_key: true, created_by: true } },
-            } },
+            } } } },
         },
-        orderBy: { code: "asc" },
+        orderBy: { sku: "asc" },
     });
     return rows.flatMap((fg) => {
-        const p = fg.forecast_param;
+        const p = fg.fg_detail?.forecast_param;
         return p ? [{
-            fg_id: fg.id, code: fg.code, status: fg.status, deleted_at: fg.deleted_at,
+            fg_id: fg.id, code: fg.sku, status: fg.status, deleted_at: fg.deleted_at,
             group_id: p.forecast_group_id, group_created_by: p.forecast_group?.created_by ?? null,
             group_name_key: p.forecast_group?.name_key ?? null, role: p.forecast_role,
             distribution_percentage: Number(p.distribution_percentage),
@@ -203,18 +205,18 @@ export async function repairPercentageDataInTransaction(
         }
     }
     // Lock current status and assignments before deriving eligibility and ownership.
-    await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM finish_goods WHERE code = ANY(${codes}::text[]) ORDER BY id FOR UPDATE
-    `;
+    // N3: the item lock first (IM4), then the parameter rows, then the groups.
+    const itemRows = await tx.item.findMany({ where: { sku: { in: codes } }, select: { id: true } });
+    await lockItems(tx, itemRows.map((row) => row.id));
     await tx.$queryRaw<Array<{ fg_id: string }>>`
         SELECT p.fg_id FROM finish_good_forecast_params p
-        JOIN finish_goods f ON f.id = p.fg_id
-        WHERE f.code = ANY(${codes}::text[]) ORDER BY p.fg_id FOR UPDATE OF p
+        JOIN items i ON i.id = p.fg_id
+        WHERE i.sku = ANY(${codes}::text[]) ORDER BY p.fg_id FOR UPDATE OF p
     `;
     await tx.$queryRaw<Array<{ id: string }>>`
         SELECT g.id FROM forecast_groups g
         WHERE g.id IN (SELECT p.forecast_group_id FROM finish_good_forecast_params p
-            JOIN finish_goods f ON f.id = p.fg_id WHERE f.code = ANY(${codes}::text[]))
+            JOIN items i ON i.id = p.fg_id WHERE i.sku = ANY(${codes}::text[]))
         ORDER BY g.id FOR UPDATE
     `;
     const before = await readSnapshot(tx, codes);
@@ -256,12 +258,12 @@ export async function repairPercentageDataInTransaction(
     }
     const totals = new Map<string, { group_name_key: string; role: string; edar: number }>();
     const groupNameKeys = [...new Set(after.flatMap((row) => row.group_name_key ? [row.group_name_key] : []))];
-    const groupMembers = await tx.finishGood.findMany({
-        where: { forecast_param: { is: { forecast_group: { is: { name_key: { in: groupNameKeys } } } } } },
-        select: { code: true },
+    const groupMembers = await tx.item.findMany({
+        where: { fg_detail: { is: { forecast_param: { is: { forecast_group: { is: { name_key: { in: groupNameKeys } } } } } } } },
+        select: { sku: true },
     });
     // Totals include untouched non-fixture members of affected groups as well.
-    const totalRows = new Map((await readSnapshot(tx, groupMembers.map((row) => row.code))).map((row) => [row.code, row]));
+    const totalRows = new Map((await readSnapshot(tx, groupMembers.map((row) => row.sku))).map((row) => [row.code, row]));
     for (const row of after) totalRows.set(row.code, row);
     for (const row of totalRows.values()) {
         if (row.deleted_at || !row.group_name_key || !row.role || resolveSeedEdar(1, row.status) === 0) continue;

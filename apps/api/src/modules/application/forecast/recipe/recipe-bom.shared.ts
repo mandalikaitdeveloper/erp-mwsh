@@ -8,7 +8,7 @@ import {
 } from "../internal/forecast.mapper.utils.js";
 import { shiftMonth } from "../internal/forecast.period.utils.js";
 import { loadForecastOutletSafetyStock } from "../internal/forecast.outlet-safety-stock.shared.js";
-import { loadOpeningItemStock } from "./recipe-stock.shared.js";
+import { loadOpeningFgStock } from "../internal/forecast.stock.shared.js";
 import { makeZeroSalesHistory, type ForecastPeriod } from "../internal/forecast.types.shared.js";
 import { allocateBomForecast, calculateBomSafety } from "../../../../lib/planning/recipe-bom.utils.js";
 import type { BomAmount, BomFgProjection, BomProjectionMonth } from "../../../../lib/planning/recipe-bom.utils.js";
@@ -141,7 +141,7 @@ export const loadBomProjection = async (
         OR: windowPeriods.map((month) => ({ year: month.year, month: month.month })),
       },
     }),
-    loadOpeningItemStock(db, eligibleIds, period.start_month, period.start_year),
+    loadOpeningFgStock(db, eligibleIds, period.start_month, period.start_year),
     db.itemIssuance.groupBy({
       by: ["item_id", "year", "month"] as ["item_id", "year", "month"],
       _sum: { qty: true },

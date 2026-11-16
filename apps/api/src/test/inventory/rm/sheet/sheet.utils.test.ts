@@ -139,7 +139,7 @@ describe("rmToDataRow", () => {
     });
 
     test("col E: null unit returns empty string", () => {
-        const row = rmToDataRow(makeRM({ unit: null, unit_id: null }));
+        const row = rmToDataRow(makeRM({ unit: null }));
         expect(row[3]).toBe("");
     });
 

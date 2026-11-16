@@ -215,7 +215,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
         expect(rows[0]?.reason).toBe("mundur");
         expect(rows[2]?.reason).toBeNull();
         const mapped = (await detail(slug, systemActor)).approvals?.at(-1)?.corrections.find((row) => row.field === "ordered_qty");
-        const rm = await rmItems.findFirstOrThrow({ where: { slug: rmSlug }, select: { barcode: true, name: true } });
+        const rm = await rmItems.findFirstOrThrow({ where: { slug: rmSlug } });
         expect(mapped).toMatchObject({ is_legacy: false, anchor_rm_slug: rmSlug, anchor_label: `${rm.barcode} · ${rm.name}` });
     });
 

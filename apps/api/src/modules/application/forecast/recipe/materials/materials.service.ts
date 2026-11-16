@@ -3,7 +3,7 @@ import prisma from "../../../../../config/prisma.js";
 import { itemNotFound } from "../../../inventory/shared/item-access.shared.js";
 import { resolveItemId } from "../../../inventory/shared/item-resolve.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalItemStock } from "../recipe-stock.shared.js";
+import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import { loadBomProjection, loadBomSafetyMode, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
@@ -83,7 +83,7 @@ export const detail = async (
 
         // Legacy detail uses the selected month only; booking is unavailable in this domain.
         // Only GOOD outside QC warehouses is operational stock (ST-08).
-        const stockTotal = await loadOperationalItemStock(tx, [rm.id], query.start_month, query.start_year);
+        const stockTotal = await loadOperationalRmStock(tx, [rm.id], query.start_month, query.start_year);
         const stock = Math.max(0, stockTotal.get(rm.id) ?? 0);
 
         const historyPeriods = Array.from({ length: HISTORY_MONTHS }, (_, index) =>

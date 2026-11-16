@@ -179,7 +179,8 @@ export const fx = {
         async findUniqueOrThrow({ where }: { where: { id: string } | { slug: string } }): Promise<FxRm> {
             return asRm(await prisma.item.findUniqueOrThrow({ where }));
         },
-        async findMany({ where }: { where: Where }): Promise<FxRm[]> {
+        // `select` is accepted for the old call shape; the full FxRm is returned.
+        async findMany({ where }: { where: Where; select?: Where }): Promise<FxRm[]> {
             return (await prisma.item.findMany({ where: mapWhere(where) as Prisma.ItemWhereInput })).map(asRm);
         },
         async count({ where }: { where: Where }): Promise<number> {

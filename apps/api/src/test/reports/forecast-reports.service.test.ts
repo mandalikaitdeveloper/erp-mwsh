@@ -147,6 +147,8 @@ test("RM report preserves Master and group projections and valid 50k Others sele
     // 50,000 Others RM items with their RM role rows (items.sku is the old barcode, IM1).
     await prisma.$executeRaw`INSERT INTO items(id,slug,sku,name,is_others,created_at,updated_at) SELECT ${largePrefix} || n::text, ${largePrefix} || n::text, ${largePrefix} || LPAD(n::text,5,'0'), ${largePrefix} || n::text, TRUE, NOW(), NOW() FROM generate_series(1,50000) AS n`;
     await prisma.$executeRaw`INSERT INTO raw_material_details(item_id,created_at,updated_at) SELECT id, NOW(), NOW() FROM items WHERE slug LIKE ${largePrefix + "%"}`;
+    // Autovacuum has not seen the bulk insert yet: fresh statistics keep the 50,000-row plan stable under load.
+    await prisma.$executeRaw`ANALYZE items, raw_material_details`;
     const selected = Array.from({ length: 50_000 }, (_, i) => `${largePrefix}${i + 1}`);
     const others = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: selected, query: { ...period, is_others: true, search: largePrefix }, columns: ["rm_code"] });
     expect(others.total).toBe(50_000);

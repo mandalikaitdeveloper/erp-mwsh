@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FGStatus, GENDER, OutletType, SupplierCurrency, SupplierSource, WarehouseType } from "@prisma/client";
+import { GENDER, ItemStatus, OutletType, SupplierCurrency, SupplierSource, WarehouseType } from "@prisma/client";
 
 const text = z.string().min(1);
 const numeric = z.number().finite();
@@ -10,7 +10,7 @@ const channel = z.enum(["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B",
 export const seedFixturesSchema = z.object({
     "fg.json": z.array(z.object({
         code: text.regex(/-(GOR|HOL)$/, "FG code must end in -GOR or -HOL"), slug: text,
-        name: text, gender: z.enum(GENDER), status: z.enum(FGStatus), description: z.string().nullable(),
+        name: text, gender: z.enum(GENDER), status: z.enum(ItemStatus), description: z.string().nullable(),
         category: text, size: numeric.nullable(), unit: z.string().nullable(),
         forecast_param: z.object({
             z_value: numeric.nullable(), lead_time: z.number().int().nullable(),

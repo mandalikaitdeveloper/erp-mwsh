@@ -77,7 +77,8 @@ export type ReceiptSummaryPayload = {
     slug: string;
     receipt_number: string;
     type: "RECEIPT" | "REVERSAL";
-    warehouse: { slug: string; name: string };
+    // A general receipt has no warehouse (T27: no QC, no stock).
+    warehouse: { slug: string; name: string } | null;
     receipt_date: Date;
     original_receipt_slug: string | null;
     created_by: string;

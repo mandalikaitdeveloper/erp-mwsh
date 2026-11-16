@@ -63,12 +63,13 @@ export const createGeneralReceiptHandler = async (c: PurchaseContext) => {
   const actor = c.get("user");
   // The service writes the activity log inside its transaction (one line per effect, none on a replay).
   const result = await createGeneralReceipt(poSlug, body, actor.email, actor);
+  const data = result.data;
   if (result.created && !result.auditLogged) await logActivity(
     c,
     "CREATE",
-    `Posted general receipt ${result.data.receipt_number} for PO ${result.data.po_slug}`,
+    `Posted general receipt ${data.receipt_number} for PO ${data.po_slug}`,
   );
-  return sendSuccess(c, result.data, 201);
+  return sendSuccess(c, data, 201);
 };
 
 export const reverseGeneralReceiptHandler = async (c: PurchaseContext) => {
@@ -78,10 +79,11 @@ export const reverseGeneralReceiptHandler = async (c: PurchaseContext) => {
   const body = getValidated<RequestReverseGeneralReceiptDTO>(c, "json");
   const actor = c.get("user");
   const result = await reverseGeneralReceipt(poSlug, receipt_slug, body, actor.email, actor);
+  const data = result.data;
   if (result.created && !result.auditLogged) await logActivity(
     c,
     "UPDATE",
-    `Reversed general receipt as ${result.data.receipt_number} for PO ${result.data.po_slug}`,
+    `Reversed general receipt as ${data.receipt_number} for PO ${data.po_slug}`,
   );
-  return sendSuccess(c, result.data, 201);
+  return sendSuccess(c, data, 201);
 };

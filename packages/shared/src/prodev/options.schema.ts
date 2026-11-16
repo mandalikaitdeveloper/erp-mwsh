@@ -95,7 +95,7 @@ export type QueryProdevReferenceMemberDTO = z.infer<typeof QueryProdevReferenceM
 export const ResponseProdevReferenceMemberSchema = z.object({
   ...prodevFgRef,
   role: prodevRole,
-  status: z.enum(["ACTIVE", "FAVOURITE"]),
+  status: z.enum(["ACTIVE"]),
   gender: GenderEnumSchema,
   sales: z.array(prodevSalesMonth).max(12),
 });

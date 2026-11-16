@@ -97,7 +97,7 @@ describe("a new FG of Prodev is an FG-only item (IM1, IM2)", () => {
     const code = fgCode("NEW1");
 
     const projection = await projectionService.create({
-      group: { mode: "NEW", name: `${PRDV} NEW1`, gender: "UNISEX" },
+      group: { mode: "NEW", name: `${PRDV} NEW1`, abbreviation: "NWA", gender: "UNISEX" },
       reference_group_id: referenceGroup.id,
       launch_month: LAUNCH.month,
       launch_year: LAUNCH.year,
@@ -120,7 +120,7 @@ describe("a new FG of Prodev is an FG-only item (IM1, IM2)", () => {
     const taken = await createFg({ code: fgCode("NEW2TAKEN"), name: `${PRDV} taken`, status: "ACTIVE", deleted: true });
 
     await expect(projectionService.create({
-      group: { mode: "NEW", name: `${PRDV} NEW2`, gender: "UNISEX" },
+      group: { mode: "NEW", name: `${PRDV} NEW2`, abbreviation: "NWB", gender: "UNISEX" },
       reference_group_id: referenceGroup.id,
       launch_month: LAUNCH.month,
       launch_year: LAUNCH.year,

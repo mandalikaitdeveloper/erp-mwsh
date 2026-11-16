@@ -40,7 +40,7 @@ type FxFgUpdate = Partial<Pick<FxFgCreate, "code" | "name" | "status" | "is_othe
 type FxFgWhere = { id: string } | { id: { in: string[] } };
 
 type FxIssuanceCreate = Omit<Prisma.ItemIssuanceUncheckedCreateInput, "item_id"> & { fg_id: string };
-type FxIssuanceWhere = { fg_id: string } | { fg_id_channel_id_year_month: { fg_id: string; channel_id: number; year: number; month: number } };
+type FxIssuanceWhere = { fg_id: string; year?: number; month?: number } | { fg_id_channel_id_year_month: { fg_id: string; channel_id: number; year: number; month: number } };
 type FxStockCreate = Omit<Prisma.ItemStockUncheckedCreateInput, "item_id"> & { fg_id: string };
 
 const asFinishGood = (item: { id: string; category_id: number | null; sku: string; slug: string; name: string; status: ItemStatus; is_others: boolean; deleted_at: Date | null }): FxFinishGood => ({
@@ -95,7 +95,7 @@ const toItemStock = (data: FxStockCreate): Prisma.ItemStockUncheckedCreateInput 
 
 const issuanceWhere = (where: FxIssuanceWhere): Prisma.ItemIssuanceWhereInput =>
     "fg_id" in where
-        ? { item_id: where.fg_id }
+        ? { item_id: where.fg_id, ...(where.year !== undefined ? { year: where.year } : {}), ...(where.month !== undefined ? { month: where.month } : {}) }
         : {
               item_id: where.fg_id_channel_id_year_month.fg_id,
               channel_id: where.fg_id_channel_id_year_month.channel_id,
@@ -158,7 +158,7 @@ export const fx = {
             return { count: await updateFinishGoods(where, data) };
         },
         /** Ids of the FG items with a SKU prefix. */
-        async findMany({ where }: { where: { code: { startsWith: string } } }): Promise<Array<{ id: string }>> {
+        async findMany({ where }: { where: { code: { startsWith: string } }; select?: { id: true } }): Promise<Array<{ id: string }>> {
             return prisma.item.findMany({ where: { sku: { startsWith: where.code.startsWith } }, select: { id: true } });
         },
         async findUniqueOrThrow({ where }: { where: { id: string } }): Promise<FxFinishGood> {

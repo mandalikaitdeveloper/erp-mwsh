@@ -40,25 +40,31 @@ export async function seedItem(input: SeedItemInput) {
     return item;
 }
 
+const DELETE_CHUNK = 5000;
+
 /** Deletes items and every test child row that restricts them. The registry rows go too (test data only). */
 export async function deleteItems(where: Prisma.ItemWhereInput): Promise<void> {
     const items = await prisma.item.findMany({ where, select: { id: true, sku: true } });
     if (items.length === 0) return;
-    const ids = items.map((item) => item.id);
-    await prisma.prodevProjectionMember.deleteMany({ where: { OR: [{ fg_id: { in: ids } }, { reference_fg_id: { in: ids } }] } });
-    await prisma.forecast.deleteMany({ where: { fg_id: { in: ids } } });
-    await prisma.stockMovement.deleteMany({ where: { item_id: { in: ids } } });
-    await prisma.itemStock.deleteMany({ where: { item_id: { in: ids } } });
-    await prisma.itemIssuance.deleteMany({ where: { item_id: { in: ids } } });
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: ids } } });
-    await prisma.rmAnchorGroupItem.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg_id: { in: ids } } });
-    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.finishGoodDetail.deleteMany({ where: { item_id: { in: ids } } });
-    await prisma.rawMaterialDetail.deleteMany({ where: { item_id: { in: ids } } });
-    await prisma.item.deleteMany({ where: { id: { in: ids } } });
-    await prisma.itemSkuRegistry.deleteMany({ where: { sku: { in: items.map((item) => item.sku) } } });
-    await prisma.itemCatalogTombstone.deleteMany({ where: { fg_id: { in: ids } } });
+    // Postgres allows 32,767 bind parameters per statement: delete in chunks, so a large fixture never hits it.
+    for (let start = 0; start < items.length; start += DELETE_CHUNK) {
+        const chunk = items.slice(start, start + DELETE_CHUNK);
+        const ids = chunk.map((item) => item.id);
+        await prisma.prodevProjectionMember.deleteMany({ where: { OR: [{ fg_id: { in: ids } }, { reference_fg_id: { in: ids } }] } });
+        await prisma.forecast.deleteMany({ where: { fg_id: { in: ids } } });
+        await prisma.stockMovement.deleteMany({ where: { item_id: { in: ids } } });
+        await prisma.itemStock.deleteMany({ where: { item_id: { in: ids } } });
+        await prisma.itemIssuance.deleteMany({ where: { item_id: { in: ids } } });
+        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: ids } } });
+        await prisma.rmAnchorGroupItem.deleteMany({ where: { rm_id: { in: ids } } });
+        await prisma.finishGoodForecastParam.deleteMany({ where: { fg_id: { in: ids } } });
+        await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: ids } } });
+        await prisma.finishGoodDetail.deleteMany({ where: { item_id: { in: ids } } });
+        await prisma.rawMaterialDetail.deleteMany({ where: { item_id: { in: ids } } });
+        await prisma.item.deleteMany({ where: { id: { in: ids } } });
+        await prisma.itemSkuRegistry.deleteMany({ where: { sku: { in: chunk.map((item) => item.sku) } } });
+        await prisma.itemCatalogTombstone.deleteMany({ where: { fg_id: { in: ids } } });
+    }
 }
 
 /** Removes registry and tombstone rows left by a clean Trash of test items (IM1, IM22: production never deletes them). */

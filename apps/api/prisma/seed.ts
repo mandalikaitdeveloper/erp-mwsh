@@ -3,12 +3,11 @@ import {
     getOrCreateSize,
     getOrCreateCategory,
     getOrCreateUnit,
-    getOrCreateRMCategory,
 } from "../src/lib/get-or-create.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
 import { assertSeedTarget } from "../src/lib/seed-guard.js";
-import type { WarehouseType } from "@prisma/client";
+import type { ItemStatus, WarehouseType } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { seedPurchaseChargeCategories } from "./seed-data/purchase-charge-categories.js";
 import { seedRbac } from "./seed-data/rbac.js";
@@ -112,6 +111,8 @@ async function main() {
         PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
         // Draft editor lookups hit the master endpoints, which require these keys.
         PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,
+        // PO lines accept general items (IM25, IM26): the line picker reads them.
+        PERMISSIONS.inventory.itemRead,
         // Charge category picker in the draft editor and amend drawer.
         PERMISSIONS.master.chargeCategoryRead,
     ];
@@ -190,38 +191,86 @@ async function main() {
         });
     }
 
-    // ─── Raw Materials ───
-    console.log("Seeding Raw Materials (%d)...", RAW_MATERIALS.length);
+    // ─── Items (item master, IM1: one item per SKU, FG and RM are roles) ───
+    // The old finish_goods and raw_materials tables are frozen (IM16): the seed writes items only.
+    // An FG code equal to an RM barcode is one item with both roles (IM12).
+    console.log("Seeding Items (%d FG, %d RM)...", FINISH_GOODS.length, RAW_MATERIALS.length);
+    const rmBySku = new Map<string, (typeof RAW_MATERIALS)[number]>();
+    for (const rm of RAW_MATERIALS) {
+        if (!rm.barcode) throw new Error(`RM ${rm.slug} tidak punya barcode, SKU item wajib ada`);
+        rmBySku.set(rm.barcode, rm);
+    }
+    const fgIdByCode = new Map<string, string>();
+    const rmIdBySlug = new Map<string, string>();
     await prisma.$transaction(async (tx) => {
-        for (const item of RAW_MATERIALS) {
-            const catRec = item.category ? await getOrCreateRMCategory(tx, item.category) : null;
-            const unitRec = item.unit ? await getOrCreateUnit(tx, item.unit) : null;
+        const upsertItem = async (input: {
+            sku: string; slug: string; name: string; status: ItemStatus; is_others: boolean;
+            category: string | null; unit: string | null;
+        }): Promise<string> => {
+            const category = input.category ? await getOrCreateCategory(tx, input.category) : null;
+            const unit = input.unit ? await getOrCreateUnit(tx, input.unit) : null;
             const data = {
-                barcode: item.barcode, name: item.name, min_stock: item.min_stock,
-                raw_mat_categories_id: catRec?.id ?? null, unit_id: unitRec?.id ?? null,
-                is_others: item.is_others, updated_by: SYSTEM_ACTOR,
+                name: input.name, status: input.status, is_others: input.is_others,
+                category_id: category?.id ?? null, unit_id: unit?.id ?? null, updated_by: SYSTEM_ACTOR,
             };
-            await tx.rawMaterial.upsert({
-                where: { slug: item.slug },
-                update: data,
-                create: { slug: item.slug, ...data },
+            const existing = await tx.item.findUnique({
+                where: { sku: input.sku },
+                select: { id: true, name: true, status: true, is_others: true, category_id: true, unit_id: true, updated_by: true },
             });
+            if (existing) {
+                // A second run changes nothing: skip the write (and the updated_at bump) when the row already matches.
+                const same = existing.name === data.name && existing.status === data.status && existing.is_others === data.is_others
+                    && existing.category_id === data.category_id && existing.unit_id === data.unit_id && existing.updated_by === data.updated_by;
+                if (!same) await tx.item.update({ where: { id: existing.id }, data });
+                return existing.id;
+            }
+            const id = crypto.randomUUID();
+            // IM1: every SKU ever used is registered with its item.
+            await tx.itemSkuRegistry.upsert({ where: { sku: input.sku }, update: {}, create: { sku: input.sku, item_id: id } });
+            await tx.item.create({ data: { id, sku: input.sku, slug: input.slug, ...data } });
+            return id;
+        };
+        const upsertRmRole = async (itemId: string, rm: (typeof RAW_MATERIALS)[number]): Promise<void> => {
+            await tx.rawMaterialDetail.upsert({
+                where: { item_id: itemId },
+                update: { min_stock: rm.min_stock },
+                create: { item_id: itemId, min_stock: rm.min_stock },
+            });
+            rmIdBySlug.set(rm.slug, itemId);
+        };
+        for (const fg of FINISH_GOODS) {
+            const rm = rmBySku.get(fg.code);
+            const itemId = await upsertItem({
+                sku: fg.code, slug: fg.slug, name: fg.name, status: fg.status,
+                is_others: rm?.is_others ?? false, category: fg.category, unit: fg.unit,
+            });
+            const size = fg.size === null ? null : await getOrCreateSize(tx, fg.size);
+            const fgData = { gender: fg.gender, size_id: size?.id ?? null, description: fg.description };
+            await tx.finishGoodDetail.upsert({
+                where: { item_id: itemId },
+                update: fgData,
+                create: { item_id: itemId, ...fgData },
+            });
+            fgIdByCode.set(fg.code, itemId);
+            if (rm) await upsertRmRole(itemId, rm);
+        }
+        for (const rm of RAW_MATERIALS) {
+            if (rmIdBySlug.has(rm.slug)) continue;
+            const itemId = await upsertItem({
+                sku: rm.barcode!, slug: rm.slug, name: rm.name, status: "ACTIVE", is_others: rm.is_others,
+                category: rm.category, unit: rm.unit,
+            });
+            await upsertRmRole(itemId, rm);
         }
     }, { timeout: 120_000 });
 
     // ─── Supplier → Material links ───
     console.log("Seeding Supplier-Material links (%d)...", SUPPLIER_MATERIALS.length);
-    const rmSlugs = RAW_MATERIALS.map((r) => r.slug);
     const dbSuppliers = await prisma.supplier.findMany({
         where: { code: { in: SUPPLIERS.map((s) => s.code) } },
         select: { id: true, code: true, currency: true },
     });
-    const dbMaterials = await prisma.rawMaterial.findMany({
-        where: { slug: { in: rmSlugs } },
-        select: { id: true, slug: true },
-    });
     const supplierByCode = new Map(dbSuppliers.map((r) => [r.code, r]));
-    const rmIdBySlug = new Map(dbMaterials.map((r) => [r.slug, r.id]));
 
     for (const sm of SUPPLIER_MATERIALS) {
         const supplier = supplierByCode.get(sm.supplier_code);
@@ -259,31 +308,11 @@ async function main() {
         }
     }
 
-    // ─── Finish Goods ───
-    console.log("Seeding Finish Goods (%d)...", FINISH_GOODS.length);
+    // ─── FG forecast parameters ───
+    console.log("Seeding FG forecast parameters (%d)...", FINISH_GOODS.length);
     await prisma.$transaction(async (tx) => {
         for (const item of FINISH_GOODS) {
-            const sizeRec = item.size === null ? null : await getOrCreateSize(tx, item.size);
-            const catRec = await getOrCreateCategory(tx, item.category);
-            const unitRec = item.unit ? await getOrCreateUnit(tx, item.unit) : null;
-
-            const fg = await tx.finishGood.upsert({
-                where: { code: item.code },
-                update: {
-                    name: item.name, gender: item.gender, status: item.status,
-                    size_id: sizeRec?.id ?? null, category_id: catRec.id,
-                    unit_id: unitRec?.id ?? null, description: item.description,
-                    updated_by: SYSTEM_ACTOR,
-                },
-                create: {
-                    code: item.code, slug: item.slug, name: item.name,
-                    gender: item.gender, status: item.status,
-                    size_id: sizeRec?.id ?? null, category_id: catRec.id,
-                    unit_id: unitRec?.id ?? null, description: item.description,
-                    updated_by: SYSTEM_ACTOR,
-                },
-            });
-
+            const fg = { id: fgIdByCode.get(item.code)! };
             const param = item.forecast_param;
             // fg.json uses legacy fractions; store percentage points and zero
             // EDAR for non-eligible FGs.
@@ -346,20 +375,9 @@ async function main() {
     // ─── FG Recipes (BOM: FG → RM per unit) ───
     console.log("Seeding FG Recipes (BOM) (%d)...", FG_RECIPES.length);
 
-    const fgCodes = FINISH_GOODS.map((f) => f.code);
-    await prisma.fGRecipeItem.deleteMany({
-        where: { recipe: { fg: { code: { in: fgCodes } } } },
-    });
-    await prisma.fGRecipe.deleteMany({
-        where: { fg: { code: { in: fgCodes } } },
-    });
-
-    const dbFgs = await prisma.finishGood.findMany({
-        where: { code: { in: fgCodes } },
-        select: { id: true, code: true },
-        orderBy: { code: "asc" },
-    });
-    const fgIdByCode = new Map(dbFgs.map((f) => [f.code, f.id]));
+    const fgItemIds = [...fgIdByCode.values()];
+    await prisma.fGRecipeItem.deleteMany({ where: { fg_id: { in: fgItemIds } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg_id: { in: fgItemIds } } });
 
     for (const recipe of FG_RECIPES) {
         const fgId = fgIdByCode.get(recipe.fg_code);
@@ -382,9 +400,7 @@ async function main() {
             },
         });
     }
-    const recipeRowCount = await prisma.fGRecipeItem.count({
-        where: { recipe: { fg: { code: { in: fgCodes } } } },
-    });
+    const recipeRowCount = await prisma.fGRecipeItem.count({ where: { fg_id: { in: fgItemIds } } });
     console.log("  FG RecipeItems: %d", recipeRowCount);
 
     // ─── Warehouses ───
@@ -412,14 +428,15 @@ async function main() {
         const location_id = warehouseIdBySlug.get(stock.warehouse_slug);
         if (!fg_id || !location_id) throw new Error(`Missing FG stock target: ${stock.fg_code}/${stock.warehouse_slug}`);
         return [{
-            fg_id, location_id,
+            item_id: fg_id, location_id, stock_condition: "GOOD" as const,
             period_month: seedMonthDate(stock.year, stock.month),
             qty: stock.qty, qty_before: stock.qty_before,
             updated_by: SYSTEM_ACTOR,
         }];
     });
-    await prisma.fGStock.createMany({ data: fgStockRows, skipDuplicates: true });
-    console.log("  FG Stock rows: %d", fgStockRows.length);
+    // item_stocks (IM8) holds FG and RM balances; a seeded balance is GOOD stock of its period.
+    const fgStockResult = await prisma.itemStock.createMany({ data: fgStockRows, skipDuplicates: true });
+    console.log("  FG Stock rows: %d", fgStockResult.count);
 
     // ─── RM Stock snapshots ───
     console.log("Seeding RM Stock (%d)...", RM_STOCKS.length);
@@ -428,14 +445,14 @@ async function main() {
         const location_id = warehouseIdBySlug.get(stock.warehouse_slug);
         if (!rm_id || !location_id) throw new Error(`Missing RM stock target: ${stock.rm_slug}/${stock.warehouse_slug}`);
         return [{
-            rm_id, location_id,
+            item_id: rm_id, location_id, stock_condition: "GOOD" as const,
             period_month: seedMonthDate(stock.year, stock.month),
             qty: stock.qty, qty_before: stock.qty_before,
             updated_by: SYSTEM_ACTOR,
         }];
     });
-    await prisma.rMStock.createMany({ data: rmStockRows, skipDuplicates: true });
-    console.log("  RM Stock rows: %d", rmStockRows.length);
+    const rmStockResult = await prisma.itemStock.createMany({ data: rmStockRows, skipDuplicates: true });
+    console.log("  RM Stock rows: %d", rmStockResult.count);
 
     // ─── Outlets ───
     console.log("Seeding Outlets (%d)...", OUTLETS.length);
@@ -505,14 +522,14 @@ async function main() {
         const channel_id = channelIdByCode.get(issuance.channel);
         if (!fg_id || !channel_id) throw new Error(`Missing issuance target: ${issuance.fg_code}/${issuance.channel}`);
         return [{
-            fg_id, channel_id,
+            item_id: fg_id, channel_id,
             year: issuance.year, month: issuance.month, qty: issuance.qty,
             created_by: SYSTEM_ACTOR,
             updated_by: SYSTEM_ACTOR,
         }];
     });
-    await prisma.fGIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
-    console.log("  FG Issuance rows: %d", fgIssuanceRows.length);
+    const fgIssuanceResult = await prisma.itemIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
+    console.log("  FG Issuance rows: %d", fgIssuanceResult.count);
 
     console.log("Seed complete.");
 }
