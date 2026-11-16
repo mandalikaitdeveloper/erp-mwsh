@@ -12,6 +12,7 @@ flowchart LR
   Model -->|No| Omit
 ```
 
-Apply the same model resolution to the list and print. Resolve each row from values already read for that row.
+Call `resolveForecastModel` from `packages/shared/src/forecast/model-label.ts` in the list and print. Resolve each row from values already read for that row.
 For PDF, use the same snapshot for item selection, forecast results, and model projection.
+The RM report resolves the configured group horizon before its existing read transaction.
 Render the label in the name cell only when that cell is included in the report.

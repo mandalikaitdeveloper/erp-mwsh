@@ -38,8 +38,8 @@ Nov 2026 | Des 2026 | Jan 2027 | Feb 2027
 
 ### PDF
 
-Use the existing name cell. Place the label directly under Nama FG or Nama RM. Keep the material barcode in the Recommendation cell.
-Use the same text as the list. Use readable gray text and allow long model names to wrap at word boundaries.
+Use the existing name cell. Place the label directly under Nama FG or Nama RM. In Recommendation, show the label under the name and place the existing barcode after the label.
+Use the same text as the list. Label the source forecast model for Recommendation. Use readable gray text and allow long model names to wrap at word boundaries.
 
 ```wireframe
 Forecast FG / Forecast RM @primary
