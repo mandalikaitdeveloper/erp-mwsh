@@ -199,3 +199,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L169 | 2026-11-16 | security | Pin the connection to the address that the SSRF check resolved; never let fetch resolve the host again. | SSRF, S21, DNS rebinding, lookup, fetch, NAT64, allowlist | active |
 | L170 | 2026-11-16 | process | Before a question option cites a neighbor's behavior, read that code path and cite its path:line. | question, default, neighbor, source, claim, attachWorkerLogging, discovery | active |
 | L171 | 2026-11-16 | tooling | In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test. | env.test, Bun.spawn, cwd, child, envalid, env.ts, positiveInt | active |
+| L172 | 2026-11-16 | tooling | In claude --allowedTools, write an absolute path rule with //; a single / is project-relative. | allowedTools, Edit, permission, absolute, path, denied, claude, worker | active |
+| L173 | 2026-11-16 | process | Run git push as its own command, after this branch's go-ahead; an earlier approval does not carry over. | push, go-ahead, finish, approval, branch-finish, chain, remote | active |

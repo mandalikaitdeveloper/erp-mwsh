@@ -152,7 +152,8 @@ apply to any repo:
 - Pass `--model sonnet` (or another alias). A full ID such as `claude-sonnet-5-5` fails when the
   local setup routes models with a prefix (`cc/claude-sonnet-5-5`).
 - `Write(path)` in `--allowedTools` is ignored; only `Edit(path)` rules cover file writes.
-  Add `--add-dir /tmp/<topic>` and `Edit(/tmp/<topic>/**)` so the worker can write scratch files.
+  Add `--add-dir /tmp/<topic>` and `Edit(//tmp/<topic>/**)` so the worker can write scratch files.
+- Write an absolute path rule with `//`: one `/` is relative to the project root, so `Edit(/Users/…)` never matches (L172).
 - A refactor that rewrites many imports needs a script: add `Bash(bun /tmp/<topic>/*)`. The
   worker writes a codemod there and runs it. Without it, the worker needs one `Edit` per file.
 - `bun install` is not on the allow list (`Bash(bun install *)` is on the `ask` list), so it is
@@ -304,6 +305,7 @@ again before its first use here.
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-haiku-4-5 | this repo | smoke **pass** in `QC-Incoming-FE`, but the FE work failed: placeholder tests, 17 TypeScript errors. Not a valid code executor (`roster.md` §2) |
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | haiku | other repo | **fail**: both commits made, but the worker printed the `worker_done` command as text and never ran it |
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
+| 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
 
 Known machine facts (2026-10-19): Claude 2.1.292, Codex 0.163.0, AGY 1.4.2, OpenCode 2.0.27,
 Orca 1.4.229, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
