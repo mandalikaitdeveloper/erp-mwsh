@@ -1,6 +1,6 @@
 # SSO — ERP as identity provider for satellite apps
 
-Status: planned ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md))
+Status: implemented ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), branch `feature/erp-sso-provider`)
 Owner modules: backend `apps/api/src/modules/application/me/sso/` (self-service),
 `apps/api/src/modules/oidc/` (protocol), `apps/api/src/modules/application/integration-client/`
 (extended); contract `packages/shared/src/me/sso/`, `packages/shared/src/integration/client/`;
@@ -124,9 +124,9 @@ integration auth that satellite apps use today.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| ERP user | Log in to a satellite app through ERP | one static registry key per app; this change adds the DRP key only, for example `sso:drp:access` (final name in design) | own account only | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| ERP user with an `is_system` Jabatan (DEV) | Log in to every registered app; the app may skip its RBAC | none (`is_system` bypass, as `requirePerm`) | own account only | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| Integration admin | Turn on SSO for an integration client: redirect URIs, logout URI, client secret; suspend the client (Q10) | `system:integration:manage` (existing); read with `system:integration:read` | all clients | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| ERP user | Log in to a satellite app through ERP | one static registry key per app; this change adds the DRP key only, for example `sso:drp:access` (final name in design) | own account only | implemented |
+| ERP user with an `is_system` Jabatan (DEV) | Log in to every registered app; the app may skip its RBAC | none (`is_system` bypass, as `requirePerm`) | own account only | implemented |
+| Integration admin | Turn on SSO for an integration client: redirect URIs, logout URI, client secret; suspend the client (Q10) | `system:integration:manage` (existing); read with `system:integration:read` | all clients | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -163,23 +163,23 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A satellite app gets a user identity from ERP only through the authorization code grant with PKCE `S256`; ERP refuses the implicit grant and a missing or `plain` challenge | RFC 9700 §2.1.1; Q1 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR2 | ERP redirects only to a redirect URI registered for that app, by exact string match | RFC 9700 §4.1; OWASP OAuth 2.0 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR3 | ERP issues an authorization code only to an `ACTIVE` account | `enum STATUS`; Q2 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR4 | An authorization code works once and expires after a short time; a second use is refused | RFC 9700 §4.5 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR5 | Each ID token names one app as its audience | OWASP OAuth 2.0 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR6 | Each integration client with SSO on links to exactly one access key from the permission registry; ERP issues an authorization code for that app only when the account's Jabatan holds the key | Q2, Q14 | service + shared registry | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR7 | An account with an `is_system` Jabatan passes BR6 for every active app, and its ID token carries `erp_is_system: true`; other ID tokens carry `false` | Q3; `permission.ts:12,25` | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR8 | ERP writes one activity log row for each code issued, with the account, the app, the time, the IP, and the `is_system` flag; and one row for each refused satellite login (no access, account not active) | Q3, Q12; OWASP Logging | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR9 | ERP authenticates the satellite app at the token endpoint with the app's secret; an unknown app or a wrong secret gets no token | RFC 9700 §2.5 (confidential clients); Q1 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR10 | The Integration API keeps the API key scheme of spec D4; this change does not alter it | Q5 | - | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR11 | A satellite login that finds an active ERP session issues the code without asking for the password, and shows no consent screen | Q7 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when ERP revokes every refresh family of an account (suspend, role change, password reset), ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| BR1 | A satellite app gets a user identity from ERP only through the authorization code grant with PKCE `S256`; ERP refuses the implicit grant and a missing or `plain` challenge | RFC 9700 §2.1.1; Q1 | service | implemented |
+| BR2 | ERP redirects only to a redirect URI registered for that app, by exact string match | RFC 9700 §4.1; OWASP OAuth 2.0 | service | implemented |
+| BR3 | ERP issues an authorization code only to an `ACTIVE` account | `enum STATUS`; Q2 | service | implemented |
+| BR4 | An authorization code works once and expires after a short time; a second use is refused | RFC 9700 §4.5 | service | implemented |
+| BR5 | Each ID token names one app as its audience | OWASP OAuth 2.0 | service | implemented |
+| BR6 | Each integration client with SSO on links to exactly one access key from the permission registry; ERP issues an authorization code for that app only when the account's Jabatan holds the key | Q2, Q14 | service + shared registry | implemented |
+| BR7 | An account with an `is_system` Jabatan passes BR6 for every active app, and its ID token carries `erp_is_system: true`; other ID tokens carry `false` | Q3; `permission.ts:12,25` | service | implemented |
+| BR8 | ERP writes one activity log row for each code issued, with the account, the app, the time, the IP, and the `is_system` flag; and one row for each refused satellite login (no access, account not active) | Q3, Q12; OWASP Logging | service | implemented |
+| BR9 | ERP authenticates the satellite app at the token endpoint with the app's secret; an unknown app or a wrong secret gets no token | RFC 9700 §2.5 (confidential clients); Q1 | service | implemented |
+| BR10 | The Integration API keeps the API key scheme of spec D4; this change does not alter it | Q5 | - | implemented |
+| BR11 | A satellite login that finds an active ERP session issues the code without asking for the password, and shows no consent screen | Q7 | service | implemented |
+| BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | implemented |
+| BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when ERP revokes every refresh family of an account (suspend, role change, password reset), ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | implemented |
+| BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | implemented |
+| BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | implemented |
+| BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | implemented |
+| BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | implemented |
 
 ## Acceptance criteria
 

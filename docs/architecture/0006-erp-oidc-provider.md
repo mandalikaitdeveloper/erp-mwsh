@@ -1,6 +1,6 @@
 # 0006 ERP as OpenID Connect provider
 
-Status: Proposed (2026-11-16, branch `feature/erp-sso-provider`). Module docs: `docs/modules/sso/`.
+Status: Accepted (2026-11-16, branch `feature/erp-sso-provider`). Module docs: `docs/modules/sso/`.
 
 ## Context
 

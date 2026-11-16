@@ -13,8 +13,8 @@ BR7) runs in the service against the database, not the token claims.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/me/sso/authorize` | Validate an authorize request, check the account and the app access, issue a one-time code, return `redirect_to` (consumer: `/me/sso/authorize`) | self-service | 200 | 401, 403, 422, 429, 503 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| GET | `/api/app/me/sso/apps` | Apps the account may open: `code`, `name`, `sso_launch_url` (consumer: sidebar group "Aplikasi") | self-service | 200 | 401 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| POST | `/api/app/me/sso/authorize` | Validate an authorize request, check the account and the app access, issue a one-time code, return `redirect_to` (consumer: `/me/sso/authorize`) | self-service | 200 | 401, 403, 422, 429, 503 | implemented |
+| GET | `/api/app/me/sso/apps` | Apps the account may open: `code`, `name`, `sso_launch_url` (consumer: sidebar group "Aplikasi") | self-service | 200 | 401 | implemented |
 
 ## Protocol (satellite server, client secret)
 
@@ -23,9 +23,9 @@ Under `apps/api/src/modules/oidc/`, outside `/api/app/*`, like `modules/integrat
 
 | Method | Path | Purpose | Auth | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported: true`, `backchannel_logout_session_supported: true` (`sid` in every ID and logout token) | none | 200 | – | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| GET | `/api/oidc/jwks` | External caller: DRP server. Public signing keys (current and previous) | none | 200 | – | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported: true`, `backchannel_logout_session_supported: true` (`sid` in every ID and logout token) | none | 200 | – | implemented |
+| GET | `/api/oidc/jwks` | External caller: DRP server. Public signing keys (current and previous) | none | 200 | – | implemented |
+| POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429 | implemented |
 
 The token endpoint answers in the OAuth error format (RFC 6749 §5.2: `error`,
 `error_description`), not the ERP envelope, because satellite apps use standard OIDC libraries.
@@ -41,10 +41,10 @@ Existing module `apps/api/src/modules/application/integration-client/`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/integration-clients/:code` | Detail; adds the SSO settings and the SSO secrets (no hash) | `system:integration:read` | 200 | 401, 403, 404 | planned (docs/plans/2026-11-16-erp-sso-provider.md) (extended) |
-| PUT | `/api/app/integration-clients/:code/sso` | Set the SSO settings | `system:integration:manage` | 200 | 401, 403, 404, 422 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| POST | `/api/app/integration-clients/:code/sso/secrets` | Create an SSO secret; the response holds the plain secret once | `system:integration:manage` | 201 | 401, 403, 404, 409, 422 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| POST | `/api/app/integration-clients/:code/sso/secrets/:prefix/revoke` | Revoke an SSO secret at once | `system:integration:manage` | 200 | 401, 403, 404 | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| GET | `/api/app/integration-clients/:code` | Detail; adds the SSO settings and the SSO secrets (no hash) | `system:integration:read` | 200 | 401, 403, 404 | implemented (extended) |
+| PUT | `/api/app/integration-clients/:code/sso` | Set the SSO settings | `system:integration:manage` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/integration-clients/:code/sso/secrets` | Create an SSO secret; the response holds the plain secret once | `system:integration:manage` | 201 | 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/integration-clients/:code/sso/secrets/:prefix/revoke` | Revoke an SSO secret at once | `system:integration:manage` | 200 | 401, 403, 404 | implemented |
 
 ## Authorize request parameters
 
@@ -69,21 +69,21 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `SSO_INVALID_REQUEST` | Unknown `client_id`, `redirect_uri` not registered by exact match, or a refused parameter (BR1, BR2). The page shows the invalid-request message and never redirects | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 403 | `SSO_ACCESS_DENIED` | The account's Jabatan lacks the app access key and is not `is_system` (BR6) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 403 | `SSO_CLIENT_INACTIVE` | The client is `SUSPENDED` or has SSO off (BR16) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 401 | `UNAUTHORIZED` | The account is not `ACTIVE` at the database read (BR3), or the token is invalid | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 503 | `SSO_UNAVAILABLE` | Redis cannot store the code | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 400 (token) | `invalid_grant` | Code unknown, used, or expired; `redirect_uri` or `code_verifier` mismatch (BR4) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 401 (token) | `invalid_client` | Unknown client, SSO off, client suspended, or wrong or revoked secret (BR9, BR16) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 400 (token) | `unsupported_grant_type` | Any grant other than `authorization_code` | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 409 | `CONFLICT` | A third active SSO secret | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 422 | `VALIDATION_ERROR` | SSO settings: SSO on without an access key, a key not in the registry module `sso`, a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| 422 | `SSO_INVALID_REQUEST` | Unknown `client_id`, `redirect_uri` not registered by exact match, or a refused parameter (BR1, BR2). The page shows the invalid-request message and never redirects | implemented |
+| 403 | `SSO_ACCESS_DENIED` | The account's Jabatan lacks the app access key and is not `is_system` (BR6) | implemented |
+| 403 | `SSO_CLIENT_INACTIVE` | The client is `SUSPENDED` or has SSO off (BR16) | implemented |
+| 401 | `UNAUTHORIZED` | The account is not `ACTIVE` at the database read (BR3), or the token is invalid | implemented |
+| 503 | `SSO_UNAVAILABLE` | Redis cannot store the code | implemented |
+| 400 (token) | `invalid_grant` | Code unknown, used, or expired; `redirect_uri` or `code_verifier` mismatch (BR4) | implemented |
+| 401 (token) | `invalid_client` | Unknown client, SSO off, client suspended, or wrong or revoked secret (BR9, BR16) | implemented |
+| 400 (token) | `unsupported_grant_type` | Any grant other than `authorization_code` | implemented |
+| 409 | `CONFLICT` | A third active SSO secret | implemented |
+| 422 | `VALIDATION_ERROR` | SSO settings: SSO on without an access key, a key not in the registry module `sso`, a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b) | implemented |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-16 | Integration client detail response: add SSO settings and SSO secrets | no (additive) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 2026-11-16 | New `@erp/shared` module `sso`: authorize request and response, app list item | no (new) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| 2026-11-16 | Access token claims: add `fid` (ERP session family) for the `sid` binding (D3) | no (server-internal claim) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| 2026-11-16 | Integration client detail response: add SSO settings and SSO secrets | no (additive) | implemented |
+| 2026-11-16 | New `@erp/shared` module `sso`: authorize request and response, app list item | no (new) | implemented |
+| 2026-11-16 | Access token claims: add `fid` (ERP session family) for the `sid` binding (D3) | no (server-internal claim) | implemented |

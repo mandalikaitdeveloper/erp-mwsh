@@ -33,8 +33,8 @@ sequenceDiagram
 
 | Step | Guard | Side effects | Status |
 |---|---|---|---|
-| authorize | BR1, BR2, BR3, BR6, BR7, BR16; per-account rate limit | code in Redis (`sid`, `nonce`, challenge, `redirect_uri`, account, client, `fid`); activity log row for an issued code and for a refusal (BR8) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| token | BR9, BR16 first (client authentication; a failure leaves the code in Redis, AC12); then BR4 (`GETDEL`, then the code's client, `redirect_uri`, and PKCE must match; a mismatch after `GETDEL` leaves the code consumed); per-client rate limit; global IP limiter for failed client auth | `SsoSession` insert with `sid` and `erp_family_id`; `last_used_at` on the secret | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| authorize | BR1, BR2, BR3, BR6, BR7, BR16; per-account rate limit | code in Redis (`sid`, `nonce`, challenge, `redirect_uri`, account, client, `fid`); activity log row for an issued code and for a refusal (BR8) | implemented |
+| token | BR9, BR16 first (client authentication; a failure leaves the code in Redis, AC12); then BR4 (`GETDEL`, then the code's client, `redirect_uri`, and PKCE must match; a mismatch after `GETDEL` leaves the code consumed); per-client rate limit; global IP limiter for failed client auth | `SsoSession` insert with `sid` and `erp_family_id`; `last_used_at` on the secret | implemented |
 
 The code payload stores the account's ERP session family (`fid` claim of the access token).
 The ID token carries `sid` of the new `SsoSession`.
@@ -53,9 +53,9 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| live → ending | every call site that revokes refresh tokens: `auth` logout and refresh reuse detection (by family); `user` suspend, role change, and password reset (`revokeAllTokens`, by account) | `ended_at` is null | `ended_at` set, `logout_status = PENDING`, one job per session | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| ending → sent | worker | satellite returns 200 | `logout_status = SENT` | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| ending → failed | worker | last attempt failed | `logout_status = FAILED`; error log with the client and the `sid` (BR14) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| live → ending | every call site that revokes refresh tokens: `auth` logout and refresh reuse detection (by family); `user` suspend, role change, and password reset (`revokeAllTokens`, by account) | `ended_at` is null | `ended_at` set, `logout_status = PENDING`, one job per session | implemented |
+| ending → sent | worker | satellite returns 200 | `logout_status = SENT` | implemented |
+| ending → failed | worker | last attempt failed | `logout_status = FAILED`; error log with the client and the `sid` (BR14) | implemented |
 
 ERP logout ends only the sessions with the same `erp_family_id` (D3). A revocation of every
 refresh family of the account (suspend, role change, password reset) ends every live session of
@@ -66,9 +66,9 @@ enqueue the same job (the plan adds a test that lists the call sites).
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| Back-channel logout delivery | `SSO_BACKCHANNEL_LOGOUT` (new) | one job per session from the job above | `jobId` = `sid` | 5 attempts, exponential backoff from 10 s; HTTP timeout 5 s | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| SSO session cleanup | `SSO_SESSION_CLEANUP` (new, repeatable daily, `tz: Asia/Jakarta`) | cron | single repeatable job | default | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | implemented |
+| Back-channel logout delivery | `SSO_BACKCHANNEL_LOGOUT` (new) | one job per session from the job above | `jobId` = `sid` | 5 attempts, exponential backoff from 10 s; HTTP timeout 5 s | implemented |
+| SSO session cleanup | `SSO_SESSION_CLEANUP` (new, repeatable daily, `tz: Asia/Jakarta`) | cron | single repeatable job | default | implemented |
 
 Cross-module rule (A08): `auth` and `user` do not import an `sso` service. They enqueue the
 "End SSO sessions" job through a producer in the shared queue location (ADR 0003). A logout or a

@@ -33,9 +33,9 @@ Entry points: ERP user → DRP or the sidebar group "Aplikasi"; integration admi
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me/sso/authorize` (`app/(application)/me/sso/authorize.tsx`) | Finish a satellite login: issue a code and go back to the app, or show why not | any active session (self-service) | none | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| Sidebar group "Aplikasi" (app shell) | Open a satellite app the user may use | any active session; items filtered by BR6, BR7 | open app | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| `/integration-client/$code` (existing) | Client detail; new section "SSO" | `system:integration:read` | Atur SSO, Buat secret, Cabut secret (`system:integration:manage`) | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| `/me/sso/authorize` (`app/(application)/me/sso/authorize.tsx`) | Finish a satellite login: issue a code and go back to the app, or show why not | any active session (self-service) | none | implemented |
+| Sidebar group "Aplikasi" (app shell) | Open a satellite app the user may use | any active session; items filtered by BR6, BR7 | open app | implemented |
+| `/integration-client/$code` (existing) | Client detail; new section "SSO" | `system:integration:read` | Atur SSO, Buat secret, Cabut secret (`system:integration:manage`) | implemented |
 
 ## Elements
 
@@ -142,8 +142,8 @@ client, like the API key table. The sidebar group is a short menu. N/A (FD04).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Atur SSO | `sso_enabled`, `sso_access_permission`, `sso_redirect_uris`, `sso_backchannel_logout_uri`, `sso_launch_url` | 422 → fields | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
-| Buat secret SSO | `label` | 409 (2 active secrets) → root message, 422 → field | planned (docs/plans/2026-11-16-erp-sso-provider.md) |
+| Atur SSO | `sso_enabled`, `sso_access_permission`, `sso_redirect_uris`, `sso_backchannel_logout_uri`, `sso_launch_url` | 422 → fields | implemented |
+| Buat secret SSO | `label` | 409 (2 active secrets) → root message, 422 → field | implemented |
 
 ## States
 
