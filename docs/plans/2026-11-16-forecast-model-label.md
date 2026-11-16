@@ -38,14 +38,14 @@ See the [module findings and assumptions](../modules/forecast/model-label/README
 | T1 | docs | SA | discovery | `docs/modules/forecast/model-label/README.md`, `ui.md` | feature-discovery, module-documentation | DS-G03, DS-P01 | Record user decisions, A1 and A2, and AC1–AC6. | – |
 | T2 | docs | SA | self-review | – | feature-discovery | – | Match every mode to a screen and PDF case. Record the checklist before hand-off. | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Record the requirements commit for ARC in this session. | T2 |
-| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `rm/rm-forecast.schema.ts`, `table-report.schema.test.ts`, `model-label.ts`, `model-label.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H01, H06, H07, T01 | Start with failing tests for AC4 and AC6. Cover a uniform horizon, absent data, conflicting results, and print-only selection. Reject a model selector without a matching name column. Prove old requests and responses parse. Run `bun run --cwd packages/shared gate`. | T5 |
-| T5 | contract | ARC | self-review | – | feature-plan | – | Check API consumers, scope, row alignment, strict-schema compatibility, and the task map. | T3 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `rm/rm-forecast.schema.ts`, `table-report.schema.test.ts`, `model-label.ts`, `model-label.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H01, H06, H07, T01 | Start with failing tests for AC4 and AC6. Cover uniform, sparse, and conflicting horizons. Include saved Percentage mixed with a statistical model. Verify mode gates and print-only selection. Reject a model selector without a matching name column. Prove old requests and responses parse. Run `bun run --cwd packages/shared gate`. | T5 |
+| T5 | contract | ARC | self-review | – | feature-plan | – | Review the plan and compatibility approach before T4. T4 verifies schema behavior and test results before hand-off. | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record one contract SHA and hand it to BE and FE in this session. | T4 |
-| T7 | be | BE | FG print | `apps/api/src/modules/application/forecast/forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing FG service and route cases for AC1, AC2, AC5, and AC6. Test ALL and SELECTED, mode gating, row identity, and the existing FG access rules. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T6 |
-| T8 | be | BE | RM print | `apps/api/src/modules/application/forecast/rm/rm-forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing RM service and route cases for AC3–AC6. Cover Master RM, RM engine and BOM rows in Recommendation, ALL and SELECTED, and old requests. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T7 |
+| T7 | be | BE | FG print | `apps/api/src/modules/application/forecast/forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing FG service and route cases for AC1, AC2, AC5, and AC6. Test ALL and SELECTED, mode gating, row identity, old response, and Others query suppression. Assert 422 on FG CSV and both Others endpoints for the selector. Compare the result with list data for the same horizon. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T6 |
+| T8 | be | BE | RM print | `apps/api/src/modules/application/forecast/rm/rm-forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing RM service and route cases for AC3–AC6. Cover Master RM, Recommendation sources, FG active suppression, Others queries, and old requests. Compare the model with list data for the same horizon. Assert 422 on the RM CSV route for the selector. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T7 |
 | T9 | be | BE | self-review | – | backend-security-review | – | Check existing guards and report scope. Run the API typecheck and record the security review. | T8 |
 | T10 | be | BE | hand-off | – | none (hand-off) | – | Record the backend commit and review result for ARC. | T9 |
-| T11 | fe | FE | Forecast lists | `apps/web/src/features/forecast/components/{index.tsx,columns.tsx}`, `rm/components/{index.tsx,columns.tsx}`, `apps/web/src/test/forecast/**/components/` | frontend-dev-flow, frontend-design, frontend-ui, frontend-testing, sap-fiori | FT02, DS-G03 | Verify AC1–AC4 with UI tests for mode and source. Cover one label, a narrow viewport, and 12 months. Run `bun run --cwd apps/web test:ui src/test/forecast`. Use the selected mockup as visual reference. | T6 |
+| T11 | fe | FE | Forecast lists | `apps/web/src/features/forecast/components/{index.tsx,columns.tsx}`, `rm/components/{index.tsx,columns.tsx}`, `apps/web/src/test/forecast/**/components/` | frontend-dev-flow, frontend-design, frontend-ui, frontend-testing | FT02, DS-G03 | Verify AC1–AC4 with UI tests for mode and source. Cover a single model, mixed saved models, missing months, a narrow viewport, and 12 months. Run `bun run --cwd apps/web test:ui src/test/forecast`. Use the selected mockup as visual reference. | T6 |
 | T12 | fe | FE | PDF rendering | `apps/web/src/features/forecast/{forecast.service.ts,use.forecast-report.ts,components/forecast-print.ts}`, `rm/{rm.service.ts,use.planning-report.ts,planning-report.ts}`, `apps/web/src/test/reports/forecast-reports{.test.tsx,.service.test.ts}` | frontend-dev-flow, frontend-api-client, frontend-testing, print-report | FT02, FD02, FS03, DS-P01 | Add failing client and renderer tests for AC1–AC5. Check name-cell placement, identity, omitted columns, escaping, and CSV. Run `bun run --cwd apps/web test:logic src/test/reports` and `bun run --cwd apps/web test:ui src/test/reports`. Run web typecheck and `bun scripts/check-parity.ts --strict`. | T8, T11 |
 | T13 | fe | FE | self-review | – | frontend-security-review | – | Verify print escaping and record security evidence. | T12 |
 | T14 | fe | FE | hand-off | – | none (hand-off) | – | Record the frontend commit and review result for ARC. | T13 |
@@ -56,21 +56,21 @@ See the [module findings and assumptions](../modules/forecast/model-label/README
 | T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Verify the report, review records, and sign-off status. | T18 |
 | T20 | qa | QA | hand-off | – | none (hand-off) | – | Report final verification and request the user's black-box sign-off. | T19 |
 
-Run the full backend and frontend gates on the final commit at branch finish.
+Run the security and CODE review gates after each track. Run the full backend and frontend gates on the final commit at branch finish.
 Use the existing test database and isolated Redis index for backend tests.
 Run live browser or E2E steps only after the user approves that verification.
 
 ## Implementation notes
 
-- Resolve one model from the item results in the requested horizon. Use the same shared resolver for the list and print.
-- Reject AUTO, PERCENTAGE, and conflicting persisted models as a single-model label. Keep monthly details available.
+- Resolve one model from the item monthly data. Share the resolver and the mode gate between the list and print.
+- Omit the label for a saved AUTO or PERCENTAGE month or conflicting saved models. Keep monthly details available.
 - Use `model_used` in the print columns. Require the matching name column, or return the existing validation error.
-- Return the canonical stored model or null. Reject the selector on both CSV routes and both FG Others report routes.
+- Return the canonical stored model or null. Keep the selector off the CSV column registry. Reject it on both CSV routes and both FG Others report routes.
 - Keep the print selector out of CSV and Forecast Others validators. The model selector does not become a visible PDF column.
 - Use the returned model in its report row's name cell. Keep a single UI formatter for full model names.
 - Resolve settings and rows in the same report snapshot. Keep the current RM group-horizon lookup before the transaction.
 - Reuse the existing authorization, scopes, and 50,000-row cap.
-- Deploy the report support before enabling the web selector. Existing clients keep their current request and response shapes.
+- At branch finish, record the deploy sequence in the PR hand-off. Deploy the report support before enabling the web selector. Existing clients keep their current request and response shapes.
 - Reuse the current Prisma Forecast, RMForecast, and ForecastSetting models. This work needs no migration or permission change.
 
 ## Ownership
