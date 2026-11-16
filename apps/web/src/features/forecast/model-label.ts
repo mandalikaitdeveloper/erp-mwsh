@@ -1,5 +1,6 @@
 import { ForecastDisplayModelSchema, type ForecastDisplayModelDTO } from "@erp/shared/forecast/model-label";
 
+// Use the compact report names. Settings include expanded aliases with their descriptions.
 const modelNames: Record<ForecastDisplayModelDTO, string> = {
     SIMPLE_MOVING_AVERAGE: "Simple Moving Average",
     MA3: "Moving Average 3 Bulan",

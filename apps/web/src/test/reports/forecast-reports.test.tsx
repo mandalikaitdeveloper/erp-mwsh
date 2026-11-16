@@ -133,6 +133,7 @@ it("prints the saved model as one line under the correct FG or RM name", () => {
         expect(names[0]?.querySelector("script")).toBeNull();
         expect(names[1]?.textContent).toContain("Produk B");
         expect(names[1]?.querySelector(".forecast-model-label")).toBeNull();
+        expect(Boolean(names[0]?.querySelector("strong"))).toBe(Boolean(names[1]?.querySelector("strong")));
         expect(doc.querySelectorAll("thead th")).toHaveLength(2);
     }
 });

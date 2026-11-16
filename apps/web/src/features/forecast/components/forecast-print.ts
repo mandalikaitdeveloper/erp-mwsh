@@ -348,7 +348,7 @@ export function renderForecastTableReport(input: ResponseTableReportDTO, prepare
         const raw = row[column.key];
         const value = typeof raw === "number" ? (column.key === "need_produce" ? needLabel(raw) : column.key === "mape" || column.key.endsWith("percentage") || column.key.endsWith("ratio") ? `${number(raw)}%` : ["forecast", "total-forecast", "safety", "demand"].includes(tone(column.key).split(" ")[0]) ? forecastNumber(raw) : number(raw)) : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
         const model = column.key === "fg_name" ? formatForecastModelLabel(row.model_used) : null;
-        if (model) return { className: "name", parts: [{ value, bold: true }, { value: model, modelLabel: true }] };
+        if (model) return { className: "name", parts: [{ value }, { value: model, modelLabel: true }] };
         return { value, className: `${column.key === "fg_name" || column.key === "fg_code" ? "" : "num "}${tone(column.key)}` };
     }));
     const subtitle = `${report.export_mode === "PURE" ? "Pure Forecast" : "Forecast sesuai tampilan"}${report.periods.length ? ` · ${report.periods.map(period => `${MONTHS[period.month - 1]} ${period.year}`).join(" – ")}` : ""}`;

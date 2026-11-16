@@ -181,6 +181,7 @@ describe("ForecastList", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         settingsState.forecastMethod = "MODEL";
+        settingsState.fgForecastActive = true;
         permissionState.permissions = new Set([
             "forecast:read",
             "forecast:run",
@@ -203,6 +204,11 @@ describe("ForecastList", () => {
         expect(months?.textContent).toContain("Des 2026");
 
         settingsState.forecastMethod = "PERCENTAGE";
+        result.rerender(<ForecastList />);
+        expect(screen.queryByText("Model · Regresi linear")).toBeNull();
+
+        settingsState.forecastMethod = "MODEL";
+        settingsState.fgForecastActive = false;
         result.rerender(<ForecastList />);
         expect(screen.queryByText("Model · Regresi linear")).toBeNull();
     });

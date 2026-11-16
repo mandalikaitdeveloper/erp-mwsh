@@ -152,7 +152,7 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
         if (column.key === "rm_name") {
             const model = formatForecastModelLabel(row.model_used);
             if (report.group || model) {
-                const parts: NonNullable<PrintReportCell["parts"]> = [{ value, bold: true }];
+                const parts: NonNullable<PrintReportCell["parts"]> = [{ value, bold: Boolean(report.group) }];
                 if (model) parts.push({ value: model, modelLabel: true });
                 if (report.group) parts.push({ value: presentation?.rm_code ?? "—" });
                 return { className: "name", parts };

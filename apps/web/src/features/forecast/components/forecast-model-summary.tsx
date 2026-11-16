@@ -11,7 +11,7 @@ export function ForecastModelSummary({ showModel, months, children }: {
     if (!label) return children;
     return (
         <div className="space-y-1">
-            <span className="block text-xs font-medium leading-tight text-muted-foreground">{label}</span>
+            <span className="block w-0 min-w-full whitespace-normal [overflow-wrap:anywhere] text-xs font-medium leading-tight text-muted-foreground">{label}</span>
             {children}
         </div>
     );
