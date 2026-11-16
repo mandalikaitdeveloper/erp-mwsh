@@ -3,12 +3,11 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { SALES_ANALYTICS_SORT_KEYS } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { SalesAnalyticsSearch } from "./sales-analytics-search.schema";
+import type { SalesAnalyticsMonth } from "./sales-analytics-format";
 import { toListQuery, toSelectionQuery } from "./sales-analytics-state";
 
 const ROUTE_ID = "/(application)/forecast/sales-analytics";
 const ROUTE_PATH = "/forecast/sales-analytics";
-
-export type SalesAnalyticsMonth = { year: number; month: number };
 
 // TABLE STATE — URL-based: the tab, the filters, the sort, and the paging (FD04).
 // A change of the tab, the search, the period, or the channels resets the page to 1. The row
@@ -53,6 +52,8 @@ export function useSalesAnalyticsTableState() {
 
     return {
         tab: search.tab,
+        page: search.page,
+        take: search.take,
         query,
         selectionQuery,
         search: searchInput,

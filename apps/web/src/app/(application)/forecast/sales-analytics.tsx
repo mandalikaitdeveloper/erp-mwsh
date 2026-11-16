@@ -15,8 +15,8 @@ export const Route = createFileRoute("/(application)/forecast/sales-analytics")(
     loader: async ({ context, deps }) => {
         const query = toListQuery(deps.search);
         await Promise.all([
-            context.queryClient.prefetchQuery({ ...salesAnalyticsQueries.list(query), staleTime: "static" }),
-            context.queryClient.prefetchQuery({ ...salesAnalyticsQueries.summary(query), staleTime: "static" }),
+            context.queryClient.query({ ...salesAnalyticsQueries.list(query), staleTime: "static" }).catch(() => undefined),
+            context.queryClient.query({ ...salesAnalyticsQueries.summary(query), staleTime: "static" }).catch(() => undefined),
         ]);
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecast.read),
