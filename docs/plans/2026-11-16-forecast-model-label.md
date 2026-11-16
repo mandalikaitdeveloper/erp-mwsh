@@ -119,3 +119,11 @@ Run live browser or E2E steps only after the user approves that verification.
 | build | T11 | Codex | 8ebdc73f4 to 2126ede6c | Forecast list component tests | 0 | One full-horizon label. Mixed models, Percentage, and BOM cases omit it. |
 | build | T12 | Codex | 2126ede6c to e9d386e0f | Report service and UI tests | 0 | 9 transport and 9 report UI cases passed. 631 targeted UI tests passed. |
 | code review fix | T7, T8 | Codex | f9e394e78 to c751af6a9 | Focused forecast model projection tests | 0 | Four passed, including inactive anchor group, missing settings, and mixed Percentage history. |
+| security BE | T9 | Codex | f9e394e78 | Backend report authorization, query scope, and bounds | 0 | docs/reviews/2026-11-17-forecast-model-label-be-security.md |
+| CODE BE | T10 | Claude Sonnet | c751af6a9 | Read-only round 2 | 0 | APPROVED |
+| security FE | T13 | Codex | e9d386e0f | Strict model data and HTML escaping | 0 | docs/reviews/2026-11-17-forecast-model-label-fe-security.md |
+| CODE FE | T14 | Claude Sonnet | f974b2a28 | Read-only round 2 | 0 | APPROVED |
+| CODE branch | T16 | Claude Sonnet | f974b2a28 | Read-only integrated branch review | 0 | APPROVED |
+| QA | T17 | Codex | f974b2a28 | Chrome and A4 PDF preview | 0 | Horizons 1, 2, 4, and 12; both FG and RM PDF layouts. |
+| preflight recovery | T6 | Codex | 411a3d81b | Select a compatible runtime for Prisma and Vitest subprocesses | 0 | Reused lesson L079. |
+| QA sign-off | T19 | User | f974b2a28 | Local Chrome screen and A4 PDF evidence | 0 | User approved the visual QA on 2026-11-17. |
