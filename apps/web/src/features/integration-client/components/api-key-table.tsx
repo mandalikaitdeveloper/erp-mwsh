@@ -18,7 +18,7 @@ const STATUS_CLASS: Record<ResponseIntegrationApiKeyDTO["status"], string> = {
     REVOKED: "border-destructive/25 bg-destructive/10 text-destructive",
 };
 
-const dateLabel = (value: Date | null): string => (value ? format(value, "d MMM yyyy", { locale: localeId }) : "—");
+export const dateLabel = (value: Date | null): string => (value ? format(value, "d MMM yyyy", { locale: localeId }) : "—");
 
 export function ApiKeyTable({ code, keys }: { code: string; keys: ResponseIntegrationApiKeyDTO[] }) {
     const { revokeKey } = useActionIntegrationClient();
