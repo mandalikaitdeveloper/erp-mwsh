@@ -21,7 +21,8 @@ export type DeliveryAttempt = { attemptsMade: number; maxAttempts: number; timeo
 export async function endSessions(target: EndSsoSessionsPayload): Promise<{ ended: number }> {
     const where = target.kind === "family"
         ? { erp_family_id: target.fid, ended_at: null }
-        : { subject: target.subject, ended_at: null };
+        // A session that the user opened after the revocation belongs to a new ERP session: keep it.
+        : { subject: target.subject, ended_at: null, created_at: { lte: new Date(target.revokedAt) } };
     const sids = await prisma.$transaction(async (tx) => {
         const rows = await tx.ssoSession.findMany({ where, select: { sid: true } });
         if (rows.length === 0) return [];

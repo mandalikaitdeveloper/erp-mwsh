@@ -147,6 +147,18 @@ describe("end sessions job (AC17, AC17b)", () => {
         expect((await getSsoLogoutQueue().getJobs(["waiting", "delayed", "active"])).length).toBe(2);
     });
 
+    test("an account target keeps a session that the user opened after the revocation", async () => {
+        const revokedAt = new Date(Date.now() - 60_000);
+        const before = await makeSession(drp, { created_at: new Date(revokedAt.getTime() - 1000) });
+        const after = await makeSession(drp, { created_at: new Date(revokedAt.getTime() + 1000), erp_family_id: OTHER_FAMILY });
+
+        const result = await processEndSsoSessionsJob({ data: { kind: "account", subject: SUBJECT, revokedAt: revokedAt.toISOString() } });
+
+        expect(result.ended).toBe(1);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: before.sid } })).ended_at).not.toBeNull();
+        expect(await prisma.ssoSession.findUniqueOrThrow({ where: { sid: after.sid } })).toMatchObject({ ended_at: null, logout_status: "NONE" });
+    });
+
     test("a second end is a no-op: ended_at stays and no delivery is queued again (AB9 retention rule)", async () => {
         const session = await makeSession(drp);
         await processEndSsoSessionsJob({ data: { kind: "family", fid: FAMILY } });
