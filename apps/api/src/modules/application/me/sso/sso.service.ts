@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
-import { ForbiddenError, ServiceUnavailableError, UnauthorizedError, ValidationError } from "../../../../lib/errors.js";
+import { ForbiddenError, ServiceUnavailableError, TooManyRequestsError, UnauthorizedError, ValidationError } from "../../../../lib/errors.js";
 import { logActivityFor } from "../../../../lib/activity-logger.js";
 import { logger } from "../../../../lib/logger.js";
 import { AUTH_CODE_TTL_SEC, authCodeKey, newAuthCode, type AuthCodePayload } from "../../../../lib/oidc-code.js";
@@ -29,6 +29,18 @@ const mayOpen = (account: AccountRow, accessPermission: string | null): boolean 
 // BR8: one row for each refused satellite login. The client code and the reason are fixed values, not user text.
 const logRefusal = (account: AccountRow, clientCode: string, reason: string, ip: string): Promise<void> =>
     logActivityFor(account.email, "LOGIN", `SSO ditolak: ${clientCode}, alasan ${reason}, ip ${ip}`);
+
+// Per-account limit on the authorize step. A normal login needs one call; the cap stops a script from probing clients.
+// It also counts in the test environment, unlike the global limiter, so the 429 is testable.
+export const AUTHORIZE_RATE_MAX = 20;
+export const AUTHORIZE_RATE_WINDOW_SEC = 60;
+
+export async function assertAuthorizeRateLimit(accountId: string): Promise<void> {
+    const key = `ratelimit:sso-authorize:${accountId}`;
+    const attempts = await redisClient.incr(key);
+    if (attempts === 1) await redisClient.expire(key, AUTHORIZE_RATE_WINDOW_SEC);
+    if (attempts > AUTHORIZE_RATE_MAX) throw new TooManyRequestsError("Terlalu banyak permintaan login aplikasi. Coba lagi nanti.");
+}
 
 export async function authorize(actor: SsoActor, input: RequestSsoAuthorizeDTO, ip: string): Promise<ResponseSsoAuthorizeDTO> {
     // The route validates too. This check keeps BR1 true for any caller of the service (AB3).
