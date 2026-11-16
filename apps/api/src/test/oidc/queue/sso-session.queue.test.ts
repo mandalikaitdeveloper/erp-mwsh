@@ -9,6 +9,7 @@ import { oidcSigning } from "../../../lib/oidc-signing.js";
 import {
     bootstrapSsoSessionCleanup, enqueueBackchannelLogout, enqueueEndSsoSessions, getSsoCleanupQueue, getSsoEndQueue, getSsoLogoutQueue,
 } from "../../../queues/sso-session.queue.js";
+import { isBlockedAddress } from "../../../modules/oidc/queue/sso-session.service.js";
 import { processEndSsoSessionsJob } from "../../../modules/oidc/queue/sso-end.worker.js";
 import { processBackchannelLogoutJob } from "../../../modules/oidc/queue/sso-logout.worker.js";
 import { processSsoCleanupJob } from "../../../modules/oidc/queue/sso-cleanup.worker.js";
@@ -296,6 +297,106 @@ describe("back-channel logout delivery (AC17, AC18, AB9)", () => {
     test("rejects a payload that does not match the schema", async () => {
         await expect(processBackchannelLogoutJob({ data: { sid: 5 }, attemptsMade: 0, opts: { attempts: 5 } })).rejects.toThrow();
         await expect(processBackchannelLogoutJob({ data: {}, attemptsMade: 0, opts: { attempts: 5 } })).rejects.toThrow();
+    });
+});
+
+describe("outbound address check before a delivery (F2, S21)", () => {
+    const pending = (client: OidcClientFixture) => makeSession(client, { ended_at: new Date(), logout_status: "PENDING" });
+    const resolveTo = (...addresses: string[]) => async () => addresses;
+
+    test.each([
+        "169.254.169.254", "169.254.0.1", "169.254.255.255", "0.0.0.0", "0.1.2.3", "224.0.0.1", "239.255.255.250",
+        "127.0.0.1", "127.255.255.254", "::1", "::", "fe80::1", "febf::1", "ff02::1", "fd00:ec2::254", "::ffff:169.254.169.254", "::ffff:127.0.0.1",
+    ])("refuses %s", (address) => {
+        expect(isBlockedAddress(address, { allowLoopback: false })).toBe(true);
+    });
+
+    test.each([
+        "10.0.0.5", "172.16.4.9", "192.168.1.20", "100.64.0.1", "8.8.8.8", "169.253.1.1", "223.255.255.255",
+        "fd12:3456::1", "fc00::1", "2606:4700::1111", "::ffff:10.0.0.5", "fec0::1",
+    ])("allows %s (internal satellite apps live in private ranges)", (address) => {
+        expect(isBlockedAddress(address, { allowLoopback: false })).toBe(false);
+    });
+
+    test("loopback passes only when the caller allows it, and the link-local ranges never do", () => {
+        expect(isBlockedAddress("127.0.0.1", { allowLoopback: true })).toBe(false);
+        expect(isBlockedAddress("::1", { allowLoopback: true })).toBe(false);
+        expect(isBlockedAddress("169.254.169.254", { allowLoopback: true })).toBe(true);
+        expect(isBlockedAddress("fe80::1", { allowLoopback: true })).toBe(true);
+    });
+
+    test("a host that resolves to the metadata address gets no request, stays PENDING, and logs a warn with the client and the sid", async () => {
+        const session = await pending(drp);
+        const warned = spyOn(logger, "warn");
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("169.254.169.254") })).rejects.toThrow();
+
+        expect(received.length).toBe(0);
+        const row = await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } });
+        expect(row.logout_status).toBe("PENDING");
+        expect(row.logout_attempted_at).not.toBeNull();
+        const meta = JSON.stringify(warned.mock.calls);
+        expect(meta).toContain(drp.code);
+        expect(meta).toContain(session.sid);
+        warned.mockRestore();
+    });
+
+    test("one blocked address among several refuses the attempt", async () => {
+        const session = await pending(drp);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.0.0.5", "fe80::1") })).rejects.toThrow();
+
+        expect(received.length).toBe(0);
+    });
+
+    test("the last refused attempt records FAILED", async () => {
+        const session = await pending(drp);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 4, 5), { resolve: resolveTo("169.254.169.254") })).rejects.toThrow();
+
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("FAILED");
+    });
+
+    test("a private address is delivered to", async () => {
+        const session = await pending(drp);
+
+        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40") })).toEqual({ status: "sent" });
+
+        expect(received.length).toBe(1);
+    });
+
+    test("http://localhost may resolve to loopback outside production", async () => {
+        const session = await pending(drp);
+
+        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("127.0.0.1", "::1") })).toEqual({ status: "sent" });
+    });
+
+    test("an IP literal in loopback is refused when the host is not localhost", async () => {
+        const literal = await createOidcClient("qloop", { sso_backchannel_logout_uri: `https://127.0.0.1:${server.port}/logout` });
+        const session = await pending(literal);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid))).rejects.toThrow();
+
+        expect(received.length).toBe(0);
+    });
+
+    test("an IP literal in the metadata range is refused without a lookup", async () => {
+        const literal = await createOidcClient("qmeta", { sso_backchannel_logout_uri: "https://169.254.169.254/logout" });
+        const session = await pending(literal);
+        let lookedUp = false;
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => { lookedUp = true; return ["10.0.0.5"]; } })).rejects.toThrow();
+
+        expect(lookedUp).toBe(false);
+    });
+
+    test("a failed lookup fails the attempt without a request", async () => {
+        const session = await pending(drp);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => { throw new Error("ENOTFOUND"); } })).rejects.toThrow();
+
+        expect(received.length).toBe(0);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("PENDING");
     });
 });
 
