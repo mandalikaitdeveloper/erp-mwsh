@@ -26,11 +26,13 @@ import { findMissingFields } from "./approval/completeness.utils.js";
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 type LineItemRoleRows = { fg_detail: { removed_at: Date | null } | null; rm_detail: { removed_at: Date | null } | null };
-/** IM25: item_kind and fg_role of a PO line item, read from its role rows (a role is active while removed_at IS NULL). */
+/**
+ * IM25: item_kind and fg_role of a PO line item, read from its role rows. GENERAL means no role row ever (same rule
+ * as T26 and T27): a removed role row keeps the item ROLE. fg_role is true only while the FG row is active (removed_at IS NULL).
+ */
 const lineItemKind = (item: LineItemRoleRows): { item_kind: "ROLE" | "GENERAL"; fg_role: boolean } => {
     const fgRole = item.fg_detail !== null && item.fg_detail.removed_at === null;
-    const rmRole = item.rm_detail !== null && item.rm_detail.removed_at === null;
-    return { item_kind: fgRole || rmRole ? "ROLE" : "GENERAL", fg_role: fgRole };
+    return { item_kind: item.fg_detail !== null || item.rm_detail !== null ? "ROLE" : "GENERAL", fg_role: fgRole };
 };
 const isWhole = (value: Prisma.Decimal): boolean => value.mod(1).isZero();
 /** IM9: an item with the FG role takes whole quantities in every PO line write (create, amend, cancel). */

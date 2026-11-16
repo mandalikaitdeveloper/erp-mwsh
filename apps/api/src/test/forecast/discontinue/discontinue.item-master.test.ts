@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { getLoss, listFg, saveAnchor } from "../../../modules/application/forecast/discontinue/discontinue.service.js";
 import { listMaterials, saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
@@ -142,5 +143,43 @@ describe("N3, IM4 the item rows are locked before roles and status are judged", 
 
     expect(result).toMatchObject({ created: 0, updated: 0, deleted: 0 });
     expect(await prisma.rMWorkOrder.count({ where: { source: "DISCONTINUE", ...PERIOD, rm: { item: { slug: { startsWith: "fdisc-" } } } } })).toBe(0);
+  });
+});
+
+describe("N3, D14: a recipe RM added while the save waited for the locks is locked before it is read", () => {
+  test("a Work Order save locks the RM that a recipe change committed between the discovery and the lock", async () => {
+    const { fg, anchor } = await seedFg("E3");
+    await setAnchor(fg.id, anchor.id, 10);
+    const late = await createRm("E3-late");
+    const hold = async (itemId: string, change: (tx: Prisma.TransactionClient) => Promise<void>) => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      let taken!: () => void;
+      const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+      const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`;
+        taken();
+        await gate;
+        await change(tx);
+      }, { timeout: 20_000 });
+      await lockTaken;
+      return { release, holder };
+    };
+    // The late RM is locked by another writer from the start; the save does not know it yet.
+    const rmHolder = await hold(late.id, async () => undefined);
+    const fgHolder = await hold(fg.id, async (tx) => {
+      await tx.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: late.id, quantity: "0.1" } });
+    });
+
+    const saving = saveWorkOrders({ ...PERIOD, idempotency_key: randomUUID() }, SAVER);
+    await waitUntil(async () => (await lockWaiters()) >= 1);
+    fgHolder.release();
+    await fgHolder.holder;
+    const state = await Promise.race([saving.then(() => "done"), Bun.sleep(600).then(() => "waiting")]);
+    rmHolder.release();
+    await rmHolder.holder;
+    await saving;
+
+    expect(state).toBe("waiting");
   });
 });

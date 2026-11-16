@@ -93,15 +93,14 @@ export const resetForecastByFg = async (
     year: number,
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const fg = await db.item.findFirst({
-        where: { slug: fgSlug, deleted_at: null, fg_detail: { isNot: null } },
-        select: { id: true },
-    });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
-    const fg_id = fg.id;
+    // IM4: the id resolves by slug only; the role and Trash state are read from the locked row below.
+    const candidate = await db.item.findFirst({ where: { slug: fgSlug }, select: { id: true } });
+    if (!candidate) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
+    const fg_id = candidate.id;
     return db.$transaction(async (tx) => {
-        // IM4: the item lock first (lock order: items → forecasts).
-        await lockItems(tx, [fg_id]);
+        // IM4: the item lock first (lock order: items → forecasts), then the role from the locked state.
+        const locked = (await lockItems(tx, [fg_id])).get(fg_id);
+        if (!locked || locked.deleted_at !== null || !locked.fg_role) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
         const scopedWhere: Prisma.ForecastWhereInput = {
             fg_id,
             ...periodForward(month, year),
@@ -148,14 +147,12 @@ export const bulkResetForecast = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
-    const fgs = await db.item.findMany({
-        where: { slug: { in: requestedFgSlugs }, deleted_at: null, fg_detail: { isNot: null } },
-        select: { id: true },
-    });
-    const requestedFgIds = fgs.map((fg) => fg.id);
+    const candidates = await db.item.findMany({ where: { slug: { in: requestedFgSlugs } }, select: { id: true } });
     return db.$transaction(async (tx) => {
-        // IM4: the item locks first, ids sorted by the helper (lock order: items → forecasts).
-        await lockItems(tx, requestedFgIds);
+        // IM4: the item locks first, ids sorted by the helper (lock order: items → forecasts); the role and
+        // Trash state are read from the locked rows, never before the lock.
+        const lockedItems = await lockItems(tx, candidates.map((item) => item.id));
+        const requestedFgIds = [...lockedItems.values()].filter((item) => item.deleted_at === null && item.fg_role).map((item) => item.id);
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),
@@ -197,13 +194,13 @@ export const bulkResetOthersForecast = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
-    const fgs = await db.item.findMany({
-        where: { slug: { in: requestedFgSlugs }, is_others: true, deleted_at: null, fg_detail: { isNot: null } },
-        select: { id: true },
-    });
-    const requestedFgIds = fgs.map((fg) => fg.id);
+    const candidates = await db.item.findMany({ where: { slug: { in: requestedFgSlugs } }, select: { id: true } });
     return db.$transaction(async (tx) => {
-        await lockItems(tx, requestedFgIds);
+        // IM4: lock every candidate, then read the role, Trash state and is_others from the locked rows.
+        const lockedItems = await lockItems(tx, candidates.map((item) => item.id));
+        const requestedFgIds = [...lockedItems.values()]
+            .filter((item) => item.deleted_at === null && item.fg_role && item.is_others)
+            .map((item) => item.id);
         const where: Prisma.ForecastWhereInput = {
             fg_id: { in: requestedFgIds },
             ...resettablePeriod(month, year),

@@ -744,6 +744,10 @@ export const finalizeOthersForecastPeriod = async (
     const year = Number(data.year);
     const count = await db.$transaction(async (tx) => {
         await lockForecastMonthsExclusive(tx, { month, year });
+        // IM4: lock the candidate items (every FG with a forecast row in the period) after the advisory lock and
+        // before the role, status and is_others reads below, so a writer that changes them cannot interleave.
+        const candidates = await tx.forecast.findMany({ where: { month, year }, select: { fg_id: true }, distinct: ["fg_id"] });
+        await lockItems(tx, candidates.map((row) => row.fg_id));
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT f.id
             FROM "forecasts" AS f
