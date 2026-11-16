@@ -17,7 +17,7 @@ Before a question option cites a neighbor's behavior, read that code path and ci
 
 ## Guard
 
-none yet. Follow-up: add the rule to `feature-discovery` step 6 item 2 on a `docs/` branch with a cross-model review (flow §2.0).
+`.agents/skills/feature-discovery/SKILL.md` → step 6 "Ask in rounds", item 2 carries the rule line.
 
 ## Evidence
 

@@ -17,7 +17,7 @@ In an env validation test, spawn the child bun with cwd apps/api so Bun loads ap
 
 ## Guard
 
-`apps/api/src/test/auth/refresh-token-retention.env.test.ts:14` spawns the child with `cwd: API_DIR`; a copy of that test keeps the pattern. Skill line: none yet (follow-up: `backend-testing`).
+`.agents/skills/backend-testing/SKILL.md` → "Environment and isolation", list "Rules:"; the pattern is in `apps/api/src/test/auth/refresh-token-retention.env.test.ts:14`.
 
 ## Evidence
 
