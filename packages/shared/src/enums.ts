@@ -24,6 +24,8 @@ export const MOVEMENT_REF_TYPE = ["PURCHASE_ORDER", "STOCK_TRANSFER", "STOCK_ADJ
 export const WAREHOUSE_TYPE = ["FINISH_GOODS", "RAW_MATERIAL"] as const;
 export const OUTLET_TYPE = ["RETAIL", "ONLINE", "POPUP"] as const;
 export const INTEGRATION_CLIENT_STATUS = ["ACTIVE", "SUSPENDED"] as const;
+// NONE = session live. Equals the Prisma enum SsoLogoutStatus (parity).
+export const SSO_LOGOUT_STATUS = ["NONE", "PENDING", "SENT", "FAILED"] as const;
 // Lowercase on purpose: equal to the wire values of POST /api/integration/v1/stock-documents.
 export const INTEGRATION_STOCK_DOCUMENT_KIND = ["sale", "refund", "transfer_out", "transfer_in", "transfer_cancel", "receipt", "adjust", "count", "opening", "write_off"] as const;
 // Wire-only upload kinds for the Outlet Sales/BARDAT JSON storage feature. Not a
@@ -145,6 +147,7 @@ export const MovementRefTypeEnumSchema = z.enum(MOVEMENT_REF_TYPE);
 export const WarehouseTypeEnumSchema = z.enum(WAREHOUSE_TYPE);
 export const OutletTypeEnumSchema = z.enum(OUTLET_TYPE);
 export const IntegrationClientStatusEnumSchema = z.enum(INTEGRATION_CLIENT_STATUS);
+export const SsoLogoutStatusEnumSchema = z.enum(SSO_LOGOUT_STATUS);
 export const IntegrationStockDocumentKindEnumSchema = z.enum(INTEGRATION_STOCK_DOCUMENT_KIND);
 export const LogActivitiesEnumSchema = z.enum(LogActivities);
 export const ProdevProjectionStatusEnumSchema = z.enum(PRODEV_PROJECTION_STATUS);
@@ -208,6 +211,7 @@ export type SupplierCurrencyDTO = z.infer<typeof SupplierCurrencyEnumSchema>;
 export type WarehouseTypeDTO = z.infer<typeof WarehouseTypeEnumSchema>;
 export type OutletTypeDTO = z.infer<typeof OutletTypeEnumSchema>;
 export type IntegrationClientStatusDTO = z.infer<typeof IntegrationClientStatusEnumSchema>;
+export type SsoLogoutStatusDTO = z.infer<typeof SsoLogoutStatusEnumSchema>;
 export type IntegrationStockDocumentKindDTO = z.infer<typeof IntegrationStockDocumentKindEnumSchema>;
 export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
 export type ProdevProjectionStatusDTO = z.infer<typeof ProdevProjectionStatusEnumSchema>;

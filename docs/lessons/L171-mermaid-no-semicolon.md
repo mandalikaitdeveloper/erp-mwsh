@@ -1,4 +1,4 @@
-# L167 — No semicolon inside a Mermaid line
+# L171 — No semicolon inside a Mermaid line
 
 Date: 2026-11-14 · Area: docs · Source: user · Status: active
 Keywords: mermaid, semicolon, sequenceDiagram, syntax, design-board, flow.md

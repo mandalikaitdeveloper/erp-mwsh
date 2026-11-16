@@ -73,7 +73,7 @@ text search and say so in the findings. Do not widen a permission to get past it
 Read-only reviewers (Claude with `Read,Grep,Glob`, AGY in plan mode) have no shell. They check
 reuse with Grep and Read, against the findings the author wrote.
 
-Before you tell the user what a flag or a column does, read every reader of it. A setter name or a column name is not evidence of its effect (L166).
+Before you tell the user what a flag or a column does, read every reader of it. A setter name or a column name is not evidence of its effect (L170).
 
 ## 2. Research
 

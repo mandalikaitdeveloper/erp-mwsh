@@ -1,5 +1,5 @@
 import type { IntegrationScopeDTO } from "@erp/shared/integration/scope";
-import type { IntegrationApiKeyStatusDTO } from "@erp/shared/integration/client/client.schema";
+import type { IntegrationApiKeyStatusDTO, IntegrationSsoSecretStatusDTO } from "@erp/shared/integration/client/client.schema";
 import type { IntegrationClientStatusDTO, PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 
 export const INTEGRATION_SCOPE_LABELS: Record<IntegrationScopeDTO, { label: string; description: string }> = {
@@ -26,5 +26,10 @@ export const INTEGRATION_CLIENT_STATUS_LABELS: Record<IntegrationClientStatusDTO
 export const INTEGRATION_API_KEY_STATUS_LABELS: Record<IntegrationApiKeyStatusDTO, string> = {
     ACTIVE: "Aktif",
     EXPIRED: "Kedaluwarsa",
+    REVOKED: "Dicabut",
+};
+
+export const INTEGRATION_SSO_SECRET_STATUS_LABELS: Record<IntegrationSsoSecretStatusDTO, string> = {
+    ACTIVE: "Aktif",
     REVOKED: "Dicabut",
 };

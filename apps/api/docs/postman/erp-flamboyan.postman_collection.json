@@ -4371,6 +4371,74 @@
               }
             }
           ]
+        },
+        {
+          "name": "SSO",
+          "item": [
+            {
+              "name": "Authorize (satellite login)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/sso/authorize",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "sso",
+                    "authorize"
+                  ]
+                },
+                "description": "Self-service. Called by the ERP web page /me/sso/authorize with the query parameters of the satellite app. Returns redirect_to (redirect_uri?code&state). 422 SSO_INVALID_REQUEST, 403 SSO_ACCESS_DENIED or SSO_CLIENT_INACTIVE, 429, 503 SSO_UNAVAILABLE. Body limit 8 KiB.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_id\": \"drp\",\n  \"redirect_uri\": \"https://drp.example/callback\",\n  \"response_type\": \"code\",\n  \"scope\": \"openid\",\n  \"state\": \"state-123\",\n  \"nonce\": \"nonce-123\",\n  \"code_challenge\": \"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\",\n  \"code_challenge_method\": \"S256\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Apps (sidebar Aplikasi)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/sso/apps",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "sso",
+                    "apps"
+                  ]
+                },
+                "description": "Self-service. Apps the account may open (access key of the Jabatan, or is_system), at most 100."
+              }
+            }
+          ]
         }
       ]
     },
@@ -16641,6 +16709,131 @@
             },
             "description": "stock_outlet_codes is the full desired set of outlet codes (0 to 500). Absent keeps the set; removing integration:stock:write ends every outlet. Same errors as Create."
           }
+        },
+        {
+          "name": "Update SSO settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                }
+              ]
+            },
+            "description": "system:integration:manage. sso_access_permission is a registry key of module sso (for example sso:drp:access). Redirect URIs: 1 to 5, https only (http://localhost outside production), exact match at authorize. 422 VALIDATION_ERROR per field.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sso_enabled\": true,\n  \"sso_access_permission\": \"sso:drp:access\",\n  \"sso_redirect_uris\": [\n    \"https://drp.example/callback\"\n  ],\n  \"sso_backchannel_logout_uri\": \"https://drp.example/backchannel-logout\",\n  \"sso_launch_url\": \"https://drp.example/\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create SSO secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso/secrets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso",
+                "secrets"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                }
+              ]
+            },
+            "description": "system:integration:manage. Returns client_id and client_secret once (Cache-Control: no-store). At most 2 active secrets: a third gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"DRP production\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Revoke SSO secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso/secrets/:prefix/revoke",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso",
+                "secrets",
+                ":prefix",
+                "revoke"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                },
+                {
+                  "key": "prefix",
+                  "value": "abcd1234"
+                }
+              ]
+            },
+            "description": "system:integration:manage. Revokes at once; a second revoke keeps the first revoked_at."
+          }
         }
       ]
     },
@@ -16723,6 +16916,105 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "OIDC",
+      "item": [
+        {
+          "name": "Discovery",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/oidc/.well-known/openid-configuration",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "oidc",
+                ".well-known",
+                "openid-configuration"
+              ]
+            },
+            "description": "Public. OpenID Provider metadata: code + S256 only, client_secret_basic, ES256, back-channel logout with sid."
+          }
+        },
+        {
+          "name": "JWKS",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/oidc/jwks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "oidc",
+                "jwks"
+              ]
+            },
+            "description": "Public. EC P-256 public keys (current and previous during a rotation)."
+          }
+        },
+        {
+          "name": "Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{oidc_client_basic}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code",
+                  "type": "text"
+                },
+                {
+                  "key": "code",
+                  "value": "{{oidc_code}}",
+                  "type": "text"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "https://drp.example/callback",
+                  "type": "text"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{oidc_code_verifier}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/oidc/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "oidc",
+                "token"
+              ]
+            },
+            "description": "Called by the satellite server only. Basic auth = base64(client code:SSO secret). Returns id_token (ES256) and an opaque access_token that no ERP route accepts (RFC 6749 \u00a75.1). OAuth errors: invalid_client 401, invalid_grant 400, unsupported_grant_type 400, temporarily_unavailable 503. Cache-Control: no-store."
+          }
         }
       ]
     }

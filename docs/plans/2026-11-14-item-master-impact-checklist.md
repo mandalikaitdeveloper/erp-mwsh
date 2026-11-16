@@ -474,7 +474,7 @@ Reconciliation after the backfill: the formulas RC1–RC8 of `docs/modules/inven
 
 ## 7. Documentation
 
-- [ ] IM-DOC-W01 — ADR `docs/architecture/0006-item-master.md`
+- [ ] IM-DOC-W01 — ADR `docs/architecture/0007-item-master.md`
 - [ ] IM-DOC-W02 — Module docs: `docs/modules/inventory/` (item), plus `forecast`, `master`, `purchase`, `qc`, `prodev`, `integration` where behavior changes
 - [ ] IM-DOC-W03 — Update `docs/modules/forecast/paired-fg-stock/` as superseded
 - [ ] IM-DOC-W04 — Rule change D07 (FG `Int` → `Decimal`) in `backend-dev-flow/references/rules/data.md` and `backend-database/SKILL.md` (needs a reviewer, flow §2.0)

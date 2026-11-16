@@ -187,7 +187,7 @@ Findings:
   evidence: Klaim praktik SAP/Odoo tidak memiliki sumber. Komentar menyatakan “no URL fetched in this session”, sehingga persyaratan sumber setiap Codebase finding belum terpenuhi.
   fix: Tambahkan sumber primer yang mendukung klaim, atau tandai sebagai asumsi yang belum diverifikasi.
 
-Coverage: Seluruh lima dokumen item-master; ADR 0006; seluruh impact checklist sebagai coverage list; vocabulary product-context; AGENTS.md dan CLAUDE.md. Katalog backend/frontend, D rules, schema-design, checklist auth/security, serta DESIGN bagian screen patterns diperiksa. Klaim schema, ledger, pair, stock constraints, issuance, forecast eligibility, RM planning, QC handover, dan integration catalog dicocokkan dengan kode. Aturan FG P1–P15/F1–F3, PS1–PS8, anchor BR5/BR8 beserta dependensinya, QC BR1–BR8, dan Prodev BR12/BR19 diperiksa.
+Coverage: Seluruh lima dokumen item-master; ADR 0007; seluruh impact checklist sebagai coverage list; vocabulary product-context; AGENTS.md dan CLAUDE.md. Katalog backend/frontend, D rules, schema-design, checklist auth/security, serta DESIGN bagian screen patterns diperiksa. Klaim schema, ledger, pair, stock constraints, issuance, forecast eligibility, RM planning, QC handover, dan integration catalog dicocokkan dengan kode. Aturan FG P1–P15/F1–F3, PS1–PS8, anchor BR5/BR8 beserta dependensinya, QC BR1–BR8, dan Prodev BR12/BR19 diperiksa.
 
 - Idempotency: diperiksa pada kontrak stok dan alur QC; implementasi baru belum tersedia.
 - Race conditions: ditemukan F6, F8–F11.

@@ -358,3 +358,11 @@ test("QC permissions do not replace the Purchase category boundary", () => {
   expect(isValidPermissionKey("qc:incoming:approve")).toBe(false);
   expect(isValidPermissionKey("qc:read")).toBe(false);
 });
+
+test("registers the SSO app access key of the DRP integration", () => {
+  expect(PERMISSIONS.sso.drpAccess).toBe("sso:drp:access");
+  expect(isValidPermissionKey("sso:drp:access")).toBe(true);
+  const ssoKeys = getAllPermissions().filter((permission) => permission.module === "sso");
+  expect(ssoKeys.map((permission) => permission.key)).toEqual(["sso:drp:access"]);
+  expect(ssoKeys[0]!.description).toBe("Masuk ke DRP lewat ERP");
+});

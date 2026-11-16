@@ -2,8 +2,9 @@ import { z } from "zod";
 import { endOfDay, parseISO } from "date-fns";
 import { ApiClientError } from "@/lib/api";
 import {
-    RequestIntegrationApiKeySchema, RequestIntegrationClientSchema,
-    type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
+    RequestIntegrationApiKeySchema, RequestIntegrationClientSchema, RequestIntegrationSsoSettingsSchema,
+    type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type RequestIntegrationSsoSettingsDTO,
+    type ResponseIntegrationClientDetailDTO,
 } from "@erp/shared/integration/client/client.schema";
 import { INTEGRATION_PURCHASE_ORDER_SCOPES, type IntegrationScopeDTO } from "@erp/shared/integration/scope";
 
@@ -51,6 +52,50 @@ export function toIntegrationClientRequest(values: z.output<typeof IntegrationCl
         domain: values.domain === "" ? null : values.domain,
         description: values.description === "" ? null : values.description,
         stock_outlet_codes: values.scopes.includes(STOCK_WRITE_SCOPE) ? values.stock_outlet_codes : [],
+    };
+}
+
+// Atur SSO dialog. The wire body has nulls and a plain list; the form holds text and one row per redirect URI,
+// so its schema is form-only. The rules stay in the shared schema: the form runs it on the converted body
+// (ui.md → Forms, AC9b) and maps each issue back to the row it came from.
+export const IntegrationSsoFormSchema = z.object({
+    sso_enabled: z.boolean(),
+    sso_access_permission: z.string(),
+    sso_redirect_uris: z.array(z.string()),
+    sso_backchannel_logout_uri: z.string(),
+    sso_launch_url: z.string(),
+}).superRefine((values, ctx) => {
+    const keptRows = values.sso_redirect_uris.flatMap((uri, row) => (uri.trim() === "" ? [] : [row]));
+    const parsed = RequestIntegrationSsoSettingsSchema.safeParse(toIntegrationSsoRequest(values));
+    if (parsed.success) return;
+    for (const issue of parsed.error.issues) {
+        const [field, index, ...rest] = issue.path;
+        const path = field === "sso_redirect_uris" && typeof index === "number" ? [field, keptRows[index] ?? index, ...rest] : issue.path;
+        ctx.addIssue({ code: "custom", path, message: issue.message });
+    }
+});
+export type IntegrationSsoFormValues = z.input<typeof IntegrationSsoFormSchema>;
+
+const textOrNull = (value: string): string | null => (value.trim() === "" ? null : value.trim());
+
+export function toIntegrationSsoRequest(values: IntegrationSsoFormValues): RequestIntegrationSsoSettingsDTO {
+    return {
+        sso_enabled: values.sso_enabled,
+        sso_access_permission: textOrNull(values.sso_access_permission),
+        sso_redirect_uris: values.sso_redirect_uris.map((uri) => uri.trim()).filter((uri) => uri !== ""),
+        sso_backchannel_logout_uri: textOrNull(values.sso_backchannel_logout_uri),
+        sso_launch_url: textOrNull(values.sso_launch_url),
+    };
+}
+
+// The redirect list always shows one row, so an unset client has a field to type in.
+export function toIntegrationSsoFormValues(client: ResponseIntegrationClientDetailDTO): IntegrationSsoFormValues {
+    return {
+        sso_enabled: client.sso_enabled,
+        sso_access_permission: client.sso_access_permission ?? "",
+        sso_redirect_uris: client.sso_redirect_uris.length > 0 ? client.sso_redirect_uris : [""],
+        sso_backchannel_logout_uri: client.sso_backchannel_logout_uri ?? "",
+        sso_launch_url: client.sso_launch_url ?? "",
     };
 }
 

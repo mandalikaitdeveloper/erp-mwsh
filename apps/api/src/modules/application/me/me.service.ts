@@ -1,4 +1,6 @@
 import prisma from "../../../config/prisma.js";
+import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
+import { lockAccountSessions } from "../../../lib/account-session-lock.js";
 import {
     UnauthorizedError,
     ValidationError,
@@ -50,7 +52,8 @@ export async function changePassword(
     const newHash = await hashPassword(input.new_password);
 
     try {
-        return await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, accountId);
             const account = await tx.account.findUnique({ where: { id: accountId } });
             if (!account) throw new UnauthorizedError("Account not found");
 
@@ -68,6 +71,9 @@ export async function changePassword(
 
             return { ok: true as const };
         });
+        // After the commit: a password change ends the SSO sessions of the account (BR13).
+        await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
+        return result;
     } catch (err) {
         if (err instanceof UnauthorizedError) throw err;
         if (isPrismaNotFoundError(err)) throw new UnauthorizedError("Account not found");

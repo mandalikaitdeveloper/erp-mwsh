@@ -195,6 +195,9 @@ const CATALOG = {
     handoverReverse: { key: "qc:handover:reverse", description: "Balik penyerahan yang sudah diterima", group: "QC — Penyerahan RM" },
     handoverPrint: { key: "qc:handover:print", description: "Cetak dokumen penyerahan", group: "QC — Penyerahan RM" },
   },
+  sso: {
+    drpAccess: { key: "sso:drp:access", description: "Masuk ke DRP lewat ERP" },
+  },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },
     create: { key: "user:create", description: "Tambah user baru" },

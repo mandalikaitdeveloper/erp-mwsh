@@ -24,3 +24,21 @@ export const parseIntegrationKey = (raw: string): ParsedIntegrationKey | null =>
     if (!match?.[1] || !match[2]) return null;
     return { prefix: match[1], secret: match[2] };
 };
+
+// SSO client secret for the token endpoint (N2): erpsso_<prefix>_<secret>. Same prefix, secret, and hash as an API key,
+// with its own pattern, so parseIntegrationKey refuses it and the Integration API auth path stays as it was (BR10).
+const SSO_SECRET_PATTERN = /^erpsso_([a-z0-9]{8})_([A-Za-z0-9_-]{43})$/;
+
+export type GeneratedSsoSecret = ParsedIntegrationKey & { clientSecret: string; hash: string };
+
+export const generateSsoSecret = (): GeneratedSsoSecret => {
+    const prefix = randomPrefix();
+    const secret = randomBytes(32).toString("base64url");
+    return { prefix, secret, clientSecret: `erpsso_${prefix}_${secret}`, hash: hashIntegrationSecret(secret) };
+};
+
+export const parseSsoSecret = (raw: string): ParsedIntegrationKey | null => {
+    const match = SSO_SECRET_PATTERN.exec(raw);
+    if (!match?.[1] || !match[2]) return null;
+    return { prefix: match[1], secret: match[2] };
+};

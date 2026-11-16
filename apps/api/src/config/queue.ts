@@ -34,4 +34,7 @@ export const QUEUES = {
   ITEM_SHEET_REKEY:              `${prefix}item-sheet-rekey`,
   // Item retention (data.md D11 rules 5-7): archive Trash after 90 days, purge the archive after 365 days.
   ITEM_RETENTION:                `${prefix}item-retention`,
+  SSO_SESSION_END:               `${prefix}sso-session-end`,
+  SSO_BACKCHANNEL_LOGOUT:        `${prefix}sso-backchannel-logout`,
+  SSO_SESSION_CLEANUP:           `${prefix}sso-session-cleanup`,
 } as const;
