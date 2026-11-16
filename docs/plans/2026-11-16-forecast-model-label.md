@@ -38,7 +38,7 @@ See the [module findings and assumptions](../modules/forecast/model-label/README
 | T1 | docs | SA | discovery | `docs/modules/forecast/model-label/README.md`, `ui.md` | feature-discovery, module-documentation | DS-G03, DS-P01 | Record user decisions, A1 and A2, and AC1–AC6. | – |
 | T2 | docs | SA | self-review | – | feature-discovery | – | Match every mode to a screen and PDF case. Record the checklist before hand-off. | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Record the requirements commit for ARC in this session. | T2 |
-| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `rm/rm-forecast.schema.ts`, `table-report.schema.test.ts`, `model-label.ts`, `model-label.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H01, H06, H07, T01 | Start with failing tests for AC4 and AC6. Cover a uniform horizon, absent data, conflicting results, and print-only selection. Prove old requests and responses parse. Run `bun run --cwd packages/shared gate`. | T5 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/forecast.schema.ts`, `rm/rm-forecast.schema.ts`, `table-report.schema.test.ts`, `model-label.ts`, `model-label.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H01, H06, H07, T01 | Start with failing tests for AC4 and AC6. Cover a uniform horizon, absent data, conflicting results, and print-only selection. Reject a model selector without a matching name column. Prove old requests and responses parse. Run `bun run --cwd packages/shared gate`. | T5 |
 | T5 | contract | ARC | self-review | – | feature-plan | – | Check API consumers, scope, row alignment, strict-schema compatibility, and the task map. | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record one contract SHA and hand it to BE and FE in this session. | T4 |
 | T7 | be | BE | FG print | `apps/api/src/modules/application/forecast/forecast.{route,controller,service}.ts`, `apps/api/src/test/reports/forecast-reports.{service,routes}.test.ts` | backend-dev-flow, backend-endpoint, backend-testing, print-report | H02, H06, S01, S05, S18, T01, T02 | Add failing FG service and route cases for AC1, AC2, AC5, and AC6. Test ALL and SELECTED, mode gating, row identity, and the existing FG access rules. Run `bun run --cwd apps/api test src/test/reports/forecast-reports`. | T6 |
@@ -64,10 +64,12 @@ Run live browser or E2E steps only after the user approves that verification.
 
 - Resolve one model from the item results in the requested horizon. Use the same shared resolver for the list and print.
 - Reject AUTO, PERCENTAGE, and conflicting persisted models as a single-model label. Keep monthly details available.
-- Use the print column protocol for an opted-in `model_used` projection. Return the canonical stored model or null.
+- Use `model_used` in the print columns. Require the matching name column, or return the existing validation error.
+- Return the canonical stored model or null. Reject the selector on both CSV routes and both FG Others report routes.
 - Keep the print selector out of CSV and Forecast Others validators. The model selector does not become a visible PDF column.
 - Use the returned model in its report row's name cell. Keep a single UI formatter for full model names.
-- Resolve settings and rows in the same report snapshot. Reuse the existing authorization, scopes, and 50,000-row cap.
+- Resolve settings and rows in the same report snapshot. Keep the current RM group-horizon lookup before the transaction.
+- Reuse the existing authorization, scopes, and 50,000-row cap.
 - Deploy the report support before enabling the web selector. Existing clients keep their current request and response shapes.
 - Reuse the current Prisma Forecast, RMForecast, and ForecastSetting models. This work needs no migration or permission change.
 
