@@ -72,6 +72,7 @@ Rules:
 - `.env.test` is gitignored. A fresh clone has none; create it from `.env.example`. CI sets the
   same variables as job `env:` (`.github/workflows/sop-gate.yml` → `backend-integration`).
 - Never override `DATABASE_URL` or `REDIS_DB` on the command line to make tests run. Fix `.env.test`.
+- In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test (L171).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
   inline URL.
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
