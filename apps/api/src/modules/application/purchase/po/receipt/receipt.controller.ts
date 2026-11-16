@@ -10,6 +10,11 @@ import type {
   ReverseReceiptInput,
 } from "./receipt.service.js";
 import * as receiptService from "./receipt.service.js";
+import type {
+  RequestGeneralReceiptDTO,
+  RequestReverseGeneralReceiptDTO,
+} from "@erp/shared/purchase/receipt/general-receipt.schema";
+import { createGeneralReceipt, reverseGeneralReceipt } from "./general-receipt.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 
@@ -50,4 +55,33 @@ export const reverseReceiptHandler = async (c: PurchaseContext) => {
     `Reversed purchase receipt line as ${data.receipt_number} for PO ${data.po_slug}`,
   );
   return sendSuccess(c, data, 201);
+};
+
+export const createGeneralReceiptHandler = async (c: PurchaseContext) => {
+  const { slug: poSlug } = getValidated<Pick<ParamPurchaseOrderDTO, "slug">>(c, "param");
+  const body = getValidated<RequestGeneralReceiptDTO>(c, "json");
+  const actor = c.get("user");
+  // The service writes the activity log inside its transaction (one line per effect, none on a replay).
+  const result = await createGeneralReceipt(poSlug, body, actor.email, actor);
+  if (result.created && !result.auditLogged) await logActivity(
+    c,
+    "CREATE",
+    `Posted general receipt ${result.data.receipt_number} for PO ${result.data.po_slug}`,
+  );
+  return sendSuccess(c, result.data, 201);
+};
+
+export const reverseGeneralReceiptHandler = async (c: PurchaseContext) => {
+  const { slug: poSlug, receipt_slug } = getValidated<
+    Pick<ParamPurchaseOrderDTO, "slug"> & Pick<ParamPurchaseReceiptDTO, "receipt_slug">
+  >(c, "param");
+  const body = getValidated<RequestReverseGeneralReceiptDTO>(c, "json");
+  const actor = c.get("user");
+  const result = await reverseGeneralReceipt(poSlug, receipt_slug, body, actor.email, actor);
+  if (result.created && !result.auditLogged) await logActivity(
+    c,
+    "UPDATE",
+    `Reversed general receipt as ${result.data.receipt_number} for PO ${result.data.po_slug}`,
+  );
+  return sendSuccess(c, result.data, 201);
 };
