@@ -9,8 +9,8 @@ import { isSafeRedirectTarget, parseSsoAuthorizeQuery } from "../sso.authorize";
 import { leaveToApp } from "../sso.navigation";
 import { useActionSso } from "../use.sso";
 
-// docs/modules/sso/ui.md → Authorize. The API returns no client name, so the messages name the app by its
-// client_id (the client code the satellite app sent).
+// docs/modules/sso/ui.md → Authorize. The messages name the app by its client code. Only the two refusals the
+// server confirmed show it; the busy state never echoes client_id (it is unchecked until the API answers).
 const MESSAGES: Record<SsoAuthorizeRefusal, (app: string) => string> = {
     invalid_request: () => "Permintaan login dari aplikasi tidak valid. Hubungi admin aplikasi tersebut.",
     access_denied: (app) => `Anda tidak punya akses ke ${app}. Minta admin ERP menambahkan akses ke Jabatan Anda.`,
@@ -57,7 +57,7 @@ export function SsoAuthorizePage() {
             ) : (
                 <div role="status" aria-busy="true" className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" aria-hidden />
-                    <span>{`Mengarahkan ke ${app}…`}</span>
+                    <span>Mengarahkan ke aplikasi…</span>
                 </div>
             )}
         </div>

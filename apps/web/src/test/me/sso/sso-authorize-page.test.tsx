@@ -41,7 +41,9 @@ describe("SsoAuthorizePage", () => {
         render(<SsoAuthorizePage />);
 
         expect(screen.getByRole("heading", { level: 1, name: "Masuk ke aplikasi" })).toBeTruthy();
-        expect(screen.getByText("Mengarahkan ke drp…")).toBeTruthy();
+        expect(screen.getByText("Mengarahkan ke aplikasi…")).toBeTruthy();
+        // The busy state shows no client_id: the server has not accepted it yet (security review finding 1).
+        expect(screen.queryByText(/drp/)).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         await waitFor(() => expect(hoisted.mutate.mock.calls).toEqual([[valid]]));
     });
