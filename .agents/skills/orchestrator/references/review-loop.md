@@ -48,7 +48,7 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    question to the reviewer in the next round, not a guess. Name the business rules a fix touches;
    a fix that changes an approved rule (README `BR*`, `AB*`) goes to the user first (L022).
    Before dispatch, read the tests that pin the current behavior. Tell the fix worker to stop with
-   `Outcome: checkpoint` when a fix changes an existing test expectation (L176).
+   `Outcome: checkpoint` when a fix changes an existing test expectation (L178).
 5. **Fix.**
    - DESIGN or PLAN: the doc author fixes. If the doc author is the orchestrator, it edits.
    - CODE: send a fix dispatch (`worker-spec.md`) to the track owner. The orchestrator never

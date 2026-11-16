@@ -2,7 +2,7 @@
 
 Reviewer: codex CLI, model gpt-6-luna, effort medium (roster in the plan Execution Context). Read-only, stage CODE (`.agents/prompt-review.md`).
 
-Base 55864d165 (origin/main). Slices of at most 30 files (L002). Findings A–F were fixed in 3b831864b and 141ff1a94 (fix r2, r3); finding C of fix r2 was corrected in r3 (L176).
+Base 55864d165 (origin/main). Slices of at most 30 files (L002). Findings A–F were fixed in 3b831864b and 141ff1a94 (fix r2, r3); finding C of fix r2 was corrected in r3 (L178).
 
 ### be track round 1 (whole diff; coverage partial, superseded by the slices, L002)
 

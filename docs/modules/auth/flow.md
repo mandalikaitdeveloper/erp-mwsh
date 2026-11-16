@@ -39,7 +39,7 @@ sequenceDiagram
     W->>W: parse the empty payload (J06)
     W->>R: SET lock token NX EX
     alt lock held by another run
-        W-->>S: deleted 0, skipped
+        W-->>S: deleted 0, batches 0, skipped
     else lock taken
         W->>W: cutoff = run time minus REFRESH_TOKEN_RETENTION_DAYS
         loop until a batch is smaller than 1,000
@@ -47,7 +47,7 @@ sequenceDiagram
             W->>D: delete those ids, guarded again by expires_at before the cutoff
         end
         W->>R: release the lock only when it still holds this run's token (finally)
-        W-->>S: deleted n, not skipped (worker log)
+        W-->>S: deleted n, batches b, not skipped (worker log)
     end
 ```
 
@@ -59,7 +59,7 @@ statements.
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Refresh token cleanup | `REFRESH_TOKEN_CLEANUP` (new, repeatable daily at 04:00, `tz: Asia/Jakarta`) | cron (README BR4) | fixed `jobId` `refresh-token-cleanup-cron` (J03, J09); Redis `SET NX` lock `refresh-token:cleanup:lock` with a per-run token and a TTL, released in `finally` (README BR5) | 3 attempts, exponential backoff; a retry is safe because a delete of an already deleted row is a no-op | implemented |
+| Refresh token cleanup | `REFRESH_TOKEN_CLEANUP` (new, repeatable daily at 04:00, `tz: Asia/Jakarta`) | cron (README BR4) | fixed `jobId` `refresh-token-cleanup-cron` (J03, J09); Redis `SET NX` lock `refresh-token:cleanup:lock` with a per-run token and a TTL, released in `finally` (README BR5); the worker sets the BullMQ `lockDuration` to 600 s and `concurrency` 1 | 3 attempts, exponential backoff; a retry is safe because a delete of an already deleted row is a no-op | implemented |
 
 No cross-module call. The job reads and deletes only `refresh_tokens`. The producer, the
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,

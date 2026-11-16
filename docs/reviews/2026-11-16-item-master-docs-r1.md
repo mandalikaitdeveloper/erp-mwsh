@@ -49,7 +49,7 @@ Findings:
   evidence: ADR says accepted after DESIGN r1–r6; plan records later design changes approved at r9.  
   fix: Record r9 as the approval basis for current ADR content.
 
-Coverage: Read prompt-review, diff, plan, ADR, discovery, lessons L170–L174, rules excerpts, product-context excerpts, and architecture index. Did not read every one of the 20 slice files in full; cannot attest full-slice coverage.
+Coverage: Read prompt-review, diff, plan, ADR, discovery, lessons L170–L176, rules excerpts, product-context excerpts, and architecture index. Did not read every one of the 20 slice files in full; cannot attest full-slice coverage.
 
 Limitations: No git or tests run. Findings limited to evidence read in this pass.
 

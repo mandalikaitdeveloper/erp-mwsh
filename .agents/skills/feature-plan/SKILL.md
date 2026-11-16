@@ -207,7 +207,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
-- When you map tests to tasks by their imports, also grep the tests for `Bun.file` or `readFileSync` of a source file (L174).
+- When you map tests to tasks by their imports, also grep the tests for `Bun.file` or `readFileSync` of a source file (L176).
 
 ## Checklist
 

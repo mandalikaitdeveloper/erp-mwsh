@@ -1,4 +1,4 @@
-# L172 — Read a flag's readers before you state its effect
+# L174 — Read a flag's readers before you state its effect
 
 Date: 2026-11-14 · Area: process · Source: user · Status: active
 Keywords: flag, claim, is_others, others, forecast, setter, reader, domain
