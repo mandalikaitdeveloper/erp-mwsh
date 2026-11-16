@@ -73,12 +73,13 @@ Notes (decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, start bundle 2026-11-16)
 - Transport: `cli`
+- Approved by: user, start bundle 2026-11-16 (docs and plan as one set; unattended `git worktree`, `git merge`, `createdb`, and `prisma migrate deploy` on the `rtr` databases approved for this session; no `git push`)
 - Orchestrator: this session, `claude:claude-opus-5-5`
 - Doc author: `claude:claude-opus-5-5` (this session)
 - Doc reviewer: `agy:gemini-3.8-flash-high`, effort `high`
-- Main executor (the only track, `be`): `claude:sonnet` (user, Session 2026-11-16); Claude `--max-budget-usd`: `PENDING`
+- Main executor (the only track, `be`): `claude:sonnet` (user, Session 2026-11-16); Claude `--max-budget-usd`: `5` per launch (user, start bundle)
 - Parallel executors: `be = main executor; fe = none` (no frontend track)
 - Code reviewer: `agy:gemini-3.8-flash-high`, effort `high`
 - Review cap: 5 (Full)
