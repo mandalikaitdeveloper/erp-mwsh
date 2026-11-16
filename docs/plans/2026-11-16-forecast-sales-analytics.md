@@ -125,8 +125,8 @@ mounts inside `forecast.route.ts`.
 - Team mode: solo
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-16-forecast-sales-analytics.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `203b64b76`
+- Fork SHA (track worktrees start here): `203b64b76`
 - Base commit: `c4d2bf3f8` (approved plan)
 - Environment per track (O3, 2026-11-16; Postgres on 127.0.0.1:5432, `REDIS_DB` indexes checked empty with `redis-cli -n <n> dbsize`):
 
@@ -151,3 +151,6 @@ mounts inside `forecast.route.ts`.
 | start-bundle | – | user | 088fc2ecc | AskUserQuestion | approved | Design + plan approved as one set; mode 1 |
 | launch | O3 probe | agy 1.5.7:gemini-4-hydrogen-high | – (scratch worktree `chore/pipeline-probe-sa`) | reviewer probe, `--mode plan --sandbox` | pass | command auto-denied; no file left (L070) |
 | launch | O3 probe | claude 2.1.325:sonnet | c4d2bf3f8 → e6cfce02e (throwaway, deleted) | worker probe, `CLAUDE_WORKER_TOOLS` + `git rm`, `--max-budget-usd 2` | pass | both commits; bun 1.3.14; Postgres and Redis reachable; no file left; exit codes inferred |
+| launch | T4 phase A | claude 2.1.325:sonnet | c4d2bf3f8 → (uncommitted schema edit) | `claude -p` worker, cap USD 25 | 0, checkpoint | two GIN `@@index` lines on `FinishGood` |
+| task | T4 migrate | claude:claude-opus-5-5 (orchestrator) | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only --name finish_goods_search_trgm` | 0 | `20261116163028_finish_goods_search_trgm`: two `CREATE INDEX … gin_trgm_ops`, no `DROP` |
+| task | T4 | claude 2.1.325:sonnet | e2395a8e4 → 203b64b76 | phase B worker: migrate deploy dev/test, generate, `test:migration` (255 pass), shared gate (1375 pass), `check:parity` (0), typecheck api+web via `NODE_OPTIONS=… bun run typecheck` | 0, succeeded | RED `Cannot find module` → GREEN 31 pass; orchestrator rerun 31 pass; checksum `8e967ec0…` equal on file, contract dev, contract test |
