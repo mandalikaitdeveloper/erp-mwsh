@@ -31,7 +31,9 @@ export type PurchaseOrderItemPayload = {
     rm_code: string | null;
     rm_name: string;
     rm_uom: string | null;
-    rm_paired_fg: { code: string; name: string } | null;
+    // IM25: GENERAL lines skip QC and stock; fg_role tells the editor to offer FG warehouses (replaces paired_fg).
+    item_kind: "ROLE" | "GENERAL";
+    fg_role: boolean;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -114,7 +116,7 @@ export type PurchaseOrderDetailPayload = {
         amount_idr: Prisma.Decimal; status: "UNPAID" | "PAID"; paid_at: Date | null;
         documents?: TermDocumentRow[];
     }>;
-    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { slug: true; barcode: true; name: true } } } } } }>[];
+    approvals: Prisma.PurchaseApprovalGetPayload<{ include: { corrections: { include: { anchor_rm: { select: { item: { select: { slug: true; sku: true; name: true } } } } } } } }>[];
 };
 
 export type TimelinePayload = Array<{
@@ -138,14 +140,14 @@ const mapApprovalCorrection = (correction: CorrectionWithAnchor): ResponsePurcha
     const field = parsedField.success ? parsedField.data : null;
     const isLegacy = field === null || (correction.anchor_rm_id === null && correction.anchor_sort_order === null);
     const anchorLabel = isLegacy ? null
-        : correction.anchor_rm ? [correction.anchor_rm.barcode, correction.anchor_rm.name].filter(Boolean).join(" · ")
+        : correction.anchor_rm ? [correction.anchor_rm.item.sku, correction.anchor_rm.item.name].filter(Boolean).join(" · ")
         : correction.scope === "PAYMENT_TERM" ? `Termin #${(correction.anchor_sort_order ?? 0) + 1}`
         : `Biaya #${(correction.anchor_sort_order ?? 0) + 1}`;
     return {
         id: correction.id,
         scope: correction.scope,
         field: isLegacy ? null : field,
-        anchor_rm_slug: correction.anchor_rm?.slug ?? null,
+        anchor_rm_slug: correction.anchor_rm?.item.slug ?? null,
         anchor_sort_order: correction.anchor_sort_order,
         anchor_label: anchorLabel,
         previous_value: CorrectionJsonSchema.parse(correction.previous_value),
@@ -224,7 +226,8 @@ export function mapPurchaseOrderDetail(
                 code: item.rm_code,
                 name: item.rm_name,
                 uom: item.rm_uom,
-                paired_fg: item.rm_paired_fg,
+                item_kind: item.item_kind,
+                fg_role: item.fg_role,
             },
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),

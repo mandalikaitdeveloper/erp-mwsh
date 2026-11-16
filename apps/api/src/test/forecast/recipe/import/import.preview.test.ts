@@ -111,8 +111,8 @@ describe("recipe import preview", () => {
     const regularRm = await createImportRM("ELIGIBLE", "ELIGIBLE-1");
     const othersRm = await createImportRM("OTHERS-RM", "OTHERS-1", true);
     const deletedRm = await createImportRM("DELETED-RM", "DELETED-1");
-    await prisma.finishGood.update({ where: { id: deletedFg.id }, data: { deleted_at: new Date() } });
-    await prisma.rawMaterial.update({ where: { id: deletedRm.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: deletedFg.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: deletedRm.id }, data: { deleted_at: new Date() } });
     const result = await importService.preview(makeRecipeCsv([
       [othersFg.code, "", regularRm.barcode ?? "", "1", "FALSE"],
       [othersFg.code, "", othersRm.barcode ?? "", "1", "FALSE"],
@@ -128,12 +128,15 @@ describe("recipe import preview", () => {
 
   test("rejects malformed, duplicate-header, missing-header, and oversized CSV", () => {
     expect(() => parseRecipeCsv(Buffer.from('"unterminated', "utf8"))).toThrow();
-    expect(() => parseRecipeCsv(Buffer.from("FG CODE,FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC\n", "utf8"))).toThrow("duplikat");
-    expect(() => parseRecipeCsv(Buffer.from("FG CODE,DESCRIPTION\nFG-A,\n", "utf8"))).toThrow("Header wajib");
+    expect(() => parseRecipeCsv(Buffer.from("FG SKU,FG SKU,DESCRIPTION,RM SKU,QUANTITY,USE SIZE CALC\n", "utf8"))).toThrow("duplikat");
+    // An old header and its SKU header together are one duplicate column (IM1b).
+    expect(() => parseRecipeCsv(Buffer.from("FG SKU,FG CODE,DESCRIPTION,RM SKU,QUANTITY,USE SIZE CALC\n", "utf8"))).toThrow("duplikat");
+    expect(() => parseRecipeCsv(Buffer.from("FG SKU,DESCRIPTION\nFG-A,\n", "utf8"))).toThrow("Header wajib");
     expect(() => parseRecipeCsv(Buffer.alloc(10 * 1024 * 1024 + 1))).toThrow(PayloadTooLargeError);
   });
 
   test("rejects more than 50,000 non-empty CSV records", () => {
+    // The old headers still parse: they are aliases of the SKU headers (IM1b).
     const header = "FG CODE,DESCRIPTION,RM BARCODE,QUANTITY,USE SIZE CALC";
     const row = "FG-A,,001,1,FALSE";
     const csv = Buffer.from(`${header}\n${Array.from({ length: 50_001 }, () => row).join("\n")}`, "utf8");

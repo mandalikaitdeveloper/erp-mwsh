@@ -5,6 +5,7 @@ import { requestPurchaseOrderCorrection } from "../../../modules/application/pur
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import type { QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const PREFIX = `PA${Date.now().toString(36).slice(-8)}-`;
 const creatorEmail = "Creator@Example.test";
@@ -50,7 +51,7 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
         await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
+    await rmItems.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouseIds } } });
 };
 
@@ -78,7 +79,7 @@ const seedPendingPo = async (category: "LOCAL" | "IMPORT", submitter = submitter
     });
     createdSupplierIds.push(supplier.id);
     const rawMaterialId = `${suffix}-RM`;
-    const rawMaterial = await prisma.rawMaterial.create({
+    const rawMaterial = await rmItems.create({
         data: {
             id: rawMaterialId,
             slug: rawMaterialId.toLowerCase(),

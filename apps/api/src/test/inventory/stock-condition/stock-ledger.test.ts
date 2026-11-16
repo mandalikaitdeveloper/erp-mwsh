@@ -2,27 +2,39 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { Prisma, type StockCondition } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { postStockEntries, type StockPostingContext, type StockPostingEntry } from "../../../lib/stock-ledger.js";
+import { deleteItems, seedItem } from "../fg/fg-item.fixture.js";
 
 const ACTOR = "stock-ledger.test@test.local";
 const PREFIX = "SLG-TEST-";
 const month = (value: string) => new Date(`${value}-01T00:00:00.000Z`);
 
-const ids = { rm: "", fg: "", whA: "", whB: "", outlet: "" };
+const ids = { rm: "", fg: "", dual: "", whA: "", whB: "", outlet: "" };
 
 async function cleanup() {
     await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
-    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.itemStock.deleteMany({ where: { item: { sku: { startsWith: PREFIX } } } });
+}
+
+async function cleanupItems() {
+    const items = await prisma.item.findMany({ where: { sku: { startsWith: PREFIX } }, select: { id: true } });
+    const itemIds = items.map((item) => item.id);
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] } });
+    const docs = await prisma.stockConditionDocument.findMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] }, select: { id: true } });
+    const docIds = docs.map((doc) => doc.id);
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
+    await deleteItems({ sku: { startsWith: PREFIX } });
 }
 
 beforeAll(async () => {
     await cleanup();
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await cleanupItems();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "slg-test-" } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    ids.rm = (await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}RM`, slug: "slg-test-rm", name: "SLG RM" } })).id;
-    ids.fg = (await prisma.finishGood.create({ data: { code: `${PREFIX}FG`, slug: "slg-test-fg", name: "SLG FG" } })).id;
+    ids.rm = (await seedItem({ sku: `${PREFIX}RM`, slug: "slg-test-rm", name: "SLG RM", roles: ["RM"] })).id;
+    ids.fg = (await seedItem({ sku: `${PREFIX}FG`, slug: "slg-test-fg", name: "SLG FG", roles: ["FG"] })).id;
+    ids.dual = (await seedItem({ sku: `${PREFIX}DUAL`, slug: "slg-test-dual", name: "SLG DUAL", roles: ["FG", "RM"] })).id;
     ids.whA = (await prisma.warehouse.create({ data: { slug: "slg-test-wh-a", name: "SLG WH A", type: ["RAW_MATERIAL", "FINISH_GOODS"] } })).id;
     ids.whB = (await prisma.warehouse.create({ data: { slug: "slg-test-wh-b", name: "SLG WH B", type: ["RAW_MATERIAL", "FINISH_GOODS"] } })).id;
     ids.outlet = (await prisma.outlet.create({ data: { code: `${PREFIX}OUT`, slug: "slg-test-outlet", name: "SLG Outlet" } })).id;
@@ -32,8 +44,7 @@ afterEach(cleanup);
 
 afterAll(async () => {
     await cleanup();
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await cleanupItems();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "slg-test-" } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
 });
@@ -51,21 +62,21 @@ const post = (entries: StockPostingEntry[], ctx: StockPostingContext = context()
     prisma.$transaction((tx) => postStockEntries(tx, entries, ctx));
 
 async function fgQty(location_id: string, stock_condition: StockCondition, period = "2026-10"): Promise<number | null> {
-    const row = await prisma.fGStock.findUnique({
-        where: { fg_stock_period_unique: { fg_id: ids.fg, location_id, stock_condition, period_month: month(period) } },
+    const row = await prisma.itemStock.findUnique({
+        where: { item_stock_period_unique: { item_id: ids.fg, location_id, stock_condition, period_month: month(period) } },
     });
-    return row ? row.qty : null;
+    return row ? Number(row.qty) : null;
 }
 
 async function rmQty(location_id: string, stock_condition: StockCondition, period = "2026-10"): Promise<string | null> {
-    const row = await prisma.rMStock.findUnique({
-        where: { rm_stock_period_unique: { rm_id: ids.rm, location_id, stock_condition, period_month: month(period) } },
+    const row = await prisma.itemStock.findUnique({
+        where: { item_stock_period_unique: { item_id: ids.rm, location_id, stock_condition, period_month: month(period) } },
     });
     return row ? row.qty.toFixed(2) : null;
 }
 
 const seedFG = (location_id: string, stock_condition: StockCondition, qty: number, period = "2026-10") =>
-    prisma.fGStock.create({ data: { fg_id: ids.fg, location_id, stock_condition, period_month: month(period), qty } });
+    prisma.itemStock.create({ data: { item_id: ids.fg, location_id, stock_condition, period_month: month(period), qty } });
 
 describe("postStockEntries — reclassify and transfer", () => {
     test("reclassifies GOOD 50 into GOOD 47 and REJECT 3 with one posting group", async () => {
@@ -106,7 +117,7 @@ describe("postStockEntries — reclassify and transfer", () => {
     test("stores the document, correction, and idempotency references on the movement", async () => {
         await seedFG(ids.whA, "GOOD", 5);
         const original = await prisma.stockMovement.create({ data: {
-            entity_type: "FG", entity_id: ids.fg, location_id: ids.whA, period_month: month("2026-10"),
+            entity_type: "FG", entity_id: ids.fg, item_id: ids.fg, location_id: ids.whA, period_month: month("2026-10"),
             type: "IN", qty: 5, qty_before: 0, qty_after: 5, reason: "seed", created_by: ACTOR,
         } });
         const ctx = { ...context(), correction_of_id: original.id, idempotency: { scope: "TEST_SCOPE:actor", key: crypto.randomUUID(), request_hash: "a".repeat(64) } };
@@ -147,13 +158,16 @@ describe("postStockEntries — guards and rollback", () => {
         expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
     });
 
+    // Item master: an FG-only item takes HOLD only in a QC_INCOMING warehouse (422 STOCK_HOLD_NOT_ALLOWED);
+    // the FG view of an item that also has the RM role still never posts HOLD (400 STOCK_CONDITION_INVALID).
     test("rejects HOLD for FG", async () => {
-        await expect(post([fgEntry(ids.whA, "HOLD", 1)])).rejects.toMatchObject({ code: "STOCK_CONDITION_INVALID", statusCode: 400 });
+        await expect(post([fgEntry(ids.whA, "HOLD", 1)])).rejects.toMatchObject({ code: "STOCK_HOLD_NOT_ALLOWED", statusCode: 422 });
+        await expect(post([{ ...fgEntry(ids.whA, "HOLD", 1), entity_id: ids.dual }])).rejects.toMatchObject({ code: "STOCK_CONDITION_INVALID", statusCode: 400 });
     });
 
     test("rejects a zero delta, an FG fraction, and an RM delta with more than two decimals", async () => {
         await expect(post([fgEntry(ids.whA, "GOOD", 0)])).rejects.toThrow();
-        await expect(post([fgEntry(ids.whA, "GOOD", 1.5)])).rejects.toThrow();
+        await expect(post([fgEntry(ids.whA, "GOOD", 1.5)])).rejects.toMatchObject({ code: "STOCK_QTY_NOT_WHOLE", statusCode: 422 });
         await expect(post([rmEntry(ids.whA, "GOOD", "0.005")])).rejects.toThrow();
         await expect(post([])).rejects.toThrow();
         expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
@@ -266,7 +280,7 @@ describe("postStockEntries — first-row conflict (SEC-BE-03)", () => {
                         const [query] = args;
                         const text = Array.isArray(query) ? query.join("") : String(query);
                         if (text.includes("INSERT INTO")) {
-                            await target.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.whA, stock_condition: "GOOD", period_month: month("2026-10"), qty: 1 } });
+                            await target.itemStock.create({ data: { item_id: ids.fg, location_id: ids.whA, stock_condition: "GOOD", period_month: month("2026-10"), qty: 1 } });
                         }
                         return target.$executeRaw(...args);
                     };
@@ -325,11 +339,14 @@ describe("postStockEntries — integration options (stock documents)", () => {
         expect(await fgQty(ids.outlet, "GOOD")).toBe(0);
     });
 
-    test("allow keeps REJECT and RM balances nonnegative", async () => {
+    // Item master IM8/IM11: one balance per item, so "allow" lifts the guard for GOOD of any view; HOLD and REJECT stay nonnegative.
+    test("allow keeps REJECT and HOLD balances nonnegative", async () => {
         await expect(post([fgEntry(ids.outlet, "REJECT", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
-        await expect(post([rmEntry(ids.whA, "GOOD", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        await expect(post([rmEntry(ids.whA, "HOLD", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        await expect(post([rmEntry(ids.whA, "REJECT", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
         expect(await fgQty(ids.outlet, "REJECT")).toBeNull();
-        expect(await rmQty(ids.whA, "GOOD")).toBeNull();
+        expect(await rmQty(ids.whA, "HOLD")).toBeNull();
+        expect(await rmQty(ids.whA, "REJECT")).toBeNull();
     });
 
     test("allow moves a later month below zero with a backdated sale", async () => {
@@ -386,35 +403,44 @@ describe("postStockEntries — integration options (stock documents)", () => {
     }, 30_000);
 });
 
+// Item master T2/T7: fg_stocks (int4) is gone; item_stocks.qty is Decimal(18,2) (D07, IM8), so the limit is the
+// largest whole Decimal(18,2) value for an FG-role item (IM9). Values pass as strings: they exceed a safe JS integer.
 describe("postStockEntries — FG balance range (security review F1)", () => {
-    const INT4_MAX = 2_147_483_647;
+    const WHOLE_MAX = "9999999999999999";
     const outOfRange = { statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" };
+    const fgQtyText = async (stock_condition: StockCondition, period = "2026-10") => {
+        const row = await prisma.itemStock.findUnique({
+            where: { item_stock_period_unique: { item_id: ids.fg, location_id: ids.outlet, stock_condition, period_month: month(period) } },
+        });
+        return row ? new Prisma.Decimal(row.qty).toFixed(0) : null;
+    };
+    const fgText = (delta: string, period = "2026-10"): StockPostingEntry => ({ ...fgEntry(ids.outlet, "GOOD", 1, period), delta });
 
-    test("refuses an FG balance above the 32-bit range and keeps the balance", async () => {
-        await seedFG(ids.outlet, "GOOD", INT4_MAX - 1);
+    test("refuses an FG balance above the Decimal(18,2) range and keeps the balance", async () => {
+        await prisma.itemStock.create({ data: { item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: month("2026-10"), qty: "9999999999999998" } });
 
         await post([fgEntry(ids.outlet, "GOOD", 1)]);
         await expect(post([fgEntry(ids.outlet, "GOOD", 1)])).rejects.toMatchObject(outOfRange);
 
-        expect(await fgQty(ids.outlet, "GOOD")).toBe(INT4_MAX);
+        expect(await fgQtyText("GOOD")).toBe(WHOLE_MAX);
     });
 
     test("refuses a backdated posting that moves a later month out of range", async () => {
-        await seedFG(ids.outlet, "GOOD", INT4_MAX, "2026-11");
+        await prisma.itemStock.create({ data: { item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: month("2026-11"), qty: WHOLE_MAX } });
 
         await expect(post([fgEntry(ids.outlet, "GOOD", 1, "2026-10")])).rejects.toMatchObject(outOfRange);
 
-        expect(await fgQty(ids.outlet, "GOOD", "2026-10")).toBeNull();
-        expect(await fgQty(ids.outlet, "GOOD", "2026-11")).toBe(INT4_MAX);
+        expect(await fgQtyText("GOOD", "2026-10")).toBeNull();
+        expect(await fgQtyText("GOOD", "2026-11")).toBe(WHOLE_MAX);
     });
 
-    test("refuses a negative GOOD balance below the 32-bit range with negativeBalance allow", async () => {
+    test("refuses a negative GOOD balance below the Decimal(18,2) range with negativeBalance allow", async () => {
         const allow = { ...context(), negativeBalance: "allow" as const };
-        await post([fgEntry(ids.outlet, "GOOD", -2_147_483_648)], allow);
+        await post([fgText(`-${WHOLE_MAX}`)], allow);
 
         await expect(post([fgEntry(ids.outlet, "GOOD", -1)], { ...context(), negativeBalance: "allow" })).rejects.toMatchObject(outOfRange);
 
-        expect(await fgQty(ids.outlet, "GOOD")).toBe(-2_147_483_648);
+        expect(await fgQtyText("GOOD")).toBe(`-${WHOLE_MAX}`);
     });
 });
 

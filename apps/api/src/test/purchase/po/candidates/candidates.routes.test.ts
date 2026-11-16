@@ -3,6 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 const PREFIX = "RM-CAND-RT-";
 const SLUG_PREFIX = "rm-cand-route-";
@@ -26,7 +27,7 @@ const cleanup = async (): Promise<void> => {
     },
   });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: SLUG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
 };
 
@@ -50,7 +51,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await cleanup();
 
-  const rm = await prisma.rawMaterial.create({
+  const rm = await rmItems.create({
     data: {
       id: RM_ID,
       slug: RM_SLUG,

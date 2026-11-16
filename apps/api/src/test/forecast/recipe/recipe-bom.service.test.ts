@@ -2,54 +2,34 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as recipeService from "../../../modules/application/forecast/recipe/recipe.service.js";
+import { cleanupRecipeFixtures, fgItem, fixtureUnit, rmItem } from "./recipe-item.fixture.js";
 
 const ACTOR = "bom.list@test.local";
 const FG_PREFIX = "BOM-LS-FG-";
-const RM_PREFIX = "bom-ls-rm-";
+const RM_PREFIX = "BOM-LS-RM-";
 const UNIT_SLUG = "bom-ls-unit";
-const CAT_SLUG = "bom-ls-cat";
 const PERIOD = { start_month: 10, start_year: 2026, horizon: 4 };
 const anchorDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: CAT_SLUG } });
+  await cleanupRecipeFixtures("BOM-LS-");
   await prisma.unit.deleteMany({ where: { slug: UNIT_SLUG } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
 async function createFG(suffix: string, options: { size?: number; isOthers?: boolean } = {}) {
-  let sizeId: number | undefined;
+  const item = await fgItem(`${FG_PREFIX}${suffix}`, { name: `BOM LS FG ${suffix}`, is_others: options.isOthers ?? false });
   if (options.size !== undefined) {
     const size = await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
-    sizeId = size.id;
+    await prisma.finishGoodDetail.update({ where: { item_id: item.id }, data: { size_id: size.id } });
   }
-  return prisma.finishGood.create({
-    data: {
-      code: `${FG_PREFIX}${suffix}`,
-      slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-      name: `BOM LS FG ${suffix}`,
-      is_others: options.isOthers ?? false,
-      size_id: sizeId,
-      updated_by: ACTOR,
-    },
-  });
+  return item;
 }
 
 async function createRM(suffix: string) {
-  const unit = await prisma.unit.upsert({ where: { slug: UNIT_SLUG }, create: { name: "BOM LS Unit", slug: UNIT_SLUG }, update: {} });
-  const category = await prisma.rawMatCategories.upsert({ where: { slug: CAT_SLUG }, create: { name: "BOM LS Category", slug: CAT_SLUG }, update: {} });
-  return prisma.rawMaterial.create({
-    data: {
-      name: `BOM LS RM ${suffix}`,
-      slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-      unit_id: unit.id,
-      raw_mat_categories_id: category.id,
-      updated_by: ACTOR,
-    },
-  });
+  const unit = await fixtureUnit(UNIT_SLUG, "BOM LS Unit");
+  return rmItem(`${RM_PREFIX}${suffix}`, { name: `BOM LS RM ${suffix}`, unit_id: unit });
 }
 
 async function setRecipe(fgId: string, lines: Array<{ rmId: string; quantity: number; useSize?: boolean }>) {
@@ -149,7 +129,7 @@ describe("recipeService.list BOM enrichment", () => {
       { rmId: rm.id, quantity: 2 },
     ]);
     await setForecast(fg.id, 10, 2026, 100);
-    await prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
+    await prisma.item.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
 
     const result = await recipeService.list({ search: `${FG_PREFIX}INVALID`, recipe_state: "with_recipe", ...PERIOD });
     const item = result.items.find((row) => row.fg_slug === fg.slug)!;
@@ -183,12 +163,12 @@ describe("recipeService.list BOM enrichment", () => {
     await setRecipe(fg.id, [{ rmId: rm.id, quantity: 1 }]);
     await setForecast(fg.id, 10, 2026, 10);
     const before = {
-      fg: (await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).updated_at,
+      fg: (await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).updated_at,
       forecast: (await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } })).updated_at,
     };
     await recipeService.list({ search: `${FG_PREFIX}READONLY`, recipe_state: "with_recipe", ...PERIOD });
     const after = {
-      fg: (await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).updated_at,
+      fg: (await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).updated_at,
       forecast: (await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } })).updated_at,
     };
     expect(after).toEqual(before);

@@ -5,6 +5,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
+import { deleteItems, seedItem } from "../../fg/fg-item.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const RM_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:rm:write" && p !== "inventory:rm:delete" && p !== "inventory:rm-stock:write");
@@ -14,9 +15,15 @@ let noPermToken: string;
 let readOnlyToken: string;
 
 async function cleanup() {
-    await prisma.stockMovement.deleteMany();
-    await prisma.rMStock.deleteMany();
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "RT-RSTK-" } } });
+    const items = await prisma.item.findMany({ where: { sku: { startsWith: "RT-RSTK-" } }, select: { id: true } });
+    const itemIds = items.map((item) => item.id);
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] } });
+    const docs = await prisma.stockConditionDocument.findMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] }, select: { id: true } });
+    const docIds = docs.map((doc) => doc.id);
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
+    await deleteItems({ sku: { startsWith: "RT-RSTK-" } });
 }
 
 beforeAll(async () => {
@@ -66,13 +73,7 @@ describe("GET /api/app/inventory/rm/stock/summary", () => {
     type SummaryBody = { data: { items: { months: { period_month: string }[] }[] }; code?: string };
 
     beforeEach(async () => {
-        await prisma.rawMaterial.create({
-            data: {
-                barcode: "RT-RSTK-SUM", slug: "rt-rstk-sum", name: "Route Summary RM",
-                raw_mat_category: { connectOrCreate: { where: { slug: "rt-rstk-rmcat" }, create: { slug: "rt-rstk-rmcat", name: "RT-RstkRMCat" } } },
-                unit: { connectOrCreate: { where: { slug: "kg" }, create: { slug: "kg", name: "KG" } } },
-            },
-        });
+        await seedItem({ sku: "RT-RSTK-SUM", slug: "rt-rstk-sum", name: "Route Summary RM", roles: ["RM"] });
     });
 
     test("401 without token", async () => {
@@ -119,13 +120,7 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
     let whSlug: string;
 
     beforeAll(async () => {
-        const rm = await prisma.rawMaterial.create({
-            data: {
-                barcode: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM",
-                raw_mat_category: { connectOrCreate: { where: { slug: "rt-rstk-rmcat" }, create: { slug: "rt-rstk-rmcat", name: "RT-RstkRMCat" } } },
-                unit: { connectOrCreate: { where: { slug: "kg" }, create: { slug: "kg", name: "KG" } } },
-            },
-        });
+        const rm = await seedItem({ sku: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM", roles: ["RM"] });
         rmSlug = rm.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stkrt-wh-rm" },
@@ -155,11 +150,10 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
     });
 
     // afterEach cleanup removes the fixture RM, so each idempotency test restores it.
-    const restoreRm = () => prisma.rawMaterial.upsert({
-        where: { slug: "rt-rstk-rm" },
-        update: { deleted_at: null },
-        create: { barcode: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM" },
-    });
+    const restoreRm = async () => {
+        const existing = await prisma.item.findUnique({ where: { slug: "rt-rstk-rm" }, select: { id: true } });
+        if (!existing) await seedItem({ sku: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM", roles: ["RM"] });
+    };
 
     test("identical HTTP retry returns 201 then 200 with one movement and one activity log (ST-05)", async () => {
         await restoreRm();

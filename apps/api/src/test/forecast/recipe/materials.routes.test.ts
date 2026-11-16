@@ -5,8 +5,9 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ResponseRecipeMaterialSchema } from "@erp/shared/forecast/recipe/materials/materials.schema";
+import { cleanupRecipeFixtures, fgItem, fixtureUnit, rmItem } from "./recipe-item.fixture.js";
 
-const RM_PREFIX = "bom-rt-rm-";
+const RM_PREFIX = "BOM-RT-RM-";
 const FG_PREFIX = "BOM-RT-FG-";
 const SUP_PREFIX = "bom-rt-sup-";
 const UNIT_SLUG = "bom-rt-unit";
@@ -35,28 +36,20 @@ beforeAll(async () => {
 });
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
+  // Supplier prices restrict their item; cleanupRecipeFixtures removes them with the items.
+  await cleanupRecipeFixtures("BOM-RT-");
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: SUP_PREFIX } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: CAT_SLUG } });
+  await prisma.itemCategory.deleteMany({ where: { slug: CAT_SLUG } });
   await prisma.unit.deleteMany({ where: { slug: UNIT_SLUG } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
 async function createRM(suffix: string, options: { deleted?: boolean } = {}) {
-  const unit = await prisma.unit.upsert({ where: { slug: UNIT_SLUG }, create: { name: "BOM RT Unit", slug: UNIT_SLUG }, update: {} });
-  const category = await prisma.rawMatCategories.upsert({ where: { slug: CAT_SLUG }, create: { name: "BOM RT Category", slug: CAT_SLUG }, update: {} });
-  return prisma.rawMaterial.create({
-    data: {
-      name: `BOM RT RM ${suffix}`,
-      slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-      unit_id: unit.id,
-      raw_mat_categories_id: category.id,
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: "seed@test.local",
-    },
-  });
+  const unit = await fixtureUnit(UNIT_SLUG, "BOM RT Unit");
+  const category = await prisma.itemCategory.upsert({ where: { slug: CAT_SLUG }, create: { name: "BOM RT Category", slug: CAT_SLUG }, update: {} });
+  const item = await rmItem(`${RM_PREFIX}${suffix}`, { name: `BOM RT RM ${suffix}`, unit_id: unit, deleted_at: options.deleted ? new Date() : null });
+  return prisma.item.update({ where: { id: item.id }, data: { category_id: category.id } });
 }
 
 async function withPreferredSupplier(rmId: string, price: number, currency: "IDR" | "USD" = "IDR") {
@@ -147,9 +140,9 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
   });
 
   test("keeps existing recipe subroutes working", async () => {
-    const fg = await prisma.finishGood.create({
-      data: { code: `${FG_PREFIX}MAT`, slug: "materials", name: "BOM RT FG materials", updated_by: "seed@test.local" },
-    });
+    const created = await fgItem(`${FG_PREFIX}MAT`, { name: "BOM RT FG materials" });
+    // A slug that equals the static sub-route: the static route must win over /:fg_slug.
+    const fg = await prisma.item.update({ where: { id: created.id }, data: { slug: "materials" } });
     const lookup = await app.request("/api/app/forecast/recipe/lookup/materials?take=1", {
       headers: { Authorization: `Bearer ${superToken}` },
     });
@@ -167,9 +160,7 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
 
   test("serializes exact-period stock, minimum horizon and missing Forecast as zero", async () => {
     const rm = await createRM("PROOF");
-    const fg = await prisma.finishGood.create({
-      data: { code: `${FG_PREFIX}PROOF`, slug: `${FG_PREFIX}PROOF`.toLowerCase(), name: "BOM RT FG PROOF", updated_by: "seed@test.local" },
-    });
+    const fg = await fgItem(`${FG_PREFIX}PROOF`, { name: "BOM RT FG PROOF" });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: "seed@test.local" } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: new Prisma.Decimal(0.5) } });
     await prisma.forecast.create({
@@ -179,8 +170,8 @@ describe("GET /api/app/forecast/recipe/materials/:rm_slug", () => {
         forecast_for: new Date(Date.UTC(2026, 9, 1)), generated_in: new Date(Date.UTC(2026, 9, 1)),
       },
     });
-    await prisma.rMStock.create({
-      data: { rm_id: rm.id, location_id: "BOM-RT-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: new Prisma.Decimal(15) },
+    await prisma.itemStock.create({
+      data: { item_id: rm.id, location_id: "BOM-RT-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: new Prisma.Decimal(15) },
     });
 
     const res = await app.request(`/api/app/forecast/recipe/materials/${rm.slug}?start_month=10&start_year=2026&horizon=2`, {

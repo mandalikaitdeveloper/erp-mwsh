@@ -7,47 +7,30 @@ import {
   FGRecipeImportRowSchema,
 } from "@erp/shared/forecast/recipe/import/import.schema";
 import { ResponseFGRecipeReportSchema } from "@erp/shared/forecast/recipe/recipe.schema";
+import { cleanupRecipeFixtures, fgItem, fixtureUnit, rmItem } from "./recipe-item.fixture.js";
 
 const ACTOR = "recipe.export@test.local";
 const FG_PREFIX = "RCP-EXP-FG-";
-const RM_PREFIX = "rcp-exp-rm-";
+const RM_PREFIX = "RCP-EXP-RM-";
 const DEFAULT_SORT = { sortBy: "updated_at" as const, sortOrder: "desc" as const };
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-exp-cat" } });
-  await prisma.unit.deleteMany({ where: { slug: { in: ["rcp-exp-unit-fg", "rcp-exp-unit-rm"] } } });
+  await cleanupRecipeFixtures("RCP-EXP-");
+  await prisma.unit.deleteMany({ where: { slug: "rcp-exp-unit-rm" } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
+// `code` is the SKU: the wire name of the recipe API keeps `fg_code` (IM1b value).
 async function createFG(suffix: string) {
-  return prisma.finishGood.create({
-    data: {
-      code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-      name: `Recipe Export FG ${suffix}`, updated_by: ACTOR,
-    },
-  });
+  const item = await fgItem(`${FG_PREFIX}${suffix}`, { name: `Recipe Export FG ${suffix}` });
+  return { ...item, code: item.sku };
 }
 
-async function createRM(suffix: string, barcode: string | null) {
-  const unit = await prisma.unit.upsert({
-    where: { slug: "rcp-exp-unit-rm" },
-    create: { name: "RCP-EXP-Unit-RM", slug: "rcp-exp-unit-rm" },
-    update: {},
-  });
-  const cat = await prisma.rawMatCategories.upsert({
-    where: { slug: "rcp-exp-cat" },
-    create: { name: "RCP-EXP-Cat", slug: "rcp-exp-cat" },
-    update: {},
-  });
-  return prisma.rawMaterial.create({
-    data: {
-      name: `Recipe Export RM ${suffix}`, slug: `${RM_PREFIX}${suffix}`,
-      barcode, unit_id: unit.id, raw_mat_categories_id: cat.id, updated_by: ACTOR,
-    },
-  });
+// The SKU is the RM identity and is never empty (IM1); `sku` carries the fixture prefix.
+async function createRM(suffix: string, sku = `${RM_PREFIX}${suffix}`) {
+  const unit = await fixtureUnit("rcp-exp-unit-rm", "RCP-EXP-Unit-RM");
+  return rmItem(sku, { name: `Recipe Export RM ${suffix}`, unit_id: unit });
 }
 
 describe("recipe export", () => {
@@ -57,16 +40,16 @@ describe("recipe export", () => {
     const discontinuedEmpty = await createFG("STATUS-DISCONTINUE-EMPTY");
     const launching = await createFG("STATUS-NEW-LAUNCHING");
     const launchingEmpty = await createFG("STATUS-NEW-LAUNCHING-EMPTY");
-    const rm = await createRM("STATUS", "RCP-EXP-STATUS");
+    const rm = await createRM("STATUS");
     for (const fg of [visible, discontinued, launching]) {
       await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
       await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
     }
-    await prisma.finishGood.updateMany({
+    await prisma.item.updateMany({
       where: { id: { in: [discontinued.id, discontinuedEmpty.id] } },
       data: { status: "DISCONTINUE" },
     });
-    await prisma.finishGood.updateMany({
+    await prisma.item.updateMany({
       where: { id: { in: [launching.id, launchingEmpty.id] } },
       data: { status: "NEW_LAUNCHING" },
     });
@@ -82,9 +65,9 @@ describe("recipe export", () => {
     }
   });
 
-  test("CSV round-trips duplicate item order, flags, barcode, and escaped text", async () => {
+  test("CSV round-trips duplicate item order, flags, SKU, and escaped text", async () => {
     const fg = await createFG("ROUNDTRIP");
-    const rm = await createRM("ROUNDTRIP", "00123");
+    const rm = await createRM("ROUNDTRIP", `${RM_PREFIX}00123`);
     await prisma.fGRecipe.create({ data: { fg_id: fg.id, description: '=SUM(A1), "kutip"\nParfum Ä' } });
     await prisma.fGRecipeItem.createMany({
       data: [
@@ -99,8 +82,8 @@ describe("recipe export", () => {
     expect(csv.toString("utf8")).toContain("\r\n");
     const records: unknown = parse(csv, { columns: true, bom: true });
     const values = z.array(FGRecipeImportRowSchema).parse(records);
-    expect(values.map((row) => [row.QUANTITY, row["USE SIZE CALC"], row["RM BARCODE"]]))
-      .toEqual([[1, true, "00123"], [1, false, "00123"], [5, false, "00123"]]);
+    expect(values.map((row) => [row.QUANTITY, row["USE SIZE CALC"], row["RM SKU"]]))
+      .toEqual([[1, true, rm.sku], [1, false, rm.sku], [5, false, rm.sku]]);
     expect(values[0]?.DESCRIPTION).toBe('=SUM(A1), "kutip"\nParfum Ä');
   });
 
@@ -111,23 +94,24 @@ describe("recipe export", () => {
       expect.objectContaining({ fg_code: fg.code, rm_barcode: null, quantity: null, use_size_calc: null }),
     ]);
     const csv = await recipeExportService.exportCsv({ ...DEFAULT_SORT, recipe_state: "without_recipe", search: FG_PREFIX });
-    expect(csv.toString("utf8")).toContain("FG CODE,FG NAME,FG UNIT");
-    expect(csv.toString("utf8")).not.toContain("RM BARCODE");
+    expect(csv.toString("utf8")).toContain("FG SKU,FG NAME,FG UNIT");
+    expect(csv.toString("utf8")).not.toContain("RM SKU");
   });
 
-  test("missing barcode remains visible in CSV and is rejected by import row validation", async () => {
-    const fg = await createFG("NO-BARCODE");
-    const rm = await createRM("NO-BARCODE", null);
+  test("every exported RM line carries its SKU and passes the import row validation (IM1)", async () => {
+    const fg = await createFG("WITH-SKU");
+    const rm = await createRM("WITH-SKU");
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
     const csv = await recipeExportService.exportCsv({ ...DEFAULT_SORT, recipe_state: "with_recipe", search: fg.code });
     const records: unknown = parse(csv, { columns: true, bom: true });
-    expect(z.array(FGRecipeImportRowSchema).safeParse(records).success).toBe(false);
+    const rows = z.array(FGRecipeImportRowSchema).parse(records);
+    expect(rows.map((row) => [row["FG SKU"], row["RM SKU"]])).toEqual([[fg.sku, rm.sku]]);
   });
 
   test("checks the item row cap before materializing an oversized export", async () => {
     const fg = await createFG("OVER-CAP");
-    const rm = await createRM("OVER-CAP", "OVER-CAP");
+    const rm = await createRM("OVER-CAP");
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
     await prisma.$executeRaw`
       INSERT INTO "fg_recipe_items" ("fg_id", "rm_id", "quantity", "use_size_calc", "created_at", "updated_at")

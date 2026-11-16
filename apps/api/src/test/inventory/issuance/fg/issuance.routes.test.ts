@@ -4,7 +4,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
-import { GENDER } from "@prisma/client";
+import { cleanupIssuanceFixtures, createFgItem } from "../issuance-item.fixture.js";
 import { ResponseFGIssuanceSchema, ResponseFGIssuanceRekapSchema } from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
 
@@ -20,13 +20,7 @@ let fgId: string;
 // The latest closed period: issuance accepts no later month.
 const { year: testYear, month: testMonth } = latestClosedPeriod();
 
-async function cleanup() {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "rt-iss-" } } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "rt-iss-" } } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RT-ISS-CH-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: "rt-iss-cat" } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: 7777 } });
-}
+const cleanup = () => cleanupIssuanceFixtures("RT-ISS-", "RT-ISS-CH-");
 
 beforeAll(async () => {
     superToken = await encryptAccess({
@@ -52,31 +46,7 @@ beforeAll(async () => {
     });
     channelId = ch.id;
 
-    const size = await prisma.finishGoodSize.upsert({
-        where: { size: 7777 },
-        update: {},
-        create: { size: 7777 },
-    });
-    const cat = await prisma.finishGoodCategory.upsert({
-        where: { slug: "rt-iss-cat" },
-        update: {},
-        create: { slug: "rt-iss-cat", name: "RT Iss Cat" },
-    });
-    const unit = await prisma.unit.upsert({
-        where: { slug: "pcs" },
-        update: {},
-        create: { slug: "pcs", name: "PCS" },
-    });
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: "RT-ISS-FG-01", name: "RT Issuance FG", slug: "rt-iss-fg-01",
-            size: { connect: { id: size.id } },
-            category: { connect: { id: cat.id } },
-            unit: { connect: { id: unit.id } },
-            gender: GENDER.MEN,
-            updated_by: "test",
-        },
-    });
+    const fg = await createFgItem("RT-ISS-FG-01", { name: "RT Issuance FG" });
     fgId = fg.id;
     fgSlug = fg.slug;
 });
@@ -269,15 +239,10 @@ describe("FG Issuance routes", () => {
     test("GET / lists issuance → 200 with valid ResponseFGIssuance shape", async () => {
         // Response validation must target this fixture, even on a crowded page.
         for (let index = 0; index < 11; index += 1) {
-            const other = await prisma.finishGood.create({
+            const other = await createFgItem(`RT-ISS-OTHER-${index}`, { name: `RT Issuance Other ${index}` });
+            await prisma.itemIssuance.create({
                 data: {
-                    code: `RT-ISS-OTHER-${index}`, slug: `rt-iss-other-${index}`,
-                    name: `RT Issuance Other ${index}`, updated_by: "test",
-                },
-            });
-            await prisma.fGIssuance.create({
-                data: {
-                    fg_id: other.id, channel_id: channelId, year: testYear, month: testMonth,
+                    item_id: other.id, channel_id: channelId, year: testYear, month: testMonth,
                     qty: 200, created_by: "test", updated_by: "test",
                 },
             });
@@ -299,8 +264,8 @@ describe("FG Issuance routes", () => {
     });
 
     test("PUT / locked period → 409", async () => {
-        await prisma.fGIssuance.updateMany({
-            where: { fg_id: fgId, year: testYear, month: testMonth },
+        await prisma.itemIssuance.updateMany({
+            where: { item_id: fgId, year: testYear, month: testMonth },
             data: { locked_at: new Date(), locked_by: "test" },
         });
         const res = await app.request(BASE, {
@@ -315,8 +280,8 @@ describe("FG Issuance routes", () => {
         });
         expect(res.status).toBe(409);
         // Unlock for cleanup
-        await prisma.fGIssuance.updateMany({
-            where: { fg_id: fgId, year: testYear, month: testMonth },
+        await prisma.itemIssuance.updateMany({
+            where: { item_id: fgId, year: testYear, month: testMonth },
             data: { locked_at: null, locked_by: null },
         });
     });

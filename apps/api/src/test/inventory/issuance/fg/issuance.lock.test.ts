@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
+import { cleanupIssuanceFixtures, createFgItem } from "../issuance-item.fixture.js";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
@@ -18,27 +19,21 @@ let noPermToken: string;
 // The latest closed period: issuance accepts no later month.
 const { year, month } = latestClosedPeriod();
 
-async function cleanup() {
-    await prisma.fGIssuance.deleteMany({ where: { fg: { slug: "iss-lock-fg" } } });
-    await prisma.finishGood.deleteMany({ where: { slug: "iss-lock-fg" } });
-    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_LOCK_" } } });
-}
+const cleanup = () => cleanupIssuanceFixtures("ISS-LOCK-", "ISS_LOCK_");
 
 async function seedRows() {
-    await prisma.fGIssuance.deleteMany({ where: { fg_id: fgId } });
-    await prisma.fGIssuance.createMany({
+    await prisma.itemIssuance.deleteMany({ where: { item_id: fgId } });
+    await prisma.itemIssuance.createMany({
         data: [
-            { fg_id: fgId, channel_id: firstId, year, month, qty: 10, created_by: ACTOR, updated_by: ACTOR },
-            { fg_id: fgId, channel_id: secondId, year, month, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fgId, channel_id: firstId, year, month, qty: 10, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fgId, channel_id: secondId, year, month, qty: 20, created_by: ACTOR, updated_by: ACTOR },
         ],
     });
 }
 
 beforeAll(async () => {
     await cleanup();
-    const fg = await prisma.finishGood.create({
-        data: { code: "ISS-LOCK-FG", slug: "iss-lock-fg", name: "Issuance Lock FG", updated_by: ACTOR },
-    });
+    const fg = await createFgItem("ISS-LOCK-FG", { name: "Issuance Lock FG" });
     const first = await prisma.issuanceChannel.create({
         data: { code: "ISS_LOCK_A", name: "Lock A", created_by: ACTOR, updated_by: ACTOR },
     });
@@ -65,7 +60,7 @@ describe("issuance lock service", () => {
     test("locks one row", async () => {
         await seedRows();
         const result = await issuanceService.lock({ fg_slug: fgSlug, year, month, channel_code: firstCode, action: "lock" }, ACTOR);
-        const rows = await prisma.fGIssuance.findMany({ where: { fg_id: fgId, year, month } });
+        const rows = await prisma.itemIssuance.findMany({ where: { item_id: fgId, year, month } });
         expect(result.affected).toBe(1);
         expect(rows.find((row) => row.channel_id === firstId)?.locked_by).toBe(ACTOR);
         expect(rows.find((row) => row.channel_id === secondId)?.locked_at).toBeNull();
@@ -75,7 +70,7 @@ describe("issuance lock service", () => {
         await seedRows();
         expect((await issuanceService.lock({ fg_slug: fgSlug, year, month, action: "lock" }, ACTOR)).affected).toBe(2);
         expect((await issuanceService.lock({ fg_slug: fgSlug, year, month, action: "unlock" }, ACTOR)).affected).toBe(2);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fgId, locked_at: { not: null } } })).toBe(0);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fgId, locked_at: { not: null } } })).toBe(0);
     });
 
     test("returns zero when period has no rows", async () => {
@@ -114,7 +109,7 @@ describe("issuance lock routes", () => {
             body: JSON.stringify({ fg_slug: fgSlug, year, month, channel_code: "", action: "lock" }),
         });
         expect(response.status).toBe(400);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fgId, locked_at: { not: null } } })).toBe(0);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fgId, locked_at: { not: null } } })).toBe(0);
     });
 
     test("POST /lock locks period-wide when channel code is omitted", async () => {
@@ -127,8 +122,8 @@ describe("issuance lock routes", () => {
 
         expect(response.status).toBe(200);
         expect((await response.json()).data.affected).toBe(2);
-        expect(await prisma.fGIssuance.count({
-            where: { fg_id: fgId, year, month, locked_at: { not: null } },
+        expect(await prisma.itemIssuance.count({
+            where: { item_id: fgId, year, month, locked_at: { not: null } },
         })).toBe(2);
     });
 

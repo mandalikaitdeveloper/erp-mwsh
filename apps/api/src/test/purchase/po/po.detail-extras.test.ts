@@ -12,6 +12,7 @@ import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // T9: the detail read path of the new response fields (N3): item_extras with wo_open_qty (AC28, D09),
 // completeness_missing, amend_choice_changes (AC34), manual_reason kept by the candidate rebuild
@@ -48,7 +49,7 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: RM_IDS } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: RM_IDS } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: RM_IDS } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: RM_IDS } } });
+    await rmItems.deleteMany({ where: { id: { in: RM_IDS } } });
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: SLUG } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
@@ -67,7 +68,7 @@ beforeEach(async () => {
     workOrderIds.length = 0;
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: SLUG, name: `PDX ${RUN}`, source: "LOCAL", currency: "IDR" } });
     for (const rmId of RM_IDS) {
-        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
+        await rmItems.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
         const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         workOrderIds.push(wo.id);

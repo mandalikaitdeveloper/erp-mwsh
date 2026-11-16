@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { NotFoundError } from "../../../../../lib/errors.js";
+import { itemNotFound } from "../../../inventory/shared/item-access.shared.js";
+import { resolveItemId } from "../../../inventory/shared/item-resolve.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadOperationalItemStock } from "../recipe-stock.shared.js";
 import { loadBomProjection, loadBomSafetyMode, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
@@ -26,15 +27,17 @@ export const detail = async (
 ): Promise<MaterialDetailData> => {
     query = { ...query, horizon: Math.max(4, query.horizon) };
     return prisma.$transaction(async (tx) => {
-        const rm = await tx.rawMaterial.findFirst({
-            where: { slug: rmSlug, deleted_at: null },
+        // Canonical slug first, then the legacy RM slug (IM21); the item needs an active RM role.
+        const rmId = await resolveItemId(tx, rmSlug, "RM");
+        const rm = rmId === null ? null : await tx.item.findFirst({
+            where: { id: rmId, deleted_at: null, rm_detail: { is: { removed_at: null } } },
             select: {
                 id: true,
                 slug: true,
-                barcode: true,
+                sku: true,
                 name: true,
                 unit: { select: { name: true } },
-                raw_mat_category: { select: { name: true } },
+                category: { select: { name: true } },
                 supplier_materials: {
                     where: { is_preferred: true },
                     orderBy: { id: "asc" },
@@ -43,7 +46,7 @@ export const detail = async (
                 },
             },
         });
-        if (!rm) throw new NotFoundError("RM tidak ditemukan");
+        if (!rm) throw itemNotFound("RM tidak ditemukan");
 
         // Every eligible FG using this RM contributes, regardless of the list page
         // the user came from. Duplicate ingredient lines stay separate here and are
@@ -51,13 +54,15 @@ export const detail = async (
         const usages = await tx.fGRecipeItem.findMany({
             where: {
                 rm_id: rm.id,
-                recipe: { fg: { deleted_at: null, status: { in: [...BOM_ELIGIBLE_FG_STATUSES] } } },
+                // IM14: a line that names the recipe's own FG item adds no demand (it is refused on write).
+                fg_id: { not: rm.id },
+                recipe: { fg: { removed_at: null, item: { deleted_at: null, status: { in: [...BOM_ELIGIBLE_FG_STATUSES] } } } },
             },
             select: {
                 fg_id: true,
                 quantity: true,
                 use_size_calc: true,
-                recipe: { select: { fg: { select: { slug: true, code: true, name: true } } } },
+                recipe: { select: { fg: { select: { item: { select: { slug: true, sku: true, name: true } } } } } },
             },
         });
 
@@ -67,7 +72,8 @@ export const detail = async (
             const lines = linesByFg.get(usage.fg_id) ?? [];
             lines.push({ quantity: usage.quantity.toString(), use_size_calc: usage.use_size_calc });
             linesByFg.set(usage.fg_id, lines);
-            identityByFg.set(usage.fg_id, usage.recipe.fg);
+            const { slug, sku, name } = usage.recipe.fg.item;
+            identityByFg.set(usage.fg_id, { slug, code: sku, name });
         }
         const fgIds = [...linesByFg.keys()].sort((a, b) =>
             (identityByFg.get(a)?.code ?? "").localeCompare(identityByFg.get(b)?.code ?? ""));
@@ -77,7 +83,7 @@ export const detail = async (
 
         // Legacy detail uses the selected month only; booking is unavailable in this domain.
         // Only GOOD outside QC warehouses is operational stock (ST-08).
-        const stockTotal = await loadOperationalRmStock(tx, [rm.id], query.start_month, query.start_year);
+        const stockTotal = await loadOperationalItemStock(tx, [rm.id], query.start_month, query.start_year);
         const stock = Math.max(0, stockTotal.get(rm.id) ?? 0);
 
         const historyPeriods = Array.from({ length: HISTORY_MONTHS }, (_, index) =>
@@ -114,7 +120,7 @@ export const detail = async (
         return {
             material: {
                 slug: rm.slug,
-                barcode: rm.barcode,
+                barcode: rm.sku,
                 name: rm.name,
                 unit: rm.unit?.name ?? null,
             },
@@ -130,7 +136,7 @@ export const detail = async (
             safety_window_months: safetyMode.windowMonths,
             commercial: {
                 supplier: preferred?.supplier.name ?? null,
-                category: rm.raw_mat_category?.name ?? null,
+                category: rm.category?.name ?? null,
                 source: preferred?.supplier.source ?? null,
                 price: preferred ? Number(preferred.unit_price) : null,
                 currency: preferred?.currency ?? null,

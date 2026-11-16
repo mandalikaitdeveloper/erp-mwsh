@@ -6,6 +6,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate,
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // T6: the completeness gate at submit and approve (BR5, BR6, BR10), its error order, and the
 // 409 status code (D12). AC6, AC7, AC12, AC19, AC27, AC35, AC39, AC40, AC42, AB3, AB4.
@@ -31,7 +32,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B] } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B] } } });
+    await rmItems.deleteMany({ where: { id: { in: [RM_A, RM_B] } } });
     await prisma.supplier.deleteMany({ where: { code: `GT${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: `gt-${RUN}` } });
 }
@@ -41,7 +42,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } });
     supplierId = supplier.id;
     for (const id of [RM_A, RM_B]) {
-        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
+        await rmItems.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     }
     const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
@@ -110,7 +111,7 @@ describe("completeness gate at submit", () => {
             await cleanup();
             await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } }).then(async (supplier) => {
                 supplierId = supplier.id;
-                await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
+                await rmItems.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
                 await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
                 workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
                 await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
@@ -139,7 +140,7 @@ describe("completeness gate at submit", () => {
     test("AC39: a deactivated RM is listed as items[<slug>].rm", async () => {
         const draft = await draftOf([{ rm_slug: RM_B, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }]);
         await completeDraftForGate(draft.slug);
-        await prisma.rawMaterial.update({ where: { id: RM_B }, data: { deleted_at: new Date() } });
+        await rmItems.update({ where: { id: RM_B }, data: { deleted_at: new Date() } });
         const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
 
         expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].rm`]);

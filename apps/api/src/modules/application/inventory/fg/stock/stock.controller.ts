@@ -29,6 +29,6 @@ export const adjustHandler = async (c: Context) => {
     // An identical retry returns the first result without a second activity log (ST-05).
     if (data.replayed) return sendSuccess(c, data, 200);
     await logActivity(c, "CREATE",
-        `Stock FG ${data.fg_code} @${data.location_code} bulan ${data.period_month}: ${body.mode} ${body.qty} (${body.reason})`);
+        `Stock FG ${data.fg_sku} @${data.location_code} bulan ${data.period_month}: ${body.mode} ${body.qty} (${body.reason})`);
     return sendSuccess(c, data, 201);
 };

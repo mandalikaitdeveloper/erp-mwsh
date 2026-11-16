@@ -39,13 +39,14 @@ export async function processFGStockImportJob(
 
   const validRows = cache.rows.filter((r) => r.errors.length === 0);
 
-  const codes = [...new Set(validRows.map((r) => r.code))];
+  const skus = [...new Set(validRows.map((r) => r.sku))];
   const locations = [...new Set(validRows.map((r) => r.location))];
 
+  // Items with the FG role outside Trash (IM2); the writer checks again under the item lock (N3).
   const [fgs, warehouses, outlets] = await Promise.all([
-    prisma.finishGood.findMany({
-      where: { code: { in: codes }, deleted_at: null },
-      select: { id: true, code: true },
+    prisma.item.findMany({
+      where: { sku: { in: skus }, deleted_at: null, fg_detail: { is: { removed_at: null } } },
+      select: { id: true, sku: true },
     }),
     prisma.warehouse.findMany({
       where: {
@@ -62,7 +63,7 @@ export async function processFGStockImportJob(
       select: { id: true, code: true },
     }),
   ]);
-  const codeToId = new Map(fgs.map((f) => [f.code, f.id]));
+  const codeToId = new Map(fgs.map((f) => [f.sku, f.id]));
   const locToId = new Map<string, string>();
   for (const w of warehouses) locToId.set(w.slug, w.id);
   for (const o of outlets) locToId.set(o.code, o.id);
@@ -76,27 +77,27 @@ export async function processFGStockImportJob(
   for (const r of validRows) {
     // The cache comes from Redis: each row is parsed again before it reaches the writer (SEC-BE-07).
     const row = FGStockImportRowSchema.safeParse({
-      [FG_STOCK_IMPORT_HEADERS.code]: r.code,
+      [FG_STOCK_IMPORT_HEADERS.sku]: r.sku,
       [FG_STOCK_IMPORT_HEADERS.location]: r.location,
       [FG_STOCK_IMPORT_HEADERS.condition]: r.condition,
       [FG_STOCK_IMPORT_HEADERS.qty]: r.qty,
     });
     if (!row.success) {
       skipped++;
-      warnings.push(`Baris CODE=${r.code} LOCATION=${r.location} dilewati — data cache tidak valid`);
+      warnings.push(`Baris SKU=${r.sku} LOCATION=${r.location} dilewati — data cache tidak valid`);
       continue;
     }
-    const fgId = codeToId.get(row.data[FG_STOCK_IMPORT_HEADERS.code]);
+    const fgId = codeToId.get(row.data[FG_STOCK_IMPORT_HEADERS.sku]);
     const locId = locToId.get(row.data[FG_STOCK_IMPORT_HEADERS.location]);
     if (!fgId || !locId) {
       skipped++;
       warnings.push(
-        `Baris CODE=${r.code} LOCATION=${r.location} dilewati — master hilang antara preview dan execute`,
+        `Baris SKU=${r.sku} LOCATION=${r.location} dilewati — master hilang antara preview dan execute`,
       );
       continue;
     }
     bulkRows.push({
-      fg_id: fgId,
+      item_id: fgId,
       location_id: locId,
       stock_condition: row.data[FG_STOCK_IMPORT_HEADERS.condition],
       qty: row.data[FG_STOCK_IMPORT_HEADERS.qty],

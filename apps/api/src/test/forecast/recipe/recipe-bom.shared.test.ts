@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
 import { getForecast } from "../../../modules/application/forecast/internal/forecast.read.shared.js";
+import { cleanupRecipeFixtures, dualItem, fgItem } from "./recipe-item.fixture.js";
 
 const ACTOR = "bom.shared@test.local";
 const FG_PREFIX = "BOM-FC-";
@@ -28,11 +29,10 @@ const createCountingDatabase = <T extends object>(database: T): { db: T; callCou
   return { db: wrap(database), callCount: () => calls };
 };
 
-type FgStatus = "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
+type FgStatus = "ACTIVE" | "DISCONTINUE" | "NEW_LAUNCHING";
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+  await cleanupRecipeFixtures(FG_PREFIX, CHANNEL_PREFIX);
 }
 
 type PinnedSetting = { fg_forecast_active: boolean; safety_window_months: number; warehouse_safety_stock_percentage: number };
@@ -62,30 +62,30 @@ afterEach(async () => {
 async function createIssuance(fgId: string, suffix: string, quantities: number[]) {
   const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}${suffix}`, name: "BOM actual", created_by: ACTOR } });
   // The last quantity is M−1 of the anchor (September 2026).
-  await prisma.fGIssuance.createMany({
-    data: quantities.map((qty, index) => ({ fg_id: fgId, channel_id: channel.id, year: 2026, month: 10 - quantities.length + index, qty, created_by: ACTOR })),
+  await prisma.itemIssuance.createMany({
+    data: quantities.map((qty, index) => ({ item_id: fgId, channel_id: channel.id, year: 2026, month: 10 - quantities.length + index, qty, created_by: ACTOR })),
   });
 }
 
+// An FG item without a forecast parameter row (a test adds one when it needs a safety percentage).
+// `code` is the item SKU: the wire name of the forecast keeps `fg_code`.
 async function createFG(suffix: string, options: { isOthers?: boolean; status?: FgStatus; size?: number; deleted?: boolean } = {}) {
-  let sizeId: number | undefined;
+  const item = await fgItem(`${FG_PREFIX}${suffix}`, {
+    name: `BOM FC FG ${suffix}`,
+    is_others: options.isOthers ?? false,
+    status: options.status ?? "ACTIVE",
+    deleted_at: options.deleted ? new Date() : null,
+    forecastParam: false,
+  });
   if (options.size !== undefined) {
     const size = await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
-    sizeId = size.id;
+    await prisma.finishGoodDetail.update({ where: { item_id: item.id }, data: { size_id: size.id } });
   }
-  return prisma.finishGood.create({
-    data: {
-      code: `${FG_PREFIX}${suffix}`,
-      slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-      name: `BOM FC FG ${suffix}`,
-      is_others: options.isOthers ?? false,
-      status: options.status ?? "ACTIVE",
-      size_id: sizeId,
-      deleted_at: options.deleted ? new Date() : null,
-      updated_by: ACTOR,
-    },
-  });
+  return { ...item, code: item.sku };
 }
+
+const createStock = (itemId: string, locationId: string, month: number, qty: number) =>
+  prisma.itemStock.create({ data: { item_id: itemId, location_id: locationId, period_month: anchorDate(month, 2026), qty } });
 
 async function createForecast(fgId: string, month: number, year: number, options: { base: number; final?: number; model?: "LINEAR_REGRESSION" | "PERCENTAGE"; status?: "DRAFT" | "FINALIZED" }) {
   return prisma.forecast.create({
@@ -124,20 +124,27 @@ describe("loadBomProjection", () => {
     await createForecast(fg.id, 11, 2026, { base: 200, final: 200, status: "FINALIZED" });
     await createForecast(fg.id, 1, 2027, { base: 50, final: 50 });
     await createSafety(fg.id, 10, 2026, 8);
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 30 } });
+    await createStock(fg.id, "BOM-FC-LOC", 10, 30);
 
     const projection = await loadBomProjection(prisma, [fg.id], ANCHOR);
     const entry = projection.get(fg.id);
     expect(entry).toBeDefined();
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: false, search: fg.code });
-    const item = list.items.find((row) => row.fg_slug === fg.slug);
-    expect(item).toBeDefined();
-
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([70, 200, 0, 50].map(value => ({ available: true, value })));
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
     expect(entry!.projection.forecast[2]?.amount).toEqual({ available: true, value: 0 });
     expect(entry!.projection.safety_stock).toEqual({ available: true, value: 0 });
+  });
+
+  // Reads the Forecast FG screen (forecast.read.shared.ts, plan T11): it needs that module on the item master.
+  test("the Forecast FG screen lists the same FG with the same gross forecast (canonical mapper)", async () => {
+    const fg = await createFG("SCREEN");
+    await createForecast(fg.id, 10, 2026, { base: 100, final: 100 });
+
+    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: false, search: fg.code });
+    const item = list.items.find((row) => row.fg_slug === fg.slug);
+
+    expect(item?.monthly_data[0]?.gross_forecast).toBe(100);
   });
 
   test("grossFgIds returns the gross forecast for those FG only; other FG keep the net forecast (BR7)", async () => {
@@ -146,7 +153,7 @@ describe("loadBomProjection", () => {
     for (const fg of [gross, net]) {
       await createForecast(fg.id, 10, 2026, { base: 100 });
       await createForecast(fg.id, 11, 2026, { base: 200 });
-      await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 130 } });
+      await createStock(fg.id, "BOM-FC-LOC", 10, 130);
     }
 
     const projection = await loadBomProjection(prisma, [gross.id, net.id], ANCHOR, undefined, new Set([gross.id]));
@@ -174,8 +181,15 @@ describe("loadBomProjection", () => {
     expect(entry!.size).toBe(2);
     expect(entry!.projection.forecast[0]?.amount).toEqual({ available: true, value: 80 });
 
-    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: true, search: fg.code });
     expect(entry!.projection.forecast.map(row => row.amount)).toEqual([80, 0, 0, 0].map(value => ({ available: true, value })));
+  });
+
+  test("the Forecast FG screen shows the same Others gross forecast", async () => {
+    const fg = await createFG("OTHERS-SCREEN", { isOthers: true, size: 2 });
+    await createForecast(fg.id, 10, 2026, { base: 80, final: 5, model: "PERCENTAGE", status: "FINALIZED" });
+
+    const list = await getForecast(prisma, { start_month: 10, start_year: 2026, horizon: 4, is_others: true, search: fg.code });
+
     expect(list.items[0]?.monthly_data[0]?.gross_forecast).toBe(80);
   });
 
@@ -257,7 +271,7 @@ describe("loadBomProjection", () => {
     for (const fg of [regular, member]) {
       await createForecast(fg.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
       await createForecast(fg.id, 11, 2026, { base: 900, model: "PERCENTAGE" });
-      await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 500 } });
+      await createStock(fg.id, "BOM-FC-LOC", 10, 500);
     }
     await createIssuance(regular.id, "ADD_REGULAR", [700, 800]);
     await createIssuance(member.id, "ADD_MEMBER", [700, 800]);
@@ -279,31 +293,35 @@ describe("loadBomProjection", () => {
   test("uses the stock of the exact anchor month and ignores earlier and later snapshots (rm-stock BR10)", async () => {
     const fg = await createFG("STOCK");
     await createForecast(fg.id, 10, 2026, { base: 100 });
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 30 } });
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC-2", period_month: anchorDate(9, 2026), qty: 40 } });
-    await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(12, 2026), qty: 999 } });
+    await createStock(fg.id, "BOM-FC-LOC", 10, 30);
+    await createStock(fg.id, "BOM-FC-LOC-2", 9, 40);
+    await createStock(fg.id, "BOM-FC-LOC", 12, 999);
 
     const projection = await loadBomProjection(prisma, [fg.id], ANCHOR);
     expect(projection.get(fg.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
   });
 
-  test("excludes ineligible and deleted FG", async () => {
-    const pending = await createFG("PENDING", { status: "PENDING" });
+  test("excludes ineligible, deleted, and role-removed FG", async () => {
+    const discontinued = await createFG("DISCONTINUED-ELIGIBLE", { status: "DISCONTINUE" });
     const deleted = await createFG("DELETED", { deleted: true });
-    const projection = await loadBomProjection(prisma, [pending.id, deleted.id], ANCHOR);
+    const removed = await createFG("ROLE-REMOVED");
+    await prisma.finishGoodDetail.update({ where: { item_id: removed.id }, data: { removed_at: new Date() } });
+    const projection = await loadBomProjection(prisma, [discontinued.id, deleted.id, removed.id], ANCHOR);
     expect(projection.size).toBe(0);
   });
 
-  test("projects a FAVOURITE FG like an ACTIVE FG", async () => {
-    const favourite = await createFG("FAVOURITE", { status: "FAVOURITE" });
-    await createForecast(favourite.id, 10, 2026, { base: 100 });
+  test("projects an item that holds both roles once, from its FG role (IM2)", async () => {
+    const dual = await dualItem(`${FG_PREFIX}DUAL`, { forecastParam: false });
+    await createForecast(dual.id, 10, 2026, { base: 100 });
+    await createStock(dual.id, "BOM-FC-LOC", 10, 30);
 
-    const projection = await loadBomProjection(prisma, [favourite.id], ANCHOR);
+    const projection = await loadBomProjection(prisma, [dual.id, dual.id], ANCHOR);
 
-    expect(projection.get(favourite.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 100 });
+    expect(projection.size).toBe(1);
+    expect(projection.get(dual.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 70 });
   });
 
-  test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG from the projection", async (status) => {
+  test.each(["DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG from the projection", async (status) => {
     const fg = await createFG(status, { status });
     await createForecast(fg.id, 10, 2026, { base: 100 });
 
@@ -337,19 +355,19 @@ describe("loadBomProjection", () => {
 test("AVG_SALES Safety and chronological stock use real persisted rows", async () => {
   const fg = await createFG("LEGACY", { isOthers: true });
   const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}LEGACY`, name: "BOM actual", created_by: ACTOR } });
-  await prisma.fGIssuance.createMany({ data: [999, 100, 80, 60].map((qty, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 6 + index, qty, created_by: ACTOR })) });
+  await prisma.itemIssuance.createMany({ data: [999, 100, 80, 60].map((qty, index) => ({ item_id: fg.id, channel_id: channel.id, year: 2026, month: 6 + index, qty, created_by: ACTOR })) });
   await pinSetting({ fg_forecast_active: false, safety_window_months: 3 });
   await createForecast(fg.id, 10, 2026, { base: 100 });
   await createForecast(fg.id, 11, 2026, { base: 100 });
-  await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LEGACY", period_month: anchorDate(10, 2026), qty: 150 } });
+  await createStock(fg.id, "BOM-FC-LEGACY", 10, 150);
   let result = await loadBomProjection(prisma, [fg.id], ANCHOR);
   expect(result.get(fg.id)?.projection.forecast.map(row => row.amount.value)).toEqual([0, 50, 0, 0]);
   expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 20 });
   await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, safety_percentage: 10 } });
   result = await loadBomProjection(prisma, [fg.id], ANCHOR);
   expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });
-  await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "FAVOURITE" } });
+  await prisma.item.update({ where: { id: fg.id }, data: { status: "ACTIVE" } });
   expect((await loadBomProjection(prisma, [fg.id], ANCHOR)).size).toBe(1);
-  await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
+  await prisma.item.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
   expect((await loadBomProjection(prisma, [fg.id], ANCHOR)).size).toBe(0);
 });

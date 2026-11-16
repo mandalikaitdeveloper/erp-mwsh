@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 const prefix = "rm-rate-lock-mig-";
 const actor = "rate-lock-migration@test.local";
@@ -22,7 +23,7 @@ const snapshot = (data: { usd: number; cny: number; eur: number; jpy: number | n
 
 const clean = async (): Promise<void> => {
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: prefix } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: prefix } } });
   if (historyIds.length > 0) await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: historyIds.splice(0) } } });
 };
 
@@ -47,7 +48,7 @@ describe("rm_work_orders exchange-rate lock backfill", () => {
       { key: "after-invalid", approved_at: new Date("2090-03-09T00:00:00Z"), expected: later.id },
     ];
     for (const c of cases) {
-      const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${c.key}`, slug: `${prefix}${c.key}`, name: c.key, is_others: false, updated_by: actor } });
+      const rm = await rmItems.create({ data: { id: `${prefix}${c.key}`, slug: `${prefix}${c.key}`, name: c.key, is_others: false, updated_by: actor } });
       await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 3, year: 2090, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: c.approved_at, created_by: actor } });
     }
     const seen = new Map<string, string | null>();

@@ -5,6 +5,7 @@ import pg from "pg";
 import prisma from "../../../../../config/prisma.js";
 import * as s3Lib from "../../../../../lib/s3.js";
 import * as rejectService from "../../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
+import { deleteItems, seedItem } from "../../fg-item.fixture.js";
 
 // S06: FG reject reclassifies GOOD to REJECT at one location; reverse restores it once (ST-02/04/05/06/07/13).
 const ACTOR = { id: "fg-reject-actor", email: "fg-reject.test@test.local" };
@@ -19,15 +20,18 @@ const period = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
 const ids = { fg: "", wh: "", wh2: "", outlet: "" };
 
 async function cleanup() {
-    const docs = await prisma.stockConditionDocument.findMany({ where: { created_by: ACTOR.email }, select: { id: true } });
+    const items = await prisma.item.findMany({ where: { sku: { startsWith: P } }, select: { id: true } });
+    const itemIds = items.map((item) => item.id);
+    const docs = await prisma.stockConditionDocument.findMany({
+        where: { OR: [{ created_by: ACTOR.email }, { item_id: { in: itemIds } }] }, select: { id: true },
+    });
     const docIds = docs.map((doc) => doc.id);
-    await prisma.stockMovement.deleteMany({ where: { OR: [{ created_by: ACTOR.email }, { condition_document_id: { in: docIds } }] } });
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ created_by: ACTOR.email }, { condition_document_id: { in: docIds } }, { item_id: { in: itemIds } }] } });
     await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
     // Reversal documents reference their original (FK RESTRICT): delete them first.
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: P } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await deleteItems({ sku: { startsWith: P } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rjt-" } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     // Each test starts the monthly number at 1 (#135); this file owns the reject sequence rows.
@@ -38,14 +42,14 @@ beforeEach(async () => {
     await cleanup();
     putSpy.mockClear();
     deleteSpy.mockClear();
-    ids.fg = (await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "rjt-fg", name: "Reject FG" } })).id;
+    ids.fg = (await seedItem({ sku: `${P}FG`, slug: "rjt-fg", name: "Reject FG", roles: ["FG"] })).id;
     ids.wh = (await prisma.warehouse.create({ data: { slug: "rjt-wh", name: "Reject WH", type: ["FINISH_GOODS"] } })).id;
     ids.wh2 = (await prisma.warehouse.create({ data: { slug: "rjt-wh-2", name: "Reject WH 2", type: ["FINISH_GOODS"] } })).id;
     ids.outlet = (await prisma.outlet.create({ data: { code: `${P}OUT`, slug: "rjt-outlet", name: "Reject Outlet" } })).id;
-    await prisma.fGStock.createMany({ data: [
-        { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: period, qty: 50 },
-        { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "GOOD", period_month: period, qty: 30 },
-        { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: period, qty: 20 },
+    await prisma.itemStock.createMany({ data: [
+        { item_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: period, qty: 50 },
+        { item_id: ids.fg, location_id: ids.wh2, stock_condition: "GOOD", period_month: period, qty: 30 },
+        { item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: period, qty: 20 },
     ] });
 });
 afterEach(cleanup);
@@ -56,7 +60,7 @@ afterAll(() => {
 });
 
 const balance = async (location_id: string, stock_condition: "GOOD" | "REJECT") =>
-    (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id, stock_condition, period_month: period } } }))?.qty ?? 0;
+    Number((await prisma.itemStock.findUnique({ where: { item_stock_period_unique: { item_id: ids.fg, location_id, stock_condition, period_month: period } } }))?.qty ?? 0);
 
 const request = (overrides: Partial<Parameters<typeof rejectService.create>[0]> = {}) => ({
     fg_slug: "rjt-fg", location_type: "WAREHOUSE" as const, location_slug: "rjt-wh", occurred_on: today,
@@ -72,7 +76,7 @@ describe("rejectService.create", () => {
         expect(ResponseRejectFGSchema.parse(document)).toEqual(document);
         expect(document).toMatchObject({
             status: "POSTED", operation: "RECLASSIFY", version: 1, qty: 3, occurred_on: today,
-            fg: { slug: "rjt-fg", code: `${P}FG`, name: "Reject FG" },
+            fg: { slug: "rjt-fg", sku: `${P}FG`, name: "Reject FG" },
             location: { type: "WAREHOUSE", slug: "rjt-wh", name: "Reject WH" },
             balances: { good: { before: 50, after: 47 }, reject: { before: 0, after: 3 } },
             reversal_of: null, reversed_by: null, attachments: [], created_by: ACTOR.email,
@@ -123,7 +127,8 @@ describe("rejectService.create", () => {
     });
 
     test("rejects an unknown FG or location, a QC warehouse, and a date outside the window", async () => {
-        await expect(rejectService.create(request({ fg_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        // Behavior change (T7): an unknown item answers ITEM_NOT_FOUND (before: STOCK_ITEM_NOT_FOUND).
+        await expect(rejectService.create(request({ fg_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
         await expect(rejectService.create(request({ location_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         await expect(rejectService.create(request({ location_type: "OUTLET", location_slug: "rjt-wh" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         await expect(rejectService.create(request({ occurred_on: "2099-01-01" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
@@ -164,7 +169,7 @@ describe("rejectService.reverse", () => {
 
     test("reverse is refused when the REJECT balance is no longer available", async () => {
         const { document } = await rejectService.create(request(), ACTOR);
-        await prisma.fGStock.updateMany({ where: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT" }, data: { qty: 1 } });
+        await prisma.itemStock.updateMany({ where: { item_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT" }, data: { qty: 1 } });
         await expect(rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Retur sudah dikirim" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
         expect((await rejectService.detail(document.slug)).status).toBe("POSTED");
@@ -359,11 +364,11 @@ describe("rejectService — document number sequence (#135)", () => {
         const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
         await client.connect();
         try {
-            // Hold the FG item row lock: a create blocks inside postStockEntries, after its number exists.
+            // Hold the item row lock: a create blocks inside postStockEntries, after its number exists.
             await client.query("BEGIN");
             // An unrelated session lock must not affect the posting transaction assertion.
             await client.query("SELECT pg_advisory_xact_lock(264)");
-            await client.query("SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE", [ids.fg]);
+            await client.query("SELECT id FROM items WHERE id = $1 FOR UPDATE", [ids.fg]);
             const pending = rejectService.create(request(), ACTOR);
             let advisory = -1;
             for (let attempt = 0; attempt < 250; attempt += 1) {
@@ -399,13 +404,13 @@ describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
     afterEach(() => { setSystemTime(); });
 
     test("a reject and its reverse for today post at 00:30 WIB on the first day of a month", async () => {
-        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
+        await prisma.itemStock.create({ data: { item_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
         setSystemTime(new Date("2026-11-30T17:30:00.000Z"));
         const { document } = await rejectService.create(request({ occurred_on: "2026-12-01", qty: 2 }), ACTOR);
         expect(document.occurred_on).toBe("2026-12-01");
         const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Awal bulan" }, ACTOR);
         expect(reversal.occurred_on).toBe("2026-12-01");
-        expect((await prisma.fGStock.findUniqueOrThrow({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER } } })).qty).toBe(10);
+        expect(Number((await prisma.itemStock.findUniqueOrThrow({ where: { item_stock_period_unique: { item_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER } } })).qty)).toBe(10);
         await expect(rejectService.create(request({ occurred_on: "2026-12-02" }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
     });
 });

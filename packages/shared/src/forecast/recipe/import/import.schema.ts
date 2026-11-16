@@ -12,21 +12,28 @@ export const decodeRecipeCsvText = (value: string): string =>
   value.startsWith(RECIPE_CSV_TEXT_MARKER) ? value.slice(RECIPE_CSV_TEXT_MARKER.length) : value;
 
 export const FG_RECIPE_IMPORT_HEADERS = {
-  fg_code: "FG CODE",
+  fg_code: "FG SKU",
   fg_name: "FG NAME",
   fg_unit: "FG UNIT",
   description: "DESCRIPTION",
-  rm_barcode: "RM BARCODE",
+  rm_barcode: "RM SKU",
   rm_name: "RM NAME",
   rm_unit: "RM UNIT",
   quantity: "QUANTITY",
   use_size_calc: "USE SIZE CALC",
 } as const;
 
+// IM1b: the import accepts the old headers as aliases of the SKU headers. A file that holds both an
+// alias and its canonical header is refused as a duplicate.
+export const FG_RECIPE_IMPORT_HEADER_ALIASES = {
+  "FG CODE": "FG SKU",
+  "RM BARCODE": "RM SKU",
+} as const;
+
 export const FG_RECIPE_IMPORT_REQUIRED_HEADERS = [
-  "FG CODE",
+  "FG SKU",
   "DESCRIPTION",
-  "RM BARCODE",
+  "RM SKU",
   "QUANTITY",
   "USE SIZE CALC",
 ] as const;
@@ -44,9 +51,9 @@ const quantity = z.string().trim()
   .pipe(RequestFGRecipeSchema.shape.items.element.shape.quantity);
 
 export const FGRecipeImportRowSchema = z.object({
-  "FG CODE": csvText.pipe(z.string().min(1).max(255)),
+  "FG SKU": csvText.pipe(z.string().min(1).max(255)),
   DESCRIPTION: csvText.pipe(z.string().max(500)).transform((value) => value || null),
-  "RM BARCODE": csvText.pipe(z.string().min(1, "Barcode bahan baku belum tersedia. Lengkapi barcode pada master RM sebelum mengimpor resep ini.").max(50)),
+  "RM SKU": csvText.pipe(z.string().min(1, "SKU bahan baku wajib diisi.").max(100)),
   QUANTITY: quantity,
   "USE SIZE CALC": z.enum(["TRUE", "FALSE"]).transform((value) => value === "TRUE"),
 });
