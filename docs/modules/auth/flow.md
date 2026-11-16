@@ -63,4 +63,4 @@ statements.
 
 No cross-module call. The job reads and deletes only `refresh_tokens`. The producer, the
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,
-A08). The plan names the exact files.
+A02). The plan names the exact files.

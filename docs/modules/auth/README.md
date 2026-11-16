@@ -165,7 +165,7 @@ The change touches session data. Each row becomes one test (T11).
 | J07 | New queue name `REFRESH_TOKEN_CLEANUP` in `QUEUES` | Queue names live in one place |
 | J09 | Fixed `jobId` `refresh-token-cleanup-cron`, pattern `0 4 * * *`, `tz: Asia/Jakarta` | One schedule across worker restarts (BR4) |
 | C05 | Batches of at most 1,000 ids, run one after another; worker `concurrency` 1 | Bounded work on a large first run |
-| A08 | No cross-module import: the job touches only `refresh_tokens` | [flow.md](flow.md#jobs-and-cross-module-calls) |
+| A02 | No cross-feature service import: the job touches only `refresh_tokens` | [flow.md](flow.md#jobs-and-cross-module-calls) |
 
 ## Coverage
 
