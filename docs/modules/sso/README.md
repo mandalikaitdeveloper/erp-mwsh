@@ -222,16 +222,16 @@ Required: this change touches permissions and authentication. Rows are drafts un
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Open redirect | Attacker sends a `redirect_uri` not registered for the app | ERP shows an error page; no redirect, no code | BR2 | - | draft |
-| AB2 | Code replay | The same authorization code is sent twice to the token endpoint | Second call refused; tokens from the first call revoked | BR4 | - | draft |
-| AB3 | PKCE downgrade | Request without `code_challenge`, or with `plain` | Refused | BR1 | - | draft |
-| AB4 | Token for another app | An ID token issued for another registered app is sent to DRP | DRP refuses it (audience) | BR5 | - | draft |
-| AB5 | Suspended account | Admin suspends an account, the user starts a new DRP login | No code issued | BR3 | - | draft |
-| AB6 | Self-granted app access | A user without the DRP key edits the authorize request to name DRP | No code issued (BR6 runs at the server) | BR6 | - | draft |
-| AB7 | Stolen app secret replay | An attacker with a code but no app secret calls the token endpoint | Refused | BR9 | - | draft |
-| AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | - | draft |
-| AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | - | draft |
-| AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | - | draft |
+| AB1 | Open redirect | Attacker sends a `redirect_uri` not registered for the app | ERP shows an error page; no redirect, no code | BR2 | `me/sso/sso.service.test.ts` → AB1/AC3 | implemented |
+| AB2 | Code replay | The same authorization code is sent twice to the token endpoint | Second call refused; tokens from the first call revoked | BR4 | `oidc/token.test.ts` → AC5/AB2; `oidc/session-lock.race.test.ts` → replay tests | implemented |
+| AB3 | PKCE downgrade | Request without `code_challenge`, or with `plain` | Refused | BR1 | `me/sso/sso.service.test.ts` → AB3/AC2 | implemented |
+| AB4 | Token for another app | An ID token issued for another registered app is sent to DRP | DRP refuses it (audience) | BR5 | `oidc/token.test.ts` → AC7/AB4 | implemented |
+| AB5 | Suspended account | Admin suspends an account, the user starts a new DRP login | No code issued | BR3 | `me/sso/sso.service.test.ts` → AC4/AB5; `auth/auth.login-lock.test.ts` | implemented |
+| AB6 | Self-granted app access | A user without the DRP key edits the authorize request to name DRP | No code issued (BR6 runs at the server) | BR6 | `me/sso/sso.service.test.ts` → AC9/AB6/AC11b | implemented |
+| AB7 | Stolen app secret replay | An attacker with a code but no app secret calls the token endpoint | Refused | BR9 | `oidc/token.test.ts` → AC12/AB7 | implemented |
+| AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | `oidc/token.test.ts` → AB8 (ERP side: JWKS verify) | implemented |
+| AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | `oidc/queue/sso-session.queue.test.ts` → signed logout token verifies with the JWKS (ERP side); DRP verifies | implemented |
+| AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | ERP side: PKCE check in `oidc/token.test.ts`; `state` check is a DRP rule (`docs/integration/sso.md`) | implemented |
 
 ## SOP decisions
 
