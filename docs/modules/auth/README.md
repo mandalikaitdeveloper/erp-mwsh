@@ -143,7 +143,8 @@ cutoff is 2026-12-01 04:00 WIB.
 | AC13 | BR7 | Given a run deleted 2,500 rows, when it completes, then the worker log has one entry with the count 2,500, and `logging_activities` has no new row. | - | worker test |
 | AC14 | BR8 | Given the change is built, when the auth and OIDC suites run, then every test passes, `oidc/session-lock.race.test.ts` included. | - | existing suites |
 
-QA scope: QA report needed (black box AC1–AC14, white box BR1–BR8), under `docs/qa/README.md`.
+QA scope: `QA report: n/a — solo mode, and the change adds no endpoint, screen, or form` (`docs/qa/README.md:12`).
+The automated tests cover AC1–AC14; the user signs the result at the end stop.
 
 ## Abuse cases
 
@@ -202,7 +203,11 @@ The change touches session data. Each row becomes one test (T11).
 - Q: Tier? → A: Full, because a hard delete is a destructive data operation
   (`docs/ai-development-flow.md` §2, Tier table) (user).
 - Q6: When does the job run? → A: Every day at 04:00 WIB, after the 03:00 and 03:30 jobs (user).
-- Q7: How is each run recorded? → A: The worker log only, as the SSO cleanup does (user).
+- Q7: How is each run recorded? → A: The worker log only (user). Correction (2026-11-16, before the
+  plan): the question said the count reaches winston through `attachWorkerLogging`, as for the SSO
+  cleanup. That was wrong: `attachWorkerLogging` logs only errors and failed jobs
+  (`apps/api/src/worker.ts:38-53`), and the SSO cleanup logs nothing on success. The rule stands;
+  the new processor writes the count with `logger.info` itself.
 - GitHub tracking: yes. Milestone 23 and issue #341 exist; progress comments go to the issue.
 
 ## Ready
