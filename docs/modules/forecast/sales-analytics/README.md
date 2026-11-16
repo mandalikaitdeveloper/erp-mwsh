@@ -1,0 +1,205 @@
+# Sales Analytics
+
+Status: planned (plan pending; discovery 2026-11-16)
+Owner modules: backend `apps/api/src/modules/application/forecast/sales-analytics/`, contract `packages/shared/src/forecast/sales-analytics/`, frontend `apps/web/src/features/forecast/sales-analytics/`
+Base path: `/api/app/forecast/sales-analytics`
+Plans: pending (`feature-plan`)
+
+## Purpose
+
+Sales Analytics shows the FG issuance quantity per month and its month-over-month (MoM) change.
+Planners use it to see which FG grow or drop before they adjust the forecast. It ports the
+legacy page `/forecasts/sales-analytics` of the legacy ERP (`erp/app`) to this ERP.
+
+## Problem and impact
+
+- Problem: the legacy ERP has a "Sales/ACT Analytics" page. This ERP has no page that shows the
+  FG issuance per month with MoM per FG and a MoM total for all FG. The FG issuance list
+  (`/inventory/issuance/fg`) shows quantities per month but no MoM and no total row.
+- Who: PPIC and forecast planners (holders of `forecast:read`). Missing: other actors.
+- Outcome: one read-only screen with two tabs, "Semua FG" and "Hampers". Each tab shows the
+  monthly total cards (TOTAL ALL MoM), and one table row per FG with the quantity and MoM per
+  month and a total column.
+- Success signal: for the same period, the monthly totals equal the sum of `fg_issuances.qty`
+  of the FG in scope. A planner no longer opens the legacy ERP for this view.
+- Non-goals: no edit of issuance data (stays in `inventory/issuance`); no forecast change; no
+  Sales Ranking, Inventory Turnover, Accuracy, or Compare (other legacy pages, separate jobs).
+- Affected modules and data: reads `fg_issuances`, `issuance_channels`, `finish_goods`,
+  `finish_good_categories`, `finish_good_sizes`. Writes nothing.
+
+## Codebase findings
+
+Exists (legacy ERP, `../erp`):
+- Page `app/src/app/(application)/forecasts/sales-analytics/page.tsx` → component
+  `app/src/components/pages/forecast/sales-analytics/index.tsx` (268 lines), `summary-cards.tsx`,
+  `table/columns.tsx`, `print-report.tsx`. Tabs `all` and `hampers` (`index.tsx:28-30`).
+- No own endpoint. It calls the legacy issuance list with `sales_analytics=true` and
+  `hampers_only` (`api/src/module/application/issuance/issuance.service.ts:106-108`).
+- Scope "Semua FG": FG code not matching `^(KEM-|KTP-|KTL-|KTB-|DW|DU|GS|BUK-|DP|GB|KA)`
+  (`issuance.service.ts:163-166`). Scope "Hampers": product type slug `hampers-%` (`:159-161`).
+- FG status: excludes `BLOCK`, `DELETE`, `PENDING` (`:137-139`).
+- Period default: 6 months that end last month, never before January 2026 (`:110-128`).
+- Row MoM: previous month 0 → percentage `null`, trend `UP` when current > 0 (`:664-672`).
+  The month before the first period feeds the first MoM (`:187`, `:300-305`).
+- Summary MoM: `percentage = difference ÷ previousQuantity × 100`, `null` when the previous
+  quantity is 0; trend from the sign of the difference (`:337-366`). The summary ignores
+  search, filters, and pagination, but follows the period and the issuance type (`:204-206`).
+- Row order in Sales Analytics mode ignores the user sort: forecast group priority of the
+  current month, then name, then a type and size rank (`:211-226`).
+- Export: CSV of code, name, type, size, periods, total (`index.tsx:47-52`); print report
+  (`print-report.tsx`).
+
+Exists (this repo):
+- `FGIssuance` per FG, channel, year, month, `qty Int` (`apps/api/prisma/schema.prisma:1866-1887`).
+  Channels replace the legacy issuance type (`IssuanceChannel`, `schema.prisma:1850-1864`).
+- FG issuance list and reports: `apps/api/src/modules/application/inventory/issuance/fg/`
+  (no MoM, no summary). Default window: 7 months that end at the latest closed period
+  (`inventory/issuance/internal/issuance-period.shared.ts:16-25`); `latestClosedPeriod` in
+  `@erp/shared/lib/period-month`.
+- Forecast sales reads use `is_others = FALSE`, `deleted_at IS NULL`, status `ACTIVE`/`FAVOURITE`
+  (`forecast/internal/forecast.read.shared.ts:43-55`, `FORECAST_ELIGIBLE_FG_STATUSES` in
+  `forecast/internal/forecast.types.shared.ts:3`). `is_others` replaces the legacy code regex for
+  non-forecast FG (`inventory/fg/fg.controller.ts:88`).
+- Hampers: category slug prefix `hampers-` (`apps/api/src/lib/planning/settings.bootstrap.engine.ts:56-57`).
+- MoM on the Forecast FG Sales History: BR15 of `../fg-safety-stock/README.md:67`
+  (one decimal, previous ≤ 0 → "—").
+- Table reports (CSV and print) pattern: `docs/modules/table-reports.md`.
+- Permissions: `forecast:read`, `inventory:fg-issuance:read` (`packages/shared/src/rbac/permissions.ts:65,78`).
+
+Not found: no Sales Analytics endpoint, contract, or route in this repo.
+
+Practice:
+- Practice: MoM % = (current − previous) ÷ previous × 100; it is undefined when the previous
+  month is 0, and reports show "N/A" or the absolute change instead
+  ([FineReport, YoY and MoM Ratio](https://help.fanruan.com/finereport-en/doc-view-350.html);
+  [TheBricks, MoM change in Excel](https://www.thebricks.com/resources/guide-how-to-calculate-month-over-month-percentage-change-in-excel-using-chatgpt);
+  [Adapty, MoM growth](https://adapty.io/blog/markdown/month-over-month-growth.md); checked 2026-11-16).
+  Matches the legacy rule and BR15 of `fg-safety-stock`.
+
+Recommendation: a new read-only sub-module `forecast/sales-analytics` with its own endpoint and
+contract. Do not extend the issuance list: the scopes and the MoM differ, and the issuance list
+belongs to `inventory`.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Forecast planner (PPIC) | Read Sales Analytics, CSV, print | `forecast:read` (existing, `packages/shared/src/rbac/permissions.ts:78`) | all FG; no warehouse or outlet scope | planned |
+
+No new permission key (Q4). No organization isolation is assumed (S09).
+
+## Scope
+
+In scope:
+- Screen `/forecast/sales-analytics` in the Forecast menu, tabs "Semua FG" and "Hampers".
+- Monthly total cards (TOTAL ALL MoM) and a footer total row.
+- Table: one row per FG, one column per month (qty and MoM), and a total column.
+- Filters: period, issuance channels (multi-select), search by FG name or code; sort.
+- CSV and print through the table reports pattern (`docs/modules/table-reports.md`).
+
+Out of scope:
+- Edit of issuance data (stays in `inventory/issuance`).
+- The legacy row order by forecast priority (Q6): no read of `forecasts`.
+- The legacy FG code regex (Q1): `is_others` replaces it.
+- Sales Ranking, Inventory Turnover, Accuracy, Compare: separate jobs.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The quantity of an FG in a month is Σ `fg_issuances.qty` of that FG and month over the channels in scope (BR6). | legacy `issuance.service.ts:177-191`; `schema.prisma:1866` | service | planned |
+| BR2 | Tab "Semua FG" holds every FG with `deleted_at IS NULL`, `is_others = false`, and a status other than `PENDING`. | user Q1 | service | planned |
+| BR3 | Tab "Hampers" holds every FG whose category slug starts with `hampers-`, `deleted_at IS NULL`, and a status other than `PENDING`, whatever `is_others` is. A hampers FG with `is_others = false` also shows in "Semua FG". | user Q5; `settings.bootstrap.engine.ts:56` | service | planned |
+| BR4 | Without a period, the window is 7 months that end at the latest closed period (Asia/Jakarta month − 1). | user Q2; `issuance-period.shared.ts:16-25` | service | planned |
+| BR5 | A period ends at the latest closed period or earlier, starts at or before its end, and has at most 24 months. Other ranges get 422. | user Q2; `issuance-period.shared.ts:7-13` | contract, service | planned |
+| BR6 | Without a channel filter, every channel counts, also inactive ones. With one or more channels, only those channels count, in the table and in the totals. An unknown channel code gets 422. | user Q3; legacy type filter `issuance.service.ts:168-191` | service | planned |
+| BR7 | Row MoM % = (qty m − qty m−1) ÷ qty m−1 × 100, one decimal. qty m−1 = 0 → MoM null, shown "—". The month before the first period feeds the first MoM. Trend: UP when the difference > 0, DOWN when < 0, else STABLE. | legacy `:664-672`; `fg-safety-stock` BR15; Practice | service; web shows | planned |
+| BR8 | The monthly total of a month is Σ qty of every FG in the tab scope. Search, sort, and page do not change it; period and channels do. Its MoM follows BR7. | legacy `:204-206, :337-366`; user Q3 | service | planned |
+| BR9 | The total column of an FG is Σ qty over the period months; the month before the period does not count. | legacy `:296-300` | service | planned |
+| BR10 | Default sort: total qty descending, then FG name ascending, then code. The user can sort by name, code, or total, ascending or descending. | user Q6 | contract whitelist, service | planned |
+| BR11 | The table is paged (list mode `paged`). The footer and the cards show BR8 totals, not the page sum. | user Q7 | web, service | planned |
+| BR12 | CSV and print follow `docs/modules/table-reports.md`: the rows of the tab, filters, and sort (ALL or SELECTED), month qty and MoM columns, total, and a TOTAL ALL row; at most 50,000 rows. | user Q8; `table-reports.md:42-53` | service | planned |
+| BR13 | Only an actor with `forecast:read` reads the list and the reports. | user Q4 | route `requirePerm` | planned |
+
+## Acceptance criteria
+
+Today in the examples: 2026-11-16 (latest closed period 2026-10).
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given FG A with 100 on channel X and 50 on channel Y in 2026-09, when the period is 2026-09 only, then FG A shows 150. | `/forecast/sales-analytics` | planned |
+| AC2 | BR2 | Given FG A ACTIVE, FG B DISCONTINUE, FG C PENDING, FG D `is_others = true`, FG E deleted, when "Semua FG" is read, then only A and B show. | same | planned |
+| AC3 | BR3 | Given FG H in category `hampers-lebaran` with `is_others = true` and FG K in `parfum`, when "Hampers" is read, then only H shows; "Semua FG" does not show H. | same | planned |
+| AC4 | BR4 | Given today 2026-11-16 and no period, when the list is read, then the months are 2026-04 to 2026-10 (7 columns). | same | planned |
+| AC5 | BR5 | Given a period 2026-10 to 2026-11, when the list is read, then 422 (2026-11 is not closed). | `-` | planned |
+| AC6 | BR5 | Given a period 2024-01 to 2026-01 (25 months), when the list is read, then 422; 2024-02 to 2026-01 (24 months) gets 200. | `-` | planned |
+| AC7 | BR6 | Given FG A with 100 on X and 50 on Y in 2026-09 and FG B with 30 on Y, when the channel filter is X, then A shows 100, B shows 0, and the 2026-09 total is 100. | same | planned |
+| AC8 | BR6 | Given channel code `NOPE` does not exist, when the filter names it, then 422. | `-` | planned |
+| AC9 | BR7 | Given FG A with 0 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then Sep MoM "—" (trend UP) and Oct MoM −5,0% (DOWN). | same | planned |
+| AC10 | BR7 | Given FG A with 200 (Aug) and 200 (Sep), when the period is Sep only, then Sep MoM 0,0% (STABLE). | same | planned |
+| AC11 | BR8 | Given FG A 100 and FG B 200 in Oct, and 100 total in Sep, when the user searches the name of A, then the Oct card shows 300, +200,0% (UP), previous 100. | same | planned |
+| AC12 | BR9 | Given FG A with 50 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then the total is 780. | same | planned |
+| AC13 | BR10 | Given FG A total 780 and FG B total 900, when no sort is set, then B is above A; with sort name ascending, A is above B when A's name sorts first. | same | planned |
+| AC14 | BR10 | Given `sort_by=price`, when the list is read, then 422. | `-` | planned |
+| AC15 | BR11 | Given 30 FG in scope and page size 25, when page 2 is read, then 5 rows show and the footer totals equal the totals of page 1. | same | planned |
+| AC16 | BR12 | Given the "Hampers" tab with channel X, when the user downloads CSV (ALL), then the CSV has every hampers row of channel X, the month and MoM columns, the total, and a TOTAL ALL row equal to the cards. | same | planned |
+| AC17 | BR13 | Given a token without `forecast:read`, when the list, CSV, or print is requested, then 403; without a token, 401. | `-` | planned |
+
+QA scope: black box AC1–AC17, white box BR1–BR13 (`docs/qa/README.md`; solo mode may sign at the end stop).
+
+## Abuse cases
+
+Exports and a read of issuance data apply.
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Read without permission | A token without `forecast:read` calls the list or a report | 403 `FORBIDDEN`; no token: 401 | S01 | planned | planned |
+| AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 report cap | S18 | planned | planned |
+| AB3 | Sort or column injection | `sort_by` or a report column outside the whitelist | 422 `VALIDATION_ERROR` | S06 | planned | planned |
+| AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 400/422 membership error; the FG never appears | S09, `table-reports.md` | planned | planned |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | legacy code; user picked the module |
+| C2 | Actors, permissions, scope | Clear | user Q4: `forecast:read`, all FG |
+| C3 | Scope and non-goals | Clear | user Q1, Q5, Q6 |
+| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC17 |
+| C5 | Data, lifecycle, delete strategy | N/A | read-only; no new data |
+| C6 | States and transitions | N/A | read-only; no status |
+| C7 | UX flow and list mode | Clear | user Q7 (paged); screens in `ui.md` (`feature-design`) |
+| C8 | Edge, failure, abuse | Clear | AB1–AB4; BR5, BR6 |
+| C9 | Integrations and background work | N/A | no queue, sheet, or S3; synchronous read |
+| C10 | Non-functional, privacy, compliance | Clear | user Q2 (24 months), Q8 (50,000-row report cap); no personal data |
+| C11 | Impact on modules and contract | Clear | new `@erp/shared` contract; reads inventory tables only |
+| C12 | Terminology | Clear | "Sales" = FG issuance (pengeluaran FG); UI label "Sales Analytics" kept from legacy |
+| C13 | Completion signal | Clear | AC1–AC17 |
+
+## Clarifications
+
+### Session 2026-11-16
+
+- Q: Which legacy forecast sub-module first? → A: Sales Analytics (user)
+- Q: Run shape → A: Inline; executors `claude:sonnet-5.5` for contract+be and fe make it a pipeline (user)
+- Q: Reviewer → A: agy (Gemini), effort high, cap 5 (user)
+- Q: Finish → A: stop before push, no GitHub tracking (user)
+- Q1: Which FG in "Semua FG"? → A: `is_others = false`, not deleted, every status except `PENDING` (user, default)
+- Q2: Default period and range cap? → A: 7 months to the latest closed period; at most 24 months; no January 2026 floor (user, default)
+- Q3: Channel filter? → A: optional multi-select; it applies to the table and the totals (user, default)
+- Q4: Permission? → A: `forecast:read`; no new key (user, default)
+- Q5: Hampers tab? → A: category slug `hampers-*`, whatever `is_others`; hampers with `is_others = false` also in "Semua FG" (user, default)
+- Q6: Row order? → A: total qty descending, user-sortable by name, code, total (user, default)
+- Q7: List mode? → A: paged (user, default)
+- Q8: Reports? → A: CSV and print through table reports (user, default)
+- ASSUMPTION: page size default 25, maximum 100, like the other lists → `feature-design` confirms against the FG issuance contract
+- ASSUMPTION: search matches FG name or code, case-insensitive → as the FG issuance list
+- ASSUMPTION: the menu item "Sales Analytics" sits in the Forecast group after "Forecast Others" → `ui.md` shows it
+
+## Ready
+
+Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A).
+
+## Open questions
+
+- None. Three ASSUMPTION rows in `Clarifications`.

@@ -22,6 +22,7 @@ write one subfolder here (`module-documentation` → split rule).
 | Paired FG stock in RM planning: a per-FG setting counts the paired FG stock as stock of the paired RM in the Recommendation | implemented ([plan](../../plans/2026-11-12-rm-paired-fg-stock.md)) | [`paired-fg-stock/`](paired-fg-stock/README.md) |
 | RM category filter: `category_slugs` on every Forecast RM list, report, and planning query; a "Kategori RM" multi-select on `/forecast/rm` | implemented ([plan](../../plans/2026-11-13-wo-bulk-approve-selection.md)) | [`rm-category-filter/`](rm-category-filter/README.md) |
 | RM notes per month: one "Catatan" per RM and month on Master RM, the Recommendation groups, and the Discontinue material view, with a revision history | implemented ([plan](../../plans/2026-11-11-rm-notes.md)) | [`rm-notes/`](rm-notes/README.md) |
+| Sales Analytics: FG issuance per month with MoM, tabs Semua FG and Hampers (legacy port) | ready | [`sales-analytics/`](sales-analytics/README.md) |
 
 ## Decisions
 
