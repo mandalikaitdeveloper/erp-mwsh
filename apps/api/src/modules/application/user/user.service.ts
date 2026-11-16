@@ -1,5 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
+import { lockAccountSessions } from "../../../lib/account-session-lock.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -197,6 +198,7 @@ export async function changeRole(
 
     try {
         const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
             const account = await tx.account.update({
@@ -224,6 +226,7 @@ export async function changeStatus(
 
     try {
         const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await recheckManageableLocked(tx, id);
 
             const acc = await tx.account.update({
@@ -252,6 +255,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     try {
         await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, id);
             await recheckManageableLocked(tx, id);
             await tx.account.update({ where: { id }, data: { password: hashedPw } });
             await revokeAllTokens(tx, id);
@@ -307,6 +311,8 @@ async function revokeAllTokens(
     tx: Prisma.TransactionClient,
     accountId: string,
 ): Promise<void> {
+    // D14: serialize with refresh, logout, and the SSO token exchange of this account (b6-F1).
+    await lockAccountSessions(tx, accountId);
     await tx.refreshToken.updateMany({
         where: { account_id: accountId, revoked_at: null },
         data: { revoked_at: new Date() },

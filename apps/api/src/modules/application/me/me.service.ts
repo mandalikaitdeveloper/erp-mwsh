@@ -1,5 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
+import { lockAccountSessions } from "../../../lib/account-session-lock.js";
 import {
     UnauthorizedError,
     ValidationError,
@@ -52,6 +53,7 @@ export async function changePassword(
 
     try {
         const result = await prisma.$transaction(async (tx) => {
+            await lockAccountSessions(tx, accountId);
             const account = await tx.account.findUnique({ where: { id: accountId } });
             if (!account) throw new UnauthorizedError("Account not found");
 
