@@ -935,6 +935,20 @@ describe("item master backfill: preconditions stop the migration", () => {
     expect(message).toContain(`${tag}-P11`);
   });
 
+  it("BF-P12: a suffixed category slug equals the slug of another category", async () => {
+    const slug = `${tag}-cx`;
+    const message = await stopCase(async () => {
+      await client.query(`INSERT INTO "finish_good_categories" ("slug", "name") VALUES ($1, 'Alpha P12')`, [slug]);
+      await client.query(
+        `INSERT INTO "raw_mat_categories" ("slug", "name", "updated_at") VALUES ($1, 'Beta P12', CURRENT_TIMESTAMP)`, [slug]);
+      await client.query(`INSERT INTO "finish_good_categories" ("slug", "name") VALUES ($1, 'Gamma P12')`, [`${slug}-2`]);
+    });
+    expect(message).toContain("BF-P12");
+    expect(message).toContain(`${slug}-2`);
+    expect(message).toContain("Beta P12");
+    expect(message).toContain("Gamma P12");
+  });
+
   it("passes the same shapes when they are not obligations: whole PO line, closed member, RM-only fraction", async () => {
     const message = await stopCase(async (b) => {
       const f = await fg({ code: `${tag}-OK`, unitId: b.unitId });

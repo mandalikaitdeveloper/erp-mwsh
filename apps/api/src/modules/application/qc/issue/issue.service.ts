@@ -367,6 +367,12 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
         assertLotCategories(actor, references);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.issue_id) return null;
+        // D14: document locks (number sequence) and the warehouse share lock come before the item locks.
+        const lotWarehouses = new Set([...locked.values()].map((lot) => lot.qc_warehouse_id));
+        if (lotWarehouses.size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
+        const qcWarehouseId = [...lotWarehouses][0]!;
+        const [issueNumber] = await nextQcNumbers(tx, "QCG");
+        await assertQcWarehouse(tx, qcWarehouseId);
         // IM4, IM9: the items are locked before their roles are read.
         const roles = await lockLotItems(tx, [...locked.values()]);
 
@@ -382,12 +388,6 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             if (qty.gt(freeOf(lot, item.source_condition))) throw insufficientBalance(`Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
             return { item, lot, qty };
         });
-        const warehouses = new Set(rows.map((row) => row.lot.qc_warehouse_id));
-        if (warehouses.size !== 1) throw stateInvalid("Satu Goods Issue hanya memakai lot dari satu gudang QC");
-        const qcWarehouseId = rows[0]!.lot.qc_warehouse_id;
-
-        const [issueNumber] = await nextQcNumbers(tx, "QCG");
-        await assertQcWarehouse(tx, qcWarehouseId);
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, rows.map(({ item, lot, qty }) => ledgerEntry(lot, item.source_condition, posting.period, qty.negated())),
             { posting_group_id: postingGroupId, actor: actor.email, reason: `QC Goods Issue ${issueNumber}` });
@@ -461,6 +461,8 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         if (issue.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCIssueItem.findMany({ where: { issue_id: issue.id, slug: { in: data.event_items.map((row) => row.issue_item_slug) } } });
         if (items.length !== data.event_items.length) throw qcNotFound("Item Goods Issue tidak ditemukan");
+        // D14: a return posts stock, so its warehouse share lock comes before the item locks.
+        if (kind === "RETURN") await assertQcWarehouse(tx, issue.qc_warehouse_id);
         const roles = await lockLotItems(tx, [...lots.values()]);
         const rows = data.event_items.map((row) => {
             const item = items.find((entry) => entry.slug === row.issue_item_slug)!;
@@ -476,7 +478,6 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         const postingGroupId = kind === "RETURN" ? crypto.randomUUID() : null;
         if (kind === "RETURN") {
             // A return goes to HOLD so that its release is an explicit decision (spec A6).
-            await assertQcWarehouse(tx, issue.qc_warehouse_id);
             await postStockEntries(tx, rows.map(({ lot, qty }) => ledgerEntry(lot, "HOLD", posting.period, qty)),
                 { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC loan return" });
             await tx.qCReturn.createMany({

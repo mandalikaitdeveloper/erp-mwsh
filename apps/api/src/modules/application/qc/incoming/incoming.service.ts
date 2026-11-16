@@ -788,6 +788,11 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
+        // Flow order document → warehouse → item → balance (D14): the document locks (receipt sequence, lot numbers)
+        // and the warehouse share lock come before the item locks.
+        const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
+        const lotCodes = await nextQcNumbers(tx, "LOT", data.items.length);
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         // IM4, IM9: lock the items, then read the FG role; an FG item takes whole quantities whatever the warehouse.
         const roles = await lockLotItems(tx, incomingItems);
         for (const row of data.items) assertWholeForFgRole(roles, itemBySlug.get(row.po_item_slug)!.rm_id, [row.received_qty]);
@@ -806,11 +811,6 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             if (check === "REASON_REQUIRED") throw quantityMismatch(`Alasan over-receipt wajib diisi untuk item PO ${item.po_item.slug}`);
             if (check === "OVER_TOLERANCE") throw quantityMismatch(`Qty over-receipt item PO ${item.po_item.slug} melebihi toleransi 10%`);
         }
-
-        // Document locks (receipt sequence, lot numbers), then the warehouse share lock and the ledger.
-        const receiptNumber = await nextPurchaseReceiptNumber(tx, receivedOn.period);
-        const lotCodes = await nextQcNumbers(tx, "LOT", data.items.length);
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
 
         const receiptId = crypto.randomUUID();
         await tx.purchaseReceipt.create({
@@ -972,6 +972,8 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+        // D14: warehouse share lock before the item locks.
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         const roles = await lockLotItems(tx, [...lots.values()]);
         // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
         // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
@@ -1049,7 +1051,6 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
                     created_by: actor.email,
                 })),
             });
-            if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
             await postStockEntries(tx, moving.map(({ lot, delta }) => ({
                 entity_type: "RM",
                 entity_id: lot.rm_id,
@@ -1402,6 +1403,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
+        // D14: warehouse share lock before the item locks.
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         const roles = await lockLotItems(tx, [...lots.values()]);
         for (const row of data.decision_items) assertWholeForFgRole(roles, lots.get(row.lot_slug)!.rm_id, [row.good_qty, row.reject_qty]);
 
@@ -1416,7 +1419,6 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         });
 
         const postingGroupId = crypto.randomUUID();
-        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         await postStockEntries(tx, decisions.flatMap(({ lot, good, reject }) => [
             { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: occurredOn.period, delta: good.plus(reject).negated() },
             ...(good.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, period_month: occurredOn.period, delta: good }] : []),

@@ -8,7 +8,7 @@
 --
 -- Order:
 --   0. Mapping work tables (session temp tables, dropped at the end).
---   1. Preconditions BF-P1, BF-P3..BF-P11 (DO blocks; each one names its failing rows) and the
+--   1. Preconditions BF-P1, BF-P3..BF-P12 (DO blocks; each one names its failing rows) and the
 --      BF-P2 run-log notices (one per summed stock key; not a stop).
 --   2. Categories, items, role rows, legacy refs, SKU registry, KA-0.4MM tombstone.
 --   3. item_stocks, item_issuances, stock_movements.item_id, stock_condition_documents.item_id.
@@ -393,6 +393,24 @@ FROM (
     FROM "_im_cat_src" ORDER BY "name_key", ("kind" = 'FG') DESC, "old_id"
   ) d
 ) g;
+
+-- BF-P12: after the suffixing, no two categories end with the same slug (item_categories_slug_key).
+-- A suffixed slug (`x-2`) can equal the own slug of another category.
+DO $$
+DECLARE failing TEXT;
+BEGIN
+  SELECT string_agg(format('slug %s: %s', d."slug", d."names"), '; ' ORDER BY d."slug") INTO failing
+  FROM (
+    SELECT c."slug", string_agg(format('"%s"', c."name"), ', ' ORDER BY c."name_key") AS "names"
+    FROM "_im_cat" c
+    GROUP BY c."slug"
+    HAVING count(*) > 1
+  ) d;
+  IF failing IS NOT NULL THEN
+    RAISE EXCEPTION 'item_master_backfill BF-P12: category slug collision after suffixing: %', failing;
+  END IF;
+END;
+$$;
 
 INSERT INTO "item_categories" ("slug", "name", "updated_at")
 SELECT "slug", "name", CURRENT_TIMESTAMP FROM "_im_cat" ORDER BY "name_key";
