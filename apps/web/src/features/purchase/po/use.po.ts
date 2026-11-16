@@ -4,10 +4,10 @@ import type {
     ResponsePurchaseOrderTermDocumentDTO,
     ResponsePurchaseOrderTermDocumentDownloadDTO,
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import type { ResponseItemOptionsDTO } from "@erp/shared/purchase/item/item-options.schema";
+import type { ResponseItemOptionDTO } from "@erp/shared/purchase/item/item-options.schema";
 import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { useAtomValue } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -223,18 +223,26 @@ export function usePurchaseOrderProdevSources(pages: ReadonlyArray<readonly stri
     });
 }
 
-const NO_ITEM_OPTIONS: ResponseItemOptionsDTO = [];
+const NO_ITEM_OPTIONS: ResponseItemOptionDTO[] = [];
 
-/** The PO line picker: items a line can take from one supplier (IM15, IM26). No request before a supplier is chosen. */
+/** The PO line picker: items a line can take from one supplier (IM15, IM26), page by page. No request before a supplier is chosen. */
 export function usePurchaseOrderItemOptions(supplierSlug: string | undefined, search?: string) {
     const options = poQueries.itemOptions({ supplier_slug: supplierSlug, search: search || undefined });
-    const query = useQuery({ ...options, queryFn: supplierSlug ? options.queryFn : skipToken });
+    const query = useInfiniteQuery({ ...options, queryFn: supplierSlug ? options.queryFn : skipToken });
+    const { fetchNextPage, hasNextPage, isFetchingNextPage } = query;
+    const loadMore = useCallback(() => {
+        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+    const data = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? NO_ITEM_OPTIONS, [query.data]);
     return {
-        data: query.data ?? NO_ITEM_OPTIONS,
+        data,
         isLoading: Boolean(supplierSlug) && query.isLoading,
         isFetching: query.isFetching,
         isError: query.isError,
         refetch: query.refetch,
+        hasNextPage: supplierSlug ? hasNextPage : false,
+        isFetchingNextPage,
+        loadMore,
     };
 }
 

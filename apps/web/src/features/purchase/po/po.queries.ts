@@ -10,6 +10,9 @@ import * as poService from "./po.service";
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
 export const PO_LINES_PAGE_SIZE = 25;
 
+/** Rows per fetched page of the PO line picker (the endpoint allows up to 100). */
+export const ITEM_OPTIONS_PAGE_SIZE = 25;
+
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
     prodevSources: (slugs: readonly string[]) => [...purchasePoKeys.all, "prodev-sources", slugs] as const,
@@ -29,10 +32,14 @@ export const purchasePoKeys = {
 type ItemOptionsQuery = Pick<QueryItemOptionsDTO, "supplier_slug" | "search">;
 
 export const poQueries = {
+    // Search stays server-side; the key holds supplier and search, so pages of one search share a cache entry.
     itemOptions: (query: ItemOptionsQuery) =>
-        queryOptions({
+        infiniteQueryOptions({
             queryKey: purchasePoKeys.itemOptions(query),
-            queryFn: () => poService.itemOptions(query),
+            initialPageParam: 1,
+            queryFn: ({ pageParam }) => poService.itemOptions({ ...query, page: pageParam, take: ITEM_OPTIONS_PAGE_SIZE }),
+            getNextPageParam: (lastPage) =>
+                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
         }),
     prodevSources: (slugs: readonly string[]) =>
         queryOptions({

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -27,13 +27,32 @@ beforeEach(() => {
     apiFetchMock.mockReset();
 });
 
+// `take` is the page size the server echoes; the hook asks for 25, a test may echo less to force a next page.
+const envelope = (items: ResponseItemOptionDTO[], page: number, total: number, take = 25) => ({
+    items, total, page, take, query: { supplier_slug: "sup-a", page, take },
+});
+
 describe("PO line item picker (IM15, IM26)", () => {
-    it("reads GET /purchase/items/options with the supplier, the search, and take 50", async () => {
-        apiFetchMock.mockResolvedValueOnce([option]);
+    it("reads page 1 of GET /purchase/items/options with the supplier, the search, and take 25", async () => {
+        apiFetchMock.mockResolvedValueOnce(envelope([option], 1, 1));
         const { result } = renderHook(() => usePurchaseOrderItemOptions("sup-a", "kertas"), { wrapper });
 
         await waitFor(() => expect(result.current.data).toEqual([option]));
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: "kertas", take: 50 } }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: "kertas", page: 1, take: 25 } }]]);
+        expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("fetches page 2 on loadMore and appends the rows", async () => {
+        const second: ResponseItemOptionDTO = { ...option, slug: "kertas-b", sku: "GEN-2", name: "Kertas B" };
+        apiFetchMock.mockResolvedValueOnce(envelope([option], 1, 2, 1)).mockResolvedValueOnce(envelope([second], 2, 2, 1));
+        const { result } = renderHook(() => usePurchaseOrderItemOptions("sup-a", ""), { wrapper });
+
+        await waitFor(() => expect(result.current.data).toEqual([option]));
+        expect(result.current.hasNextPage).toBe(true);
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(result.current.data).toEqual([option, second]));
+        expect(apiFetchMock.mock.calls[1]).toEqual(["/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: undefined, page: 2, take: 25 } }]);
+        expect(result.current.hasNextPage).toBe(false);
     });
 
     it("sends no request while no supplier is chosen", () => {
@@ -44,11 +63,11 @@ describe("PO line item picker (IM15, IM26)", () => {
     });
 
     it("drops an empty search from the request", async () => {
-        apiFetchMock.mockResolvedValueOnce([]);
+        apiFetchMock.mockResolvedValueOnce(envelope([], 1, 0));
         renderHook(() => usePurchaseOrderItemOptions("sup-a", ""), { wrapper });
 
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalled());
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: undefined, take: 50 } }]]);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: undefined, page: 1, take: 25 } }]]);
     });
 
     it("keys the query by supplier and search, and sets no retry (L165)", () => {

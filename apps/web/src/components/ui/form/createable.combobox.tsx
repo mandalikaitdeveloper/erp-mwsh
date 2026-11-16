@@ -32,6 +32,10 @@ type EnhancedCreatableComboboxProps = {
     valueParser?: (value: string) => string | number;
     disabled?: boolean;
     hideUnresolvedValue?: boolean;
+    /** Paged option list: show "Muat lebih banyak" while another page exists. */
+    hasMore?: boolean;
+    isLoadingMore?: boolean;
+    onLoadMore?: () => void;
 };
 
 export function EnhancedCreatableCombobox({
@@ -50,6 +54,9 @@ export function EnhancedCreatableCombobox({
     valueParser,
     disabled = false,
     hideUnresolvedValue = false,
+    hasMore = false,
+    isLoadingMore = false,
+    onLoadMore,
 }: EnhancedCreatableComboboxProps) {
     const { field, fieldState } = useController({ name });
     const [open, setOpen] = useState(false);
@@ -165,6 +172,21 @@ export function EnhancedCreatableCombobox({
                                     </CommandItem>
                                 ))}
                             </CommandGroup>
+                        )}
+                        {hasMore && onLoadMore && (
+                            <div className="px-2 py-1.5">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="w-full"
+                                    disabled={isLoadingMore}
+                                    onClick={onLoadMore}
+                                >
+                                    {isLoadingMore && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                                    Muat lebih banyak
+                                </Button>
+                            </div>
                         )}
                         <CommandEmpty>
                             <div className="flex flex-col gap-2 py-2 px-4">

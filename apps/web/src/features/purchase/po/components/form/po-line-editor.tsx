@@ -55,7 +55,7 @@ export function PoLineEditor({
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search, 300);
     // IM15, IM26: the picker lists RM, FG, and general items of the supplier (GET /purchase/items/options).
-    const { data: rms, isLoading, isFetching, isError, refetch } = usePurchaseOrderItemOptions(supplierSlug, debouncedSearch);
+    const { data: rms, isLoading, isFetching, isError, refetch, hasNextPage, isFetchingNextPage, loadMore } = usePurchaseOrderItemOptions(supplierSlug, debouncedSearch);
     const [selectedRmOption, setSelectedRmOption] = useState<{
         supplierSlug: string;
         option: (typeof rms)[number];
@@ -220,6 +220,9 @@ export function PoLineEditor({
                         isLoading={isLoading}
                         isError={isError}
                         refetch={refetch}
+                        hasMore={hasNextPage}
+                        isLoadingMore={isFetchingNextPage}
+                        onLoadMore={loadMore}
                         onSearchChange={setSearch}
                         allowCreate={false}
                         hideUnresolvedValue={Boolean(rm && !selectedRm)}

@@ -44,10 +44,10 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
-    // The picker (GET /purchase/items/options) returns the bare array; the fixtures below keep the `{ items }` envelope of listRmMock.
-    itemOptions: async (query: { supplier_slug?: string; search?: string }) => {
-        const page = await listRmMock({ ...query, take: 50 });
-        return page?.items ?? [];
+    // The picker (GET /purchase/items/options) returns the paged envelope; the fixtures below keep the `{ items }` envelope of listRmMock.
+    itemOptions: async (query: { supplier_slug?: string; search?: string; page: number; take: number }) => {
+        const page = await listRmMock({ supplier_slug: query.supplier_slug, search: query.search, take: 50 });
+        return { items: page?.items ?? [], total: page?.items?.length ?? 0, page: query.page, take: query.take, query };
     },
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({

@@ -403,4 +403,16 @@ describe("term document service", () => {
         const result = await poService.getTermDocumentDownload("po-a", "pot-1", "potd-1");
         expect(result.expires_at).toBeInstanceOf(Date);
     });
+
+    test("itemOptions sends page and take, drops no key, and parses the paged envelope", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 2, take: 25, query: { page: 2, take: 25 } } as never);
+        const result = await poService.itemOptions({ supplier_slug: "sup-a", search: "kertas", page: 2, take: 25 });
+        expect(apiFetchMock).toHaveBeenLastCalledWith("/purchase/items/options", { searchParams: { supplier_slug: "sup-a", search: "kertas", page: 2, take: 25 } });
+        expect(result.page).toBe(2);
+    });
+
+    test("itemOptions rejects a bare array (old contract)", async () => {
+        apiFetchMock.mockResolvedValue([] as never);
+        await expect(poService.itemOptions({ page: 1, take: 25 })).rejects.toThrow();
+    });
 });
