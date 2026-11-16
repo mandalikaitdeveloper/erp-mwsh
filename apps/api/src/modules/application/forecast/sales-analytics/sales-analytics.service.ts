@@ -180,7 +180,7 @@ type RawRow = {
 /** One SQL: scope, grouped monthly sums, total, order, page, count. FG rows in order plus the scope count. */
 export const readFgRows = async (db: SalesAnalyticsDb, input: ReadRowsInput): Promise<{ rows: FgRow[]; total: number }> => {
     const first = input.window.periods[0] as Period;
-    const pageSql = input.page === undefined ? Prisma.empty : Prisma.sql`WHERE rn > ${input.page.skip}::int AND rn <= ${input.page.skip + input.page.take}::int`;
+    const pageSql = input.page === undefined ? Prisma.empty : Prisma.sql`WHERE rn > ${input.page.skip}::bigint AND rn <= ${input.page.skip + input.page.take}::bigint`;
     const raw = await db.$queryRaw<RawRow[]>(Prisma.sql`
         WITH scope AS (${scopeSql(input.scope)}),
         sums AS (

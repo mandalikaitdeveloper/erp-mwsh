@@ -110,7 +110,7 @@ export const reportRows = async (request: SalesAnalyticsReportRequest, now: Date
             periods: window.periods,
             total_row: totalCells(),
         });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 55_000 });
 
 const escapeCell = (value: ReportCellDTO): string => {
     const text = value === null ? "" : String(value);

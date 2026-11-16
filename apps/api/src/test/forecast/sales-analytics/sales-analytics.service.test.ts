@@ -300,3 +300,15 @@ describe("row labels", () => {
     expect(result.items[1]).toMatchObject({ category_name: null, fg_size: null, unit_name: null });
   });
 });
+
+describe("paging bounds (security F1)", () => {
+  test("a page far past the data returns an empty page with the real total, not a 500", async () => {
+    await createFg("A");
+    await createFg("B");
+
+    const result = await list({ page: 99_999_999_999, take: 100 });
+
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(2);
+  });
+});
