@@ -19,6 +19,7 @@ import {
     ResponseForecastFgOptionSchema,
 } from "@erp/shared/forecast/settings/fg-option.schema";
 import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
+import { deleteFgItems, fx } from "../forecast.fixture.js";
 import {
     QueryForecastHistorySchema,
     ResponseForecastHistorySchema,
@@ -68,13 +69,12 @@ async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
     await prisma.forecastPercentage.deleteMany({ where: { year: { in: YEARS } } });
     await prisma.finishGoodForecastParam.updateMany({
-        where: { fg: { code: { startsWith: PREFIX } } },
+        where: { fg: { item: { sku: { startsWith: PREFIX } } } },
         data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: CATEGORY_PREFIX } } });
+    await deleteFgItems(PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: CATEGORY_PREFIX } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { gte: 9500, lte: 9699 } } });
     await prisma.forecastSetting.upsert({
         where: { id: 1 },
@@ -91,9 +91,9 @@ async function cleanup(): Promise<void> {
 
 async function createFg(
     suffix: string,
-    options: { edar?: number; acuan?: number | null; status?: "ACTIVE" | "FAVOURITE" | "PENDING"; size?: number } = {},
+    options: { edar?: number; acuan?: number | null; status?: "ACTIVE" | "NEW_LAUNCHING" | "DISCONTINUE"; size?: number } = {},
 ) {
-    const category = await prisma.finishGoodCategory.create({
+    const category = await prisma.itemCategory.create({
         data: { slug: `${CATEGORY_PREFIX}${suffix.toLowerCase()}`, name: "EDP" },
     });
     const sizeValue = options.size ?? 9500 + suffix.charCodeAt(0);
@@ -102,7 +102,7 @@ async function createFg(
         create: { size: sizeValue },
         update: {},
     });
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${PREFIX}${suffix}`,
             slug: `${PREFIX}${suffix}`.toLowerCase(),
@@ -638,7 +638,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
     });
     test("lists eligible FG options and performs preview plus authorized confirmation", async () => {
         const fg = await createFg("BOOT", { edar: 100, acuan: null, size: 100 });
-        await createFg("PENDING", { status: "PENDING" });
+        await createFg("DISCONTINUE", { status: "DISCONTINUE" });
         const optionResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
         expect(optionResponse.status).toBe(200);
         const options = paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await optionResponse.json()).data;

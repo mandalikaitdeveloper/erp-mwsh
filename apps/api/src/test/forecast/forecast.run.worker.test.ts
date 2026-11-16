@@ -7,6 +7,7 @@ import {
     FORECAST_RUN_LOCK_DURATION_MS,
 } from "../../modules/application/forecast/run/queue/run.worker.js";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY } from "../../modules/application/forecast/run/queue/run.queue.js";
+import { deleteFgItems, fx } from "./forecast.fixture.js";
 
 const ACTOR = "forecast-worker@test.local";
 const FG_PREFIX = "FC-WORKER-";
@@ -15,29 +16,25 @@ const CH_PREFIX = "FC_WORKER_";
 async function cleanup() {
     await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await deleteFgItems(FG_PREFIX);
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
 }
 
 async function seedRunnableFg() {
     const suffix = crypto.randomUUID().slice(0, 8);
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${FG_PREFIX}${suffix}`,
             slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
             name: `Forecast Worker ${suffix}`,
             updated_by: ACTOR,
-            forecast_param: { create: { z_value: 1.65, lead_time: 30 } },
         },
     });
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30 } });
     const channel = await prisma.issuanceChannel.create({
         data: { code: `${CH_PREFIX}${suffix}`, name: `Worker ${suffix}`, created_by: ACTOR },
     });
-    await prisma.fGIssuance.createMany({
+    await fx.fGIssuance.createMany({
         data: Array.from({ length: 12 }, (_, index) => ({
             fg_id: fg.id,
             channel_id: channel.id,

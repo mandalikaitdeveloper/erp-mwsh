@@ -18,6 +18,7 @@ import {
     unfinalizeOthers,
     updateManual,
 } from "../../modules/application/forecast/forecast.service.js";
+import { deleteFgItems, fx } from "./forecast.fixture.js";
 
 const ACTOR = "forecast.freeze@test.local";
 const PREFIX = "FC-FRZ-";
@@ -25,12 +26,7 @@ const CHANNEL = "FC_FRZ_CH";
 const forecastFor = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
 
 async function cleanup() {
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteFgItems(PREFIX);
     await prisma.issuanceChannel.deleteMany({ where: { code: CHANNEL } });
 }
 
@@ -38,7 +34,7 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 async function createFg(suffix: string, opts: { is_others?: boolean; safety?: number } = {}) {
-    const fg = await prisma.finishGood.create({
+    const fg = await fx.finishGood.create({
         data: {
             code: `${PREFIX}${suffix}`,
             slug: `${PREFIX}${suffix}`.toLowerCase(),
@@ -139,7 +135,7 @@ describe("finalize captures the freeze snapshot", () => {
             where: { fg_id_month_year: { fg_id: fg.id, month: 4, year: 2026 } },
             data: { is_actionable: false },
         });
-        await prisma.fGStock.create({
+        await fx.fGStock.create({
             data: { fg_id: fg.id, location_id: "WH-1", period_month: forecastFor(2026, 4), qty: 30 },
         });
         await prisma.fGSafetyStock.create({ data: {
@@ -160,7 +156,7 @@ describe("finalize captures the freeze snapshot", () => {
 
     test("General finalize stores is_others/safety snapshot and Need Produce from current stock", async () => {
         const fg = await createFg("CAP-GEN", { safety: 15 });
-        await prisma.fGStock.create({
+        await fx.fGStock.create({
             data: { fg_id: fg.id, location_id: "WH-1", period_month: forecastFor(2026, 3), qty: 40 },
         });
         await seedRow(fg.id, 3, 2026, 100);
@@ -194,7 +190,7 @@ describe("finalize captures the freeze snapshot", () => {
         expect(Number(row.safety_percentage_snapshot)).toBe(5);
     });
 
-    test("Unfinalize clears is_others_snapshot; Others unfinalize reopens a PENDING Others FG", async () => {
+    test("Unfinalize clears is_others_snapshot; Others unfinalize reopens a DISCONTINUE Others FG", async () => {
         const general = await createFg("UNF-GEN");
         const others = await createFg("UNF-OTH", { is_others: true });
         await seedRow(general.id, 3, 2026, 10);
@@ -202,7 +198,7 @@ describe("finalize captures the freeze snapshot", () => {
 
         await finalizeOthers({ month: 3, year: 2026 }, ACTOR);
         await finalize({ month: 3, year: 2026 }, ACTOR);
-        await prisma.finishGood.update({ where: { id: others.id }, data: { status: "PENDING" } });
+        await fx.finishGood.update({ where: { id: others.id }, data: { status: "DISCONTINUE" } });
 
         expect((await unfinalizeOthers({ month: 3, year: 2026 }, ACTOR)).count).toBe(1);
         const reopened = await prisma.forecast.findUniqueOrThrow({
@@ -227,7 +223,7 @@ async function seedIssuance(fgId: string, throughYear: number, throughMonth: num
     });
     for (let offset = 0; offset < 14; offset++) {
         const d = new Date(Date.UTC(throughYear, throughMonth - 1 - offset, 1));
-        await prisma.fGIssuance.create({
+        await fx.fGIssuance.create({
             data: {
                 fg_id: fgId,
                 channel_id: channel.id,
@@ -246,9 +242,9 @@ describe("frozen month rejects new rows", () => {
         const editor = await createFg("OTH-PROP-EDITOR", { is_others: true });
         await seedRow(frozen.id, 5, 2026, 10);
         await seedRow(editor.id, 5, 2026, 20);
-        await prisma.finishGood.update({ where: { id: editor.id }, data: { status: "PENDING" } });
+        await fx.finishGood.update({ where: { id: editor.id }, data: { status: "DISCONTINUE" } });
         await finalizeOthers({ month: 5, year: 2026 }, ACTOR);
-        await prisma.finishGood.update({ where: { id: editor.id }, data: { status: "ACTIVE" } });
+        await fx.finishGood.update({ where: { id: editor.id }, data: { status: "ACTIVE" } });
         await updateManual({ fg_slug: editor.slug, month: 4, year: 2026, final_forecast: 50 }, ACTOR);
         const row = await prisma.forecast.findUniqueOrThrow({
             where: { fg_id_month_year: { fg_id: editor.id, month: 5, year: 2026 } },
@@ -268,7 +264,7 @@ describe("frozen month rejects new rows", () => {
 
         const newcomer = await createFg("RUN-NEW");
         await seedIssuance(newcomer.id, 2026, 2);
-        await prisma.fGIssuance.updateMany({ where: { fg_id: finalized.id }, data: { qty: 900 } });
+        await fx.fGIssuance.updateMany({ where: { fg_id: finalized.id }, data: { qty: 900 } });
         const aprilBefore = await prisma.forecast.findUniqueOrThrow({
             where: { fg_id_month_year: { fg_id: finalized.id, month: 4, year: 2026 } },
         });
@@ -340,7 +336,7 @@ describe("finalized period view is frozen", () => {
         await seedRow(fg.id, 3, 2026, 10);
         if (isOthers) await finalizeOthers({ month: 3, year: 2026 }, ACTOR);
         else await finalize({ month: 3, year: 2026 }, ACTOR);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { is_others: !isOthers } });
+        await fx.finishGood.update({ where: { id: fg.id }, data: { is_others: !isOthers } });
         expect((await get(listQuery(fg.code, isOthers))).total).toBe(1);
         for (const filter of [{}, { status: "FINALIZED" as const }, { sortBy: "need_produce" as const }]) {
             const opposite = await get({ ...listQuery(fg.code, !isOthers), ...filter });
@@ -353,7 +349,7 @@ describe("finalized period view is frozen", () => {
 
     test("master changes after finalize keep FG in the same tab with same M1, Need Produce and safety", async () => {
         const fg = await createFg("VIEW-GEN", { safety: 10 });
-        await prisma.fGStock.create({
+        await fx.fGStock.create({
             data: { fg_id: fg.id, location_id: "WH-1", period_month: forecastFor(2026, 3), qty: 30 },
         });
         await seedRow(fg.id, 3, 2026, 100);
@@ -361,7 +357,7 @@ describe("finalized period view is frozen", () => {
         await finalize({ month: 3, year: 2026 }, ACTOR);
         const before = (await get(listQuery(fg.code))).items[0]!;
 
-        await prisma.finishGood.update({
+        await fx.finishGood.update({
             where: { id: fg.id },
             data: { status: "DISCONTINUE", is_others: true, deleted_at: new Date() },
         });
@@ -396,11 +392,11 @@ describe("finalized period view is frozen", () => {
         expect(result.period_finalized).toBe(true);
     });
 
-    test("Others finalized FG made PENDING stays in Others tab", async () => {
+    test("Others finalized FG made DISCONTINUE stays in Others tab", async () => {
         const fg = await createFg("VIEW-OTH", { is_others: true });
         await seedRow(fg.id, 3, 2026, 10);
         await finalizeOthers({ month: 3, year: 2026 }, ACTOR);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+        await fx.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
 
         const result = await get(listQuery(fg.code, true));
         expect(result.total).toBe(1);
@@ -411,7 +407,7 @@ describe("finalized period view is frozen", () => {
         const fg = await createFg("VIEW-REOPEN");
         await seedRow(fg.id, 3, 2026, 10);
         await finalize({ month: 3, year: 2026 }, ACTOR);
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+        await fx.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
 
         await unfinalize({ month: 3, year: 2026 }, ACTOR);
         expect((await get(listQuery(fg.code))).total).toBe(0);

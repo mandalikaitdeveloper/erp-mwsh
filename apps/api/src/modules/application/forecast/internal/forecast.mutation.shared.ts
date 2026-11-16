@@ -23,10 +23,8 @@ import {
     lockForecastMonthsShared,
 } from "./forecast.period-lock.shared.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
-import { FORECAST_ELIGIBLE_FG_STATUSES } from "./forecast.types.shared.js";
-
-const isEligibleForecastFgStatus = (status: string): boolean =>
-    FORECAST_ELIGIBLE_FG_STATUSES.some((eligibleStatus) => eligibleStatus === status);
+import { eligibleFgItemWhere, isEligibleForecastItem } from "./forecast.types.shared.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 
 const openingStockFor = async (
     tx: Prisma.TransactionClient,
@@ -90,10 +88,10 @@ const getOthersSafetyReserve = async (
     const periods = Array.from({ length: safetyWindowMonths }, (_, index) =>
         shiftMonth(year, month, -(index + 1)),
     );
-    const issuance = await tx.fGIssuance.groupBy({
+    const issuance = await tx.itemIssuance.groupBy({
         by: ["year", "month"],
         where: {
-            fg_id,
+            item_id: fg_id,
             OR: periods.map((period) => ({ year: period.year, month: period.month })),
         },
         _sum: { qty: true },
@@ -231,17 +229,13 @@ export const updateManualForecast = async (
     body: ManualForecastRequest,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
-    const fg = await db.finishGood.findFirst({
-        where: {
-            slug: body.fg_slug,
-            deleted_at: null,
-            status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-        },
+    const fg = await db.item.findFirst({
+        where: { slug: body.fg_slug, ...eligibleFgItemWhere() },
         select: {
             id: true,
             is_others: true,
             status: true,
-            forecast_param: { select: { safety_percentage: true } },
+            fg_detail: { select: { forecast_param: { select: { safety_percentage: true } } } },
         },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
@@ -261,36 +255,27 @@ export const updateManualForecast = async (
     try {
         await db.$transaction(async (tx) => {
             // Others base edits also seed the next 11 months; lock every touched
-            // month before the finish_goods row lock (lock order: advisory →
-            // finish_goods → forecasts).
+            // month before the item row lock (lock order: advisory → items → forecasts).
             await lockForecastMonthsShared(
                 tx,
                 fg.is_others && final_forecast !== undefined
                     ? Array.from({ length: 12 }, (_, index) => shiftMonth(year, month, index))
                     : [{ month, year }],
             );
+            // IM4: the item lock first; IM3 eligibility and the Others classification are read under it.
+            const lockedFg = (await lockItems(tx, [fg_id])).get(fg_id);
+            if (!lockedFg || !isEligibleForecastItem(lockedFg) || lockedFg.is_others !== fg.is_others) {
+                throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
+            }
             let lockedOthersFg = false;
-            let safetyPercentage = Number(fg.forecast_param?.safety_percentage ?? 0);
+            let safetyPercentage = Number(fg.fg_detail?.forecast_param?.safety_percentage ?? 0);
             if (fg.is_others) {
-                const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
-                    SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg_id} FOR UPDATE
-                `;
-                if (
-                    !lockedFg ||
-                    lockedFg.deleted_at !== null ||
-                    !lockedFg.is_others ||
-                    !isEligibleForecastFgStatus(lockedFg.status)
-                ) {
-                    throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
-                }
                 lockedOthersFg = true;
-                if (lockedOthersFg) {
-                    const param = await tx.finishGoodForecastParam.findUnique({
-                        where: { fg_id },
-                        select: { safety_percentage: true },
-                    });
-                    safetyPercentage = Number(param?.safety_percentage ?? 0);
-                }
+                const param = await tx.finishGoodForecastParam.findUnique({
+                    where: { fg_id },
+                    select: { safety_percentage: true },
+                });
+                safetyPercentage = Number(param?.safety_percentage ?? 0);
             }
             const existing = await lockForecast(tx, fg_id, month, year);
             if (!existing && !lockedOthersFg)
@@ -458,12 +443,8 @@ export const updateOthersSafetyPercentage = async (
     body: OthersSafetyPercentageRequest,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
-    const fg = await db.finishGood.findFirst({
-        where: {
-            slug: body.fg_slug,
-            deleted_at: null,
-            status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-        },
+    const fg = await db.item.findFirst({
+        where: { slug: body.fg_slug, ...eligibleFgItemWhere() },
         select: { id: true, is_others: true, status: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
@@ -474,15 +455,9 @@ export const updateOthersSafetyPercentage = async (
     const safetyPercentage = Number(body.safety_percentage);
     try {
         await db.$transaction(async (tx) => {
-            const [lockedFg] = await tx.$queryRaw<Array<{ id: string; is_others: boolean; status: string; deleted_at: Date | null }>>`
-                SELECT id, is_others, status, deleted_at FROM "finish_goods" WHERE id = ${fg.id} FOR UPDATE
-            `;
-            if (
-                !lockedFg ||
-                lockedFg.deleted_at !== null ||
-                !lockedFg.is_others ||
-                !isEligibleForecastFgStatus(lockedFg.status)
-            ) {
+            // IM4: the item lock before the role and status read (IM3).
+            const lockedFg = (await lockItems(tx, [fg.id])).get(fg.id);
+            if (!lockedFg || !isEligibleForecastItem(lockedFg) || !lockedFg.is_others) {
                 throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
             }
             await tx.finishGoodForecastParam.upsert({
@@ -515,9 +490,9 @@ export const updateOthersSafetyPercentage = async (
                     historyPeriods.set(`${period.year}|${period.month}`, period);
                 }
             }
-            const issuance = safetyPercentage > 0 ? await tx.fGIssuance.groupBy({
+            const issuance = safetyPercentage > 0 ? await tx.itemIssuance.groupBy({
                 by: ["year", "month"],
-                where: { fg_id: fg.id, OR: [...historyPeriods.values()] },
+                where: { item_id: fg.id, OR: [...historyPeriods.values()] },
                 _sum: { qty: true },
             }) : [];
             const issuanceByPeriod = new Map(issuance.map((row) => [`${row.year}|${row.month}`, Number(row._sum.qty ?? 0)]));
@@ -526,8 +501,8 @@ export const updateOthersSafetyPercentage = async (
             const stocks = await tx.$queryRaw<Array<{ year: number; month: number; qty: number }>>`
                 SELECT p.year, p.month, COALESCE(SUM(s.qty), 0)::float8 AS qty
                 FROM (VALUES ${Prisma.join(forecasts.map((row) => Prisma.sql`(${row.year}::int, ${row.month}::int, ${monthDate(row.year, row.month)}::date)`))}) AS p(year, month, period_month)
-                LEFT JOIN "fg_stocks" AS s
-                  ON s.fg_id = ${fg.id} AND s.stock_condition = 'GOOD' AND s.period_month = p.period_month
+                LEFT JOIN "item_stocks" AS s
+                  ON s.item_id = ${fg.id} AND s.stock_condition = 'GOOD' AND s.period_month = p.period_month
                 GROUP BY p.year, p.month
             `;
             const stockByPeriod = new Map(stocks.map((row) => [`${row.year}|${row.month}`, Math.max(0, Number(row.qty))]));
@@ -582,8 +557,8 @@ export const updateSafetyRatio = async (
     body: SafetyRatioRequest,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
-    const fg = await db.finishGood.findFirst({
-        where: { slug: body.fg_slug, deleted_at: null, status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] } },
+    const fg = await db.item.findFirst({
+        where: { slug: body.fg_slug, ...eligibleFgItemWhere() },
         select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
@@ -594,6 +569,11 @@ export const updateSafetyRatio = async (
 
     try {
         await db.$transaction(async (tx) => {
+            // IM4: the item lock before the role and status read (IM3).
+            const lockedFg = (await lockItems(tx, [fg_id])).get(fg_id);
+            if (!lockedFg || !isEligibleForecastItem(lockedFg)) {
+                throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
+            }
             const existing = await lockForecast(tx, fg_id, month, year);
             if (!existing)
                 throw new NotFoundError(
@@ -743,7 +723,7 @@ export const finalizeForecastPeriod = async (
                 safety_percentage_snapshot = COALESCE(p.safety_percentage, 0),
                 distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.distribution_percentage, 0) ELSE f.distribution_percentage_snapshot END,
                 reference_distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN p.reference_distribution_percentage ELSE f.reference_distribution_percentage_snapshot END
-            FROM "finish_goods" AS fg
+            FROM "items" AS fg
             LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = fg.id
             WHERE fg.id = f.fg_id AND f.month = ${month} AND f.year = ${year}
               AND f.status IN ('DRAFT', 'ADJUSTED')
@@ -767,12 +747,14 @@ export const finalizeOthersForecastPeriod = async (
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT f.id
             FROM "forecasts" AS f
-            INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+            INNER JOIN "items" AS fg ON fg.id = f.fg_id
+            INNER JOIN "finish_good_details" AS fd ON fd.item_id = fg.id
             WHERE f.month = ${month} AND f.year = ${year}
               AND f.status IN ('DRAFT', 'ADJUSTED')
               AND fg.is_others = TRUE
               AND fg.deleted_at IS NULL
-              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+              AND fd.removed_at IS NULL
+              AND fg.status = 'ACTIVE'
             ORDER BY f.fg_id ASC
             FOR UPDATE OF f
         `;
@@ -781,13 +763,15 @@ export const finalizeOthersForecastPeriod = async (
             SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC',
                 is_others_snapshot = TRUE,
                 safety_percentage_snapshot = COALESCE(p.safety_percentage, 0)
-            FROM "finish_goods" AS fg
+            FROM "items" AS fg
+            JOIN "finish_good_details" AS fd ON fd.item_id = fg.id
             LEFT JOIN "finish_good_forecast_params" AS p ON p.fg_id = fg.id
             WHERE fg.id = f.fg_id AND f.month = ${month} AND f.year = ${year}
               AND f.status IN ('DRAFT', 'ADJUSTED')
               AND fg.is_others = TRUE
               AND fg.deleted_at IS NULL
-              AND fg.status IN ('ACTIVE', 'FAVOURITE')
+              AND fd.removed_at IS NULL
+              AND fg.status = 'ACTIVE'
             ${FINALIZED_ROW_RETURNING}
         `;
         await syncFinalizedNeedProduce(tx, rows, month, year);
@@ -840,7 +824,7 @@ export const unfinalizeOthersForecastPeriod = async (
         await tx.$queryRaw<Array<{ id: number }>>`
             SELECT f.id
             FROM "forecasts" AS f
-            INNER JOIN "finish_goods" AS fg ON fg.id = f.fg_id
+            INNER JOIN "items" AS fg ON fg.id = f.fg_id
             WHERE f.month = ${month} AND f.year = ${year}
               AND f.status = 'FINALIZED'
               AND COALESCE(f.is_others_snapshot, fg.is_others) = TRUE
@@ -851,7 +835,7 @@ export const unfinalizeOthersForecastPeriod = async (
             UPDATE "forecasts" AS f
             SET status = CASE WHEN f.adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
                 is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM "finish_goods" AS fg
+            FROM "items" AS fg
             WHERE fg.id = f.fg_id
               AND f.month = ${month} AND f.year = ${year}
               AND f.status = 'FINALIZED'
