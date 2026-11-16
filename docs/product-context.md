@@ -29,7 +29,7 @@ middleware, dan test yang relevan tersedia.
 | FG (finished goods) | Barang jadi yang dikelola oleh domain inventory. Sejak item master (implemented, `docs/modules/inventory/item-master/`): peran FG dari sebuah item. |
 | RM (raw materials) | Bahan baku yang dikelola oleh domain inventory dan purchase. Sejak item master (implemented): peran RM dari sebuah item. |
 | Item | (implemented, `docs/modules/inventory/item-master/`) Satu barang fisik di master data, dengan satu SKU. Item punya peran FG, peran RM, atau keduanya; stoknya satu saldo (`item_stocks`). Item tanpa peran adalah barang umum (menu Purchase, "Barang Umum"). Tabel lama FG dan RM dibekukan. |
-| Peran (role) | (planned) Penggunaan item: peran FG (dijual, di-forecast) atau peran RM (dibeli, dipakai di resep, direkomendasikan). |
+| Peran (role) | Penggunaan item: peran FG (dijual, di-forecast) atau peran RM (dibeli, dipakai di resep, direkomendasikan). |
 | Warehouse | Lokasi atau domain pengelolaan persediaan gudang. |
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
 | Supplier | Pihak pemasok yang digunakan oleh proses purchase. |

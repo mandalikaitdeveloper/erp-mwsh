@@ -3,13 +3,13 @@
 Status: implemented ([2026-11-15-item-master](../../../plans/2026-11-15-item-master.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/` (FG, RM, stock, issuance), `apps/api/src/lib/stock-ledger.ts`; contract `packages/shared/src/inventory/`; frontend `apps/web/src/features/inventory/`
 Base paths: `/api/app/inventory/fg`, `/api/app/inventory/rm`, `/api/app/master/fg-category`, `/api/app/master/rm-category` (all kept)
-Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md) · ADR [0006](../../../architecture/0007-item-master.md) · coverage: [impact checklist](../../../plans/2026-11-14-item-master-impact-checklist.md) · reviews: `docs/reviews/2026-11-14-item-master-design-r*.md`
+Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md) · ADR [0007](../../../architecture/0007-item-master.md) · coverage: [impact checklist](../../../plans/2026-11-14-item-master-impact-checklist.md) · reviews: `docs/reviews/2026-11-14-item-master-design-r*.md`
 
 ## Purpose
 
-One physical good can be sold as an FG and bought as an RM. Kertas Tester, atomizers, and the gift card are examples. Today ERP stores such a good twice: one `finish_goods` row, one `raw_materials` row, a `paired_fg_id` link, a 1:1 recipe, and a stock setting that adds the two balances. Users see two records with one name.
+One physical good can be sold as an FG and bought as an RM. Kertas Tester, atomizers, and the gift card are examples. Before this design, ERP stored such a good twice. It had one `finish_goods` row, one `raw_materials` row, and a `paired_fg_id` link. It also had a 1:1 recipe and a stock setting that added the two balances. Users saw two records with one name.
 
-This design stores each good once as an **item**. An item has the **FG role**, the **RM role**, or both. A **general item** has no role: a machine, a tool, or office supplies that purchase buys but nobody forecasts, produces, or sells (user decision 2026-11-15). Stock, issuance, and movements belong to the item, so one good has one balance.
+This design stores each good once as an **item**. An item has the **FG role**, the **RM role**, or both. A **general item** has no role. Examples are a machine, a tool, or office supplies (user decision 2026-11-15). Purchase buys a general item, but nobody forecasts, produces, or sells it. Stock, issuance, and movements belong to the item, so one good has one balance.
 
 ## Codebase findings
 

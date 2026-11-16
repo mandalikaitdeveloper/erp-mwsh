@@ -93,8 +93,8 @@ A removed role keeps its child rows. Readers of a role ignore an item whose role
 
 ## Locks
 
-1. Domain and document locks (unchanged). In QC: the document (or number) lock comes first.
-2. Warehouse row `FOR SHARE`, outlet rows `FOR SHARE` (unchanged). In QC, every path that posts stock locks the warehouse before the items: receive, count record, QC decision, issue create, issue return. The QC order is document → warehouse → item → balance (CODE review r1 F2).
+1. Domain and document locks (unchanged). QC paths lock their QC rows first: the incoming, lot, issue, or handover rows. An issue posting locks the lots and their incomings before the issue row. A handover locks the handover row, then its lots.
+2. Warehouse row `FOR SHARE`, outlet rows `FOR SHARE` (unchanged). In QC, every path that posts stock locks the warehouse before the items: receive, count record, QC decision, issue create, issue return. The QC order is QC rows → warehouse → item → balance (CODE review r1 F2).
 3. Item rows `FOR UPDATE`, **all item ids of the operation sorted ascending, in one statement**, before any other item-level read. This covers stock postings, issuance writes, role add and removal, status, bulk status, Trash, restore, clean Trash, imports, recipe save (header and every component), Prodev writes, and PO line writes. After the lock, read the roles and check permissions and guards (IM4).
 4. `item_stocks` rows in `item_id`, `location_id`, `stock_condition`, `period_month` order.
 

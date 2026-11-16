@@ -96,4 +96,4 @@ The POS handoff (2026-10-21) and its draft `stock-documents.v1.yaml` were the re
 - `stock_movements (idempotency_scope, idempotency_key)` is unique (existing): no reuse of a nonzero line id.
 - CHECK `fg_stocks`: `qty >= 0 OR stock_condition = 'GOOD'`. `rm_stocks_qty_nonnegative_check` does not change.
 - Partial unique `integration_stock_locations (outlet_id) WHERE removed_at IS NULL`: one active client per outlet. Declare it in `schema.prisma` (L014).
-- Quantities are whole numbers (`Int`), like FG stock (D07).
+- Quantities are `Decimal(18,2)` after the item master release (IM8). A line for an item with the FG role takes whole values (IM9). Before that release the columns were `Int`.

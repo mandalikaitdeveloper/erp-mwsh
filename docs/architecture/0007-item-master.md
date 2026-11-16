@@ -1,6 +1,6 @@
 # 0007 Item master with role tables
 
-Status: accepted (2026-11-15, user approval after DESIGN review r1–r6). Design: [`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md).
+Status: accepted (2026-11-15, user approval after DESIGN review r1–r6). The design changes of 2026-11-15 (general items, supplier prices per item) were approved after DESIGN review r7–r9. Design: [`docs/modules/inventory/item-master/`](../modules/inventory/item-master/README.md).
 
 ## Context
 

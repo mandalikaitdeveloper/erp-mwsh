@@ -1,6 +1,6 @@
 # Item master release runbook
 
-Status: dry run on a copy of production: **not run** (see [Dry run record](#dry-run-record)). Run the dry run before the release.
+Status: dry run on a local copy of production: **passed** on 2026-11-16 (see [Dry run record](#dry-run-record)). Repeat the dry run on a fresh copy of production before the release window.
 Module docs: [item master](../modules/inventory/item-master/README.md), [data.md](../modules/inventory/item-master/data.md) (BF-P1..BF-P12, RC1..RC8), [flow.md#release](../modules/inventory/item-master/flow.md#release). Plan: [2026-11-15-item-master](../plans/2026-11-15-item-master.md). Acceptance: AC17.
 
 The release is one atomic event (K10). The migration folders run in this order:
@@ -116,7 +116,7 @@ Then announce the end of the window. The business owner gives the go decision.
 | Situation | Action |
 |---|---|
 | A precondition stopped the migration | Nothing is applied. Fix the data, run again, or end the window and start the old build. |
-| RC1..RC8 failed, new build not started | Restore the backup into the database: stop all connections, `pg_restore --clean --if-exists --no-owner -d <db> <backup>.dump`. Start the old build. |
+| RC1..RC8 failed, new build not started | Restore the backup into the database. Stop all connections. Run `pg_restore --clean --if-exists --no-owner --exit-on-error -d <db> <backup>.dump`. Continue only when the exit code is 0. Then run appendix C and compare the counts with the counts before the release. Start the old build only when they are equal. |
 | Smoke check failed, new build started, no user write yet | Same restore. The old tables are unchanged (K1), but the new build may have written `item_*` rows. |
 | A user wrote through the new build | A restore loses these writes. The old tables are stale. Decide with the business owner. A fix forward is the default. |
 
