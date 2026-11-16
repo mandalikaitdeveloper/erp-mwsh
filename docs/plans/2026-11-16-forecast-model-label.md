@@ -1,6 +1,6 @@
 # Plan: Forecast Model Label
 
-Date: 2026-11-16 · Branch: `feature/forecast-fg-model-label` · Tier: Full · Status: draft
+Date: 2026-11-16 · Branch: `feature/forecast-fg-model-label` · Tier: Full · Status: scope approved
 Module: [Forecast Model Label](../modules/forecast/model-label/README.md)
 
 ## Change brief
@@ -53,7 +53,7 @@ See the [module findings and assumptions](../modules/forecast/model-label/README
 | T16 | docs | ARC | hand-off | – | none (hand-off) | – | Record the records commit for QA. | T15 |
 | T17 | qa | QA | black box | `docs/qa/2026-11-16-forecast-model-label.md` | frontend-testing, backend-testing | DS-P01 | Check AC1–AC6. Compare FG and RM PDFs at A4 landscape. Check fit with a long model name and 12 months. | T16 |
 | T18 | qa | QA | white box | `docs/qa/2026-11-16-forecast-model-label.md` | backend-testing, frontend-testing | S01, FS03 | Link tests and security evidence to BR1–BR7. Check the source and mode branches and the report selection order. | T17 |
-| T19 | qa | QA | self-review | – | branch-finish | – | Verify the report, review records, and sign-off status. | T18 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Verify the report, review records, and sign-off status. | T18 |
 | T20 | qa | QA | hand-off | – | none (hand-off) | – | Report final verification and request the user's black-box sign-off. | T19 |
 
 Run the full backend and frontend gates on the final commit at branch finish.
@@ -83,24 +83,25 @@ Run live browser or E2E steps only after the user approves that verification.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Scope approved: 2026-11-16. The user confirmed the plan and mixed-model fallback.
+- Execution mode: `1` (full execution in this session)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: this Codex session
-- Doc reviewer: `PENDING` (proposed Claude Sonnet)
-- Main executor (contract and backend in solo mode): `PENDING`
-- Parallel executors: `fe = PENDING`
-- Code reviewer: `PENDING` (proposed Claude Sonnet)
-- Review cap: `PENDING`
-- Finish: `PENDING` (proposed stop before push)
-- GitHub tracking: `PENDING`
+- Doc reviewer: `claude:sonnet`, effort high
+- Main executor (contract and backend in solo mode): this Codex session
+- Parallel executors: `fe = this Codex session`
+- Code reviewer: `claude:sonnet`, effort high
+- Review cap: 5 per stage
+- Finish: stop before push
+- GitHub tracking: no
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
 - QA report: `docs/qa/2026-11-16-forecast-model-label.md`
 - Contract SHA: `PENDING`
 - Fork SHA: `n/a` for inline transport
 - Base commit: `PENDING`
-- Environment per track: `PENDING` until execution preflight
+- Environment per track: local `erp_forecast_model_label_development` and `erp_forecast_model_label_test`, isolated Redis on port 56391, indexes 0 and 2
 
 ## Ledger
 

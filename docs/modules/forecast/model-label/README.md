@@ -29,7 +29,7 @@ This change covers Forecast FG and Forecast RM. It excludes calculation changes,
 | BR3 | Show the model for RM engine results when Forecast FG is inactive and the method is Model. | User |
 | BR4 | Show one actual model per row for the full displayed horizon. Use the word Model and omit month ranges. | User |
 | BR5 | Print the same model under Nama FG or Nama RM in the existing name cell. | User |
-| BR6 | Omit the label when the horizon has no confirmed single statistical model. | A1 |
+| BR6 | Omit the label when the horizon has no confirmed single statistical model. | User, A1 |
 | BR7 | Keep the current CSV projection and report access rules. | Scope and existing report contracts |
 
 ## Acceptance criteria
@@ -62,7 +62,7 @@ This change covers Forecast FG and Forecast RM. It excludes calculation changes,
 ## Clarifications
 
 - User confirmed Model once per row, the three visibility conditions, and the label position in both PDFs.
-- A1 (assumption for plan review). Omit the summary if stored months have different models.
+- A1 (user confirmation). Omit the summary if stored months have different models.
   A later run can retain finalized months from an earlier run. Keep the current monthly details.
 - A2 (scope for plan review). A Recommendation row uses the label when its displayed result comes from the RM engine.
   The RM engine label refers to the forecast source when a planner adjusts a need value.
