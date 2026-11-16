@@ -89,6 +89,15 @@ describe("GET /purchase/items/options", () => {
         expect(rows.map((row) => row.name)).toEqual([...rows.map((row) => row.name)].sort());
     });
 
+    test("IM2: an item whose only role was removed stays ROLE (like po lineItemKind) and lists no active role", async () => {
+        const removed = await createRmItem({ slug: `${PREFIX}gone`, sku: `${PREFIX}GONE`.toUpperCase(), name: `${PREFIX}Gone RM`, roles: ["RM"] });
+        await prisma.rawMaterialDetail.update({ where: { item_id: removed.id }, data: { removed_at: new Date() } });
+
+        const { body } = await read("gone", writeToken);
+
+        expect(body!.data.items.find((row) => row.slug === `${PREFIX}gone`)).toMatchObject({ item_kind: "ROLE", roles: [] });
+    });
+
     test("any one PO read key opens the picker", async () => {
         for (const key of ["purchase:po:fragrance:read", "purchase:po:import:read", "purchase:po:local:read"]) {
             const res = await app.request(`${PATH}?search=${PREFIX}`, { headers: auth(await tokenWith([key])) });

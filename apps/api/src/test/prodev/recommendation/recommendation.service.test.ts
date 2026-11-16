@@ -118,6 +118,32 @@ describe("list", () => {
     expect(slugs).toEqual(["prdv-rec5a", "prdv-rec5b"]);
   });
 
+  test("IM2: an item whose RM role was removed is not listed or counted, even with a correction or a BOM line", async () => {
+    const bomRm = await createRm("rec5c");
+    const lone = await createRm("rec5d");
+    const { projection } = await seedProjection("Rec5b", [{ key: "REC5B", bom: [{ rm: bomRm, quantity: 1 }] }]);
+    await recommendationService.setCorrections(projection.id, { rows: [{ rm_slug: lone.slug, quantity: 5, version: 0 }] }, ACTOR);
+    expect((await list(projection.id)).items.map((item) => item.rm_slug)).toEqual(["prdv-rec5c", "prdv-rec5d"]);
+
+    await prisma.rawMaterialDetail.updateMany({ where: { item_id: { in: [bomRm.id, lone.id] } }, data: { removed_at: new Date() } });
+    const after = await list(projection.id);
+
+    expect(after.items).toEqual([]);
+    expect(after.total).toBe(0);
+  });
+
+  test("an RM with the role removed leaves the page total of the others unchanged in size", async () => {
+    const keep = await createRm("rec5e");
+    const gone = await createRm("rec5f");
+    const { projection } = await seedProjection("Rec5c", [{ key: "REC5C", bom: [{ rm: keep, quantity: 1 }, { rm: gone, quantity: 1 }] }]);
+    await prisma.rawMaterialDetail.updateMany({ where: { item_id: gone.id }, data: { removed_at: new Date() } });
+
+    const result = await list(projection.id, { take: 1 });
+
+    expect(result.total).toBe(1);
+    expect(result.items.map((item) => item.rm_slug)).toEqual(["prdv-rec5e"]);
+  });
+
   test("pages by RM, with the total, and searches by name or code", async () => {
     const rms = [await createRm("rec6a"), await createRm("rec6b", { barcode: "PRDVBAR6" }), await createRm("rec6c")];
     const { projection } = await seedProjection("Rec6", [{ key: "REC6", bom: rms.map((rm) => ({ rm, quantity: 1 })) }]);

@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
+import { logger } from "../../../../lib/logger.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn, isPrismaForeignKeyError, isPrismaLockConflictError } from "../../../../lib/prisma-errors.js";
 import { assertSupplierLinkLimit, resolveSuppliers, syncSuppliers, type ResolvedSuppliers } from "../shared/rm-write.shared.js";
 import { removeAnchorGroupItem, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
@@ -476,32 +477,33 @@ export const forceDelete = async (slug: string, actor: ItemActor): Promise<{ del
  * other role key the actor lacks (IM5), stays in Trash and counts in `skipped_count`.
  */
 export const clean = async (actor: ItemActor): Promise<{ deleted: number; skipped_count: number }> => {
-    const { purged, skipped } = await prisma.$transaction(async (tx) => {
-        const trashed = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT "i"."id" FROM "items" AS "i"
-            JOIN "raw_material_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
-            WHERE "i"."deleted_at" IS NOT NULL
-            ORDER BY "i"."id"
-        `;
-        if (trashed.length === 0) throw new BadRequestError("Tidak ada raw material yang akan dihapus");
-        const trashedIds = trashed.map((row) => row.id);
-        const locked = await lockItems(tx, trashedIds);
-        const labels = new Map((await tx.item.findMany({ where: { id: { in: trashedIds } }, select: { id: true, slug: true } }))
-            .map((row) => [row.id, row.slug]));
-        const purged: Array<{ id: string; slug: string; before: LockedItem }> = [];
-        let skipped = 0;
-        for (const id of trashedIds) {
-            const item = locked.get(id);
-            // Restored or role removed while clean waited for the lock: not in this Trash any more.
-            if (!item || item.deleted_at === null || !item.rm_role) continue;
-            if (!hasRoleKeys(item, actor, "delete") || !(await purgeTrashedItem(tx, id))) {
-                skipped += 1;
-                continue;
-            }
-            purged.push({ id, slug: labels.get(id) ?? "", before: item });
+    const trashed = await prisma.$queryRaw<Array<{ id: string; slug: string }>>`
+        SELECT "i"."id", "i"."slug" FROM "items" AS "i"
+        JOIN "raw_material_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
+        WHERE "i"."deleted_at" IS NOT NULL
+        ORDER BY "i"."id"
+    `;
+    if (trashed.length === 0) throw new BadRequestError("Tidak ada raw material yang akan dihapus");
+    const purged: Array<{ id: string; slug: string; before: LockedItem }> = [];
+    let skipped = 0;
+    // One bounded transaction per item (data.md "Delete strategy"): a failure rolls back that item only.
+    for (const { id, slug } of trashed) {
+        try {
+            const outcome = await prisma.$transaction(async (tx) => {
+                const item = (await lockItems(tx, [id])).get(id);
+                // Restored or role removed while clean waited for the lock: not in this Trash any more.
+                if (!item || item.deleted_at === null || !item.rm_role) return { kind: "gone" } as const;
+                if (!hasRoleKeys(item, actor, "delete") || !(await purgeTrashedItem(tx, id))) return { kind: "skipped" } as const;
+                return { kind: "purged", before: item } as const;
+            }, { maxWait: 10_000, timeout: 15_000 });
+            if (outcome.kind === "purged") purged.push({ id, slug, before: outcome.before });
+            else if (outcome.kind === "skipped") skipped += 1;
+        } catch (err) {
+            // Any failure is logged and skipped, never rethrown, so the items already purged stay purged.
+            logger.error("rm clean: item skipped after a failure", { item_id: id, error: err instanceof Error ? err.message : String(err) });
+            skipped += 1;
         }
-        return { purged, skipped };
-    }, { maxWait: 10_000, timeout: 60_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    }
     for (const item of purged) enqueueItemSheetSync(item, item.before, NO_ROLE);
     return { deleted: purged.length, skipped_count: skipped };
 };

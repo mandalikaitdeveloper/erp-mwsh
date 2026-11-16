@@ -85,7 +85,7 @@ export async function bulkUpsertFG(
             continue;
         }
         // A slug match is authoritative: the SKU of the item stays (IM1a; the preview already refuses such a row).
-        const decision = decideImportRow("FG", target, mode, actor);
+        const decision = decideImportRow("FG", target, mode, actor, row);
         if (decision.kind === "create") creates.push(row);
         else if (decision.kind === "update") updates.push({ row, ...decision });
         else skipped.push({ sku: row.sku, reason: decision.reason });

@@ -180,6 +180,7 @@ const LATEST_DEMAND_JOIN = Prisma.sql`
             SELECT ii.item_id AS rm_id, SUM(ii.qty) AS demand_qty
             FROM item_issuances ii
             JOIN items oi ON oi.id = ii.item_id AND oi.is_others = false
+                AND oi.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
             JOIN finish_good_details od ON od.item_id = oi.id AND od.removed_at IS NULL
             WHERE (ii.year, ii.month) = (
                 SELECT x.year, x.month FROM item_issuances x

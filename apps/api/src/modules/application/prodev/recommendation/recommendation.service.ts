@@ -26,6 +26,9 @@ const projectionRmIds = (projectionId: string): Prisma.Sql => Prisma.sql`
     UNION SELECT rm_id FROM "prodev_recommendation_corrections" WHERE projection_id = ${projectionId}
     UNION SELECT rm_id FROM "rm_work_orders" WHERE prodev_projection_id = ${projectionId}`;
 
+/** IM2, IM15: only an item with an active RM role is an RM here; a removed role drops it from page and total. */
+const ACTIVE_RM_ROLE = Prisma.sql`AND EXISTS (SELECT 1 FROM "raw_material_details" d WHERE d.item_id = r.id AND d.removed_at IS NULL)`;
+
 const searchFilter = (search: string | undefined): Prisma.Sql =>
     search
         ? Prisma.sql`AND (position(lower(${search}) in lower(r.name)) > 0 OR position(lower(${search}) in lower(r.sku)) > 0)`
@@ -60,11 +63,11 @@ export const list = async (
     const [pageRows, totals] = await Promise.all([
         prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT r.id FROM "items" r
-            WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}
+            WHERE r.id IN (${projectionRmIds(projectionId)}) ${ACTIVE_RM_ROLE} ${filter}
             ORDER BY r.name, r.id LIMIT ${take} OFFSET ${skip}`),
         prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
             SELECT COUNT(*)::int AS total FROM "items" r
-            WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}`),
+            WHERE r.id IN (${projectionRmIds(projectionId)}) ${ACTIVE_RM_ROLE} ${filter}`),
     ]);
     const total = totals[0]?.total ?? 0;
     const rmIds = pageRows.map((row) => row.id);

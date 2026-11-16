@@ -19,6 +19,7 @@ import {
     isPrismaLockConflictError,
 } from "../../../../lib/prisma-errors.js";
 import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { logger } from "../../../../lib/logger.js";
 import { lockItems, type LockedItem } from "../../../../lib/item-lock.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { FG_BULK_STATUS_BLOCKED } from "./fg.schema.js";
@@ -509,21 +510,22 @@ export const setForecastEligibility = async (
     actor: ItemActor,
 ): Promise<{ affected: number }> => {
     if (slugs.length === 0) return { affected: 0 };
-    const { live, count, labels } = await prisma.$transaction(async (tx) => {
+    const { changing, count, labels } = await prisma.$transaction(async (tx) => {
         const { bySlug, slugs: labelsById } = await lockLiveFGsBySlug(tx, slugs);
         const live = uniqueItems(bySlug.values());
         const changing = live.filter((item) => item.is_others !== isOthers);
+        if (changing.length === 0) return { changing, count: 0, labels: labelsById };
         // is_others is a shared field: keys of every active role (IM5), fragrance (IM19), Prodev (IM12).
         for (const item of changing) assertRoleKeys(item, actor, "write");
         await assertFragranceSharedWrite(tx, changing.map((item) => item.id), actor);
         if ((await findOpenProdevMemberFgIds(tx, changing.map((item) => item.id))).size > 0) throw prodevOpenFgError();
         const result = await tx.item.updateMany({
-            where: { id: { in: live.map((item) => item.id) } },
+            where: { id: { in: changing.map((item) => item.id) } },
             data: { is_others: isOthers, updated_by: actor.email },
         });
-        return { live, count: result.count, labels: labelsById };
+        return { changing, count: result.count, labels: labelsById };
     }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
-    for (const item of live) enqueueItemSheetSync({ id: item.id, slug: labels.get(item.id)?.slug ?? "" }, item, item);
+    for (const item of changing) enqueueItemSheetSync({ id: item.id, slug: labels.get(item.id)?.slug ?? "" }, item, item);
     return { affected: count };
 };
 
@@ -636,49 +638,40 @@ export const restore = async (slug: string, actor: ItemActor): Promise<ResponseF
  * whose other role key the actor lacks (IM5), stays in Trash and counts in `skipped_count`.
  */
 export const clean = async (actor: ItemActor): Promise<ResponseFGCleanDTO> => {
-    const { purged, skipped } = await prisma.$transaction(async (tx) => {
-        const trashed = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT "i"."id" FROM "items" AS "i"
-            JOIN "finish_good_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
-            WHERE "i"."deleted_at" IS NOT NULL
-            ORDER BY "i"."id"
-        `;
-        if (trashed.length === 0) return { purged: [], skipped: 0 };
-        const trashedIds = trashed.map((row) => row.id);
-        // Forecast rows first, so a parallel finalize cannot slip in; then the items (IM4). Every stock writer
-        // holds the item lock while it writes a movement, so clean never misses a parallel movement (BR17).
-        await tx.$queryRaw`
-            SELECT id FROM "forecasts" WHERE fg_id = ANY(${trashedIds}::text[]) ORDER BY fg_id, year, month FOR UPDATE
-        `;
-        const locked = await lockItems(tx, trashedIds);
-        const labels = new Map((await tx.item.findMany({ where: { id: { in: trashedIds } }, select: { id: true, slug: true } }))
-            .map((row) => [row.id, row.slug]));
-        const purged: Array<{ id: string; slug: string; before: LockedItem }> = [];
-        let skipped = 0;
-        for (const id of trashedIds) {
-            const item = locked.get(id);
-            // Restored or role removed while clean waited for the lock: not in this Trash any more.
-            if (!item || item.deleted_at === null || !item.fg_role) continue;
-            if (!hasRoleKeys(item, actor, "delete")) {
-                skipped += 1;
-                continue;
-            }
-            await tx.$executeRaw`SAVEPOINT fg_clean_item`;
-            try {
+    const trashed = await prisma.$queryRaw<Array<{ id: string; slug: string }>>`
+        SELECT "i"."id", "i"."slug" FROM "items" AS "i"
+        JOIN "finish_good_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
+        WHERE "i"."deleted_at" IS NOT NULL
+        ORDER BY "i"."id"
+    `;
+    const purged: Array<{ id: string; slug: string; before: LockedItem }> = [];
+    let skipped = 0;
+    // One bounded transaction per item (data.md "Delete strategy"): a failure rolls back that item only.
+    for (const { id, slug } of trashed) {
+        try {
+            const outcome = await prisma.$transaction(async (tx) => {
+                // Forecast rows first, so a parallel finalize cannot slip in; then the item (IM4). Every stock writer
+                // holds the item lock while it writes a movement, so clean never misses a parallel movement (BR17).
+                await tx.$queryRaw`SELECT id FROM "forecasts" WHERE fg_id = ${id} ORDER BY year, month FOR UPDATE`;
+                const item = (await lockItems(tx, [id])).get(id);
+                // Restored or role removed while clean waited for the lock: not in this Trash any more.
+                if (!item || item.deleted_at === null || !item.fg_role) return { kind: "gone" } as const;
+                if (!hasRoleKeys(item, actor, "delete")) return { kind: "skipped" } as const;
                 await writeCatalogTombstones(tx, [id]);
                 await tx.finishGoodDetail.deleteMany({ where: { item_id: id } });
                 await tx.rawMaterialDetail.deleteMany({ where: { item_id: id } });
                 await tx.item.delete({ where: { id } });
-                await tx.$executeRaw`RELEASE SAVEPOINT fg_clean_item`;
-                purged.push({ id, slug: labels.get(id) ?? "", before: item });
-            } catch (err) {
-                if (!isPrismaForeignKeyError(err)) throw err;
-                await tx.$executeRaw`ROLLBACK TO SAVEPOINT fg_clean_item`;
-                skipped += 1;
-            }
+                return { kind: "purged", before: item } as const;
+            }, { maxWait: 10_000, timeout: 15_000 });
+            if (outcome.kind === "purged") purged.push({ id, slug, before: outcome.before });
+            else if (outcome.kind === "skipped") skipped += 1;
+        } catch (err) {
+            // A Restrict reference keeps the item in Trash; any other failure is logged and skipped, never rethrown,
+            // so the items already purged stay purged.
+            if (!isPrismaForeignKeyError(err)) logger.error("fg clean: item skipped after a failure", { item_id: id, error: err instanceof Error ? err.message : String(err) });
+            skipped += 1;
         }
-        return { purged, skipped };
-    }, { maxWait: 10_000, timeout: 60_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    }
     for (const item of purged) enqueueItemSheetSync(item, item.before, NO_ROLE);
     return { count: purged.length, skipped_count: skipped };
 };
