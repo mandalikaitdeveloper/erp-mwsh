@@ -83,27 +83,35 @@ export async function applyFGStockImport(
         // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time
         // (review r1 F2), then the item lock (level 3, IM4), then the balance row (level 4).
         const role = await lockStockWarehouse(tx, row.location_id);
+        // Plan 2 (BR6, N5): an outlet that an integration client writes is skipped, inside this row transaction.
+        const managed = role === null && (await lockOutletsForStockWrite(tx, [row.location_id])).get(row.location_id);
+        // The role is read after the item lock (N3): an item moved to Trash or without the FG role since the
+        // preview is skipped. The schema keeps FG quantities whole (IM9).
+        const item = (await lockItems(tx, [row.item_id])).get(row.item_id);
+        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.item_id, row.location_id, row.stock_condition, periodMonth);
+        const qtyAfter = row.qty;
+
+        // QTY 0 on a balance of 0 writes nothing and is counted unchanged (README BR6: a month without a row reads 0).
+        // Decided here, under the warehouse and item locks (IM8, D14), never from an unlocked pre-read.
+        if (qtyAfter === 0 && qtyBefore === 0) {
+          unchanged++;
+          return;
+        }
         if (role === "QC_INCOMING") {
           skipped++;
           warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris FG ${row.item_id} (${row.stock_condition}) dilewati`);
           return;
         }
-        // Plan 2 (BR6, N5): an outlet that an integration client writes is skipped, inside this row transaction.
-        if (role === null && (await lockOutletsForStockWrite(tx, [row.location_id])).get(row.location_id)) {
+        if (managed) {
           skipped++;
           managedRows.push(row);
           return;
         }
-        // The role is read after the item lock (N3): an item moved to Trash or without the FG role since the
-        // preview is skipped. The schema keeps FG quantities whole (IM9).
-        const item = (await lockItems(tx, [row.item_id])).get(row.item_id);
         if (!item || item.deleted_at !== null || !item.fg_role) {
           skipped++;
           goneRows.push(row);
           return;
         }
-        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.item_id, row.location_id, row.stock_condition, periodMonth);
-        const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
           // The stock list reads the exact period month: a confirmed count still writes the month's row (no movement).

@@ -217,7 +217,7 @@ describe("FG reject at an outlet of a client", () => {
 });
 
 describe("FG stock import at an outlet of a client (N5)", () => {
-    test("skips every row of the managed outlet, zero rows too, with a warning each, and applies a free outlet", async () => {
+    test("skips the row with a warning, applies a free outlet, and writes nothing for a no-op zero row", async () => {
         await assign();
 
         const result = await applyFGStockImport([
@@ -226,11 +226,9 @@ describe("FG stock import at an outlet of a client (N5)", () => {
             { item_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", qty: 0 },
         ], ACTOR.email, currentPeriod);
 
-        expect(result).toMatchObject({ applied: 1, skipped: 2, unchanged: 0 });
-        expect(result.warnings).toEqual([
-            `Outlet ${OUTLET_CODE} dikelola client integrasi — baris FG ${P}FG (GOOD) dilewati`,
-            `Outlet ${OUTLET_CODE} dikelola client integrasi — baris FG ${P}FG (REJECT) dilewati`,
-        ]);
+        expect(result).toMatchObject({ applied: 1, skipped: 1, unchanged: 1 });
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings).toEqual([`Outlet ${OUTLET_CODE} dikelola client integrasi — baris FG ${P}FG (GOOD) dilewati`]);
         expect(await goodQty()).toBeNull();
         expect(await goodQty(ids.free)).toBe(3);
     });

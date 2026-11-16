@@ -192,16 +192,29 @@ const findReplay = async (
  * role or status is read: the anchored FG, the RM of their recipes, and the RM of the Discontinue Work
  * Orders of the month. Roles, status, and Trash are then judged by `loadMaterialRows` on stable rows.
  */
+const MAX_LOCK_PASSES = 3;
+
 const lockSaveItems = async (tx: Prisma.TransactionClient, period: Period): Promise<void> => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT a.fg_id AS id FROM discontinue_anchors a WHERE a.month = ${period.month} AND a.year = ${period.year}
-        UNION
-        SELECT r.rm_id FROM fg_recipe_items r
-        JOIN discontinue_anchors a ON a.fg_id = r.fg_id AND a.month = ${period.month} AND a.year = ${period.year}
-        UNION
-        SELECT w.rm_id FROM rm_work_orders w WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
-    `);
-    await lockItems(tx, rows.map((row) => row.id));
+    const locked = new Set<string>();
+    // Pass 1 locks the discovered set in one sorted statement (the order of the recipe writers, which lock the FG
+    // and its RM together). A recipe change committed between the discovery and the lock can add an RM, so the
+    // set is read again under the FG locks: a recipe writer needs the FG lock, so the recipe is frozen from pass 1
+    // on and pass 2 is the last one that finds anything. The loop is bounded all the same.
+    for (let pass = 0; pass < MAX_LOCK_PASSES; pass += 1) {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT a.fg_id AS id FROM discontinue_anchors a WHERE a.month = ${period.month} AND a.year = ${period.year}
+            UNION
+            SELECT r.rm_id FROM fg_recipe_items r
+            JOIN discontinue_anchors a ON a.fg_id = r.fg_id AND a.month = ${period.month} AND a.year = ${period.year}
+            UNION
+            SELECT w.rm_id FROM rm_work_orders w WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
+        `);
+        const fresh = rows.map((row) => row.id).filter((id) => !locked.has(id));
+        if (fresh.length === 0) return;
+        await lockItems(tx, fresh);
+        for (const id of fresh) locked.add(id);
+    }
+    throw new ConflictError("Resep berubah terus saat penguncian item, ulangi simpan");
 };
 
 /**

@@ -5,13 +5,14 @@ import { parse } from "csv-parse/sync";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
+    run, get, exportCsv, detail, updateManual, updateOthersSafetyPercentage, upsertSafetyRatio, finalize, finalizeOthers, unfinalize, deleteByPeriod, resetByFg, bulkReset, bulkResetOthers,
     buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
 import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 import { getForecast } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { deleteFgItems, fx } from "./forecast.fixture.js";
+import { lockWaiters, waitUntil } from "./discontinue/discontinue.fixtures.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -4009,5 +4010,73 @@ describe("Others mutation lifecycle recheck", () => {
         expect(await prisma.forecast.findMany({ where: { fg_id: fg.id } })).toEqual([forecast]);
         expect(await prisma.fGSafetyStock.findMany({ where: { fg_id: fg.id } })).toEqual([safety]);
         expect(await prisma.forecastConfigHistory.count()).toBe(historyCount);
+    });
+});
+
+describe("IM4: reset and Others finalize read roles after the item lock", () => {
+    const seedForecast = async (suffix: string, month: number, year: number, others = false) => {
+        const fg = await createFg(`IM4-${suffix}`);
+        if (others) await fx.finishGood.update({ where: { id: fg.id }, data: { is_others: true } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month, year, status: "DRAFT", base_forecast: 10, final_forecast: 10,
+                forecast_for: forecastFor(year, month), generated_in: new Date(),
+            },
+        });
+        return fg;
+    };
+
+    // The holder owns the item lock, changes the state under it, and releases only after the action waits on the lock.
+    const actWhileItemLocked = async <T>(itemId: string, change: (tx: Prisma.TransactionClient) => Promise<void>, action: () => Promise<T>): Promise<T | Error> => {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`;
+            taken();
+            await gate;
+            await change(tx);
+        }, { timeout: 20_000 });
+        await lockTaken;
+        const acting = action().catch((error: Error) => error);
+        await Promise.race([acting, waitUntil(async () => (await lockWaiters()) >= 1)]);
+        release();
+        await holder;
+        return acting;
+    };
+    const removeFgRole = async (tx: Prisma.TransactionClient, itemId: string) => {
+        await tx.$executeRaw`UPDATE finish_good_details SET removed_at = NOW() WHERE item_id = ${itemId}`;
+    };
+    const setOthers = async (tx: Prisma.TransactionClient, itemId: string, value: boolean) => {
+        await tx.$executeRaw`UPDATE items SET is_others = ${value} WHERE id = ${itemId}`;
+    };
+
+    test("resetByFg: an FG role removed while the reset waited for the lock is refused and keeps its forecasts", async () => {
+        const fg = await seedForecast("RS", 6, 2026);
+        const outcome = await actWhileItemLocked(fg.id, (tx) => removeFgRole(tx, fg.id), () => resetByFg(fg.slug, 6, 2026, ACTOR));
+        expect(outcome).toMatchObject({ statusCode: 404 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
+    test("bulkReset: an FG role removed while the reset waited for the lock is skipped and keeps its forecasts", async () => {
+        const fg = await seedForecast("BR", 6, 2026);
+        const outcome = await actWhileItemLocked(fg.id, (tx) => removeFgRole(tx, fg.id), () => bulkReset([fg.slug], 6, 2026, ACTOR));
+        expect(outcome).toEqual({ forecast: 0, safety_stock: 0, skipped_count: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
+    test("bulkResetOthers: is_others cleared while the reset waited for the lock is skipped and keeps its forecasts", async () => {
+        const fg = await seedForecast("BO", 6, 2026, true);
+        const outcome = await actWhileItemLocked(fg.id, (tx) => setOthers(tx, fg.id, false), () => bulkResetOthers([fg.slug], 6, 2026, ACTOR));
+        expect(outcome).toEqual({ forecast: 0, safety_stock: 0, skipped_count: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
+    test("finalizeOthers: is_others cleared while the finalize waited for the lock leaves the row DRAFT", async () => {
+        const fg = await seedForecast("FO", 6, 2026, true);
+        const outcome = await actWhileItemLocked(fg.id, (tx) => setOthers(tx, fg.id, false), () => finalizeOthers({ month: 6, year: 2026 }, ACTOR));
+        expect(outcome).toEqual({ count: 0 });
+        expect((await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id } })).status).toBe("DRAFT");
     });
 });

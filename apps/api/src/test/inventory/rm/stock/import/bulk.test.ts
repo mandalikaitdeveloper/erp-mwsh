@@ -270,14 +270,14 @@ describe("applyRMStockImport — item state under the item lock", () => {
 });
 
 describe("applyRMStockImport zero rows", () => {
-  test("QTY 0 with no stock history is unchanged: the period row is created (IM8), no movement", async () => {
+  test("QTY 0 with no stock history is a no-op: unchanged, no row, no movement", async () => {
     const item = await seedRm("8");
     const wh = await seedWh("8");
 
     const result = await applyRMStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
-    expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(1);
+    expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(0);
     expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
   });
 
@@ -327,7 +327,7 @@ describe("applyRMStockImport zero rows", () => {
     const result = await applyRMStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1 });
-    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(1);
+    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(0);
   });
 
   test("mixed batch: no-op zeros are counted unchanged while real rows apply", async () => {
@@ -382,13 +382,13 @@ describe("applyRMStockImport — CONDITION rows (S05, ST-15)", () => {
     expect(await balance(rm.id, wh.id, "GOOD")).toBe(90);
   });
 
-  test("a zero row is judged per condition: a zero HOLD row confirms HOLD and leaves GOOD alone", async () => {
+  test("the zero-row no-op key includes the condition", async () => {
     const rm = await seedRm("C3");
     const wh = await seedWh("C3");
     await prisma.itemStock.create({ data: { item_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth, qty: 40 } });
     const result = await applyRMStockImport([{ item_id: rm.id, location_id: wh.id, stock_condition: "HOLD", qty: 0 }], ACTOR, periodMonth);
     expect(result).toMatchObject({ applied: 0, unchanged: 1 });
-    expect(await prisma.itemStock.count({ where: { item_id: rm.id, stock_condition: "HOLD" } })).toBe(1);
+    expect(await prisma.itemStock.count({ where: { item_id: rm.id, stock_condition: "HOLD" } })).toBe(0);
     expect(await balance(rm.id, wh.id, "GOOD")).toBe(40);
   });
 
@@ -452,19 +452,18 @@ describe("applyRMStockImport — unchanged qty in a month without its own row", 
     expect(await prisma.itemStock.count({ where: { item_id: item.id } })).toBe(2);
   });
 
-  test("IM8, D14: QTY 0 on a carried balance of 0 still creates the period row (a confirmed count), without a movement", async () => {
+  test("QTY 0 on a carried balance of 0 writes no period row", async () => {
+    // A month without a row already reads 0, so the batched no-op shortcut stays (README BR6).
     const item = await seedRm("11");
     const wh = await seedWh("zrm");
-    const lastMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
     await prisma.itemStock.create({
-      data: { item_id: item.id, location_id: wh.id, period_month: lastMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
+      data: { item_id: item.id, location_id: wh.id, period_month: previousMonth, qty: 0, qty_before: 3, updated_by: ACTOR },
     });
 
     const result = await applyRMStockImport([{ item_id: item.id, location_id: wh.id, stock_condition: "GOOD", qty: 0 }], ACTOR, periodMonth);
 
     expect(result).toMatchObject({ applied: 0, unchanged: 1, skipped: 0 });
-    const created = await stockOf(item.id, wh.id, "GOOD");
-    expect([Number(created?.qty), Number(created?.qty_before)]).toEqual([0, 0]);
+    expect(await prisma.itemStock.count({ where: { item_id: item.id, period_month: periodMonth } })).toBe(0);
     expect(await prisma.stockMovement.count({ where: { entity_id: item.id } })).toBe(0);
   });
 

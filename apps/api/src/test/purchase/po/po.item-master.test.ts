@@ -72,6 +72,16 @@ describe("PO line item kinds (IM15, IM25)", () => {
         expect(rm.get(slugs.general)).toMatchObject({ item_kind: "GENERAL", fg_role: false });
     });
 
+    test("IM25: an item whose role rows are all removed is still ROLE; GENERAL means no role row ever", async () => {
+        const draft = await draftOf([slugs.rm, slugs.dual].map((slug) => line(slug, 3)));
+        const itemIds = (await prisma.item.findMany({ where: { slug: { in: [slugs.rm, slugs.dual] } }, select: { id: true } })).map((row) => row.id);
+        await prisma.rawMaterialDetail.updateMany({ where: { item_id: { in: itemIds } }, data: { removed_at: new Date() } });
+        await prisma.finishGoodDetail.updateMany({ where: { item_id: { in: itemIds } }, data: { removed_at: new Date() } });
+        const rm = new Map(((await detail(draft.slug, system)).items ?? []).map((row) => [row.rm.slug, row.rm]));
+        expect(rm.get(slugs.rm)).toMatchObject({ item_kind: "ROLE", fg_role: false });
+        expect(rm.get(slugs.dual)).toMatchObject({ item_kind: "ROLE", fg_role: false });
+    });
+
     test("a legacy RM slug resolves to its item (IM18)", async () => {
         const item = await prisma.item.findUniqueOrThrow({ where: { slug: slugs.rm } });
         const legacy = `${PREFIX}old-rm`;

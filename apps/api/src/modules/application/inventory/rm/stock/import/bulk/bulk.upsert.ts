@@ -75,21 +75,29 @@ export async function applyRMStockImport(
   const goneRows: BulkRMStockRow[] = [];
   const fractionalRows: BulkRMStockRow[] = [];
 
-  // No unlocked shortcut for QTY 0 (IM8, D14): every row is judged inside its transaction, after the warehouse
-  // and item locks. A zero row writes nothing only when the period row already exists with 0.
   for (const row of grouped.values()) {
     try {
       await prisma.$transaction(async (tx) => {
         // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time
         // (review r1 F2), then the item lock (level 3, IM4), then the balance row (level 4).
-        if ((await lockStockWarehouse(tx, row.location_id)) === "QC_INCOMING") {
+        const role = await lockStockWarehouse(tx, row.location_id);
+        // The roles are read after the item lock (N3): an item moved to Trash or without the RM role since the
+        // preview is skipped; an item that gained the FG role takes whole quantities only (IM9, AB8).
+        const item = (await lockItems(tx, [row.item_id])).get(row.item_id);
+        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.item_id, row.location_id, row.stock_condition, periodMonth);
+        const qtyAfter = row.qty;
+
+        // QTY 0 on a balance of 0 writes nothing and is counted unchanged (README BR6: a month without a row reads 0).
+        // Decided here, under the warehouse and item locks (IM8, D14), never from an unlocked pre-read.
+        if (qtyAfter === 0 && qtyBefore === 0) {
+          unchanged++;
+          return;
+        }
+        if (role === "QC_INCOMING") {
           skipped++;
           warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris RM ${row.item_id} (${row.stock_condition}) dilewati`);
           return;
         }
-        // The roles are read after the item lock (N3): an item moved to Trash or without the RM role since the
-        // preview is skipped; an item that gained the FG role takes whole quantities only (IM9, AB8).
-        const item = (await lockItems(tx, [row.item_id])).get(row.item_id);
         if (!item || item.deleted_at !== null || !item.rm_role) {
           skipped++;
           goneRows.push(row);
@@ -100,8 +108,6 @@ export async function applyRMStockImport(
           fractionalRows.push(row);
           return;
         }
-        const { qty: qtyBefore, exists } = await resolveExactOrAsOf(tx, row.item_id, row.location_id, row.stock_condition, periodMonth);
-        const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
           // The stock list reads the exact period month: a confirmed count still writes the month's row (no movement).
