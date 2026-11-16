@@ -197,3 +197,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L167 | 2026-11-16 | process | Before a plan hooks a side effect onto a write, grep the write repo-wide and list every call site. | call site, revocation, refreshToken, plan, ownership, grep, hook | active |
 | L168 | 2026-11-16 | database | When a rule relies on a revocation, serialise every path that creates those rows under one lock (D14). | revocation, race, advisory lock, refresh, logout, login, READ COMMITTED, D14 | active |
 | L169 | 2026-11-16 | security | Pin the connection to the address that the SSRF check resolved; never let fetch resolve the host again. | SSRF, S21, DNS rebinding, lookup, fetch, NAT64, allowlist | active |
+| L170 | 2026-11-16 | process | Before a question option cites a neighbor's behavior, read that code path and cite its path:line. | question, default, neighbor, source, claim, attachWorkerLogging, discovery | active |
+| L171 | 2026-11-16 | tooling | In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test. | env.test, Bun.spawn, cwd, child, envalid, env.ts, positiveInt | active |
