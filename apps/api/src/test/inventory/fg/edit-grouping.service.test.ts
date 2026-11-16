@@ -1,11 +1,12 @@
 import { beforeEach, afterAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as service from "../../../modules/application/inventory/fg/fg.service.js";
-import { actor, prefix, cleanup, group, assignment, createFG, param, version } from "./edit-grouping.fixture.js";
+import { actor, serviceActor, prefix, cleanup, group, assignment, createFG, param, version } from "./edit-grouping.fixture.js";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import type { RequestFGDTO } from "@erp/shared/inventory/fg/fg.schema";
 beforeEach(cleanup); afterAll(cleanup);
-const edit = (slug: string, change: RequestFGGroupingChangeDTO, fields: Partial<RequestFGDTO> = {}) => service.update(slug, { ...fields, forecast_group_change: change }, actor);
+// Item master (IM3): DISCONTINUE replaces the removed PENDING as the ineligible status; FAVOURITE maps to ACTIVE.
+const edit = (slug: string, change: RequestFGGroupingChangeDTO, fields: Partial<RequestFGDTO> = {}) => service.update(slug, { ...fields, forecast_group_change: change }, serviceActor);
 describe("Edit FG grouping atomic mutation", () => {
  test("missing-param concurrent attachments to different targets keep only winning membership", async () => {
   const a = await group(); const b = await group("b"); const fg = await createFG(); const p = await param(fg.slug);
@@ -26,8 +27,9 @@ describe("Edit FG grouping atomic mutation", () => {
  test("missing target has grouping field path and deleted additions are ineligible", async () => {
   const fg = await createFG(); const g = await group();
   await expect(edit(fg.slug, { current: null, next: assignment("10000000-0000-4000-8000-000000000099", 1) })).rejects.toHaveProperty("details", expect.arrayContaining([expect.objectContaining({ path: ["forecast_group_change", "next", "id"] })]));
-  await prisma.finishGood.update({ where: { slug: fg.slug }, data: { deleted_at: new Date() } });
-  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) })).rejects.toHaveProperty("statusCode", 400);
+  await prisma.item.update({ where: { slug: fg.slug }, data: { deleted_at: new Date() } });
+  // N7: an item in Trash answers ITEM_NOT_FOUND to a write, before any grouping check.
+  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) })).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
   expect(await version(g.id)).toBe(1);
  });
  test("explicit same-group no-op increments once and records UPDATE history", async () => {
@@ -68,14 +70,14 @@ describe("Edit FG grouping atomic mutation", () => {
  });
  test("omitted grouping and legacy service field preserve membership and version", async () => {
   const g = await group(); const fg = await createFG("a", assignment(g.id, 1)); const before = await param(fg.slug);
-  await service.update(fg.slug, { name: "Ordinary Edit", forecast_group: assignment(g.id, 999) }, actor);
+  await service.update(fg.slug, { name: "Ordinary Edit", forecast_group: assignment(g.id, 999) }, serviceActor);
   expect(await param(fg.slug)).toEqual(before); expect(await version(g.id)).toBe(2);
  });
  test("stale version rolls back product/master/param/version/history", async () => {
   const g = await group(); const fg = await createFG(); const before = await param(fg.slug);
   await expect(edit(fg.slug, { current: null, next: assignment(g.id, 9) }, { name: "Rejected", category: `${prefix}rollback`, distribution_percentage: 90 })).rejects.toHaveProperty("statusCode", 409);
   expect((await service.detail(fg.slug)).name).toBe(fg.name); expect(await param(fg.slug)).toEqual(before); expect(await version(g.id)).toBe(1);
-  expect(await prisma.finishGoodCategory.count({ where: { name: `${prefix}rollback` } })).toBe(0); expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);
+  expect(await prisma.itemCategory.count({ where: { name: `${prefix}rollback` } })).toBe(0); expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);
  });
  test("membership mismatch returns 409, missing FG returns 404", async () => {
   const g = await group(); const fg = await createFG("a", assignment(g.id, 1));
@@ -108,11 +110,11 @@ describe("Edit FG grouping atomic mutation", () => {
  });
  test("eligibility uses effective updated status; existing member may remain inactive", async () => {
   const g = await group(); const b = await group("b"); const fg = await createFG();
-  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) }, { status: "PENDING" })).rejects.toHaveProperty("statusCode", 400);
+  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) }, { status: "DISCONTINUE" })).rejects.toHaveProperty("statusCode", 400);
   await edit(fg.slug, { current: null, next: assignment(g.id, 1) });
-  await edit(fg.slug, { current: { id: g.id, version: 2 }, next: assignment(g.id, 2) }, { status: "PENDING" });
+  await edit(fg.slug, { current: { id: g.id, version: 2 }, next: assignment(g.id, 2) }, { status: "DISCONTINUE" });
   await expect(edit(fg.slug, { current: { id: g.id, version: 3 }, next: assignment(b.id, 1) })).rejects.toHaveProperty("statusCode", 400);
-  await edit(fg.slug, { current: { id: g.id, version: 3 }, next: assignment(b.id, 1) }, { status: "FAVOURITE" });
+  await edit(fg.slug, { current: { id: g.id, version: 3 }, next: assignment(b.id, 1) }, { status: "ACTIVE" });
   expect((await param(fg.slug)).forecast_group_id).toBe(b.id);
  });
  test("missing forecast param supports attach and null no-op without unsafe overwrite", async () => {
@@ -123,7 +125,7 @@ describe("Edit FG grouping atomic mutation", () => {
  });
  test("business validation after group locks rolls back product and all aggregates", async () => {
   const g = await group(); const fg = await createFG();
-  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) }, { name: "Must Roll Back", category: `${prefix}rollback`, distribution_percentage: 71, status: "PENDING" })).rejects.toHaveProperty("details", expect.arrayContaining([expect.objectContaining({ path: ["forecast_group_change", "next", "id"] })]));
+  await expect(edit(fg.slug, { current: null, next: assignment(g.id, 1) }, { name: "Must Roll Back", category: `${prefix}rollback`, distribution_percentage: 71, status: "DISCONTINUE" })).rejects.toHaveProperty("details", expect.arrayContaining([expect.objectContaining({ path: ["forecast_group_change", "next", "id"] })]));
   expect((await service.detail(fg.slug)).name).toBe(fg.name); expect(Number((await param(fg.slug)).distribution_percentage)).toBe(25); expect(await version(g.id)).toBe(1);
   expect(await prisma.forecastConfigHistory.count({ where: { actor_email: actor } })).toBe(0);
  });

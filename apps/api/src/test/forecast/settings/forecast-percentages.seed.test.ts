@@ -24,8 +24,9 @@ describe("forecast percentage seed conversion", () => {
 
     test("zeroes EDAR for non-eligible statuses", () => {
         expect(resolveSeedEdar(1, "ACTIVE")).toBe(100);
-        expect(resolveSeedEdar(1, "FAVOURITE")).toBe(100);
-        expect(resolveSeedEdar(0.5, "PENDING")).toBe(0);
+        expect(resolveSeedEdar(1, "FAVOURITE")).toBe(0);
+        expect(resolveSeedEdar(0.5, "NEW_LAUNCHING")).toBe(0);
+        expect(resolveSeedEdar(0.5, "DISCONTINUE")).toBe(0);
     });
 });
 

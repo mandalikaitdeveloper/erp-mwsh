@@ -314,7 +314,7 @@ describe("QC-21: posting dates and ledger guards with a fixed server clock (R1-F
         const ctx = await seedQcContext({ ordered: [100] });
         const october = new Date("2026-10-01T00:00:00.000Z");
         const september = new Date("2026-09-01T00:00:00.000Z");
-        await prisma.rMStock.create({ data: { rm_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", period_month: october, qty: 5, qty_before: 0 } });
+        await prisma.itemStock.create({ data: { item_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", period_month: october, qty: 5, qty_before: 0 } });
         const received = await receivedLot(ctx, 100, 100, "2026-09-28", "2026-09-27");
         expect(received.received_on).toBe("2026-09-28");
         expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", september)).toBe(100);
@@ -360,8 +360,8 @@ describe("QC-21: posting dates and ledger guards with a fixed server clock (R1-F
         const ctx = await seedQcContext({ ordered: [100] });
         const received = await receivedLot(ctx, 100, 100);
         // Drift: the ledger HOLD row of the QC warehouse drops to 1; the lot still holds 100.
-        await prisma.rMStock.update({
-            where: { rm_stock_period_unique: { rm_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
+        await prisma.itemStock.update({
+            where: { item_stock_period_unique: { item_id: ctx.po.rm_ids[0]!, location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
             data: { qty: 1 },
         });
         const before = await snapshot(ctx, received);

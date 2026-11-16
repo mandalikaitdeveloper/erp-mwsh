@@ -32,7 +32,7 @@ describe("buildForecastRmResponse", () => {
         const rm: SelectedRM = {
             id: "rm-1",
             slug: "kain-katun",
-            barcode: null,
+            barcode: "KAIN-KATUN",
             name: "Kain Katun",
             is_others: false,
             unit: null,
@@ -66,7 +66,7 @@ describe("buildForecastRmResponse", () => {
         const rm: SelectedRM = {
             id: "rm-2",
             slug: "kain-linen",
-            barcode: null,
+            barcode: "KAIN-LINEN",
             name: "Kain Linen",
             is_others: false,
             unit: null,
@@ -200,7 +200,7 @@ describe("buildForecastRmResponse", () => {
         const rm: SelectedRM = {
             id: "rm-zero-open",
             slug: "rm-zero-open",
-            barcode: null,
+            barcode: "RM-ZERO-OPEN",
             name: "RM Zero Open",
             is_others: false,
             unit: null,
@@ -250,7 +250,7 @@ describe("buildForecastRmResponse", () => {
         const rm: SelectedRM = {
             id: "rm-monthly",
             slug: "rm-monthly",
-            barcode: null,
+            barcode: "RM-MONTHLY",
             name: "RM Monthly",
             is_others: false,
             unit: null,
@@ -293,7 +293,7 @@ describe("buildForecastRmResponse", () => {
 describe("buildForecastRmResponse — work order PO gaps", () => {
     test("passes work_order_po_gaps through and defaults it to an empty array", () => {
         const rm: SelectedRM = {
-            id: "rm-gap", slug: "rm-gap", barcode: null, name: "RM Gap",
+            id: "rm-gap", slug: "rm-gap", barcode: "RM-GAP", name: "RM Gap",
             is_others: false, unit: null, forecast_param: null,
         };
         const build = (gaps?: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>) =>

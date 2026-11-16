@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { loadBomProjection } from "../../../modules/application/forecast/recipe/recipe-bom.shared.js";
 import type { BomProjectionMonth } from "../../../lib/planning/recipe-bom.utils.js";
+import { cleanupRecipeFixtures, fgItem } from "./recipe-item.fixture.js";
 
 // Forecast paired-fg-stock PS4a and plan note N1: a PS1 FG carries the net forecast and a clamped gross
 // forecast built from the same projection, with the same safety addition and one safety line.
@@ -22,8 +23,7 @@ const pinSetting = (values: Partial<PinnedSetting> = {}) => {
 };
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-  await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+  await cleanupRecipeFixtures(FG_PREFIX, CHANNEL_PREFIX);
 }
 
 beforeEach(async () => {
@@ -40,10 +40,10 @@ afterEach(async () => {
   else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
 });
 
+// `code` is the item SKU: the safety addition map of the outlet is keyed by it.
 async function createFG(suffix: string) {
-  return prisma.finishGood.create({
-    data: { code: `${FG_PREFIX}${suffix}`, slug: `${FG_PREFIX}${suffix}`.toLowerCase(), name: `BOM PG FG ${suffix}`, status: "ACTIVE", updated_by: ACTOR },
-  });
+  const item = await fgItem(`${FG_PREFIX}${suffix}`, { name: `BOM PG FG ${suffix}`, status: "ACTIVE" });
+  return { ...item, code: item.sku };
 }
 
 // PERCENTAGE reads base_forecast; LINEAR_REGRESSION reads final_forecast.
@@ -65,13 +65,13 @@ async function createForecast(fgId: string, month: number, base: number, final =
 
 async function createIssuance(fgId: string, suffix: string, quantities: number[]) {
   const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}${suffix}`, name: "BOM PG actual", created_by: ACTOR } });
-  await prisma.fGIssuance.createMany({
-    data: quantities.map((qty, index) => ({ fg_id: fgId, channel_id: channel.id, year: 2026, month: 10 - quantities.length + index, qty, created_by: ACTOR })),
+  await prisma.itemIssuance.createMany({
+    data: quantities.map((qty, index) => ({ item_id: fgId, channel_id: channel.id, year: 2026, month: 10 - quantities.length + index, qty, created_by: ACTOR })),
   });
 }
 
 async function createStock(fgId: string, qty: number) {
-  await prisma.fGStock.create({ data: { fg_id: fgId, location_id: "BOM-PG-LOC", period_month: anchorDate(10, 2026), qty } });
+  await prisma.itemStock.create({ data: { item_id: fgId, location_id: "BOM-PG-LOC", period_month: anchorDate(10, 2026), qty } });
 }
 
 const values = (months: BomProjectionMonth[] | undefined) => months?.map((row) => row.amount.value);

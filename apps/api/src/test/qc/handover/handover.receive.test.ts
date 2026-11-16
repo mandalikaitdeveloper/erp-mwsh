@@ -113,8 +113,8 @@ describe("Handover receive into RM stock (QC-18, QC-19, QC-22, QC-25)", () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
         const approved = await approvedHandover(lot, 10);
         // Drift: the QC GOOD ledger row drops to 4 while the lot still holds 10.
-        await prisma.rMStock.update({
-            where: { rm_stock_period_unique: { rm_id: lot.ctx.po.rm_ids[0]!, location_id: lot.ctx.qcWarehouse.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
+        await prisma.itemStock.update({
+            where: { item_stock_period_unique: { item_id: lot.ctx.po.rm_ids[0]!, location_id: lot.ctx.qcWarehouse.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
             data: { qty: 4 },
         });
         const before = await snapshot(lot, approved.slug);
@@ -157,8 +157,8 @@ describe("Handover reverse (Q11 Langkah 4)", () => {
         const approved = await approvedHandover(lot, 10);
         const received = (await handoverService.receive(approved.slug, receiveInput(approved), rmClerk)).handover;
         // The RM warehouse already used 7 of the received GOOD before the reverse.
-        await prisma.rMStock.update({
-            where: { rm_stock_period_unique: { rm_id: lot.ctx.po.rm_ids[0]!, location_id: lot.ctx.destination.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
+        await prisma.itemStock.update({
+            where: { item_stock_period_unique: { item_id: lot.ctx.po.rm_ids[0]!, location_id: lot.ctx.destination.id, stock_condition: "GOOD", period_month: new Date("2026-10-01T00:00:00.000Z") } },
             data: { qty: 3 },
         });
         const before = await snapshot(lot, received.slug);

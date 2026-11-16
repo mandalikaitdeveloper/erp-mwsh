@@ -6,38 +6,35 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { Pool } from "pg";
 import { env } from "../../../config/env.js";
+import { deleteItemLeftovers, deleteItems, itemActor, seedItem } from "./fg-item.fixture.js";
 
 const ACTOR = "fg.clean.issuance@test.local";
+const actor = itemActor(ACTOR);
 const FG_PREFIX = "FG-CLEAN-ISS-";
 const CHANNEL_CODE = "FG_CLEAN_ISS";
 let guardToken: string;
 
 async function cleanup() {
-    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await deleteItems({ sku: { startsWith: FG_PREFIX } });
+    await deleteItemLeftovers(FG_PREFIX);
     await prisma.issuanceChannel.deleteMany({ where: { code: CHANNEL_CODE } });
 }
 
 async function createFixture(suffix: string) {
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `FG Clean ${suffix}`,
-            updated_by: ACTOR,
-        },
+    const fg = await seedItem({
+        sku: `${FG_PREFIX}${suffix}`,
+        slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+        name: `FG Clean ${suffix}`,
     });
     const channel = await prisma.issuanceChannel.upsert({
         where: { code: CHANNEL_CODE },
         update: {},
         create: { code: CHANNEL_CODE, name: "FG Clean Issuance", created_by: ACTOR, updated_by: ACTOR },
     });
-    await prisma.fGIssuance.createMany({
+    await prisma.itemIssuance.createMany({
         data: [
-            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 10, created_by: ACTOR, updated_by: ACTOR },
-            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 20, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 10, created_by: ACTOR, updated_by: ACTOR },
+            { item_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 20, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR, updated_by: ACTOR },
         ],
     });
     return fg;
@@ -58,28 +55,28 @@ afterAll(cleanup);
 describe("FG clean with issuance cascade", () => {
     test("soft-delete and restore preserve issuance rows", async () => {
         const fg = await createFixture("PRESERVE");
-        await fgService.softDelete(fg.slug, ACTOR);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
-        await fgService.restore(fg.slug, ACTOR);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+        await fgService.softDelete(fg.slug, actor);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(2);
+        await fgService.restore(fg.slug, actor);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(2);
     });
 
     test("clean deletes trashed FG and all locked/unlocked issuance rows", async () => {
         const fg = await createFixture("CASCADE");
-        await fgService.softDelete(fg.slug, ACTOR);
-        const result = await fgService.clean();
+        await fgService.softDelete(fg.slug, actor);
+        const result = await fgService.clean(actor);
         expect(result.count).toBeGreaterThanOrEqual(1);
-        expect(await prisma.finishGood.findUnique({ where: { id: fg.id } })).toBeNull();
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.item.findUnique({ where: { id: fg.id } })).toBeNull();
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(0);
         expect(await prisma.issuanceChannel.count({ where: { code: CHANNEL_CODE } })).toBe(1);
     });
 
     test("clean does not delete issuance for active or other FG", async () => {
         const trashed = await createFixture("TRASHED");
         const active = await createFixture("ACTIVE");
-        await fgService.softDelete(trashed.slug, ACTOR);
-        await fgService.clean();
-        expect(await prisma.fGIssuance.count({ where: { fg_id: active.id } })).toBe(2);
+        await fgService.softDelete(trashed.slug, actor);
+        await fgService.clean(actor);
+        expect(await prisma.itemIssuance.count({ where: { item_id: active.id } })).toBe(2);
     });
 
     test("removed issuance DELETE path returns 404 without changing data", async () => {
@@ -89,18 +86,18 @@ describe("FG clean with issuance cascade", () => {
             { method: "DELETE", headers: { Authorization: `Bearer ${guardToken}` } },
         );
         expect(response.status).toBe(404);
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+        expect(await prisma.itemIssuance.count({ where: { item_id: fg.id } })).toBe(2);
     });
 });
 
-describe("FG clean preserves finalized forecasts", () => {
+describe("FG clean preserves forecasts", () => {
     test("clean reports no purge if the FG is restored while waiting for its forecast lock", async () => {
         const fg = await createFixture("RESTORE-RACE");
         await prisma.forecast.create({ data: {
             fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
             forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
         } });
-        await fgService.softDelete(fg.slug, ACTOR);
+        await fgService.softDelete(fg.slug, actor);
         const pool = new Pool({ connectionString: env.DATABASE_URL, max: 2 });
         const holder = await pool.connect();
         let pending: ReturnType<typeof fgService.clean> | undefined;
@@ -108,7 +105,7 @@ describe("FG clean preserves finalized forecasts", () => {
             await holder.query("BEGIN");
             const { rows: [blocker] } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
             await holder.query('SELECT id FROM "forecasts" WHERE fg_id = $1 FOR UPDATE', [fg.id]);
-            pending = fgService.clean();
+            pending = fgService.clean(actor);
             const deadline = Date.now() + 2000;
             let blocked = false;
             while (!blocked && Date.now() < deadline) {
@@ -120,10 +117,10 @@ describe("FG clean preserves finalized forecasts", () => {
                 if (!blocked) await Bun.sleep(10);
             }
             expect(blocked).toBe(true);
-            await fgService.restore(fg.slug, ACTOR);
+            await fgService.restore(fg.slug, actor);
             await holder.query("COMMIT");
             expect(await pending).toEqual({ count: 0, skipped_count: 0 });
-            expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
+            expect((await prisma.item.findUniqueOrThrow({ where: { id: fg.id } })).deleted_at).toBeNull();
         } finally {
             await holder.query("ROLLBACK");
             await pending?.catch(() => undefined);
@@ -142,32 +139,46 @@ describe("FG clean preserves finalized forecasts", () => {
                 forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
             },
         });
-        await fgService.softDelete(kept.slug, ACTOR);
-        await fgService.softDelete(purged.slug, ACTOR);
+        await fgService.softDelete(kept.slug, actor);
+        await fgService.softDelete(purged.slug, actor);
 
-        const result = await fgService.clean();
+        const result = await fgService.clean(actor);
 
         expect(result.skipped_count).toBeGreaterThanOrEqual(1);
-        expect(await prisma.finishGood.findUnique({ where: { id: kept.id } })).not.toBeNull();
+        expect(await prisma.item.findUnique({ where: { id: kept.id } })).not.toBeNull();
         expect(await prisma.forecast.count({ where: { fg_id: kept.id } })).toBe(1);
-        expect(await prisma.finishGood.findUnique({ where: { id: purged.id } })).toBeNull();
+        expect(await prisma.item.findUnique({ where: { id: purged.id } })).toBeNull();
+    });
+
+    test("skips a trashed FG with a DRAFT forecast: forecasts are history (data.md FK graph, Restrict)", async () => {
+        const kept = await createFixture("DRAFT");
+        await prisma.forecast.create({ data: {
+            fg_id: kept.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
+            forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
+        } });
+        await fgService.softDelete(kept.slug, actor);
+
+        const result = await fgService.clean(actor);
+
+        expect(result.skipped_count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.item.count({ where: { id: kept.id } })).toBe(1);
+        expect(await prisma.itemCatalogTombstone.count({ where: { fg_id: kept.id } })).toBe(0);
     });
 });
 
-describe("FG clean keeps FG with an FG stock movement (BR17, AC14, K5)", () => {
+describe("FG clean keeps FG with a stock movement (BR17, AC14, K5)", () => {
     const P = "FG-CLEAN-MOV-";
-    const movement = (fgId: string) => ({
-        entity_type: "FG" as const, entity_id: fgId, location_id: crypto.randomUUID(), period_month: new Date("2026-11-01T00:00:00.000Z"),
+    const movement = (itemId: string) => ({
+        entity_type: "FG" as const, entity_id: itemId, item_id: itemId, location_id: crypto.randomUUID(), period_month: new Date("2026-11-01T00:00:00.000Z"),
         type: "IN" as const, qty: 1, qty_before: 0, qty_after: 1, reason: "FG clean test", created_by: ACTOR,
     });
-    const trashedFg = (suffix: string) => prisma.finishGood.create({
-        data: { code: `${P}${suffix}`, slug: `${P}${suffix}`.toLowerCase(), name: `FG Mov ${suffix}`, deleted_at: new Date(), updated_by: ACTOR },
+    const trashedFg = (suffix: string) => seedItem({
+        sku: `${P}${suffix}`, slug: `${P}${suffix}`.toLowerCase(), name: `FG Mov ${suffix}`, deleted_at: new Date(),
     });
 
     async function cleanupMovementFixtures() {
-        const fgs = await prisma.finishGood.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
-        await prisma.stockMovement.deleteMany({ where: { entity_id: { in: fgs.map((fg) => fg.id) } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+        await deleteItems({ sku: { startsWith: P } });
+        await deleteItemLeftovers(P);
     }
     async function lockWaiters(): Promise<number> {
         const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
@@ -191,33 +202,33 @@ describe("FG clean keeps FG with an FG stock movement (BR17, AC14, K5)", () => {
         const clean = await trashedFg("CLEAN");
         await prisma.stockMovement.create({ data: movement(moved.id) });
 
-        const result = await fgService.clean();
+        const result = await fgService.clean(actor);
 
         expect(result.skipped_count).toBeGreaterThanOrEqual(1);
-        expect(await prisma.finishGood.count({ where: { id: moved.id } })).toBe(1);
-        expect(await prisma.finishGood.count({ where: { id: clean.id } })).toBe(0);
+        expect(await prisma.item.count({ where: { id: moved.id } })).toBe(1);
+        expect(await prisma.item.count({ where: { id: clean.id } })).toBe(0);
     });
 
-    test("an import that holds the FG lock and writes a movement keeps the FG from a parallel clean", async () => {
+    test("an import that holds the item lock and writes a movement keeps the FG from a parallel clean", async () => {
         const fg = await trashedFg("RACE");
         let release!: () => void;
         const released = new Promise<void>((resolve) => { release = resolve; });
         let held!: () => void;
         const lockTaken = new Promise<void>((resolve) => { held = resolve; });
         const writer = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg.id} FOR UPDATE`;
             await tx.stockMovement.create({ data: movement(fg.id) });
             held();
             await released;
         }, { timeout: 20_000 });
         await lockTaken;
 
-        const cleaning = fgService.clean();
+        const cleaning = fgService.clean(actor);
         await waitUntil(async () => (await lockWaiters()) >= 1);
         release();
         await writer;
         await cleaning;
 
-        expect(await prisma.finishGood.count({ where: { id: fg.id } })).toBe(1);
+        expect(await prisma.item.count({ where: { id: fg.id } })).toBe(1);
     }, 30_000);
 });

@@ -5,14 +5,15 @@ import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "..
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
-    assertFgWholeQuantities,
     assertLotCategories,
     assertWarehouseNotArchived,
+    assertWholeForFgRole,
     dateOnly,
     downstreamExists,
     findQcReplay,
     insufficientBalance,
     isConcurrentUniqueViolation,
+    lockLotItems,
     lockLotsWithIncomings,
     lotReferenceSelect,
     nextQcNumbers,
@@ -366,6 +367,8 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
         assertLotCategories(actor, references);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.issue_id) return null;
+        // IM4, IM9: the items are locked before their roles are read.
+        const roles = await lockLotItems(tx, [...locked.values()]);
 
         const rows = data.items.map((item) => {
             const lot = locked.get(lotIdBySlug.get(item.lot_slug)!)!;
@@ -374,8 +377,8 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
             if (lot.version !== item.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(item.qty);
-            // README handover-to-fg BR6: an FG lot moves in whole units only.
-            assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
+            // IM9: an item with the FG role moves in whole units only.
+            assertWholeForFgRole(roles, lot.rm_id, [qty]);
             if (qty.gt(freeOf(lot, item.source_condition))) throw insufficientBalance(`Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
             return { item, lot, qty };
         });
@@ -458,12 +461,13 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         if (issue.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCIssueItem.findMany({ where: { issue_id: issue.id, slug: { in: data.event_items.map((row) => row.issue_item_slug) } } });
         if (items.length !== data.event_items.length) throw qcNotFound("Item Goods Issue tidak ditemukan");
+        const roles = await lockLotItems(tx, [...lots.values()]);
         const rows = data.event_items.map((row) => {
             const item = items.find((entry) => entry.slug === row.issue_item_slug)!;
             const lot = lots.get(item.lot_id)!;
             if (lot.version !== row.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(row.qty);
-            assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
+            assertWholeForFgRole(roles, lot.rm_id, [qty]);
             // returned + settled never exceeds issued (QC-12).
             if (qty.gt(outstandingOf(item, issue.type))) throw quantityMismatch("Jumlah melebihi sisa pinjaman yang belum kembali");
             return { item, lot, qty, id: crypto.randomUUID() };

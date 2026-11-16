@@ -40,13 +40,14 @@ export async function processRMStockImportJob(
 
   const validRows = cache.rows.filter((r) => r.errors.length === 0);
 
-  const barcodes = [...new Set(validRows.map((r) => r.barcode))];
+  const skus = [...new Set(validRows.map((r) => r.sku))];
   const locations = [...new Set(validRows.map((r) => r.location))];
 
+  // Items with the RM role outside Trash (IM2); the writer checks again under the item lock (N3).
   const [rms, warehouses] = await Promise.all([
-    prisma.rawMaterial.findMany({
-      where: { barcode: { in: barcodes }, deleted_at: null },
-      select: { id: true, barcode: true },
+    prisma.item.findMany({
+      where: { sku: { in: skus }, deleted_at: null, rm_detail: { is: { removed_at: null } } },
+      select: { id: true, sku: true },
     }),
     prisma.warehouse.findMany({
       where: {
@@ -59,9 +60,7 @@ export async function processRMStockImportJob(
       select: { id: true, slug: true },
     }),
   ]);
-  const barcodeToId = new Map(
-    rms.filter((r) => r.barcode !== null).map((r) => [r.barcode!, r.id]),
-  );
+  const barcodeToId = new Map(rms.map((r) => [r.sku, r.id]));
   const locToId = new Map(warehouses.map((w) => [w.slug, w.id]));
 
   await job.updateProgress(40);
@@ -73,27 +72,27 @@ export async function processRMStockImportJob(
   for (const r of validRows) {
     // The cache comes from Redis: each row is parsed again before it reaches the writer (SEC-BE-07).
     const row = RMStockImportRowSchema.safeParse({
-      [RM_STOCK_IMPORT_HEADERS.barcode]: r.barcode,
+      [RM_STOCK_IMPORT_HEADERS.sku]: r.sku,
       [RM_STOCK_IMPORT_HEADERS.location]: r.location,
       [RM_STOCK_IMPORT_HEADERS.condition]: r.condition,
       [RM_STOCK_IMPORT_HEADERS.qty]: r.qty,
     });
     if (!row.success) {
       skipped++;
-      warnings.push(`Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — data cache tidak valid`);
+      warnings.push(`Baris SKU=${r.sku} LOCATION=${r.location} dilewati — data cache tidak valid`);
       continue;
     }
-    const rmId = barcodeToId.get(row.data[RM_STOCK_IMPORT_HEADERS.barcode]);
+    const rmId = barcodeToId.get(row.data[RM_STOCK_IMPORT_HEADERS.sku]);
     const locId = locToId.get(row.data[RM_STOCK_IMPORT_HEADERS.location]);
     if (!rmId || !locId) {
       skipped++;
       warnings.push(
-        `Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — master hilang antara preview dan execute`,
+        `Baris SKU=${r.sku} LOCATION=${r.location} dilewati — master hilang antara preview dan execute`,
       );
       continue;
     }
     bulkRows.push({
-      rm_id: rmId,
+      item_id: rmId,
       location_id: locId,
       stock_condition: row.data[RM_STOCK_IMPORT_HEADERS.condition],
       qty: row.data[RM_STOCK_IMPORT_HEADERS.qty],

@@ -35,13 +35,11 @@ export const processFGIssuanceImportJob = async (
     const multi = cache.mode === "multi";
     if (multi !== (payload.mode === "multi")) throw new Error("Mode cache tidak sesuai job import");
     const validRows = cache.rows.filter((row) => row.errors.length === 0);
-    const codes = [...new Set(validRows.map((row) => row.code))];
+    const skus = [...new Set(validRows.map((row) => row.sku))];
     const channelCodes = multi ? cache.channels!.map((channel) => channel.code) : [payload.channel_code!];
-    const [finishGoods, channels] = await Promise.all([
-        prisma.finishGood.findMany({
-            where: { code: { in: codes }, deleted_at: null, status: { not: "PENDING" } },
-            select: { id: true, code: true },
-        }),
+    // The roles and Trash state are decided under the item lock in the bulk writer (IM4).
+    const [items, channels] = await Promise.all([
+        prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true, sku: true } }),
         prisma.issuanceChannel.findMany({ where: { code: { in: channelCodes } }, select: { id: true, code: true, is_active: true } }),
     ]);
     const channelMap = new Map(channels.map((channel) => [channel.code, channel]));
@@ -49,19 +47,20 @@ export const processFGIssuanceImportJob = async (
         const channel = channelMap.get(code);
         if (!channel || !channel.is_active) throw new Error("Channel import tidak ditemukan atau tidak aktif");
     }
-    const fgMap = new Map(finishGoods.map((fg) => [fg.code, fg.id]));
+    const itemMap = new Map(items.map((item) => [item.sku, item.id]));
     const rows: BulkFGIssuanceRow[] = [];
     const warnings: string[] = [];
     let skipped = 0;
     for (const row of validRows) {
-        const fgId = fgMap.get(row.code);
-        if (!fgId) {
+        const itemId = itemMap.get(row.sku);
+        if (!itemId) {
             skipped++;
-            warnings.push(`CODE ${row.code} dilewati karena FG hilang setelah preview`);
+            warnings.push(`SKU ${row.sku} dilewati karena barang hilang setelah preview`);
             continue;
         }
         rows.push({
-            fg_id: fgId,
+            item_id: itemId,
+            sku: row.sku,
             channel_id: channelMap.get(multi ? row.channel_code! : payload.channel_code!)!.id,
             year: payload.year,
             month: payload.month,

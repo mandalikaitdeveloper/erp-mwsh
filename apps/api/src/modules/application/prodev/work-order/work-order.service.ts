@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
@@ -86,10 +87,10 @@ export const upsert = async (
             if (locked.status !== "OPEN") throw finishedProjection();
 
             const slugs = [...new Set(data.rows.map((row) => row.rm_slug))];
-            const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
-                SELECT id, slug FROM "raw_materials"
-                WHERE slug IN (${Prisma.join(slugs)}) AND is_others = false AND deleted_at IS NULL
-                ORDER BY id FOR SHARE`);
+            const found = await tx.item.findMany({ where: { slug: { in: slugs }, is_others: false, deleted_at: null }, select: { id: true, slug: true } });
+            // Item lock before the role read (D14, N3): an RM role removed meanwhile is seen.
+            const lockedItems = await lockItems(tx, found.map((rm) => rm.id));
+            const rms = found.filter((rm) => lockedItems.get(rm.id)?.rm_role === true && lockedItems.get(rm.id)?.deleted_at === null);
             if (rms.length !== slugs.length) throw new NotFoundError("Satu atau lebih bahan baku tidak ditemukan");
             const rmIdBySlug = new Map(rms.map((rm) => [rm.slug, rm.id]));
 

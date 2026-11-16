@@ -19,6 +19,8 @@ import { ResponsePurchaseRmCandidateBulkApproveSchema } from "@erp/shared/purcha
 import type { RequestUser } from "../../../../types/index.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { holdSupplierCategoryLock, runBehindSupplierCategoryLock, supplierCategoryWaiters, waitUntil } from "../../../suppliers/supplier-category-lock.fixture.js";
+import { rmItems } from "../../purchase-item.fixture.js";
+import { itemActor } from "../../../inventory/fg/fg-item.fixture.js";
 
 // T10: bulk WO approval (BR2, flow.md → Bulk WO approval). AC1, AC2, AC3, AC13, AB1, AB2, AC37,
 // AC41 (bulk side of SUPPLIER_CATEGORY), and the AC20 bulk route rows.
@@ -41,7 +43,7 @@ async function cleanup(): Promise<void> {
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { startsWith: PREFIX } } });
+    await rmItems.deleteMany({ where: { id: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
@@ -61,7 +63,7 @@ afterAll(cleanup);
 /** An RM with one preferred supplier and a WO of the test period; returns the WO. */
 async function workOrderFor(key: string, supplierId = localSupplierId, status: "DRAFT" | "APPROVED" = "DRAFT") {
     const rmId = `${PREFIX}${key}`;
-    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
+    await rmItems.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     return prisma.rMWorkOrder.create({
         data: { rm_id: rmId, month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
@@ -119,7 +121,7 @@ describe("BR2: set-based bulk approval", () => {
     test("AC13: one row per code and one valid row", async () => {
         const valid = await workOrderFor("a");
         const deletedRm = await workOrderFor("b");
-        await prisma.rawMaterial.update({ where: { id: deletedRm.rm_id }, data: { deleted_at: new Date() } });
+        await rmItems.update({ where: { id: deletedRm.rm_id }, data: { deleted_at: new Date() } });
         const finalized = await workOrderFor("c");
         await forecastFor(finalized.rm_id, "FINALIZED");
         const stale = await workOrderFor("d");
@@ -325,7 +327,7 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
         "supplier import chunk that changes source": () => importChunkOfLocalSupplier(),
         "preferred-link change of the RM": (rmSlug: string) => rmService.update(rmSlug, {
             suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, currency: "IDR", is_preferred: true }],
-        }, ACTOR),
+        }, itemActor(ACTOR)),
     } as const;
     for (const [kind, write] of Object.entries(writers)) {
         // CODE be r2 F2: the writer takes SUPPLIER_CATEGORY exclusive. Held shared (as bulk holds it), the writer must

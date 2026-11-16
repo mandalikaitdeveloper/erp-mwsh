@@ -7,6 +7,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import * as rejectService from "../../../modules/application/inventory/fg/stock/reject/reject.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { deleteItems, seedItem } from "../fg/fg-item.fixture.js";
 
 // S06: read-only condition documents (inventory-only projection) behind inventory:stock-condition:read.
 const BASE = "/api/app/inventory/stock-condition";
@@ -24,9 +25,15 @@ async function cleanup() {
     // Reversal documents reference their original (FK RESTRICT): delete them first.
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
     await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
-    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: P } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: P } } });
+    const items = await prisma.item.findMany({ where: { sku: { startsWith: P } }, select: { id: true } });
+    const itemIds = items.map((item) => item.id);
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] } });
+    const itemDocs = await prisma.stockConditionDocument.findMany({ where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] }, select: { id: true } });
+    const itemDocIds = itemDocs.map((doc) => doc.id);
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: itemDocIds } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: itemDocIds }, reversal_of_id: { not: null } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: itemDocIds } } });
+    await deleteItems({ sku: { startsWith: P } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "scr-" } } });
 }
 
@@ -43,10 +50,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     await cleanup();
-    ids.fg = (await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "scr-fg", name: "Condition FG" } })).id;
-    ids.rm = (await prisma.rawMaterial.create({ data: { barcode: `${P}RM`, slug: "scr-rm", name: "Condition RM" } })).id;
+    ids.fg = (await seedItem({ sku: `${P}FG`, slug: "scr-fg", name: "Condition FG", roles: ["FG"] })).id;
+    ids.rm = (await seedItem({ sku: `${P}RM`, slug: "scr-rm", name: "Condition RM", roles: ["RM"] })).id;
     ids.wh = (await prisma.warehouse.create({ data: { slug: "scr-wh", name: "Condition WH", type: ["FINISH_GOODS"] } })).id;
-    await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: period, qty: 10 } });
+    await prisma.itemStock.create({ data: { item_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: period, qty: 10 } });
 });
 afterEach(cleanup);
 
@@ -89,7 +96,7 @@ describe("GET /inventory/stock-condition", () => {
         const detail = ResponseStockConditionSchema.parse(((await res.json()) as { data: unknown }).data);
         expect(detail).toMatchObject({
             entity_type: "FG", from_condition: "GOOD", to_condition: "REJECT", qty: 2,
-            item: { slug: "scr-fg", code: `${P}FG`, name: "Condition FG" },
+            item: { slug: "scr-fg", sku: `${P}FG`, name: "Condition FG" },
             location: { type: "WAREHOUSE", slug: "scr-wh", name: "Condition WH" },
             balances: { from: { before: 10, after: 8 }, to: { before: 0, after: 2 } },
         });
@@ -101,19 +108,19 @@ describe("GET /inventory/stock-condition", () => {
 });
 
 describe("GET /inventory/stock-condition — RM projection", () => {
-    test("an RM document projects HOLD to GOOD with the barcode as item code", async () => {
+    test("an RM document projects HOLD to GOOD with the sku as item sku", async () => {
         const wh = await prisma.warehouse.create({ data: { slug: "scr-rm-wh", name: "Condition RM WH", type: ["RAW_MATERIAL"] } });
         const postingGroupId = crypto.randomUUID();
         const doc = await prisma.stockConditionDocument.create({ data: {
             slug: `scd-${crypto.randomUUID()}`, document_number: `SCR-${Date.now()}`, operation: "RECLASSIFY",
-            entity_type: "RM", entity_id: ids.rm, location_type: "WAREHOUSE", location_id: wh.id,
+            entity_type: "RM", entity_id: ids.rm, item_id: ids.rm, location_type: "WAREHOUSE", location_id: wh.id,
             from_condition: "HOLD", to_condition: "GOOD", qty: 2.5, occurred_on: new Date(`${today}T00:00:00.000Z`),
             reason: "Lulus QC", posting_group_id: postingGroupId, idempotency_scope: "TEST", idempotency_key: crypto.randomUUID(),
             request_hash: "a".repeat(64), created_by: ACTOR.email,
         } });
         await prisma.stockMovement.createMany({ data: [
-            { entity_type: "RM", entity_id: ids.rm, location_id: wh.id, period_month: period, type: "OUT", stock_condition: "HOLD", qty: 2.5, qty_before: 4, qty_after: 1.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
-            { entity_type: "RM", entity_id: ids.rm, location_id: wh.id, period_month: period, type: "IN", stock_condition: "GOOD", qty: 2.5, qty_before: 0, qty_after: 2.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
+            { entity_type: "RM", entity_id: ids.rm, item_id: ids.rm, location_id: wh.id, period_month: period, type: "OUT", stock_condition: "HOLD", qty: 2.5, qty_before: 4, qty_after: 1.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
+            { entity_type: "RM", entity_id: ids.rm, item_id: ids.rm, location_id: wh.id, period_month: period, type: "IN", stock_condition: "GOOD", qty: 2.5, qty_before: 0, qty_after: 2.5, reason: "QC", posting_group_id: postingGroupId, condition_document_id: doc.id, created_by: ACTOR.email },
         ] });
 
         const res = await app.request(`${BASE}/${doc.slug}`, { headers: auth(tokens.reader) });
@@ -121,7 +128,7 @@ describe("GET /inventory/stock-condition — RM projection", () => {
         const detail = ResponseStockConditionSchema.parse(((await res.json()) as { data: unknown }).data);
         expect(detail).toMatchObject({
             entity_type: "RM", from_condition: "HOLD", to_condition: "GOOD", qty: 2.5,
-            item: { slug: "scr-rm", code: `${P}RM`, name: "Condition RM" },
+            item: { slug: "scr-rm", sku: `${P}RM`, name: "Condition RM" },
             location: { type: "WAREHOUSE", slug: "scr-rm-wh", name: "Condition RM WH" },
             balances: { from: { before: 4, after: 1.5 }, to: { before: 0, after: 2.5 } },
         });

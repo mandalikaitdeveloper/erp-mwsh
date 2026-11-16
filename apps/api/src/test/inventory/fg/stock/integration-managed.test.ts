@@ -3,6 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 import * as rejectService from "../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
 import { applyFGStockImport } from "../../../../modules/application/inventory/fg/stock/import/bulk/bulk.upsert.js";
+import { deleteItems, seedItem } from "../fg-item.fixture.js";
 
 // Plan 2 (BR6, AC13, AB9): ERP FG writers refuse or skip an outlet that an integration client writes.
 const P = "IGM-";
@@ -13,20 +14,33 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year:
 const currentPeriod = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
 const managed = { statusCode: 409, code: "STOCK_LOCATION_INTEGRATION_MANAGED" };
 
+// Documents (reversals first, attachments before documents) and movements of the items of this file.
+async function cleanupDocuments() {
+    const items = await prisma.item.findMany({ where: { sku: { startsWith: P } }, select: { id: true } });
+    const itemIds = items.map((item) => item.id);
+    const docs = await prisma.stockConditionDocument.findMany({
+        where: { OR: [{ item_id: { in: itemIds } }, { entity_id: { in: itemIds } }, { created_by: ACTOR.email }] }, select: { id: true },
+    });
+    const docIds = docs.map((doc) => doc.id);
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ created_by: ACTOR.email }, { item_id: { in: itemIds } }, { entity_id: { in: itemIds } }] } });
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
+}
+
 async function cleanupRows() {
     await prisma.integrationStockLocation.deleteMany({ where: { outlet: { code: { startsWith: P } } } });
-    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR.email } });
-    await prisma.stockConditionDocument.deleteMany({ where: { created_by: ACTOR.email, reversal_of_id: { not: null } } });
-    await prisma.stockConditionDocument.deleteMany({ where: { created_by: ACTOR.email } });
-    await prisma.fGStock.deleteMany({ where: { fg_id: ids.fg } });
+    await cleanupDocuments();
+    await prisma.itemStock.deleteMany({ where: { item: { sku: { startsWith: P } } } });
 }
 
 beforeAll(async () => {
     await prisma.integrationStockLocation.deleteMany({ where: { outlet: { code: { startsWith: P } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await cleanupDocuments();
+    await deleteItems({ sku: { startsWith: P } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.integrationClient.deleteMany({ where: { code: "igm_pos" } });
-    ids.fg = (await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "igm-fg", name: "IGM FG" } })).id;
+    ids.fg = (await seedItem({ sku: `${P}FG`, slug: "igm-fg", name: "IGM FG", roles: ["FG"] })).id;
     ids.outlet = (await prisma.outlet.create({ data: { code: OUTLET_CODE, slug: "igm-outlet", name: "IGM Outlet" } })).id;
     ids.free = (await prisma.outlet.create({ data: { code: `${P}FREE`, slug: "igm-free", name: "IGM Free" } })).id;
     ids.client = (await prisma.integrationClient.create({
@@ -38,7 +52,7 @@ afterEach(cleanupRows);
 
 afterAll(async () => {
     await cleanupRows();
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await deleteItems({ sku: { startsWith: P } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.integrationClient.deleteMany({ where: { code: "igm_pos" } });
 });
@@ -46,10 +60,13 @@ afterAll(async () => {
 const assign = (outletId = ids.outlet) =>
     prisma.integrationStockLocation.create({ data: { client_id: ids.client, outlet_id: outletId, created_by: ACTOR.email } });
 const seedGood = (qty: number) =>
-    prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: currentPeriod, qty } });
-const goodQty = async (locationId = ids.outlet) => (await prisma.fGStock.findFirst({
-    where: { fg_id: ids.fg, location_id: locationId, stock_condition: "GOOD", period_month: currentPeriod },
-}))?.qty ?? null;
+    prisma.itemStock.create({ data: { item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: currentPeriod, qty } });
+const goodQty = async (locationId = ids.outlet) => {
+    const row = await prisma.itemStock.findFirst({
+        where: { item_id: ids.fg, location_id: locationId, stock_condition: "GOOD", period_month: currentPeriod },
+    });
+    return row ? Number(row.qty) : null;
+};
 
 const adjustInput = (key = crypto.randomUUID()) => ({
     fg_slug: "igm-fg", location_slug: OUTLET_CODE, mode: "IN" as const, qty: 2, reason: "IGM adjust", idempotency_key: key,
@@ -80,7 +97,7 @@ function gate() {
 }
 
 /**
- * Plan N10: the original request waits on the FG lock; a client save then waits on the outlet lock; the retry
+ * Plan N10: the original request waits on the item lock; a client save then waits on the outlet lock; the retry
  * passes its first replay check and waits behind them. After the original and the save commit, the retry
  * must answer its replay, not 409.
  */
@@ -88,7 +105,7 @@ async function retryWhileSaveAssigns<T>(run: () => Promise<T>): Promise<[T, T]> 
     const fgLock = gate();
     const fgHeld = gate();
     const holder = prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${ids.fg} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM items WHERE id = ${ids.fg} FOR UPDATE`;
         fgHeld.open();
         await fgLock.opened;
     }, { timeout: 20_000 });
@@ -204,9 +221,9 @@ describe("FG stock import at an outlet of a client (N5)", () => {
         await assign();
 
         const result = await applyFGStockImport([
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 },
-            { fg_id: ids.fg, location_id: ids.free, stock_condition: "GOOD", qty: 3 },
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", qty: 0 },
+            { item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 },
+            { item_id: ids.fg, location_id: ids.free, stock_condition: "GOOD", qty: 3 },
+            { item_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", qty: 0 },
         ], ACTOR.email, currentPeriod);
 
         expect(result).toMatchObject({ applied: 1, skipped: 1, unchanged: 1 });
@@ -227,7 +244,7 @@ describe("FG stock import at an outlet of a client (N5)", () => {
         }, { timeout: 20_000 });
         await held.opened;
 
-        const run = applyFGStockImport([{ fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 }], ACTOR.email, currentPeriod);
+        const run = applyFGStockImport([{ item_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 }], ACTOR.email, currentPeriod);
         await waitUntil(async () => (await lockWaiters()) >= 1);
         release.open();
         await save;

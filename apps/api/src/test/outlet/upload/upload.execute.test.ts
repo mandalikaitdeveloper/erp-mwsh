@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ConflictError, NotFoundError } from "../../../lib/errors.js";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import {
     acquireRedisLease,
     periodLockKey,
@@ -50,7 +51,7 @@ const sha = (bytes: string) => createHash("sha256").update(Buffer.from(bytes)).d
 
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteItemsBySkuPrefix(PREFIX);
     const keys = await redisClient.keys("outlet:json:*");
     if (keys.length > 0) await redisClient.del(...keys);
 }
@@ -60,7 +61,7 @@ beforeAll(async () => {
     process.env.OUTLET_JSON_STORAGE_DIR = storageRoot;
     await cleanup();
     await prisma.outlet.create({ data: { code: OUT, slug: "upx-out", name: "Execute Outlet" } });
-    await prisma.finishGood.create({ data: { code: FG, slug: "upx-fg", name: "Execute FG" } });
+    await createFgItem({ sku: FG, slug: "upx-fg", name: "Execute FG" });
 });
 
 afterAll(async () => {
@@ -101,12 +102,12 @@ describe("execute", () => {
         await execute("SALES", { upload_id: first.upload_id }, ACTOR);
         const next = await preview("SALES", file, ACTOR);
         const committed = await activeBytes("SALES", 2026, 10);
-        await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { sku: FG }, data: { deleted_at: new Date() } });
         try {
             await expect(execute("SALES", { upload_id: next.upload_id }, ACTOR)).rejects.toThrow(ConflictError);
             expect(await activeBytes("SALES", 2026, 10)).toBe(committed);
         } finally {
-            await prisma.finishGood.update({ where: { code: FG }, data: { deleted_at: null } });
+            await prisma.item.update({ where: { sku: FG }, data: { deleted_at: null } });
         }
     });
 

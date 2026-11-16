@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { bomDecimalToNumber, decimalProduct } from "../../../../lib/planning/recipe-bom.utils.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { lockOpenProjection, projectionNotFound, staleVersion } from "../internal/prodev.lock.shared.js";
@@ -27,7 +28,7 @@ const projectionRmIds = (projectionId: string): Prisma.Sql => Prisma.sql`
 
 const searchFilter = (search: string | undefined): Prisma.Sql =>
     search
-        ? Prisma.sql`AND (position(lower(${search}) in lower(r.name)) > 0 OR position(lower(${search}) in lower(coalesce(r.barcode, ''))) > 0)`
+        ? Prisma.sql`AND (position(lower(${search}) in lower(r.name)) > 0 OR position(lower(${search}) in lower(r.sku)) > 0)`
         : Prisma.empty;
 
 const roundQuantity = (value: Prisma.Decimal.Value): number => Math.round(Number(value));
@@ -58,11 +59,11 @@ export const list = async (
     const filter = searchFilter(query.search);
     const [pageRows, totals] = await Promise.all([
         prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            SELECT r.id FROM "raw_materials" r
+            SELECT r.id FROM "items" r
             WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}
             ORDER BY r.name, r.id LIMIT ${take} OFFSET ${skip}`),
         prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
-            SELECT COUNT(*)::int AS total FROM "raw_materials" r
+            SELECT COUNT(*)::int AS total FROM "items" r
             WHERE r.id IN (${projectionRmIds(projectionId)}) ${filter}`),
     ]);
     const total = totals[0]?.total ?? 0;
@@ -72,9 +73,9 @@ export const list = async (
     const launch = { year: projection.launch_year, month: projection.launch_month };
     const months = periodsFrom(launch, projection.horizon);
     const [rms, members, lines, forecasts, corrections, workOrders] = await Promise.all([
-        prisma.rawMaterial.findMany({
+        prisma.item.findMany({
             where: { id: { in: rmIds } },
-            select: { id: true, slug: true, name: true, barcode: true, unit: { select: { name: true } } },
+            select: { id: true, slug: true, name: true, sku: true, unit: { select: { name: true } } },
         }),
         prisma.prodevProjectionMember.findMany({
             where: { projection_id: projectionId },
@@ -134,7 +135,7 @@ export const list = async (
         const approved = orders.filter((order) => order.status === "APPROVED").reduce((sum, order) => sum.add(order.quantity), ZERO);
         return [{
             rm_slug: rm.slug,
-            rm_code: rm.barcode,
+            rm_code: rm.sku,
             rm_name: rm.name,
             uom: rm.unit?.name ?? null,
             monthly_need: months.map((period) => ({ year: period.year, month: period.month, quantity: bomDecimalToNumber(monthly.get(periodKey(period))!) })),
@@ -180,10 +181,13 @@ export const setCorrections = async (
     prisma.$transaction(async (tx) => {
         await lockOpenProjection(tx, projectionId);
         const slugs = data.rows.map((row) => row.rm_slug);
-        const rms = await tx.rawMaterial.findMany({
+        const found = await tx.item.findMany({
             where: { slug: { in: slugs }, deleted_at: null, is_others: false },
             select: { id: true, slug: true },
         });
+        // Item lock before the role read (D14, N3): an RM role removed meanwhile is seen.
+        const locked = await lockItems(tx, found.map((rm) => rm.id));
+        const rms = found.filter((rm) => locked.get(rm.id)?.rm_role === true && locked.get(rm.id)?.deleted_at === null);
         if (rms.length !== slugs.length) throw new NotFoundError("Satu atau lebih bahan baku tidak ditemukan");
         const rmIdBySlug = new Map(rms.map((rm) => [rm.slug, rm.id]));
         const existing = await tx.prodevRecommendationCorrection.findMany({

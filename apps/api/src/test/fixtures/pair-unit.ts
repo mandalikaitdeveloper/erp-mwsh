@@ -1,7 +1,8 @@
 import prisma from "../../config/prisma.js";
 
-// The FG/RM pair trigger (fg_rm_pair_invariant, FG README P11) needs one non-empty unit on both
-// sides of a pair. Fixtures that pair an FG and an RM give both this unit.
+// Item master (plan N4, migrated in T3): the old FG/RM pair is one item, so "one unit for both sides of a
+// pair" (old FG README P11) holds by construction. Fixtures that need a non-empty unit on an item with
+// both roles give it this unit.
 const PAIR_TEST_UNIT_SLUG = "test-pair-unit";
 
 export async function pairTestUnitId(): Promise<number> {
@@ -13,9 +14,9 @@ export async function pairTestUnitId(): Promise<number> {
     return unit.id;
 }
 
-/** Sets the pair test unit on an FG that is about to get a paired RM, and returns the unit id for the RM. */
-export async function givePairUnit(fgId: string): Promise<number> {
+/** Sets the pair test unit on an item (the id of an FG item, or of a dual-role item) and returns the unit id. */
+export async function givePairUnit(itemId: string): Promise<number> {
     const unitId = await pairTestUnitId();
-    await prisma.finishGood.update({ where: { id: fgId }, data: { unit_id: unitId } });
+    await prisma.item.update({ where: { id: itemId }, data: { unit_id: unitId } });
     return unitId;
 }

@@ -35,29 +35,28 @@ export const processRMIssuanceImportJob = async (
     );
     if (!cache || cache.valid <= 0) throw new Error("Cache tidak ditemukan atau tidak ada baris valid");
 
-    const barcodes = [...new Set(cache.rows.filter((r) => r.errors.length === 0).map((r) => r.barcode))];
-    const [rawMaterials, channel] = await Promise.all([
-        prisma.rawMaterial.findMany({
-            where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
-            select: { id: true, barcode: true },
-        }),
+    const skus = [...new Set(cache.rows.filter((r) => r.errors.length === 0).map((r) => r.sku))];
+    // The roles, Trash state, and `is_others` are decided under the item lock in the bulk writer (IM4).
+    const [items, channel] = await Promise.all([
+        prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true, sku: true } }),
         prisma.issuanceChannel.findUnique({ where: { code: payload.channel_code } }),
     ]);
     if (!channel || !channel.is_active) throw new Error("Channel import tidak ditemukan atau tidak aktif");
-    const rmMap = new Map(rawMaterials.map((rm) => [rm.barcode, rm.id]));
+    const itemMap = new Map(items.map((item) => [item.sku, item.id]));
     const rows: BulkRMIssuanceRow[] = [];
     const warnings: string[] = [];
     let skipped = 0;
     for (const row of cache.rows) {
         if (row.errors.length > 0) continue;
-        const rmId = row.rm_slug ? undefined : rmMap.get(row.barcode);
-        if (!rmId) {
+        const itemId = itemMap.get(row.sku);
+        if (!itemId) {
             skipped++;
-            warnings.push(`BARCODE ${row.barcode} dilewati karena RM hilang atau tidak eligible setelah preview`);
+            warnings.push(`SKU ${row.sku} dilewati karena barang hilang atau tidak eligible setelah preview`);
             continue;
         }
         rows.push({
-            rm_id: rmId,
+            item_id: itemId,
+            sku: row.sku,
             channel_id: channel.id,
             year: payload.year,
             month: payload.month,

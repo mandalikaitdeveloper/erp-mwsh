@@ -5,6 +5,7 @@ import prisma from "../../config/prisma.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ResponseIntegrationOutletStockSchema } from "@erp/shared/integration/outlet-stock/outlet-stock.schema";
 import { flushRedis } from "../setup.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../inventory/fg/fg-item.fixture.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
 
 const PREFIX = "itstk-";
@@ -35,14 +36,14 @@ const get = async (query = "", code = OUTLET_CODE, headers = stockAuth): Promise
 };
 
 const cleanup = async () => {
-    // fg_stocks ikut terhapus (onDelete: Cascade dari FinishGood).
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await deleteItems({ slug: { startsWith: PREFIX } });
+    await deleteItemLeftovers("ITSTK-");
     await prisma.outlet.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await cleanupIntegrationClients();
 };
 
 const stock = (fg: string, period: Date, qty: number, updated_at: Date, location = outletId, stock_condition: "GOOD" | "REJECT" = "GOOD") =>
-    prisma.fGStock.create({ data: { fg_id: fgId[fg]!, location_id: location, period_month: period, qty, updated_at, stock_condition } });
+    prisma.itemStock.create({ data: { item_id: fgId[fg]!, location_id: location, period_month: period, qty, updated_at, stock_condition } });
 
 beforeAll(async () => {
     await cleanup();
@@ -51,12 +52,15 @@ beforeAll(async () => {
     catalogAuth = (await createIntegrationClientWithKey({ code: "stockcatalog" })).authHeader;
     outletId = (await prisma.outlet.create({ data: { code: OUTLET_CODE, slug: `${PREFIX}outlet`, name: "IT Stock Outlet" } })).id;
     await prisma.outlet.create({ data: { code: "ITSTK-DEL", slug: `${PREFIX}outlet-del`, name: "IT Stock Outlet deleted", deleted_at: at(1) } });
-    for (const key of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-        const fg = await prisma.finishGood.create({
-            data: { code: `ITSTK-${key.toUpperCase()}`, slug: `${PREFIX}${key}`, name: `IT Stock ${key}`, deleted_at: key === "d" ? at(1) : null },
+    for (const key of ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]) {
+        const fg = await seedItem({
+            sku: `ITSTK-${key.toUpperCase()}`, slug: `${PREFIX}${key}`, name: `IT Stock ${key}`, deleted_at: key === "d" ? at(1) : null,
+            roles: key === "j" ? ["RM"] : ["FG"],
         });
         fgId[key] = fg.id;
     }
+    // i: the FG role was removed; j: an RM-only item. Neither is a catalog FG, so neither lists stock (T19).
+    await prisma.finishGoodDetail.update({ where: { item_id: fgId.i! }, data: { removed_at: at(2) } });
     await stock("a", month(0), 5, at(1));
     await stock("a", month(0), 100, at(40), OTHER_LOCATION); // lokasi lain dengan FG sama
     await stock("b", month(-1), 7, at(2));                    // bulan ini kosong → qty 0, bulan lalu tidak dibawa (rm-stock BR10)
@@ -67,6 +71,8 @@ beforeAll(async () => {
     await stock("h", month(-1), 4, at(9));                    // baris lama, bukan as-of
     await stock("h", month(0), 6, at(5));                     // as-of
     await stock("h", month(0), 9, at(60), outletId, "REJECT"); // REJECT bulan ini, bukan stok tersedia
+    await stock("i", month(0), 8, at(70));                    // role FG dilepas
+    await stock("j", month(0), 3, at(80));                    // hanya role RM
     // f: tanpa data stok
 });
 beforeEach(flushRedis);
@@ -126,20 +132,20 @@ describe("GET /outlets/{code}/stock — without fg_codes", () => {
     test("an adjust between two pages changes last_updated_at on the next page", async () => {
         const first = await get("take=1");
         expect(first.body.data.last_updated_at).toBe(at(5).toISOString());
-        const row = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: fgId.a!, location_id: outletId, period_month: month(0) } });
-        await prisma.fGStock.update({ where: { id: row.id }, data: { qty: 8, updated_at: at(50) } });
+        const row = await prisma.itemStock.findFirstOrThrow({ where: { item_id: fgId.a!, location_id: outletId, period_month: month(0) } });
+        await prisma.itemStock.update({ where: { id: row.id }, data: { qty: 8, updated_at: at(50) } });
         const second = await get(`take=1&cursor=${first.body.data.next_cursor}`);
         expect(second.body.data.last_updated_at).toBe(at(50).toISOString());
-        await prisma.fGStock.update({ where: { id: row.id }, data: { qty: 5, updated_at: at(1) } });
+        await prisma.itemStock.update({ where: { id: row.id }, data: { qty: 5, updated_at: at(1) } });
     });
 
     test("a correction to an older month does not change qty, updated_at or last_updated_at (spec A11)", async () => {
-        const old = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: fgId.h!, location_id: outletId, period_month: month(-1) } });
-        await prisma.fGStock.update({ where: { id: old.id }, data: { qty: 40 } }); // @updatedAt = now()
+        const old = await prisma.itemStock.findFirstOrThrow({ where: { item_id: fgId.h!, location_id: outletId, period_month: month(-1) } });
+        await prisma.itemStock.update({ where: { id: old.id }, data: { qty: 40 } }); // @updatedAt = now()
         const res = await get("fg_codes=ITSTK-H");
         expect(res.body.data.items).toEqual([{ fg_slug: `${PREFIX}h`, fg_code: "ITSTK-H", fg_name: "IT Stock h", qty: 6, updated_at: at(5).toISOString() }]);
         expect(res.body.data.last_updated_at).toBe(at(5).toISOString());
-        await prisma.fGStock.update({ where: { id: old.id }, data: { qty: 4, updated_at: at(9) } });
+        await prisma.itemStock.update({ where: { id: old.id }, data: { qty: 4, updated_at: at(9) } });
     });
 });
 
@@ -152,7 +158,22 @@ describe("GET /outlets/{code}/stock — negative balance (BR19)", () => {
             expect(res.status).toBe(200);
             expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}f`, -1], [`${PREFIX}h`, 6]]);
         } finally {
-            await prisma.fGStock.delete({ where: { id: row.id } });
+            await prisma.itemStock.delete({ where: { id: row.id } });
+        }
+    });
+});
+
+describe("GET /outlets/{code}/stock — balance above 32 bits (T19, IM8)", () => {
+    test("item_stocks.qty is Decimal(18,2): a balance past 2^31 is read as a whole number, not a cast error", async () => {
+        const row = await stock("f", month(0), 3_000_000_000, at(1));
+        try {
+            const res = await get("fg_codes=ITSTK-F");
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.items.map((i) => [i.fg_code, i.qty])).toEqual([["ITSTK-F", 3_000_000_000]]);
+            expect((await get()).body.data.items.find((i) => i.fg_code === "ITSTK-F")?.qty).toBe(3_000_000_000);
+        } finally {
+            await prisma.itemStock.delete({ where: { id: row.id } });
         }
     });
 });
@@ -187,6 +208,13 @@ describe("GET /outlets/{code}/stock — with fg_codes (spec U5/U7)", () => {
         expect(res.status).toBe(422);
         expect(res.body.code).toBe("VALIDATION_ERROR");
         expect(res.body.details).toEqual([{ code: "custom", path: ["fg_codes"], message: "FG code tidak dikenal: ITSTK-Z, ITSTK-D, ITSTK-Y" }]);
+    });
+
+    test("an item whose FG role was removed, or that never had one, is 422 like a deleted FG (T19)", async () => {
+        const res = await get("fg_codes=ITSTK-A,ITSTK-I,ITSTK-J");
+
+        expect(res.status).toBe(422);
+        expect(res.body.details).toEqual([{ code: "custom", path: ["fg_codes"], message: "FG code tidak dikenal: ITSTK-I, ITSTK-J" }]);
     });
 
     test("fg_codes with take or cursor is 422", async () => {

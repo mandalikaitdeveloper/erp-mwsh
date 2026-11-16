@@ -4,6 +4,7 @@ import { getValidated, hasPerm } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { GetUploadedFile } from "../../../../../lib/get.file.js";
 import * as importService from "./import.service.js";
+import { importActorKeysOf } from "../../shared/item-import.shared.js";
 import type { RequestExecuteRMImportDTO, ParamRMImportDTO } from "./import.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
@@ -24,7 +25,14 @@ export const getPreviewHandler = async (c: Context) => {
 export const executeHandler = async (c: Context) => {
     const { import_id, mode } = getValidated<RequestExecuteRMImportDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await importService.execute(import_id, mode ?? "update", actorEmail, hasPerm(c, "supplier:fragrance:read"), hasPerm(c, "inventory:rm-forecast:write"));
+    const data = await importService.execute(
+        import_id,
+        mode ?? "update",
+        actorEmail,
+        hasPerm(c, "supplier:fragrance:read"),
+        hasPerm(c, "inventory:rm-forecast:write"),
+        importActorKeysOf((key) => hasPerm(c, key)),
+    );
     await logActivity(
         c,
         "CREATE",

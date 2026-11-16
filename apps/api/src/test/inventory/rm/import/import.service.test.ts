@@ -5,6 +5,7 @@ import { redisClient } from "../../../../config/redis.js";
 import { rmImportQueue } from "../../../../modules/application/inventory/rm/import/queue/rm-import.queue.js";
 import * as csv from "../../../../lib/csv.js";
 import prisma from "../../../../config/prisma.js";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../../fg/fg-item.fixture.js";
 
 const IMPORT_ID = "11111111-2222-3333-4444-555555555555";
 
@@ -32,7 +33,7 @@ describe("RM Import Service (Task 4)", () => {
         expect(res.total).toBe(1);
         expect(res.valid).toBe(1);
         expect(res.invalid).toBe(0);
-        expect(res.rows[0]!.barcode).toBe("RM-001");
+        expect(res.rows[0]!.sku).toBe("RM-001");
         expect(res.rows[0]!.supplier).toBeNull();
         expect(res.rows[0]!.slug).toBeNull();
         expect(res.rows[0]!.warnings).toBeDefined();
@@ -92,7 +93,7 @@ describe("RM Import Service (Task 4)", () => {
             ["MATERIAL NAME", "CATEGORY", "UOM", "CURRENCY"],
             ["Kain", "Kain", "Meter", "IDR"],
         ]);
-        await expect(preview(Buffer.from("dummy"), "owner@test.local")).rejects.toThrow(/Header wajib 'BARCODE' tidak ditemukan/i);
+        await expect(preview(Buffer.from("dummy"), "owner@test.local")).rejects.toThrow(/Header wajib 'SKU' tidak ditemukan/i);
     });
 
     test("preview throws PayloadTooLargeError (413) when upload > IMPORT_MAX_ROWS", async () => {
@@ -266,12 +267,17 @@ describe("RM Import Service (Task 4)", () => {
     // ── Identity matrix integration tests (hit real DB) ──────────────────────────
 
     describe("RM Import Preview — identity matrix", () => {
+        // Item master (T6): an item with the RM role; the old BARCODE header is the SKU alias (IM1b).
+        const createRM = (input: { data: { slug: string; name: string; barcode: string; deleted_at?: Date } }) =>
+            seedItem({ sku: input.data.barcode, slug: input.data.slug, name: input.data.name, roles: ["RM"], deleted_at: input.data.deleted_at ?? null });
+
         afterEach(async () => {
-            await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "MAT-" } } });
+            await deleteItems({ sku: { startsWith: "MAT-" } });
+            await deleteItemLeftovers("MAT-");
         });
 
         test("case 1: SLUG empty + BARCODE exists → warning 'akan di-update'", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-c1", name: "Kain C1", barcode: "MAT-C1-001" },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([
@@ -283,7 +289,7 @@ describe("RM Import Service (Task 4)", () => {
             const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
             expect(res.valid).toBe(1);
-            expect(res.rows[0]!.warnings).toContain("Barcode sudah ada — akan di-update");
+            expect(res.rows[0]!.warnings).toContain("SKU sudah ada — akan di-update");
             expect(res.rows[0]!.errors).toHaveLength(0);
         });
 
@@ -297,12 +303,12 @@ describe("RM Import Service (Task 4)", () => {
             const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
             expect(res.valid).toBe(1);
-            expect(res.rows[0]!.warnings).toContain("Barcode baru — akan di-create");
+            expect(res.rows[0]!.warnings).toContain("SKU baru — akan di-create");
             expect(res.rows[0]!.errors).toHaveLength(0);
         });
 
         test("case 3: SLUG found + BARCODE same → no error, no warning", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-c3", name: "Kain C3", barcode: "MAT-C3-001" },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([
@@ -319,7 +325,7 @@ describe("RM Import Service (Task 4)", () => {
         });
 
         test("case 4: SLUG found + BARCODE differs + new barcode free → warning barcode change", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-c4", name: "Kain C4", barcode: "MAT-C4-OLD" },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([
@@ -331,15 +337,15 @@ describe("RM Import Service (Task 4)", () => {
             const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
             expect(res.valid).toBe(1);
-            expect(res.rows[0]!.warnings.some(w => w.includes("BARCODE berubah"))).toBe(true);
+            expect(res.rows[0]!.warnings.some(w => w.includes("SKU berubah"))).toBe(true);
             expect(res.rows[0]!.errors).toHaveLength(0);
         });
 
         test("case 5: SLUG found + BARCODE taken by another RM → error", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-c5a", name: "RM A", barcode: "MAT-C5-A" },
             });
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-c5b", name: "RM B", barcode: "MAT-C5-B" },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([
@@ -351,7 +357,7 @@ describe("RM Import Service (Task 4)", () => {
             const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
             expect(res.invalid).toBe(1);
-            expect(res.rows[0]!.errors).toContain("BARCODE sudah dipakai RM lain");
+            expect(res.rows[0]!.errors).toContain("SKU sudah dipakai barang lain");
         });
 
         test("case 6: SLUG not in DB → error with actionable message", async () => {
@@ -368,7 +374,7 @@ describe("RM Import Service (Task 4)", () => {
         });
 
         test("restore notice: SLUG empty + BARCODE exists + deleted_at != null → restore warning", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-del", name: "Deleted RM", barcode: "MAT-DEL-001", deleted_at: new Date() },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([
@@ -400,11 +406,11 @@ describe("RM Import Service (Task 4)", () => {
         });
 
         test("count valid/invalid computed AFTER matrix (case 5 row becomes invalid after matrix)", async () => {
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-post", name: "RM Post", barcode: "MAT-POST-B" },
             });
             // Row passes Zod but fails matrix (case 5)
-            await prisma.rawMaterial.create({
+            await createRM({
                 data: { slug: "kain-mat-post2", name: "RM Post 2", barcode: "MAT-POST-A" },
             });
             spyOn(csv, "ParseCSV").mockReturnValueOnce([

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../config/redis.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
@@ -23,28 +24,34 @@ import {
 } from "./import.schema.js";
 import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service.js";
 import { isAmbiguousNumberText } from "@erp/shared/lib/ambiguous-number";
+import { normalizeSkuHeader } from "../../../shared/item-import.shared.js";
 
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
 
-type RawCell = { code: string; location: string; qty: string };
+type RawCell = { sku: string; location: string; qty: string };
 
 // The template writes `'` before an item id that starts with a formula prefix (S18).
 // Strip one such `'` so the downloaded template re-imports.
 const stripFormulaEscape = (value: string): string => (/^'[=+\-@]/.test(value) ? value.slice(1) : value);
 
-// Stock opname template: CODE + one column per FG warehouse slug or outlet code (one row per item).
-// Every cell sets the GOOD balance; REJECT changes only through its own documents.
+// Items the FG stock import may write: an active FG role, outside Trash (IM2).
+const FG_STOCK_ITEM_WHERE: Prisma.ItemWhereInput = { deleted_at: null, fg_detail: { is: { removed_at: null } } };
+
+// Stock opname template: SKU + one column per FG warehouse slug or outlet code (one row per item).
+// The old header CODE is read as SKU (IM1b). Every cell sets the GOOD balance; REJECT changes only
+// through its own documents.
 function locationColumnCells(
-  headers: string[],
+  rawHeaders: string[],
   dataRows: string[][],
   locationByUpper: Map<string, string>,
   ambiguous: Set<string>,
 ): RawCell[] {
-  const codeIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.code);
+  const headers = normalizeSkuHeader(rawHeaders);
+  const codeIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.sku);
   const columns = headers.flatMap((header, index) => (index === codeIdx ? [] : [{ header, index }]));
   if (codeIdx < 0 || columns.length === 0) {
-    throw new BadRequestError("Format file harus CODE diikuti kode gudang FG / kode outlet");
+    throw new BadRequestError("Format file harus SKU diikuti kode gudang FG / kode outlet");
   }
   const seen = new Set<string>();
   const resolved = columns.map(({ header, index }) => {
@@ -61,7 +68,7 @@ function locationColumnCells(
   return dataRows.flatMap((r) =>
     resolved.flatMap(({ location, index }) => {
       const qty = r[index] ?? "";
-      return qty.trim() ? [{ code: stripFormulaEscape(r[codeIdx] ?? ""), location, qty }] : [];
+      return qty.trim() ? [{ sku: stripFormulaEscape(r[codeIdx] ?? ""), location, qty }] : [];
     }),
   );
 }
@@ -73,8 +80,8 @@ const csvCell = (value: string): string => {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
-// Stock opname template: CODE + one empty column per active non-QC FG warehouse (no outlets),
-// one row per active Finish Good. Re-imports unchanged (empty cell = not counted).
+// Stock opname template: SKU + one empty column per active non-QC FG warehouse (no outlets),
+// one row per active item with the FG role. Re-imports unchanged (empty cell = not counted).
 export const template = async (): Promise<Buffer> => {
   const [warehouses, fgs] = await Promise.all([
     prisma.warehouse.findMany({
@@ -82,16 +89,16 @@ export const template = async (): Promise<Buffer> => {
       select: { slug: true },
       orderBy: { slug: "asc" },
     }),
-    prisma.finishGood.findMany({
-      where: { deleted_at: null },
-      select: { code: true },
-      orderBy: { code: "asc" },
+    prisma.item.findMany({
+      where: FG_STOCK_ITEM_WHERE,
+      select: { sku: true },
+      orderBy: { sku: "asc" },
     }),
   ]);
   const empty = warehouses.map(() => "");
   const lines = [
-    [FG_STOCK_IMPORT_HEADERS.code, ...warehouses.map((w) => w.slug)].map(csvCell).join(","),
-    ...fgs.map((f) => [csvCell(f.code), ...empty].join(",")),
+    [FG_STOCK_IMPORT_HEADERS.sku, ...warehouses.map((w) => w.slug)].map(csvCell).join(","),
+    ...fgs.map((f) => [csvCell(f.sku), ...empty].join(",")),
   ];
   return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
 };
@@ -140,7 +147,7 @@ export const preview = async (
 
   const parsedRows = cells.map((cell) => {
     const rowObj = {
-      [FG_STOCK_IMPORT_HEADERS.code]: cell.code,
+      [FG_STOCK_IMPORT_HEADERS.sku]: cell.sku,
       [FG_STOCK_IMPORT_HEADERS.location]: cell.location,
       [FG_STOCK_IMPORT_HEADERS.condition]: "GOOD",
       [FG_STOCK_IMPORT_HEADERS.qty]: cell.qty,
@@ -148,7 +155,7 @@ export const preview = async (
     const parsed = FGStockImportRowSchema.safeParse(rowObj);
     if (!parsed.success) {
       return {
-        code: rowObj[FG_STOCK_IMPORT_HEADERS.code],
+        sku: rowObj[FG_STOCK_IMPORT_HEADERS.sku],
         location: rowObj[FG_STOCK_IMPORT_HEADERS.location],
         condition: rowObj[FG_STOCK_IMPORT_HEADERS.condition],
         qty: 0,
@@ -156,7 +163,7 @@ export const preview = async (
       };
     }
     return {
-      code: parsed.data[FG_STOCK_IMPORT_HEADERS.code],
+      sku: parsed.data[FG_STOCK_IMPORT_HEADERS.sku],
       location: parsed.data[FG_STOCK_IMPORT_HEADERS.location],
       condition: parsed.data[FG_STOCK_IMPORT_HEADERS.condition],
       qty: parsed.data[FG_STOCK_IMPORT_HEADERS.qty],
@@ -167,32 +174,33 @@ export const preview = async (
     };
   });
 
-  const pairKey = (r: { code: string; location: string; condition: string }) => `${r.code}|${r.location}|${r.condition}`;
+  const pairKey = (r: { sku: string; location: string; condition: string }) => `${r.sku}|${r.location}|${r.condition}`;
   const pairCounts = new Map<string, number>();
   for (const r of parsedRows) {
     if (r.errors.length === 0) pairCounts.set(pairKey(r), (pairCounts.get(pairKey(r)) ?? 0) + 1);
   }
 
-  const codes = [...new Set(parsedRows.map((r) => r.code).filter(Boolean))];
-  const fgs = await prisma.finishGood.findMany({
-    where: { code: { in: codes }, deleted_at: null },
-    select: { code: true },
+  // One batch read (D09): only an active item with the FG role takes an FG stock row.
+  const skus = [...new Set(parsedRows.map((r) => r.sku).filter(Boolean))];
+  const fgs = await prisma.item.findMany({
+    where: { sku: { in: skus }, ...FG_STOCK_ITEM_WHERE },
+    select: { sku: true },
   });
-  const knownCodes = new Set(fgs.map((f) => f.code));
+  const knownCodes = new Set(fgs.map((f) => f.sku));
 
   const rows: FGStockImportPreviewRow[] = parsedRows.map((r) => {
     const errors = [...r.errors];
     if (errors.length === 0) {
       if ((pairCounts.get(pairKey(r)) ?? 0) > 1)
-        errors.push(`Baris duplikat untuk CODE '${r.code}' di lokasi '${r.location}'`);
-      if (!knownCodes.has(r.code))
-        errors.push(`FG dengan CODE '${r.code}' tidak ditemukan`);
+        errors.push(`Baris duplikat untuk SKU '${r.sku}' di lokasi '${r.location}'`);
+      if (!knownCodes.has(r.sku))
+        errors.push(`Barang FG dengan SKU '${r.sku}' tidak ditemukan`);
       if (!knownLocations.has(r.location))
         errors.push(`Lokasi '${r.location}' tidak ditemukan`);
       else if (qcLocations.has(r.location))
         errors.push(`Lokasi '${r.location}' adalah gudang QC_INCOMING; saldonya hanya berubah melalui dokumen QC`);
     }
-    return { code: r.code, location: r.location, condition: r.condition, qty: r.qty, errors };
+    return { sku: r.sku, location: r.location, condition: r.condition, qty: r.qty, errors };
   });
 
   const valid = rows.filter((r) => r.errors.length === 0).length;

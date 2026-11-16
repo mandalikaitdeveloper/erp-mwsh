@@ -8,6 +8,7 @@ import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/pur
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
+import { rmItems } from "../../purchase-item.fixture.js";
 
 const ACTOR = "po-amend@test.local";
 const RM_ID = "rm-po-amend-001";
@@ -38,8 +39,8 @@ async function cleanup() {
     }
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
-    if (warehouseId) await prisma.rMStock.deleteMany({ where: { location_id: warehouseId } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
+    if (warehouseId) await prisma.itemStock.deleteMany({ where: { location_id: warehouseId } });
+    await rmItems.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
     if (snapshotIds.length) { await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: snapshotIds.splice(0) } } }); }
 }
@@ -48,7 +49,7 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: "PO-AMD-SUP", slug: "po-amend-supplier", name: "PO Amend Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
     supplierId = supplier.id;
-    await prisma.rawMaterial.createMany({ data: [
+    await rmItems.createMany({ data: [
         { id: RM_ID, slug: RM_ID, barcode: "RM-PO-AMD-1", name: "RM Amend 1", is_others: false, updated_by: ACTOR },
         { id: RM2_ID, slug: RM2_ID, barcode: "RM-PO-AMD-2", name: "RM Amend 2", is_others: false, updated_by: ACTOR },
     ] });

@@ -2,8 +2,9 @@ import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { prisma } from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/rm/sheet/sheet.service.js";
+import { deleteItemLeftovers, deleteItems, itemActor } from "../../fg/fg-item.fixture.js";
 
-const EXPECTED_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
+const EXPECTED_HEADERS = ["SKU", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
 
 const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange" as any);
 const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);
@@ -12,7 +13,8 @@ const deleteRowSpy   = spyOn(GoogleSheetsClient.prototype, "deleteRow" as any);
 
 async function cleanupSH() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material: { name: { startsWith: "SH-RM-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "SH-RM-" } } });
+    await deleteItems({ sku: { startsWith: "SH-RM-" } });
+    await deleteItemLeftovers("SH-RM-");
     await prisma.rawMaterialSheetSyncFailure.deleteMany();
 }
 
@@ -34,13 +36,13 @@ afterEach(cleanupSH);
 
 async function createTestRM() {
     const { create } = await import("../../../../modules/application/inventory/rm/rm.service.js");
-    return create({ name: "SH-RM-001", unit: "KG" }, "test@test.local");
+    return create({ sku: "SH-RM-001", name: "SH-RM-001", unit: "KG" }, itemActor("test@test.local"));
 }
 
 describe("handle — upsert (new row)", () => {
     test("appends row when slug not in sheet", async () => {
         const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const dbRM = await prisma.item.findFirst({ where: { slug: rm.slug } });
 
         await handle({ action: "upsert", rawMaterialId: dbRM!.id });
 
@@ -53,7 +55,7 @@ describe("handle — upsert (new row)", () => {
 
     test("auto-resolves existing failures on successful upsert", async () => {
         const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const dbRM = await prisma.item.findFirst({ where: { slug: rm.slug } });
         await prisma.rawMaterialSheetSyncFailure.create({
             data: {
                 raw_material_id: dbRM!.id, action: "upsert",
@@ -73,7 +75,7 @@ describe("handle — upsert (new row)", () => {
 describe("handle — upsert (existing row)", () => {
     test("writes B-M when slug found at row n", async () => {
         const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const dbRM = await prisma.item.findFirst({ where: { slug: rm.slug } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "B1:M1") return [EXPECTED_HEADERS];
@@ -94,7 +96,7 @@ describe("handle — upsert (existing row)", () => {
 describe("handle — delete", () => {
     test("deletes row when slug found", async () => {
         const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const dbRM = await prisma.item.findFirst({ where: { slug: rm.slug } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "B1:M1") return [EXPECTED_HEADERS];
@@ -128,7 +130,7 @@ describe("handle — delete", () => {
 describe("handle — error cases", () => {
     test("throws ServiceUnavailableError on header mismatch", async () => {
         const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const dbRM = await prisma.item.findFirst({ where: { slug: rm.slug } });
 
         readRangeSpy.mockImplementation(async () => [["WRONG", "HEADERS"]]);
 
@@ -136,8 +138,10 @@ describe("handle — error cases", () => {
             .rejects.toThrow("Sheet header mismatch");
     });
 
-    test("throws NotFoundError when RM not in DB for upsert", async () => {
-        await expect(handle({ action: "upsert", rawMaterialId: "00000000-0000-0000-0000-000000000099" }))
-            .rejects.toThrow("not found in DB");
+    test("an upsert for an item that is gone writes nothing, as the FG sheet does (T6)", async () => {
+        await handle({ action: "upsert", rawMaterialId: "00000000-0000-0000-0000-000000000099" });
+
+        expect(appendRangeSpy).not.toHaveBeenCalled();
+        expect(writeRangeSpy).not.toHaveBeenCalled();
     });
 });

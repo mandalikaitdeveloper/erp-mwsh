@@ -4,26 +4,39 @@ import type { SupplierSource, SupplierCurrency } from "@prisma/client";
 import { pickPreferredSupplier, rmToDataRow } from "../../../../modules/application/inventory/rm/sheet/sheet.utils.js";
 import type { RMSheetWithRelations } from "../../../../modules/application/inventory/rm/sheet/sheet.utils.js";
 
-function makeRM(overrides: Partial<RMSheetWithRelations> = {}): RMSheetWithRelations {
+type RMOverrides = {
+    barcode?: string;
+    name?: string;
+    min_stock?: Prisma.Decimal | null;
+    is_others?: boolean;
+    raw_mat_category?: RMSheetWithRelations["category"];
+    raw_mat_categories_id?: number | null;
+    unit?: RMSheetWithRelations["unit"];
+    supplier_materials?: RMSheetWithRelations["supplier_materials"];
+};
+
+// Item master (T6): the sheet row reads `items` plus the RM role row; `barcode` here is the SKU (IM1b).
+function makeRM(overrides: RMOverrides = {}): RMSheetWithRelations {
+    const now = new Date();
+    const id = "550e8400-e29b-41d4-a716-446655440000";
     return {
-        id:                    "550e8400-e29b-41d4-a716-446655440000",
-        slug:                  "test-rm",
-        barcode:               "RM-001",
-        name:                  "Test Material",
-        min_stock:             new Prisma.Decimal("10"),
-        unit_id:               1,
-        raw_mat_categories_id: 1,
-        paired_fg_id:          null,
-        updated_by:            "user@test.local",
-        created_at:            new Date(),
-        updated_at:            new Date(),
-        deleted_at:            null,
-        is_others:       false,
-        unit:                  { id: 1, name: "KG", slug: "kg" },
-        raw_mat_category:      { id: 1, name: "Kain", slug: "kain", created_at: new Date(), updated_at: new Date() },
-        supplier_materials: [],
-        ...overrides,
-    };
+        id,
+        sku:         overrides.barcode ?? "RM-001",
+        slug:        "test-rm",
+        name:        overrides.name ?? "Test Material",
+        status:      "ACTIVE",
+        category_id: overrides.raw_mat_categories_id === null ? null : 1,
+        unit_id:     1,
+        is_others:   overrides.is_others ?? false,
+        updated_by:  "user@test.local",
+        created_at:  now,
+        updated_at:  now,
+        deleted_at:  null,
+        unit:        overrides.unit !== undefined ? overrides.unit : { id: 1, name: "KG", slug: "kg" },
+        category:    overrides.raw_mat_category !== undefined ? overrides.raw_mat_category : { id: 1, name: "Kain", slug: "kain", created_at: now, updated_at: now },
+        rm_detail:   { item_id: id, min_stock: overrides.min_stock !== undefined ? overrides.min_stock : new Prisma.Decimal("10"), removed_at: null, created_at: now, updated_at: now },
+        supplier_materials: overrides.supplier_materials ?? [],
+    } as RMSheetWithRelations; // reason: test literal of the Prisma payload; extra Unit columns differ per schema version
 }
 
 function makeSupplierMaterial(overrides: Partial<{
@@ -85,9 +98,24 @@ describe("rmToDataRow", () => {
         expect(row[0]).toBe("RM-XYZ"); // B
     });
 
-    test("col B: null barcode returns empty string", () => {
-        const row = rmToDataRow(makeRM({ barcode: null }));
-        expect(row[0]).toBe("");
+    test("col B: the SKU of the item (IM1b: SKU is never empty)", () => {
+        const row = rmToDataRow(makeRM());
+        expect(row[0]).toBe("RM-001");
+    });
+
+    test("S18: a text cell that starts with =, +, -, or @ gets a ' prefix; numbers and fixed values stay", () => {
+        const supplier = makeSupplierMaterial({ is_preferred: true });
+        const row = rmToDataRow(makeRM({
+            barcode: "=HYPERLINK(\"http://x\")",
+            name: "+cmd",
+            raw_mat_category: { id: 1, name: "-Kategori", slug: "kategori", created_at: new Date(), updated_at: new Date() },
+            unit: { id: 1, name: "@unit", slug: "unit" },
+            supplier_materials: [{ ...supplier, supplier: { ...supplier.supplier, code: "=SUP" } }],
+        }));
+
+        expect(row.slice(0, 5)).toEqual(["'=HYPERLINK(\"http://x\")", "'-Kategori", "'+cmd", "'@unit", "'=SUP"]);
+        expect(row[6]).toBe("50000");
+        expect(row[10]).toBe("LOCAL");
     });
 
     test("col C: category name", () => {
@@ -111,7 +139,7 @@ describe("rmToDataRow", () => {
     });
 
     test("col E: null unit returns empty string", () => {
-        const row = rmToDataRow(makeRM({ unit: null, unit_id: null }));
+        const row = rmToDataRow(makeRM({ unit: null }));
         expect(row[3]).toBe("");
     });
 

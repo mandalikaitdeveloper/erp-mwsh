@@ -5,18 +5,19 @@ import { createDraft } from "../../../modules/application/purchase/po/po.service
 import { softDelete as softDeleteFinishGood } from "../../../modules/application/inventory/fg/fg.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData as submitPurchaseOrder } from "./po-gate.fixture.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { itemActor } from "../../inventory/fg/fg-item.fixture.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // T6 rest: held-lock races of submit and approve (AC15 submit and approve rows, AC44), the
 // closed-month rule at approve (AC38), and the FG destination check at approve (AC42).
 
 const RUN = Date.now().toString(36).slice(-6);
 const RM_ID = `rm-pra-${RUN}`;
-const FG_SLUG = `fg-pra-${RUN}`;
+const FG_SLUG = RM_ID;
 const ACTOR = "publish-races@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 let workOrderId = 0;
-let fgId = "";
+const fgId = RM_ID;
 
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: `PRA${RUN}` } }, select: { id: true } });
@@ -31,8 +32,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
-    await prisma.finishGood.deleteMany({ where: { slug: FG_SLUG } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: `PRA${RUN}` } });
     await prisma.warehouse.deleteMany({ where: { slug: { in: [`pra-rm-${RUN}`, `pra-fg-${RUN}`] } } });
 }
@@ -40,9 +40,8 @@ async function cleanup(): Promise<void> {
 beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: `PRA${RUN}`, slug: `pra-${RUN}`, name: `PRA ${RUN}`, source: "LOCAL", currency: "IDR" } });
-    const fg = await prisma.finishGood.create({ data: { code: FG_SLUG.toUpperCase(), slug: FG_SLUG, name: `PRA FG ${RUN}`, status: "ACTIVE", updated_by: ACTOR } });
-    fgId = fg.id;
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
+    // One item holds both roles (IM2): the old RM and its paired FG are one row now.
+    await rmItems.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false, roles: ["FG", "RM"] } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
     await prisma.warehouse.create({ data: { slug: `pra-rm-${RUN}`, name: `PRA RM ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
@@ -195,11 +194,11 @@ describe("AC38: the closed month at submit and approve", () => {
 });
 
 describe("AC42: approve checks the FG destination", () => {
-    test("a pending PO to an FG warehouse whose RM lost its FG pair stays pending with 422 PO_FG_DESTINATION_ITEM", async () => {
+    test("a pending PO to an FG warehouse whose RM lost its FG role stays pending with 422 PO_FG_DESTINATION_ITEM", async () => {
         const slug = await gateReadyDraft(100, "fg");
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { manual_reason: "FG" } });
         const submitted = await submit(slug, 1);
-        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { paired_fg_id: null } });
+        await prisma.finishGoodDetail.update({ where: { item_id: RM_ID }, data: { removed_at: new Date() } });
 
         await expect(approve(slug, submitted.version)).rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
 
@@ -211,20 +210,20 @@ describe("AC42: approve checks the FG destination", () => {
 });
 
 describe("AC44: FG soft delete against submit and approve of a PO to an FG warehouse", () => {
-    const fgDeleted = async (): Promise<boolean> => (await prisma.finishGood.findUniqueOrThrow({ where: { id: fgId } })).deleted_at !== null;
+    const fgDeleted = async (): Promise<boolean> => (await prisma.item.findUniqueOrThrow({ where: { id: fgId } })).deleted_at !== null;
     const completeFgDraft = async (): Promise<string> => {
         const slug = await gateReadyDraft(100, "fg");
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { manual_reason: "FG" } });
         return slug;
     };
-    const deleteFirst = (holder: Client) => holder.query("UPDATE finish_goods SET deleted_at = NOW() WHERE id = $1", [fgId]).then(() => undefined);
+    const deleteFirst = (holder: Client) => holder.query("UPDATE items SET deleted_at = NOW() WHERE id = $1", [fgId]).then(() => undefined);
 
-    test("delete commits first: submit waits, then 422 PO_FG_DESTINATION_ITEM", async () => {
+    test("Trash commits first: submit waits, then 422 (the item left the active set)", async () => {
         const slug = await completeFgDraft();
 
         const [outcome] = await raceAgainstHeldTransaction(deleteFirst, [{ start: () => submit(slug, 1), waitersAfter: 1 }]);
 
-        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, code: "PO_FG_DESTINATION_ITEM" } });
+        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, message: "Purchase Order belum lengkap" } });
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
     });
 
@@ -234,7 +233,7 @@ describe("AC44: FG soft delete against submit and approve of a PO to an FG wareh
         // The held WO lock parks submit after its FG FOR SHARE lock; the delete then waits on submit.
         const [submitted, deleted] = await raceAgainstHeldTransaction(lockWorkOrder, [
             { start: () => submit(slug, 1), waitersAfter: 1 },
-            { start: () => softDeleteFinishGood(FG_SLUG, ACTOR), waitersAfter: 2 },
+            { start: () => softDeleteFinishGood(FG_SLUG, itemActor(ACTOR)), waitersAfter: 2 },
         ]);
 
         expect(submitted).toMatchObject({ ok: true, value: { status: "PENDING_APPROVAL" } });
@@ -248,7 +247,7 @@ describe("AC44: FG soft delete against submit and approve of a PO to an FG wareh
 
         const [outcome] = await raceAgainstHeldTransaction(deleteFirst, [{ start: () => approve(slug, pending.version), waitersAfter: 1 }]);
 
-        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, code: "PO_FG_DESTINATION_ITEM" } });
+        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, message: "Purchase Order belum lengkap" } });
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
     });
 
@@ -258,7 +257,7 @@ describe("AC44: FG soft delete against submit and approve of a PO to an FG wareh
 
         const [ordered, deleted] = await raceAgainstHeldTransaction(lockWorkOrder, [
             { start: () => approve(slug, pending.version), waitersAfter: 1 },
-            { start: () => softDeleteFinishGood(FG_SLUG, ACTOR), waitersAfter: 2 },
+            { start: () => softDeleteFinishGood(FG_SLUG, itemActor(ACTOR)), waitersAfter: 2 },
         ]);
 
         expect(ordered).toMatchObject({ ok: true, value: { status: "ORDERED" } });

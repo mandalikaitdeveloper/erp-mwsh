@@ -2,11 +2,12 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import * as supplierService from "../../modules/application/suppliers/supplier.service.js";
 import { bulkUpsertSuppliers, type BulkSupplierRow } from "../../modules/application/suppliers/import/bulk/bulk.upsert.js";
+import { rmItems } from "../purchase/purchase-item.fixture.js";
 
 const PREFIX = "SCD-";
 
 async function cleanup() {
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: PREFIX } } });
+    await rmItems.deleteMany({ where: { name: { startsWith: PREFIX } } });
     await prisma.supplier.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -17,7 +18,7 @@ async function idrSupplierWithIdrLink() {
     const supplier = await prisma.supplier.create({
         data: { code: "SCD-SUP", slug: "scd-sup", name: `${PREFIX}Supplier`, country: "ID", source: "LOCAL", currency: "IDR" },
     });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "scd-rm", name: `${PREFIX}RM` } });
+    const rm = await rmItems.create({ data: { slug: "scd-rm", name: `${PREFIX}RM` } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 185000, currency: "IDR" } });
     return supplier;
 }

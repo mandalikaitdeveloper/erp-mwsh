@@ -3,7 +3,12 @@ import { prisma } from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { GoogleSheetsClient } from "../../../../../lib/google-sheets.js";
 import { NotFoundError, ServiceUnavailableError, ConflictError } from "../../../../../lib/errors.js";
-import { fgToDataRow } from "./sheet.utils.js";
+import { FG_SHEET_INCLUDE, fgToDataRow } from "./sheet.utils.js";
+import { resolveItemId } from "../../shared/item-resolve.shared.js";
+import type { Prisma } from "@prisma/client";
+
+/** The FG view: an item not in Trash with an active FG role (IM2). */
+const LIVE_FG = { deleted_at: null, fg_detail: { is: { removed_at: null } } } satisfies Prisma.ItemWhereInput;
 import { chunkArray } from "../import/bulk/bulk.upsert.js";
 import { enqueueFGSheetResyncAll, RESYNC_ALL_JOB_ID, getQueue } from "./sheet.queue.js";
 import { enqueueFGSheetSync } from "../../../../../queues/fg-sheet.queue.js";
@@ -43,13 +48,12 @@ export const handle = async (payload: FGSheetRecordSyncJobDTO): Promise<void> =>
     }
 
     if (payload.action === "upsert") {
-        const fg = await prisma.finishGood.findUnique({
-            where:   { id: payload.fgId },
-            include: { size: true, category: true, unit: true, forecast_param: true },
+        // The item can leave the FG view (Trash, FG role removed, clean) after the mutation enqueues this
+        // job; its delete job follows. An obsolete upsert returns, like the idempotent delete path.
+        const fg = await prisma.item.findFirst({
+            where:   { id: payload.fgId, ...LIVE_FG },
+            include: FG_SHEET_INCLUDE,
         });
-        // The record can be deleted after the mutation enqueues this job but
-        // before the worker starts it. The delete path is already idempotent;
-        // an obsolete upsert must be treated the same way to avoid retry noise.
         if (!fg) return;
 
         const slugs    = await client.readRange(SLUG_COLUMN_RANGE);
@@ -63,7 +67,8 @@ export const handle = async (payload: FGSheetRecordSyncJobDTO): Promise<void> =>
             await client.writeRange(rowDataRange(sheetRow), [dataRow]);
         }
     } else {
-        const fg = await prisma.finishGood.findUnique({ where: { id: payload.fgId } });
+        // IM20: Trash or FG role removal; the item row still holds the slug of the sheet row.
+        const fg = await prisma.item.findUnique({ where: { id: payload.fgId }, select: { slug: true } });
         if (!fg) return; // hard-gone: biarkan; resync-all berikutnya membersihkan
         const slugs    = await client.readRange(SLUG_COLUMN_RANGE);
         const rowIndex = slugs.findIndex((row) => row[0] === fg.slug);
@@ -81,9 +86,13 @@ export const handle = async (payload: FGSheetRecordSyncJobDTO): Promise<void> =>
 
 export const resyncOne = async (slug: string): Promise<ResponseEnqueueFGSheetSyncDTO> => {
     if (!env.FG_SHEET_SYNC_ENABLED) throw new ServiceUnavailableError("Sheet sync nonaktif");
-    const fg = await prisma.finishGood.findUnique({ where: { slug } });
+    // The slug of the FG menu: canonical, then the FG legacy slug (IM21). An item that never had the FG role is 404.
+    const id = await resolveItemId(prisma, slug, "FG");
+    const fg = id
+        ? await prisma.item.findFirst({ where: { id, fg_detail: { isNot: null } }, select: { id: true, deleted_at: true, fg_detail: { select: { removed_at: true } } } })
+        : null;
     if (!fg) throw new NotFoundError("Finish Goods tidak ditemukan");
-    const action = fg.deleted_at !== null ? "delete" : "upsert";
+    const action = fg.deleted_at !== null || fg.fg_detail?.removed_at != null ? "delete" : "upsert";
     await enqueueFGSheetSync({ action, fgId: fg.id });
     return { fgId: fg.id, jobId: `${action}-${fg.id}`, state: "queued" };
 };
@@ -99,7 +108,7 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedFGSheetDTO> =>
     if (total === 0) return { enqueued: 0, total: 0 };
 
     const fgIds     = [...new Set(failures.map((f) => f.fg_id))];
-    const existing  = await prisma.finishGood.findMany({ where: { id: { in: fgIds } }, select: { id: true } });
+    const existing  = await prisma.item.findMany({ where: { id: { in: fgIds } }, select: { id: true } });
     const existSet  = new Set(existing.map((fg) => fg.id));
 
     const orphanIds = fgIds.filter((id) => !existSet.has(id));
@@ -123,10 +132,11 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedFGSheetDTO> =>
 
 export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => {
     const client = getClient();
-    const fgs = await prisma.finishGood.findMany({
-        where:   { deleted_at: null },
-        include: { size: true, category: true, unit: true, forecast_param: true },
-        orderBy: { code: "asc" },
+    // Every item in the FG view, keyed by its canonical slug (also the release rekey, flow.md IM20).
+    const fgs = await prisma.item.findMany({
+        where:   LIVE_FG,
+        include: FG_SHEET_INCLUDE,
+        orderBy: { sku: "asc" },
     });
     const total = fgs.length;
 

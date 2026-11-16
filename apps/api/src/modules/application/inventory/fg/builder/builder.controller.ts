@@ -20,16 +20,13 @@ const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => 
     }
     const hasNewRM = items.some((item) => item.mode === "NEW");
     const hasExistingRM = items.some((item) => item.mode === "EXISTING");
-    const suppliers = [
-        ...(body.paired_rm_suppliers ?? []),
-        ...items.flatMap((item) => (item.mode === "NEW" ? item.rm.suppliers ?? [] : [])),
-    ];
+    const suppliers = items.flatMap((item) => (item.mode === "NEW" ? item.rm.suppliers ?? [] : []));
 
     const need: string[] = [];
     if (body.fg.forecast_group) need.push(PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage);
-    if (body.create_paired_rm || hasNewRM) need.push(PERMISSIONS.inventory.rmWrite);
+    if (hasNewRM) need.push(PERMISSIONS.inventory.rmWrite);
     if (hasExistingRM) need.push(PERMISSIONS.inventory.rmRead);
-    if (body.create_paired_rm || items.length > 0) need.push(PERMISSIONS.forecastRecipe.write);
+    if (items.length > 0) need.push(PERMISSIONS.forecastRecipe.write);
     if (suppliers.some((s) => s.supplier != null)) need.push(PERMISSIONS.supplier.create);
 
     for (const perm of new Set(need)) {
@@ -57,9 +54,8 @@ export const createHandler = async (c: Context) => {
 
     await logActivity(
         c, "CREATE",
-        `Created FG ${body.fg.code} via builder (paired RM: ${data.paired_rm_slug ? "ya" : "tidak"}, ` +
-        `${data.created_rm_slugs.length} bahan baru, ${data.recipe_item_count} item resep, ` +
-        `count_fg_stock_in_rm_planning=${data.fg.count_fg_stock_in_rm_planning})`,
+        `Created FG ${body.fg.sku.replace(/[\r\n\t]/g, " ")} via builder (` +
+        `${data.created_rm_slugs.length} bahan baru, ${data.recipe_item_count} item resep)`,
     );
 
     // Mirror fg.controller: planning parameters are only returned to callers

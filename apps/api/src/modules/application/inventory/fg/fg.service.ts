@@ -4,7 +4,7 @@ import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/groupi
 import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange, groupingChangesMembership } from "../shared/fg-group.shared.js";
 import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../shared/prodev-member.shared.js";
 import { Prisma } from "@prisma/client";
-import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
+import type { GENDER, ItemStatus, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import {
@@ -15,31 +15,39 @@ import {
 import {
     isPrismaUniqueError,
     isPrismaUniqueErrorOn,
-    isPrismaNotFoundError,
+    isPrismaForeignKeyError,
     isPrismaLockConflictError,
 } from "../../../../lib/prisma-errors.js";
-import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { lockItems, type LockedItem } from "../../../../lib/item-lock.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import { FG_BULK_STATUS_BLOCKED, FG_PAIRED_RM_IN_USE, FG_PAIRED_RM_IN_USE_MAX_CODES } from "./fg.schema.js";
-import { releaseRawMaterialPair, trashRawMaterial, restoreRawMaterial, enqueueRawMaterialTrashSync, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
+import { FG_BULK_STATUS_BLOCKED } from "./fg.schema.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
     QueryFGDTO,
     ResponseFGExportRowsDTO,
     ResponseFGCleanDTO,
-    FGPairedRmInUseDetailsDTO,
     FGBulkStatusBlockedDetailsDTO,
     RequestFGBulkStatusDTO,
     ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
-import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { assertPairConsistent, lockPairForFg, throwPairWriteError } from "../shared/pair-invariant.shared.js";
-import { pairRmInTx, throwPairRmError, type PairRmAccess, type PairRmOutcome } from "../shared/pair-rm.shared.js";
-import { enqueueRMSheetSync } from "../rm/sheet/sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
-
-const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
+import {
+    assertFragranceSharedWrite,
+    assertRoleKeys,
+    hasRoleKeys,
+    itemNotFound,
+    itemRoles,
+    itemSkuLocked,
+    itemSkuTaken,
+    type ItemActor,
+    type ItemRoleFlags,
+} from "../shared/item-access.shared.js";
+import { resolveItemId, resolveItemIds } from "../shared/item-resolve.shared.js";
+import { enqueueItemSheetSync, NO_ROLE } from "../shared/item-sheet.shared.js";
+import { writeCatalogTombstones } from "../shared/item-tombstone.shared.js";
+import { removeAnchorGroupItem, type RemovedAnchorGroupItem } from "../shared/rm-trash.shared.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import ExcelJS from "exceljs";
 import {
@@ -47,92 +55,105 @@ import {
     EXPORT_COLUMN_KEYS,
 } from "./import/import.schema.js";
 
+/*
+ * FG menu on the item master (docs/modules/inventory/item-master, plan T3): the FG menu reads and writes
+ * items with an active FG role (`finish_good_details.removed_at IS NULL`). Writers resolve the slug
+ * (canonical first, then the FG legacy slug, IM21), lock the item (IM4, lib/item-lock.ts), then read the
+ * roles and check the keys of every active role (IM5), the fragrance guard (IM19), and Prodev (IM12).
+ * No writer touches the frozen old tables (IM16).
+ */
+
+const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "sku"]);
+const NOT_FOUND = "Finish Good tidak ditemukan";
+
 export const FG_INCLUDE = {
-    size: true,
     category: true,
     unit: true,
-    forecast_param: { include: { forecast_group: true } },
-    paired_rm: { select: { slug: true, barcode: true, name: true, deleted_at: true } },
-} satisfies Prisma.FinishGoodInclude;
+    fg_detail: { include: { size: true, forecast_param: { include: { forecast_group: true } } } },
+    rm_detail: { select: { removed_at: true } },
+} satisfies Prisma.ItemInclude;
 
-export type FGWithRelations = Prisma.FinishGoodGetPayload<{
+export type FGWithRelations = Prisma.ItemGetPayload<{
     include: typeof FG_INCLUDE;
 }>;
 
-export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
-    code: fg.code,
-    slug: fg.slug,
-    name: fg.name,
-    forecast_group: fg.forecast_param?.forecast_group
-        ? {
-              id: fg.forecast_param.forecast_group.id,
-              name: fg.forecast_param.forecast_group.name,
-              role: fg.forecast_param.forecast_role,
-          }
-        : null,
-    gender: fg.gender,
-    status: fg.status,
-    size: fg.size?.size ?? null,
-    category: fg.category?.name ?? null,
-    unit: fg.unit?.name ?? null,
-    description: fg.description ?? null,
-    is_others: fg.is_others,
-    updated_by: fg.updated_by ?? null,
-    created_at: fg.created_at,
-    updated_at: fg.updated_at,
-    deleted_at: fg.deleted_at,
-    forecast_param: fg.forecast_param
-        ? {
-              z_value: fg.forecast_param.z_value?.toNumber() ?? 1.65,
-              lead_time: fg.forecast_param.lead_time ?? 30,
-              distribution_percentage:
-                  fg.forecast_param.distribution_percentage.toNumber(),
-              safety_percentage: fg.forecast_param.safety_percentage.toNumber(),
-          }
-        : null,
-    paired_rm: fg.paired_rm
-        ? {
-              slug: fg.paired_rm.slug,
-              barcode: fg.paired_rm.barcode,
-              name: fg.paired_rm.name,
-              is_deleted: fg.paired_rm.deleted_at !== null,
-          }
-        : null,
-    count_fg_stock_in_rm_planning: fg.count_fg_stock_in_rm_planning,
+const roleFlagsOf = (item: FGWithRelations): ItemRoleFlags => ({
+    fg_role: item.fg_detail !== null && item.fg_detail.removed_at === null,
+    rm_role: item.rm_detail !== null && item.rm_detail.removed_at === null,
 });
 
-const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
+// IM19: the FG view exposes no RM-only field (no supplier, price, or minimum stock).
+export const mapFGResponse = (item: FGWithRelations): ResponseFGDTO => {
+    const param = item.fg_detail?.forecast_param ?? null;
+    return {
+        sku: item.sku,
+        slug: item.slug,
+        name: item.name,
+        forecast_group: param?.forecast_group
+            ? { id: param.forecast_group.id, name: param.forecast_group.name, role: param.forecast_role }
+            : null,
+        gender: item.fg_detail?.gender ?? "UNISEX",
+        status: item.status,
+        size: item.fg_detail?.size?.size ?? null,
+        category: item.category?.name ?? null,
+        unit: item.unit?.name ?? null,
+        description: item.fg_detail?.description ?? null,
+        is_others: item.is_others,
+        updated_by: item.updated_by ?? null,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+        deleted_at: item.deleted_at,
+        forecast_param: param
+            ? {
+                  z_value: param.z_value?.toNumber() ?? 1.65,
+                  lead_time: param.lead_time ?? 30,
+                  distribution_percentage: param.distribution_percentage.toNumber(),
+                  safety_percentage: param.safety_percentage.toNumber(),
+              }
+            : null,
+        roles: itemRoles(roleFlagsOf(item)),
+    };
+};
+
+/** A live FG item: in the FG menu and not in Trash. */
+const isLiveFG = (item: LockedItem | undefined): item is LockedItem =>
+    item !== undefined && item.deleted_at === null && item.fg_role;
+
+const buildFGWhere = (query: QueryFGDTO): Prisma.ItemWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(query.status && { status: query.status as FGStatus }),
-    ...(!query.status && query.exclude_status && { status: { not: query.exclude_status as FGStatus } }),
-    ...(query.gender && { gender: query.gender as GENDER }),
+    fg_detail: {
+        is: {
+            removed_at: null,
+            ...(query.gender && { gender: query.gender as GENDER }),
+            ...(query.size_id && { size_id: query.size_id }),
+            ...(query.size !== undefined && { size: { is: { size: query.size } } }),
+        },
+    },
+    ...(query.status && { status: query.status as ItemStatus }),
+    ...(!query.status && query.exclude_status && { status: { not: query.exclude_status as ItemStatus } }),
     ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
-    ...(query.size_id && { size_id: query.size_id }),
-    ...(query.category_slug !== undefined && { category: { slug: query.category_slug } }),
-    ...(query.size !== undefined && { size: { size: query.size } }),
+    ...(query.category_slug !== undefined && { category: { is: { slug: query.category_slug } } }),
     ...(query.unit_id && { unit_id: query.unit_id }),
     ...(query.search && {
         OR: [
             { name: { contains: String(query.search), mode: "insensitive" } },
-            { code: { contains: String(query.search), mode: "insensitive" } },
+            { sku: { contains: String(query.search), mode: "insensitive" } },
         ],
     }),
 });
 
-type FGPageIdRow = { id: string };
-
 const fgInnerSortSql = (query: QueryFGDTO): Prisma.Sql => {
     switch (query.sortBy) {
-        case "code":
-            return Prisma.sql`"fg"."code"`;
+        case "sku":
+            return Prisma.sql`"i"."sku"`;
         case "name":
-            return Prisma.sql`"fg"."name"`;
+            return Prisma.sql`"i"."name"`;
         case "created_at":
-            return Prisma.sql`"fg"."created_at"`;
+            return Prisma.sql`"i"."created_at"`;
         case "updated_at":
         default:
-            return Prisma.sql`"fg"."updated_at"`;
+            return Prisma.sql`"i"."updated_at"`;
     }
 };
 
@@ -151,87 +172,91 @@ const fgGroupedOrderSql = (query: QueryFGDTO): Prisma.Sql => {
             ELSE 4
         END ASC,
         ${fgInnerSortSql(query)} ${direction},
-        "fg"."slug" ASC
+        "i"."slug" ASC
     `;
 };
 
 const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
     const filters: Prisma.Sql[] = [
         query.trash
-            ? Prisma.sql`"fg"."deleted_at" IS NOT NULL`
-            : Prisma.sql`"fg"."deleted_at" IS NULL`,
+            ? Prisma.sql`"i"."deleted_at" IS NOT NULL`
+            : Prisma.sql`"i"."deleted_at" IS NULL`,
     ];
     if (query.status)
-        filters.push(
-            Prisma.sql`"fg"."status" = CAST(${query.status} AS "FGStatus")`,
-        );
+        filters.push(Prisma.sql`"i"."status" = CAST(${query.status} AS "ItemStatus")`);
     else if (query.exclude_status)
-        filters.push(
-            Prisma.sql`"fg"."status" <> CAST(${query.exclude_status} AS "FGStatus")`,
-        );
+        filters.push(Prisma.sql`"i"."status" <> CAST(${query.exclude_status} AS "ItemStatus")`);
     if (query.gender)
-        filters.push(
-            Prisma.sql`"fg"."gender" = CAST(${query.gender} AS "GENDER")`,
-        );
+        filters.push(Prisma.sql`"d"."gender" = CAST(${query.gender} AS "GENDER")`);
     if (typeof query.is_others === "boolean")
-        filters.push(Prisma.sql`"fg"."is_others" = ${query.is_others}`);
+        filters.push(Prisma.sql`"i"."is_others" = ${query.is_others}`);
     if (query.category_id)
-        filters.push(Prisma.sql`"fg"."category_id" = ${query.category_id}`);
+        filters.push(Prisma.sql`"i"."category_id" = ${query.category_id}`);
     if (query.size_id)
-        filters.push(Prisma.sql`"fg"."size_id" = ${query.size_id}`);
+        filters.push(Prisma.sql`"d"."size_id" = ${query.size_id}`);
     if (query.category_slug !== undefined)
-        filters.push(Prisma.sql`"fg"."category_id" IN (
-            SELECT "id" FROM "finish_good_categories" WHERE "slug" = ${query.category_slug}
+        filters.push(Prisma.sql`"i"."category_id" IN (
+            SELECT "id" FROM "item_categories" WHERE "slug" = ${query.category_slug}
         )`);
     if (query.size !== undefined)
-        filters.push(Prisma.sql`"fg"."size_id" IN (
+        filters.push(Prisma.sql`"d"."size_id" IN (
             SELECT "id" FROM "finish_good_sizes" WHERE "size" = ${query.size}
         )`);
     if (query.unit_id)
-        filters.push(Prisma.sql`"fg"."unit_id" = ${query.unit_id}`);
+        filters.push(Prisma.sql`"i"."unit_id" = ${query.unit_id}`);
     if (query.search)
         filters.push(Prisma.sql`(
-            "fg"."name" ILIKE ${`%${query.search}%`}
-            OR "fg"."code" ILIKE ${`%${query.search}%`}
+            "i"."name" ILIKE ${`%${query.search}%`}
+            OR "i"."sku" ILIKE ${`%${query.search}%`}
         )`);
     return Prisma.join(filters, " AND ");
 };
 
+// The FG view: items joined to their active FG role row, with the grouping columns of the list order.
+const FG_FROM_SQL = Prisma.sql`
+    FROM "items" AS "i"
+    JOIN "finish_good_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
+    LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "i"."id"
+    LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+`;
+
+/** Reads the page rows in one batch (D09) and keeps the order of `ids`. */
+const readOrdered = async (db: Pick<PrismaClient, "item">, ids: string[]): Promise<FGWithRelations[]> => {
+    if (ids.length === 0) return [];
+    const rows = await db.item.findMany({ where: { id: { in: ids } }, include: FG_INCLUDE });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+    });
+};
+
 export const list = async (
     query: QueryFGDTO,
-    db: Pick<PrismaClient, "$queryRaw" | "finishGood"> = prisma,
+    db: Pick<PrismaClient, "$queryRaw" | "item"> = prisma,
 ): Promise<PaginatedResponse<ResponseFGDTO, QueryFGDTO>> => {
     const { skip, take } = GetPagination(
         Number(query.page ?? 1),
         Number(query.take ?? 20),
     );
-    const where = buildFGWhere(query);
 
-    const [pageIds, total] = await Promise.all([
-        db.$queryRaw<FGPageIdRow[]>`
-            SELECT "fg"."id"
-            FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
-            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+    const [pageIds, [countRow]] = await Promise.all([
+        db.$queryRaw<Array<{ id: string }>>`
+            SELECT "i"."id" ${FG_FROM_SQL}
             WHERE ${fgFilterSql(query)}
             ORDER BY ${fgGroupedOrderSql(query)}
             LIMIT ${take} OFFSET ${skip}
         `,
-        db.finishGood.count({ where }),
+        db.$queryRaw<Array<{ total: number }>>`
+            SELECT COUNT(*)::int AS "total" ${FG_FROM_SQL}
+            WHERE ${fgFilterSql(query)}
+        `,
     ]);
-    const items = await db.finishGood.findMany({
-        where: { id: { in: pageIds.map((row) => row.id) } },
-        include: FG_INCLUDE,
-    });
-    const itemById = new Map(items.map((item) => [item.id, item]));
-    const orderedItems = pageIds.flatMap((row) => {
-        const item = itemById.get(row.id);
-        return item ? [item] : [];
-    });
+    const items = await readOrdered(db, pageIds.map((row) => row.id));
 
     return {
-        items: orderedItems.map(mapFGResponse),
-        total,
+        items: items.map(mapFGResponse),
+        total: countRow?.total ?? 0,
         page: Number(query.page ?? 1),
         take,
         query,
@@ -239,156 +264,157 @@ export const list = async (
 };
 
 export const detail = async (slug: string): Promise<ResponseFGDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { slug, deleted_at: null },
-        include: FG_INCLUDE,
-    });
-    if (!fg) throw new NotFoundError("Finish Good tidak ditemukan");
-    return mapFGResponse(fg as FGWithRelations);
+    const id = await resolveItemId(prisma, slug, "FG");
+    const item = id
+        ? await prisma.item.findFirst({
+              where: { id, deleted_at: null, fg_detail: { is: { removed_at: null } } },
+              include: FG_INCLUDE,
+          })
+        : null;
+    if (!item) throw itemNotFound(NOT_FOUND);
+    return mapFGResponse(item);
 };
 
-export type FGCreateOutcome = { fg: ResponseFGDTO; pair: PairRmOutcome | null };
+const isSkuConflict = (err: unknown): boolean => isPrismaUniqueErrorOn(err, "sku");
 
-export const create = async (data: RequestFGDTO, actorEmail: string): Promise<ResponseFGDTO> =>
-    (await createWithOutcome(data, actorEmail, { canReadRm: false })).fg;
-
-/** Creates an FG, and with `paired_rm` also its pair in the same transaction (README PC1, PC2). */
-export const createWithOutcome = async (
-    data: RequestFGDTO,
-    actorEmail: string,
-    access: PairRmAccess,
-): Promise<FGCreateOutcome> => {
+/** Creates an item with the FG role (create form). The SKU is reserved in the registry in the same transaction (IM1). */
+export const create = async (data: RequestFGDTO, actor: ItemActor): Promise<ResponseFGDTO> => {
+    const id = crypto.randomUUID();
     try {
-    const result = await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+            // IM1, AB2: the registry PK serializes two creates of one SKU; the second waits and gets P2002.
+            await tx.itemSkuRegistry.create({ data: { sku: data.sku, item_id: id } });
             const sizeRec = await getOrCreateSize(tx, Number(data.size));
-            // Never feed blank/null through normalizeSlug: String(null) → "null"
-            // and String("") → "" would create literal junk master rows. An
-            // absent category stays null; an absent unit falls back to PCS.
+            // Never feed blank/null through normalizeSlug: an absent category stays null; an absent unit falls back to PCS.
             const categoryRec = data.category?.trim()
                 ? await getOrCreateCategory(tx, data.category)
                 : null;
-            const unitName = data.unit?.trim() || "PCS";
-            const unitRec = await getOrCreateUnit(tx, unitName);
+            const unitRec = await getOrCreateUnit(tx, data.unit?.trim() || "PCS");
             const slug = await generateUniqueFGSlug(tx, data.name);
 
-            const fg = await tx.finishGood.create({
+            await tx.item.create({
                 data: {
-                    code: data.code,
+                    id,
+                    sku: data.sku,
                     slug,
                     name: data.name,
-                    gender: (data.gender ?? "UNISEX") as GENDER,
-                    status: (data.status ?? "ACTIVE") as FGStatus,
-                    size_id: sizeRec.id,
+                    status: data.status ?? "ACTIVE",
                     category_id: categoryRec?.id ?? null,
                     unit_id: unitRec.id,
-                    description: data.description ?? null,
                     is_others: data.is_others ?? false,
-                    count_fg_stock_in_rm_planning: data.count_fg_stock_in_rm_planning ?? false,
-                    updated_by: actorEmail,
+                    updated_by: actor.email,
                 },
             });
-
+            await tx.finishGoodDetail.create({
+                data: {
+                    item_id: id,
+                    gender: data.gender ?? "UNISEX",
+                    size_id: sizeRec.id,
+                    description: data.description ?? null,
+                },
+            });
             await tx.finishGoodForecastParam.create({
                 data: {
-                    fg_id: fg.id,
+                    fg_id: id,
                     z_value: data.z_value != null ? Number(data.z_value) : null,
                     lead_time: data.lead_time != null ? Number(data.lead_time) : null,
-                    distribution_percentage: data.distribution_percentage != null
-                        ? Number(data.distribution_percentage)
-                        : 0,
-                    safety_percentage: data.safety_percentage != null
-                        ? Number(data.safety_percentage)
-                        : 0,
+                    distribution_percentage: data.distribution_percentage != null ? Number(data.distribution_percentage) : 0,
+                    safety_percentage: data.safety_percentage != null ? Number(data.safety_percentage) : 0,
                 },
             });
 
-            if (data.forecast_group) await assignForecastGroup(tx, fg.id, data.forecast_group, actorEmail);
+            if (data.forecast_group) await assignForecastGroup(tx, id, data.forecast_group, actor.email);
 
-            // README PC1, PC2: the new FG row first, then the RM row (P13); P1 holds for a new FG.
-            let pair: PairRmOutcome | null = null;
-            if (data.paired_rm) {
-                await lockPairForFg(tx, fg.id);
-                pair = await pairRmInTx(tx, {
-                    id: fg.id, code: fg.code, name: fg.name, unit_id: unitRec.id, unit_name: unitName,
-                }, data.paired_rm, actorEmail, access);
-            }
-
-            const full = await tx.finishGood.findUniqueOrThrow({
-                where: { id: fg.id },
-                include: FG_INCLUDE,
-            });
-
-            return {
-                response: mapFGResponse(full as FGWithRelations),
-                id: full.id,
-                pair,
-            };
-        // The RM row lock of a pair can wait for a recipe save or a PO approve (FG paired RM security F1).
+            return tx.item.findUniqueOrThrow({ where: { id }, include: FG_INCLUDE });
         }, { maxWait: 5_000, timeout: 15_000 });
-        void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
-        if (result.pair) void enqueueRMSheetSync({ action: "upsert", rawMaterialId: result.pair.rm_id });
-        return { fg: result.response, pair: result.pair };
+        enqueueItemSheetSync(result, NO_ROLE, roleFlagsOf(result));
+        return mapFGResponse(result);
     } catch (err) {
-        if (isPrismaUniqueErrorOn(err, "code"))
-            throw new BadRequestError("Kode FG sudah digunakan");
-        if (isPrismaUniqueErrorOn(err, "slug"))
-            throw new BadRequestError("Slug FG sudah digunakan");
-        if (isPrismaUniqueErrorOn(err, "paired_fg_id") || isPrismaUniqueErrorOn(err, "barcode")) return throwPairRmError(err);
-        if (isPrismaUniqueError(err))
-            throw new BadRequestError("Data FG sudah digunakan");
-        return throwPairWriteError(err);
+        if (isSkuConflict(err)) throw itemSkuTaken();
+        if (isPrismaUniqueErrorOn(err, "slug")) throw new BadRequestError("Slug FG sudah digunakan");
+        if (isPrismaUniqueError(err)) throw new BadRequestError("Data FG sudah digunakan");
+        throw err;
     }
 };
 
-type LockedFG = { id: string; status: FGStatus; is_others: boolean; count_fg_stock_in_rm_planning: boolean };
+/** A deadlock or a lock timeout aborts the transaction; nothing was written. */
+const mapLockConflict = (err: unknown): unknown =>
+    isPrismaLockConflictError(err) ? new ConflictError("Data sedang diproses. Coba lagi.") : err;
 
-/** Locks one FG row by slug (BR19). The caller then reads the Prodev membership (plan N2: group lock first, FG row second). */
-const lockFGRow = async (tx: Prisma.TransactionClient, slug: string, liveOnly = false): Promise<LockedFG | undefined> => {
-    const [row] = await tx.$queryRaw<LockedFG[]>(Prisma.sql`
-        SELECT id, status, is_others, count_fg_stock_in_rm_planning FROM "finish_goods"
-        WHERE slug = ${slug} ${liveOnly ? Prisma.sql`AND deleted_at IS NULL` : Prisma.empty}
-        FOR UPDATE
-    `);
-    return row;
+/** Resolves the slug in the FG menu and locks the item (IM4). Returns the locked item or throws 404. */
+const lockFGBySlug = async (
+    tx: Prisma.TransactionClient,
+    slug: string,
+    want: "live" | "trashed",
+    message = NOT_FOUND,
+): Promise<LockedItem> => {
+    const id = await resolveItemId(tx, slug, "FG");
+    const item = id ? (await lockItems(tx, [id])).get(id) : undefined;
+    const ok = item !== undefined && item.fg_role && (want === "live" ? item.deleted_at === null : item.deleted_at !== null);
+    if (!ok) throw itemNotFound(message);
+    return item;
 };
 
 type FGUpdateInput = Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO };
 
-/** Old and new paired FG stock setting for the activity log (FG README F3); null when the edit keeps the value. */
-export type FGSettingChange = { from: boolean; to: boolean } | null;
-
-export const update = async (slug: string, data: FGUpdateInput, actorEmail: string): Promise<ResponseFGDTO> =>
-    (await updateWithSettingChange(slug, data, actorEmail)).fg;
-
-export const updateWithSettingChange = async (
-    slug: string,
-    data: FGUpdateInput,
-    actorEmail: string,
-): Promise<{ fg: ResponseFGDTO; countFgStockInRmPlanningChange: FGSettingChange }> => {
-    // Code and slug are stable identifiers used by URLs, imports, and sheet sync.
+export const update = async (slug: string, data: FGUpdateInput, actor: ItemActor): Promise<ResponseFGDTO> => {
     const {
+        sku,
         size,
         category,
         unit,
-        code: _ignored,
+        name,
+        status,
+        is_others,
+        gender,
+        description,
+        // Create only; the update route omits it, so it never reaches here.
         forecast_group: _creationOnlyGroup,
-        // Create only (README PC3); the update route omits it, so it never reaches here.
-        paired_rm: _createOnlyPair,
         forecast_group_change,
         z_value,
         lead_time,
         distribution_percentage,
         safety_percentage,
-        ...fgFields
     } = data;
 
-        const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+        const resolvedId = await resolveItemId(tx, slug, "FG");
+        if (!resolvedId) throw itemNotFound(NOT_FOUND);
+        // Lock order: the group rows (domain locks, level 1), then the item row (level 3, IM4).
         const groupingChange = forecast_group_change !== undefined
-            ? await prepareForecastGroupChange(tx, slug, forecast_group_change, actorEmail)
+            ? await prepareForecastGroupChange(tx, resolvedId, forecast_group_change, actor.email)
             : undefined;
-        // Lock order (plan N2): the group rows above, then the FG row. Both sides of BR19 lock this row.
-        const locked = await lockFGRow(tx, slug);
-        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan");
+        const locked = (await lockItems(tx, [resolvedId])).get(resolvedId);
+        if (!isLiveFG(locked)) throw itemNotFound(NOT_FOUND);
+        const current = await tx.item.findUniqueOrThrow({
+            where: { id: locked.id },
+            select: { sku: true, name: true, category_id: true, unit_id: true },
+        });
+        // IM1a: an item with an FG role row keeps its SKU; resending the same SKU is no change.
+        if (sku !== undefined && sku !== current.sku) throw itemSkuLocked();
+
+        const sizeId = size !== undefined ? (await getOrCreateSize(tx, Number(size))).id : undefined;
+        // undefined = field omitted (unchanged); blank/null = explicit clear (FK to NULL).
+        const categoryId = category === undefined
+            ? undefined
+            : category?.trim() ? (await getOrCreateCategory(tx, category)).id : null;
+        const unitId = unit === undefined
+            ? undefined
+            : unit?.trim() ? (await getOrCreateUnit(tx, unit)).id : null;
+
+        // api.md "Permission matrix": a shared field or the status needs the write key of every active role (IM5),
+        // and fragrance access when the item has a fragrance supplier link (IM19). FG role fields need fg:write only.
+        const sharedChange =
+            (name !== undefined && name !== current.name)
+            || (categoryId !== undefined && categoryId !== current.category_id)
+            || (unitId !== undefined && unitId !== current.unit_id)
+            || (is_others !== undefined && is_others !== locked.is_others);
+        const statusChange = status !== undefined && status !== locked.status;
+        if (sharedChange || statusChange) {
+            assertRoleKeys(locked, actor, "write");
+            await assertFragranceSharedWrite(tx, [locked.id], actor);
+        }
+
         const groupingParam = forecast_group_change !== undefined
             ? await tx.finishGoodForecastParam.findUnique({
                 where: { fg_id: locked.id },
@@ -396,60 +422,30 @@ export const updateWithSettingChange = async (
             })
             : null;
         const changesProdevMember =
-            (fgFields.status !== undefined && fgFields.status !== locked.status)
-            || (fgFields.is_others !== undefined && fgFields.is_others !== locked.is_others)
+            statusChange
+            || (is_others !== undefined && is_others !== locked.is_others)
             || (forecast_group_change !== undefined && groupingChangesMembership(groupingParam, forecast_group_change));
         if (changesProdevMember) await assertNotOpenProdevMember(tx, locked.id);
-        const sizeId =
-            size !== undefined
-                ? (await getOrCreateSize(tx, Number(size))).id
-                : undefined;
-        // undefined = field omitted (leave unchanged); blank/null = explicit
-        // clear (set the FK to NULL). Never String(null)/String("") into
-        // getOrCreate, which would create "null"/"" master rows.
-        const categoryId =
-            category === undefined
-                ? undefined
-                : category?.trim()
-                    ? (await getOrCreateCategory(tx, category)).id
-                    : null;
-        const unitId =
-            unit === undefined
-                ? undefined
-                : unit?.trim()
-                    ? (await getOrCreateUnit(tx, unit)).id
-                    : null;
-        // FG README P12, P13: a unit change of a paired FG locks the paired RM after the FG and keeps one unit.
-        if (unitId !== undefined) {
-            const pair = await lockPairForFg(tx, locked.id);
-            if (pair) assertPairConsistent({ fg_unit_id: unitId, rm_unit_id: pair.rm_unit_id, rm_is_others: pair.rm_is_others });
-        }
 
-        let fg: FinishGood;
-        try {
-            fg = await tx.finishGood.update({
-                where: { slug },
-                data: {
-                    ...fgFields,
-                    size_id: sizeId,
-                    category_id: categoryId,
-                    unit_id: unitId,
-                    updated_by: actorEmail,
-                },
+        await tx.item.update({
+            where: { id: locked.id },
+            data: {
+                name,
+                status,
+                is_others,
+                category_id: categoryId,
+                unit_id: unitId,
+                updated_by: actor.email,
+            },
+        });
+        if (gender !== undefined || description !== undefined || sizeId !== undefined) {
+            await tx.finishGoodDetail.update({
+                where: { item_id: locked.id },
+                data: { gender, description, size_id: sizeId },
             });
-        } catch (err) {
-            if (isPrismaNotFoundError(err))
-                throw new NotFoundError("Finish Good tidak ditemukan");
-            throw err;
         }
 
-        const hasForecastUpdate = [
-            z_value,
-            lead_time,
-            distribution_percentage,
-            safety_percentage,
-        ].some((v) => v !== undefined);
-
+        const hasForecastUpdate = [z_value, lead_time, distribution_percentage, safety_percentage].some((v) => v !== undefined);
         if (hasForecastUpdate) {
             const parsedZValue = z_value === undefined ? undefined : z_value === null ? null : Number(z_value);
             const parsedLeadTime = lead_time === undefined ? undefined : lead_time === null ? null : Number(lead_time);
@@ -461,7 +457,7 @@ export const updateWithSettingChange = async (
                 : safety_percentage === null ? 0 : Number(safety_percentage);
 
             await tx.finishGoodForecastParam.upsert({
-                where: { fg_id: fg.id },
+                where: { fg_id: locked.id },
                 update: {
                     z_value: parsedZValue,
                     lead_time: parsedLeadTime,
@@ -469,7 +465,7 @@ export const updateWithSettingChange = async (
                     safety_percentage: parsedSafety,
                 },
                 create: {
-                    fg_id: fg.id,
+                    fg_id: locked.id,
                     z_value: parsedZValue ?? null,
                     lead_time: parsedLeadTime ?? null,
                     distribution_percentage: parsedDist ?? 0,
@@ -478,288 +474,215 @@ export const updateWithSettingChange = async (
             });
         }
 
-        if (groupingChange) await applyForecastGroupChange(tx, groupingChange, actorEmail);
+        if (groupingChange) await applyForecastGroupChange(tx, groupingChange, actor.email);
 
-        const full = await tx.finishGood.findUniqueOrThrow({
-            where: { id: fg.id },
-            include: FG_INCLUDE,
-        });
-
-        const settingChange: FGSettingChange =
-            full.count_fg_stock_in_rm_planning !== locked.count_fg_stock_in_rm_planning
-                ? { from: locked.count_fg_stock_in_rm_planning, to: full.count_fg_stock_in_rm_planning }
-                : null;
-
-        return {
-            response: mapFGResponse(full as FGWithRelations),
-            id: full.id,
-            settingChange,
-        };
-    // The pair locks can wait for a recipe save, Prodev, or a PO approve (FG paired RM security F1).
-    }, { maxWait: 5_000, timeout: 15_000 }).catch(throwPairWriteError);
-    void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
-    return { fg: result.response, countFgStockInRmPlanningChange: result.settingChange };
+        return { full: await tx.item.findUniqueOrThrow({ where: { id: locked.id }, include: FG_INCLUDE }), before: locked };
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    enqueueItemSheetSync(result.full, result.before, roleFlagsOf(result.full));
+    return mapFGResponse(result.full);
 };
 
-// Both bulk writers take the same row locks as Prodev before checking membership (BR19).
-const lockLiveFGsBySlug = (tx: Prisma.TransactionClient, slugs: string[]) =>
-    tx.$queryRaw<Array<Pick<FinishGood, "id" | "slug" | "code" | "status" | "is_others">>>(Prisma.sql`
-        SELECT id, slug, code, status, is_others FROM "finish_goods"
-        WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
-        ORDER BY id FOR UPDATE
-    `);
+type LockedFGSet = { bySlug: Map<string, LockedItem>; slugs: Map<string, { slug: string; sku: string }> };
+
+/** Resolves and locks the items of a bulk action in one statement (IM4, D14). Missing or non-live slugs stay absent. */
+const lockLiveFGsBySlug = async (tx: Prisma.TransactionClient, slugs: string[]): Promise<LockedFGSet> => {
+    const ids = await resolveItemIds(tx, slugs, "FG");
+    const locked = await lockItems(tx, [...ids.values()]);
+    const bySlug = new Map<string, LockedItem>();
+    for (const slug of slugs) {
+        const id = ids.get(slug);
+        const item = id ? locked.get(id) : undefined;
+        if (isLiveFG(item)) bySlug.set(slug, item);
+    }
+    const labels = await tx.item.findMany({
+        where: { id: { in: [...new Set([...bySlug.values()].map((item) => item.id))] } },
+        select: { id: true, slug: true, sku: true },
+    });
+    return { bySlug, slugs: new Map(labels.map((row) => [row.id, { slug: row.slug, sku: row.sku }])) };
+};
+
+const uniqueItems = (items: Iterable<LockedItem>): LockedItem[] => [...new Map([...items].map((item) => [item.id, item])).values()];
 
 export const setForecastEligibility = async (
     slugs: string[],
     isOthers: boolean,
-    actorEmail: string,
+    actor: ItemActor,
 ): Promise<{ affected: number }> => {
     if (slugs.length === 0) return { affected: 0 };
-    const { activeIds, count } = await prisma.$transaction(async (tx) => {
-        const active = await lockLiveFGsBySlug(tx, slugs);
-        const changing = active.filter((fg) => fg.is_others !== isOthers).map((fg) => fg.id);
-        if ((await findOpenProdevMemberFgIds(tx, changing)).size > 0) throw prodevOpenFgError();
-        const result = await tx.finishGood.updateMany({
-            where: { id: { in: active.map((fg) => fg.id) } },
-            data: { is_others: isOthers, updated_by: actorEmail },
+    const { live, count, labels } = await prisma.$transaction(async (tx) => {
+        const { bySlug, slugs: labelsById } = await lockLiveFGsBySlug(tx, slugs);
+        const live = uniqueItems(bySlug.values());
+        const changing = live.filter((item) => item.is_others !== isOthers);
+        // is_others is a shared field: keys of every active role (IM5), fragrance (IM19), Prodev (IM12).
+        for (const item of changing) assertRoleKeys(item, actor, "write");
+        await assertFragranceSharedWrite(tx, changing.map((item) => item.id), actor);
+        if ((await findOpenProdevMemberFgIds(tx, changing.map((item) => item.id))).size > 0) throw prodevOpenFgError();
+        const result = await tx.item.updateMany({
+            where: { id: { in: live.map((item) => item.id) } },
+            data: { is_others: isOthers, updated_by: actor.email },
         });
-        return { activeIds: active.map((fg) => fg.id), count: result.count };
-    });
-    for (const id of activeIds) {
-        void enqueueFGSheetSync({ action: "upsert", fgId: id });
-    }
+        return { live, count: result.count, labels: labelsById };
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    for (const item of live) enqueueItemSheetSync({ id: item.id, slug: labels.get(item.id)?.slug ?? "" }, item, item);
     return { affected: count };
 };
 
 export const changeBulkStatus = async (
     { slugs, status }: RequestFGBulkStatusDTO,
-    actorEmail: string,
+    actor: ItemActor,
 ): Promise<ResponseFGBulkStatusDTO & { firstChangedSlug: string | null }> => {
     const selectedSlugs = [...new Set(slugs)];
 
-    return prisma.$transaction(async (tx) => {
-        const locked = await lockLiveFGsBySlug(tx, selectedSlugs);
-        const lockedBySlug = new Map(locked.map((fg) => [fg.slug, fg]));
-        const changing = locked.filter((fg) => fg.status !== status);
-        const changingIds = changing.map((fg) => fg.id);
-        const protectedIds = await findOpenProdevMemberFgIds(tx, changingIds);
+    const result = await prisma.$transaction(async (tx) => {
+        const { bySlug, slugs: labels } = await lockLiveFGsBySlug(tx, selectedSlugs);
+        const changing = uniqueItems([...bySlug.values()].filter((item) => item.status !== status));
+        const protectedIds = await findOpenProdevMemberFgIds(tx, changing.map((item) => item.id));
 
         const blocked: FGBulkStatusBlockedDetailsDTO["blocked"] = [];
         for (const slug of selectedSlugs) {
-            const fg = lockedBySlug.get(slug);
-            if (!fg) {
-                blocked.push({ slug, code: null, reason: "UNAVAILABLE" });
-            } else if (protectedIds.has(fg.id)) {
-                blocked.push({ slug, code: fg.code, reason: "PRODEV_OPEN_MEMBER" });
-            }
+            const item = bySlug.get(slug);
+            if (!item) blocked.push({ slug, sku: null, reason: "UNAVAILABLE" });
+            else if (protectedIds.has(item.id)) blocked.push({ slug, sku: labels.get(item.id)?.sku ?? "", reason: "PRODEV_OPEN_MEMBER" });
         }
         if (blocked.length > 0) {
             throw new ConflictError("Status produk terpilih tidak dapat diubah", FG_BULK_STATUS_BLOCKED, { blocked });
         }
 
         const firstChanged = changing[0];
-        if (!firstChanged) return { changed_count: 0, firstChangedSlug: null };
+        if (!firstChanged) return { changed_count: 0, firstChangedSlug: null, changed: [], labels };
+        // IM5: the status of a dual-role item needs inventory:rm:write too; IM19 fragrance guard.
+        for (const item of changing) assertRoleKeys(item, actor, "write");
+        await assertFragranceSharedWrite(tx, changing.map((item) => item.id), actor);
 
-        const { count } = await tx.finishGood.updateMany({
-            where: { id: { in: changingIds } },
-            data: { status, updated_by: actorEmail },
+        const { count } = await tx.item.updateMany({
+            where: { id: { in: changing.map((item) => item.id) } },
+            data: { status, updated_by: actor.email },
         });
-        return { changed_count: count, firstChangedSlug: firstChanged.slug };
-    }, { maxWait: 5_000, timeout: 15_000 });
+        return { changed_count: count, firstChangedSlug: labels.get(firstChanged.id)?.slug ?? null, changed: changing, labels };
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    for (const item of result.changed) enqueueItemSheetSync({ id: item.id, slug: result.labels.get(item.id)?.slug ?? "" }, item, item);
+    return { changed_count: result.changed_count, firstChangedSlug: result.firstChangedSlug };
 };
 
 export const changeStatus = async (
     slug: string,
-    status: FGStatus,
-    actorEmail: string,
+    status: ItemStatus,
+    actor: ItemActor,
 ): Promise<ResponseFGDTO> => {
-    return prisma.$transaction(async (tx) => {
-        const locked = await lockFGRow(tx, slug);
-        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan");
-        if (locked.status !== status) await assertNotOpenProdevMember(tx, locked.id);
-        const fg = await tx.finishGood.update({
+    const result = await prisma.$transaction(async (tx) => {
+        const locked = await lockFGBySlug(tx, slug, "live");
+        if (locked.status !== status) {
+            assertRoleKeys(locked, actor, "write");
+            await assertFragranceSharedWrite(tx, [locked.id], actor);
+            await assertNotOpenProdevMember(tx, locked.id);
+        }
+        const full = await tx.item.update({
             where: { id: locked.id },
-            data: { status, updated_by: actorEmail },
+            data: { status, updated_by: actor.email },
             include: FG_INCLUDE,
         });
-        return mapFGResponse(fg as FGWithRelations);
-    });
+        return { full, before: locked };
+    }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    enqueueItemSheetSync(result.full, result.before, roleFlagsOf(result.full));
+    return mapFGResponse(result.full);
 };
-
-type PairedRmRow = { id: string; slug: string; barcode: string | null; name: string; deleted_at: Date | null };
-
-/** Locks the RM paired to an FG. Lock order FG → RM, the same as recipe save, recipe import, and Prodev (plan N3). */
-const lockPairedRm = async (tx: Prisma.TransactionClient, fgId: string, trashedOnly = false): Promise<PairedRmRow | undefined> => {
-    const [row] = await tx.$queryRaw<PairedRmRow[]>(Prisma.sql`
-        SELECT id, slug, barcode, name, deleted_at FROM "raw_materials"
-        WHERE paired_fg_id = ${fgId} ${trashedOnly ? Prisma.sql`AND deleted_at IS NOT NULL` : Prisma.empty}
-        FOR UPDATE
-    `);
-    return row;
-};
-
-/** D2: a paired RM that the recipe of another live FG uses stays live, so the FG delete is refused. */
-const assertPairedRmNotInUse = async (tx: Prisma.TransactionClient, fgId: string, rm: PairedRmRow): Promise<void> => {
-    const users = await tx.$queryRaw<Array<{ code: string; total: number }>>`
-        SELECT fg.code, COUNT(*) OVER ()::int AS total
-        FROM "fg_recipe_items" ri
-        JOIN "finish_goods" fg ON fg.id = ri.fg_id
-        WHERE ri.rm_id = ${rm.id} AND ri.fg_id <> ${fgId} AND fg.deleted_at IS NULL
-        GROUP BY fg.code
-        ORDER BY fg.code COLLATE "C"
-        LIMIT ${FG_PAIRED_RM_IN_USE_MAX_CODES}
-    `;
-    const total = users[0]?.total ?? 0;
-    if (total === 0) return;
-    const codes = users.map((user) => user.code);
-    const more = total > codes.length ? ` (dan ${total - codes.length} lainnya)` : "";
-    const details: FGPairedRmInUseDetailsDTO = { rm_slug: rm.slug, fg_codes: codes, total };
-    throw new ConflictError(
-        `RM pasangan "${rm.name}" dipakai di resep FG lain: ${codes.join(", ")}${more}. Hapus RM dari resep itu dulu.`,
-        FG_PAIRED_RM_IN_USE,
-        details,
-    );
-};
-
-/** A deadlock with PO submit or approve (RM → FG lock order) aborts the transaction; nothing was written (plan N3). */
-const mapLockConflict = (err: unknown): unknown =>
-    isPrismaLockConflictError(err) ? new ConflictError("Data sedang diproses. Coba lagi.") : err;
 
 export type FGSoftDeleteResult = {
-    fg_code: string;
+    sku: string;
     slug: string;
-    paired_rm: { id: string; slug: string; barcode: string | null; name: string } | null;
-    /** README TD2, TD4: the RM whose pair this delete released; it keeps its `deleted_at`. */
-    released_rm: { id: string; slug: string; barcode: string | null; name: string } | null;
     removed_anchor_group_item: RemovedAnchorGroupItem | null;
 };
 
-/** README TD1: `trashPairedRm` false keeps the paired RM and releases the pair. The default keeps T1–T3. */
-export const softDelete = async (
-    slug: string,
-    actorEmail: string,
-    options: { trashPairedRm?: boolean } = {},
-): Promise<FGSoftDeleteResult> => {
-    const trashPairedRm = options.trashPairedRm ?? true;
+/** Trash moves the item out of every menu (IM5): it needs the delete key of every active role. */
+export const softDelete = async (slug: string, actor: ItemActor): Promise<FGSoftDeleteResult> => {
     const result = await prisma.$transaction(async (tx) => {
-        const locked = await lockFGRow(tx, slug, true);
-        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
+        const locked = await lockFGBySlug(tx, slug, "live", "Finish Good tidak ditemukan atau sudah dihapus");
+        assertRoleKeys(locked, actor, "delete");
         await assertNotOpenProdevMember(tx, locked.id);
-        // The lock re-checks the RM row, so a parallel RM delete or restore is never read stale (L045).
-        const rm = await lockPairedRm(tx, locked.id);
-        const liveRm = trashPairedRm && rm && rm.deleted_at === null ? rm : undefined;
-        const releasedRm = !trashPairedRm && rm ? rm : undefined;
-        if (liveRm) await assertPairedRmNotInUse(tx, locked.id, liveRm);
-        const fg = await tx.finishGood.update({
+        const item = await tx.item.update({
             where: { id: locked.id },
-            data: { deleted_at: new Date(), updated_by: actorEmail },
-            select: { id: true, code: true, slug: true },
+            data: { deleted_at: new Date(), updated_by: actor.email },
+            select: { id: true, sku: true, slug: true },
         });
-        const removedItem = liveRm
-            ? await trashRawMaterial(tx, liveRm.id, actorEmail)
-            : releasedRm ? await releaseRawMaterialPair(tx, releasedRm.id, actorEmail) : null;
-        return { fg, liveRm, releasedRm, removedItem };
+        // Anchor group BR18: an item with the RM role leaves its group when it goes to Trash, as an RM delete does.
+        const removed = locked.rm_role ? await removeAnchorGroupItem(tx, locked.id) : null;
+        return { item, before: locked, removed };
     }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
-    void enqueueFGSheetSync({ action: "delete", fgId: result.fg.id });
-    if (result.liveRm) enqueueRawMaterialTrashSync("delete", result.liveRm);
-    // A released live RM stays in the sheet; refresh its row. A released RM in trash has no sheet row.
-    if (result.releasedRm && result.releasedRm.deleted_at === null) enqueueRawMaterialTrashSync("upsert", result.releasedRm);
-    const label = (rm: PairedRmRow) => ({ id: rm.id, slug: rm.slug, barcode: rm.barcode, name: rm.name });
-    return {
-        fg_code: result.fg.code,
-        slug: result.fg.slug,
-        paired_rm: result.liveRm ? label(result.liveRm) : null,
-        released_rm: result.releasedRm ? label(result.releasedRm) : null,
-        removed_anchor_group_item: result.removedItem,
-    };
+    enqueueItemSheetSync(result.item, result.before, NO_ROLE);
+    return { sku: result.item.sku, slug: result.item.slug, removed_anchor_group_item: result.removed };
 };
 
-export type FGRestoreResult = {
-    fg: ResponseFGDTO;
-    restored_rm: { id: string; barcode: string | null } | null;
-};
-
-export const restore = async (
-    slug: string,
-    actorEmail: string,
-): Promise<FGRestoreResult> => {
+/** Restore needs the delete key of every active role, as Trash (IM5; the route key is inventory:fg:delete). */
+export const restore = async (slug: string, actor: ItemActor): Promise<ResponseFGDTO> => {
     const result = await prisma.$transaction(async (tx) => {
-        const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT id FROM "finish_goods" WHERE slug = ${slug} AND deleted_at IS NOT NULL FOR UPDATE
-        `;
-        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau tidak ada di trash");
-        await tx.finishGood.update({
+        const locked = await lockFGBySlug(tx, slug, "trashed", "Finish Good tidak ditemukan atau tidak ada di trash");
+        assertRoleKeys(locked, actor, "delete");
+        const full = await tx.item.update({
             where: { id: locked.id },
-            data: { deleted_at: null, updated_by: actorEmail },
+            data: { deleted_at: null, updated_by: actor.email },
+            include: FG_INCLUDE,
         });
-        // D4: the paired RM comes back with its FG, whoever trashed it.
-        const rm = await lockPairedRm(tx, locked.id, true);
-        if (rm) await restoreRawMaterial(tx, rm.id, actorEmail);
-        const fg = await tx.finishGood.findUniqueOrThrow({ where: { id: locked.id }, include: FG_INCLUDE });
-        return { fg, rm };
+        return full;
     }, { maxWait: 5_000, timeout: 15_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
-    void enqueueFGSheetSync({ action: "upsert", fgId: result.fg.id });
-    if (result.rm) enqueueRawMaterialTrashSync("upsert", result.rm);
-    return {
-        fg: mapFGResponse(result.fg),
-        restored_rm: result.rm ? { id: result.rm.id, barcode: result.rm.barcode } : null,
-    };
+    enqueueItemSheetSync(result, NO_ROLE, roleFlagsOf(result));
+    return mapFGResponse(result);
 };
 
 /**
- * Permanently delete trashed FG. An FG that owns a FINALIZED forecast is kept
- * in trash: its forecast rows are the frozen record of a finalized period and
- * the schema cascades deletes, so purging the FG would destroy finalized data.
- * Forecast rows are locked first so a concurrent finalize cannot slip in.
+ * Clean Trash (data.md "Delete strategy"): deletes each trashed FG item that has no Restrict reference
+ * (movements, balances, forecasts, recipes, PO lines, supplier prices, Prodev, QC). Per item, under a
+ * savepoint: the catalog tombstone (IM22), the role rows (their configuration children cascade), then the
+ * item (legacy refs cascade). The SKU stays in `item_sku_registry` (IM1). A referenced item, or an item
+ * whose other role key the actor lacks (IM5), stays in Trash and counts in `skipped_count`.
  */
-export const clean = async (): Promise<ResponseFGCleanDTO> => {
-    const { purgedIds, skipped } = await prisma.$transaction(async (tx) => {
-        const trashed = await tx.finishGood.findMany({
-            where: { deleted_at: { not: null } },
-            select: { id: true },
-            orderBy: { id: "asc" },
-        });
-        if (trashed.length === 0) return { purgedIds: [], skipped: 0 };
-        const trashedIds = trashed.map((fg) => fg.id);
-        await tx.$queryRaw<Array<{ id: number }>>`
-            SELECT id FROM "forecasts"
-            WHERE fg_id IN (${Prisma.join(trashedIds)})
-            ORDER BY fg_id, year, month
-            FOR UPDATE
+export const clean = async (actor: ItemActor): Promise<ResponseFGCleanDTO> => {
+    const { purged, skipped } = await prisma.$transaction(async (tx) => {
+        const trashed = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT "i"."id" FROM "items" AS "i"
+            JOIN "finish_good_details" AS "d" ON "d"."item_id" = "i"."id" AND "d"."removed_at" IS NULL
+            WHERE "i"."deleted_at" IS NOT NULL
+            ORDER BY "i"."id"
         `;
-        // BR17 (K5): lock the trashed FG rows before reading their history. Every FG writer holds the FG row
-        // lock while it writes a movement, so clean never misses a parallel movement.
+        if (trashed.length === 0) return { purged: [], skipped: 0 };
+        const trashedIds = trashed.map((row) => row.id);
+        // Forecast rows first, so a parallel finalize cannot slip in; then the items (IM4). Every stock writer
+        // holds the item lock while it writes a movement, so clean never misses a parallel movement (BR17).
         await tx.$queryRaw`
-            SELECT id FROM finish_goods WHERE id IN (${Prisma.join(trashedIds)}) ORDER BY id FOR UPDATE
+            SELECT id FROM "forecasts" WHERE fg_id = ANY(${trashedIds}::text[]) ORDER BY fg_id, year, month FOR UPDATE
         `;
-        const protectedRows = await tx.forecast.findMany({
-            where: { fg_id: { in: trashedIds }, status: "FINALIZED" },
-            select: { fg_id: true },
-            distinct: ["fg_id"],
-        });
-        const movedRows = await tx.stockMovement.findMany({
-            where: { entity_type: "FG", entity_id: { in: trashedIds } },
-            select: { entity_id: true },
-            distinct: ["entity_id"],
-        });
-        const protectedIds = new Set([...protectedRows.map((row) => row.fg_id), ...movedRows.map((row) => row.entity_id)]);
-        const deletable = trashedIds.filter((id) => !protectedIds.has(id));
-        const purged = deletable.length > 0
-            ? await tx.$queryRaw<Array<{ id: string }>>`
-                DELETE FROM "finish_goods"
-                WHERE id IN (${Prisma.join(deletable)}) AND deleted_at IS NOT NULL
-                RETURNING id
-            `
-            : [];
-        return { purgedIds: purged.map((fg) => fg.id), skipped: protectedIds.size };
-    });
-    for (const fgId of purgedIds) {
-        void enqueueFGSheetSync({ action: "delete", fgId });
-    }
-    return { count: purgedIds.length, skipped_count: skipped };
+        const locked = await lockItems(tx, trashedIds);
+        const labels = new Map((await tx.item.findMany({ where: { id: { in: trashedIds } }, select: { id: true, slug: true } }))
+            .map((row) => [row.id, row.slug]));
+        const purged: Array<{ id: string; slug: string; before: LockedItem }> = [];
+        let skipped = 0;
+        for (const id of trashedIds) {
+            const item = locked.get(id);
+            // Restored or role removed while clean waited for the lock: not in this Trash any more.
+            if (!item || item.deleted_at === null || !item.fg_role) continue;
+            if (!hasRoleKeys(item, actor, "delete")) {
+                skipped += 1;
+                continue;
+            }
+            await tx.$executeRaw`SAVEPOINT fg_clean_item`;
+            try {
+                await writeCatalogTombstones(tx, [id]);
+                await tx.finishGoodDetail.deleteMany({ where: { item_id: id } });
+                await tx.rawMaterialDetail.deleteMany({ where: { item_id: id } });
+                await tx.item.delete({ where: { id } });
+                await tx.$executeRaw`RELEASE SAVEPOINT fg_clean_item`;
+                purged.push({ id, slug: labels.get(id) ?? "", before: item });
+            } catch (err) {
+                if (!isPrismaForeignKeyError(err)) throw err;
+                await tx.$executeRaw`ROLLBACK TO SAVEPOINT fg_clean_item`;
+                skipped += 1;
+            }
+        }
+        return { purged, skipped };
+    }, { maxWait: 10_000, timeout: 60_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    for (const item of purged) enqueueItemSheetSync(item, item.before, NO_ROLE);
+    return { count: purged.length, skipped_count: skipped };
 };
 
-export const EXPORT_MAX_ROWS = 50_000;
 const FORECAST_KEYS = new Set(["distribution", "safety", "zValue", "leadTime"]);
 
 type FGExportRow = Record<string, string | number>;
@@ -786,9 +709,9 @@ const resolveFGExportRows = async (
     const batches = selectedIds
         ? Array.from({ length: Math.ceil(selectedIds.length / 1000) }, (_, i) => selectedIds.slice(i * 1000, (i + 1) * 1000))
         : [undefined];
-    const scopedWhere = (ids: readonly string[] | undefined): Prisma.FinishGoodWhereInput =>
-        ids ? { AND: [where, { slug: { in: [...ids] } }] } : where;
-    const totals = await Promise.all(batches.map((ids) => db.finishGood.count({ where: scopedWhere(ids) })));
+    const scopedWhere = (slugs: readonly string[] | undefined): Prisma.ItemWhereInput =>
+        slugs ? { AND: [where, { slug: { in: [...slugs] } }] } : where;
+    const totals = await Promise.all(batches.map((slugs) => db.item.count({ where: scopedWhere(slugs) })));
     const total = totals.reduce((sum, count) => sum + count, 0);
     assertReportSize(total);
     if (selectedIds && total !== selectedIds.length) assertSelectedMembership(selectedIds, []);
@@ -797,48 +720,51 @@ const resolveFGExportRows = async (
         if (!groupedReport) {
             const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
             const direction = query.sortOrder === "asc" ? "asc" : "desc";
-            return db.finishGood.findMany({ where, include: FG_INCLUDE, orderBy: [{ [sortKey]: direction }, { slug: "asc" }] });
+            return db.item.findMany({ where, include: FG_INCLUDE, orderBy: [{ [sortKey]: direction }, { slug: "asc" }] });
         }
-        const orderedSlugs = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
-            SELECT "fg"."slug" FROM "finish_goods" AS "fg"
-            LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
-            LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+        const ordered = await db.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
+            SELECT "i"."id", "i"."slug" ${FG_FROM_SQL}
             WHERE ${fgFilterSql(query)}
-            ${selectedIds ? Prisma.sql`AND "fg"."slug" = ANY(${[...selectedIds]}::text[])` : Prisma.empty}
+            ${selectedIds ? Prisma.sql`AND "i"."slug" = ANY(${[...selectedIds]}::text[])` : Prisma.empty}
             ORDER BY ${fgGroupedOrderSql(query)}
         `);
-        const ids = orderedSlugs.map((row) => row.slug);
+        const ids = ordered.map((row) => row.id);
         const fetchBatches = Array.from({ length: Math.ceil(ids.length / 1000) }, (_, i) => ids.slice(i * 1000, (i + 1) * 1000));
-        const fetched = (await Promise.all(fetchBatches.map((slugs) => db.finishGood.findMany({ where: { AND: [where, { slug: { in: slugs } }] }, include: FG_INCLUDE })))).flat();
+        // L132: one array parameter per batch of 1,000 ids.
+        const fetched = (await Promise.all(fetchBatches.map((batch) => db.item.findMany({ where: { id: { in: batch } }, include: FG_INCLUDE })))).flat();
         if (selectedIds) assertSelectedMembership(selectedIds, fetched.map((row) => row.slug));
-        const bySlug = new Map(fetched.map((row) => [row.slug, row]));
-        return orderedSlugs.map(({ slug }) => {
-            const row = bySlug.get(slug);
+        const byId = new Map(fetched.map((row) => [row.id, row]));
+        return ordered.map(({ id }) => {
+            const row = byId.get(id);
             if (!row) throw new BadRequestError("Data laporan berubah. Refresh dan coba lagi.");
             return row;
         });
     };
     const items = await readItems();
 
-    const rows = items.map((fg): FGExportRow => ({
-        slug: fg.slug,
-        code: fg.code,
-        name: fg.name,
-        category: fg.category?.name ?? "",
-        gender: fg.gender,
-        size: fg.size?.size ?? "",
-        uom: fg.unit?.name ?? "",
-        distribution: fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
-        safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
-        others: fg.is_others ? "TRUE" : "FALSE",
-        zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
-        leadTime: fg.forecast_param?.lead_time ?? "",
-        status: fg.status,
-        updatedBy: fg.updated_by ?? "",
-    }));
+    const rows = items.map((item): FGExportRow => {
+        const param = item.fg_detail?.forecast_param ?? null;
+        return {
+            slug: item.slug,
+            sku: item.sku,
+            name: item.name,
+            category: item.category?.name ?? "",
+            gender: item.fg_detail?.gender ?? "",
+            size: item.fg_detail?.size?.size ?? "",
+            uom: item.unit?.name ?? "",
+            distribution: param?.distribution_percentage?.toNumber() ?? 0,
+            safety: param?.safety_percentage?.toNumber() ?? 0,
+            others: item.is_others ? "TRUE" : "FALSE",
+            zValue: param?.z_value?.toNumber() ?? "",
+            leadTime: param?.lead_time ?? "",
+            status: item.status,
+            updatedBy: item.updated_by ?? "",
+        };
+    });
 
     return { allowedKeys, rows };
 };
+
 export const exportCsv = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
@@ -855,12 +781,11 @@ export const exportCsv = async (
     rows.forEach((row) => sheet.addRow(row));
 
     const csvBuf = await workbookToCsvBuffer(wb);
-    const bom    = Buffer.from('\uFEFF', 'utf8');
+    const bom = Buffer.from("﻿", "utf8");
     return Buffer.concat([bom, csvBuf]);
 };
 
-// JSON counterpart of exportCsv for the FE's print-preview column picker — same
-// filter/column resolution, no ExcelJS/CSV wrapping.
+// JSON counterpart of exportCsv for the FE's print-preview column picker — same filter/column resolution.
 export const exportRows = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
@@ -871,10 +796,7 @@ export const exportRows = async (
             key,
             label: EXPORT_ALL_HEADERS[key as keyof typeof EXPORT_ALL_HEADERS],
         })),
-        // Unlike exportCsv (where ExcelJS's sheet.columns definition silently
-        // drops keys not listed there), rows are returned as-is here — must trim
-        // to allowedKeys ourselves or a caller without forecast perm would still
-        // receive forecast fields in the row payload even though `columns` omits them.
+        // Trim rows to allowedKeys: a caller without the forecast key never receives forecast fields.
         rows: rows.map((row) =>
             Object.fromEntries(
                 allowedKeys.map((key) => [key, row[key]] as [string, string | number]),
@@ -899,5 +821,5 @@ export const reportCsv = async (request: RequestFGReportDTO, options: { includeF
         return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
     };
     const lines = [report.columns.map((column) => escape(column.label)).join(","), ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(","))];
-    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
 };

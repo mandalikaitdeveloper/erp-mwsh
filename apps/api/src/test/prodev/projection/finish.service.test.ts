@@ -7,7 +7,7 @@ import * as forecastService from "../../../modules/application/prodev/forecast/f
 import * as recommendationService from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import * as workOrderService from "../../../modules/application/prodev/work-order/work-order.service.js";
 import { ResponseProdevFinishSchema } from "../../../modules/application/prodev/projection/finish.schema.js";
-import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
+import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths, fgx } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
@@ -33,7 +33,7 @@ async function seed() {
 }
 
 const statusOf = async (fgIds: string[]) =>
-  (await prisma.finishGood.findMany({ where: { id: { in: fgIds } }, select: { status: true } })).map((fg) => fg.status);
+  (await fgx.findMany({ where: { id: { in: fgIds } }, select: { status: true } })).map((fg) => fg.status);
 
 const upsertDraft = (projectionId: string, rmSlug: string) =>
   workOrderService.upsert(projectionId, {

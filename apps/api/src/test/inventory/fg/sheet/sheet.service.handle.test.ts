@@ -2,8 +2,9 @@ import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { prisma } from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
+import { deleteItemLeftovers, deleteItems, itemActor } from "../fg-item.fixture.js";
 
-const EXPECTED_HEADERS = ["SLUG", "CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION", "OTHERS"];
+const EXPECTED_HEADERS = ["SLUG", "SKU","SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION", "OTHERS"];
 
 const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange" as any);
 const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);
@@ -11,7 +12,7 @@ const appendRangeSpy = spyOn(GoogleSheetsClient.prototype, "appendRange" as any)
 const deleteRowSpy   = spyOn(GoogleSheetsClient.prototype, "deleteRow" as any);
 
 const BASE_FG = {
-    code:     "SH-FG-001",
+    sku:      "SH-FG-001",
     name:     "Sheet Test FG",
     size:     77701,
     category: "SH-Category",
@@ -19,9 +20,9 @@ const BASE_FG = {
 };
 
 async function cleanupSH() {
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "SH-" } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SH-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "SH-" } } });
+    await deleteItems({ sku: { startsWith: "SH-" } });
+    await deleteItemLeftovers("SH-");
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: "SH-" } } });
     await prisma.finishGoodSize.deleteMany({ where: { size: { in: [77701] } } });
     await prisma.fGSheetSyncFailure.deleteMany();
 }
@@ -45,13 +46,13 @@ afterEach(cleanupSH);
 
 async function createTestFG(overrides = {}) {
     const { create } = await import("../../../../modules/application/inventory/fg/fg.service.js");
-    return create({ ...BASE_FG, ...overrides } as any, "test@test.local");
+    return create({ ...BASE_FG, ...overrides } as any, itemActor("test@test.local"));
 }
 
 describe("handle — upsert (new row)", () => {
     test("appends row when slug not in sheet", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
         expect(dbFG).not.toBeNull();
 
         await handle({ action: "upsert", fgId: dbFG!.id });
@@ -65,7 +66,7 @@ describe("handle — upsert (new row)", () => {
 
     test("auto-resolves existing failures on successful upsert", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
         await prisma.fGSheetSyncFailure.create({
             data: {
                 fg_id: dbFG!.id, action: "upsert", error_message: "old error",
@@ -83,7 +84,7 @@ describe("handle — upsert (new row)", () => {
 describe("handle — upsert (existing row)", () => {
     test("updates B-J when slug found in sheet at row n", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "A1:J1") return [EXPECTED_HEADERS];
@@ -104,7 +105,7 @@ describe("handle — upsert (existing row)", () => {
 describe("handle — delete", () => {
     test("deletes row when slug found", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "A1:J1") return [EXPECTED_HEADERS];
@@ -124,7 +125,7 @@ describe("handle — delete", () => {
 
     test("throws on header mismatch before deleting anything", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "A1:J1") return [["WRONG", "HEADERS"]];
@@ -141,7 +142,7 @@ describe("handle — delete", () => {
 describe("handle — error cases", () => {
     test("throws on header mismatch", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.item.findFirst({ where: { sku: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "A1:J1") return [["WRONG", "HEADERS"]];

@@ -36,10 +36,10 @@ const snapshotPostingState = async (poId: string) => {
     prisma.stockMovement.count({
       where: { created_by: ACTOR },
     }),
-    prisma.rMStock.findMany({
+    prisma.itemStock.findMany({
       where: { updated_by: ACTOR },
-      orderBy: [{ rm_id: "asc" }, { period_month: "asc" }],
-      select: { rm_id: true, period_month: true, qty: true, qty_before: true },
+      orderBy: [{ item_id: "asc" }, { period_month: "asc" }],
+      select: { item_id: true, period_month: true, qty: true, qty_before: true },
     }),
   ]);
 
@@ -82,9 +82,9 @@ describe("reversal behavior", () => {
       where: { id: fixture.po_id },
       select: { status: true },
     })).toMatchObject({ status: "ORDERED" });
-    const stock = await prisma.rMStock.findUniqueOrThrow({
-      where: { rm_stock_period_unique: {
-        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, stock_condition: "GOOD", period_month: currentTestPeriod(),
+    const stock = await prisma.itemStock.findUniqueOrThrow({
+      where: { item_stock_period_unique: {
+        item_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, stock_condition: "GOOD", period_month: currentTestPeriod(),
       } },
       select: { qty: true },
     });
@@ -162,8 +162,8 @@ describe("reversal behavior", () => {
 
   test("negative current stock returns 422 and rolls back", async () => {
     const fixture = await seedReceivedPo();
-    await prisma.rMStock.updateMany({
-      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+    await prisma.itemStock.updateMany({
+      where: { item_id: fixture.rm_id, location_id: fixture.warehouse_id },
       data: { qty: 0 },
     });
     const before = await snapshotPostingState(fixture.po_id);
@@ -185,9 +185,9 @@ describe("reversal behavior", () => {
       reversalPeriod.getUTCMonth() + 1,
       1,
     ));
-    await prisma.rMStock.create({
+    await prisma.itemStock.create({
       data: {
-        rm_id: fixture.rm_id,
+        item_id: fixture.rm_id,
         location_id: fixture.warehouse_id,
         period_month: laterPeriod,
         qty: 2,
@@ -195,8 +195,8 @@ describe("reversal behavior", () => {
         updated_by: ACTOR,
       },
     });
-    const beforeStocks = await prisma.rMStock.findMany({
-      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+    const beforeStocks = await prisma.itemStock.findMany({
+      where: { item_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
       select: { period_month: true, qty: true, qty_before: true },
     });
@@ -208,8 +208,8 @@ describe("reversal behavior", () => {
       reason: "Koreksi melebihi stok periode berikutnya",
     }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
 
-    const afterStocks = await prisma.rMStock.findMany({
-      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+    const afterStocks = await prisma.itemStock.findMany({
+      where: { item_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
       select: { period_month: true, qty: true, qty_before: true },
     });
@@ -333,9 +333,9 @@ describe("reversal behavior", () => {
       reversalPeriod.getUTCMonth() + 1,
       1,
     ));
-    await prisma.rMStock.create({
+    await prisma.itemStock.create({
       data: {
-        rm_id: fixture.rm_id,
+        item_id: fixture.rm_id,
         location_id: fixture.warehouse_id,
         period_month: laterPeriod,
         qty: 10,
@@ -350,8 +350,8 @@ describe("reversal behavior", () => {
       receipt_item_slug: fixture.receipt_item_slug,
       reason: "Koreksi periode aktif",
     }, ACTOR);
-    const stocks = await prisma.rMStock.findMany({
-      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+    const stocks = await prisma.itemStock.findMany({
+      where: { item_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
     });
     expect(stocks.map((stock) => Number(stock.qty))).toEqual([0, 6]);
@@ -400,14 +400,14 @@ describe("legacy reversal and stock conditions (S05 Langkah 3, ST-10)", () => {
     const rmId = po.rm_ids[0]!;
     const target = periodMonthsBack(1);
     const current = currentTestPeriod();
-    await prisma.rMStock.createMany({ data: [
-      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: target, qty: 10, updated_by: ACTOR },
-      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "HOLD", period_month: target, qty: 3, updated_by: ACTOR },
-      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: current, qty: 12, updated_by: ACTOR },
-      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "REJECT", period_month: current, qty: 2, updated_by: ACTOR },
+    await prisma.itemStock.createMany({ data: [
+      { item_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: target, qty: 10, updated_by: ACTOR },
+      { item_id: rmId, location_id: po.warehouse_id, stock_condition: "HOLD", period_month: target, qty: 3, updated_by: ACTOR },
+      { item_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: current, qty: 12, updated_by: ACTOR },
+      { item_id: rmId, location_id: po.warehouse_id, stock_condition: "REJECT", period_month: current, qty: 2, updated_by: ACTOR },
     ] });
-    const balances = async () => (await prisma.rMStock.findMany({
-      where: { rm_id: rmId, location_id: po.warehouse_id },
+    const balances = async () => (await prisma.itemStock.findMany({
+      where: { item_id: rmId, location_id: po.warehouse_id },
       orderBy: [{ period_month: "asc" }, { stock_condition: "asc" }],
       select: { stock_condition: true, qty: true },
     })).map((row) => `${row.stock_condition}:${Number(row.qty)}`);

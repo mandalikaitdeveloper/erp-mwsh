@@ -8,6 +8,7 @@ import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft a
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRbacFixtures } from "../../fixtures/rbac.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 // #110: PO decisions follow the Position hierarchy (docs/modules/purchase/README.md BR1-BR7, AC1-AC10, AB1-AB3).
 const P = `pah-${Date.now().toString(36)}`;
@@ -74,7 +75,7 @@ async function cleanupPurchase() {
     }
     await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
     await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: created.rm } } });
+    await rmItems.deleteMany({ where: { id: { in: created.rm } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: created.wh } } });
     created.rm.length = 0;
     created.wh.length = 0;
@@ -91,7 +92,7 @@ async function pendingPo(submitterKey: string, creatorKey = submitterKey): Promi
     const submitterEmail = ids[`acc:${submitterKey}`] ? email(submitterKey) : submitterKey;
     const supplier = await prisma.supplier.create({ data: { code, slug: code.toLowerCase(), name: code, source: "LOCAL", currency: "IDR", updated_by: creatorEmail } });
     const rmId = `${code}-RM`;
-    await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId.toLowerCase(), barcode: rmId, name: rmId, is_others: false, updated_by: creatorEmail } });
+    await rmItems.create({ data: { id: rmId, slug: rmId.toLowerCase(), barcode: rmId, name: rmId, is_others: false, updated_by: creatorEmail } });
     created.rm.push(rmId);
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const maker: RequestUser = { id: "seed", role: "staff", perms: [], email: creatorEmail, is_system: true };

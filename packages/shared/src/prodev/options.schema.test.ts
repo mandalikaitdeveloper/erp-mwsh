@@ -138,7 +138,9 @@ describe("reference groups", () => {
     const { gender: _omit, ...withoutGender } = memberRow;
     expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [withoutGender] }).success).toBe(false);
     expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, gender: "ROBOT" }] }).success).toBe(false);
-    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "FAVOURITE" }] }).success).toBe(true);
+    // FAVOURITE is gone (IM3): the reference member status is ACTIVE only.
+    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "FAVOURITE" }] }).success).toBe(false);
+    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "ACTIVE" }] }).success).toBe(true);
   });
 });
 

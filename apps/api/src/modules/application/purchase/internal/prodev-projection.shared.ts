@@ -17,13 +17,13 @@ export const loadProdevProjectionLabels = async (db: Db, projectionIds: readonly
             id: true,
             status: true,
             forecast_group: { select: { name: true } },
-            members: { select: { fg: { select: { name: true } } }, orderBy: { fg_id: "asc" } },
+            members: { select: { fg: { select: { item: { select: { name: true } } } } }, orderBy: { fg_id: "asc" } },
         },
     });
     return new Map(rows.map((row) => [row.id, {
         projection_id: row.id,
         name: row.forecast_group.name,
-        fg_names: row.members.map((member) => member.fg.name).sort((left, right) => left.localeCompare(right)),
+        fg_names: row.members.map((member) => member.fg.item.name).sort((left, right) => left.localeCompare(right)),
         finished: row.status === "FINISHED",
     }]));
 };

@@ -1,33 +1,46 @@
 import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { Client, Pool, type PoolClient } from "pg";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { resolveSuppliers, syncSuppliers } from "../../../modules/application/inventory/shared/rm-write.shared.js";
 import { RequestSupplierMaterialSchema, ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
-import { givePairUnit } from "../../fixtures/pair-unit.js";
+import { deleteItemLeftovers, deleteItems, itemActor, seedItem } from "../fg/fg-item.fixture.js";
 
-const ACTOR = "rm.test@test.local";
+// Item master (T6, N9): the RM service on `items` with the RM role row. The FG pair (paired_fg) is gone:
+// an item has an FG role and an RM role instead (IM2), so the pair cases check the `roles` field.
+
+const ACTOR_EMAIL = "rm.test@test.local";
+const ACTOR = itemActor(ACTOR_EMAIL);
+const SKU_PREFIX = "RM-TEST-";
 
 const BASE_RM = {
+    sku:              "RM-TEST-SKU-PATCHOULI",
     name:             "RM-TEST-Patchouli Oil",
     unit:             "RM-Unit-KG",
     raw_mat_category: "RM-Cat-Fragrance",
 };
 
 async function cleanupRM() {
+    const items = await prisma.item.findMany({
+        where: { OR: [{ sku: { startsWith: SKU_PREFIX } }, { name: { startsWith: SKU_PREFIX } }] },
+        select: { id: true },
+    });
+    const ids = items.map((item) => item.id);
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
-    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
-    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RM-Cat-" } } });
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: ids } } });
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { in: ids } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: ids } } });
+    await deleteItems({ id: { in: ids } });
+    await deleteItemLeftovers(SKU_PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: "RM-Cat-" } } });
     await prisma.supplier.deleteMany({ where: { name: { startsWith: "RM-Supp-" } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: "RM-Unit-" } } });
 }
 
-async function createTestRM(overrides: Partial<{ name: string; min_stock: number; deleted_at: Date | null; category_slug: string; is_others: boolean }> = {}) {
+async function createTestRM(overrides: Partial<{ name: string; min_stock: number; deleted_at: Date | null; category_slug: string; is_others: boolean; roles: Array<"FG" | "RM"> }> = {}) {
     const unit = await prisma.unit.upsert({
         where: { slug: "rm-unit-kg" },
         create: { name: "RM-Unit-KG", slug: "rm-unit-kg" },
@@ -35,84 +48,71 @@ async function createTestRM(overrides: Partial<{ name: string; min_stock: number
     });
     const catSlug = overrides.category_slug ?? "rm-cat-fragrance";
     const catName = catSlug === "rm-cat-fragrance" ? "RM-Cat-Fragrance" : `RM-Cat-${catSlug}`;
-    const cat = await prisma.rawMatCategories.upsert({
+    const cat = await prisma.itemCategory.upsert({
         where: { slug: catSlug },
         create: { name: catName, slug: catSlug },
         update: {},
     });
     const name = overrides.name ?? "RM-TEST-Patchouli Oil";
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    return prisma.rawMaterial.create({
-        data: {
-            name,
-            slug,
-            barcode: `BC-${slug}`,
-            min_stock: overrides.min_stock ?? null,
-            unit_id: unit.id,
-            raw_mat_categories_id: cat.id,
-            updated_by: ACTOR,
-            deleted_at: overrides.deleted_at ?? null,
-            is_others: overrides.is_others ?? false,
-        },
-        include: {
-            unit: true,
-            raw_mat_category: true,
-            supplier_materials: { include: { supplier: true } },
-        },
+    const item = await seedItem({
+        sku: `${SKU_PREFIX}BC-${slug}`,
+        slug,
+        name,
+        roles: overrides.roles ?? ["RM"],
+        deleted_at: overrides.deleted_at ?? null,
+        unit_id: unit.id,
+        is_others: overrides.is_others ?? false,
+        forecastParam: false,
+    });
+    if (overrides.min_stock !== undefined) {
+        await prisma.rawMaterialDetail.update({ where: { item_id: item.id }, data: { min_stock: overrides.min_stock } });
+    }
+    return prisma.item.update({
+        where: { id: item.id },
+        data: { category_id: cat.id, updated_by: ACTOR_EMAIL },
+        include: { unit: true, category: true, supplier_materials: { include: { supplier: true } } },
     });
 }
 
-beforeEach(cleanupRM);
-afterEach(cleanupRM);
+beforeEach(async () => {
+    await cleanupRM();
+});
+afterEach(async () => {
+    await cleanupRM();
+});
 
-describe("rmService.list pair filters (FG paired RM link P3, N6)", () => {
-    test("paired=false and paired=true split RM by pair; is_paired stays true for an FG in Trash", async () => {
+describe("rmService.list roles (the FG pair is replaced by the FG role, IM2)", () => {
+    test("an RM-only item lists the RM role; a dual-role item lists FG and RM, also with its FG role row removed only RM", async () => {
         const lone = await createTestRM({ name: "RM-TEST-PF-Lone" });
-        const pairedRm = await createTestRM({ name: "RM-TEST-PF-Paired" });
-        const fg = await prisma.finishGood.create({ data: { code: "RM-TEST-PFFG", slug: "rm-test-pffg", name: "RM-TEST PF FG", deleted_at: new Date() } });
-        try {
-            await prisma.rawMaterial.update({ where: { id: pairedRm.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
+        const dual = await createTestRM({ name: "RM-TEST-PF-Dual", roles: ["FG", "RM"] });
 
-            const unpaired = await rmService.list({ search: "RM-TEST-PF", paired: false });
-            const paired = await rmService.list({ search: "RM-TEST-PF", paired: true });
+        const first = await rmService.list({ search: "RM-TEST-PF" });
+        expect(first.items.find((item) => item.slug === lone.slug)?.roles).toEqual(["RM"]);
+        expect(first.items.find((item) => item.slug === dual.slug)?.roles).toEqual(["FG", "RM"]);
 
-            expect(unpaired.items.map((item) => item.slug)).toEqual([lone.slug]);
-            expect(unpaired.items[0]?.is_paired).toBe(false);
-            expect(paired.items.map((item) => item.slug)).toEqual([pairedRm.slug]);
-            expect(paired.items[0]).toMatchObject({ is_paired: true, paired_fg: null });
-        } finally {
-            await prisma.rawMaterial.update({ where: { id: pairedRm.id }, data: { paired_fg_id: null } });
-            await prisma.finishGood.delete({ where: { id: fg.id } });
-        }
+        await prisma.finishGoodDetail.update({ where: { item_id: dual.id }, data: { removed_at: new Date() } });
+        const second = await rmService.list({ search: "RM-TEST-PF" });
+        expect(second.items.find((item) => item.slug === dual.slug)?.roles).toEqual(["RM"]);
     });
 
-    test("barcode matches the whole barcode only, and also an RM in Trash", async () => {
+    test("sku matches the whole SKU only, and also an RM in Trash", async () => {
         const live = await createTestRM({ name: "RM-TEST-BC-Live" });
         const trashed = await createTestRM({ name: "RM-TEST-BC-Trash", deleted_at: new Date() });
-        await prisma.rawMaterial.update({ where: { id: live.id }, data: { barcode: "RMTEST-BC-1" } });
-        await prisma.rawMaterial.update({ where: { id: trashed.id }, data: { barcode: "RMTEST-BC-2" } });
+        await prisma.item.update({ where: { id: live.id }, data: { sku: "RM-TEST-SKUF-1" } });
+        await prisma.item.update({ where: { id: trashed.id }, data: { sku: "RM-TEST-SKUF-2" } });
 
-        expect((await rmService.list({ barcode: "RMTEST-BC-1" })).items.map((item) => item.slug)).toEqual([live.slug]);
-        expect((await rmService.list({ barcode: "RMTEST-BC-2" })).items.map((item) => item.slug)).toEqual([trashed.slug]);
-        expect((await rmService.list({ barcode: "RMTEST-BC" })).items).toEqual([]);
+        expect((await rmService.list({ sku: "RM-TEST-SKUF-1" })).items.map((item) => item.slug)).toEqual([live.slug]);
+        expect((await rmService.list({ sku: "RM-TEST-SKUF-2" })).items.map((item) => item.slug)).toEqual([trashed.slug]);
+        expect((await rmService.list({ sku: "RM-TEST-SKUF" })).items).toEqual([]);
     });
 });
 
 describe("rmService.list", () => {
-    test("maps the paired FG of a Kertas Tester RM, and null when the FG is deleted", async () => {
-        const rm = await createTestRM({ name: "RM-TEST-Paired" });
-        const fg = await prisma.finishGood.create({ data: { code: "RM-TEST-PAIRFG", slug: "rm-test-pairfg", name: "RM-TEST Pair FG", updated_by: "rm-test" } });
-        try {
-            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-            const first = await rmService.list({ search: "RM-TEST-Paired" });
-            expect(first.items.find((item) => item.slug === rm.slug)?.paired_fg).toEqual({ code: "RM-TEST-PAIRFG", name: "RM-TEST Pair FG" });
-            await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
-            const second = await rmService.list({ search: "RM-TEST-Paired" });
-            expect(second.items.find((item) => item.slug === rm.slug)?.paired_fg).toBeNull();
-        } finally {
-            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: null } });
-            await prisma.finishGood.delete({ where: { id: fg.id } });
-        }
+    test("an FG-only item is not in the RM list", async () => {
+        const fgOnly = await createTestRM({ name: "RM-TEST-Fg Only", roles: ["FG"] });
+        const result = await rmService.list({ search: "RM-TEST-Fg Only" });
+        expect(result.items.find((item) => item.slug === fgOnly.slug)).toBeUndefined();
     });
 
     test("filters and maps forecast eligibility", async () => {
@@ -159,10 +159,10 @@ describe("rmService.list", () => {
         expect(found.min_stock).toBe(10.5);
     });
 
-    test("matches barcode substring, not only prefix", async () => {
+    test("matches SKU substring, not only prefix", async () => {
         const rm = await createTestRM({ name: "RM-TEST-BarcodeSearch" });
-        // barcode = "BC-rm-test-barcodesearch"; search a mid-string fragment.
-        const result = await rmService.list({ search: "barcodesearch" });
+        // sku = "RM-TEST-BC-rm-test-barcodesearch"; search a mid-string fragment that only the SKU holds.
+        const result = await rmService.list({ search: "BC-rm-test-barcode" });
         expect(result.items.find((i) => i.slug === rm.slug)).toBeDefined();
     });
 });
@@ -185,13 +185,16 @@ describe("rmService.detail", () => {
     });
 });
 
+const idOf = async (slug: string): Promise<string> =>
+    (await prisma.item.findUniqueOrThrow({ where: { slug }, select: { id: true } })).id;
+
 describe("rmService.create", () => {
     test("defaults z_value to 1.65 when omitted", async () => {
         const result = await rmService.create(BASE_RM, ACTOR);
         expect(result.z_value).toBe(1.65);
 
-        const stored = await prisma.rawMaterialForecastParam.findFirst({
-            where: { rm: { slug: result.slug } },
+        const stored = await prisma.rawMaterialForecastParam.findUnique({
+            where: { rm_id: await idOf(result.slug) },
         });
         expect(stored).not.toBeNull();
         expect(Number(stored?.z_value)).toBe(1.65);
@@ -212,26 +215,27 @@ describe("rmService.create", () => {
         expect(result.slug).toBe("rm-test-patchouli-oil");
         expect(result.unit).toBe("RM-Unit-KG");
         expect(result.raw_mat_category?.name).toBe("RM-Cat-Fragrance");
-        expect(result.updated_by).toBe(ACTOR);
+        expect(result.updated_by).toBe(ACTOR_EMAIL);
+        expect(result.roles).toEqual(["RM"]);
     });
 
     test("slug collision appends -2 suffix", async () => {
         await rmService.create(BASE_RM, ACTOR);
-        const result2 = await rmService.create(BASE_RM, ACTOR);
+        const result2 = await rmService.create({ ...BASE_RM, sku: "RM-TEST-SKU-PATCHOULI-2" }, ACTOR);
         expect(result2.slug).toBe("rm-test-patchouli-oil-2");
     });
 
     test("inline-creates unit and category on first use", async () => {
         await rmService.create(BASE_RM, ACTOR);
         const unit = await prisma.unit.findFirst({ where: { name: "RM-Unit-KG" } });
-        const cat  = await prisma.rawMatCategories.findFirst({ where: { name: "RM-Cat-Fragrance" } });
+        const cat  = await prisma.itemCategory.findFirst({ where: { name: "RM-Cat-Fragrance" } });
         expect(unit).not.toBeNull();
         expect(cat).not.toBeNull();
     });
 
     test("reuses existing unit on second RM", async () => {
         await rmService.create(BASE_RM, ACTOR);
-        await rmService.create({ ...BASE_RM, name: "RM-TEST-Rose Oil" }, ACTOR);
+        await rmService.create({ ...BASE_RM, sku: "RM-TEST-SKU-ROSE", name: "RM-TEST-Rose Oil" }, ACTOR);
         const units = await prisma.unit.findMany({ where: { name: "RM-Unit-KG" } });
         expect(units.length).toBe(1);
     });
@@ -263,11 +267,11 @@ describe("rmService.create", () => {
         expect(result.suppliers[0]!.is_preferred).toBe(true);
     });
 
-    test("throws 400 on duplicate barcode", async () => {
-        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-001" }, ACTOR);
+    test("refuses a duplicate SKU with ITEM_SKU_TAKEN", async () => {
+        await rmService.create({ ...BASE_RM, sku: "RM-TEST-BC-001" }, ACTOR);
         await expect(
-            rmService.create({ ...BASE_RM, name: "RM-TEST-Other", barcode: "RM-TEST-BC-001" }, ACTOR),
-        ).rejects.toMatchObject({ statusCode: 400 });
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Other", sku: "RM-TEST-BC-001" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 409, code: ITEM_ERROR_CODE.ITEM_SKU_TAKEN });
     });
 
     test("throws 404 when supplier_slug not found", async () => {
@@ -296,16 +300,16 @@ describe("rmService.create", () => {
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    test("race condition: parallel creates with same barcode result in 1 success and 1 error 400", async () => {
+    test("race condition: parallel creates with same SKU result in 1 success and 1 ITEM_SKU_TAKEN 409", async () => {
         const results = await Promise.allSettled([
-            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 1", barcode: "RM-TEST-RACE-BC" }, ACTOR),
-            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 2", barcode: "RM-TEST-RACE-BC" }, ACTOR),
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 1", sku: "RM-TEST-RACE-BC" }, ACTOR),
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 2", sku: "RM-TEST-RACE-BC" }, ACTOR),
         ]);
         const fulfilled = results.filter((r) => r.status === "fulfilled");
         const rejected  = results.filter((r) => r.status === "rejected");
         expect(fulfilled.length).toBe(1);
         expect(rejected.length).toBe(1);
-        expect((rejected[0]! as PromiseRejectedResult).reason).toMatchObject({ statusCode: 400 });
+        expect((rejected[0]! as PromiseRejectedResult).reason).toMatchObject({ statusCode: 409, code: ITEM_ERROR_CODE.ITEM_SKU_TAKEN });
     });
 });
 
@@ -315,8 +319,8 @@ describe("rmService.update", () => {
         const result = await rmService.update(rm.slug, { z_value: null }, ACTOR);
 
         expect(result.z_value).toBe(1.65);
-        const stored = await prisma.rawMaterialForecastParam.findFirst({
-            where: { rm: { slug: rm.slug } },
+        const stored = await prisma.rawMaterialForecastParam.findUnique({
+            where: { rm_id: await idOf(rm.slug) },
         });
         expect(Number(stored?.z_value)).toBe(1.65);
     });
@@ -327,12 +331,12 @@ describe("rmService.update", () => {
         expect(result.is_others).toBe(true);
     });
     test("partial update — absent fields not changed", async () => {
-        const rm = await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-UPD" }, ACTOR);
+        const rm = await rmService.create({ ...BASE_RM, sku: "RM-TEST-BC-UPD" }, ACTOR);
         const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Oil" }, ACTOR);
         expect(result.name).toBe("RM-TEST-Updated Oil");
-        expect(result.barcode).toBe("RM-TEST-BC-UPD");
+        expect(result.sku).toBe("RM-TEST-BC-UPD");
         expect(result.unit).toBe("RM-Unit-KG");
-        expect(result.updated_by).toBe(ACTOR);
+        expect(result.updated_by).toBe(ACTOR_EMAIL);
     });
 
     test("suppliers absent → relasi tidak disentuh", async () => {
@@ -360,12 +364,12 @@ describe("rmService.update", () => {
         expect(result.suppliers.length).toBe(0);
     });
 
-    test("throws 400 on barcode duplicate", async () => {
-        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-DUP1" }, ACTOR);
-        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2", barcode: "RM-TEST-BC-DUP2" }, ACTOR);
+    test("refuses a SKU of another item with ITEM_SKU_TAKEN", async () => {
+        await rmService.create({ ...BASE_RM, sku: "RM-TEST-BC-DUP1" }, ACTOR);
+        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2", sku: "RM-TEST-BC-DUP2" }, ACTOR);
         await expect(
-            rmService.update(rm2.slug, { barcode: "RM-TEST-BC-DUP1" }, ACTOR),
-        ).rejects.toMatchObject({ statusCode: 400 });
+            rmService.update(rm2.slug, { sku: "RM-TEST-BC-DUP1" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 409, code: ITEM_ERROR_CODE.ITEM_SKU_TAKEN });
     });
 
     test("throws 404 for unknown slug", async () => {
@@ -380,14 +384,14 @@ describe("syncSuppliers — link currency (BR3)", () => {
         data: { code: `SUP-RM-${suffix}`, name: `RM-Supp-${suffix}`, slug: `rm-supp-${suffix.toLowerCase()}`, country: "ID", source: "LOCAL", currency },
     });
     const linkOf = (rmSlug: string, supplierId: number) => prisma.supplierMaterial.findFirstOrThrow({
-        where: { raw_material: { slug: rmSlug }, supplier_id: supplierId },
+        where: { raw_material: { is: { slug: rmSlug } }, supplier_id: supplierId },
     });
 
     test("AC2: two RMs of one supplier keep their own link currency", async () => {
         const supplier = await createSupplier("Mix");
 
-        const usdRm = await rmService.create({ ...BASE_RM, name: "RM-TEST-Usd Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] }, ACTOR);
-        const idrRm = await rmService.create({ ...BASE_RM, name: "RM-TEST-Idr Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000, currency: "IDR" }] }, ACTOR);
+        const usdRm = await rmService.create({ ...BASE_RM, sku: "RM-TEST-SKU-USD", name: "RM-TEST-Usd Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 12.5, currency: "USD" }] }, ACTOR);
+        const idrRm = await rmService.create({ ...BASE_RM, sku: "RM-TEST-SKU-IDR", name: "RM-TEST-Idr Oil", suppliers: [{ supplier_slug: supplier.slug, unit_price: 185000, currency: "IDR" }] }, ACTOR);
 
         const usdLink = await linkOf(usdRm.slug, supplier.id);
         const idrLink = await linkOf(idrRm.slug, supplier.id);
@@ -468,40 +472,40 @@ describe("rmService.setForecastEligibility", () => {
         const result = await rmService.setForecastEligibility(
             [selected.slug, deleted.slug, "missing-rm"],
             true,
-            "eligibility@test.local",
+            itemActor("eligibility@test.local"),
         );
 
         expect(result).toEqual({ affected: 1 });
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: selected.slug } }))?.is_others).toBe(true);
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: untouched.slug } }))?.is_others).toBe(false);
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: deleted.slug } }))?.is_others).toBe(false);
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: selected.slug } }))?.updated_by).toBe("eligibility@test.local");
+        expect((await prisma.item.findUnique({ where: { slug: selected.slug } }))?.is_others).toBe(true);
+        expect((await prisma.item.findUnique({ where: { slug: untouched.slug } }))?.is_others).toBe(false);
+        expect((await prisma.item.findUnique({ where: { slug: deleted.slug } }))?.is_others).toBe(false);
+        expect((await prisma.item.findUnique({ where: { slug: selected.slug } }))?.updated_by).toBe("eligibility@test.local");
     });
 
     test("disabling eligibility preserves issuance quantity and lock", async () => {
         const rm = await createTestRM({ is_others: true });
         const channel = await prisma.issuanceChannel.create({
-            data: { code: `RM-T3-${crypto.randomUUID().slice(0, 8)}`, name: "RM Task 3", created_by: ACTOR },
+            data: { code: `RM-T3-${crypto.randomUUID().slice(0, 8)}`, name: "RM Task 3", created_by: ACTOR_EMAIL },
         });
-        const issuance = await prisma.rMIssuance.create({
+        const issuance = await prisma.itemIssuance.create({
             data: {
-                rm_id: rm.id,
+                item_id: rm.id,
                 channel_id: channel.id,
                 year: 2026,
                 month: 7,
                 qty: 12.5,
                 locked_at: new Date(),
-                locked_by: ACTOR,
-                created_by: ACTOR,
+                locked_by: ACTOR_EMAIL,
+                created_by: ACTOR_EMAIL,
             },
         });
 
         await rmService.setForecastEligibility([rm.slug], false, ACTOR);
 
-        const preserved = await prisma.rMIssuance.findUnique({ where: { id: issuance.id } });
+        const preserved = await prisma.itemIssuance.findUnique({ where: { id: issuance.id } });
         expect(preserved?.qty.toString()).toBe("12.5");
         expect(preserved?.locked_at).not.toBeNull();
-        await prisma.rMIssuance.deleteMany({ where: { id: issuance.id } });
+        await prisma.itemIssuance.deleteMany({ where: { id: issuance.id } });
         await prisma.issuanceChannel.delete({ where: { id: channel.id } });
     });
 });
@@ -509,16 +513,16 @@ describe("rmService.setForecastEligibility", () => {
 describe("rmService.softDelete", () => {
     test("sets deleted_at and updated_by on RM", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
-        await rmService.softDelete(rm.slug, "deleter@test.local");
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        await rmService.softDelete(rm.slug, itemActor("deleter@test.local"));
+        const row = await prisma.item.findFirst({ where: { slug: rm.slug } });
         expect(row?.deleted_at).not.toBeNull();
         expect(row?.updated_by).toBe("deleter@test.local");
     });
 
-    test("throws 400 if already deleted", async () => {
+    test("throws ITEM_NOT_FOUND 404 if already deleted (the RM menu no longer finds it)", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
-        await expect(rmService.softDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmService.softDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: ITEM_ERROR_CODE.ITEM_NOT_FOUND });
     });
 
     test("throws 404 for unknown slug", async () => {
@@ -557,7 +561,7 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
 
         const result = await rmService.softDelete(memberA.slug, ACTOR);
 
-        expect(result).toEqual({ deleted: true, removed_anchor_group_item: { group_name: "RM-TEST-group", role: "MEMBER", yield_per_anchor_unit: 256 } });
+        expect(result).toEqual({ deleted: true, sku: memberA.sku, removed_anchor_group_item: { group_name: "RM-TEST-group", role: "MEMBER", yield_per_anchor_unit: 256 } });
         expect(await itemRmIds(group.id)).toEqual([anchor.id, memberB.id]);
         expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);
     });
@@ -595,9 +599,9 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
     test("a failed soft delete (already deleted) removes no item", async () => {
         const { anchor, memberA, memberB, group } = await createGroup();
         // A row from before BR18: the RM is deleted and its item is still stored.
-        await prisma.rawMaterial.update({ where: { id: memberA.id }, data: { deleted_at: new Date() } });
+        await prisma.item.update({ where: { id: memberA.id }, data: { deleted_at: new Date() } });
 
-        await expect(rmService.softDelete(memberA.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmService.softDelete(memberA.slug, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: ITEM_ERROR_CODE.ITEM_NOT_FOUND });
 
         expect(await itemRmIds(group.id)).toEqual([anchor.id, memberA.id, memberB.id]);
     });
@@ -617,13 +621,14 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
     test("race: a group save that adds the RM commits while the soft delete waits; no item of the deleted RM remains", async () => {
         const { group } = await createGroup();
         const late = await createTestRM({ name: "RM-TEST-Late member" });
-        // A second real connection plays the group save: it holds the RM row FOR SHARE and adds the item
-        // (anchor-group.service prepareItems). The soft delete must wait for it, then remove the new item.
+        // A second real connection plays the group save: it holds the item row FOR SHARE and adds the group item
+        // (anchor-group.service prepareItems, on items after T13). The soft delete takes the item lock FOR UPDATE
+        // (IM4, lib/item-lock.ts), so it must wait for the save, then remove the new group item.
         const saver = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
         const connection = await saver.connect();
         try {
             await connection.query("BEGIN");
-            await connection.query("SELECT id FROM raw_materials WHERE id = $1 FOR SHARE", [late.id]);
+            await connection.query("SELECT id FROM items WHERE id = $1 FOR SHARE", [late.id]);
             await connection.query(
                 "INSERT INTO rm_anchor_group_items (group_id, rm_id, role, yield_per_anchor_unit, updated_at) VALUES ($1, $2, 'MEMBER', 64, now())",
                 [group.id, late.id],
@@ -638,7 +643,7 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
             await saver.end();
         }
 
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: late.id } })).deleted_at).not.toBeNull();
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: late.id } })).deleted_at).not.toBeNull();
         expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: late.id } })).toBe(0);
     });
 });
@@ -647,15 +652,15 @@ describe("rmService.restore", () => {
     test("clears deleted_at and sets updated_by", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
-        await rmService.restore(rm.slug, "restorer@test.local");
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        await rmService.restore(rm.slug, itemActor("restorer@test.local"));
+        const row = await prisma.item.findFirst({ where: { slug: rm.slug } });
         expect(row?.deleted_at).toBeNull();
         expect(row?.updated_by).toBe("restorer@test.local");
     });
 
-    test("throws 400 if not deleted", async () => {
+    test("throws ITEM_NOT_FOUND 404 if not in Trash", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
-        await expect(rmService.restore(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmService.restore(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: ITEM_ERROR_CODE.ITEM_NOT_FOUND });
     });
 
     test("throws 404 for unknown slug", async () => {
@@ -667,18 +672,27 @@ describe("rmService.forceDelete", () => {
     test("hard delete cascades issuance history", async () => {
         const rm = await createTestRM({ is_others: true, deleted_at: new Date() });
         const channel = await prisma.issuanceChannel.create({
-            data: { code: `RM-DEL-${crypto.randomUUID().slice(0, 8)}`, name: "RM Delete", created_by: ACTOR },
+            data: { code: `RM-DEL-${crypto.randomUUID().slice(0, 8)}`, name: "RM Delete", created_by: ACTOR_EMAIL },
         });
-        const issuance = await prisma.rMIssuance.create({
-            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        const issuance = await prisma.itemIssuance.create({
+            data: { item_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR_EMAIL },
         });
 
         await rmService.forceDelete(rm.slug, ACTOR);
 
-        expect(await prisma.rMIssuance.findUnique({ where: { id: issuance.id } })).toBeNull();
+        expect(await prisma.itemIssuance.findUnique({ where: { id: issuance.id } })).toBeNull();
         await prisma.issuanceChannel.delete({ where: { id: channel.id } });
     });
-    test("permanently deletes RM from trash; SupplierMaterial cascades", async () => {
+    test("permanently deletes an RM from trash without references", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await rmService.softDelete(rm.slug, ACTOR);
+
+        expect(await rmService.forceDelete(rm.slug, ACTOR)).toEqual({ deleted: true, sku: rm.sku });
+
+        expect(await prisma.item.findFirst({ where: { slug: rm.slug } })).toBeNull();
+    });
+
+    test("a supplier price keeps the RM: RM_DELETE_RESTRICTED 409 (data.md FK graph, IM26 Restrict)", async () => {
         const supplier = await prisma.supplier.create({
             data: { code: "SUP-RM-FRC", name: "RM-Supp-Force", slug: "rm-supp-force", country: "ID", source: "LOCAL", currency: "IDR" },
         });
@@ -687,11 +701,11 @@ describe("rmService.forceDelete", () => {
             suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000, currency: "IDR" }],
         }, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
-        await rmService.forceDelete(rm.slug, ACTOR);
-        const row  = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
-        const pivs = await prisma.supplierMaterial.findMany({ where: { supplier_id: supplier.id } });
-        expect(row).toBeNull();
-        expect(pivs.length).toBe(0);
+
+        await expect(rmService.forceDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "RM_DELETE_RESTRICTED" });
+
+        expect(await prisma.item.findFirst({ where: { slug: rm.slug } })).not.toBeNull();
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(1);
     });
 
     test("throws 400 if not in trash", async () => {
@@ -706,7 +720,7 @@ describe("rmService.forceDelete", () => {
     test("maps correction history FK restriction to a domain conflict", async () => {
         const rm = await createTestRM({ name: "RM-TEST-Audited RM", deleted_at: new Date() });
         await prisma.rMRecommendationCorrection.create({
-            data: { rm_id: rm.id, month: 7, year: 2026, quantity: 10, created_by: ACTOR },
+            data: { rm_id: rm.id, month: 7, year: 2026, quantity: 10, created_by: ACTOR_EMAIL },
         });
 
         await expect(rmService.forceDelete(rm.slug, ACTOR)).rejects.toMatchObject({
@@ -719,12 +733,14 @@ describe("rmService.forceDelete", () => {
 describe("rmService.clean", () => {
     test("permanently deletes all soft-deleted RMs", async () => {
         const rm1 = await rmService.create(BASE_RM, ACTOR);
-        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2" }, ACTOR);
+        const rm2 = await rmService.create({ ...BASE_RM, sku: "RM-TEST-SKU-OIL-2", name: "RM-TEST-Oil 2" }, ACTOR);
         await rmService.softDelete(rm1.slug, ACTOR);
         await rmService.softDelete(rm2.slug, ACTOR);
         const result = await rmService.clean(ACTOR);
-        expect(result.deleted).toBe(2);
-        expect(await prisma.rawMaterial.findFirst({ where: { slug: rm1.slug } })).toBeNull();
+        expect(result).toEqual({ deleted: 2, skipped_count: 0 });
+        expect(await prisma.item.findFirst({ where: { slug: rm1.slug } })).toBeNull();
+        // IM1: the SKU stays reserved after clean.
+        expect(await prisma.itemSkuRegistry.count({ where: { sku: { in: [rm1.sku, rm2.sku] } } })).toBe(2);
     });
 
     test("throws 400 if no soft-deleted RMs exist", async () => {
@@ -732,16 +748,14 @@ describe("rmService.clean", () => {
         await expect(rmService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    test("maps audit history FK restriction to a domain conflict", async () => {
+    test("keeps an RM with audit history in Trash and counts it as skipped (data.md Delete strategy)", async () => {
         const rm = await createTestRM({ name: "RM-TEST-Clean Audited RM", deleted_at: new Date() });
         await prisma.rMWorkOrderChange.create({
-            data: { rm_id: rm.id, month: 7, year: 2026, type: "CORRECTION_UPDATED", after: { quantity: 10 }, created_by: ACTOR },
+            data: { rm_id: rm.id, month: 7, year: 2026, type: "CORRECTION_UPDATED", after: { quantity: 10 }, created_by: ACTOR_EMAIL },
         });
 
-        await expect(rmService.clean(ACTOR)).rejects.toMatchObject({
-            statusCode: 409,
-            code: "RM_DELETE_RESTRICTED",
-        });
+        expect(await rmService.clean(ACTOR)).toEqual({ deleted: 0, skipped_count: 1 });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: rm.id } })).deleted_at).not.toBeNull();
     });
 });
 
@@ -791,7 +805,7 @@ describe("rmService.exportCsv", () => {
     test("round-trip: exported CSV passes import preview with 0 invalid", async () => {
         await createTestRM();
         const buf    = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
-        const result = await importService.preview(buf, ACTOR);
+        const result = await importService.preview(buf, ACTOR_EMAIL);
         expect(result.total).toBeGreaterThanOrEqual(1);
         expect(result.invalid).toBe(0);
     });
@@ -826,7 +840,7 @@ describe("rmService.exportRows", () => {
 
     test("zValue column reflects the RM's forecast_param z_value override", async () => {
         const rm = await createTestRM();
-        await rmService.update(rm.slug, { z_value: 1.9 }, "test@local");
+        await rmService.update(rm.slug, { z_value: 1.9 }, itemActor("test@local"));
         const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: true });
         const row = data.rows.find((r) => r.slug === rm.slug);
         expect(row?.zValue).toBe(1.9);

@@ -77,12 +77,13 @@ export const prepareUpload = async (kind: OutletUploadKindDTO, file: File): Prom
 
     const outletCodes = [...new Set(validRows.map((item) => item.row.outlet_code))];
     const productCodes = [...new Set(validRows.map((item) => item.row.product_code))];
-    const [outlets, finishGoods] = await Promise.all([
+    const [outlets, items] = await Promise.all([
         prisma.outlet.findMany({ where: { code: { in: outletCodes }, deleted_at: null }, select: { code: true } }),
-        prisma.finishGood.findMany({ where: { code: { in: productCodes }, deleted_at: null }, select: { code: true } }),
+        // Item master IM3: a product is an item with an active FG role, keyed by sku.
+        prisma.item.findMany({ where: { sku: { in: productCodes }, deleted_at: null, fg_detail: { is: { removed_at: null } } }, select: { sku: true } }),
     ]);
     const availableOutlets = new Set(outlets.map((row) => row.code));
-    const availableProducts = new Set(finishGoods.map((row) => row.code));
+    const availableProducts = new Set(items.map((row) => row.sku));
 
     const masterRows: OutletUploadRowDTO[] = [];
     for (const item of validRows) {
@@ -167,12 +168,13 @@ export const getPreview = async (
 const revalidateMaster = async (rows: OutletUploadRowDTO[]): Promise<void> => {
     const outletCodes = [...new Set(rows.map((row) => row.outlet_code))];
     const productCodes = [...new Set(rows.map((row) => row.product_code))];
-    const [outlets, finishGoods] = await Promise.all([
+    const [outlets, items] = await Promise.all([
         prisma.outlet.findMany({ where: { code: { in: outletCodes }, deleted_at: null }, select: { code: true } }),
-        prisma.finishGood.findMany({ where: { code: { in: productCodes }, deleted_at: null }, select: { code: true } }),
+        // Item master IM3: a product is an item with an active FG role, keyed by sku.
+        prisma.item.findMany({ where: { sku: { in: productCodes }, deleted_at: null, fg_detail: { is: { removed_at: null } } }, select: { sku: true } }),
     ]);
     const availableOutlets = new Set(outlets.map((row) => row.code));
-    const availableProducts = new Set(finishGoods.map((row) => row.code));
+    const availableProducts = new Set(items.map((row) => row.sku));
     if (rows.some((row) => !availableOutlets.has(row.outlet_code) || !availableProducts.has(row.product_code))) {
         throw new ConflictError("Master berubah sejak preview, buat preview ulang");
     }

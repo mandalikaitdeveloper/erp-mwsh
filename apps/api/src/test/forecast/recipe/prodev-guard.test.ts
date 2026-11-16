@@ -79,7 +79,7 @@ describe("recipe write guard for an OPEN Prodev member (BR12, BR15, AC19, AB14)"
     const locked = new Promise<void>((resolve) => { ready = resolve; });
     // The holder plays a Prodev create: it holds the FG row, then commits the membership.
     const holder = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${fg.id} FOR UPDATE`;
       ready();
       await released;
       await tx.prodevProjection.create({
@@ -103,7 +103,7 @@ describe("recipe write guard for an OPEN Prodev member (BR12, BR15, AC19, AB14)"
     while (!waiterSeen && Date.now() < deadline) {
       const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
         SELECT COUNT(*)::int AS count FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%finish_goods%' AND query ILIKE '%FOR UPDATE%'`;
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%FROM items%' AND query ILIKE '%FOR UPDATE%'`;
       waiterSeen = (state?.count ?? 0) >= 1;
       if (!waiterSeen) await Bun.sleep(25);
     }

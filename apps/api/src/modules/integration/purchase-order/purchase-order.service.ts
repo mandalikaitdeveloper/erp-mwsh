@@ -21,7 +21,8 @@ const PO_SELECT = {
         select: {
             id: true, slug: true, ordered_qty: true, cancelled_qty: true, expected_delivery_date: true,
             rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
-            rm: { select: { slug: true, barcode: true, unit: { select: { name: true } }, raw_mat_category: { select: { name: true } } } },
+            // The line references an item of any kind (IM15): RM, FG-only, or general. The wire key stays `rm` (Q4).
+            rm: { select: { slug: true, sku: true, unit: { select: { name: true } }, category: { select: { name: true } } } },
         },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     },
@@ -83,10 +84,10 @@ const toDTO = (row: NumberedPurchaseOrderRow, coverage: ReadonlyMap<string, Cove
             slug: item.slug,
             rm: {
                 slug: item.rm.slug,
-                code: item.rm_code_snapshot ?? item.rm.barcode,
+                code: item.rm_code_snapshot ?? item.rm.sku,
                 name: item.rm_name_snapshot,
                 uom: item.rm_uom_snapshot ?? item.rm.unit?.name ?? null,
-                category: item.rm.raw_mat_category?.name ?? null,
+                category: item.rm.category?.name ?? null,
             },
             ordered_qty: toNumber(item.ordered_qty),
             cancelled_qty: toNumber(item.cancelled_qty),

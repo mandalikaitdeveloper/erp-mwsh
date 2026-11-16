@@ -34,7 +34,7 @@ export const findMergeDrafts = async (
     WHERE po.status = 'DRAFT'
     ORDER BY s.slug,
       (po.po_date >= ${monthStart} AND po.po_date < ${monthEnd} AND EXISTS (
-        SELECT 1 FROM purchase_order_items i JOIN raw_materials r ON r.id = i.rm_id
+        SELECT 1 FROM purchase_order_items i JOIN items r ON r.id = i.rm_id
         WHERE i.po_id = po.id AND r.slug = ${rmSlug}
       )) DESC,
       po.created_at DESC, po.id ASC
@@ -49,8 +49,9 @@ export const listSuppliersForRmWithClient = async (
   rmSlug: string,
   supplierWhere: Prisma.SupplierWhereInput = {},
 ): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
-  const rm = await client.rawMaterial.findFirst({
-    where: { slug: rmSlug, deleted_at: null },
+  // RM Recommendation stays on the RM role (IM15): the compare list reads items with an active RM role.
+  const rm = await client.item.findFirst({
+    where: { slug: rmSlug, deleted_at: null, rm_detail: { is: { removed_at: null } } },
     include: {
       unit: true,
       supplier_materials: {
@@ -74,7 +75,7 @@ export const listSuppliersForRmWithClient = async (
       },
     },
   });
-  if (!rm) throw new NotFoundError("Raw Material tidak ditemukan");
+  if (!rm) throw new NotFoundError("Item tidak ditemukan", "ITEM_NOT_FOUND");
 
   const mergeDrafts = await findMergeDrafts(client, rm.slug, rm.supplier_materials.map((row) => ({ supplier_slug: row.supplier.slug, currency: row.currency })));
   const suppliers = rm.supplier_materials.map((supplierMaterial) => ({
@@ -94,7 +95,7 @@ export const listSuppliersForRmWithClient = async (
 
   return ResponsePurchaseRmSupplierCompareSchema.parse({
     rm_slug: rm.slug,
-    rm_code: rm.barcode,
+    rm_code: rm.sku,
     rm_name: rm.name,
     uom: rm.unit?.name ?? null,
     suppliers,

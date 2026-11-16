@@ -11,6 +11,9 @@ import {
     integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
 } from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
+import { lockItems } from "../../../../../../lib/item-lock.js";
+import { itemNotFound } from "../../../shared/item-access.shared.js";
+import { resolveItemId } from "../../../shared/item-resolve.shared.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
     DOCUMENT_ATTACHMENT_MAX_ACTIVE,
@@ -141,15 +144,20 @@ const insufficientBalance = () => new BadRequestError("Saldo kondisi stok tidak 
 // Necessary, not sufficient: the balance in effect for the period must cover the quantity. The ledger
 // still decides inside the posting transaction; this read only keeps a refused request from using a number.
 async function assertBalanceCovers(
-    fgId: string, locationId: string, condition: "GOOD" | "REJECT", period: Date, qty: number,
+    itemId: string, locationId: string, condition: "GOOD" | "REJECT", period: Date, qty: number,
 ): Promise<void> {
-    const row = await prisma.fGStock.findFirst({
-        where: { fg_id: fgId, location_id: locationId, stock_condition: condition, period_month: { lte: period } },
+    const row = await prisma.itemStock.findFirst({
+        where: { item_id: itemId, location_id: locationId, stock_condition: condition, period_month: { lte: period } },
         orderBy: { period_month: "desc" },
         select: { qty: true },
     });
-    if (!row || row.qty < qty) throw insufficientBalance();
+    if (!row || row.qty.lessThan(qty)) throw insufficientBalance();
 }
+
+// The item of a document: item_id, or entity_id for a posted row the backfill left without one (RC6).
+const itemIdOf = (row: { item_id: string | null; entity_id: string }) => row.item_id ?? row.entity_id;
+
+const FG_NOT_FOUND = "FG tidak ditemukan";
 
 type ReversibleDocument = { operation: string; version: number; status: string; reversed_by: { id: string } | null };
 
@@ -178,14 +186,14 @@ const balanceOf = (row: DocumentRow, condition: "GOOD" | "REJECT") => {
 async function toResponses(client: Client, rows: DocumentRow[]): Promise<ResponseRejectFGDTO[]> {
     const ids = (type: "WAREHOUSE" | "OUTLET") => [...new Set(rows.filter((r) => r.location_type === type).map((r) => r.location_id))];
     const [fgs, warehouses, outlets] = await Promise.all([
-        client.finishGood.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.entity_id))] } }, select: { id: true, slug: true, code: true, name: true } }),
+        client.item.findMany({ where: { id: { in: [...new Set(rows.map(itemIdOf))] } }, select: { id: true, slug: true, sku: true, name: true } }),
         client.warehouse.findMany({ where: { id: { in: ids("WAREHOUSE") } }, select: { id: true, slug: true, name: true } }),
         client.outlet.findMany({ where: { id: { in: ids("OUTLET") } }, select: { id: true, slug: true, name: true } }),
     ]);
     const fgById = new Map(fgs.map((fg) => [fg.id, fg]));
     const locationById = new Map([...warehouses, ...outlets].map((location) => [location.id, location]));
     return rows.map((row) => {
-        const fg = fgById.get(row.entity_id);
+        const fg = fgById.get(itemIdOf(row));
         const location = locationById.get(row.location_id);
         return {
             slug: row.slug,
@@ -193,7 +201,7 @@ async function toResponses(client: Client, rows: DocumentRow[]): Promise<Respons
             version: row.version,
             status: row.status,
             operation: row.operation,
-            fg: { slug: fg?.slug ?? "", code: fg?.code ?? "", name: fg?.name ?? "" },
+            fg: { slug: fg?.slug ?? "", sku: fg?.sku ?? "", name: fg?.name ?? "" },
             location: { type: row.location_type, slug: location?.slug ?? "", name: location?.name ?? "" },
             occurred_on: row.occurred_on.toISOString().slice(0, 10),
             qty: Number(row.qty),
@@ -250,8 +258,11 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(data.occurred_on);
     // Read-only pre-check: a request that cannot post never uses a number (security review, sequence burn).
-    const target = await prisma.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
-    if (!target) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+    const targetId = await resolveItemId(prisma, data.fg_slug, "FG");
+    const target = targetId
+        ? await prisma.item.findFirst({ where: { id: targetId, deleted_at: null, fg_detail: { is: { removed_at: null } } }, select: { id: true } })
+        : null;
+    if (!target) throw itemNotFound(FG_NOT_FOUND);
     const targetLocation = await resolveLocation(prisma, data.location_type, data.location_slug, { lock: false });
     await assertBalanceCovers(target.id, targetLocation.id, "GOOD", period, data.qty);
     // Allocated outside the posting transaction (#135); only a race or a replay found below leaves a gap.
@@ -259,19 +270,19 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
-            const fg = await tx.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
-            if (!fg) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
-            // Lock order (lib/stock-ledger.ts): warehouse share lock, then item and balance rows.
             // Check the replay again before any balance check: a concurrent identical create may have committed (review r1 F3).
             const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
             if (concurrent) return { replay: concurrent };
+            // Lock order (lib/stock-ledger.ts): warehouse or outlet share lock, then the item (N3), then balance rows.
             const location = await resolveLocation(tx, data.location_type, data.location_slug);
+            const fg = (await lockItems(tx, [target.id])).get(target.id);
+            if (!fg || fg.deleted_at !== null || !fg.fg_role) throw itemNotFound(FG_NOT_FOUND);
             const postingGroupId = randomUUID();
             // The server sets GOOD -> REJECT, the actor, and the status (contract §6).
             const document = await tx.stockConditionDocument.create({
                 data: {
                     slug: `scd-${randomUUID()}`, document_number: documentNumber, operation: "RECLASSIFY",
-                    entity_type: "FG", entity_id: fg.id, location_type: location.type, location_id: location.id,
+                    entity_type: "FG", entity_id: fg.id, item_id: fg.id, location_type: location.type, location_id: location.id,
                     from_condition: "GOOD", to_condition: "REJECT", qty: data.qty, occurred_on: date, reason, notes,
                     posting_group_id: postingGroupId, idempotency_scope: scope, idempotency_key: data.idempotency_key,
                     request_hash: requestHash, created_by: actor.email,
@@ -303,12 +314,12 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     // Read-only pre-check: a reverse that cannot post never uses a number (security review, sequence burn).
     const target = await prisma.stockConditionDocument.findFirst({
         where: { slug, entity_type: "FG" },
-        select: { entity_id: true, location_id: true, location_type: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
+        select: { entity_id: true, item_id: true, location_id: true, location_type: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
     });
     if (!target) throw documentNotFound();
     assertReversible(target, data.expected_version);
     if (target.location_type === "OUTLET") await assertOutletNotManagedUnlocked(prisma, target.location_id);
-    await assertBalanceCovers(target.entity_id, target.location_id, "REJECT", period, target.qty.toNumber());
+    await assertBalanceCovers(itemIdOf(target), target.location_id, "REJECT", period, target.qty.toNumber());
     // Allocated outside the posting transaction (#135); only a race leaves a gap.
     const documentNumber = await nextDocumentNumber("RJR");
 
@@ -330,10 +341,11 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
             if (original.location_type === "OUTLET") await assertOutletNotManaged(tx, original.location_id);
 
             const postingGroupId = randomUUID();
+            const itemId = itemIdOf(original);
             const reversal = await tx.stockConditionDocument.create({
                 data: {
                     slug: `scd-${randomUUID()}`, document_number: documentNumber, operation: "REVERSAL",
-                    entity_type: "FG", entity_id: original.entity_id, location_type: original.location_type, location_id: original.location_id,
+                    entity_type: "FG", entity_id: original.entity_id, item_id: itemId, location_type: original.location_type, location_id: original.location_id,
                     from_condition: "REJECT", to_condition: "GOOD", qty: original.qty, occurred_on: date, reason, notes: null,
                     posting_group_id: postingGroupId, idempotency_scope: scope, idempotency_key: data.idempotency_key,
                     request_hash: requestHash, reversal_of_id: original.id, created_by: actor.email,
@@ -342,8 +354,8 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
             });
             // The full document is reversed once; a missing REJECT balance refuses the reversal.
             await postStockEntries(tx, [
-                { entity_type: "FG", entity_id: original.entity_id, location_id: original.location_id, stock_condition: "REJECT", period_month: period, delta: original.qty.negated() },
-                { entity_type: "FG", entity_id: original.entity_id, location_id: original.location_id, stock_condition: "GOOD", period_month: period, delta: original.qty },
+                { entity_type: "FG", entity_id: itemId, location_id: original.location_id, stock_condition: "REJECT", period_month: period, delta: original.qty.negated() },
+                { entity_type: "FG", entity_id: itemId, location_id: original.location_id, stock_condition: "GOOD", period_month: period, delta: original.qty },
             ], { posting_group_id: postingGroupId, actor: actor.email, reason: `Pembalik reject FG ${documentNumber}`, condition_document_id: reversal.id });
             const updated = await tx.stockConditionDocument.updateMany({
                 where: { id: original.id, version: data.expected_version },
@@ -372,8 +384,8 @@ export const list = async (query: QueryRejectFGDTO): Promise<PaginatedResponse<R
         } });
     }
     if (query.fg_slug) {
-        const fg = await prisma.finishGood.findFirst({ where: { slug: query.fg_slug }, select: { id: true } });
-        and.push({ entity_id: fg?.id ?? "" });
+        const fgId = await resolveItemId(prisma, query.fg_slug, "FG");
+        and.push({ OR: [{ item_id: fgId ?? "" }, { item_id: null, entity_id: fgId ?? "" }] });
     }
     if (query.location_type) and.push({ location_type: query.location_type });
     if (query.location_slug) {
@@ -384,14 +396,16 @@ export const list = async (query: QueryRejectFGDTO): Promise<PaginatedResponse<R
         and.push({ location_id: { in: [warehouse?.id, outlet?.id].filter((id): id is string => id !== undefined) } });
     }
     if (query.search) {
-        const fgs = await prisma.finishGood.findMany({
-            where: { OR: [{ code: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] },
+        const fgs = await prisma.item.findMany({
+            where: { OR: [{ sku: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] },
             select: { id: true },
             take: 500,
         });
+        const fgIds = fgs.map((fg) => fg.id);
         and.push({ OR: [
             { document_number: { startsWith: query.search.toUpperCase() } },
-            { entity_id: { in: fgs.map((fg) => fg.id) } },
+            { item_id: { in: fgIds } },
+            { item_id: null, entity_id: { in: fgIds } },
         ] });
     }
     const where: Prisma.StockConditionDocumentWhereInput = { AND: and };

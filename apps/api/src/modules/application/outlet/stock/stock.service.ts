@@ -64,19 +64,20 @@ export const list = async (
         prisma.$queryRaw<SummaryRow[]>`
             -- The rows of the exact period month only (rm-stock BR10); a month without a row reads 0.
             WITH latest AS (
-                SELECT s.fg_id, s.location_id, s.stock_condition, s.qty, s.updated_at
-                FROM fg_stocks s
-                JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
+                SELECT s.item_id, s.location_id, s.stock_condition, s.qty, s.updated_at
+                FROM item_stocks s
+                JOIN items f ON f.id = s.item_id AND f.deleted_at IS NULL
+                JOIN finish_good_details d ON d.item_id = f.id AND d.removed_at IS NULL
                 WHERE s.period_month = ${period}
                   AND s.location_id IN (SELECT id FROM outlets WHERE deleted_at IS NULL)
             ), per_fg AS (
-                SELECT location_id, fg_id,
+                SELECT location_id, item_id,
                        SUM(qty) AS physical,
                        COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'GOOD'), 0) AS good,
                        COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'REJECT'), 0) AS reject,
                        MAX(updated_at) AS updated_at
                 FROM latest
-                GROUP BY location_id, fg_id
+                GROUP BY location_id, item_id
             ), agg AS (
                 SELECT location_id,
                        COUNT(*) FILTER (WHERE physical > 0)::int AS sku_count,
@@ -115,7 +116,7 @@ type DetailItemRow = Omit<ResponseOutletStockDetailDTO["items"][number], "qty" |
 type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty" | BalanceKey> & BigBalances;
 
 const DETAIL_SORT: Record<QueryOutletStockDetailDTO["sortBy"], Prisma.Sql> = {
-    code: Prisma.sql`f.code`,
+    code: Prisma.sql`f.sku`,
     name: Prisma.sql`f.name`,
     qty: Prisma.sql`l.qty`,
     updated_at: Prisma.sql`l.updated_at`,
@@ -135,25 +136,26 @@ export const detail = async (
     const period = resolvePeriodMonth(query.period_month);
     const latest = Prisma.sql`
         conditions AS (
-            SELECT s.fg_id, s.stock_condition, s.qty, s.updated_at
-            FROM fg_stocks s
-            JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
+            SELECT s.item_id, s.stock_condition, s.qty, s.updated_at
+            FROM item_stocks s
+            JOIN items f ON f.id = s.item_id AND f.deleted_at IS NULL
+            JOIN finish_good_details d ON d.item_id = f.id AND d.removed_at IS NULL
             WHERE s.location_id = ${outlet.id} AND s.period_month = ${period}
         ), latest AS (
-            SELECT fg_id,
+            SELECT item_id,
                    SUM(qty)::bigint AS qty,
                    COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'GOOD'), 0)::bigint AS good_qty,
                    COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'REJECT'), 0)::bigint AS reject_qty,
                    MAX(updated_at) AS updated_at
             FROM conditions
-            GROUP BY fg_id
+            GROUP BY item_id
         )`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     // BR19 (stock documents): hide only zero rows; a negative balance stays visible.
     if (!query.include_zero) conditions.push(Prisma.sql`l.qty <> 0`);
     if (query.search) {
         const pattern = likePattern(query.search);
-        conditions.push(Prisma.sql`(f.code ILIKE ${pattern} OR f.name ILIKE ${pattern})`);
+        conditions.push(Prisma.sql`(f.sku ILIKE ${pattern} OR f.name ILIKE ${pattern})`);
     }
     const where = Prisma.join(conditions, " AND ");
 
@@ -169,23 +171,24 @@ export const detail = async (
         `,
         prisma.$queryRaw<DetailItemRow[]>`
             WITH ${latest}
-            SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name,
+            SELECT f.slug AS fg_slug, f.sku AS fg_code, f.name AS fg_name,
                    c.name AS category_name, z.size AS size, u.name AS unit_name,
                    l.qty, l.good_qty, l.reject_qty, l.updated_at
             FROM latest l
-            JOIN finish_goods f ON f.id = l.fg_id
-            LEFT JOIN finish_good_categories c ON c.id = f.category_id
-            LEFT JOIN finish_good_sizes z ON z.id = f.size_id
+            JOIN items f ON f.id = l.item_id
+            JOIN finish_good_details d ON d.item_id = f.id
+            LEFT JOIN item_categories c ON c.id = f.category_id
+            LEFT JOIN finish_good_sizes z ON z.id = d.size_id
             LEFT JOIN units u ON u.id = f.unit_id
             WHERE ${where}
-            ORDER BY ${DETAIL_SORT[query.sortBy]} ${direction(query.sortOrder)}, f.code ASC
+            ORDER BY ${DETAIL_SORT[query.sortBy]} ${direction(query.sortOrder)}, f.sku ASC
             LIMIT ${take} OFFSET ${skip}
         `,
         prisma.$queryRaw<CountRow[]>`
             WITH ${latest}
             SELECT COUNT(*)::int AS total
             FROM latest l
-            JOIN finish_goods f ON f.id = l.fg_id
+            JOIN items f ON f.id = l.item_id
             WHERE ${where}
         `,
     ]);

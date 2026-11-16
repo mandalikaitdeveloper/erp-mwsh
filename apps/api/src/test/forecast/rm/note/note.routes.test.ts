@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:te
 import { z } from "zod";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { ResponseRmNoteListHistorySchema, ResponseRmNoteSaveSchema } from "@erp/shared/forecast/rm/note.schema";
@@ -24,7 +25,7 @@ let adjustToken: string;
 async function cleanup(): Promise<void> {
     await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rmPlanningNote.deleteMany({ where: { rm_id: RM_ID } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await fx.rawMaterial.deleteMany({ where: { id: RM_ID } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
 }
 
@@ -37,7 +38,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     await cleanup();
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, name: "RM note route" } });
+    await fx.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, name: "RM note route" } });
 });
 afterEach(cleanup);
 

@@ -9,6 +9,7 @@ import { FGImportRowSchema, FG_IMPORT_HEADERS } from "@erp/shared/inventory/fg/i
 import { RMImportRowSchema, RM_IMPORT_HEADERS } from "@erp/shared/inventory/rm/import/import.schema";
 import { SupplierImportRowSchema, SUPPLIER_IMPORT_HEADERS } from "@erp/shared/suppliers/import/import.schema";
 import { ResponseTableReportSchema } from "@erp/shared/report/report.schema";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../inventory/fg/fg-item.fixture.js";
 
 const reportEnvelope = z.object({ data: ResponseTableReportSchema });
 const PREFIX = "wave-a-report-";
@@ -28,25 +29,27 @@ beforeAll(async () => {
 });
 async function cleanup() {
   await prisma.exchangeRateHistory.deleteMany({ where: { id: RATE_FIXTURE_ID } });
-  await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  await deleteItems({ slug: { startsWith: PREFIX } });
+  await deleteItemLeftovers(PREFIX);
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.unit.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-  await prisma.rawMatCategories.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  await prisma.itemCategory.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.loggingActivity.deleteMany({ where: { email: "report@test.local", description: { startsWith: "Report " } } });
 }
 beforeEach(async () => {
   await cleanup();
   await prisma.exchangeRateHistory.create({ data: { id: RATE_FIXTURE_ID, usd_sell: 16_000, cny_sell: 2200, eur_sell: 17_500, jpy_sell: 110, fetched_at: new Date() } });
   const size = await prisma.finishGoodSize.upsert({ where: { size: 60 }, create: { size: 60 }, update: {} });
-  const category = await prisma.rawMatCategories.upsert({ where: { slug: PREFIX }, create: { slug: PREFIX, name: "Report Category" }, update: {} });
+  const category = await prisma.itemCategory.upsert({ where: { slug: PREFIX }, create: { slug: PREFIX, name: "Report Category" }, update: {} });
   const unit = await prisma.unit.upsert({ where: { slug: PREFIX }, create: { slug: PREFIX, name: "Report Unit" }, update: {} });
   for (let i = 0; i < 6; i++) {
     const slug = `${PREFIX}${i}`;
     const name = i === 5 ? "decoy" : `${PREFIX}match`;
     const updated_at = new Date("2026-01-01T00:00:00Z");
-    await prisma.finishGood.create({ data: { slug, code: slug, name, updated_at, size_id: size.id, unit_id: unit.id } });
-    await prisma.rawMaterial.create({ data: { slug, barcode: slug, name, updated_at, raw_mat_categories_id: category.id, unit_id: unit.id } });
+    // One item with both role rows: the FG and the RM report each list it by its own role.
+    const item = await seedItem({ sku: slug, slug, name, roles: ["FG", "RM"], unit_id: unit.id });
+    await prisma.item.update({ where: { id: item.id }, data: { updated_at, category_id: category.id } });
+    await prisma.finishGoodDetail.update({ where: { item_id: item.id }, data: { size_id: size.id } });
     await prisma.supplier.create({ data: { slug, code: `WVR${i}`, name, updated_at } });
     await prisma.supplier.create({ data: { slug: `${slug}-frag`, code: `WVF${i}`, name, is_fragrance: true, updated_at } });
   }
@@ -72,8 +75,7 @@ describe("master table POST reports", () => {
       const slug = `${PREFIX}4${scope.kind === "fragrance" ? "-frag" : ""}`;
       let filter: Record<string, string | boolean>;
       switch (scope.kind) {
-        case "fg": await prisma.finishGood.update({ where: { slug }, data: { is_others: true, deleted_at: new Date() } }); filter = { is_others: true }; break;
-        case "rm": await prisma.rawMaterial.update({ where: { slug }, data: { is_others: true, deleted_at: new Date() } }); filter = { is_others: true }; break;
+        case "fg": case "rm": await prisma.item.update({ where: { slug }, data: { is_others: true, deleted_at: new Date() } }); filter = { is_others: true }; break;
         case "supplier": case "fragrance": await prisma.supplier.update({ where: { slug }, data: { source: "IMPORT", deleted_at: new Date() } }); filter = { source: "IMPORT" }; break;
       }
       const query = { search: `${PREFIX}match`, trash: true, ...filter };

@@ -41,7 +41,7 @@ export const createHandler = async (c: RejectContext) => {
     // An identical retry returns the first document without a second activity log.
     if (replayed) return sendSuccess(c, document, 200);
     await logActivity(c, "CREATE",
-        `Reject FG ${document.document_number} (${document.slug}) ${document.fg.code} @${document.location.slug}: ${document.qty} (${document.reason})`);
+        `Reject FG ${document.document_number} (${document.slug}) ${document.fg.sku} @${document.location.slug}: ${document.qty} (${document.reason})`);
     return sendSuccess(c, document, 201);
 };
 

@@ -88,16 +88,21 @@ export async function previewForecastGroupSeedPlans(
 ): Promise<ForecastGroupSeedPreview> {
     const plannedCodes = plans.flatMap((plan) => plan.members.map((member) => member.fg_code));
     const requiredCodes = [...new Set([...managedFgCodes, ...plannedCodes])];
-    const finishGoods = await tx.finishGood.findMany({
-        where: { code: { in: requiredCodes } },
+    // An FG is an item with the FG role (IM1); its code is the item SKU, its params hang on the role row.
+    const itemRows = await tx.item.findMany({
+        where: { sku: { in: requiredCodes }, fg_detail: { isNot: null } },
         select: {
-            id: true, code: true, deleted_at: true,
-            forecast_param: { select: {
+            id: true, sku: true, deleted_at: true,
+            fg_detail: { select: { forecast_param: { select: {
                 forecast_group_id: true, forecast_role: true,
                 forecast_group: { select: { id: true, name_key: true, created_by: true } },
-            } },
+            } } } },
         },
     });
+    const finishGoods = itemRows.map((row) => ({
+        id: row.id, code: row.sku, deleted_at: row.deleted_at,
+        forecast_param: row.fg_detail?.forecast_param ?? null,
+    }));
     const byCode = new Map(finishGoods.map((row) => [row.code, row]));
     for (const code of plannedCodes) {
         if (!byCode.get(code)?.forecast_param) {

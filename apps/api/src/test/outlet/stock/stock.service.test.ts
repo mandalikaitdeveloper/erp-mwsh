@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { NotFoundError } from "../../../lib/errors.js";
 import { QueryOutletStockSchema, QueryOutletStockDetailSchema, ResponseOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
 import * as stockService from "../../../modules/application/outlet/stock/stock.service.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 
 const P = "OSTK-";
 const month = (m: string) => new Date(`${m}-01T00:00:00.000Z`);
@@ -10,7 +11,7 @@ const ids = { a: "", b: "", d: "", big: "", trashed: "", wh: "", fg1: "", fg2: "
 
 beforeAll(async () => {
     await cleanup();
-    const cat = await prisma.finishGoodCategory.upsert({ where: { slug: "ostk-cat" }, update: {}, create: { slug: "ostk-cat", name: "OSTK Cat" } });
+    const cat = await prisma.itemCategory.upsert({ where: { slug: "ostk-cat" }, update: {}, create: { slug: "ostk-cat", name: "OSTK Cat" } });
     const size = await prisma.finishGoodSize.upsert({ where: { size: 9050 }, update: {}, create: { size: 9050 } });
     const unit = await prisma.unit.upsert({ where: { slug: "ostk-ml" }, update: {}, create: { slug: "ostk-ml", name: "ml" } });
     const outlet = (code: string, extra: object = {}) => prisma.outlet.create({ data: { code: `${P}${code}`, slug: `ostk-${code.toLowerCase()}`, name: `OSTK ${code}`, ...extra } });
@@ -20,25 +21,25 @@ beforeAll(async () => {
     ids.big = (await outlet("BIG", { type: "POPUP" })).id;
     ids.trashed = (await outlet("T", { deleted_at: new Date() })).id;
     ids.wh = (await prisma.warehouse.create({ data: { slug: "ostk-wh", name: "OSTK WH", type: ["FINISH_GOODS"] } })).id;
-    const fg = (code: string, extra: object = {}) => prisma.finishGood.create({ data: { code: `${P}${code}`, slug: `ostk-${code.toLowerCase()}`, name: `OSTK ${code}`, category_id: cat.id, size_id: size.id, unit_id: unit.id, ...extra } });
+    const fg = (code: string, extra: { deleted_at?: Date } = {}) => createFgItem({ sku: `${P}${code}`, slug: `ostk-${code.toLowerCase()}`, name: `OSTK ${code}`, category_id: cat.id, size_id: size.id, unit_id: unit.id, ...extra });
     ids.fg1 = (await fg("FG1")).id;
     ids.fg2 = (await fg("FG2")).id;
     ids.fg3 = (await fg("FG3", { deleted_at: new Date() })).id;
     ids.fg4 = (await fg("FG4")).id;
-    await prisma.fGStock.createMany({ data: [
-        { fg_id: ids.fg1, location_id: ids.a, period_month: month("2026-08"), qty: 10 },
-        { fg_id: ids.fg1, location_id: ids.a, period_month: month("2026-10"), qty: 7 },
-        { fg_id: ids.fg1, location_id: ids.a, period_month: month("2026-12"), qty: 99 },
-        { fg_id: ids.fg2, location_id: ids.a, period_month: month("2026-09"), qty: 0 },
-        { fg_id: ids.fg3, location_id: ids.a, period_month: month("2026-10"), qty: 50 },
+    await prisma.itemStock.createMany({ data: [
+        { item_id:ids.fg1, location_id: ids.a, period_month: month("2026-08"), qty: 10 },
+        { item_id:ids.fg1, location_id: ids.a, period_month: month("2026-10"), qty: 7 },
+        { item_id:ids.fg1, location_id: ids.a, period_month: month("2026-12"), qty: 99 },
+        { item_id:ids.fg2, location_id: ids.a, period_month: month("2026-09"), qty: 0 },
+        { item_id:ids.fg3, location_id: ids.a, period_month: month("2026-10"), qty: 50 },
         // The zero row keeps include_zero covered; the negative GOOD case (BR19) adds its own row in its test.
-        { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-10"), qty: 0 },
-        { fg_id: ids.fg1, location_id: ids.wh, period_month: month("2026-10"), qty: 500 },
-        { fg_id: ids.fg1, location_id: ids.d, period_month: month("2026-10"), qty: 20 },
-        { fg_id: ids.fg2, location_id: ids.d, period_month: month("2026-10"), qty: 30 },
-        { fg_id: ids.fg2, location_id: ids.trashed, period_month: month("2026-10"), qty: 5 },
-        { fg_id: ids.fg1, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
-        { fg_id: ids.fg2, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
+        { item_id:ids.fg4, location_id: ids.a, period_month: month("2026-10"), qty: 0 },
+        { item_id:ids.fg1, location_id: ids.wh, period_month: month("2026-10"), qty: 500 },
+        { item_id:ids.fg1, location_id: ids.d, period_month: month("2026-10"), qty: 20 },
+        { item_id:ids.fg2, location_id: ids.d, period_month: month("2026-10"), qty: 30 },
+        { item_id:ids.fg2, location_id: ids.trashed, period_month: month("2026-10"), qty: 5 },
+        { item_id:ids.fg1, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
+        { item_id:ids.fg2, location_id: ids.big, period_month: month("2026-10"), qty: 1_500_000_000 },
     ] });
 });
 
@@ -47,8 +48,8 @@ afterAll(cleanup);
 async function cleanup() {
     const outlets = await prisma.outlet.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
     const wh = await prisma.warehouse.findMany({ where: { slug: "ostk-wh" }, select: { id: true } });
-    await prisma.fGStock.deleteMany({ where: { location_id: { in: [...outlets, ...wh].map((row) => row.id) } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await prisma.itemStock.deleteMany({ where: { location_id: { in: [...outlets, ...wh].map((row) => row.id) } } });
+    await deleteItemsBySkuPrefix(P);
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.warehouse.deleteMany({ where: { slug: "ostk-wh" } });
 }
@@ -116,7 +117,7 @@ describe("stockService.detail", () => {
     });
 
     test("default shows a negative GOOD balance and hides only qty 0 (BR19)", async () => {
-        const row = await prisma.fGStock.create({ data: { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-11"), qty: -1 } });
+        const row = await prisma.itemStock.create({ data: { item_id:ids.fg4, location_id: ids.a, period_month: month("2026-11"), qty: -1 } });
         try {
             const result = await detailOf("ostk-a", { period_month: "2026-11", sortBy: "qty", sortOrder: "asc" });
 
@@ -124,7 +125,7 @@ describe("stockService.detail", () => {
             expect(result.items.map((item) => [item.fg_code, item.qty])).toEqual([[`${P}FG4`, -1]]);
             expect(ResponseOutletStockDetailSchema.safeParse(result).success).toBe(true);
         } finally {
-            await prisma.fGStock.delete({ where: { id: row.id } });
+            await prisma.itemStock.delete({ where: { id: row.id } });
         }
     });
 
@@ -175,8 +176,8 @@ describe("condition balances (S04, ST-03)", () => {
 
     async function cleanupConditions() {
         const outlets = await prisma.outlet.findMany({ where: { code: { startsWith: C } }, select: { id: true } });
-        await prisma.fGStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: C } } });
+        await prisma.itemStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
+        await deleteItemsBySkuPrefix(C);
         await prisma.outlet.deleteMany({ where: { code: { startsWith: C } } });
     }
 
@@ -184,15 +185,15 @@ describe("condition balances (S04, ST-03)", () => {
         await cleanupConditions();
         cond.o1 = (await prisma.outlet.create({ data: { code: `${C}1`, slug: "ostkc-1", name: "OSTKC 1" } })).id;
         cond.o2 = (await prisma.outlet.create({ data: { code: `${C}2`, slug: "ostkc-2", name: "OSTKC 2" } })).id;
-        cond.fg1 = (await prisma.finishGood.create({ data: { code: `${C}FG1`, slug: "ostkc-fg1", name: "OSTKC FG1" } })).id;
-        cond.fg2 = (await prisma.finishGood.create({ data: { code: `${C}FG2`, slug: "ostkc-fg2", name: "OSTKC FG2" } })).id;
+        cond.fg1 = (await createFgItem({ sku: `${C}FG1`, slug: "ostkc-fg1", name: "OSTKC FG1" })).id;
+        cond.fg2 = (await createFgItem({ sku: `${C}FG2`, slug: "ostkc-fg2", name: "OSTKC FG2" })).id;
         // The readers use the exact period month (rm-stock BR10). The September rows must not reach October.
-        await prisma.fGStock.createMany({ data: [
-            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "GOOD", period_month: month("2026-10"), qty: 20 },
-            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 5 },
-            { fg_id: cond.fg2, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 2 },
-            { fg_id: cond.fg1, location_id: cond.o2, stock_condition: "REJECT", period_month: month("2026-10"), qty: 1 },
-            { fg_id: cond.fg2, location_id: cond.o2, stock_condition: "GOOD", period_month: month("2026-09"), qty: 40 },
+        await prisma.itemStock.createMany({ data: [
+            { item_id:cond.fg1, location_id: cond.o1, stock_condition: "GOOD", period_month: month("2026-10"), qty: 20 },
+            { item_id:cond.fg1, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 5 },
+            { item_id:cond.fg2, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 2 },
+            { item_id:cond.fg1, location_id: cond.o2, stock_condition: "REJECT", period_month: month("2026-10"), qty: 1 },
+            { item_id:cond.fg2, location_id: cond.o2, stock_condition: "GOOD", period_month: month("2026-09"), qty: 40 },
         ] });
     });
     afterAll(cleanupConditions);

@@ -7,14 +7,14 @@ import {
     type ForecastGroupSeedInput,
 } from "../../../../prisma/seed-data/forecast-groups.js";
 
+import { deleteItems, seedItem } from "../../inventory/fg/fg-item.fixture.js";
+
 const TEST_CODE_PREFIX = "FG-SEED-GROUP-";
 const TEST_NAME_KEY_PREFIX = "SEED-GROUP-";
 const SEED_ACTOR = "seed-group@test.local";
 
 async function cleanup(): Promise<void> {
-    await prisma.finishGood.deleteMany({
-        where: { code: { startsWith: TEST_CODE_PREFIX } },
-    });
+    await deleteItems({ sku: { startsWith: TEST_CODE_PREFIX } });
     await prisma.forecastGroup.deleteMany({
         where: { name_key: { startsWith: TEST_NAME_KEY_PREFIX } },
     });
@@ -22,16 +22,8 @@ async function cleanup(): Promise<void> {
 
 async function createFinishGood(codeSuffix: string): Promise<string> {
     const code = `${TEST_CODE_PREFIX}${codeSuffix}`;
-    const row = await prisma.finishGood.create({
-        data: {
-            code,
-            slug: code.toLowerCase(),
-            name: code,
-            gender: "UNISEX",
-            status: "ACTIVE",
-            forecast_param: { create: {} },
-        },
-    });
+    // An FG is an item with the FG role and a forecast parameter row (IM1).
+    const row = await seedItem({ sku: code, slug: code.toLowerCase(), name: code, roles: ["FG"], status: "ACTIVE" });
     return row.id;
 }
 

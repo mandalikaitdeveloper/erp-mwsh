@@ -1,185 +1,98 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { Prisma } from "@prisma/client";
-import { PAIR_UNIT_LOCKED } from "@erp/shared/inventory/fg/fg.schema";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import prisma from "../../config/prisma.js";
-import {
-    assertPairConsistent,
-    lockPairForFg,
-    lockPairForRm,
-    lockPairsForImport,
-    throwPairWriteError,
-    PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
-    PAIR_UNIT_LOCKED_UNIT_MESSAGE,
-} from "../../modules/application/inventory/shared/pair-invariant.shared.js";
+import * as fgService from "../../modules/application/inventory/fg/fg.service.js";
+import { pairTestUnitId } from "../fixtures/pair-unit.js";
+import { deleteItemLeftovers, deleteItems, itemActor, seedItem } from "./fg/fg-item.fixture.js";
 
-const PREFIX = "pinv-";
+/*
+ * Replaces the pair invariant tests of pair-invariant.shared.ts (FG README P10–P14, plan T3 "replaced").
+ * One item now holds both roles (item master README "Rules that this design replaces"), so:
+ * - P11 "one unit and not Others on both sides" holds by construction: one `items` row carries the unit and
+ *   is_others for both roles. A change through the FG menu changes the one row and needs the write key of
+ *   every active role (api.md "Permission matrix", IM5) instead of a trigger (P10, P14).
+ * - P13 "lock FG before RM" becomes the item lock (IM4): one row, locked once (lib/item-lock.ts; the
+ *   sorted multi-item lock and its no-deadlock race are T2's tests in src/test/lib/item-lock.test.ts).
+ */
 
-async function cleanup(): Promise<void> {
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.unit.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-}
+const P = "PINV-";
 
-beforeEach(cleanup);
-afterEach(cleanup);
+beforeEach(async () => {
+    await deleteItems({ sku: { startsWith: P } });
+    await deleteItemLeftovers(P);
+});
+afterEach(async () => {
+    await deleteItems({ sku: { startsWith: P } });
+    await deleteItemLeftovers(P);
+    await prisma.unit.deleteMany({ where: { slug: "pinv-box" } });
+});
 
-async function unit(name: string): Promise<number> {
-    return (await prisma.unit.create({ data: { name, slug: `${PREFIX}${name.toLowerCase()}` } })).id;
-}
+describe("one unit and one Others flag per dual-role item (replaces P11, P12)", () => {
+    test("a unit change through the FG menu changes the one item row that the RM role reads", async () => {
+        const pcs = await pairTestUnitId();
+        const item = await seedItem({ sku: `${P}UNIT`, slug: "pinv-unit", roles: ["FG", "RM"], unit_id: pcs });
 
-async function fg(code: string, unitId: number | null): Promise<string> {
-    return (await prisma.finishGood.create({ data: { code, slug: `${PREFIX}${code.toLowerCase()}`, name: code, unit_id: unitId } })).id;
-}
+        await fgService.update(item.slug, { unit: "PINV-BOX" }, itemActor("pinv@test.local", ["inventory:fg:write", "inventory:rm:write"]));
 
-async function rm(slug: string, unitId: number | null, pairedFgId: string | null): Promise<string> {
-    return (await prisma.rawMaterial.create({ data: { slug: `${PREFIX}${slug}`, name: slug, unit_id: unitId, paired_fg_id: pairedFgId } })).id;
-}
-
-async function catchError(run: Promise<unknown>): Promise<unknown> {
-    try {
-        await run;
-    } catch (err) {
-        return err;
-    }
-    throw new Error("expected a rejection");
-}
-
-async function lockWaiters(): Promise<number> {
-    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    return row?.waiting ?? 0;
-}
-
-async function waitUntil(done: () => Promise<boolean>): Promise<void> {
-    for (let attempt = 0; attempt < 250; attempt += 1) {
-        if (await done()) return;
-        await Bun.sleep(20);
-    }
-    throw new Error("race setup timed out");
-}
-
-describe("assertPairConsistent (P11)", () => {
-    test("accepts a pair with the same unit and an RM that is not Others", () => {
-        expect(() => assertPairConsistent({ fg_unit_id: 1, rm_unit_id: 1, rm_is_others: false })).not.toThrow();
+        const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id }, include: { unit: true, rm_detail: true } });
+        expect(after.unit?.slug).toBe("pinv-box");
+        expect(after.rm_detail?.removed_at).toBeNull();
+        expect(await prisma.item.count({ where: { sku: `${P}UNIT` } })).toBe(1);
     });
 
-    test("refuses a different or an empty unit with the unit message", () => {
-        for (const state of [
-            { fg_unit_id: 1, rm_unit_id: 2, rm_is_others: false },
-            { fg_unit_id: null, rm_unit_id: 2, rm_is_others: false },
-            { fg_unit_id: 1, rm_unit_id: null, rm_is_others: false },
-        ]) {
-            expect(() => assertPairConsistent(state)).toThrow(expect.objectContaining({
-                statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_UNIT_MESSAGE,
-            }));
-        }
+    test("a unit change of a dual-role item without inventory:rm:write is refused with 403 and changes nothing", async () => {
+        const pcs = await pairTestUnitId();
+        const item = await seedItem({ sku: `${P}UNIT2`, slug: "pinv-unit2", roles: ["FG", "RM"], unit_id: pcs });
+
+        await expect(fgService.update(item.slug, { unit: "PINV-BOX" }, itemActor("pinv@test.local", ["inventory:fg:write"])))
+            .rejects.toMatchObject({ statusCode: 403, code: ITEM_ERROR_CODE.ITEM_ROLE_FORBIDDEN });
+
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).unit_id).toBe(pcs);
+        expect(await prisma.unit.count({ where: { slug: "pinv-box" } })).toBe(0);
     });
 
-    test("refuses an RM that becomes Others with the Others message", () => {
-        expect(() => assertPairConsistent({ fg_unit_id: 1, rm_unit_id: 1, rm_is_others: true })).toThrow(expect.objectContaining({
-            statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_OTHERS_MESSAGE,
-        }));
+    test("Others on a dual-role item needs inventory:rm:write; an FG-only item needs inventory:fg:write only", async () => {
+        const dual = await seedItem({ sku: `${P}OTH`, slug: "pinv-oth", roles: ["FG", "RM"] });
+        const fgOnly = await seedItem({ sku: `${P}OTH2`, slug: "pinv-oth2", roles: ["FG"] });
+        const fgWriter = itemActor("pinv@test.local", ["inventory:fg:write"]);
+
+        await expect(fgService.setForecastEligibility([dual.slug], true, fgWriter)).rejects.toMatchObject({ statusCode: 403 });
+        expect(await fgService.setForecastEligibility([fgOnly.slug], true, fgWriter)).toEqual({ affected: 1 });
+
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: dual.id } })).is_others).toBe(false);
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: fgOnly.id } })).is_others).toBe(true);
     });
 });
 
-describe("throwPairWriteError (P10, P14)", () => {
-    test("maps the trigger check_violation of a unit change to 422 PAIR_UNIT_LOCKED", async () => {
-        const pcs = await unit("PCS");
-        const kg = await unit("KG");
-        const fgId = await fg("PINV-T1", pcs);
-        const rmId = await rm("t1", pcs, fgId);
-
-        const err = await catchError(prisma.rawMaterial.update({ where: { id: rmId }, data: { unit_id: kg } }));
-
-        expect(() => throwPairWriteError(err)).toThrow(expect.objectContaining({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_UNIT_MESSAGE }));
-    });
-
-    test("maps the trigger check_violation of a paired RM set to Others to the Others message", async () => {
-        const pcs = await unit("PCS");
-        const fgId = await fg("PINV-T2", pcs);
-        const rmId = await rm("t2", pcs, fgId);
-
-        const err = await catchError(prisma.rawMaterial.update({ where: { id: rmId }, data: { is_others: true } }));
-
-        expect(() => throwPairWriteError(err)).toThrow(expect.objectContaining({ statusCode: 422, code: PAIR_UNIT_LOCKED, message: PAIR_UNIT_LOCKED_OTHERS_MESSAGE }));
-    });
-
-    test("maps a deadlock to 409 and passes any other error through", () => {
-        const deadlock = new Prisma.PrismaClientKnownRequestError("Raw query failed", {
-            code: "P2010", clientVersion: Prisma.prismaVersion.client, meta: { driverAdapterError: { cause: { originalCode: "40P01" } } },
-        });
-        const other = new Error("boom");
-
-        expect(() => throwPairWriteError(deadlock)).toThrow(expect.objectContaining({ statusCode: 409, message: "Data sedang diproses. Coba lagi." }));
-        expect(() => throwPairWriteError(other)).toThrow(other);
-    });
-});
-
-describe("pair locks (P13)", () => {
-    test("lockPairForFg returns the pair of a paired FG and null for an unpaired FG", async () => {
-        const pcs = await unit("PCS");
-        const pairedFg = await fg("PINV-L1", pcs);
-        const rmId = await rm("l1", pcs, pairedFg);
-        const loneFg = await fg("PINV-L2", pcs);
-
-        const [pair, none] = await prisma.$transaction(async (tx) => [await lockPairForFg(tx, pairedFg), await lockPairForFg(tx, loneFg)]);
-
-        expect(pair).toEqual({ fg_id: pairedFg, fg_unit_id: pcs, rm_id: rmId, rm_unit_id: pcs, rm_is_others: false });
-        expect(none).toBeNull();
-    });
-
-    test("lockPairForRm returns the pair of a paired RM and null for an unpaired RM", async () => {
-        const pcs = await unit("PCS");
-        const fgId = await fg("PINV-L3", pcs);
-        const pairedRm = await rm("l3", pcs, fgId);
-        const loneRm = await rm("l4", pcs, null);
-
-        const [pair, none] = await prisma.$transaction(async (tx) => [await lockPairForRm(tx, pairedRm), await lockPairForRm(tx, loneRm)]);
-
-        expect(pair).toEqual({ fg_id: fgId, fg_unit_id: pcs, rm_id: pairedRm, rm_unit_id: pcs, rm_is_others: false });
-        expect(none).toBeNull();
-    });
-
-    test("lockPairForRm locks the FG first: it waits while another transaction holds the FG row", async () => {
-        const pcs = await unit("PCS");
-        const fgId = await fg("PINV-L5", pcs);
-        const rmId = await rm("l5", pcs, fgId);
+describe("item lock instead of the pair lock order (replaces P13)", () => {
+    test("an FG write waits while another transaction holds the item row, then reads the committed state", async () => {
+        const item = await seedItem({ sku: `${P}LOCK`, slug: "pinv-lock", roles: ["FG", "RM"] });
         let release!: () => void;
         const held = new Promise<void>((resolve) => { release = resolve; });
         let locked = false;
         const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fgId} FOR UPDATE`;
+            await tx.$queryRaw`SELECT id FROM items WHERE id = ${item.id} FOR UPDATE`;
+            await tx.item.update({ where: { id: item.id }, data: { deleted_at: new Date() } });
             locked = true;
             await held;
         }, { timeout: 20_000 });
-        await waitUntil(async () => locked);
+        for (let attempt = 0; attempt < 250 && !locked; attempt += 1) await Bun.sleep(20);
 
-        const before = await lockWaiters();
-        const waiter = prisma.$transaction(async (tx) => lockPairForRm(tx, rmId), { timeout: 20_000 }).then((pair) => pair);
-        await waitUntil(async () => (await lockWaiters()) > before);
-        const rmFree = await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE SKIP LOCKED`;
+        const writer = fgService.changeStatus(item.slug, "DISCONTINUE", itemActor("pinv@test.local"));
+        let waiting = 0;
+        for (let attempt = 0; attempt < 250 && waiting === 0; attempt += 1) {
+            const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+                SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            waiting = row?.waiting ?? 0;
+            if (waiting === 0) await Bun.sleep(20);
+        }
         release();
         await holder;
 
-        expect(rmFree).toHaveLength(1);
-        expect(await waiter).toMatchObject({ fg_id: fgId, rm_id: rmId });
-    });
-
-    test("lockPairsForImport returns the pairs of the given FG and RM ids, also the other side", async () => {
-        const pcs = await unit("PCS");
-        const fgA = await fg("PINV-I1", pcs);
-        const rmA = await rm("i1", pcs, fgA);
-        const fgB = await fg("PINV-I2", pcs);
-        const rmB = await rm("i2", pcs, fgB);
-        const loneFg = await fg("PINV-I3", pcs);
-
-        const pairs = await prisma.$transaction(async (tx) => lockPairsForImport(tx, { fgIds: [fgA, loneFg], rmIds: [rmB] }));
-
-        expect(pairs.sort((a, b) => a.fg_id.localeCompare(b.fg_id))).toEqual([
-            { fg_id: fgA, fg_unit_id: pcs, rm_id: rmA, rm_unit_id: pcs, rm_is_others: false },
-            { fg_id: fgB, fg_unit_id: pcs, rm_id: rmB, rm_unit_id: pcs, rm_is_others: false },
-        ].sort((a, b) => a.fg_id.localeCompare(b.fg_id)));
-        expect(await prisma.$transaction(async (tx) => lockPairsForImport(tx, { fgIds: [], rmIds: [] }))).toEqual([]);
-    });
+        expect(waiting).toBeGreaterThan(0);
+        // The writer saw the Trash committed while it waited: 404 ITEM_NOT_FOUND (N7), no status change.
+        await expect(writer).rejects.toMatchObject({ statusCode: 404, code: ITEM_ERROR_CODE.ITEM_NOT_FOUND });
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: item.id } })).status).toBe("ACTIVE");
+    }, 30_000);
 });

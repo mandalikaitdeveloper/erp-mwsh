@@ -16,6 +16,7 @@ import {
 } from "../../../modules/application/outlet/upload/upload.schema.js";
 import { resolveOutletPeriodPath } from "../../../modules/application/outlet/upload/upload.shared.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const PREFIX = "UPR-";
@@ -50,7 +51,7 @@ const activeBytes = (kind: "SALES" | "BARDAT", year: number, month: number): Pro
 
 async function cleanup() {
     await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await deleteItemsBySkuPrefix(PREFIX);
     const keys = await redisClient.keys("outlet:json:*");
     if (keys.length > 0) await redisClient.del(...keys);
 }
@@ -60,7 +61,7 @@ beforeAll(async () => {
     process.env.OUTLET_JSON_STORAGE_DIR = storageRoot;
     await cleanup();
     await prisma.outlet.create({ data: { code: OUT, slug: "upr-out", name: "Route Outlet" } });
-    await prisma.finishGood.create({ data: { code: FG, slug: "upr-fg", name: "Route FG" } });
+    await createFgItem({ sku: FG, slug: "upr-fg", name: "Route FG" });
 
     superToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local",

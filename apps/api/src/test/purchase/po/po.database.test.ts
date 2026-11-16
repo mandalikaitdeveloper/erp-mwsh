@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { fileURLToPath } from "node:url";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const PREFIX = "PO-DB-";
 let supplierId = 0;
@@ -14,7 +15,7 @@ async function cleanup(): Promise<void> {
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "po-db-" } } } });
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "po-db-" } } });
+  await rmItems.deleteMany({ where: { slug: { startsWith: "po-db-" } } });
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
   if (supplierId) {
     supplierId = 0;
@@ -120,7 +121,7 @@ describe("Purchase persistence", () => {
       { indexname: "purchase_order_items_po_id_rm_id_key" },
     ]);
 
-    const rm = await prisma.rawMaterial.create({
+    const rm = await rmItems.create({
       data: {
         id: "po-db-unique-rm", slug: "po-db-unique-rm",
         name: "PO DB unique RM", is_others: false, updated_by: "po-db@test.local",
@@ -147,7 +148,7 @@ describe("Purchase persistence", () => {
 
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
     await prisma.purchaseOrder.delete({ where: { id: po.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    await rmItems.delete({ where: { id: rm.id } });
   });
 
   test("enforces one preferred supplier per raw material with the applied partial unique index", async () => {
@@ -163,7 +164,7 @@ describe("Purchase persistence", () => {
     }]);
     expect(indexes[0]?.indexdef).toContain("WHERE (is_preferred = true)");
 
-    const rm = await prisma.rawMaterial.create({
+    const rm = await rmItems.create({
       data: { id: "po-db-preferred-rm", slug: "po-db-preferred-rm", name: "PO DB preferred RM", is_others: false, updated_by: "po-db@test.local" },
     });
     const secondSupplier = await prisma.supplier.create({
@@ -177,7 +178,7 @@ describe("Purchase persistence", () => {
     })()).rejects.toMatchObject({ code: "P2002" });
 
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: rm.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    await rmItems.delete({ where: { id: rm.id } });
     await prisma.supplier.delete({ where: { id: secondSupplier.id } });
   });
 
@@ -269,7 +270,7 @@ describe("Purchase persistence", () => {
   });
 
   test("permits a zero-priced free-sample PO item", async () => {
-    const rm = await prisma.rawMaterial.create({
+    const rm = await rmItems.create({
       data: {
         id: "po-db-free-sample-rm", slug: "po-db-free-sample-rm",
         name: "PO DB free sample RM", is_others: false, updated_by: "po-db@test.local",
@@ -287,6 +288,6 @@ describe("Purchase persistence", () => {
     } });
     expect(item.unit_price.toNumber()).toBe(0);
     await prisma.purchaseOrderItem.delete({ where: { id: item.id } });
-    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    await rmItems.delete({ where: { id: rm.id } });
   });
 });

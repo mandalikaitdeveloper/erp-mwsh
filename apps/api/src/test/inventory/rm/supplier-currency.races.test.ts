@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { lockItems } from "../../../lib/item-lock.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import { bulkUpsertSupplierMaterials } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
@@ -8,6 +9,9 @@ import { createDraft } from "../../../modules/application/purchase/po/po.service
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { approveAndClearChoices, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "../../purchase/po/po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../../purchase/purchase-item.fixture.js";
+import { itemActor } from "../fg/fg-item.fixture.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 // flow.md → Lock order: one held-lock test per row of the race table, in both lock orders (AB5, D14).
 const ACTOR = "rm-currency-race@test.local";
@@ -30,7 +34,7 @@ async function cleanup() {
     await prisma.purchaseOrderItem.deleteMany({ where: { po } });
     await prisma.purchaseOrder.deleteMany({ where: po });
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM.id } });
-    await prisma.rawMaterial.deleteMany({ where: { id: RM.id } });
+    await rmItems.deleteMany({ where: { id: RM.id } });
     await prisma.supplier.deleteMany({ where: { slug: { in: [SUPPLIER.slug, FFO_SUPPLIER_SLUG] } } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
 }
@@ -38,7 +42,7 @@ async function cleanup() {
 beforeEach(async () => {
     await cleanup();
     supplierId = (await prisma.supplier.create({ data: { ...SUPPLIER, name: "RM Race Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } })).id;
-    await prisma.rawMaterial.create({ data: { ...RM, name: "RM Race Currency", is_others: false, updated_by: ACTOR } });
+    await rmItems.create({ data: { ...RM, name: "RM Race Currency", is_others: false, updated_by: ACTOR } });
     warehouseId = (await prisma.warehouse.create({ data: { slug: `rm-race-wh-${Date.now()}`, name: "RM Race WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;
 });
 afterEach(cleanup);
@@ -84,19 +88,23 @@ async function raceInOrder(query: Prisma.Sql, writers: ReadonlyArray<() => Promi
     return Promise.allSettled(calls);
 }
 
-const lockRm = Prisma.sql`SELECT id FROM raw_materials WHERE id = ${RM.id} FOR UPDATE`;
+const lockRm = Prisma.sql`SELECT id FROM items WHERE id = ${RM.id} FOR UPDATE`;
 const lockSupplier = () => Prisma.sql`SELECT id FROM suppliers WHERE id = ${supplierId} FOR UPDATE`;
 const lockLink = () => Prisma.sql`SELECT id FROM supplier_materials WHERE supplier_id = ${supplierId} AND raw_material_id = ${RM.id} FOR UPDATE`;
 
 const formWrite = (unitPrice: number, currency: "IDR" | "USD") => () =>
-    rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: unitPrice, currency, is_preferred: true }] }, ACTOR);
-const formDelete = () => rmService.update(RM.slug, { suppliers: [] }, ACTOR);
-const importWrite = (price: number) => () => prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
-    tx,
-    [{ id: RM.id, barcode: RM.barcode, op: "update" }],
-    [{ slug: RM.slug, barcode: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
-    { [SUPPLIER.code]: supplierId },
-));
+    rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: unitPrice, currency, is_preferred: true }] }, itemActor(ACTOR));
+const formDelete = () => rmService.update(RM.slug, { suppliers: [] }, itemActor(ACTOR));
+// The import chunk locks its items first (bulkUpsertRawMaterials, IM4); the supplier link write relies on that lock.
+const importWrite = (price: number) => () => prisma.$transaction(async (tx) => {
+    await lockItems(tx, [RM.id]);
+    await bulkUpsertSupplierMaterials(
+        tx,
+        [{ id: RM.id, sku: RM.barcode, op: "update" }],
+        [{ slug: RM.slug, sku: RM.barcode, supplier: SUPPLIER.code, price, min_buy: null, lead_time: null } as unknown as RMImportPreviewRow], // reason: preview row fixture with only the fields the bulk write reads
+        { [SUPPLIER.code]: supplierId },
+    );
+});
 const draftSync = (unitPrice: number) => () => createDraft({
     supplier_slug: SUPPLIER.slug, po_date: poDate,
     items: [{ rm_slug: RM.slug, ordered_qty: 1, manual_qty: 1, unit_price: unitPrice, sync_master_price: true, allocations: [] }],
@@ -267,7 +275,7 @@ describe("F1: the fragrance check runs before the supplier locks", () => {
         await prisma.supplierMaterial.create({ data: { supplier_id: ffo.id, currency: ffo.currency, raw_material_id: RM.id, unit_price: 1, is_preferred: true } });
         const holder = await holdLock(lockSupplier());
 
-        const write = rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: 1, currency: "IDR" }] }, ACTOR, { general: true, fragrance: false });
+        const write = rmService.update(RM.slug, { suppliers: [{ supplier_slug: SUPPLIER.slug, unit_price: 1, currency: "IDR" }] }, { email: ACTOR, can: (key) => key !== PERMISSIONS.supplier.fragranceRead });
         const outcome = await Promise.race([write.then(() => "committed", (error: unknown) => error), Bun.sleep(1_000).then(() => "blocked")]);
         await holder.release();
         await write.catch(() => undefined);

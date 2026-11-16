@@ -4,6 +4,7 @@ import { createDraft, replaceDraft, updateDraftFinancials } from "../../../modul
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { approvePurchaseOrderData, clearChargeChoices, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 /**
  * Fixture for the PO discount suites (docs/modules/purchase/po-discount/README.md). One LOCAL IDR
@@ -29,7 +30,7 @@ export function makeDiscountFixture(prefix: string) {
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
         await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: run } });
-        await prisma.rawMaterial.deleteMany({ where: { id: run } });
+        await rmItems.deleteMany({ where: { id: run } });
         await prisma.supplier.deleteMany({ where: { code } });
         await prisma.warehouse.deleteMany({ where: { slug: run } });
         await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: Object.values(slugs) } } });
@@ -39,7 +40,7 @@ export function makeDiscountFixture(prefix: string) {
     async function setup(): Promise<void> {
         await cleanup();
         const supplier = await prisma.supplier.create({ data: { code, slug: run, name: `Diskon ${run}`, source: "LOCAL", currency: "IDR" } });
-        await prisma.rawMaterial.create({ data: { id: run, slug: run, barcode: run, name: run, is_others: false } });
+        await rmItems.create({ data: { id: run, slug: run, barcode: run, name: run, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: run, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
         await prisma.warehouse.create({ data: { slug: run, name: `Diskon ${run}`, type: ["RAW_MATERIAL"], updated_by: actor } });
         await prisma.purchaseChargeCategory.createMany({

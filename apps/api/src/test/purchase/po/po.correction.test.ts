@@ -10,6 +10,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import type { PurchaseOrderChargeInputDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const PREFIX = `PC${Date.now().toString(36).slice(-8)}-`;
 const creatorEmail = "creator@example.test";
@@ -45,7 +46,7 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
         await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
+    await rmItems.deleteMany({ where: { id: { in: createdRawMaterialIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: createdWarehouseIds } } });
     // Snapshots last: purchase_orders.exchange_rate_history_id is ON DELETE RESTRICT.
     await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: createdSnapshotIds } } });
@@ -82,7 +83,7 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
     const rawMaterials = [];
     for (let line = 0; line < (options.lines ?? 1); line += 1) {
         const rawMaterialId = line === 0 ? `${suffix}-RM` : `${suffix}-RM${line}`;
-        const rawMaterial = await prisma.rawMaterial.create({
+        const rawMaterial = await rmItems.create({
             data: { id: rawMaterialId, slug: rawMaterialId.toLowerCase(), barcode: rawMaterialId, name: rawMaterialId, is_others: false, updated_by: creatorEmail },
         });
         createdRawMaterialIds.push(rawMaterial.id);
@@ -214,7 +215,7 @@ describe("requestPurchaseOrderCorrection — anchored", () => {
         expect(rows[0]?.reason).toBe("mundur");
         expect(rows[2]?.reason).toBeNull();
         const mapped = (await detail(slug, systemActor)).approvals?.at(-1)?.corrections.find((row) => row.field === "ordered_qty");
-        const rm = await prisma.rawMaterial.findFirstOrThrow({ where: { slug: rmSlug }, select: { barcode: true, name: true } });
+        const rm = await rmItems.findFirstOrThrow({ where: { slug: rmSlug } });
         expect(mapped).toMatchObject({ is_legacy: false, anchor_rm_slug: rmSlug, anchor_label: `${rm.barcode} · ${rm.name}` });
     });
 

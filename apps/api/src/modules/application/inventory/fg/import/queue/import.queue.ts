@@ -1,8 +1,9 @@
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
-import type { FGImportJobPayload } from "../import.schema.js";
+import type { FGImportWorkerPayload } from "../import.schema.js";
+import type { ImportActorKey } from "../../../shared/item-import.shared.js";
 
-export const fgImportQueue = new Queue<FGImportJobPayload>(QUEUES.FG_IMPORT, {
+export const fgImportQueue = new Queue<FGImportWorkerPayload>(QUEUES.FG_IMPORT, {
     connection: bullConnection,
 });
 
@@ -10,10 +11,12 @@ export const enqueueFGImport = async (
     importId: string,
     mode: "skip" | "update",
     actorEmail: string,
+    actorKeys: readonly ImportActorKey[] = [],
 ): Promise<void> => {
     await fgImportQueue.add(
         "fg-import",
-        { import_id: importId, mode, actorEmail },
+        // The worker parses actor_keys against ITEM_IMPORT_ACTOR_KEYS again (J06).
+        { import_id: importId, mode, actorEmail, actor_keys: [...actorKeys] },
         {
             jobId:           importId,
             attempts:        3,

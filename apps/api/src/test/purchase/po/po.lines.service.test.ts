@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { listLines } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const PREFIX = "po-lines-svc-";
 const ACTOR = "po-lines@test.local";
@@ -24,7 +25,7 @@ async function cleanup() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B, RM_C] } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B, RM_C] } } });
+    await rmItems.deleteMany({ where: { id: { in: [RM_A, RM_B, RM_C] } } });
 }
 
 type Line = { rm: string; ordered: number; cancelled?: number; price: number; snapshots?: boolean; notes?: string };
@@ -36,7 +37,7 @@ async function seedPo(slug: string, poNumber: string | null, status: "DRAFT" | "
     } });
     const items = [];
     for (const [index, line] of lines.entries()) {
-        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: line.rm } });
+        const rm = await rmItems.findUniqueOrThrow({ where: { id: line.rm } });
         items.push(await prisma.purchaseOrderItem.create({ data: {
             slug: `${PREFIX}${slug}-${index}`, po_id: po.id, rm_id: rm.id,
             rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name,
@@ -56,9 +57,9 @@ beforeEach(async () => {
     await cleanup();
     localSupplierId = (await prisma.supplier.create({ data: { code: "PO-LINES-L", slug: `${PREFIX}local`, name: "Lines Local", source: "LOCAL", currency: "IDR", updated_by: ACTOR } })).id;
     importSupplierId = (await prisma.supplier.create({ data: { code: "PO-LINES-I", slug: `${PREFIX}import`, name: "Lines Import", source: "IMPORT", currency: "IDR", updated_by: ACTOR } })).id;
-    await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: "PLS-RM-A", name: "Lines Alcohol", is_others: false, updated_by: ACTOR } });
-    await prisma.rawMaterial.create({ data: { id: RM_B, slug: RM_B, barcode: "PLS-RM-B", name: "Lines Bottle", is_others: false, updated_by: ACTOR } });
-    await prisma.rawMaterial.create({ data: { id: RM_C, slug: RM_C, barcode: "PLS-RM-C", name: "Lines Cap", is_others: false, updated_by: ACTOR } });
+    await rmItems.create({ data: { id: RM_A, slug: RM_A, barcode: "PLS-RM-A", name: "Lines Alcohol", is_others: false, updated_by: ACTOR } });
+    await rmItems.create({ data: { id: RM_B, slug: RM_B, barcode: "PLS-RM-B", name: "Lines Bottle", is_others: false, updated_by: ACTOR } });
+    await rmItems.create({ data: { id: RM_C, slug: RM_C, barcode: "PLS-RM-C", name: "Lines Cap", is_others: false, updated_by: ACTOR } });
     // Only RM A has a lead time for the local supplier, so RM B's ETA is null.
     await prisma.supplierMaterial.create({ data: { supplier_id: localSupplierId, currency: (await prisma.supplier.findUniqueOrThrow({ where: { id: localSupplierId } })).currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     warehouseId = (await prisma.warehouse.create({ data: { slug: `${PREFIX}wh`, name: "Lines WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } })).id;

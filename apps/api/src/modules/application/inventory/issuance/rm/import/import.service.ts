@@ -5,6 +5,7 @@ import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } f
 import { assertIssuancePeriodClosed } from "../../internal/issuance-period.shared.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
+import { normalizeSkuHeader } from "../../../shared/item-import.shared.js";
 import {
     RM_ISSUANCE_IMPORT_HEADERS,
     RMIssuanceImportRowSchema,
@@ -28,7 +29,8 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     }
     if (rawRows.length <= 1) throw new BadRequestError("File kosong atau hanya berisi header");
 
-    const headers = rawRows[0]!.map((header) => header.toUpperCase().trim());
+    // IM1b: the old BARCODE header reads as SKU.
+    const headers = normalizeSkuHeader(rawRows[0]!.map((header) => header.toUpperCase().trim()));
     for (const required of Object.values(RM_ISSUANCE_IMPORT_HEADERS)) {
         if (!headers.includes(required)) throw new BadRequestError(`Header wajib '${required}' tidak ditemukan`);
     }
@@ -37,47 +39,53 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         throw new PayloadTooLargeError(`File melebihi batas maksimum ${IMPORT_MAX_ROWS} baris`);
     }
 
-    const barcodeIndex = headers.indexOf(RM_ISSUANCE_IMPORT_HEADERS.barcode);
+    const skuIndex = headers.indexOf(RM_ISSUANCE_IMPORT_HEADERS.sku);
     const qtyIndex = headers.indexOf(RM_ISSUANCE_IMPORT_HEADERS.qty);
     // Empty QTY = not counted.
     const parsedRows = dataRows.filter((row) => (row[qtyIndex] ?? "").trim()).map((row) => {
         const candidate = {
-            [RM_ISSUANCE_IMPORT_HEADERS.barcode]: (row[barcodeIndex] ?? "").replace(/^'/, ""),
+            [RM_ISSUANCE_IMPORT_HEADERS.sku]: (row[skuIndex] ?? "").replace(/^'/, ""),
             [RM_ISSUANCE_IMPORT_HEADERS.qty]: row[qtyIndex] ?? "",
         };
         const parsed = RMIssuanceImportRowSchema.safeParse(candidate);
         if (!parsed.success) {
-            return { barcode: candidate[RM_ISSUANCE_IMPORT_HEADERS.barcode], qty: 0, errors: parsed.error.issues.map((i) => i.message) };
+            return { sku: candidate[RM_ISSUANCE_IMPORT_HEADERS.sku], qty: 0, errors: parsed.error.issues.map((i) => i.message) };
         }
         return {
-            barcode: parsed.data[RM_ISSUANCE_IMPORT_HEADERS.barcode],
+            sku: parsed.data[RM_ISSUANCE_IMPORT_HEADERS.sku],
             qty: parsed.data[RM_ISSUANCE_IMPORT_HEADERS.qty],
             errors: [] as string[],
         };
     });
 
-    const barcodes = [...new Set(parsedRows.map((row) => row.barcode).filter(Boolean))];
-    const rawMaterials = await prisma.rawMaterial.findMany({
-        where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
-        select: { barcode: true },
+    // One read for every SKU of the file (D09). The worker decides again under the item lock (IM4).
+    const skus = [...new Set(parsedRows.map((row) => row.sku).filter(Boolean))];
+    const items = await prisma.item.findMany({
+        where: { sku: { in: skus }, deleted_at: null, is_others: true, rm_detail: { is: { removed_at: null } } },
+        select: { sku: true, slug: true, fg_detail: { select: { removed_at: true } } },
     });
-    const eligibleBarcodes = new Set(rawMaterials.map((rm) => rm.barcode));
+    const eligible = new Map(items.map((item) => [item.sku, { slug: item.slug, fgRole: item.fg_detail !== null && item.fg_detail.removed_at === null }]));
 
-    const barcodeCounts = new Map<string, number>();
-    for (const row of parsedRows) barcodeCounts.set(row.barcode, (barcodeCounts.get(row.barcode) ?? 0) + 1);
+    const skuCounts = new Map<string, number>();
+    for (const row of parsedRows) skuCounts.set(row.sku, (skuCounts.get(row.sku) ?? 0) + 1);
 
-    const rows = parsedRows.map((row) => ({
-        rm_slug: null as string | null,
-        barcode: row.barcode,
-        qty: row.qty,
-        errors: row.errors.length > 0
-            ? row.errors
-            : !eligibleBarcodes.has(row.barcode)
-                ? [`BARCODE '${row.barcode}' tidak ditemukan atau tidak eligible`]
-                : (barcodeCounts.get(row.barcode) ?? 0) > 1
-                    ? [`BARCODE '${row.barcode}' duplikat dalam file import`]
-                    : [],
-    }));
+    const rows = parsedRows.map((row) => {
+        const item = eligible.get(row.sku);
+        return {
+            rm_slug: item?.slug ?? null,
+            sku: row.sku,
+            qty: row.qty,
+            errors: row.errors.length > 0
+                ? row.errors
+                : !item
+                    ? [`SKU '${row.sku}' tidak ditemukan atau tidak eligible`]
+                    : (skuCounts.get(row.sku) ?? 0) > 1
+                        ? [`SKU '${row.sku}' duplikat dalam file import`]
+                        : item.fgRole && !Number.isInteger(row.qty)
+                            ? [`QTY harus bilangan bulat: SKU '${row.sku}' berperan FG`]
+                            : [],
+        };
+    });
     const valid = rows.filter((row) => row.errors.length === 0).length;
     const importId = crypto.randomUUID();
     const payload: ResponseRMIssuanceImportPreviewDTO = {

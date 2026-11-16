@@ -1,8 +1,9 @@
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
-import type { RMImportJobPayload, ImportMode } from "../import.schema.js";
+import type { RMImportWorkerPayload, ImportMode } from "../import.schema.js";
+import type { ImportActorKey } from "../../../shared/item-import.shared.js";
 
-export const rmImportQueue = new Queue<RMImportJobPayload>(QUEUES.RM_IMPORT, {
+export const rmImportQueue = new Queue<RMImportWorkerPayload>(QUEUES.RM_IMPORT, {
     connection: bullConnection,
 });
 
@@ -11,10 +12,12 @@ export const enqueueRMImport = async (
     mode: ImportMode,
     actorEmail: string,
     canReadFragrance = true,
+    actorKeys: readonly ImportActorKey[] = [],
 ): Promise<void> => {
     await rmImportQueue.add(
         "rm-import",
-        { import_id: importId, mode, actorEmail, can_read_fragrance: canReadFragrance },
+        // The worker parses actor_keys against ITEM_IMPORT_ACTOR_KEYS again (J06).
+        { import_id: importId, mode, actorEmail, can_read_fragrance: canReadFragrance, actor_keys: [...actorKeys] },
         {
             jobId:            importId,
             attempts:         3,

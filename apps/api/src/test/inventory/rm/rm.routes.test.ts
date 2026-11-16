@@ -5,6 +5,20 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
+import { deleteItemLeftovers, deleteItems, seedItem } from "../fg/fg-item.fixture.js";
+
+// Plan T4: the RM menu reads and writes items with the RM role (item master); fixtures are items.
+const SKU_PREFIX = "RT-RM-";
+let skuCounter = 0;
+const nextSku = () => `${SKU_PREFIX}SKU-${++skuCounter}`;
+
+/** An RM item seeded directly, optionally linked to one supplier as its preferred price. */
+async function seedRM(slug: string, supplier?: { id: number; currency: "IDR" | "USD" | "CNY" | "EUR" | "JPY" }) {
+    const item = await seedItem({ sku: nextSku(), slug, name: slug, roles: ["RM"] });
+    if (supplier) await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: item.id, currency: supplier.currency, unit_price: 123, is_preferred: true } });
+    return item;
+}
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const RM_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:rm-forecast:read");
@@ -17,10 +31,12 @@ let noPermToken: string;
 let noFcstToken: string;
 
 async function cleanupRoute() {
+    await prisma.rmAnchorGroupItem.deleteMany({ where: { group: { name: { startsWith: "RT-RM-" } } } });
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
     await prisma.loggingActivity.deleteMany({ where: { email: DELETE_ACTOR_EMAIL } });
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
-    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RT-RM-Cat-" } } });
+    await deleteItems({ sku: { startsWith: SKU_PREFIX } });
+    await deleteItemLeftovers(SKU_PREFIX);
+    await prisma.itemCategory.deleteMany({ where: { name: { startsWith: "RT-RM-Cat-" } } });
     await prisma.supplier.deleteMany({ where: { name: { startsWith: "RT-RM-Supp-" } } });
     await prisma.unit.deleteMany({ where: { name: { startsWith: "RT-RM-Unit-" } } });
 }
@@ -69,7 +85,7 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 test("RM masks FFO suppliers and blocks edit without fragrance read", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
     const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-Supp-ffo", code: "RT-RM-Supp-ffo", name: "RT-RM-Supp-FFO secret", is_fragrance: true } });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo", name: "RT-RM-ffo", supplier_materials: { create: { supplier_id: supplier.id, currency: supplier.currency, unit_price: 123, is_preferred: true } } } });
+    const rm = await seedRM("RT-RM-ffo", supplier);
     for (const path of [`/api/app/inventory/rm/${rm.slug}`, "/api/app/inventory/rm?search=RT-RM-ffo"]) {
         const response = await app.request(path, { headers: auth(token) });
         expect(response.status).toBe(200);
@@ -88,7 +104,7 @@ test("RM masks FFO suppliers and blocks edit without fragrance read", async () =
     expect(await inferred.text()).toContain('"total":0');
     const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ name: "blocked", suppliers: [] }) });
     expect(response.status).toBe(403);
-    expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(rm.name);
+    expect((await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(rm.name);
     const bulk = await app.request("/api/app/inventory/rm/forecast-eligibility", { method: "PATCH", headers: json(token), body: JSON.stringify({ slugs: [rm.slug], is_others: true }) });
     expect(bulk.status).toBe(403);
     const ffoToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:fragrance:read"], is_system: false, email: "staff@test.local" });
@@ -99,7 +115,7 @@ test("RM masks FFO suppliers and blocks edit without fragrance read", async () =
 test("F1: an update of a fragrance RM without fragrance read gets 403 before the supplier lookup, not 404", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
     const supplier = await prisma.supplier.create({ data: { slug: "RT-RM-ffo-f1", code: "RT-RM-ffo-f1", name: "RT-RM-Supp-FFO F1", is_fragrance: true } });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-ffo-f1", name: "RT-RM-ffo-f1", supplier_materials: { create: { supplier_id: supplier.id, currency: supplier.currency, unit_price: 123, is_preferred: true } } } });
+    const rm = await seedRM("RT-RM-ffo-f1", supplier);
     const suppliers = [
         { supplier: { name: "RT-RM-Supp-Inline F1", country: "Indonesia" }, unit_price: 1, currency: "IDR" },
         { supplier_slug: "RT-RM-Supp-unknown-f1", unit_price: 1, currency: "IDR" },
@@ -111,12 +127,13 @@ test("F1: an update of a fragrance RM without fragrance read gets 403 before the
 
 test("RM General edit remains available without fragrance read", async () => {
     const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:rm:read", "inventory:rm:write", "supplier:read"], is_system: false, email: "staff@test.local" });
-    const rm = await prisma.rawMaterial.create({ data: { slug: "RT-RM-general", name: "RT-RM-general" } });
+    const rm = await seedRM("RT-RM-general");
     const response = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "PUT", headers: json(token), body: JSON.stringify({ name: "RT-RM-general-edited" }) });
     expect(response.status).toBe(200);
 });
 
 const BASE_BODY = {
+    sku: `${SKU_PREFIX}BASE`,
     name: "RT-RM-Patchouli Oil",
     unit: "RT-RM-Unit-KG",
     raw_mat_category: "RT-RM-Cat-Fragrance",
@@ -125,7 +142,7 @@ const BASE_BODY = {
 async function createRM(overrides = {}) {
     const res = await app.request("/api/app/inventory/rm", {
         method: "POST", headers: json(superToken),
-        body: JSON.stringify({ ...BASE_BODY, ...overrides }),
+        body: JSON.stringify({ ...BASE_BODY, sku: nextSku(), ...overrides }),
     });
     const body = (await res.json()) as { data: { slug: string } };
     return body.data;
@@ -168,22 +185,23 @@ describe("GET /api/app/inventory/rm", () => {
     });
 });
 
-describe("GET /api/app/inventory/rm pair filters (FG paired RM link P3)", () => {
-    test("paired=false&barcode=<code> returns the one unpaired RM, parsed by the shared schema", async () => {
-        const rm = await createRM({});
-        await prisma.rawMaterial.update({ where: { slug: rm.slug }, data: { barcode: "RT-RM-BC-EXACT" } });
+// The pair filter is gone with the pair (item master: one item per good); the exact SKU filter replaces the barcode one (IM1b).
+describe("GET /api/app/inventory/rm exact SKU filter", () => {
+    test("sku=<value> returns the one RM, also from Trash, parsed by the shared schema", async () => {
+        const rm = await createRM({ sku: "RT-RM-BC-EXACT" });
+        await prisma.item.update({ where: { slug: rm.slug }, data: { deleted_at: new Date() } });
 
-        const res = await app.request("/api/app/inventory/rm?paired=false&barcode=RT-RM-BC-EXACT", { headers: auth(superToken) });
+        const res = await app.request("/api/app/inventory/rm?sku=RT-RM-BC-EXACT", { headers: auth(superToken) });
 
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { items: unknown[] } };
         expect(body.data.items).toHaveLength(1);
         const item = ResponseRMSchema.parse(body.data.items[0]);
-        expect(item).toMatchObject({ slug: rm.slug, is_paired: false });
+        expect(item).toMatchObject({ slug: rm.slug, sku: "RT-RM-BC-EXACT", roles: ["RM"] });
     });
 
-    test("422 for a barcode over 50 characters", async () => {
-        const res = await app.request(`/api/app/inventory/rm?barcode=${"X".repeat(51)}`, { headers: auth(superToken) });
+    test("422 for a SKU over 100 characters", async () => {
+        const res = await app.request(`/api/app/inventory/rm?sku=${"X".repeat(101)}`, { headers: auth(superToken) });
         expect(res.status).toBe(422);
     });
 });
@@ -230,7 +248,7 @@ describe("POST /api/app/inventory/rm", () => {
         });
 
         expect(res.status).toBe(422);
-        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.item.count({ where: { name: BASE_BODY.name } })).toBe(0);
         expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
     });
 
@@ -244,7 +262,7 @@ describe("POST /api/app/inventory/rm", () => {
 
         expect(res.status).toBe(422);
         expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
-        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.item.count({ where: { name: BASE_BODY.name } })).toBe(0);
         expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
     });
 
@@ -256,7 +274,7 @@ describe("POST /api/app/inventory/rm", () => {
         const body = (await res.json()) as { data: { slug: string; z_value: number | null } };
         expect(res.status).toBe(201);
         expect(body.data.z_value).toBeNull();
-        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: body.data.slug } });
+        const rm = await prisma.item.findUniqueOrThrow({ where: { slug: body.data.slug } });
         const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
         expect(Number(param?.z_value)).toBe(1.8);
     });
@@ -273,7 +291,7 @@ describe("PATCH /api/app/inventory/rm/forecast-eligibility", () => {
         const body = (await res.json()) as { data: { affected: number } };
         expect(res.status).toBe(200);
         expect(body.data.affected).toBe(1);
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: rm.slug } }))?.is_others).toBe(true);
+        expect((await prisma.item.findUnique({ where: { slug: rm.slug } }))?.is_others).toBe(true);
     });
 
     test("403 without inventory:rm:write", async () => {
@@ -342,7 +360,7 @@ describe("PUT /api/app/inventory/rm/:slug", () => {
 
         expect(res.status).toBe(422);
         expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        expect((await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
         const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { supplier_id: supplier.id } });
         expect([link.currency, Number(link.unit_price)]).toEqual(["USD", 12.5]);
     });
@@ -356,7 +374,7 @@ describe("PUT /api/app/inventory/rm/:slug", () => {
         const body = (await res.json()) as { data: { z_value: number | null } };
         expect(res.status).toBe(200);
         expect(body.data.z_value).toBeNull();
-        const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } });
+        const row = await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } });
         const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: row.id } });
         expect(Number(param?.z_value)).toBe(1.9);
     });
@@ -370,21 +388,22 @@ describe("DELETE /api/app/inventory/rm/:slug", () => {
             method: "DELETE", headers: auth(superToken),
         });
         expect(res.status).toBe(200);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.item.findFirst({ where: { slug: rm.slug } });
         expect(row?.deleted_at).not.toBeNull();
     });
 
-    test("400 if already soft-deleted", async () => {
+    test("404 ITEM_NOT_FOUND if already soft-deleted (N7: an item in Trash for a write)", async () => {
         const rm = await createRM();
         await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
         const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(404);
+        expect(((await res.json()) as { code: string }).code).toBe(ITEM_ERROR_CODE.ITEM_NOT_FOUND);
     });
 
     /** Puts the RM in a new anchor group as its only member; the rows are written directly. */
     async function addToAnchorGroup(slug: string) {
-        const member = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug } });
-        const anchor = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: (await createRM({ name: "RT-RM-Anchor" })).slug } });
+        const member = await prisma.item.findUniqueOrThrow({ where: { slug } });
+        const anchor = await prisma.item.findUniqueOrThrow({ where: { slug: (await createRM({ name: "RT-RM-Anchor" })).slug } });
         const group = await prisma.rmAnchorGroup.create({
             data: {
                 name: "RT-RM-group",
@@ -404,7 +423,7 @@ describe("DELETE /api/app/inventory/rm/:slug", () => {
         expect((await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE" })).status).toBe(401);
         expect((await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(noPermToken) })).status).toBe(403);
 
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: member.id } })).deleted_at).toBeNull();
+        expect((await prisma.item.findUniqueOrThrow({ where: { id: member.id } })).deleted_at).toBeNull();
         expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: member.id } })).toBe(1);
     });
 
@@ -442,7 +461,7 @@ describe("PATCH /api/app/inventory/rm/restore/:slug", () => {
             method: "PATCH", headers: auth(superToken),
         });
         expect(res.status).toBe(200);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.item.findFirst({ where: { slug: rm.slug } });
         expect(row?.deleted_at).toBeNull();
     });
 });
@@ -456,7 +475,7 @@ describe("DELETE /api/app/inventory/rm/force/:slug", () => {
             method: "DELETE", headers: auth(superToken),
         });
         expect(res.status).toBe(200);
-        expect(await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } })).toBeNull();
+        expect(await prisma.item.findFirst({ where: { slug: rm.slug } })).toBeNull();
     });
 
     test("400 if not in trash", async () => {
@@ -586,7 +605,7 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
         });
         return prisma.supplier.findMany({ where: { slug: { startsWith: "rt-rm-supp-limit-" } }, orderBy: { id: "asc" } });
     };
-    const storeLinks = (rmSlug: string, suppliers: ReadonlyArray<{ id: number }>) => prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } })
+    const storeLinks = (rmSlug: string, suppliers: ReadonlyArray<{ id: number }>) => prisma.item.findUniqueOrThrow({ where: { slug: rmSlug } })
         .then((rm) => prisma.supplierMaterial.createMany({
             data: suppliers.map((supplier) => ({ supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, currency: "IDR" as const })),
         }));
@@ -607,7 +626,7 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
         expect(res.status).toBe(422);
         expect(body.code).toBe("VALIDATION_ERROR");
         expect(JSON.stringify(body)).toContain("Maksimal 5 supplier per bahan baku");
-        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.item.count({ where: { name: BASE_BODY.name } })).toBe(0);
     });
 
     test("AC10: POST with a body above 512 KB answers 413 PAYLOAD_TOO_LARGE, and nothing is written", async () => {
@@ -617,7 +636,7 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
 
         expect(res.status).toBe(413);
         expect(((await res.json()) as ErrorBody).code).toBe("PAYLOAD_TOO_LARGE");
-        expect(await prisma.rawMaterial.count({ where: { name: BASE_BODY.name } })).toBe(0);
+        expect(await prisma.item.count({ where: { name: BASE_BODY.name } })).toBe(0);
     });
 
     test("AC6: PUT of an RM with 6 stored links and the same 6 suppliers answers 200", async () => {
@@ -641,7 +660,7 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
         expect(res.status).toBe(422);
         expect(body.code).toBe("VALIDATION_ERROR");
         expect(JSON.stringify(body)).toContain("Maksimal 50 supplier per permintaan");
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        expect((await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
     });
 
     test("AC5: PUT of an RM with 3 links and 6 suppliers answers 422 on the suppliers field, and nothing is written", async () => {
@@ -655,7 +674,7 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
         expect(res.status).toBe(422);
         expect(body.code).toBe("VALIDATION_ERROR");
         expect(body.details).toEqual([{ path: ["suppliers"], message: "Maksimal 5 supplier untuk bahan baku ini" }]);
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        expect((await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
         expect(await linkCount(rm.slug)).toBe(3);
     });
 
@@ -668,6 +687,6 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4, BR5, BR7)", () 
 
         expect(res.status).toBe(413);
         expect(((await res.json()) as ErrorBody).code).toBe("PAYLOAD_TOO_LARGE");
-        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
+        expect((await prisma.item.findUniqueOrThrow({ where: { slug: rm.slug } })).name).toBe(BASE_BODY.name);
     });
 });

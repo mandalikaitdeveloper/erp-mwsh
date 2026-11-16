@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { fx } from "../rm-item.fixture.js";
 import * as noteService from "../../../../modules/application/forecast/rm/note/note.service.js";
 import { readRmNotes } from "../../../../modules/application/forecast/rm/internal/rm-note.read.shared.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
@@ -14,12 +15,12 @@ const OTHER = "note-other@test.local";
 const PREFIX = "rmnote-svc-";
 
 async function cleanup(): Promise<void> {
-    const rms = await prisma.rawMaterial.findMany({ where: { id: { startsWith: PREFIX } }, select: { id: true } });
+    const rms = await fx.rawMaterial.findMany({ where: { id: { startsWith: PREFIX } }, select: { id: true } });
     const ids = rms.map((rm) => rm.id);
     await prisma.rmPlanningNoteRevision.deleteMany({ where: { rm_id: { in: ids } } });
     await prisma.rmPlanningNote.deleteMany({ where: { rm_id: { in: ids } } });
     await prisma.rMForecast.deleteMany({ where: { rm_id: { in: ids } } });
-    await prisma.rawMaterial.deleteMany({ where: { id: { in: ids } } });
+    await fx.rawMaterial.deleteMany({ where: { id: { in: ids } } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -28,7 +29,7 @@ let counter = 0;
 async function seedRm(): Promise<{ id: string; slug: string }> {
     counter += 1;
     const id = `${PREFIX}${counter}`;
-    await prisma.rawMaterial.create({ data: { id, slug: id, name: `RM ${id}` } });
+    await fx.rawMaterial.create({ data: { id, slug: id, name: `RM ${id}` } });
     return { id, slug: id };
 }
 
@@ -141,7 +142,7 @@ describe("RM note service: save", () => {
     });
 
     test("BR9: an unknown RM answers 404", async () => {
-        await expect(save(`${PREFIX}missing`, "A", 0)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        await expect(save(`${PREFIX}missing`, "A", 0)).rejects.toMatchObject({ statusCode: 404, code: "ITEM_NOT_FOUND" });
     });
 
     test("AC6, BR7: a finalized RM period does not lock its note", async () => {

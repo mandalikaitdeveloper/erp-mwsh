@@ -330,7 +330,7 @@ export const requestPurchaseOrderCorrection = async (
 async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
     const open = await tx.purchaseApprovalCorrection.findMany({
         where: { status: "OPEN", approval: { purchase_order_id: poId } },
-        include: { anchor_rm: { select: { slug: true } } },
+        include: { anchor_rm: { select: { item: { select: { slug: true } } } } },
     });
     if (open.length === 0) return;
     const [items, terms, charges] = await Promise.all([
@@ -400,10 +400,10 @@ function toCorrectionTarget(correction: {
     scope: "PO_HEADER" | "PO_ITEM" | "PAYMENT_TERM" | "CHARGE";
     field: string | null;
     anchor_sort_order: number | null;
-    anchor_rm: { slug: string } | null;
+    anchor_rm: { item: { slug: string } } | null;
 }): CorrectionTarget | null {
     if (correction.scope === "PO_ITEM" && correction.anchor_rm && (correction.field === "ordered_qty" || correction.field === "unit_price")) {
-        return { scope: "PO_ITEM", rm_slug: correction.anchor_rm.slug, field: correction.field };
+        return { scope: "PO_ITEM", rm_slug: correction.anchor_rm.item.slug, field: correction.field };
     }
     if (correction.anchor_sort_order === null) return null;
     if (correction.scope === "PAYMENT_TERM" && (correction.field === "percent_of_total" || correction.field === "due_date")) {
@@ -422,7 +422,7 @@ async function buildCorrectionRows(
 ): Promise<Prisma.PurchaseApprovalCorrectionCreateManyInput[]> {
     if (corrections.length === 0) return [];
     const [items, terms, charges] = await Promise.all([
-        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true } } } }),
+        tx.purchaseOrderItem.findMany({ where: { po_id: poId }, select: { rm_id: true, ordered_qty: true, unit_price: true, rm: { select: { slug: true, rm_detail: { select: { item_id: true } } } } } }),
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, select: { sort_order: true, percent_of_total: true, due_date: true } }),
         tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, select: { sort_order: true, charge_type: true, percent_value: true, amount: true } }),
     ]);
@@ -434,6 +434,11 @@ async function buildCorrectionRows(
         let anchor: { anchor_rm_id: string | null; anchor_sort_order: number | null };
         if (correction.scope === "PO_ITEM") {
             const item = items.find((row) => row.rm.slug === correction.rm_slug) ?? anchorMissing();
+            // purchase_approval_corrections.anchor_rm_id references raw_material_details (data.md FK graph, T1): an FG-only
+            // or general line has no such row. Refuse instead of failing on the foreign key (gap reported in T16).
+            if (item.rm.rm_detail === null) {
+                throw new ValidationError("Koreksi per baris hanya untuk item dengan peran RM");
+            }
             previous = correction.field === "ordered_qty" ? toMoneyNumber(item.ordered_qty) : toUnitPriceNumber(item.unit_price);
             anchor = { anchor_rm_id: item.rm_id, anchor_sort_order: null };
         } else if (correction.scope === "PAYMENT_TERM") {

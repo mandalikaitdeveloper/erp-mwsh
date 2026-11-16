@@ -13,7 +13,7 @@ afterEach(cleanupDiscontinue);
 
 const SAVER = { id: randomUUID(), email: "fdisc.saver@test.local" };
 const body = (extra: Partial<{ month: number; year: number; idempotency_key: string }> = {}) => ({ ...PERIOD, idempotency_key: randomUUID(), ...extra });
-const discontinueOrders = () => prisma.rMWorkOrder.findMany({ where: { source: "DISCONTINUE", ...PERIOD, rm: { slug: { startsWith: "fdisc-" } } }, orderBy: { rm_id: "asc" } });
+const discontinueOrders = () => prisma.rMWorkOrder.findMany({ where: { source: "DISCONTINUE", ...PERIOD, rm: { item: { slug: { startsWith: "fdisc-" } } } }, orderBy: { rm_id: "asc" } });
 const orderOf = (rmId: string) => prisma.rMWorkOrder.findFirst({ where: { rm_id: rmId, source: "DISCONTINUE", ...PERIOD } });
 const changesOf = (rmId: string) => prisma.rMWorkOrderChange.findMany({ where: { rm_id: rmId }, orderBy: { created_at: "asc" } });
 
@@ -178,9 +178,9 @@ describe("D14, T07 held-lock races on the month lock", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;
     const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
-    // The save takes the month lock, then waits on this RM row lock, so it holds the month lock meanwhile.
+    // The save takes the month lock, then waits on this RM item row lock, so it holds the month lock meanwhile.
     const rowHolder = prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${s.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM items WHERE id = ${s.id} FOR UPDATE`;
       taken();
       await gate;
     }, { timeout: 20_000 });
@@ -238,7 +238,7 @@ describe("S11, T08 idempotency", () => {
     const { s } = await seed();
     const request = body();
     await saveWorkOrders(request, SAVER);
-    await prisma.discontinueAnchor.updateMany({ data: { quantity: 12 }, where: { fg: { code: "FDISC-W1" } } });
+    await prisma.discontinueAnchor.updateMany({ data: { quantity: 12 }, where: { fg: { item: { sku: "FDISC-W1" } } } });
 
     const other = await saveWorkOrders(request, { id: randomUUID(), email: "fdisc.other@test.local" });
 

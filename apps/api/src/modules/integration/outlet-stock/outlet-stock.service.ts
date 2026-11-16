@@ -19,9 +19,14 @@ const GOOD_ONLY = Prisma.sql`s.stock_condition = 'GOOD'`;
 const currentPeriodMonth = (now: Date): Date => new Date(`${currentBusinessMonth(now)}-01T00:00:00.000Z`);
 
 // Code FG tidak dikenal atau terhapus → 422 yang menyebut code dalam urutan input (spec §6.4).
+// An FG is an item with an active FG role (the role row exists with removed_at NULL) that is not in Trash;
+// an RM-only item, an item whose FG role was removed, and a general item are unknown here (T19).
 const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Promise<string[]> => {
-    const rows = await tx.finishGood.findMany({ where: { code: { in: codes }, deleted_at: null }, select: { id: true, code: true } });
-    const found = new Set(rows.map((row) => row.code));
+    const rows = await tx.item.findMany({
+        where: { sku: { in: codes }, deleted_at: null, fg_detail: { is: { removed_at: null } } },
+        select: { id: true, sku: true },
+    });
+    const found = new Set(rows.map((row) => row.sku));
     const missing = codes.filter((code) => !found.has(code));
     if (missing.length > 0) {
         throw new ValidationError("Validasi gagal", [
@@ -37,13 +42,13 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
         // Hanya baris bulan berjalan; bulan sebelumnya tidak dibawa (rm-stock BR10).
         return Prisma.sql`
             WITH latest AS (
-                SELECT s.fg_id, s.qty, s.updated_at
-                FROM fg_stocks s
-                WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY} AND s.fg_id IN (${Prisma.join(fgIds)})
+                SELECT s.item_id, s.qty, s.updated_at
+                FROM item_stocks s
+                WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY} AND s.item_id IN (${Prisma.join(fgIds)})
             )
-            SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, COALESCE(l.qty, 0)::int AS qty, l.updated_at
-            FROM finish_goods f
-            LEFT JOIN latest l ON l.fg_id = f.id
+            SELECT f.slug AS fg_slug, f.sku AS fg_code, f.name AS fg_name, COALESCE(l.qty, 0)::float8 AS qty, l.updated_at
+            FROM items f
+            LEFT JOIN latest l ON l.item_id = f.id
             WHERE f.id IN (${Prisma.join(fgIds)})
             ORDER BY f.slug ASC
         `;
@@ -51,13 +56,14 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
     const after = query.cursor ? Prisma.sql`AND f.slug > ${query.cursor.slug}` : Prisma.empty;
     return Prisma.sql`
         WITH latest AS (
-            SELECT s.fg_id, s.qty, s.updated_at
-            FROM fg_stocks s
+            SELECT s.item_id, s.qty, s.updated_at
+            FROM item_stocks s
             WHERE s.location_id = ${outletId} AND s.period_month = ${period} AND ${GOOD_ONLY}
         )
-        SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
+        SELECT f.slug AS fg_slug, f.sku AS fg_code, f.name AS fg_name, l.qty::float8 AS qty, l.updated_at
         FROM latest l
-        JOIN finish_goods f ON f.id = l.fg_id AND f.deleted_at IS NULL
+        JOIN items f ON f.id = l.item_id AND f.deleted_at IS NULL
+        JOIN finish_good_details d ON d.item_id = f.id AND d.removed_at IS NULL
         WHERE l.qty <> 0 ${after}
         ORDER BY f.slug ASC
         LIMIT ${take + 1}
@@ -83,8 +89,9 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
         const lastUpdated = await tx.$queryRaw<LastUpdatedRow[]>`
             WITH latest AS (
                 SELECT s.updated_at
-                FROM fg_stocks s
-                JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
+                FROM item_stocks s
+                JOIN items f ON f.id = s.item_id AND f.deleted_at IS NULL
+                JOIN finish_good_details d ON d.item_id = f.id AND d.removed_at IS NULL
                 WHERE s.location_id = ${outlet.id} AND s.period_month = ${period} AND ${GOOD_ONLY}
             )
             SELECT MAX(updated_at) AS last_updated_at FROM latest

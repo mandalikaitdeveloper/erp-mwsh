@@ -4,6 +4,7 @@ import { env } from "../../../../config/env.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { resyncOne, resyncFailed, processResyncAll, resyncAll } from "../../../../modules/application/inventory/rm/sheet/sheet.service.js";
 import * as sheetQueue from "../../../../modules/application/inventory/rm/sheet/sheet.queue.js";
+import { deleteItemLeftovers, deleteItems, itemActor } from "../../fg/fg-item.fixture.js";
 
 const enqueueSpy = spyOn(sheetQueue, "enqueueRMSheetSync");
 const enqueueResyncAllSpy = spyOn(sheetQueue, "enqueueRMSheetResyncAll");
@@ -12,7 +13,8 @@ const clearRangeSpy = spyOn(GoogleSheetsClient.prototype, "clearRange" as any);
 
 async function cleanupRS() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material: { name: { startsWith: "RS-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RS-" } } });
+    await deleteItems({ sku: { startsWith: "RS-RM-" } });
+    await deleteItemLeftovers("RS-RM-");
     await prisma.rawMaterialSheetSyncFailure.deleteMany();
 }
 
@@ -36,9 +38,9 @@ afterEach(async () => {
 
 async function createTestRM(softDeleted = false) {
     const { create, softDelete } = await import("../../../../modules/application/inventory/rm/rm.service.js");
-    const rm = await create({ name: "RS-RM-001", unit: "KG" }, "test@test.local");
-    if (softDeleted) await softDelete(rm.slug, "test@test.local");
-    return prisma.rawMaterial.findFirst({ where: { name: "RS-RM-001" } });
+    const rm = await create({ sku: "RS-RM-001", name: "RS-RM-001", unit: "KG" }, itemActor("test@test.local"));
+    if (softDeleted) await softDelete(rm.slug, itemActor("test@test.local"));
+    return prisma.item.findFirst({ where: { sku: "RS-RM-001" } });
 }
 
 describe("resyncOne", () => {

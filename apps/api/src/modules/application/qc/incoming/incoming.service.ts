@@ -2,6 +2,7 @@ import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomi
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -13,12 +14,14 @@ import {
 } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
 import {
-    assertFgWholeQuantities,
     assertPurchaseCategory,
+    assertQcItemRoles,
+    assertWholeForFgRole,
     dateOnly,
     downstreamExists,
     hasDownstream,
     insufficientBalance,
+    lockLotItems,
     lockLots,
     refreshIncomingStatuses,
     serverBusinessDate,
@@ -151,7 +154,7 @@ const incomingInclude = {
             po_item: {
                 select: {
                     slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } },
+                    rm: { select: { slug: true, sku: true, name: true, unit: { select: { name: true } } } },
                 },
             },
             lots: {
@@ -309,7 +312,7 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 po_item_slug: item.po_item.slug,
                 rm: {
                     slug: item.po_item.rm.slug,
-                    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
+                    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.sku,
                     name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
                     uom: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
                 },
@@ -318,13 +321,8 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 received_qty: toQty(item.received_qty),
                 accepted_qty: toQty(accepted),
                 difference_qty: toQty(accepted.minus(item.sj_qty)),
-                // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
-                lots: item.lots.map((lot) => ({
-                    ...mapLot(lot),
-                    fg: row.destination_kind === "FG" && item.po_item.rm.paired_fg
-                        ? { code: item.po_item.rm.paired_fg.code, name: item.po_item.rm.paired_fg.name }
-                        : null,
-                })),
+                // Item master: an FG lot is the same item; the paired `fg` reference is gone from the contract.
+                lots: item.lots.map((lot) => mapLot(lot)),
             };
         }),
         timeline: row.audit_events.map((event) => ({
@@ -430,13 +428,18 @@ async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, des
 
 type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null };
 
-async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
+/**
+ * The PO lines of the request. Item master IM4, IM25: the items are locked (after the PO and warehouse locks),
+ * and only then are their roles read: a live role item, with the FG role when the destination is an FG warehouse.
+ */
+async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[], kind: QCDestinationKind): Promise<ResolvedPoItem[]> {
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm: { select: { deleted_at: true } } },
+        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true },
     });
     if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
-    if (items.some((item) => item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
+    const roles = await lockItems(tx, items.map((item) => item.rm_id));
+    assertQcItemRoles(roles, items.map((item) => item.rm_id), kind);
     return items.map(({ id, slug, rm_id, rm_uom_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot }));
 }
 
@@ -579,7 +582,7 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
         assertReceivablePo(locked);
         const [incomingNumber] = await nextQcNumbers(tx, "QCI");
         const warehouses = await resolveWarehouses(tx, locked, data.qc_warehouse_slug, data.destination_warehouse_slug);
-        const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug));
+        const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug), warehouses.destinationKind);
         const allocation = await allocateRemaining(tx, items, data.items, new Map());
 
         const incoming = await tx.qCIncoming.create({
@@ -654,7 +657,7 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
             qcWarehouseId = (await resolveWarehouses(tx, po, data.qc_warehouse_slug, undefined)).qcId;
         }
         if (data.items) {
-            const items = await resolvePoItems(tx, po.id, data.items.map((item) => item.po_item_slug));
+            const items = await resolvePoItems(tx, po.id, data.items.map((item) => item.po_item_slug), incoming.destination_kind);
             const existing = await tx.qCIncomingItem.findMany({ where: { incoming_id: incoming.id }, select: { po_item_id: true, allocated_qty: true } });
             const allocation = await allocateRemaining(tx, items, data.items, new Map(existing.map((row) => [row.po_item_id, row.allocated_qty])));
             // No lot exists before receive, so the item set is replaced.
@@ -785,7 +788,9 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
-        assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
+        // IM4, IM9: lock the items, then read the FG role; an FG item takes whole quantities whatever the warehouse.
+        const roles = await lockLotItems(tx, incomingItems);
+        for (const row of data.items) assertWholeForFgRole(roles, itemBySlug.get(row.po_item_slug)!.rm_id, [row.received_qty]);
 
         // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming.
         const coverage = new Map((await loadSupplierCoverageForItems(tx, incomingItems.map((item) => item.po_item_id))).map((row) => [row.po_item_id, row]));
@@ -967,6 +972,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+        const roles = await lockLotItems(tx, [...lots.values()]);
         // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
         // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
         const sjItems = await tx.qCIncomingItem.findMany({
@@ -986,7 +992,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             const expected = sjQty ?? lot.received_qty;
             const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
             // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
-            assertFgWholeQuantities(incoming.destination_kind, [actual]);
+            assertWholeForFgRole(roles, lot.rm_id, [actual]);
             const delta = actual.minus(lot.accepted_qty);
             if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
             return { row, lot, expected, actual, delta };
@@ -1396,7 +1402,8 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
-        assertFgWholeQuantities(incoming.destination_kind, data.decision_items.flatMap((row) => [row.good_qty, row.reject_qty]));
+        const roles = await lockLotItems(tx, [...lots.values()]);
+        for (const row of data.decision_items) assertWholeForFgRole(roles, lots.get(row.lot_slug)!.rm_id, [row.good_qty, row.reject_qty]);
 
         const decisions = data.decision_items.map((row) => {
             const lot = lots.get(row.lot_slug)!;

@@ -2,15 +2,18 @@ import { Prisma, type ForecastRole, type GENDER } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { generateUniqueFGSlugs } from "../../../../lib/fg-slug.js";
+import { lockItems } from "../../../../lib/item-lock.js";
 import { logger } from "../../../../lib/logger.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
-import { REFERENCE_FG_WHERE, hasAdoptableMembers, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
 import {
-    lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection, type LockedProjection,
+    ADOPTED_PARAM_SELECT, REFERENCE_FG_WHERE, REFERENCE_ITEM_WHERE, hasAdoptableMembers, loadSalesHistoryMonths, toAdoptedFg,
+} from "../internal/prodev.fg.shared.js";
+import {
+    lockGroup, lockOpenProjection, memberHasRmRole, projectionNotFound, staleProjection, type LockedProjection,
 } from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
 import type {
@@ -101,27 +104,27 @@ const readDetail = async (db: Db, id: string): Promise<ResponseProdevProjectionD
     const counts = await loadCounts(db, [id]);
     const members = await db.prodevProjectionMember.findMany({
         where: { projection_id: id },
-        orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+        orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
         select: {
             fg_created: true,
-            fg: { select: { slug: true, code: true, name: true, gender: true, forecast_param: { select: { forecast_role: true } } } },
-            reference_fg: { select: { slug: true, code: true, name: true } },
+            fg: { select: { gender: true, forecast_param: { select: { forecast_role: true } }, item: { select: { slug: true, sku: true, name: true } } } },
+            reference_fg: { select: { item: { select: { slug: true, sku: true, name: true } } } },
         },
     });
     const response = toResponse(row, counts.get(id), members.map((member) => ({
-        fg_slug: member.fg.slug,
-        fg_code: member.fg.code,
-        fg_name: member.fg.name,
+        fg_slug: member.fg.item.slug,
+        fg_code: member.fg.item.sku,
+        fg_name: member.fg.item.name,
         role: member.fg.forecast_param?.forecast_role ?? null,
-        reference_fg_slug: member.reference_fg.slug,
-        reference_fg_code: member.reference_fg.code,
-        reference_fg_name: member.reference_fg.name,
+        reference_fg_slug: member.reference_fg.item.slug,
+        reference_fg_code: member.reference_fg.item.sku,
+        reference_fg_name: member.reference_fg.item.name,
         fg_created: member.fg_created,
     })));
     // Defaults for the edit modal: new FG of an edit start from these (BR24, N10).
     return {
         ...response,
-        default_abbreviation: defaultAbbreviation(members[0]?.fg.code),
+        default_abbreviation: defaultAbbreviation(members[0]?.fg.item.sku),
         gender: majorityGender(members.map((member) => member.fg.gender)),
     };
 };
@@ -161,9 +164,9 @@ export const salesCopies = async (id: string): Promise<ResponseProdevSalesDTO> =
         where: { id },
         select: {
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
                 select: {
-                    fg: { select: { slug: true, code: true, name: true } },
+                    fg: { select: { item: { select: { slug: true, sku: true, name: true } } } },
                     sales_copies: { orderBy: [{ year: "asc" }, { month: "asc" }], select: { year: true, month: true, qty: true } },
                 },
             },
@@ -172,7 +175,7 @@ export const salesCopies = async (id: string): Promise<ResponseProdevSalesDTO> =
     if (!row) throw projectionNotFound();
     return {
         members: row.members.map((member) => ({
-            fg_slug: member.fg.slug, fg_code: member.fg.code, fg_name: member.fg.name, months: member.sales_copies,
+            fg_slug: member.fg.item.slug, fg_code: member.fg.item.sku, fg_name: member.fg.item.name, months: member.sales_copies,
         })),
     };
 };
@@ -183,18 +186,18 @@ export const memberBoms = async (id: string): Promise<ResponseProdevBomDTO> => {
         where: { id },
         select: {
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
                 select: {
                     fg: {
                         select: {
-                            slug: true, code: true, name: true,
+                            item: { select: { slug: true, sku: true, name: true } },
                             recipe: {
                                 select: {
                                     items: {
                                         orderBy: { id: "asc" },
                                         select: {
                                             quantity: true, use_size_calc: true,
-                                            rm: { select: { slug: true, name: true, barcode: true, unit: { select: { name: true } } } },
+                                            rm: { select: { item: { select: { slug: true, name: true, sku: true, unit: { select: { name: true } } } } } },
                                         },
                                     },
                                 },
@@ -208,14 +211,14 @@ export const memberBoms = async (id: string): Promise<ResponseProdevBomDTO> => {
     if (!row) throw projectionNotFound();
     return {
         members: row.members.map(({ fg }) => ({
-            fg_slug: fg.slug,
-            fg_code: fg.code,
-            fg_name: fg.name,
+            fg_slug: fg.item.slug,
+            fg_code: fg.item.sku,
+            fg_name: fg.item.name,
             items: (fg.recipe?.items ?? []).map((item) => ({
-                rm_slug: item.rm.slug,
-                rm_name: item.rm.name,
-                rm_barcode: item.rm.barcode,
-                rm_unit: item.rm.unit?.name ?? null,
+                rm_slug: item.rm.item.slug,
+                rm_name: item.rm.item.name,
+                rm_barcode: item.rm.item.sku,
+                rm_unit: item.rm.item.unit?.name ?? null,
                 quantity: Number(item.quantity),
                 use_size_calc: item.use_size_calc,
             })),
@@ -254,28 +257,35 @@ const assertReferenceGroup = async (tx: Db, groupId: string): Promise<void> => {
         where: { forecast_group_id: groupId, fg: REFERENCE_FG_WHERE },
         select: { fg_id: true },
     });
-    if (!eligible) throw new BadRequestError("Grup referensi tidak valid atau tidak punya FG ACTIVE/FAVOURITE");
+    if (!eligible) throw new BadRequestError("Grup referensi tidak valid atau tidak punya FG ACTIVE");
 };
 
 const REFERENCE_SELECT = {
-    id: true, slug: true, is_others: true, description: true, size_id: true, category_id: true, unit_id: true,
-    forecast_param: {
+    id: true, slug: true, is_others: true, category_id: true, unit_id: true,
+    fg_detail: {
         select: {
-            forecast_group_id: true, forecast_role: true, z_value: true, lead_time: true,
-            reference_distribution_percentage: true, distribution_percentage: true, safety_percentage: true,
+            description: true, size_id: true,
+            forecast_param: {
+                select: {
+                    forecast_group_id: true, forecast_role: true, z_value: true, lead_time: true,
+                    reference_distribution_percentage: true, distribution_percentage: true, safety_percentage: true,
+                },
+            },
         },
     },
-} satisfies Prisma.FinishGoodSelect;
+} satisfies Prisma.ItemSelect;
 
-type ReferenceFg = Prisma.FinishGoodGetPayload<{ select: typeof REFERENCE_SELECT }>;
+type ReferenceFg = Prisma.ItemGetPayload<{ select: typeof REFERENCE_SELECT }>;
+
+const referenceParam = (reference: ReferenceFg) => reference.fg_detail?.forecast_param ?? null;
 
 /** Reads the reference FG of the rows in one query; each must sit in the reference group (BR2). */
 const resolveReferences = async (tx: Db, body: SaveBody): Promise<Map<string, ReferenceFg>> => {
     await assertReferenceGroup(tx, body.reference_group_id);
     const slugs = [...new Set(body.members.map((member) => member.reference_fg_slug))];
-    const found = await tx.finishGood.findMany({ where: { ...REFERENCE_FG_WHERE, slug: { in: slugs } }, select: REFERENCE_SELECT });
+    const found = await tx.item.findMany({ where: { ...REFERENCE_ITEM_WHERE, slug: { in: slugs } }, select: REFERENCE_SELECT });
     const bySlug = new Map(
-        found.filter((fg) => fg.forecast_param?.forecast_group_id === body.reference_group_id).map((fg) => [fg.slug, fg]),
+        found.filter((fg) => referenceParam(fg)?.forecast_group_id === body.reference_group_id).map((fg) => [fg.slug, fg]),
     );
     for (const slug of slugs) {
         if (!bySlug.has(slug)) throw new BadRequestError(`FG referensi ${slug} tidak valid`);
@@ -285,7 +295,7 @@ const resolveReferences = async (tx: Db, body: SaveBody): Promise<Map<string, Re
 
 /** The role of a new FG is the role of its reference row; an Others or role-less reference offers none (BR23). */
 const newFgRole = (reference: ReferenceFg): ForecastRole => {
-    const role = reference.forecast_param?.forecast_role ?? null;
+    const role = referenceParam(reference)?.forecast_role ?? null;
     if (reference.is_others || role === null) {
         throw new BadRequestError(`FG referensi ${reference.slug} tidak bisa dipakai untuk FG baru`);
     }
@@ -312,34 +322,45 @@ const createFgs = async (
 ): Promise<Map<string, PreparedMember>> => {
     if (rows.length === 0) return new Map();
     const slugs = await generateUniqueFGSlugs(tx, rows.map(() => group.name));
-    const created = await tx.finishGood.createManyAndReturn({
+    const idByCode = new Map(rows.map(({ member }) => [member.code, crypto.randomUUID()]));
+    // IM1: the registry PK serializes two creates of one SKU, and keeps an SKU of a Trash item taken.
+    await tx.itemSkuRegistry.createMany({ data: rows.map(({ member }) => ({ sku: member.code, item_id: idByCode.get(member.code)! })) });
+    await tx.item.createMany({
         data: rows.map(({ member, reference }, index) => ({
-            code: member.code,
+            id: idByCode.get(member.code)!,
+            sku: member.code,
             slug: slugs[index]!,
             name: group.name,
-            gender: group.gender,
             status: "NEW_LAUNCHING" as const,
             is_others: false,
-            description: reference.description,
-            size_id: reference.size_id,
             category_id: reference.category_id,
             unit_id: reference.unit_id,
             updated_by: actorEmail,
         })),
-        select: { id: true, code: true },
     });
-    const idByCode = new Map(created.map((fg) => [fg.code, fg.id]));
-    await tx.finishGoodForecastParam.createMany({
-        data: rows.map(({ member, reference, role }) => ({
-            fg_id: idByCode.get(member.code)!,
-            forecast_group_id: group.id,
-            forecast_role: role,
-            z_value: reference.forecast_param?.z_value ?? null,
-            lead_time: reference.forecast_param?.lead_time ?? null,
-            reference_distribution_percentage: reference.forecast_param?.reference_distribution_percentage ?? null,
-            distribution_percentage: reference.forecast_param?.distribution_percentage ?? 0,
-            safety_percentage: reference.forecast_param?.safety_percentage ?? 0,
+    // A new Prodev FG is FG-only (IM12): an FG role row and no RM role row.
+    await tx.finishGoodDetail.createMany({
+        data: rows.map(({ member, reference }) => ({
+            item_id: idByCode.get(member.code)!,
+            gender: group.gender,
+            description: reference.fg_detail?.description ?? null,
+            size_id: reference.fg_detail?.size_id ?? null,
         })),
+    });
+    await tx.finishGoodForecastParam.createMany({
+        data: rows.map(({ member, reference, role }) => {
+            const param = referenceParam(reference);
+            return {
+                fg_id: idByCode.get(member.code)!,
+                forecast_group_id: group.id,
+                forecast_role: role,
+                z_value: param?.z_value ?? null,
+                lead_time: param?.lead_time ?? null,
+                reference_distribution_percentage: param?.reference_distribution_percentage ?? null,
+                distribution_percentage: param?.distribution_percentage ?? 0,
+                safety_percentage: param?.safety_percentage ?? 0,
+            };
+        }),
     });
     return new Map(rows.map(({ member, reference }) => [
         member.code,
@@ -347,48 +368,65 @@ const createFgs = async (
     ]));
 };
 
-/** Locks the BOM materials `FOR SHARE` in id order and returns their ids (BR15, BR19). */
-const lockMaterials = async (tx: Db, members: RequestMember[]): Promise<Map<string, string>> => {
+const RM_INVALID = "Satu atau lebih bahan baku tidak ditemukan atau tidak valid";
+
+/** The ids of the BOM materials by slug: live, non-Others items. The role is checked after the item lock (IM13). */
+const resolveMaterialIds = async (tx: Db, members: RequestMember[]): Promise<Map<string, string>> => {
     const rmSlugs = [...new Set(members.flatMap((member) => member.bom.map((item) => item.rm_slug)))];
-    const rms = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
-        SELECT id, slug FROM "raw_materials"
-        WHERE slug IN (${Prisma.join(rmSlugs)}) AND is_others = false AND deleted_at IS NULL
-        ORDER BY id FOR SHARE`);
-    if (rms.length !== rmSlugs.length) throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+    const rms = await tx.item.findMany({ where: { slug: { in: rmSlugs }, is_others: false, deleted_at: null }, select: { id: true, slug: true } });
+    if (rms.length !== rmSlugs.length) throw new BadRequestError(RM_INVALID);
     return new Map(rms.map((rm) => [rm.slug, rm.id]));
+};
+
+/**
+ * Locks the member items and the BOM materials in one statement, ids ascending (D14, N3), then checks what
+ * the lock showed: each material is live, non-Others, and has an active RM role (IM13). Returns the locked
+ * state of every id.
+ */
+const lockMemberItems = async (tx: Db, fgIds: string[], rmIdBySlug: Map<string, string>) => {
+    const locked = await lockItems(tx, [...fgIds, ...rmIdBySlug.values()]);
+    for (const id of rmIdBySlug.values()) {
+        const rm = locked.get(id);
+        if (!rm || rm.deleted_at !== null || rm.is_others || !rm.rm_role) throw new BadRequestError(RM_INVALID);
+    }
+    return locked;
 };
 
 type AdoptedGroup = GroupTarget & { fgs: Array<{ id: string; slug: string; code: string }> };
 
-/**
- * Locks the group, then its FG in id order (N1, BR19), then reads the group again and checks BR25:
- * no Projection uses it, 1 to 20 members, every member live, non-Others, and NEW_LAUNCHING.
- */
-const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promise<AdoptedGroup> => {
+/** Locks the group and reads its member ids (the caller locks the items with the BOM materials, D14). Throws 404 for an unknown group. */
+const readGroupMemberIds = async (tx: Db, groupId: string): Promise<string[]> => {
     if (!(await lockGroup(tx, groupId))) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
     const params = await tx.finishGoodForecastParam.findMany({
         where: { forecast_group_id: groupId },
         select: { fg_id: true },
         take: MAX_PRODEV_MEMBERS + 1,
     });
-    await lockFgs(tx, [], params.map((param) => param.fg_id));
-    // Read after the locks: a writer that changed a status committed first (AB18).
+    return params.map((param) => param.fg_id);
+};
+
+/**
+ * Reads the group again after the item lock and checks BR25: no Projection uses it, 1 to 20 members, every
+ * member live, non-Others, NEW_LAUNCHING, with an active FG role and no active RM role (IM12).
+ */
+const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promise<AdoptedGroup> => {
+    // Read after the locks: a writer that changed a status or a role committed first (AB18).
     const group = await tx.forecastGroup.findUniqueOrThrow({
         where: { id: groupId },
         select: {
             name: true,
             prodev_projection: { select: { id: true } },
             members: {
-                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                orderBy: [{ fg: { item: { sku: "asc" } } }, { fg_id: "asc" }],
                 take: MAX_PRODEV_MEMBERS + 1,
-                select: { fg: { select: { id: true, slug: true, code: true, status: true, deleted_at: true, is_others: true } } },
+                select: ADOPTED_PARAM_SELECT,
             },
         },
     });
     if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
-    const fgs = group.members.map((member) => member.fg);
+    const fgs = group.members.map(toAdoptedFg);
     if (!hasAdoptableMembers(fgs)) {
-        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
+        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching tanpa peran RM`);
     }
     return { id: groupId, name: group.name, gender, fgs };
 };
@@ -426,12 +464,12 @@ const copySales = async (
     if (members.length === 0) return;
     const periods = periodsBefore(launch, await loadSalesHistoryMonths(tx));
     const referenceIds = [...new Set(members.map((member) => member.referenceFgId))];
-    const sums = await tx.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"],
+    const sums = await tx.itemIssuance.groupBy({
+        by: ["item_id", "year", "month"],
         _sum: { qty: true },
-        where: { fg_id: { in: referenceIds }, OR: periods.map((period) => ({ year: period.year, month: period.month })) },
+        where: { item_id: { in: referenceIds }, OR: periods.map((period) => ({ year: period.year, month: period.month })) },
     });
-    const qtyByKey = new Map(sums.map((row) => [`${row.fg_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
+    const qtyByKey = new Map(sums.map((row) => [`${row.item_id}|${periodKey(row)}`, Number(row._sum.qty ?? 0)]));
     await tx.prodevSalesCopy.deleteMany({ where: { fg_id: { in: members.map((member) => member.fgId) } } });
     await tx.prodevSalesCopy.createMany({
         data: members.flatMap((member) => periods.map((period) => ({
@@ -457,8 +495,9 @@ const mapConflict = (error: unknown): never => {
 /** Reads which request codes exist and names their rows, as the FG builder does (N2). */
 const codeTakenError = async (members: RequestMember[]): Promise<Error> => {
     const codes = members.filter(isNewFgMember).map((member) => member.code);
-    const rows = await prisma.finishGood.findMany({ where: { code: { in: codes } }, select: { code: true } });
-    const taken = new Set(rows.map((row) => row.code));
+    // The registry holds every SKU ever used, Trash included (IM1).
+    const rows = await prisma.itemSkuRegistry.findMany({ where: { sku: { in: codes } }, select: { sku: true } });
+    const taken = new Set(rows.map((row) => row.sku));
     const details = members.flatMap((member, index) =>
         isNewFgMember(member) && taken.has(member.code) ? [{ path: ["members", index, "code"], message: "Kode FG sudah dipakai" }] : []);
     return details.length > 0
@@ -478,7 +517,7 @@ const saveWithRetry = async <T>(save: () => Promise<T>, members: RequestMember[]
             if (attempt >= MAX_SAVE_ATTEMPTS) throw new BadRequestError("Slug FG bentrok dengan proses lain. Coba lagi.");
             return saveWithRetry(save, members, attempt + 1);
         }
-        if (isPrismaUniqueErrorOn(error, "code")) throw await codeTakenError(members);
+        if (isPrismaUniqueErrorOn(error, "sku")) throw await codeTakenError(members);
         return mapConflict(error);
     }
 };
@@ -497,7 +536,7 @@ const enqueueSheetSync = (action: "upsert" | "delete", fgIds: string[]): void =>
 /** Soft deletes FG that Prodev created and clears their group and role, as an FG page ungroup does (BR26, N6). The BOM stays; the FG page can restore. */
 const softDeleteCreatedFgs = async (tx: Db, fgIds: string[], actorEmail: string): Promise<void> => {
     if (fgIds.length === 0) return;
-    await tx.finishGood.updateMany({ where: { id: { in: fgIds } }, data: { deleted_at: new Date(), updated_by: actorEmail } });
+    await tx.item.updateMany({ where: { id: { in: fgIds } }, data: { deleted_at: new Date(), updated_by: actorEmail } });
     await tx.finishGoodForecastParam.updateMany({ where: { fg_id: { in: fgIds } }, data: { forecast_group_id: null, forecast_role: null } });
 };
 
@@ -512,6 +551,9 @@ const assertSameGroup = (locked: LockedProjection, group: RequestProdevProjectio
 const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, actorEmail: string): Promise<SaveResult> => {
     const { group: groupMode } = data;
     const requestedSlugs = data.members.filter(isAdoptedMember).map((member) => member.fg_slug);
+    const groupMemberIds = groupMode.mode === "ADOPT" ? await readGroupMemberIds(tx, groupMode.group_id) : [];
+    const rmIdBySlug = await resolveMaterialIds(tx, data.members);
+    await lockMemberItems(tx, groupMemberIds, rmIdBySlug);
     const adopted = groupMode.mode === "ADOPT" ? await loadAdoptedGroup(tx, groupMode.group_id, groupMode.gender) : null;
     const adoptedIdBySlug = new Map((adopted?.fgs ?? []).map((fg) => [fg.slug, fg.id]));
     if (!adopted && requestedSlugs.length > 0) throw new BadRequestError("Grup baru hanya boleh berisi FG baru dari kode");
@@ -527,7 +569,6 @@ const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, act
         const reference = references.get(member.reference_fg_slug)!;
         return { member, reference, role: newFgRole(reference) };
     });
-    const rmIdBySlug = await lockMaterials(tx, data.members);
 
     const group: GroupTarget = adopted ?? await createGroup(tx, groupMode, actorEmail);
     const createdByCode = await createFgs(tx, newRows, group, actorEmail);
@@ -585,6 +626,11 @@ export const create = async (data: RequestProdevProjectionDTO, actorEmail: strin
 
 type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; code: string } };
 
+type CurrentRow = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { item: { slug: string; sku: string } } };
+const toCurrentMember = (row: CurrentRow): CurrentMember => ({
+    fg_id: row.fg_id, reference_fg_id: row.reference_fg_id, fg_created: row.fg_created, fg: { slug: row.fg.item.slug, code: row.fg.item.sku },
+});
+
 const updateInTransaction = async (
     tx: Db,
     id: string,
@@ -594,20 +640,18 @@ const updateInTransaction = async (
     const locked = await lockOpenProjection(tx, id);
     if (locked.version !== data.version) throw staleProjection();
     await lockGroup(tx, locked.forecast_group_id);
-    const current: CurrentMember[] = await tx.prodevProjectionMember.findMany({
+    const current: CurrentMember[] = (await tx.prodevProjectionMember.findMany({
         where: { projection_id: id },
-        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, code: true } } },
-    });
-    await lockFgs(tx, [], current.map((member) => member.fg_id));
+        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { item: { select: { slug: true, sku: true } } } } },
+    })).map(toCurrentMember);
     assertSameGroup(locked, data.group);
-
-    // Read after the lock: a writer that changed an FG committed first (AB12).
-    const live = await tx.finishGood.findMany({
-        where: { id: { in: current.map((member) => member.fg_id) } },
-        select: { code: true, status: true, is_others: true, deleted_at: true },
-    });
-    for (const fg of live) {
-        if (fg.deleted_at !== null || fg.is_others || fg.status !== "NEW_LAUNCHING") throw new BadRequestError(`FG ${fg.code} harus berstatus NEW_LAUNCHING`);
+    const rmIdBySlug = await resolveMaterialIds(tx, data.members);
+    // Read after the lock: a writer that changed an item committed first (AB12).
+    const lockedItems = await lockMemberItems(tx, current.map((member) => member.fg_id), rmIdBySlug);
+    for (const member of current) {
+        const fg = lockedItems.get(member.fg_id);
+        if (!fg || fg.deleted_at !== null || fg.is_others || fg.status !== "NEW_LAUNCHING") throw new BadRequestError(`FG ${member.fg.code} harus berstatus NEW_LAUNCHING`);
+        if (fg.rm_role) throw memberHasRmRole();
     }
     const currentIdBySlug = new Map(current.map((member) => [member.fg.slug, member.fg_id]));
     for (const member of data.members) {
@@ -626,7 +670,6 @@ const updateInTransaction = async (
         const reference = references.get(member.reference_fg_slug)!;
         return { member, reference, role: newFgRole(reference) };
     });
-    const rmIdBySlug = await lockMaterials(tx, data.members);
 
     const stored = await tx.forecastGroup.findUniqueOrThrow({ where: { id: locked.forecast_group_id }, select: { name: true } });
     // The body gender applies to the FG this edit adds only; saved FG keep theirs (BR23, N10).
@@ -738,9 +781,9 @@ export const destroy = async (
         await lockGroup(tx, locked.forecast_group_id);
         const members = await tx.prodevProjectionMember.findMany({
             where: { projection_id: id },
-            select: { fg_id: true, fg_created: true, fg: { select: { code: true } } },
+            select: { fg_id: true, fg_created: true, fg: { select: { item: { select: { sku: true } } } } },
         });
-        await lockFgs(tx, [], members.map((member) => member.fg_id));
+        await lockItems(tx, members.map((member) => member.fg_id));
         if (await tx.rMWorkOrder.count({ where: { prodev_projection_id: id } }) > 0) {
             throw new ConflictError("Proyeksi punya Work Order Prodev dan tidak bisa dihapus");
         }
@@ -754,7 +797,7 @@ export const destroy = async (
         await softDeleteCreatedFgs(tx, created.map((member) => member.fg_id), actorEmail);
         await tx.prodevProjection.delete({ where: { id } });
         if (!locked.group_adopted) await tx.forecastGroup.delete({ where: { id: locked.forecast_group_id } });
-        return created.map((member) => ({ id: member.fg_id, code: member.fg.code }));
+        return created.map((member) => ({ id: member.fg_id, code: member.fg.item.sku }));
     }, TX_OPTIONS);
     enqueueSheetSync("delete", deleted.map((fg) => fg.id));
     return { message: "Proyeksi berhasil dihapus", deletedFgCodes: deleted.map((fg) => fg.code) };

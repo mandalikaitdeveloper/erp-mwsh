@@ -8,6 +8,7 @@ import { env } from "../../../config/env.js";
 import { redisClient } from "../../../config/redis.js";
 import { rateLimitRequestKey } from "../../../middleware/rate.limit.js";
 import prisma from "../../../config/prisma.js";
+import { createFgItem, deleteItemsBySkuPrefix } from "../outlet.fixture.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponseOutletViewSchema } from "@erp/shared/outlet/view/view.schema";
@@ -55,7 +56,7 @@ beforeAll(async () => {
     await writeFile(join(root, "sales/2026-04.json"), JSON.stringify(rows));
     await writeFile(join(root, "bardat/2026-04.json"), JSON.stringify(rows));
     await prisma.outlet.create({ data: { code: `${prefix}A`, slug: "oview-a", name: "Historical Outlet", deleted_at: new Date() } });
-    await prisma.finishGood.create({ data: { code: `${prefix}FG-A`, slug: "oview-fga", name: "Historical FG", status: "DISCONTINUE", deleted_at: new Date() } });
+    await createFgItem({ sku: `${prefix}FG-A`, slug: "oview-fga", name: "Historical FG", status: "DISCONTINUE", deleted_at: new Date() });
     sales = await token(["outlet:sales:read"]);
     bardat = await token(["outlet:bardat:read"]);
     upload = await token(["outlet:sales:upload", "outlet:bardat:upload"]);
@@ -64,7 +65,7 @@ afterAll(async () => {
     if (previousRoot === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;
     else process.env.OUTLET_JSON_STORAGE_DIR = previousRoot;
     await prisma.outlet.deleteMany({ where: { code: { startsWith: prefix } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: prefix } } });
+    await deleteItemsBySkuPrefix(prefix);
     await rm(root, { recursive: true, force: true });
 });
 test("view permissions are read-only, kind specific and independent from upload", async () => {

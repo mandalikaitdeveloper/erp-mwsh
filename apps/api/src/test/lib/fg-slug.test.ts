@@ -5,30 +5,35 @@ import { generateUniqueFGSlug, generateUniqueFGSlugs } from "../../lib/fg-slug.j
 
 const PREFIX = "fgslug-test";
 
+// T3 (IM21): a new FG item slug is free when no item and no legacy ref (item_legacy_refs.source_slug) holds it.
 const cleanup = async (): Promise<void> => {
-    await prisma.finishGood.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    await prisma.item.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 };
 
 const createFg = (slug: string, deleted = false) =>
-    prisma.finishGood.create({
-        data: { code: `${slug}-code`.toUpperCase(), slug, name: slug, deleted_at: deleted ? new Date() : null },
+    prisma.item.create({
+        data: { sku: `${slug}-sku`.toUpperCase(), slug, name: slug, deleted_at: deleted ? new Date() : null },
     });
 
-/** Runs `work` in a transaction and counts the `finishGood` reads it makes. */
+type Reader = (...args: unknown[]) => unknown;
+
+/** Runs `work` in a transaction and counts its slug reads: raw queries and item or legacy ref finds. */
 const withReadCount = async <T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<{ result: T; reads: number }> => {
     let reads = 0;
+    const counting = (fn: Reader, self: object): Reader => (...args) => {
+        reads += 1;
+        return Reflect.apply(fn, self, args);
+    };
     const result = await prisma.$transaction(async (tx) => {
         const counted = new Proxy(tx, {
             get(target, property) {
-                if (property !== "finishGood") return Reflect.get(target, property);
-                return new Proxy(target.finishGood, {
+                const value: unknown = Reflect.get(target, property);
+                if (property === "$queryRaw") return counting(value as Reader, target);
+                if (property !== "item" && property !== "itemLegacyRef") return value;
+                return new Proxy(value as object, {
                     get(model, method) {
-                        const value = Reflect.get(model, method);
-                        if (method !== "findMany" && method !== "findFirst") return value;
-                        return (...args: unknown[]) => {
-                            reads += 1;
-                            return Reflect.apply(value, model, args);
-                        };
+                        const fn: unknown = Reflect.get(model, method);
+                        return method === "findMany" || method === "findFirst" ? counting(fn as Reader, model) : fn;
                     },
                 });
             },
@@ -40,6 +45,19 @@ const withReadCount = async <T>(work: (tx: Prisma.TransactionClient) => Promise<
 
 beforeEach(cleanup);
 afterEach(cleanup);
+
+describe("generateUniqueFGSlugs on items (IM21)", () => {
+    test("a legacy slug of another item and the slug of an RM-only item count as taken", async () => {
+        const holder = await prisma.item.create({ data: { sku: "FGSLUG-TEST-HOLDER", slug: `${PREFIX}-holder`, name: "holder" } });
+        await prisma.itemLegacyRef.create({ data: { source_id: crypto.randomUUID(), source: "RM", source_slug: `${PREFIX}-iota`, source_code: "X", item_id: holder.id } });
+        await prisma.item.create({ data: { sku: "FGSLUG-TEST-RM-ONLY", slug: `${PREFIX}-kappa`, name: "kappa" } });
+
+        const { result, reads } = await withReadCount((tx) => generateUniqueFGSlugs(tx, [`${PREFIX} Iota`, `${PREFIX} Kappa`]));
+
+        expect(result).toEqual([`${PREFIX}-iota-2`, `${PREFIX}-kappa-2`]);
+        expect(reads).toBe(1);
+    });
+});
 
 describe("generateUniqueFGSlugs", () => {
     test("returns N free slugs for N names on one base with one read", async () => {

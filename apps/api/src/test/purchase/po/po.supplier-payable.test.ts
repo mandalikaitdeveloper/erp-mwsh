@@ -6,6 +6,7 @@ import { cancelPurchaseOrder, createDraft } from "../../../modules/application/p
 import { payPurchaseOrderPaymentTerm } from "../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
+import { rmItems } from "../purchase-item.fixture.js";
 
 const ACTOR = "po-payable@test.local";
 const RM_ID = "rm-po-payable-001";
@@ -28,7 +29,7 @@ async function cleanup() {
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
-    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await rmItems.deleteMany({ where: { id: RM_ID } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
     await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: ["payable-bea-masuk", "payable-ppn"] } } });
 }
@@ -37,7 +38,7 @@ beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: "PO-PAY-SUP", slug: "po-payable-supplier", name: "PO Payable Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
     supplierId = supplier.id;
-    await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-PAY-1", name: "RM Payable 1", is_others: false, updated_by: ACTOR } });
+    await rmItems.create({ data: { id: RM_ID, slug: RM_ID, barcode: "RM-PO-PAY-1", name: "RM Payable 1", is_others: false, updated_by: ACTOR } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, is_preferred: true } });
     const warehouse = await prisma.warehouse.create({ data: { slug: `po-payable-wh-${Date.now()}`, name: "PO Payable WH", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     warehouseId = warehouse.id;

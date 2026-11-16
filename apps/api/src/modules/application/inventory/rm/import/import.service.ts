@@ -10,8 +10,16 @@ import {
     ForbiddenError,
 } from "../../../../../lib/errors.js";
 import { enqueueRMImport, rmImportQueue } from "./queue/rm-import.queue.js";
-import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
-import { PAIR_UNIT_LOCKED_OTHERS_MESSAGE, PAIR_UNIT_LOCKED_UNIT_MESSAGE } from "../../shared/pair-invariant.shared.js";
+import {
+    IMPORT_ROW_MESSAGE,
+    decideImportRow,
+    matchImportRows,
+    normalizeSkuHeader,
+    readFragranceLinkedItems,
+    readImportTargets,
+    readRegisteredSkus,
+    type ImportActorKey,
+} from "../../shared/item-import.shared.js";
 import {
     RM_IMPORT_HEADERS,
     RMImportRowSchema,
@@ -25,15 +33,18 @@ import {
 const PREFIX = "rm:import";
 export const IMPORT_MAX_ROWS = 10_000;
 
+const SKU_DUPLICATE = "SKU duplikat di file — baris lain memakai SKU yang sama";
+
 export const preview = async (buffer: Buffer, ownerEmail: string): Promise<ResponseRMImportPreviewDTO> => {
     const rawRows = ParseCSV(buffer);
     if (rawRows.length <= 1) {
         throw new BadRequestError("File kosong atau hanya berisi header");
     }
 
-    const headers = rawRows[0]!.map((h) => h.toUpperCase().trim());
+    // IM1b: "SKU", or the old header "BARCODE" as its alias.
+    const headers = normalizeSkuHeader(rawRows[0]!.map((h) => h.toUpperCase().trim()));
     const requiredKeys = [
-        RM_IMPORT_HEADERS.barcode,
+        RM_IMPORT_HEADERS.sku,
         RM_IMPORT_HEADERS.name,
         RM_IMPORT_HEADERS.category,
         RM_IMPORT_HEADERS.unit,
@@ -46,7 +57,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
     const colIdx = {
         slug:     headers.indexOf(RM_IMPORT_HEADERS.slug),
-        barcode:  headers.indexOf(RM_IMPORT_HEADERS.barcode),
+        sku:      headers.indexOf(RM_IMPORT_HEADERS.sku),
         name:     headers.indexOf(RM_IMPORT_HEADERS.name),
         category: headers.indexOf(RM_IMPORT_HEADERS.category),
         unit:     headers.indexOf(RM_IMPORT_HEADERS.unit),
@@ -55,8 +66,8 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         leadTime: headers.indexOf(RM_IMPORT_HEADERS.leadTime),
         supplier: headers.indexOf(RM_IMPORT_HEADERS.supplier),
         price:    headers.indexOf(RM_IMPORT_HEADERS.price),
-        others: headers.indexOf(RM_IMPORT_HEADERS.others),
-        zValue: headers.indexOf(RM_IMPORT_HEADERS.zValue),
+        others:   headers.indexOf(RM_IMPORT_HEADERS.others),
+        zValue:   headers.indexOf(RM_IMPORT_HEADERS.zValue),
     };
 
     const dataRows = rawRows.slice(1);
@@ -71,7 +82,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
         const rowObj = {
             [RM_IMPORT_HEADERS.slug]:     colIdx.slug     >= 0 ? r[colIdx.slug]     : undefined,
-            [RM_IMPORT_HEADERS.barcode]:  colIdx.barcode  >= 0 ? r[colIdx.barcode]  : "",
+            [RM_IMPORT_HEADERS.sku]:      colIdx.sku      >= 0 ? r[colIdx.sku]      : "",
             [RM_IMPORT_HEADERS.name]:     colIdx.name     >= 0 ? r[colIdx.name]     : "",
             [RM_IMPORT_HEADERS.category]: colIdx.category >= 0 ? r[colIdx.category] : "",
             [RM_IMPORT_HEADERS.unit]:     colIdx.unit     >= 0 ? r[colIdx.unit]     : "",
@@ -80,18 +91,15 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             [RM_IMPORT_HEADERS.leadTime]: colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
             [RM_IMPORT_HEADERS.supplier]: colIdx.supplier >= 0 ? r[colIdx.supplier] : undefined,
             [RM_IMPORT_HEADERS.price]:    colIdx.price    >= 0 ? r[colIdx.price]    : undefined,
-            [RM_IMPORT_HEADERS.others]: colIdx.others >= 0 ? r[colIdx.others] : undefined,
-            [RM_IMPORT_HEADERS.zValue]: colIdx.zValue >= 0 ? r[colIdx.zValue] : undefined,
+            [RM_IMPORT_HEADERS.others]:   colIdx.others   >= 0 ? r[colIdx.others]   : undefined,
+            [RM_IMPORT_HEADERS.zValue]:   colIdx.zValue   >= 0 ? r[colIdx.zValue]   : undefined,
         };
 
         const parsed = RMImportRowSchema.safeParse(rowObj);
-        const errors: string[] = [];
-
         if (!parsed.success) {
-            errors.push(...parsed.error.issues.map((iss) => iss.message));
             previewRows.push({
                 slug:      rowObj[RM_IMPORT_HEADERS.slug]?.trim() || null,
-                barcode:   rowObj[RM_IMPORT_HEADERS.barcode]  ?? "",
+                sku:       rowObj[RM_IMPORT_HEADERS.sku]      ?? "",
                 name:      rowObj[RM_IMPORT_HEADERS.name]     ?? "",
                 category:  rowObj[RM_IMPORT_HEADERS.category] ?? "",
                 unit:      rowObj[RM_IMPORT_HEADERS.unit]     ?? "",
@@ -102,41 +110,34 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 price:     0,
                 is_others: undefined,
                 z_value:   undefined,
-                errors,
+                errors:    parsed.error.issues.map((iss) => iss.message),
                 warnings:  [],
             });
-        } else {
-            const data = parsed.data;
-            previewRows.push({
-                // "" (empty cell) must mean "no value" — `??` would keep it and
-                // send "" into the supplier/slug DB validation below
-                slug:      data[RM_IMPORT_HEADERS.slug]?.trim() || null,
-                barcode:   data[RM_IMPORT_HEADERS.barcode],
-                name:      data[RM_IMPORT_HEADERS.name],
-                category:  data[RM_IMPORT_HEADERS.category],
-                unit:      data[RM_IMPORT_HEADERS.unit],
-                min_buy:   data[RM_IMPORT_HEADERS.moq],
-                min_stock: data[RM_IMPORT_HEADERS.minStock],
-                lead_time: data[RM_IMPORT_HEADERS.leadTime],
-                supplier:  data[RM_IMPORT_HEADERS.supplier] || null,
-                price:     data[RM_IMPORT_HEADERS.price],
-                is_others: data[RM_IMPORT_HEADERS.others],
-                z_value:   data[RM_IMPORT_HEADERS.zValue],
-                errors:    [],
-                warnings:  [],
-            });
+            continue;
         }
+        const data = parsed.data;
+        previewRows.push({
+            // "" (empty cell) must mean "no value" — `??` would keep it and
+            // send "" into the supplier/slug DB validation below
+            slug:      data[RM_IMPORT_HEADERS.slug]?.trim() || null,
+            sku:       data[RM_IMPORT_HEADERS.sku],
+            name:      data[RM_IMPORT_HEADERS.name],
+            category:  data[RM_IMPORT_HEADERS.category],
+            unit:      data[RM_IMPORT_HEADERS.unit],
+            min_buy:   data[RM_IMPORT_HEADERS.moq],
+            min_stock: data[RM_IMPORT_HEADERS.minStock],
+            lead_time: data[RM_IMPORT_HEADERS.leadTime],
+            supplier:  data[RM_IMPORT_HEADERS.supplier] || null,
+            price:     data[RM_IMPORT_HEADERS.price],
+            is_others: data[RM_IMPORT_HEADERS.others],
+            z_value:   data[RM_IMPORT_HEADERS.zValue],
+            errors:    [],
+            warnings:  [],
+        });
     }
 
     // Batch-validate supplier codes against DB
-    const codesInFile = [
-        ...new Set(
-            previewRows
-                .filter((r) => r.supplier != null)
-                .map((r) => r.supplier!)
-        ),
-    ];
-
+    const codesInFile = [...new Set(previewRows.flatMap((r) => (r.supplier != null ? [r.supplier] : [])))];
     if (codesInFile.length > 0) {
         const found = await prisma.supplier.findMany({
             where:  { code: { in: codesInFile } },
@@ -155,110 +156,81 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         }
     }
 
-    // ── 6-case identity matrix ────────────────────────────────────────────────
-    const validForMatrix = previewRows.filter((r) => r.errors.length === 0);
-    const slugSet    = new Set(
-        validForMatrix.map((r) => r.slug).filter((s): s is string => !!s),
-    );
-    const barcodeSet = new Set(validForMatrix.map((r) => r.barcode));
-
-    if (slugSet.size > 0 || barcodeSet.size > 0) {
-        type ExistingRM = {
-            id: string; slug: string; barcode: string | null; deleted_at: Date | null;
-            paired_fg: { unit: { slug: string } | null } | null;
-        };
-        const existing = await prisma.rawMaterial.findMany({
-            where: {
-                OR: [
-                    ...(slugSet.size    > 0 ? [{ slug:    { in: Array.from(slugSet)    } }] : []),
-                    ...(barcodeSet.size > 0 ? [{ barcode: { in: Array.from(barcodeSet) } }] : []),
-                ],
-            },
-            select: { id: true, slug: true, barcode: true, deleted_at: true, paired_fg: { select: { unit: { select: { slug: true } } } } },
-        });
-        const bySlug    = new Map<string, ExistingRM>(existing.map((rm) => [rm.slug, rm]));
-        const byBarcode = new Map<string, ExistingRM>(
-            existing
-                .filter((rm): rm is ExistingRM & { barcode: string } => rm.barcode !== null)
-                .map((rm) => [rm.barcode!, rm]),
-        );
-
-        for (const pr of validForMatrix) {
-            if (pr.slug) {
-                const target = bySlug.get(pr.slug);
-                if (!target) {
-                    // Case 6: SLUG tidak dikenal
-                    pr.errors.push(
-                        "SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by BARCODE.",
-                    );
-                    continue;
-                }
-                if (target.barcode !== pr.barcode) {
-                    const barcodeOwner = byBarcode.get(pr.barcode);
-                    if (barcodeOwner && barcodeOwner.slug !== pr.slug) {
-                        // Case 5: barcode ditempati RM lain
-                        pr.errors.push("BARCODE sudah dipakai RM lain");
-                        continue;
-                    }
-                    // Case 4: barcode berubah, tujuan bebas
-                    pr.warnings.push(`BARCODE berubah dari ${target.barcode ?? "(kosong)"} ke ${pr.barcode}`);
-                }
-                // Case 3: slug valid + barcode match — no warning (fall-through)
-                if (target.deleted_at) pr.warnings.push("RM di trash — akan di-restore saat mode update");
-            } else {
-                const barcodeOwner = byBarcode.get(pr.barcode);
-                if (barcodeOwner) {
-                    // Case 1: barcode ada di DB
-                    pr.warnings.push("Barcode sudah ada — akan di-update");
-                    if (barcodeOwner.deleted_at) pr.warnings.push("RM di trash — akan di-restore saat mode update");
-                } else {
-                    // Case 2: barcode baru
-                    pr.warnings.push("Barcode baru — akan di-create");
-                }
-            }
-        }
-
-        // FG README P12: a row of a paired RM keeps the unit of its paired FG and is not Others.
-        for (const pr of validForMatrix) {
-            if (pr.errors.length > 0) continue;
-            const pairedFg = (pr.slug ? bySlug.get(pr.slug) : byBarcode.get(pr.barcode))?.paired_fg;
-            if (!pairedFg) continue;
-            const fgUnitSlug = pairedFg.unit?.slug ?? null;
-            if (fgUnitSlug === null || normalizeSlug(pr.unit) !== fgUnitSlug) pr.errors.push(PAIR_UNIT_LOCKED_UNIT_MESSAGE);
-            if (pr.is_others === true) pr.errors.push(PAIR_UNIT_LOCKED_OTHERS_MESSAGE);
-        }
-    }
-
-    // ── Intra-file BARCODE dedup ──────────────────────────────────────────────
-    const barcodeCounts = new Map<string, number>();
-    for (const pr of validForMatrix) {
-        if (pr.errors.length > 0) continue;
-        barcodeCounts.set(pr.barcode, (barcodeCounts.get(pr.barcode) ?? 0) + 1);
-    }
-    for (const pr of validForMatrix) {
-        if (pr.errors.length > 0) continue;
-        if ((barcodeCounts.get(pr.barcode) ?? 0) > 1) {
-            pr.errors.push("BARCODE duplikat di file — baris lain memakai BARCODE yang sama");
-        }
-    }
+    await annotateRows(previewRows.filter((r) => r.errors.length === 0));
 
     // Count AFTER matrix (matrix dapat mengubah errors[])
     const totalCount   = previewRows.length;
     const validCount   = previewRows.filter((r) => r.errors.length === 0).length;
-    const invalidCount = totalCount - validCount;
 
     const importId = crypto.randomUUID();
     const result: ResponseRMImportPreviewDTO = {
         import_id: importId,
         total:     totalCount,
         valid:     validCount,
-        invalid:   invalidCount,
+        invalid:   totalCount - validCount,
         rows:      previewRows,
         createdAt: Date.now(),
     };
 
     await ImportCacheService.save(PREFIX, importId, result, ownerEmail, 300);
     return result;
+};
+
+/**
+ * The item matrix of the preview (no lock; the worker decides again under the item lock with the actor's
+ * keys). A slug matches the RM menu (canonical, then RM legacy slug); without a slug the SKU matches any
+ * item. A slug row may change the SKU only while the item never had the FG role (IM1a) and the new SKU is
+ * not reserved (IM1). A general item is refused (AB18).
+ */
+const annotateRows = async (validRows: RMImportPreviewRow[]): Promise<void> => {
+    if (validRows.length === 0) return;
+    const idOf = await matchImportRows(prisma, validRows, "RM");
+    const targets = await readImportTargets(prisma, validRows.flatMap((row) => idOf(row) ?? []));
+    const skuOwners = await matchImportRows(prisma, validRows.map((row) => ({ slug: null, sku: row.sku })), "RM");
+    const registered = await readRegisteredSkus(prisma, validRows.map((row) => row.sku));
+
+    for (const pr of validRows) {
+        const id = idOf(pr);
+        const target = id ? targets.get(id) : undefined;
+        if (pr.slug && !target) {
+            pr.errors.push("SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by SKU.");
+            continue;
+        }
+        if (target && target.sku !== pr.sku) {
+            const owner = skuOwners({ slug: null, sku: pr.sku });
+            if (owner && owner !== target.id) pr.errors.push("SKU sudah dipakai barang lain");
+            else if (target.fg_row) pr.errors.push(IMPORT_ROW_MESSAGE.skuLocked);
+            else if (registered.has(pr.sku)) pr.errors.push(IMPORT_ROW_MESSAGE.skuTaken);
+            else pr.warnings.push(`SKU berubah dari ${target.sku} ke ${pr.sku}`);
+            if (pr.errors.length > 0) continue;
+        }
+        if (!target && registered.has(pr.sku)) {
+            pr.errors.push(IMPORT_ROW_MESSAGE.skuTaken);
+            continue;
+        }
+        const decision = decideImportRow("RM", target, "update");
+        if (decision.kind === "error") {
+            pr.errors.push(decision.reason);
+            continue;
+        }
+        if (decision.kind === "create") pr.warnings.push("SKU baru — akan di-create");
+        else if (decision.kind === "update") {
+            // A slug match is the exact row of an export: no warning, as before.
+            if (!pr.slug) pr.warnings.push("SKU sudah ada — akan di-update");
+            if (decision.addRole) pr.warnings.push("Barang belum punya peran RM — peran RM akan ditambahkan");
+            if (decision.revive) pr.warnings.push("Barang di trash — akan di-restore saat mode update");
+        }
+    }
+
+    // Intra-file SKU dedup
+    const skuCounts = new Map<string, number>();
+    for (const pr of validRows) {
+        if (pr.errors.length > 0) continue;
+        skuCounts.set(pr.sku, (skuCounts.get(pr.sku) ?? 0) + 1);
+    }
+    for (const pr of validRows) {
+        if (pr.errors.length === 0 && (skuCounts.get(pr.sku) ?? 0) > 1) pr.errors.push(SKU_DUPLICATE);
+    }
 };
 
 export const getPreview = async (importId: string, requesterEmail: string): Promise<ResponseRMImportPreviewDTO> => {
@@ -275,6 +247,7 @@ export const execute = async (
     actorEmail: string,
     canReadFragrance = true,
     canWriteForecast = true,
+    actorKeys: readonly ImportActorKey[] = [],
 ): Promise<ResponseEnqueueRMImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
     // Lock TTL 1800s: worker can run up to 30 min; lock released explicitly on completion/failure.
@@ -293,16 +266,18 @@ export const execute = async (
             throw new ForbiddenError("Akses ditolak: perubahan Z-value membutuhkan permission inventory:rm-forecast:write");
         }
 
+        // IM19: early refusal; the worker checks every row again under the item lock.
         if (!canReadFragrance) {
             const rows = cache.rows.filter(row => row.errors.length === 0);
             for (let index = 0; index < rows.length; index += 1000) {
                 const batch = rows.slice(index, index + 1000);
-                const protectedMaterials = await prisma.rawMaterial.count({ where: { OR: [{ slug: { in: batch.flatMap(row => row.slug ? [row.slug] : []) } }, { barcode: { in: batch.map(row => row.barcode) } }], supplier_materials: { some: { supplier: { is_fragrance: true } } } } });
+                const idOf = await matchImportRows(prisma, batch, "RM");
+                const linked = await readFragranceLinkedItems(prisma, batch.flatMap((row) => idOf(row) ?? []));
                 const protectedSuppliers = await prisma.supplier.count({ where: { code: { in: batch.flatMap(row => row.supplier ? [row.supplier] : []) }, is_fragrance: true } });
-                if (protectedMaterials || protectedSuppliers) throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
+                if (linked.size > 0 || protectedSuppliers) throw new ForbiddenError("Tidak memiliki akses untuk mengubah material ini.");
             }
         }
-        await enqueueRMImport(importId, mode, actorEmail, canReadFragrance);
+        await enqueueRMImport(importId, mode, actorEmail, canReadFragrance, actorKeys);
 
         return {
             import_id: importId,

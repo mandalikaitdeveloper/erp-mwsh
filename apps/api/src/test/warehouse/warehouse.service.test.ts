@@ -153,8 +153,9 @@ describe("warehouse supply guard + detail outlets", () => {
 describe("warehouse stock_role (S05)", () => {
     const RM_PREFIX = "WH-ROLE-";
     async function cleanupRole() {
-        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+        await prisma.itemStock.deleteMany({ where: { item: { sku: { startsWith: RM_PREFIX } } } });
+        await prisma.rawMaterialDetail.deleteMany({ where: { item: { sku: { startsWith: RM_PREFIX } } } });
+        await prisma.item.deleteMany({ where: { sku: { startsWith: RM_PREFIX } } });
     }
     afterEach(cleanupRole);
 
@@ -184,8 +185,9 @@ describe("warehouse stock_role (S05)", () => {
     test("the role is locked after stock history exists", async () => {
         const wh = await warehouseService.create({ name: "WH-TEST-Role Hist", type: ["RAW_MATERIAL"] }, ACTOR);
         const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
-        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}1`, slug: "wh-role-rm-1", name: "WH Role RM" } });
-        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: row.id, period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 0 } });
+        // Item master IM8: the balance row lives in item_stocks (an RM-role item here).
+        const rm = await prisma.item.create({ data: { sku: `${RM_PREFIX}1`, slug: "wh-role-rm-1", name: "WH Role RM", rm_detail: { create: {} } } });
+        await prisma.itemStock.create({ data: { item_id: rm.id, location_id: row.id, period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 0 } });
         await expect(warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         const unchanged = await warehouseService.update(wh.slug, { name: "WH-TEST-Role Hist 2", stock_role: "STANDARD" }, ACTOR);
         expect(unchanged.stock_role).toBe("STANDARD");

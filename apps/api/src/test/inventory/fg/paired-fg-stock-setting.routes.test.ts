@@ -5,11 +5,13 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { resetDatabase, TEST_STAFF_ID } from "../../setup.js";
 
-// FG README F1, F3, AB27, AC21 (plan T2).
+// Replaces the paired FG stock setting tests (FG README F1–F3, forecast PS1–PS8, old plan T2): the item
+// master removes the setting (README "Rules that this design replaces": one balance per item, IM8, IM13).
+// These tests prove the setting is gone from the FG endpoints: no stored column on the item, no response
+// field, no log line, and the strict edit body refuses it. The FG builder body is T6 (its builder tests).
 const FG_ENDPOINT = "/api/app/inventory/fg";
-const BUILDER_ENDPOINT = "/api/app/inventory/fg/builder";
 const BASE = { name: "PFS Route FG", size: 77702, unit: "PCS" };
-const SETTING_LOG = "count_fg_stock_in_rm_planning";
+const SETTING = "count_fg_stock_in_rm_planning";
 
 let fgWriter: string;
 let fgReader: string;
@@ -27,21 +29,16 @@ const request = (method: string, path: string, body?: unknown, token?: string) =
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-const storedSetting = async (code: string): Promise<boolean | undefined> =>
-    (await prisma.finishGood.findUnique({ where: { code }, select: { count_fg_stock_in_rm_planning: true } }))
-        ?.count_fg_stock_in_rm_planning;
-
 const settingLogs = () =>
-    prisma.loggingActivity.findMany({ where: { description: { contains: SETTING_LOG } }, orderBy: { id: "asc" } });
+    prisma.loggingActivity.findMany({ where: { description: { contains: SETTING } }, orderBy: { id: "asc" } });
 
-const createFG = async (code: string, setting?: boolean): Promise<string> => {
-    const res = await request("POST", FG_ENDPOINT, { ...BASE, code, ...(setting === undefined ? {} : { count_fg_stock_in_rm_planning: setting }) }, fgWriter);
+const createFG = async (sku: string): Promise<string> => {
+    const res = await request("POST", FG_ENDPOINT, { ...BASE, sku }, fgWriter);
     expect(res.status).toBe(201);
     return ((await res.json()) as { data: { slug: string } }).data.slug;
 };
 
 beforeAll(async () => {
-    // inventory:fg:write without inventory:fg:forecast:write (AB27).
     fgWriter = await mint(["inventory:fg:write", "inventory:fg:read"]);
     fgReader = await mint(["inventory:fg:read"]);
 });
@@ -54,123 +51,65 @@ afterAll(async () => {
     await resetDatabase();
 });
 
-describe("POST /inventory/fg — paired FG stock setting", () => {
+describe("POST /inventory/fg — the removed paired FG stock setting", () => {
     test("401 without a token, nothing written", async () => {
-        const res = await request("POST", FG_ENDPOINT, { ...BASE, code: "PFS-RT-401", count_fg_stock_in_rm_planning: true });
+        const res = await request("POST", FG_ENDPOINT, { ...BASE, sku: "PFS-RT-401" });
 
         expect(res.status).toBe(401);
-        expect(await storedSetting("PFS-RT-401")).toBeUndefined();
+        expect(await prisma.item.count({ where: { sku: "PFS-RT-401" } })).toBe(0);
     });
 
     test("403 without inventory:fg:write, nothing written", async () => {
-        const res = await request("POST", FG_ENDPOINT, { ...BASE, code: "PFS-RT-403", count_fg_stock_in_rm_planning: true }, fgReader);
+        const res = await request("POST", FG_ENDPOINT, { ...BASE, sku: "PFS-RT-403", [SETTING]: true }, fgReader);
 
         expect(res.status).toBe(403);
-        expect(await storedSetting("PFS-RT-403")).toBeUndefined();
+        expect(await prisma.item.count({ where: { sku: "PFS-RT-403" } })).toBe(0);
     });
 
-    test("422 for a non-boolean value, nothing written", async () => {
-        const res = await request("POST", FG_ENDPOINT, { ...BASE, code: "PFS-RT-422", count_fg_stock_in_rm_planning: "true" }, fgWriter);
-
-        expect(res.status).toBe(422);
-        expect(await storedSetting("PFS-RT-422")).toBeUndefined();
-    });
-
-    test("a caller without inventory:fg:forecast:write sets it, and the log names the value", async () => {
-        const res = await request("POST", FG_ENDPOINT, { ...BASE, code: "PFS-RT-ON", count_fg_stock_in_rm_planning: true }, fgWriter);
+    test("the old field is dropped: 201, the response has no setting, and no log names it", async () => {
+        const res = await request("POST", FG_ENDPOINT, { ...BASE, sku: "PFS-RT-ON", [SETTING]: true }, fgWriter);
 
         expect(res.status).toBe(201);
-        expect(await storedSetting("PFS-RT-ON")).toBe(true);
-        const logs = await settingLogs();
-        expect(logs.map((log) => log.description)).toEqual([expect.stringContaining(`PFS-RT-ON`)]);
-        expect(logs[0]!.description).toContain(`${SETTING_LOG}=true`);
-    });
-
-    test("writes off without the field (F1)", async () => {
-        await createFG("PFS-RT-OFF");
-
-        expect(await storedSetting("PFS-RT-OFF")).toBe(false);
-        expect((await settingLogs())[0]!.description).toContain(`${SETTING_LOG}=false`);
+        const data = ((await res.json()) as { data: Record<string, unknown> }).data;
+        expect(ResponseFGSchema.strict().safeParse(data).success).toBe(true);
+        expect(data).not.toHaveProperty(SETTING);
+        expect(await settingLogs()).toEqual([]);
     });
 });
 
-describe("POST /inventory/fg/builder — paired FG stock setting", () => {
-    const builderBody = (code: string, setting: unknown) => ({ fg: { ...BASE, code, count_fg_stock_in_rm_planning: setting }, create_paired_rm: false });
-
-    test("401 without a token", async () => {
-        expect((await request("POST", BUILDER_ENDPOINT, builderBody("PFS-RB-401", true))).status).toBe(401);
-        expect(await storedSetting("PFS-RB-401")).toBeUndefined();
-    });
-
-    test("403 without inventory:fg:write", async () => {
-        expect((await request("POST", BUILDER_ENDPOINT, builderBody("PFS-RB-403", true), fgReader)).status).toBe(403);
-        expect(await storedSetting("PFS-RB-403")).toBeUndefined();
-    });
-
-    test("422 for a non-boolean value", async () => {
-        expect((await request("POST", BUILDER_ENDPOINT, builderBody("PFS-RB-422", 1), fgWriter)).status).toBe(422);
-        expect(await storedSetting("PFS-RB-422")).toBeUndefined();
-    });
-
-    test("a caller without inventory:fg:forecast:write sets it, and the log names the value", async () => {
-        const res = await request("POST", BUILDER_ENDPOINT, builderBody("PFS-RB-ON", true), fgWriter);
-
-        expect(res.status).toBe(201);
-        expect(await storedSetting("PFS-RB-ON")).toBe(true);
-        expect((await settingLogs()).map((log) => log.description)).toEqual([
-            expect.stringContaining(`${SETTING_LOG}=true`),
-        ]);
-    });
-});
-
-describe("PATCH /inventory/fg/:slug — paired FG stock setting", () => {
-    test("401 without a token and 403 without inventory:fg:write keep the value", async () => {
+describe("PATCH /inventory/fg/:slug — the removed paired FG stock setting", () => {
+    test("401 without a token and 403 without inventory:fg:write", async () => {
         const slug = await createFG("PFS-RE-AUTH");
 
-        const unauthenticated = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true });
-        const forbidden = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true }, fgReader);
+        const unauthenticated = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { name: "x" });
+        const forbidden = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { name: "x" }, fgReader);
 
         expect(unauthenticated.status).toBe(401);
         expect(forbidden.status).toBe(403);
-        expect(await storedSetting("PFS-RE-AUTH")).toBe(false);
     });
 
-    test("422 for a non-boolean value keeps the value", async () => {
+    test("422 for the old field on the strict edit body; the item is unchanged", async () => {
         const slug = await createFG("PFS-RE-422");
+        const before = await prisma.item.findUniqueOrThrow({ where: { slug } });
 
-        const res = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: null }, fgWriter);
+        const res = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { [SETTING]: true }, fgWriter);
 
         expect(res.status).toBe(422);
-        expect(await storedSetting("PFS-RE-422")).toBe(false);
+        expect(await prisma.item.findUniqueOrThrow({ where: { slug } })).toEqual(before);
+        expect(await settingLogs()).toEqual([]);
     });
 
-    test("logs old → new on a change and nothing for the same value (F3)", async () => {
-        const slug = await createFG("PFS-RE-LOG");
-        await prisma.loggingActivity.deleteMany({});
-
-        const changed = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true }, fgWriter);
-        const same = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true }, fgWriter);
-        const omitted = await request("PATCH", `${FG_ENDPOINT}/${slug}`, { name: "PFS renamed" }, fgWriter);
-
-        expect([changed.status, same.status, omitted.status]).toEqual([200, 200, 200]);
-        expect(await storedSetting("PFS-RE-LOG")).toBe(true);
-        const logs = await settingLogs();
-        expect(logs).toHaveLength(1);
-        expect(logs[0]!.description).toContain(`${SETTING_LOG} false -> true`);
-    });
-
-    test("detail and list return the saved value and parse with ResponseFGSchema (AC21)", async () => {
+    test("detail and list parse with the strict ResponseFGSchema and carry no setting (AC21 replaced)", async () => {
         const slug = await createFG("PFS-RE-READ");
-        await request("PATCH", `${FG_ENDPOINT}/${slug}`, { count_fg_stock_in_rm_planning: true }, fgWriter);
 
         const detailRes = await request("GET", `${FG_ENDPOINT}/${slug}`, undefined, fgReader);
         const listRes = await request("GET", `${FG_ENDPOINT}?search=PFS-RE-READ`, undefined, fgReader);
 
         expect(detailRes.status).toBe(200);
         expect(listRes.status).toBe(200);
-        const detail = ResponseFGSchema.parse(((await detailRes.json()) as { data: unknown }).data);
-        const items = ResponseFGSchema.array().parse(((await listRes.json()) as { data: { items: unknown[] } }).data.items);
-        expect(detail.count_fg_stock_in_rm_planning).toBe(true);
-        expect(items.map((item) => item.count_fg_stock_in_rm_planning)).toEqual([true]);
+        const detail = ResponseFGSchema.strict().parse(((await detailRes.json()) as { data: unknown }).data);
+        const items = (((await listRes.json()) as { data: { items: unknown[] } }).data.items).map((item) => ResponseFGSchema.strict().parse(item));
+        expect(detail).not.toHaveProperty(SETTING);
+        expect(items.map((item) => item.slug)).toEqual([slug]);
     });
 });

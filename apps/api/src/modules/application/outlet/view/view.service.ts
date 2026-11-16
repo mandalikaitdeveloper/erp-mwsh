@@ -19,10 +19,10 @@ export const grid = async (kind: OutletUploadKindDTO, query: QueryOutletViewDTO)
     for (let offset = 0; offset < Math.max(outletCodes.length, productCodes.length); offset += 1000) {
         const [outlets, products] = await Promise.all([
             prisma.outlet.findMany({ where: { code: { in: outletCodes.slice(offset, offset + 1000) } }, select: { code: true, name: true } }),
-            prisma.finishGood.findMany({ where: { code: { in: productCodes.slice(offset, offset + 1000) } }, select: { code: true, name: true } }),
+            prisma.item.findMany({ where: { sku: { in: productCodes.slice(offset, offset + 1000) } }, select: { sku: true, name: true } }),
         ]);
         outlets.forEach((row) => outletNames.set(row.code, row.name));
-        products.forEach((row) => productNames.set(row.code, row.name));
+        products.forEach((row) => productNames.set(row.sku, row.name));
     }
     return ResponseOutletViewSchema.parse(buildGrid(kind, query, snapshot.rows, snapshot.revision,
         outletNames, productNames));

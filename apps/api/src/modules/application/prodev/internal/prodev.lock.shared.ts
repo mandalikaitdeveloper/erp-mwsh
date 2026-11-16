@@ -7,6 +7,9 @@ export const projectionNotFound = () => new NotFoundError("Proyeksi tidak ditemu
 /** 409 STALE_VERSION: the client acted on an old row version (rule D12). */
 export const staleVersion = (message: string) => new ConflictError(message, "STALE_VERSION");
 export const staleProjection = () => staleVersion("Proyeksi sudah berubah. Muat ulang lalu coba lagi.");
+/** 409 PRODEV_OPEN_MEMBER (N7, IM12): a Prodev member stays FG-only, so an active RM role on a member refuses the write. */
+export const memberHasRmRole = () =>
+    new ConflictError("Anggota Proyeksi punya peran RM aktif. Anggota Prodev harus FG saja.", "PRODEV_OPEN_MEMBER");
 export const finishedProjection = () => new ConflictError("Proyeksi sudah selesai dan tidak bisa diubah");
 
 export type LockedProjection = {
@@ -20,7 +23,7 @@ export type LockedProjection = {
     horizon: number;
 };
 
-// Lock order, one global order (plan N2): Projection → ForecastGroup → FG → RM → Work Order.
+// Lock order, one global order (plan N2, D14): Projection → ForecastGroup → items (FG and RM, ids ascending, one statement, lib/item-lock) → Work Order.
 
 /** Locks the Projection row. Throws NotFoundError for an unknown id. */
 export const lockProjection = async (tx: Db, id: string): Promise<LockedProjection> => {
@@ -42,13 +45,4 @@ export const lockOpenProjection = async (tx: Db, id: string): Promise<LockedProj
 export const lockGroup = async (tx: Db, groupId: string): Promise<boolean> => {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "forecast_groups" WHERE id = ${groupId} FOR UPDATE`;
     return rows.length > 0;
-};
-
-/** Locks FG rows in id order (BR19). Matches by slug or by id. */
-export const lockFgs = async (tx: Db, slugs: string[], ids: string[]): Promise<void> => {
-    const conditions: Prisma.Sql[] = [];
-    if (slugs.length > 0) conditions.push(Prisma.sql`slug IN (${Prisma.join(slugs)})`);
-    if (ids.length > 0) conditions.push(Prisma.sql`id IN (${Prisma.join(ids)})`);
-    if (conditions.length === 0) return;
-    await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE`);
 };

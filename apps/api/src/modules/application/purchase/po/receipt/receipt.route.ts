@@ -7,7 +7,13 @@ import {
   RequestPurchaseReceiptSchema,
 } from "./receipt.schema.js";
 import {
+  RequestGeneralReceiptSchema,
+  RequestReverseGeneralReceiptSchema,
+} from "@erp/shared/purchase/receipt/general-receipt.schema";
+import {
+  createGeneralReceiptHandler,
   createReceiptHandler,
+  reverseGeneralReceiptHandler,
   reverseReceiptHandler,
 } from "./receipt.controller.js";
 import { requireAnyPerm } from "../../../../../middleware/permission.js";
@@ -76,6 +82,29 @@ receiptRoute.post(
   ),
   validate("json", ReverseReceiptSchema, 400),
   reverseReceiptHandler,
+);
+
+// General receipt (IM25): a PO line of a general item, no QC Incoming, no stock. The category key is
+// checked again in the service against the supplier of the PO (the same rule as the receipts above).
+receiptRoute.post(
+  "/:slug/general-receipts",
+  requireAnyPerm(PERMISSIONS.purchase.fragranceReceive, PERMISSIONS.purchase.importReceive, PERMISSIONS.purchase.localReceive),
+  validate("param", ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true }), 400),
+  validate("json", RequestGeneralReceiptSchema, 400),
+  createGeneralReceiptHandler,
+);
+
+receiptRoute.post(
+  "/:slug/general-receipts/:receipt_slug/reverse",
+  requireAnyPerm(PERMISSIONS.purchase.fragranceReverse, PERMISSIONS.purchase.importReverse, PERMISSIONS.purchase.localReverse),
+  validate(
+    "param",
+    ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true })
+      .extend(ParamPurchaseReceiptSchema.pick({ receipt_slug: true }).shape),
+    400,
+  ),
+  validate("json", RequestReverseGeneralReceiptSchema, 400),
+  reverseGeneralReceiptHandler,
 );
 
 export default receiptRoute;

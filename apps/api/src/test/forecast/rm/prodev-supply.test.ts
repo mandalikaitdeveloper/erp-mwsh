@@ -23,17 +23,17 @@ let counter = 0;
 const next = () => (counter += 1);
 
 async function cleanup() {
-  await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: { rm: { slug: { startsWith: "prdv-" } } } } });
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: { rm: { item: { OR: [{ slug: { startsWith: "prdv-" } }, { sku: { contains: "PRDV" } }] } } } } });
   await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier: { code: "PRDV-SUP" } } } } });
   await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier: { code: "PRDV-SUP" } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { code: "PRDV-SUP" } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { code: "PRDV-SUP" } } });
   await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "PRDV Anchor" } } });
-  await prisma.rMStock.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
-  await prisma.rMForecast.deleteMany({ where: { rm: { slug: { startsWith: "prdv-" } } } });
-  await prisma.forecast.deleteMany({ where: { fg: { code: { contains: "PRDV" } } } });
-  await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { contains: "PRDV" } } } } });
-  await prisma.fGRecipe.deleteMany({ where: { fg: { code: { contains: "PRDV" } } } });
+  await prisma.itemStock.deleteMany({ where: { item: { slug: { startsWith: "prdv-" } } } });
+  await prisma.rMForecast.deleteMany({ where: { rm: { item: { slug: { startsWith: "prdv-" } } } } });
+  await prisma.forecast.deleteMany({ where: { fg: { item: { sku: { contains: "PRDV" } } } } });
+  await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { item: { sku: { contains: "PRDV" } } } } } });
+  await prisma.fGRecipe.deleteMany({ where: { fg: { item: { sku: { contains: "PRDV" } } } } });
   await prisma.supplier.deleteMany({ where: { code: "PRDV-SUP" } });
   await prisma.warehouse.deleteMany({ where: { slug: "prdv-sup-wh" } });
   await cleanupProdev();
@@ -61,7 +61,8 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
-type Rm = Awaited<ReturnType<typeof createRm>>;
+// A dual-role item (an anchor member, IM2) is passed as the RM too, so only the id is the contract.
+type Rm = Pick<Awaited<ReturnType<typeof createRm>>, "id" | "slug" | "barcode">;
 
 /** One RM in RM_ENGINE mode: anchor forecast of NEED, a stock row, and a Projection that has the RM in its BOM. */
 async function seedRm(stock: number, label = "sup") {
@@ -75,9 +76,9 @@ async function seedRm(stock: number, label = "sup") {
 }
 
 const setStock = (rmId: string, qty: number) =>
-  prisma.rMStock.upsert({
-    where: { rm_stock_period_unique: { rm_id: rmId, location_id: warehouseId, stock_condition: "GOOD", period_month: monthDate(ANCHOR.month, ANCHOR.year) } },
-    create: { rm_id: rmId, location_id: warehouseId, period_month: monthDate(ANCHOR.month, ANCHOR.year), qty },
+  prisma.itemStock.upsert({
+    where: { item_stock_period_unique: { item_id: rmId, location_id: warehouseId, stock_condition: "GOOD", period_month: monthDate(ANCHOR.month, ANCHOR.year) } },
+    create: { item_id: rmId, location_id: warehouseId, period_month: monthDate(ANCHOR.month, ANCHOR.year), qty },
     update: { qty },
   });
 
@@ -329,12 +330,11 @@ describe("N3: attribution per allocation on one ORDERED line of 200", () => {
 describe("AC12 for an anchor-group member", () => {
   async function seedGroup() {
     const n = next();
-    const fg = await createFg({ code: fgCode(`AN${n}`), name: `PRDV Anchor FG ${n}`, status: "ACTIVE" });
     const anchor = await createRm(`an${n}`, { barcode: `PRDV-AN${n}` });
-    const member = await createRm(`mb${n}`, { barcode: `PRDV-MB${n}` });
-    await prisma.rawMaterial.update({ where: { id: member.id }, data: { unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
-    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
-    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
+    // The old FG/RM pair is one item with both roles (IM2): its own FG forecast is its own demand (own line, multiplier 1).
+    const fg = await createFg({ code: fgCode(`AN${n}`), name: `PRDV Anchor FG ${n}`, status: "ACTIVE", rm_role: true });
+    await givePairUnit(fg.id);
+    const member: Rm = { id: fg.id, slug: fg.slug, barcode: fg.sku };
     await prisma.rmAnchorGroup.create({
       data: {
         name: `PRDV Anchor ${n}`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: new Prisma.Decimal(2), safety_percentage: new Prisma.Decimal(0),

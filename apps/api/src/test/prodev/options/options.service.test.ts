@@ -12,7 +12,7 @@ import {
 } from "../../../modules/application/prodev/options/options.schema.js";
 import {
   ACTOR, PRDV, addIssuance, cleanupProdev, createChannel, createFg, createGroup, createRm, currentPeriod, fgCode, pinSalesHistoryMonths,
-  setRecipe, shiftPeriod,
+  fgx, setRecipe, shiftPeriod,
 } from "../prodev.fixtures.js";
 
 let restoreSetting: () => Promise<void>;
@@ -29,10 +29,10 @@ afterEach(cleanupProdev);
 const page = { page: 1, take: 20 };
 
 describe("listReferenceGroups", () => {
-  test("lists only groups that have ACTIVE or FAVOURITE members and counts those members", async () => {
+  test("lists only groups that have ACTIVE members and counts those members", async () => {
     const mixed = await createGroup("PRDV Mixed");
     await createFg({ code: fgCode("A1"), name: "PRDV Mixed A", status: "ACTIVE", group_id: mixed.id, role: "MAIN_BOTTLE" });
-    await createFg({ code: fgCode("A2"), name: "PRDV Mixed B", status: "FAVOURITE", group_id: mixed.id, role: "VIAL" });
+    await createFg({ code: fgCode("A2"), name: "PRDV Mixed B", status: "ACTIVE", group_id: mixed.id, role: "VIAL" });
     await createFg({ code: fgCode("A3"), name: "PRDV Mixed C", status: "DISCONTINUE", group_id: mixed.id, role: "SINGLE" });
     await createFg({ code: fgCode("A4"), name: "PRDV Mixed D", status: "ACTIVE", deleted: true, group_id: mixed.id, role: "SINGLE" });
     const onlyNew = await createGroup("PRDV Only New");
@@ -64,12 +64,12 @@ describe("listReferenceGroups", () => {
 });
 
 describe("listReferenceMembers", () => {
-  test("returns ACTIVE and FAVOURITE members with role and the sales of the last closed months", async () => {
+  test("returns ACTIVE members with role and the sales of the last closed months", async () => {
     const group = await createGroup("PRDV Serenity");
     const main = await createFg({ code: fgCode("S1"), name: "PRDV Serenity 100", status: "ACTIVE", group_id: group.id, role: "MAIN_BOTTLE" });
-    const vial = await createFg({ code: fgCode("S2"), name: "PRDV Serenity 2", status: "FAVOURITE", group_id: group.id, role: "VIAL" });
+    const vial = await createFg({ code: fgCode("S2"), name: "PRDV Serenity 2", status: "ACTIVE", group_id: group.id, role: "VIAL" });
     await createFg({ code: fgCode("S3"), name: "PRDV Serenity Old", status: "DISCONTINUE", group_id: group.id, role: "SINGLE" });
-    await prisma.finishGood.update({ where: { id: main.id }, data: { gender: "MEN" } });
+    await fgx.update({ where: { id: main.id }, data: { gender: "MEN" } });
     const channelA = await createChannel();
     const channelB = await prisma.issuanceChannel.create({ data: { code: "PRDV-CH-B", name: "Prodev B", created_by: ACTOR } });
     const now = currentPeriod();
@@ -93,7 +93,7 @@ describe("listReferenceMembers", () => {
       { ...shiftPeriod(now, -2), qty: 0 },
       { ...shiftPeriod(now, -1), qty: 15 },
     ]);
-    expect(result.items[1]!.status).toBe("FAVOURITE");
+    expect(result.items[1]!.status).toBe("ACTIVE");
     expect(result.items[1]!.sales.map((month) => month.qty)).toEqual([0, 0, 0]);
     expect(result.total).toBe(2);
   });
@@ -143,7 +143,7 @@ const buildNewLaunchingGroup = async (name: string, codes: string[], overrides: 
 };
 
 const bulkFgs = (count: number, status: "ACTIVE" | "NEW_LAUNCHING", label: string) =>
-  prisma.finishGood.createManyAndReturn({
+  fgx.createManyAndReturn({
     data: Array.from({ length: count }, (_, index) => ({
       code: `${label}${index}-${PRDV}`, slug: `${label}${index}-${PRDV}`.toLowerCase(), name: `PRDV ${label} ${index}`, status, updated_by: ACTOR,
     })),
@@ -202,9 +202,9 @@ describe("listFgOptions, a new group (BR1, BR24)", () => {
     expect(result.items.map((row) => (row.kind === "NEW_FG" ? row.reference_fg_code : null))).toEqual([fgCode("SK1")]);
   });
 
-  test("leaves out a reference member that is not ACTIVE or FAVOURITE", async () => {
+  test("leaves out a reference member that is not ACTIVE", async () => {
     const group = await createGroup("PRDV State Ref");
-    await createFg({ code: fgCode("ST1"), name: "PRDV STATE ONE", status: "FAVOURITE", group_id: group.id, role: "SINGLE" });
+    await createFg({ code: fgCode("ST1"), name: "PRDV STATE ONE", status: "ACTIVE", group_id: group.id, role: "SINGLE" });
     await createFg({ code: fgCode("ST2"), name: "PRDV STATE TWO", status: "DISCONTINUE", group_id: group.id, role: "SINGLE" });
     await createFg({ code: fgCode("ST3"), name: "PRDV STATE THREE", status: "ACTIVE", deleted: true, group_id: group.id, role: "SINGLE" });
 
@@ -510,7 +510,7 @@ describe("referenceBom", () => {
   });
 
   test("returns an empty BOM for a reference FG without a recipe", async () => {
-    const fg = await createFg({ code: fgCode("BOM0"), name: "PRDV No Recipe", status: "FAVOURITE" });
+    const fg = await createFg({ code: fgCode("BOM0"), name: "PRDV No Recipe", status: "ACTIVE" });
 
     const result = await optionsService.referenceBom(fg.slug);
 
@@ -521,10 +521,12 @@ describe("referenceBom", () => {
   test("refuses a reference BOM over 200 lines with a 400 that names the count", async () => {
     const fg = await createFg({ code: fgCode("BOM201"), name: "PRDV Big BOM", status: "ACTIVE" });
     const unit = await prisma.unit.upsert({ where: { slug: "prdv-unit-rm" }, create: { name: "PRDV Unit RM", slug: "prdv-unit-rm" }, update: {} });
-    await prisma.rawMaterial.createMany({
-      data: Array.from({ length: 201 }, (_, index) => ({ name: `PRDV Bulk ${index}`, slug: `prdv-bulk-${index}`, unit_id: unit.id, updated_by: ACTOR })),
+    const rms = await prisma.item.createManyAndReturn({
+      data: Array.from({ length: 201 }, (_, index) => ({ name: `PRDV Bulk ${index}`, slug: `prdv-bulk-${index}`, sku: `prdv-bulk-${index}`, unit_id: unit.id, updated_by: ACTOR })),
+      select: { id: true, sku: true },
     });
-    const rms = await prisma.rawMaterial.findMany({ where: { slug: { startsWith: "prdv-bulk-" } }, select: { id: true } });
+    await prisma.itemSkuRegistry.createMany({ data: rms.map((rm) => ({ sku: rm.sku, item_id: rm.id })) });
+    await prisma.rawMaterialDetail.createMany({ data: rms.map((rm) => ({ item_id: rm.id })) });
     await setRecipe(fg.id, rms.map((rm) => ({ rm_id: rm.id, quantity: 1 })));
 
     await expect(optionsService.referenceBom(fg.slug)).rejects.toMatchObject({

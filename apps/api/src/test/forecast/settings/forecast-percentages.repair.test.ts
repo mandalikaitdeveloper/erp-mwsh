@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { deleteItems, seedItem } from "../../inventory/fg/fg-item.fixture.js";
 import type { ForecastGroupSeedPlan } from "../../../../prisma/seed-data/forecast-groups.js";
 import {
     buildSeedRows,
@@ -12,20 +13,20 @@ import {
 
 const seed = [
     { code: "ACT", status: "ACTIVE", edar: 0.6, acuan: 0.6, safety: 1.25 },
-    { code: "PEND", status: "PENDING", edar: 0.5, acuan: 0.5, safety: 0.05 },
+    { code: "PEND", status: "NEW_LAUNCHING", edar: 0.5, acuan: 0.5, safety: 0.05 },
     { code: "EDITED", status: "ACTIVE", edar: 0.4, acuan: 0.4, safety: 0.75 },
 ];
 
 const dbRows = [
     { code: "ACT", status: "ACTIVE", deleted_at: null, group_id: null, group_created_by: null, distribution_percentage: 0.6, reference_distribution_percentage: 0.6, safety_percentage: 1.25 },
-    { code: "PEND", status: "PENDING", deleted_at: null, group_id: null, group_created_by: null, distribution_percentage: 0.5, reference_distribution_percentage: 0.5, safety_percentage: 0.05 },
+    { code: "PEND", status: "NEW_LAUNCHING", deleted_at: null, group_id: null, group_created_by: null, distribution_percentage: 0.5, reference_distribution_percentage: 0.5, safety_percentage: 0.05 },
     // Already percentage points (user edited) -> must be untouched.
     { code: "EDITED", status: "ACTIVE", deleted_at: null, group_id: null, group_created_by: null, distribution_percentage: 40, reference_distribution_percentage: 40, safety_percentage: 75 },
 ];
 
 describe("planPercentageRepairs", () => {
     test("uses current eligibility instead of stale fixture status", () => {
-        expect(planPercentageRepairs(seed, [{ ...dbRows[0]!, status: "PENDING" }])[0]?.patch.distribution_percentage).toBe(0);
+        expect(planPercentageRepairs(seed, [{ ...dbRows[0]!, status: "NEW_LAUNCHING" }])[0]?.patch.distribution_percentage).toBe(0);
         expect(planPercentageRepairs(seed, [{ ...dbRows[1]!, status: "ACTIVE" }])[0]?.patch.distribution_percentage).toBe(50);
     });
 
@@ -74,17 +75,18 @@ describe.skipIf(process.env.ARCH_ONLY === "1")("repairPercentageData real DB", (
         members: [{ fg_code: `${PREFIX}A`, role: "MAIN_BOTTLE" }] }];
     const options = { seed: repairSeed, groupPlans: plans, actorEmail: ACTOR };
     const cleanup = async (): Promise<void> => {
-        await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+        await deleteItems({ sku: { startsWith: PREFIX } });
         await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
     };
     beforeEach(cleanup);
     afterEach(cleanup);
-    const createFg = async (suffix = "A", status: "ACTIVE" | "PENDING" = "ACTIVE"): Promise<string> => {
-        const fg = await prisma.finishGood.create({ data: {
-            code: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: "Repair",
-            gender: "UNISEX", status, forecast_param: { create: {
-                distribution_percentage: 1, reference_distribution_percentage: 0.6, safety_percentage: 0.2,
-            } },
+    const createFg = async (suffix = "A", status: "ACTIVE" | "NEW_LAUNCHING" = "ACTIVE"): Promise<string> => {
+        const fg = await seedItem({
+            sku: `${PREFIX}${suffix}`, slug: `${PREFIX}${suffix}`.toLowerCase(), name: "Repair",
+            roles: ["FG"], status, forecastParam: false,
+        });
+        await prisma.finishGoodForecastParam.create({ data: {
+            fg_id: fg.id, distribution_percentage: 1, reference_distribution_percentage: 0.6, safety_percentage: 0.2,
         } });
         return fg.id;
     };
@@ -113,10 +115,10 @@ describe.skipIf(process.env.ARCH_ONLY === "1")("repairPercentageData real DB", (
     });
 
     test("uses current status in both transition directions", async () => {
-        await createFg("A", "PENDING");
+        await createFg("A", "NEW_LAUNCHING");
         await createFg("B", "ACTIVE");
         const report = await repairPercentageData(prisma, { ...options, apply: true,
-            seed: [...repairSeed, { ...repairSeed[0]!, code: `${PREFIX}B`, status: "PENDING" }], groupPlans: [] });
+            seed: [...repairSeed, { ...repairSeed[0]!, code: `${PREFIX}B`, status: "NEW_LAUNCHING" }], groupPlans: [] });
         expect(report.after.find((row) => row.code.endsWith("A"))?.distribution_percentage).toBe(0);
         expect(report.after.find((row) => row.code.endsWith("B"))?.distribution_percentage).toBe(100);
     });

@@ -5,6 +5,8 @@ import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
+import { lockItems, type LockedItem } from "../../../../lib/item-lock.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -274,18 +276,38 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
 }
 
 /**
- * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
- * quantity that moves it must be whole. No silent rounding.
+ * Item master IM4: locks the items of the lots (one sorted statement) and reads their roles. Call it after the
+ * document locks (PO, Incoming, lots) and before any role read, so a role change and a QC write never both pass.
  */
-export function assertFgWholeQuantities(kind: QCDestinationKind, quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
-    if (kind !== "FG") return;
+export const lockLotItems = (tx: QCClient, lots: ReadonlyArray<{ rm_id: string }>): Promise<Map<string, LockedItem>> =>
+    lockItems(tx, lots.map((lot) => lot.rm_id));
+
+/**
+ * Item master IM9: an item with the FG role takes whole quantities in every QC quantity, whatever the
+ * destination warehouse. No silent rounding. `items` comes from lockLotItems (roles read under the lock).
+ */
+export function assertWholeForFgRole(items: ReadonlyMap<string, LockedItem>, itemId: string, quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
+    if (!items.get(itemId)?.fg_role) return;
     if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
         throw new ValidationError(
-            "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
+            "Kuantitas barang dengan peran FG harus bilangan bulat",
             [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
             422,
-            "QC_FG_QTY_NOT_WHOLE",
+            ITEM_ERROR_CODE.STOCK_QTY_NOT_WHOLE,
         );
+    }
+}
+
+/**
+ * Item master IM25, IM9: a QC document needs a live item with a role (a general item is received without
+ * QC), and an FG destination needs the FG role of every item (flow.md#qc-handover). Read under the item lock.
+ */
+export function assertQcItemRoles(items: ReadonlyMap<string, LockedItem>, itemIds: readonly string[], kind: QCDestinationKind): void {
+    for (const itemId of itemIds) {
+        const item = items.get(itemId);
+        if (!item || item.deleted_at !== null) throw stateInvalid("Item PO sudah tidak aktif");
+        if (!item.fg_role && !item.rm_role) throw stateInvalid("Barang umum tidak melalui QC Incoming");
+        if (kind === "FG" && !item.fg_role) throw stateInvalid("Gudang tujuan FG hanya untuk item yang punya peran FG");
     }
 }
 export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
@@ -363,7 +385,7 @@ export const lotReferenceSelect = {
     incoming_item: {
         select: {
             uom_snapshot: true,
-            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
+            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, sku: true, name: true, unit: { select: { name: true } } } } } },
         },
     },
 } satisfies Prisma.QCLotSelect;
@@ -381,16 +403,14 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     sj_number: lot.incoming.sj_number,
     rm: {
         slug: lot.incoming_item.po_item.rm.slug,
-        code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,
+        code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.sku,
         name: lot.incoming_item.po_item.rm_name_snapshot || lot.incoming_item.po_item.rm.name,
         uom: lot.incoming_item.uom_snapshot ?? lot.incoming_item.po_item.rm.unit?.name ?? null,
     },
     qc_warehouse: lot.incoming.qc_warehouse,
     destination_warehouse: lot.incoming.destination_warehouse,
+    // Item master: the lot reference has no `fg`; an FG lot is the same item (shared contract).
     destination_kind: lot.incoming.destination_kind,
-    fg: lot.incoming.destination_kind === "FG" && lot.incoming_item.po_item.rm.paired_fg
-        ? { code: lot.incoming_item.po_item.rm.paired_fg.code, name: lot.incoming_item.po_item.rm.paired_fg.name }
-        : null,
 });
 
 /** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */

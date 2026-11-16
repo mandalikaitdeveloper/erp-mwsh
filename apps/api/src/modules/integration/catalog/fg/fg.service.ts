@@ -1,29 +1,19 @@
-import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { catalogListArgs, nextPage } from "../../../../lib/integration-catalog.js";
-import type { IntegrationCatalogPage, QueryIntegrationCatalogDTO, ResponseIntegrationFGDTO } from "./fg.schema.js";
+import { catalogFgQuery, nextPage } from "../../../../lib/integration-catalog.js";
+import { ResponseIntegrationFGSchema, type IntegrationCatalogPage, type QueryIntegrationCatalogDTO, type ResponseIntegrationFGDTO } from "./fg.schema.js";
 
-const FG_SELECT = {
-    slug: true, code: true, name: true, gender: true, status: true, description: true, is_others: true,
-    created_at: true, updated_at: true, deleted_at: true,
-    size: { select: { size: true } },
-    category: { select: { name: true } },
-    unit: { select: { name: true } },
-} satisfies Prisma.FinishGoodSelect;
-type FGRow = Prisma.FinishGoodGetPayload<{ select: typeof FG_SELECT }>;
+// One row of the merged catalog read: live FG items, FG items whose role was removed or that are in Trash,
+// and stored tombstones (lib/integration-catalog.ts → catalogFgQuery). `code` is items.sku (Q4, IM1b).
+type FgRow = Omit<ResponseIntegrationFGDTO, "gender" | "status"> & { gender: string; status: string };
 
-// Mengikuti mapper FG yang ada (fg.service.ts: category/unit = name, size = angka).
-const toDTO = (row: FGRow): ResponseIntegrationFGDTO => ({
-    slug: row.slug, code: row.code, name: row.name, gender: row.gender, status: row.status,
-    size: row.size?.size ?? null, category: row.category?.name ?? null, unit: row.unit?.name ?? null,
-    description: row.description, is_others: row.is_others,
-    created_at: row.created_at, updated_at: row.updated_at, deleted_at: row.deleted_at,
-});
+// The wire shape is frozen (Q4): the strict shared schema narrows gender and status to the closed enums,
+// so a value outside them fails here instead of reaching a client.
+const toDTO = (row: FgRow): ResponseIntegrationFGDTO => ResponseIntegrationFGSchema.parse(row);
 
 export const list = async (query: QueryIntegrationCatalogDTO): Promise<IntegrationCatalogPage<ResponseIntegrationFGDTO>> => {
     // Diambil sebelum query: watermark consumer tidak boleh melewati data yang belum terbaca (spec §7.6).
     const serverTime = new Date();
-    const { mode, where, orderBy, take } = catalogListArgs(query);
-    const rows = await prisma.finishGood.findMany({ where, orderBy, take, select: FG_SELECT });
+    const { mode, sql } = catalogFgQuery(query);
+    const rows = await prisma.$queryRaw<FgRow[]>(sql);
     return nextPage(rows, query.take, toDTO, mode, serverTime);
 };

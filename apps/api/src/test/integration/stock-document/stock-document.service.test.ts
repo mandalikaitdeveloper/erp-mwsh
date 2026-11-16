@@ -298,15 +298,18 @@ describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
         expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
     });
 
-    test("a balance above the 32-bit range answers 400 STOCK_QTY_OUT_OF_RANGE and writes nothing (security review F1)", async () => {
-        await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));
-        await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));
-        const third = stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] });
+    // The balance column is item_stocks.qty Decimal(18,2) (IM8, D07): the 32-bit bound of fg_stocks is gone,
+    // the guard moved to the column bound. A balance past it answers 400 and writes nothing (security review F1).
+    test("a balance above the Decimal(18,2) bound answers 400 STOCK_QTY_OUT_OF_RANGE and writes nothing (security review F1)", async () => {
+        const near = new Prisma.Decimal("9999999999999999.00");
+        await prisma.itemStock.create({ data: { item_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: near } });
+        const over = stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] });
 
-        await expect(post(third)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+        await expect(post(over)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
 
-        expect(await prisma.integrationStockDocument.count({ where: { document_id: third.document_id } })).toBe(0);
-        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(2_000_000_000);
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: over.document_id } })).toBe(0);
+        const row = await prisma.itemStock.findFirstOrThrow({ where: { item_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD" } });
+        expect(row.qty.toString()).toBe(near.toString());
     });
 
     test("a database pool timeout (P2028) answers 503 INTEGRATION_BUSY with Retry-After and writes nothing", async () => {
@@ -340,14 +343,14 @@ describe("postStockDocument — order independence (BR10, BR13, AC4)", () => {
         ];
         for (const order of permutations(documents)) {
             await cleanupStockDocumentRows();
-            await prisma.fGStock.create({ data: { fg_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
+            await prisma.itemStock.create({ data: { item_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
             for (const document of order) await post(stockDocument({ ...document, lines: document.lines.map((line) => ({ ...line, movement_id: crypto.randomUUID() })) }));
             expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(49);
         }
     }, 30_000);
 
     test("without the earlier sale the balance is 59", async () => {
-        await prisma.fGStock.create({ data: { fg_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
+        await prisma.itemStock.create({ data: { item_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
 
         await post(stockDocument({ kind: "opening", occurred_at: "2026-11-01T08:00:00+07:00", lines: [stockLine(FG1, 60)] }));
         await post(stockDocument({ occurred_at: "2026-11-02T10:00:00+07:00", lines: [stockLine(FG1, -1)] }));

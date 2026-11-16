@@ -3,7 +3,7 @@
  * Flam stores percentage points (0–200). Convert once at the seed boundary so
  * the rest of the app never sees the fraction scale.
  */
-import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../src/modules/application/forecast/internal/forecast.types.shared.js";
+import { FORECAST_ELIGIBLE_ITEM_STATUS } from "../../src/modules/application/forecast/internal/forecast.types.shared.js";
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
@@ -18,6 +18,6 @@ export const toNullablePercentagePoints = (
  * keep each eligible role's EDAR totalling 100%.
  */
 export const resolveSeedEdar = (value: number, status: string): number =>
-    (FORECAST_ELIGIBLE_FG_STATUSES as readonly string[]).includes(status)
+    status === FORECAST_ELIGIBLE_ITEM_STATUS
         ? toPercentagePoints(value)
         : 0;

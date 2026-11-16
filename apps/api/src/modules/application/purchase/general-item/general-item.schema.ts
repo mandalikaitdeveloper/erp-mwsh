@@ -1,0 +1,16 @@
+export {
+    ParamGeneralItemSchema,
+    QueryGeneralItemSchema,
+    RequestGeneralItemSchema,
+    RequestGeneralItemStatusSchema,
+    RequestGeneralItemSuppliersSchema,
+    ResponseGeneralItemSchema,
+    ResponseGeneralItemSuppliersSchema,
+    type ParamGeneralItemDTO,
+    type QueryGeneralItemDTO,
+    type RequestGeneralItemDTO,
+    type RequestGeneralItemStatusDTO,
+    type RequestGeneralItemSuppliersDTO,
+    type ResponseGeneralItemDTO,
+    type ResponseGeneralItemSuppliersDTO,
+} from "@erp/shared/purchase/general-item/general-item.schema";
