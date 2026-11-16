@@ -3,7 +3,7 @@
 Date: 2026-11-16 · Branch: `feature/erp-sso-provider` · Plan: [2026-11-16-erp-sso-provider](../plans/2026-11-16-erp-sso-provider.md)
 Modules: [sso](../modules/sso/README.md)
 Head commit: see the ledger row `qa` of the plan · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5 fills white box)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N, 2026-11-16
 
 ## Environment
 
@@ -21,28 +21,28 @@ is supporting evidence, not the black box run.
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
-| BB1 | AC1, AC14 | main | Logged in to ERP as a user with `sso:drp:access`, open the authorize URL of `drp` with `response_type=code`, `scope=openid`, `S256` challenge, `state`, `nonce` | The page shows "Mengarahkan ke aplikasi…", then the browser lands on the redirect URI with `code` and the same `state`; no password field, no consent screen | – | PENDING | supporting: `sso.route.test.ts` → 200 with redirect_to |
-| BB2 | AC2 | negative | Same URL without `code_challenge`; then with `code_challenge_method=plain`; then with `response_type=token` | Invalid-request message, no redirect, no code | – | PENDING | `sso.service.test.ts` → AB3/AC2 |
-| BB3 | AC3 | negative | Same URL with `redirect_uri` + `/x` appended | Invalid-request message, no redirect | – | PENDING | `sso.service.test.ts` → AB1/AC3 |
-| BB4 | AC4 | permission | Suspend the account, then try to log in at ERP for DRP | ERP login refuses; no code | – | PENDING | `sso.service.test.ts` → AC4/AB5; `auth.login-lock.test.ts` |
-| BB5 | AC5 | negative | Exchange a code at `/api/oidc/token` (Postman `OIDC → Token`), then send the same code again | First call 200 with `id_token`; second call 400 `invalid_grant`; the logout URI receives a logout token for the first session | – | PENDING | `token.test.ts` → AC5/AB2 |
-| BB6 | AC6 | boundary | Wait more than 60 s after the redirect, then exchange the code | 400 `invalid_grant` | – | PENDING | `token.test.ts` → AC6 |
-| BB7 | AC7 | negative | Register a second client `x`, log in to `x`, give its ID token to the DRP verifier | `aud` is `x` only; a verifier for `drp` refuses it | – | PENDING | `token.test.ts` → AC7/AB4 |
-| BB8 | AC8, AC9 | permission | Log in for DRP with a user that holds the key, then with one that does not | First: code issued. Second: "Anda tidak punya akses ke drp. Minta admin ERP …", no redirect | – | PENDING | `sso.service.test.ts` → AC9/AB6/AC11b |
-| BB9 | AC9b | negative | As integration admin, open the client `drp` → "Atur SSO", turn SSO on with no access key; then pick a key outside module `sso` through the API | Field error under the access key; API 422 | – | PENDING | `integration-client.sso.test.ts` → AC9b tests |
-| BB10 | AC10, AC11 | main | Log in for DRP as the DEV (`is_system`) account without the key; then open the activity log | Code issued; the ID token has `erp_is_system: true`; one activity row names the account, `drp`, and `is_system` | – | PENDING | `sso.service.test.ts` → AC10; `sso.route.test.ts` → AC11 |
-| BB11 | AC11b | main | After BB8 (refused user), open the activity log | One refusal row with the account, `drp`, and the reason | – | PENDING | `sso.service.test.ts` → AC9/AB6/AC11b |
-| BB12 | AC12 | negative | Exchange a valid code with a wrong secret, then with the right secret | First 401 `invalid_client`; second 200 (the code was not consumed) | – | PENDING | `token.test.ts` → AC12/AB7 |
-| BB13 | AC13 | regression | Run a catalog call of the Integration API with the existing `drp` API key; try the SSO secret as an API key | API key works as before; the SSO secret gets 401 | – | PENDING | `integration-client.sso.test.ts` → an SSO secret does not authenticate the Integration API |
-| BB14 | AC15, AC22 | main | Log out of ERP, then open the authorize URL | ERP login form first; after login, the browser returns to the authorize page with the full query and then to DRP | – | PENDING | `login-next-roundtrip.test.tsx` |
-| BB15 | AC16 | permission | Open ERP as a user with the key, then as one without it | Sidebar group "Aplikasi" with "DRP" (opens the launch URL in a new tab) for the first; no group for the second | – | PENDING | `sso.route.test.ts` → AC16; `sso-app-group.test.tsx` |
-| BB16 | AC17, AC17c | main | With a live DRP session, suspend the account; with another live session, reset the password; with another, change the Jabatan | The logout URI receives one logout token per session, each verifies with the JWKS and names the `sid` | – | PENDING | `user.sso-end.test.ts`; `sso-session.queue.test.ts` |
-| BB17 | AC17b | main | Log in for DRP from two browsers (two ERP sessions); log out of ERP in one | Only the `sid` of that browser gets a logout token | – | PENDING | `auth.sso-end.test.ts` → family job for the logged-out family only |
-| BB18 | AC18 | negative | Stop the local logout server, log out of ERP | ERP logout succeeds at once; the job retries; after 5 attempts the session is `FAILED` and the API log names the client and the `sid` | – | PENDING | `sso-session.queue.test.ts` → AC18 |
-| BB19 | AC19 | main | Decode the ID token of BB1 | Claims: `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `sid`, `email`, `name`, `erp_is_system`, `erp_division`, `erp_position`; nothing else | – | PENDING | `token.test.ts` → AC19 |
-| BB20 | AC20 | negative | Suspend the integration client `drp` (or turn SSO off), then log in for DRP | "drp sedang tidak aktif di ERP. Hubungi admin ERP.", no code | – | PENDING | `sso.service.test.ts` → AC20 |
-| BB21 | AC21 | main | With an ERP session older than the access token (log in, wait 16 minutes), open the authorize URL | Code issued without the password (the refresh session is reused) | – | PENDING | `sso.service.test.ts` → family-liveness test (BR17) |
-| BB22 | – | permission | As a user without `system:integration:manage`, open the client detail | SSO section read-only or hidden controls; API 403 for the SSO writes | – | PENDING | `integration-client.sso.test.ts` → 401/403 tests |
+| BB1 | AC1, AC14 | main | Logged in to ERP as a user with `sso:drp:access`, open the authorize URL of `drp` with `response_type=code`, `scope=openid`, `S256` challenge, `state`, `nonce` | The page shows "Mengarahkan ke aplikasi…", then the browser lands on the redirect URI with `code` and the same `state`; no password field, no consent screen | as expected (user run) | PASS | supporting: `sso.route.test.ts` → 200 with redirect_to |
+| BB2 | AC2 | negative | Same URL without `code_challenge`; then with `code_challenge_method=plain`; then with `response_type=token` | Invalid-request message, no redirect, no code | as expected (user run) | PASS | `sso.service.test.ts` → AB3/AC2 |
+| BB3 | AC3 | negative | Same URL with `redirect_uri` + `/x` appended | Invalid-request message, no redirect | as expected (user run) | PASS | `sso.service.test.ts` → AB1/AC3 |
+| BB4 | AC4 | permission | Suspend the account, then try to log in at ERP for DRP | ERP login refuses; no code | as expected (user run) | PASS | `sso.service.test.ts` → AC4/AB5; `auth.login-lock.test.ts` |
+| BB5 | AC5 | negative | Exchange a code at `/api/oidc/token` (Postman `OIDC → Token`), then send the same code again | First call 200 with `id_token`; second call 400 `invalid_grant`; the logout URI receives a logout token for the first session | as expected (user run) | PASS | `token.test.ts` → AC5/AB2 |
+| BB6 | AC6 | boundary | Wait more than 60 s after the redirect, then exchange the code | 400 `invalid_grant` | as expected (user run) | PASS | `token.test.ts` → AC6 |
+| BB7 | AC7 | negative | Register a second client `x`, log in to `x`, give its ID token to the DRP verifier | `aud` is `x` only; a verifier for `drp` refuses it | as expected (user run) | PASS | `token.test.ts` → AC7/AB4 |
+| BB8 | AC8, AC9 | permission | Log in for DRP with a user that holds the key, then with one that does not | First: code issued. Second: "Anda tidak punya akses ke drp. Minta admin ERP …", no redirect | as expected (user run) | PASS | `sso.service.test.ts` → AC9/AB6/AC11b |
+| BB9 | AC9b | negative | As integration admin, open the client `drp` → "Atur SSO", turn SSO on with no access key; then pick a key outside module `sso` through the API | Field error under the access key; API 422 | as expected (user run) | PASS | `integration-client.sso.test.ts` → AC9b tests |
+| BB10 | AC10, AC11 | main | Log in for DRP as the DEV (`is_system`) account without the key; then open the activity log | Code issued; the ID token has `erp_is_system: true`; one activity row names the account, `drp`, and `is_system` | as expected (user run) | PASS | `sso.service.test.ts` → AC10; `sso.route.test.ts` → AC11 |
+| BB11 | AC11b | main | After BB8 (refused user), open the activity log | One refusal row with the account, `drp`, and the reason | as expected (user run) | PASS | `sso.service.test.ts` → AC9/AB6/AC11b |
+| BB12 | AC12 | negative | Exchange a valid code with a wrong secret, then with the right secret | First 401 `invalid_client`; second 200 (the code was not consumed) | as expected (user run) | PASS | `token.test.ts` → AC12/AB7 |
+| BB13 | AC13 | regression | Run a catalog call of the Integration API with the existing `drp` API key; try the SSO secret as an API key | API key works as before; the SSO secret gets 401 | as expected (user run) | PASS | `integration-client.sso.test.ts` → an SSO secret does not authenticate the Integration API |
+| BB14 | AC15, AC22 | main | Log out of ERP, then open the authorize URL | ERP login form first; after login, the browser returns to the authorize page with the full query and then to DRP | as expected (user run) | PASS | `login-next-roundtrip.test.tsx` |
+| BB15 | AC16 | permission | Open ERP as a user with the key, then as one without it | Sidebar group "Aplikasi" with "DRP" (opens the launch URL in a new tab) for the first; no group for the second | as expected (user run) | PASS | `sso.route.test.ts` → AC16; `sso-app-group.test.tsx` |
+| BB16 | AC17, AC17c | main | With a live DRP session, suspend the account; with another live session, reset the password; with another, change the Jabatan | The logout URI receives one logout token per session, each verifies with the JWKS and names the `sid` | as expected (user run) | PASS | `user.sso-end.test.ts`; `sso-session.queue.test.ts` |
+| BB17 | AC17b | main | Log in for DRP from two browsers (two ERP sessions); log out of ERP in one | Only the `sid` of that browser gets a logout token | as expected (user run) | PASS | `auth.sso-end.test.ts` → family job for the logged-out family only |
+| BB18 | AC18 | negative | Stop the local logout server, log out of ERP | ERP logout succeeds at once; the job retries; after 5 attempts the session is `FAILED` and the API log names the client and the `sid` | as expected (user run) | PASS | `sso-session.queue.test.ts` → AC18 |
+| BB19 | AC19 | main | Decode the ID token of BB1 | Claims: `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `sid`, `email`, `name`, `erp_is_system`, `erp_division`, `erp_position`; nothing else | as expected (user run) | PASS | `token.test.ts` → AC19 |
+| BB20 | AC20 | negative | Suspend the integration client `drp` (or turn SSO off), then log in for DRP | "drp sedang tidak aktif di ERP. Hubungi admin ERP.", no code | as expected (user run) | PASS | `sso.service.test.ts` → AC20 |
+| BB21 | AC21 | main | With an ERP session older than the access token (log in, wait 16 minutes), open the authorize URL | Code issued without the password (the refresh session is reused) | as expected (user run) | PASS | `sso.service.test.ts` → family-liveness test (BR17) |
+| BB22 | – | permission | As a user without `system:integration:manage`, open the client detail | SSO section read-only or hidden controls; API 403 for the SSO writes | as expected (user run) | PASS | `integration-client.sso.test.ts` → 401/403 tests |
 
 ## White box
 
@@ -93,8 +93,8 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). be track r4 APP
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (WB: PASS. BB: pending the user run.)
+- [x] Every BB and WB row is PASS. (BB: the user ran the cases and answered "ya" at the end stop; the user attached no per-case screenshots.)
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off (solo mode): pending.
+QA sign-off: Mikael Aditya N, 2026-11-16. Black box sign-off (solo mode): Mikael Aditya N, 2026-11-16.
