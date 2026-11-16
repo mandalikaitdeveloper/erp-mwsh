@@ -69,19 +69,37 @@ const linkedSupplierSlugs = (data: RequestFGBuilderDTO): string[] =>
 
 type NewMaterial = Extract<NonNullable<RequestFGBuilderDTO["recipe"]>["items"][number], { mode: "NEW" }>["rm"];
 
-/** A NEW material: an item with the RM role, its SKU reserved (IM1), and its forecast parameter row. */
-const createMaterialItem = async (tx: Prisma.TransactionClient, rm: NewMaterial, actorEmail: string): Promise<CreatedRM> => {
-    const id = crypto.randomUUID();
-    await tx.itemSkuRegistry.create({ data: { sku: rm.sku, item_id: id } });
+/**
+ * A NEW material item: slug, unit and category resolve one by one (a slug must see the items this request
+ * already created); its SKU registry, RM detail and forecast parameter rows are batched by the caller.
+ */
+const createMaterialItem = async (tx: Prisma.TransactionClient, id: string, rm: NewMaterial, actorEmail: string): Promise<CreatedRM> => {
     const slug = await generateUniqueFGSlug(tx, rm.name);
     const unitId = (await getOrCreateUnit(tx, rm.unit)).id;
     const categoryId = rm.raw_mat_category ? (await getOrCreateRMCategory(tx, rm.raw_mat_category)).id : null;
     await tx.item.create({
         data: { id, sku: rm.sku, slug, name: rm.name, status: "ACTIVE", category_id: categoryId, unit_id: unitId, is_others: false, updated_by: actorEmail },
     });
-    await tx.rawMaterialDetail.create({ data: { item_id: id, min_stock: rm.min_stock != null ? Number(rm.min_stock) : null } });
-    await tx.rawMaterialForecastParam.create({ data: { rm_id: id, z_value: rm.z_value ?? DEFAULT_RM_Z_VALUE } });
     return { id, slug };
+};
+
+/** IM1: reserve every NEW material SKU in one statement; a taken or repeated SKU names the first offending row. */
+const reserveMaterialSkus = async (
+    tx: Prisma.TransactionClient,
+    entries: Array<{ index: number; id: string; sku: string }>,
+): Promise<void> => {
+    if (entries.length === 0) return;
+    const skuError = (index: number) => fieldError(itemSkuTaken().message, ["recipe", "items", index, "rm", "sku"]);
+    const seen = new Set<string>();
+    for (const entry of entries) {
+        if (seen.has(entry.sku)) throw skuError(entry.index);
+        seen.add(entry.sku);
+    }
+    const rows = await tx.itemSkuRegistry.findMany({ where: { sku: { in: entries.map((entry) => entry.sku) } }, select: { sku: true } });
+    const taken = new Set(rows.map((row) => row.sku));
+    const clash = entries.find((entry) => taken.has(entry.sku));
+    if (clash) throw skuError(clash.index);
+    await tx.itemSkuRegistry.createMany({ data: entries.map((entry) => ({ sku: entry.sku, item_id: entry.id })) });
 };
 
 export const create = async (
@@ -151,16 +169,25 @@ export const create = async (
             const newItemRmIds = new Map<number, string>();
             const items = data.recipe?.items ?? [];
 
-            for (const [index, item] of items.entries()) {
-                if (item.mode !== "NEW") continue;
-                const created = await withFieldError(["recipe", "items", index, "rm", "sku"], () => createMaterialItem(tx, item.rm, actorEmail));
-
-                if (item.rm.suppliers?.length) {
-                    const suppliers = item.rm.suppliers;
-                    createdSupplierSlugs.push(...await withFieldError(["recipe", "items", index, "rm", "suppliers"], async () => syncSuppliers(tx, created.id, await resolveSuppliers(tx, suppliers))));
-                }
+            const newEntries = items.flatMap((item, index) => (item.mode === "NEW" ? [{ index, rm: item.rm, id: crypto.randomUUID() }] : []));
+            await reserveMaterialSkus(tx, newEntries.map((entry) => ({ index: entry.index, id: entry.id, sku: entry.rm.sku })));
+            for (const entry of newEntries) {
+                const created = await withFieldError(["recipe", "items", entry.index, "rm", "sku"], () => createMaterialItem(tx, entry.id, entry.rm, actorEmail));
                 createdRMs.push(created);
-                newItemRmIds.set(index, created.id);
+                newItemRmIds.set(entry.index, created.id);
+            }
+            if (newEntries.length > 0) {
+                await tx.rawMaterialDetail.createMany({
+                    data: newEntries.map((entry) => ({ item_id: entry.id, min_stock: entry.rm.min_stock != null ? Number(entry.rm.min_stock) : null })),
+                });
+                await tx.rawMaterialForecastParam.createMany({
+                    data: newEntries.map((entry) => ({ rm_id: entry.id, z_value: entry.rm.z_value ?? DEFAULT_RM_Z_VALUE })),
+                });
+            }
+            for (const entry of newEntries) {
+                const suppliers = entry.rm.suppliers;
+                if (!suppliers?.length) continue;
+                createdSupplierSlugs.push(...await withFieldError(["recipe", "items", entry.index, "rm", "suppliers"], async () => syncSuppliers(tx, entry.id, await resolveSuppliers(tx, suppliers))));
             }
 
             // --- 3. EXISTING materials ---------------------------------------

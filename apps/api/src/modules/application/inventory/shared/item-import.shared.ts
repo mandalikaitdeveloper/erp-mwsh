@@ -54,6 +54,11 @@ export type ImportTarget = {
     id: string;
     sku: string;
     slug: string;
+    // The shared fields as stored (name, category, unit, is_others): a row that changes none of them edits no shared field.
+    name: string;
+    category_id: number | null;
+    unit_id: number | null;
+    is_others: boolean;
     deleted: boolean;
     // A role row exists (active or removed); the role is active while removed_at IS NULL (IM2).
     fg_row: boolean;
@@ -68,7 +73,7 @@ const readTargets = async (db: Reader, ids: readonly string[]): Promise<Map<stri
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
     const rows = await db.$queryRaw<ImportTarget[]>(Prisma.sql`
-        SELECT i.id, i.sku, i.slug, (i.deleted_at IS NOT NULL) AS deleted,
+        SELECT i.id, i.sku, i.slug, i.name, i.category_id, i.unit_id, i.is_others, (i.deleted_at IS NOT NULL) AS deleted,
                (fg.item_id IS NOT NULL) AS fg_row, (rm.item_id IS NOT NULL) AS rm_row,
                (fg.item_id IS NOT NULL AND fg.removed_at IS NULL) AS fg_role,
                (rm.item_id IS NOT NULL AND rm.removed_at IS NULL) AS rm_role
@@ -128,6 +133,9 @@ export const IMPORT_ROW_MESSAGE = {
     existing: "Barang sudah ada — dilewati (mode skip)",
 } as const;
 
+/** The shared-field values a row would write (category and unit as ids; is_others undefined keeps the stored value). */
+export type ImportSharedValues = { name: string; category_id: number | null; unit_id: number | null; is_others: boolean | undefined };
+
 export type ImportRowDecision =
     | { kind: "create" }
     | { kind: "update"; target: ImportTarget; addRole: boolean; revive: boolean; after: ItemRoleFlags }
@@ -138,8 +146,10 @@ export type ImportRowDecision =
  * One row against its matched item (api.md "Permission matrix", import rows):
  * - a general item (no role row ever) is refused (AB18, IM27);
  * - mode skip leaves an existing item untouched;
- * - an update needs the write key of every role the item has after the row (shared fields, IM5, AB6);
- * - adding the menu's role needs that role's write key (IM6);
+ * - a row that edits a shared field (name, category, unit, is_others) needs the write key of every role
+ *   the item has after the row (IM5, AB6); a row that edits none needs only the menu's key, so adding a
+ *   role needs that role's key alone (IM6, "Add a role");
+ * - without `shared` the row is treated as editing the shared fields;
  * - reviving a trashed item needs the delete key of every role (restore, IM5, AB10).
  * Without an actor (the preview) only the data checks run.
  */
@@ -148,6 +158,7 @@ export const decideImportRow = (
     target: ImportTarget | undefined,
     mode: "skip" | "update",
     actor?: ItemActor,
+    shared?: ImportSharedValues,
 ): ImportRowDecision => {
     if (!target) return { kind: "create" };
     if (!target.fg_row && !target.rm_row) return { kind: "error", reason: IMPORT_ROW_MESSAGE.generalItem };
@@ -157,7 +168,13 @@ export const decideImportRow = (
         fg_role: target.fg_role || role === "FG",
         rm_role: target.rm_role || role === "RM",
     };
-    if (actor && !hasRoleKeys(after, actor, "write")) return { kind: "error", reason: IMPORT_ROW_MESSAGE.writeKeys };
+    const editsShared = shared === undefined
+        || shared.name !== target.name
+        || shared.category_id !== target.category_id
+        || shared.unit_id !== target.unit_id
+        || (shared.is_others !== undefined && shared.is_others !== target.is_others);
+    const needed: ItemRoleFlags = editsShared ? after : { fg_role: role === "FG", rm_role: role === "RM" };
+    if (actor && !hasRoleKeys(needed, actor, "write")) return { kind: "error", reason: IMPORT_ROW_MESSAGE.writeKeys };
     if (actor && target.deleted && !hasRoleKeys(after, actor, "delete")) return { kind: "error", reason: IMPORT_ROW_MESSAGE.reviveKeys };
     return { kind: "update", target, addRole, revive: target.deleted, after };
 };

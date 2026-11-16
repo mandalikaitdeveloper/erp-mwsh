@@ -9,7 +9,7 @@ import { BadRequestError, ForbiddenError, NotFoundError, ValidationError } from 
  * inventory do not import each other). The RM form keeps its own writer (inventory/shared/rm-write.shared.ts).
  * Rules: the IM19 read filters, the fragrance write guard after the item lock, one preferred row (the partial
  * unique `supplier_materials_one_preferred_per_rm`, the column `raw_material_id` now points to `items`).
- * Lock order (D14): the supplier domain lock, the supplier rows FOR KEY SHARE, the item row, the links.
+ * Lock order (D14): the supplier domain lock, the supplier rows FOR SHARE, the item row, the links.
  */
 
 export type SupplierRowsActor = { can: (key: PermissionKey) => boolean };
@@ -25,8 +25,9 @@ const canReadSupplier = (isFragrance: boolean, access: SupplierReadAccess): bool
 export type ResolvedItemSupplierRows = { rows: Map<number, RequestSupplierMaterialDTO>; hasFragrance: boolean };
 
 /**
- * Resolves the supplier slugs of a request in one query and locks the suppliers FOR KEY SHARE ORDER BY id
- * (the link INSERT takes that lock through the FK; PO submit locks the supplier before the item). Refuses an
+ * Resolves the supplier slugs of a request in one statement that locks the suppliers FOR SHARE ORDER BY id
+ * (PO submit locks the supplier before the item) and returns their locked values: the classification and the
+ * deleted flag are checked on those, so a concurrent fragrance switch cannot slip past the access check. Refuses an
  * inline supplier object (422: creating a supplier needs the supplier module and its key, S10), an unknown
  * supplier (404), a deleted supplier (400), and a supplier whose master the actor cannot read (403, S05).
  * Call it before the item lock.
@@ -41,9 +42,15 @@ export const resolveItemSupplierRows = async (
         throw new ValidationError(message, [{ path: ["suppliers"], message }]);
     }
     const slugs = entries.flatMap((entry) => (entry.supplier_slug ? [entry.supplier_slug] : []));
+    // IM19/D14: lock FOR SHARE first (blocks a concurrent is_fragrance or delete update; KEY SHARE would not),
+    // and classify on the values this statement returns, which are the committed ones after any lock wait.
     const found = slugs.length === 0
         ? []
-        : await tx.supplier.findMany({ where: { slug: { in: [...new Set(slugs)] } }, select: { id: true, slug: true, deleted_at: true, is_fragrance: true } });
+        : await tx.$queryRaw<Array<{ id: number; slug: string; deleted_at: Date | null; is_fragrance: boolean }>>(Prisma.sql`
+            SELECT id, slug, deleted_at, is_fragrance FROM "suppliers"
+            WHERE slug IN (${Prisma.join([...new Set(slugs)])})
+            ORDER BY id FOR SHARE
+        `);
     const bySlug = new Map(found.map((row) => [row.slug, row]));
     const access = supplierAccessOf(actor);
     const rows = new Map<number, RequestSupplierMaterialDTO>();
@@ -56,10 +63,6 @@ export const resolveItemSupplierRows = async (
         hasFragrance ||= supplier.is_fragrance;
         // A supplier sent twice keeps its last row.
         rows.set(supplier.id, entry);
-    }
-    const ids = [...rows.keys()].sort((a, b) => a - b);
-    if (ids.length > 0) {
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM "suppliers" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR KEY SHARE`);
     }
     return { rows, hasFragrance };
 };

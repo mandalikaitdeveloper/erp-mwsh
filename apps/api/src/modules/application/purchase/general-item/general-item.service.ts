@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { ITEM_ERROR_CODE } from "@erp/shared/inventory/item/item.schema";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { logger } from "../../../../lib/logger.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 import { getOrCreateRMCategory, getOrCreateUnit } from "../../../../lib/get-or-create.js";
 import { lockItems } from "../../../../lib/item-lock.js";
@@ -230,29 +231,28 @@ export const restore = async (slug: string, actorEmail: string): Promise<{ resto
  * `item_sku_registry` (IM1). A general item never had the FG role, so it needs no catalog tombstone.
  */
 export const clean = async (): Promise<{ deleted: number; skipped_count: number }> => {
-    return prisma.$transaction(async (tx) => {
-        const trashed = await tx.item.findMany({ where: { ...GENERAL, deleted_at: { not: null } }, select: { id: true }, orderBy: { id: "asc" } });
-        if (trashed.length === 0) throw new BadRequestError("Tidak ada barang umum yang akan dihapus");
-        const locked = await lockItems(tx, trashed.map((row) => row.id));
-        let deleted = 0;
-        let skipped = 0;
-        for (const { id } of trashed) {
-            const item = locked.get(id);
-            // Restored while clean waited for the lock: not in this Trash any more.
-            if (!item || item.deleted_at === null) continue;
-            await tx.$executeRaw`SAVEPOINT general_clean_item`;
-            try {
+    const trashed = await prisma.item.findMany({ where: { ...GENERAL, deleted_at: { not: null } }, select: { id: true }, orderBy: { id: "asc" } });
+    if (trashed.length === 0) throw new BadRequestError("Tidak ada barang umum yang akan dihapus");
+    let deleted = 0;
+    let skipped = 0;
+    // One bounded transaction per item (data.md "Delete strategy"): a failure rolls back that item only.
+    for (const { id } of trashed) {
+        try {
+            const purged = await prisma.$transaction(async (tx) => {
+                const item = (await lockItems(tx, [id])).get(id);
+                // Restored while clean waited for the lock: not in this Trash any more.
+                if (!item || item.deleted_at === null) return false;
                 await tx.item.delete({ where: { id } });
-                await tx.$executeRaw`RELEASE SAVEPOINT general_clean_item`;
-                deleted += 1;
-            } catch (err) {
-                if (!isPrismaForeignKeyError(err)) throw err;
-                await tx.$executeRaw`ROLLBACK TO SAVEPOINT general_clean_item`;
-                skipped += 1;
-            }
+                return true;
+            }, { maxWait: 10_000, timeout: 15_000 });
+            if (purged) deleted += 1;
+        } catch (err) {
+            // A Restrict reference keeps the item in Trash; any other failure is logged and skipped, never rethrown.
+            if (!isPrismaForeignKeyError(err)) logger.error("general item clean: item skipped after a failure", { item_id: id, error: err instanceof Error ? err.message : String(err) });
+            skipped += 1;
         }
-        return { deleted, skipped_count: skipped };
-    }, { maxWait: 10_000, timeout: 60_000 }).catch((err: unknown) => { throw mapLockConflict(err); });
+    }
+    return { deleted, skipped_count: skipped };
 };
 
 /** IM26, IM19: the supplier rows of a general item, filtered by the actor's supplier access. */

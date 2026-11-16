@@ -119,7 +119,12 @@ export async function bulkUpsertRawMaterials(
             skippedRows.push({ sku: row.sku, reason: IMPORT_ROW_MESSAGE.skuLocked });
             continue;
         }
-        const decision = decideImportRow("RM", target, mode, actor);
+        const decision = decideImportRow("RM", target, mode, actor, {
+            name: row.name,
+            category_id: categoryMap[row.category] ?? null,
+            unit_id: unitMap[row.unit] ?? null,
+            is_others: row.is_others,
+        });
         if (decision.kind === "create") creates.push(row);
         else if (decision.kind === "update") updates.push({ row, ...decision, skuChange });
         else skippedRows.push({ sku: row.sku, reason: decision.reason });
