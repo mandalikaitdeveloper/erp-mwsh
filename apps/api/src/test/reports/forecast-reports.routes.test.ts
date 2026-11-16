@@ -36,3 +36,13 @@ test("FG forecast model selector is available only to the main FG print route", 
         expect((await app.request(`/api/app/forecast/${path}`, request)).status).toBe(422);
     }
 });
+
+test("RM forecast model selector is limited to print", async () => {
+    const request = {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "ALL", query: { search: "REPORT-MODEL-NO-MATCH" }, columns: ["rm_name", "model_used"] }),
+    };
+    expect((await app.request("/api/app/forecast/rm/report/print", request)).status).toBe(200);
+    expect((await app.request("/api/app/forecast/rm/report/csv", request)).status).toBe(422);
+});

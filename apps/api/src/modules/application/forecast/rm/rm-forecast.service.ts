@@ -1,3 +1,4 @@
+import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast/model-label";
 import prisma from "../../../../config/prisma.js";
 import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
 import { Prisma } from "@prisma/client";
@@ -512,11 +513,11 @@ const reportColumnLabel = (key: string, recommendation: boolean, group?: string)
     if (key === "recommendation" && group === "TESTER") return "Final Rekomendasi";
     const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     if (key.includes(":")) { const [macro, year, month] = key.split(":"); return `${macro === "sales-history" ? "ACT" : macro === "open_po_monthly" ? "PO" : recommendation ? "NEED" : "FC"} ${months[Number(month)-1]} ${year}`; }
-    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_base: "Rekomendasi Base", recommendation_correction: "Koreksi Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan", note: "Catatan" };
+    const labels: Record<string, string> = { rm_code: "Kode RM", rm_name: recommendation ? "Material / Kode" : "Nama RM", model_used: "Model", lead_time: "Lead Time", moq: "MOQ", mape: "MAPE", total_forecast: "Total Forecast", safety_stock: "Safety Stock", total_demand: "Total Demand", need_produce: recommendation ? "Need Produce" : "Need Purchase", recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_base: "Rekomendasi Base", recommendation_correction: "Koreksi Rekomendasi", workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan", note: "Catatan" };
     return labels[key] ?? key;
 };
-export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmReportDTO): Promise<import("@erp/shared/forecast/rm/rm-forecast.schema").ResponseForecastRmReportDTO> => {
-    const { ResponseForecastRmReportSchema } = await import("@erp/shared/forecast/rm/rm-forecast.schema");
+export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-forecast.schema").RequestForecastRmPrintReportDTO): Promise<import("@erp/shared/forecast/rm/rm-forecast.schema").ResponseForecastRmPrintReportDTO> => {
+    const { ResponseForecastRmPrintReportSchema } = await import("@erp/shared/forecast/rm/rm-forecast.schema");
     const { singleValue, DEFAULT_RM_PLANNING_COLUMNS } = await import("./internal/rm-planning.report.shared.js");
     const { deriveOpenPoPeriods } = await import("@erp/shared/forecast/rm/open-po-periods");
     const query = await applyRecommendationSettings(prisma, { ...request.query, start_month: request.query?.start_month ?? request.query?.month, start_year: request.query?.start_year ?? request.query?.year });
@@ -537,7 +538,14 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
         const available = new Set([...periods.map(p => `forecast-values:${p.year}:${p.month}`), ...history_periods.map(p => `sales-history:${p.year}:${p.month}`), ...po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`)]);
         if (keys.some(key => key.includes(":") && !available.has(key))) throw new BadRequestError("Kolom periode tidak tersedia.");
         const needs = result.items.map(row => { const month = row.monthly_data.find(p => p.year === anchor.year && p.month === anchor.month); return recommendation ? row.need_produce : month ? (month.final_forecast ?? month.base_forecast) - row.current_stock : row.need_produce; });
+        const showModel = !query.is_others && canShowForecastModel("RM", settings);
         const rows = result.items.map((row, index) => Object.fromEntries(keys.map(key => {
+            if (key === "model_used") {
+                const model = showModel && (!recommendation || row.planning?.source === "RM_ENGINE")
+                    ? resolveForecastModel(row.monthly_data)
+                    : null;
+                return [key, model];
+            }
             if (key.includes(":")) {
                 const [macro, year, month] = key.split(":"); const p = { year: Number(year), month: Number(month) };
                 const value = macro === "sales-history" ? row.sales_history.find(m => m.year === p.year && m.month === p.month)?.actual_sales ?? null : macro === "open_po_monthly" ? row.open_po_monthly.find(m => m.year === p.year && m.month === p.month)?.quantity ?? 0 : recommendation ? row.planning?.monthly.find(m => m.year === p.year && m.month === p.month)?.effective_need ?? null : (() => { const m = row.monthly_data.find(m => m.year === p.year && m.month === p.month); return m?.final_forecast ?? m?.base_forecast ?? null; })();
@@ -552,7 +560,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
             if (key === "recommendation_base") return [key, recommendation ? row.planning?.anchor?.base_recommendation_quantity ?? null : null];
             return [key, singleValue(key, row)];
         })));
-        return ResponseForecastRmReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : query.group === "TESTER" ? "Rekomendasi Kertas Tester" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation, query.group) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ rm_code: row.rm_code, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {
+        return ResponseForecastRmPrintReportSchema.parse({ title: query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : query.group === "TESTER" ? "Rekomendasi Kertas Tester" : "Master RM", columns: keys.map(key => ({ key, label: reportColumnLabel(key, recommendation, query.group) })), rows, total: rows.length, periods, history_periods, po_periods, group: query.group, visibility: query.visibility === "ALL" ? undefined : query.visibility, source_modes: [...new Set(result.items.flatMap(row => row.planning ? [row.planning.source] : []))], presentation: result.items.map((row,index) => ({ rm_code: row.rm_code, effective_horizon: recommendation ? row.planning?.effective_horizon ?? row.total_need_horizon_effective : row.total_need_horizon_effective, need_purchase_sign: (needs[index] ?? 0) > 0 ? "positive" : (needs[index] ?? 0) < 0 ? "negative" : "zero", forecast_cells: (() => {
             let cumulative = 0n;
             const hundredths = (value: number) => BigInt(value.toFixed(2).replace(".", ""));
             return periods.map((period,i) => {

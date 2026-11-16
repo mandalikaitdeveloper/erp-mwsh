@@ -6,6 +6,7 @@ import * as recipe from "../../modules/application/forecast/recipe/recipe.servic
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import { ResponseForecastReportSchema, type RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
+import { ResponseForecastRmReportSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { resolveForecastModel } from "@erp/shared/forecast/model-label";
 import { FGRecipeImportRowSchema } from "@erp/shared/forecast/recipe/import/import.schema";
 const PREFIX = "REPORT-C-";
@@ -189,6 +190,47 @@ test("FG forecast model projection follows the saved horizon, settings, and repo
         await prisma.forecastSetting.update({ where: { id: 1 }, data: { forecast_method: "PERCENTAGE" } });
         const percentage = await forecast.reportRows({ scope: "ALL", query, columns: [...columns] });
         expect(percentage.rows.map(row => row.model_used)).toEqual([null, null]);
+    } finally {
+        if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: {
+            forecast_method: originalSetting.forecast_method, fg_forecast_active: originalSetting.fg_forecast_active,
+        } });
+        else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
+});
+
+test("RM forecast model projection is limited to inactive FG and the RM engine", async () => {
+    const originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, forecast_method: "MODEL", fg_forecast_active: false },
+        update: { forecast_method: "MODEL", fg_forecast_active: false },
+    });
+    try {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: PREFIX, slug: PREFIX, name: `${PREFIX}MAIN` } });
+        const other = await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}OTHER`, slug: `${PREFIX}OTHER`, name: `${PREFIX}OTHER`, is_others: true } });
+        const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, items: { create: { rm_id: rm.id, quantity: 1 } } } });
+        const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, is_fragrance: true } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+        const stored = { year: 2026, month: 1, base_forecast: 70, final_forecast: 70, forecast_for: new Date("2026-01-01"), generated_in: new Date("2026-01-01"), model_used: "HOLT_WINTERS" } as const;
+        await prisma.rMForecast.createMany({ data: [{ ...stored, rm_id: rm.id }, { ...stored, rm_id: other.id }] });
+        const query = { ...period, search: rm.name };
+        const columns = ["rm_name", "model_used"] as const;
+        const master = await rmForecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(master.rows).toEqual([{ rm_name: rm.name, model_used: "HOLT_WINTERS" }]);
+        const list = await rmForecast.get(query);
+        expect(master.rows[0]?.model_used).toBe(resolveForecastModel(list.items.find(row => row.rm_slug === rm.slug)?.monthly_data ?? []));
+        const group = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: [rm.slug], query: { ...query, group: "FFO" }, columns: [...columns] });
+        expect(group.rows[0]?.model_used).toBe("HOLT_WINTERS");
+        const legacy = await rmForecast.reportRows({ scope: "ALL", query, columns: ["rm_name"] });
+        expect(ResponseForecastRmReportSchema.parse(legacy).rows[0]).not.toHaveProperty("model_used");
+        const others = await rmForecast.reportRows({ scope: "ALL", query: { ...query, search: other.name, is_others: true }, columns: [...columns] });
+        expect(others.rows).toEqual([{ rm_name: other.name, model_used: null }]);
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_forecast_active: true } });
+        const activeMaster = await rmForecast.reportRows({ scope: "ALL", query, columns: [...columns] });
+        expect(activeMaster.rows).toEqual([{ rm_name: rm.name, model_used: null }]);
+        const bomGroup = await rmForecast.reportRows({ scope: "ALL", query: { ...query, group: "FFO" }, columns: [...columns] });
+        expect(bomGroup.rows).toEqual([{ rm_name: rm.name, model_used: null }]);
     } finally {
         if (originalSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: {
             forecast_method: originalSetting.forecast_method, fg_forecast_active: originalSetting.fg_forecast_active,
