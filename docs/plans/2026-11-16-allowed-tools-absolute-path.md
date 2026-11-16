@@ -39,6 +39,8 @@ Modules: `-`
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet | `54bbdd654` → `3f8a1071f` | `lessons.ts new`; `lessons.ts check`; `bun run check:workflow`; `git diff --check` | 0; 0; 0 error; clean | L172, `transports.md:155-156`, smoke row; the run itself used `Edit(//…)` rules and no edit was denied |
+| verify | T1 recheck | claude:claude-opus-5-5 | `3f8a1071f` | same checks; grep in `.agents` for an `Edit`, `Read`, or `Write` rule that starts with one slash | 0; only the two intended negative examples (`transports.md:156`, `:308`) | session output |
 
 ## Record
 
