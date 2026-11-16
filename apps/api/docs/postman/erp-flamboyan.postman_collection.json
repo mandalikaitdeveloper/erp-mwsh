@@ -8636,44 +8636,6 @@
               }
             },
             {
-              "name": "Create FG \u2014 With Paired RM",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "inventory",
-                    "fg"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"code\": \"PARFUM_PAIR_60\",\n  \"name\": \"Parfum Pair\",\n  \"size\": 60,\n  \"gender\": \"UNISEX\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"paired_rm\": {\n    \"mode\": \"NEW\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "description": "POST / with paired_rm \u2014 201. The FG and its paired RM save in one transaction (README PC1\u2013PC3). paired_rm: { mode: \"NEW\" } creates the RM from the FG (name, unit, code as barcode); { mode: \"EXISTING\", rm_slug } links an unpaired live RM with the same unit. The RM goes into the recipe with quantity 1. Response: ResponseFGDTO with paired_rm. Errors: 403 without inventory:rm:write or forecast:recipe:write (and inventory:rm:read for EXISTING); 404 RM not found; 409 RM_ALREADY_PAIRED / RM_BARCODE_TAKEN; 422 PAIR_UNIT_MISMATCH. A refused pair creates no FG."
-              }
-            },
-            {
               "name": "Update FG",
               "request": {
                 "method": "PATCH",
@@ -8723,7 +8685,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/status/parfum-rose-60?status=FAVOURITE",
+                  "raw": "{{base_url}}/api/app/inventory/fg/status/parfum-rose-60?status=DISCONTINUE",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8733,10 +8695,10 @@
                     "inventory",
                     "fg",
                     "status",
-                    "parfum-rose-60?status=FAVOURITE"
+                    "parfum-rose-60?status=DISCONTINUE"
                   ]
                 },
-                "description": "PATCH /status/:slug?status=<FGStatus>. FGStatus: PENDING|ACTIVE|FAVOURITE|DISCONTINUE|NEW_LAUNCHING. Requires inventory:fg:write; returns ResponseFGDTO (200), invalid status 422, missing FG 404, unauthenticated 401, forbidden 403."
+                "description": "PATCH /status/:slug?status=<FGStatus>. ItemStatus: ACTIVE|NEW_LAUNCHING|DISCONTINUE. Requires inventory:fg:write; returns ResponseFGDTO (200), invalid status 422, missing FG 404, unauthenticated 401, forbidden 403. Nilai status: ACTIVE, NEW_LAUNCHING, DISCONTINUE (PENDING dan FAVOURITE dihapus oleh item master). Permission: kunci write dari setiap peran aktif item (IM5). Lihat docs/modules/inventory/item-master/api.md."
               }
             },
             {
@@ -8769,7 +8731,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"slugs\": [\n    \"{{fg_slug}}\"\n  ],\n  \"status\": \"FAVOURITE\"\n}",
+                  "raw": "{\n  \"slugs\": [\n    \"{{fg_slug}}\"\n  ],\n  \"status\": \"DISCONTINUE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8803,39 +8765,7 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "DELETE /:slug \u2014 soft delete. Record masuk trash (deleted_at set). RM pasangan yang live ikut masuk trash dalam transaksi yang sama. Response: { slug, paired_rm: { slug, barcode, name } | null }. 409 FG_PAIRED_RM_IN_USE bila FG live lain memakai RM itu di resep (details: rm_slug, fg_codes, total). Query trash_paired_rm (boolean, default true). Response juga membawa released_rm (null di sini). Permission: inventory:fg:delete."
-              }
-            },
-            {
-              "name": "Soft Delete FG \u2014 Keep Paired RM",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60?trash_paired_rm=false",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "inventory",
-                    "fg",
-                    "parfum-rose-60"
-                  ],
-                  "query": [
-                    {
-                      "key": "trash_paired_rm",
-                      "value": "false"
-                    }
-                  ]
-                },
-                "description": "DELETE /:slug?trash_paired_rm=false \u2014 only the FG goes to trash (README TD1\u2013TD4). The paired RM keeps its deleted_at, loses paired_fg_id, and leaves its anchor group. No FG_PAIRED_RM_IN_USE check. Response: { slug, paired_rm: null, released_rm: { slug, barcode, name } | null }. A non-boolean value \u2192 422. Permission: inventory:fg:delete."
+                "description": "DELETE /:slug \u2014 pindahkan item ke Sampah untuk semua peran (soft delete, deleted_at). Butuh kunci delete setiap peran aktif (IM5). Tidak ada RM pasangan lagi. Error: 404 ITEM_NOT_FOUND, 403 ITEM_ROLE_FORBIDDEN, 409 PRODEV_OPEN_MEMBER. Lihat docs/modules/inventory/item-master/api.md."
               }
             },
             {
@@ -8862,11 +8792,11 @@
                     "parfum-rose-60"
                   ]
                 },
-                "description": "PATCH /restore/:slug \u2014 restore dari trash. RM pasangan yang ada di trash ikut dipulihkan dalam transaksi yang sama. Response: ResponseFGDTO dengan paired_rm. Permission: inventory:fg:write."
+                "description": "PATCH /restore/:slug \u2014 pulihkan item dari Sampah. Butuh kunci delete setiap peran aktif (IM5). Response: ResponseFGDTO tanpa paired_rm."
               }
             },
             {
-              "name": "Pair RM \u2014 Link Existing RM",
+              "name": "Add RM Role to FG",
               "request": {
                 "method": "POST",
                 "header": [
@@ -8881,7 +8811,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"mode\": \"EXISTING\",\n  \"rm_slug\": \"kertas-tester-besar-gorgeous-tuberose-150\"\n}",
+                  "raw": "{\n  \"min_stock\": 0\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8889,7 +8819,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/paired-rm",
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/rm-role",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8899,16 +8829,70 @@
                     "inventory",
                     "fg",
                     "ktb-gor",
-                    "paired-rm"
+                    "rm-role"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode EXISTING \u2014 hubungkan RM yang belum berpasangan, live, bukan Others, dan unitnya sama dengan unit FG (422 PAIR_UNIT_MISMATCH bila beda). Butuh juga inventory:rm:read. Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "POST /:slug/rm-role \u2014 tambah atau aktifkan kembali peran RM pada item. Body RequestAddRMRoleSchema (min_stock opsional, strict). Response 201: item dan peran aktif. Error: 404 ITEM_NOT_FOUND, 409 ITEM_ROLE_ACTIVE, 403 FORBIDDEN (fragrance guard), 409 PRODEV_OPEN_MEMBER. Menggantikan POST /:slug/paired-rm. Permission: inventory:rm:write. Lihat docs/modules/inventory/item-master/api.md."
               }
             },
             {
-              "name": "Pair RM \u2014 Create RM from FG",
+              "name": "Remove RM Role from FG",
               "request": {
-                "method": "POST",
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/rm-role",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "ktb-gor",
+                    "rm-role"
+                  ]
+                },
+                "description": "DELETE /:slug/rm-role \u2014 hapus peran RM secara soft (removed_at). Error: 404 ITEM_NOT_FOUND, 409 ITEM_LAST_ROLE, 409 ITEM_ROLE_IN_USE (details.reason: HOLD_BALANCE, OPEN_QC, OPEN_PO, OPEN_WORK_ORDER, RECIPE_COMPONENT, FG_DESTINATION_OPEN), 409 PRODEV_OPEN_MEMBER. Permission: inventory:rm:delete."
+              }
+            },
+            {
+              "name": "FG Suppliers \u2014 Read",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/suppliers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "ktb-gor",
+                    "suppliers"
+                  ]
+                },
+                "description": "GET /:slug/suppliers \u2014 supplier dan harga item FG-only (IM26), dengan filter baca IM19. Permission: inventory:fg:read. Lihat docs/modules/inventory/item-master/api.md."
+              }
+            },
+            {
+              "name": "FG Suppliers \u2014 Replace",
+              "request": {
+                "method": "PUT",
                 "header": [
                   {
                     "key": "Authorization",
@@ -8921,7 +8905,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"mode\": \"NEW\"\n}",
+                  "raw": "{\n  \"suppliers\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -8929,7 +8913,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/paired-rm",
+                  "raw": "{{base_url}}/api/app/inventory/fg/ktb-gor/suppliers",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8939,10 +8923,10 @@
                     "inventory",
                     "fg",
                     "ktb-gor",
-                    "paired-rm"
+                    "suppliers"
                   ]
                 },
-                "description": "POST /:slug/paired-rm mode NEW \u2014 buat RM dari FG (nama, unit, barcode = kode FG). 422 bila FG tanpa unit atau kode > 50 karakter. 409 RM_BARCODE_TAKEN bila barcode sudah dipakai RM lain (details rm_slug, rm_name, is_deleted hanya untuk pemilik inventory:rm:read). Response 200: ResponseFGSchema dengan paired_rm. RM ditambahkan ke resep FG dengan jumlah 1 jika belum ada. Error: 404 FG/RM tidak ada, 409 FG_ALREADY_PAIRED, 409 RM_ALREADY_PAIRED, 409 CONFLICT (deadlock), 413 body > 4 KiB, 422 validasi. Permission: inventory:fg:write + inventory:rm:write + forecast:recipe:write. Lihat docs/modules/inventory/fg/api.md."
+                "description": "PUT /:slug/suppliers \u2014 ganti baris supplier dan harga (paling banyak satu preferred). Body RequestItemSuppliersSchema (strict). Error: 404 ITEM_NOT_FOUND (item bukan FG-only), 403 fragrance guard, 422 validasi. Permission: inventory:fg:write."
               }
             },
             {
@@ -9705,7 +9689,7 @@
                     }
                   }
                 },
-                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit FG planning fields require inventory:fg-forecast:write plus FG Master write. NEW RM z_value requires inventory:rm-forecast:write plus RM Master write. Missing permission: 403 before any transaction. Limit (rm-supplier-limit BR2, BR3, BR7): at most 5 rows in paired_rm_suppliers and per NEW recipe item, at most 100 supplier rows in total, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
+                "description": "201 create with existing group. Requires inventory:fg:write + forecast:read + forecast:settings. Set forecast_group_id and replace version with current group version from Forecast Settings. Stale version: 409; missing group/source or ineligible FG: 400; malformed schema: 422. Assignment, group version and history are atomic.\n\nForecast parameter authorization: Explicit FG planning fields require inventory:fg-forecast:write plus FG Master write. NEW RM z_value requires inventory:rm-forecast:write plus RM Master write. Missing permission: 403 before any transaction. Limit (rm-supplier-limit BR2, BR3, BR7): at most 5 rows per NEW recipe item (paired_rm_suppliers is removed by item master), at most 100 supplier rows in total, else 422 VALIDATION_ERROR; body at most 512 KB, else 413 PAYLOAD_TOO_LARGE."
               }
             },
             {
@@ -9996,137 +9980,6 @@
                 },
                 "description": "Read-only POST report; permission `inventory:fg:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"code\",\n    \"name\"\n  ]\n}"
               },
-              "response": []
-            },
-            {
-              "name": "Create FG \u2014 Paired FG stock setting",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "inventory",
-                    "fg"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"code\": \"PARFUM_NEW_60\",\n  \"name\": \"New Parfum\",\n  \"size\": 60,\n  \"gender\": \"WOMEN\",\n  \"status\": \"ACTIVE\",\n  \"category\": \"Parfum\",\n  \"unit\": \"PCS\",\n  \"description\": \"Parfum baru\",\n  \"z_value\": 1.65,\n  \"lead_time\": 14,\n  \"distribution_percentage\": 30,\n  \"safety_percentage\": 20,\n  \"count_fg_stock_in_rm_planning\": true\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
-              },
-              "response": []
-            },
-            {
-              "name": "Create Complete FG \u2014 Paired FG stock setting",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/builder",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "inventory",
-                    "fg",
-                    "builder"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"fg\": {\n    \"code\": \"PARFUM_NEW_60\",\n    \"name\": \"New Parfum\",\n    \"size\": 60,\n    \"gender\": \"WOMEN\",\n    \"status\": \"ACTIVE\",\n    \"category\": \"Parfum\",\n    \"unit\": \"PCS\",\n    \"description\": \"Parfum baru\",\n    \"z_value\": 1.65,\n    \"lead_time\": 14,\n    \"distribution_percentage\": 30,\n    \"safety_percentage\": 20,\n    \"forecast_group\": {\n      \"id\": \"{{forecast_group_id}}\",\n      \"version\": 1,\n      \"role\": \"SINGLE\",\n      \"mirror_source_fg_slug\": null\n    },\n    \"count_fg_stock_in_rm_planning\": true\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
-              },
-              "response": []
-            },
-            {
-              "name": "Edit FG \u2014 Paired FG stock setting",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/inventory/fg/parfum-rose-60",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "inventory",
-                    "fg",
-                    "parfum-rose-60"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"count_fg_stock_in_rm_planning\": true\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "description": "Paired FG stock setting (docs/modules/inventory/fg/README.md F1-F3; docs/modules/forecast/paired-fg-stock/README.md). Needs inventory:fg:write only. Optional boolean: omitted on create means false, omitted on edit keeps the stored value. It takes effect in the RM Recommendation only while the FG has a live paired RM (PS1)."
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test(\"Edit grouping succeeds\", () => pm.response.to.have.status(200));",
-                      "pm.test(\"FG response keeps slug and membership shape\", () => { const body = pm.response.json(); pm.expect(body.data.slug).to.be.a(\"string\"); pm.expect(body.data).to.have.property(\"forecast_group\"); });"
-                    ]
-                  }
-                }
-              ],
               "response": []
             }
           ],
@@ -11347,6 +11200,113 @@
                 "description": "Read-only POST report; permission `inventory:rm:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"search\": \"example\",\n    \"sortBy\": \"name\",\n    \"sortOrder\": \"asc\",\n    \"trash\": false\n  },\n  \"columns\": [\n    \"barcode\",\n    \"name\"\n  ]\n}"
               },
               "response": []
+            },
+            {
+              "name": "Change Status RM",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"DISCONTINUE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/rm/status/kertas-tester-besar-gorgeous-tuberose-150",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "rm",
+                    "status",
+                    "kertas-tester-besar-gorgeous-tuberose-150"
+                  ]
+                },
+                "description": "PATCH /status/:slug \u2014 ubah status RM (ACTIVE, NEW_LAUNCHING, DISCONTINUE). Body RequestRMStatusSchema (strict). Route butuh inventory:rm:write; service juga butuh kunci write setiap peran aktif lain (IM5). Error: 404 ITEM_NOT_FOUND, 403 ITEM_ROLE_FORBIDDEN, 409 PRODEV_OPEN_MEMBER."
+              }
+            },
+            {
+              "name": "Add FG Role to RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"size\": 150,\n  \"gender\": \"UNISEX\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/rm/kertas-tester-besar-gorgeous-tuberose-150/fg-role",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "rm",
+                    "kertas-tester-besar-gorgeous-tuberose-150",
+                    "fg-role"
+                  ]
+                },
+                "description": "POST /:slug/fg-role \u2014 tambah atau aktifkan kembali peran FG. Body RequestAddFGRoleSchema (size, gender, description opsional; strict). Response 201. Error: 404 ITEM_NOT_FOUND, 409 ITEM_ROLE_ACTIVE, 409 ITEM_FRACTIONAL_OBLIGATION, 409 PRODEV_OPEN_MEMBER. Permission: inventory:fg:write."
+              }
+            },
+            {
+              "name": "Remove FG Role from RM",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/rm/kertas-tester-besar-gorgeous-tuberose-150/fg-role",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "rm",
+                    "kertas-tester-besar-gorgeous-tuberose-150",
+                    "fg-role"
+                  ]
+                },
+                "description": "DELETE /:slug/fg-role \u2014 hapus peran FG secara soft. Error: 404 ITEM_NOT_FOUND, 409 ITEM_LAST_ROLE, 409 ITEM_ROLE_IN_USE (HOLD_BALANCE, OPEN_QC, OPEN_PO, OPEN_WORK_ORDER, RECIPE_COMPONENT, FG_DESTINATION_OPEN), 409 PRODEV_OPEN_MEMBER. Permission: inventory:fg:delete."
+              }
             }
           ]
         },
@@ -13753,6 +13713,466 @@
                 "description": "PO read permissions. Up to 100 comma-separated PO line slugs; returns the Projection names of each line's Prodev allocations (BR11)."
               },
               "response": []
+            },
+            {
+              "name": "General Receipt \u2014 Receive",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"7b7f0f3e-4c2a-4d57-9a53-5f4c1f6d2a10\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"po-2026-0001-item-1\",\n      \"qty\": 3\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/po-2026-0001/general-receipts",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "po-2026-0001",
+                    "general-receipts"
+                  ]
+                },
+                "description": "POST /:slug/general-receipts \u2014 terima baris barang umum tanpa QC dan tanpa posting stok (IM25). Body RequestPurchaseOrderGeneralReceiptSchema: idempotency_key (UUID), receipt_date, notes, items[{po_item_slug, qty}]. Replay dengan key yang sama mengembalikan hasil pertama (S11). Error: 409 jika kunci sama dengan payload beda, 422 baris bukan barang umum atau qty melebihi sisa. Permission: kunci write kategori PO (purchase:po:<kategori>:write)."
+              }
+            },
+            {
+              "name": "General Receipt \u2014 Reverse",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"0f1d6a52-2f0e-4a46-8b3e-6a4f4f1b7c21\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/po-2026-0001/general-receipts/po-2026-0001-gr-1/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "po-2026-0001",
+                    "general-receipts",
+                    "po-2026-0001-gr-1",
+                    "reverse"
+                  ]
+                },
+                "description": "POST /:slug/general-receipts/:receipt_slug/reverse \u2014 batalkan seluruh penerimaan dengan alasan. Satu efek per penerimaan; pembatalan kedua 409. Body: reason (maks 500), idempotency_key (UUID). Permission: kunci write kategori PO."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Items",
+          "item": [
+            {
+              "name": "PO Item Options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/items/options?supplier_slug=pt-contoh&search=kertas&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "items",
+                    "options"
+                  ],
+                  "query": [
+                    {
+                      "key": "supplier_slug",
+                      "value": "pt-contoh"
+                    },
+                    {
+                      "key": "search",
+                      "value": "kertas"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "GET /api/app/purchase/items/options \u2014 picker baris PO untuk RM, FG, dan barang umum. Query supplier_slug, search, page (mulai 1), take (maks 100). Response 200: { items, total, page, take, query }; item DISCONTINUE tampil tetapi ditolak saat simpan (ITEM_DISCONTINUED). 400 untuk query tidak valid. Permission: salah satu purchase:po:{fragrance,import,local}:read."
+              }
+            }
+          ]
+        },
+        {
+          "name": "General Items",
+          "item": [
+            {
+              "name": "List General Items",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "GET / \u2014 daftar barang umum (paged, take maks 100). Permission: inventory:item:read."
+              }
+            },
+            {
+              "name": "Detail General Item",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/amplop-a4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "amplop-a4"
+                  ]
+                },
+                "description": "GET /:slug \u2014 detail barang umum. Item berperan dijawab 404 (IM27). Permission: inventory:item:read."
+              }
+            },
+            {
+              "name": "Create General Item",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sku\": \"AMP-A4\",\n  \"name\": \"Amplop A4\",\n  \"unit\": \"pcs\",\n  \"category\": \"ATK\",\n  \"status\": \"ACTIVE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items"
+                  ]
+                },
+                "description": "POST / \u2014 buat barang umum (IM24). Body RequestGeneralItemSchema: sku, name, unit, category, status (ACTIVE atau DISCONTINUE). Error: 409 ITEM_SKU_TAKEN, 422 validasi. Permission: inventory:item:write."
+              }
+            },
+            {
+              "name": "Update General Item",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Amplop A4 Putih\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/amplop-a4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "amplop-a4"
+                  ]
+                },
+                "description": "PATCH /:slug \u2014 ubah barang umum (body parsial). Permission: inventory:item:write."
+              }
+            },
+            {
+              "name": "Change Status General Item",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"DISCONTINUE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/status/amplop-a4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "status",
+                    "amplop-a4"
+                  ]
+                },
+                "description": "PATCH /status/:slug \u2014 ubah status (ACTIVE atau DISCONTINUE; NEW_LAUNCHING ditolak, IM27). Permission: inventory:item:write."
+              }
+            },
+            {
+              "name": "Trash General Item",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/amplop-a4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "amplop-a4"
+                  ]
+                },
+                "description": "DELETE /:slug \u2014 pindahkan ke Sampah. Permission: inventory:item:delete."
+              }
+            },
+            {
+              "name": "Restore General Item",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/restore/amplop-a4",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "restore",
+                    "amplop-a4"
+                  ]
+                },
+                "description": "PATCH /restore/:slug \u2014 pulihkan dari Sampah. Permission: inventory:item:delete."
+              }
+            },
+            {
+              "name": "Clean Trash General Items",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/clean",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "clean"
+                  ]
+                },
+                "description": "DELETE /clean \u2014 hapus permanen item di Sampah yang tidak punya referensi restrict; SKU tetap tercatat di registry (AC22). Permission: inventory:item:delete."
+              }
+            },
+            {
+              "name": "General Item Suppliers \u2014 Read",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/amplop-a4/suppliers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "amplop-a4",
+                    "suppliers"
+                  ]
+                },
+                "description": "GET /:slug/suppliers \u2014 supplier dan harga (IM26). Permission: inventory:item:read."
+              }
+            },
+            {
+              "name": "General Item Suppliers \u2014 Replace",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"suppliers\": []\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/general-items/amplop-a4/suppliers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "general-items",
+                    "amplop-a4",
+                    "suppliers"
+                  ]
+                },
+                "description": "PUT /:slug/suppliers \u2014 ganti baris supplier dan harga (paling banyak satu preferred). Permission: inventory:item:write."
+              }
             }
           ]
         }
@@ -13921,7 +14341,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. Groups with ACTIVE or FAVOURITE members."
+                "description": "prodev:manage. Groups with ACTIVE members."
               },
               "response": []
             },
