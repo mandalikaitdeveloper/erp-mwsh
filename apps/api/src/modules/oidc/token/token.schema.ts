@@ -8,13 +8,3 @@ export const TokenRequestSchema = z.object({
     code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
 });
 export type TokenRequestDTO = z.input<typeof TokenRequestSchema>;
-
-export type TokenResponse = {
-    access_token: string;
-    id_token: string;
-    token_type: "Bearer";
-    expires_in: number;
-};
-
-// The response plus the audit text for the controller: only a controller writes the activity row (R002).
-export type TokenResult = { response: TokenResponse; audit: { email: string; description: string } };

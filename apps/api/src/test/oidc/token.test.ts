@@ -308,6 +308,7 @@ describe("token endpoint: rate limits", () => {
         expect(limited.headers.get("Cache-Control")).toBe("no-store");
         expect(await body(limited)).toMatchObject({ error: "temporarily_unavailable" });
         expect((await exchange("unknown-code", other)).status).toBe(400);
+        expect(await redisClient.ttl(`oidc:token-rate:${drp.code}`)).toBeGreaterThan(0);
     });
 
     test("repeated failed client auth from one IP reaches 429, while a valid client from the same IP is still served", async () => {
@@ -321,6 +322,9 @@ describe("token endpoint: rate limits", () => {
         expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
         expect(await body(blocked)).toMatchObject({ error: "temporarily_unavailable" });
         expect(served.status).toBe(200);
+        const failKeys = await redisClient.keys("oidc:authfail:*");
+        expect(failKeys.length).toBe(1);
+        expect(await redisClient.ttl(failKeys[0] ?? "")).toBeGreaterThan(0);
     });
 });
 

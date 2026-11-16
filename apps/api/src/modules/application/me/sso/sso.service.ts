@@ -4,6 +4,7 @@ import { redisClient } from "../../../../config/redis.js";
 import { ForbiddenError, ServiceUnavailableError, TooManyRequestsError, UnauthorizedError, ValidationError } from "../../../../lib/errors.js";
 import { logActivityFor } from "../../../../lib/activity-logger.js";
 import { logger } from "../../../../lib/logger.js";
+import { countWithinWindow } from "../../../../lib/rate-counter.js";
 import { AUTH_CODE_TTL_SEC, authCodeKey, newAuthCode, type AuthCodePayload } from "../../../../lib/oidc-code.js";
 import {
     RequestSsoAuthorizeSchema,
@@ -36,10 +37,8 @@ export const AUTHORIZE_RATE_MAX = 20;
 export const AUTHORIZE_RATE_WINDOW_SEC = 60;
 
 export async function assertAuthorizeRateLimit(accountId: string): Promise<void> {
-    const key = `ratelimit:sso-authorize:${accountId}`;
-    const attempts = await redisClient.incr(key);
-    if (attempts === 1) await redisClient.expire(key, AUTHORIZE_RATE_WINDOW_SEC);
-    if (attempts > AUTHORIZE_RATE_MAX) throw new TooManyRequestsError("Terlalu banyak permintaan login aplikasi. Coba lagi nanti.");
+    const { count } = await countWithinWindow(`ratelimit:sso-authorize:${accountId}`, AUTHORIZE_RATE_WINDOW_SEC);
+    if (count > AUTHORIZE_RATE_MAX) throw new TooManyRequestsError("Terlalu banyak permintaan login aplikasi. Coba lagi nanti.");
 }
 
 // The audit text is for the controller: it writes the BR8 row of an issued code. A refusal throws, so the service

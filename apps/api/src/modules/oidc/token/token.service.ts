@@ -4,10 +4,11 @@ import { env } from "../../../config/env.js";
 import { redisClient } from "../../../config/redis.js";
 import { hashIntegrationSecret, parseSsoSecret } from "../../../lib/integration-key.js";
 import { logger } from "../../../lib/logger.js";
+import { countWithinWindow } from "../../../lib/rate-counter.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
-import { TokenRequestSchema, type TokenResult } from "./token.schema.js";
+import { TokenRequestSchema } from "./token.schema.js";
 
 // OAuth 2.0 error (RFC 6749 §5.2). The token endpoint answers in this format, not in the ERP envelope.
 export class OAuthError extends Error {
@@ -21,6 +22,17 @@ export class OAuthError extends Error {
     }
 }
 
+// Internal types of the token endpoint, kept out of the *.schema.ts contract files (BSEC004).
+export type TokenResponse = {
+    access_token: string;
+    id_token: string;
+    token_type: "Bearer";
+    expires_in: number;
+};
+
+// The response plus the audit text for the controller: only a controller writes the activity row (R002).
+export type TokenResult = { response: TokenResponse; audit: { email: string; description: string } };
+
 export const ID_TOKEN_TTL_SEC = 300;
 const USED_CODE_TTL_SEC = 600;
 // Failed client authentication per IP and window. A valid client is never counted here.
@@ -32,11 +44,8 @@ const usedCodeKey = (code: string): string => `${authCodeKey(code)}:used`;
 type AuthenticatedClient = { id: string; code: string; secretId: string };
 
 const rejectClient = async (ip: string): Promise<never> => {
-    const key = `oidc:authfail:${ip}`;
-    const failures = await redisClient.incr(key);
-    if (failures === 1) await redisClient.expire(key, RATE_WINDOW_SEC);
-    if (failures > FAILED_CLIENT_AUTH_MAX) {
-        const ttl = await redisClient.ttl(key);
+    const { count, ttl } = await countWithinWindow(`oidc:authfail:${ip}`, RATE_WINDOW_SEC);
+    if (count > FAILED_CLIENT_AUTH_MAX) {
         throw new OAuthError("temporarily_unavailable", "Too many failed client authentications", 429, ttl > 0 ? ttl : RATE_WINDOW_SEC);
     }
     throw new OAuthError("invalid_client", "Client authentication failed", 401);
@@ -80,11 +89,8 @@ async function authenticateClient(authorization: string | undefined, ip: string)
 }
 
 async function assertClientRateLimit(clientCode: string): Promise<void> {
-    const key = `oidc:token-rate:${clientCode}`;
-    const requests = await redisClient.incr(key);
-    if (requests === 1) await redisClient.expire(key, RATE_WINDOW_SEC);
-    if (requests > env.OIDC_TOKEN_RATE_LIMIT_PER_MIN) {
-        const ttl = await redisClient.ttl(key);
+    const { count, ttl } = await countWithinWindow(`oidc:token-rate:${clientCode}`, RATE_WINDOW_SEC);
+    if (count > env.OIDC_TOKEN_RATE_LIMIT_PER_MIN) {
         throw new OAuthError("temporarily_unavailable", "Too many token requests", 429, ttl > 0 ? ttl : RATE_WINDOW_SEC);
     }
 }

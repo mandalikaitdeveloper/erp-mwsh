@@ -151,6 +151,7 @@ describe("POST /api/app/me/sso/authorize", () => {
         expect(limited.status).toBe(429);
         expect(limited.headers.get("Retry-After")).toBe("60");
         expect((await authorizeAs(plainToken, body({ client_id: "it_nobody" }))).status).toBe(422);
+        expect(await redisClient.ttl(`ratelimit:sso-authorize:${keyedId}`)).toBeGreaterThan(0);
     });
 });
 
