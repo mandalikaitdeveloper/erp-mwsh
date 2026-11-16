@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SsoAppGroup } from "@/features/me/sso/components/sso-app-group";
 import { useNavigation } from "./use.navigation";
 import { navigationTarget } from "./navigation-target";
 import {
@@ -244,6 +245,7 @@ export function SidebarNav({
                     />
                 </div>
             ))}
+            <SsoAppGroup collapsed={collapsed} />
         </nav>
     );
 }
