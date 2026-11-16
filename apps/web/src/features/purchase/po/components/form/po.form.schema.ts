@@ -4,7 +4,7 @@ import {
     PurchaseOrderPaymentTermInputSchema,
     RequestPurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
-import { PurchaseChargeTreatmentEnumSchema } from "@erp/shared/enums";
+import { ItemKindEnumSchema, PurchaseChargeTreatmentEnumSchema } from "@erp/shared/enums";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 
 const numericText = (requiredMessage: string, decimals = 2) => z.string().trim().min(1, requiredMessage)
@@ -27,6 +27,15 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
     // FE-only: the line item has the FG role (a dual-role item such as Kertas Tester); it decides whether FG warehouses are offered.
     fg_role: z.boolean().optional(),
+    // FE-only: the option of the stored line item (from the PO detail). The picker is paged, so the stored
+    // item can sit outside the loaded pages; this keeps its label visible. Never sent (FD04, FU04).
+    pinned_item: z.object({
+        slug: z.string(),
+        sku: z.string(),
+        name: z.string(),
+        unit: z.string().nullable(),
+        item_kind: ItemKindEnumSchema,
+    }).nullable().optional(),
     // FE-only: open Work Order quantity of the line (`item_extras[<item slug>].wo_open_qty`). A line with a Work Order
     // allocation whose quantity differs from it needs a reason (BR6). The server gate decides; this is the hint.
     wo_open_qty: z.number().nonnegative().nullable().optional(),
