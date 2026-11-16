@@ -1,4 +1,4 @@
-# L172 — Audit source reads, not only imports
+# L174 — Audit source reads, not only imports
 
 Date: 2026-11-15 · Area: process · Source: review · Status: active
 Keywords: audit, import, Bun.file, readFileSync, N9, test-mapping, plan

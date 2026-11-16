@@ -1,4 +1,4 @@
-# L174 — A fix that flips an existing test expectation stops for a decision
+# L176 — A fix that flips an existing test expectation stops for a decision
 
 Date: 2026-11-16 · Area: process · Source: review · Status: active
 Keywords: fix worker, disposition, test expectation, behavior change, review finding, orchestrator, L022

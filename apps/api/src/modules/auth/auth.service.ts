@@ -305,7 +305,8 @@ export async function logout(rawToken: string | undefined): Promise<string | und
         }
         const account = await tx.account.findUnique({ where: { id: record.account_id } });
         if (!account) return undefined;
-        // C3: Revoke (soft-delete) instead of hard-delete — preserves audit trail
+        // C3: Revoke instead of delete: reuse detection needs the row until it expires. The cleanup job
+        // deletes the row REFRESH_TOKEN_RETENTION_DAYS (default 30) after expires_at.
         await tx.refreshToken.updateMany({
             where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
             data: { revoked_at: new Date() },

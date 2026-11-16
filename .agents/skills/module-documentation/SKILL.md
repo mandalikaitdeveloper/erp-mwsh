@@ -59,7 +59,7 @@ create a module folder.
 3. **Mark the status of each item:** `implemented`, `planned (<plan path>)`, or `removed`. An
    agent must see what exists today. The `Status` column of `docs/modules/README.md` uses the
    product vocabulary of `docs/prd/README.md` (`idea` … `implemented`).
-4. **Diagrams are Mermaid** (`erDiagram`, `stateDiagram-v2`, `sequenceDiagram`, `flowchart`). Never write a semicolon inside a Mermaid statement; use a comma, because Mermaid ends the statement there (L171).
+4. **Diagrams are Mermaid** (`erDiagram`, `stateDiagram-v2`, `sequenceDiagram`, `flowchart`). Never write a semicolon inside a Mermaid statement; use a comma, because Mermaid ends the statement there (L173).
    No images. `ui.md` may add one `wireframe` fenced block per screen
    (`design-board/references/wireframe.md`). `design-board` renders both.
 5. **SOP decisions only.** `README.md` has a short `SOP decisions` table. List only the rules

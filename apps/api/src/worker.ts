@@ -32,6 +32,8 @@ import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
 import { createSsoLogoutWorker } from './modules/oidc/queue/sso-logout.worker.js';
 import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.js';
 import { bootstrapSsoSessionCleanup } from './queues/sso-session.queue.js';
+import { createRefreshTokenCleanupWorker } from './modules/auth/cleanup/cleanup.worker.js';
+import { bootstrapRefreshTokenCleanup } from './modules/auth/cleanup/cleanup.queue.js';
 
 const workers: Worker[] = [];
 
@@ -111,6 +113,13 @@ enqueueItemSheetRekey().catch((error: unknown) =>
 attachWorkerLogging(QUEUES.ITEM_RETENTION, createItemRetentionWorker());
 bootstrapItemRetention().catch((error: unknown) =>
   logger.error('Item retention bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+
+attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());
+bootstrapRefreshTokenCleanup().catch((error: unknown) =>
+  logger.error('Refresh token cleanup bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );
