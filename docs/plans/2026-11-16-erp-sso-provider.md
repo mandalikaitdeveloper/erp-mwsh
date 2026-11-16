@@ -142,6 +142,12 @@ The user owns the server deploy. Constraints only:
 - Base commit: `PENDING`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
 
+## GitHub
+
+- Milestone: #22
+- Issues: contract #334, be #335, fe #336, docs #337, qa #338
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` is off, `POLICY.md`)
+
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
