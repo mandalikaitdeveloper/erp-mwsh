@@ -2429,9 +2429,18 @@ model IntegrationClient {
   created_at  DateTime                @default(now())
   updated_at  DateTime                @updatedAt
 
+  // SSO provider. CHECK (sso_enabled needs sso_access_permission and one redirect URI) lives in the migration.
+  sso_enabled                Boolean  @default(false)
+  sso_access_permission      String?  @db.VarChar(100)
+  sso_redirect_uris          String[] @default([])
+  sso_backchannel_logout_uri String?  @db.VarChar(500)
+  sso_launch_url             String?  @db.VarChar(500)
+
   api_keys        IntegrationApiKey[]
   stock_documents IntegrationStockDocument[]
   stock_locations IntegrationStockLocation[]
+  sso_secrets     IntegrationSsoSecret[]
+  sso_sessions    SsoSession[]
 
   @@index([status, name])
   @@index([updated_at])
@@ -2456,6 +2465,54 @@ model IntegrationApiKey {
 
   @@index([client_id, revoked_at])
   @@map("integration_api_keys")
+}
+
+// Client secret for the SSO token endpoint. Revoked, never deleted.
+model IntegrationSsoSecret {
+  id            String    @id @default(uuid())
+  client_id     String
+  secret_prefix String    @unique @db.VarChar(16)
+  secret_hash   String    @unique @db.Char(64)
+  label         String    @db.VarChar(100)
+  revoked_at    DateTime?
+  revoked_by    String?   @db.VarChar(100)
+  last_used_at  DateTime?
+  created_by    String    @db.VarChar(100)
+  created_at    DateTime  @default(now())
+
+  client IntegrationClient @relation(fields: [client_id], references: [id], onDelete: Restrict)
+
+  @@index([client_id, revoked_at])
+  @@map("integration_sso_secrets")
+}
+
+enum SsoLogoutStatus {
+  NONE
+  PENDING
+  SENT
+  FAILED
+}
+
+// One row per ID token issued. subject is the account id with no FK, so an account hard delete
+// cannot remove a row whose logout is still pending. Rows ended over 30 days ago are purged.
+model SsoSession {
+  id                  String          @id @default(uuid())
+  sid                 String          @unique @db.VarChar(64)
+  client_id           String
+  subject             String          @db.VarChar(36)
+  erp_family_id       String          @db.VarChar(32)
+  created_at          DateTime        @default(now())
+  ended_at            DateTime?
+  logout_status       SsoLogoutStatus @default(NONE)
+  logout_attempted_at DateTime?
+
+  client IntegrationClient @relation(fields: [client_id], references: [id], onDelete: Restrict)
+
+  @@index([client_id])
+  @@index([erp_family_id, ended_at])
+  @@index([subject, ended_at])
+  @@index([ended_at])
+  @@map("sso_sessions")
 }
 
 // Values equal the wire values of POST /api/integration/v1/stock-documents.

@@ -117,7 +117,7 @@ Findings:
   evidence: NEW. AC12 meminta contoh benturan alias berhenti pada BF-P6. Canonical slug contoh tetap berbeda; pelanggarannya BF-P9 (`data.md:152`). Diagram release juga masih menyebut BF-P1..P7 (`flow.md:48`).
   fix: Ubah AC12 menjadi BF-P9. Sertakan seluruh precondition pada diagram release.
 
-Coverage: Kelima dokumen item-master, ADR 0006, seluruh impact checklist sebagai coverage list, vocabulary product-context, review/disposisi r2, AGENTS.md, dan CLAUDE.md diperiksa. Katalog backend/frontend, D rules, schema-design, serta DESIGN bagian Screen Patterns diterapkan. Klaim schema, FK, ledger, issuance, supplier guard, Prodev, forecast RM, QC handover, integration catalog, cache, sheet, dan form dicocokkan dengan sumber. Aturan FG P1–P15/F1–F3, PS1–PS8, anchor BR5/BR8 beserta dependensinya, QC BR1–BR8, dan Prodev BR12 diperiksa.
+Coverage: Kelima dokumen item-master, ADR 0007, seluruh impact checklist sebagai coverage list, vocabulary product-context, review/disposisi r2, AGENTS.md, dan CLAUDE.md diperiksa. Katalog backend/frontend, D rules, schema-design, serta DESIGN bagian Screen Patterns diterapkan. Klaim schema, FK, ledger, issuance, supplier guard, Prodev, forecast RM, QC handover, integration catalog, cache, sheet, dan form dicocokkan dengan sumber. Aturan FG P1–P15/F1–F3, PS1–PS8, anchor BR5/BR8 beserta dependensinya, QC BR1–BR8, dan Prodev BR12 diperiksa.
 
 - Idempotency: not found — kontrak ledger, issuance, dan QC diperiksa; implementasi baru belum tersedia.
 - Race conditions: found — F30; protokol item lock dan document lock diperiksa.

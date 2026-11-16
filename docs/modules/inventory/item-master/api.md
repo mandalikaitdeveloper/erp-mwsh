@@ -88,6 +88,14 @@ Add the four role endpoints under `inventory` → `item-master`; mark `paired-rm
 
 General receipt endpoints: see [flow.md#po-receipt-by-item-kind-im25](flow.md#po-receipt-by-item-kind-im25).
 
+PO line item picker (IM15). The PO line editor needs one paged list of every item kind that a supplier sells; three separate lists cannot be merged and paged in the browser (FU06).
+
+| Method + path | Permission | Success | Status |
+|---|---|---|---|
+| `GET /api/app/purchase/items/options` (query `supplier_slug`, `search`, `page`, `take` max 100) | any PO category read key (`purchase:po:{fragrance,import,local}:read`), as the PO screens | 200 (paged) | planned |
+
+Each row: `slug`, `sku`, `name`, `unit`, `item_kind` (`ROLE`, `GENERAL`), `roles`, and the `suppliers[]` price rows with the IM19 filters applied. Live items only; a `DISCONTINUE` item is listed but refused on save (IM15).
+
 Supplier prices of FG-only and general items (IM26). The body reuses `RequestSupplierMaterialsSchema` (at most one preferred); reads apply the IM19 supplier and price filters; writes apply the fragrance guard after the item lock.
 
 | Method + path | Permission | Success | Status |

@@ -1,17 +1,19 @@
 import { Prisma, type IntegrationClientStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { env } from "../../../config/env.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
-import { generateIntegrationKey } from "../../../lib/integration-key.js";
+import { generateIntegrationKey, generateSsoSecret } from "../../../lib/integration-key.js";
 import { bumpIntegrationAuthGeneration } from "../../../lib/integration-auth-registry.js";
 import { isPrismaNotFoundError, isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import {
-    MAX_ACTIVE_INTEGRATION_KEYS, isIntegrationScope,
+    MAX_ACTIVE_INTEGRATION_KEYS, MAX_ACTIVE_INTEGRATION_SSO_SECRETS, isIntegrationScope,
     type IntegrationApiKeyStatusDTO, type QueryIntegrationClientDTO, type QueryIntegrationStockLocationOptionDTO,
     type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO,
     type ResponseIntegrationApiKeyDTO, type ResponseIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
-    type ResponseIntegrationStockLocationOptionDTO, type ResponseIntegrationStockOutletDTO,
+    type RequestIntegrationSsoSecretDTO, type RequestIntegrationSsoSettingsDTO, type ResponseIntegrationSsoSecretCreatedDTO,
+    type ResponseIntegrationSsoSecretDTO, type ResponseIntegrationStockLocationOptionDTO, type ResponseIntegrationStockOutletDTO,
 } from "./integration-client.schema.js";
 
 const NOT_FOUND = "Client integrasi tidak ditemukan";
@@ -31,9 +33,18 @@ const CLIENT_INCLUDE = {
             last_used_at: true, last_used_ip: true, created_by: true, created_at: true,
         },
     },
+    sso_secrets: {
+        orderBy: { created_at: "desc" },
+        // secret_hash is never selected: the admin response never needs it.
+        select: {
+            secret_prefix: true, label: true, revoked_at: true, revoked_by: true,
+            last_used_at: true, created_by: true, created_at: true,
+        },
+    },
 } satisfies Prisma.IntegrationClientInclude;
 type ClientRow = Prisma.IntegrationClientGetPayload<{ include: typeof CLIENT_INCLUDE }>;
 type KeyRow = ClientRow["api_keys"][number];
+type SsoSecretRow = ClientRow["sso_secrets"][number];
 
 const keyStatus = (key: Pick<KeyRow, "revoked_at" | "expires_at">, now: Date): IntegrationApiKeyStatusDTO =>
     key.revoked_at ? "REVOKED" : key.expires_at && key.expires_at <= now ? "EXPIRED" : "ACTIVE";
@@ -42,6 +53,12 @@ const toKeyDTO = (key: KeyRow, now: Date): ResponseIntegrationApiKeyDTO => ({
     key_prefix: key.key_prefix, label: key.label, status: keyStatus(key, now),
     expires_at: key.expires_at, revoked_at: key.revoked_at, revoked_by: key.revoked_by,
     last_used_at: key.last_used_at, last_used_ip: key.last_used_ip, created_by: key.created_by, created_at: key.created_at,
+});
+
+const toSsoSecretDTO = (secret: SsoSecretRow): ResponseIntegrationSsoSecretDTO => ({
+    secret_prefix: secret.secret_prefix, label: secret.label, status: secret.revoked_at ? "REVOKED" : "ACTIVE",
+    revoked_at: secret.revoked_at, revoked_by: secret.revoked_by, last_used_at: secret.last_used_at,
+    created_by: secret.created_by, created_at: secret.created_at,
 });
 
 const toClientDTO = (row: ClientRow): ResponseIntegrationClientDTO => {
@@ -160,6 +177,12 @@ async function applyStockOutlets(
 const toClientDetailDTO = async (db: Prisma.TransactionClient, row: ClientRow): Promise<ResponseIntegrationClientDetailDTO> => ({
     ...toClientDTO(row),
     stock_outlets: await activeStockOutlets(db, row.id),
+    sso_enabled: row.sso_enabled,
+    sso_access_permission: row.sso_access_permission,
+    sso_redirect_uris: row.sso_redirect_uris,
+    sso_backchannel_logout_uri: row.sso_backchannel_logout_uri,
+    sso_launch_url: row.sso_launch_url,
+    sso_secrets: row.sso_secrets.map(toSsoSecretDTO),
 });
 
 const blankToNull = (value: string | null | undefined): string | null | undefined =>
@@ -362,5 +385,84 @@ export const revokeKey = async (code: string, prefix: string, actorEmail: string
         if (result.count === 0) throw new ConflictError(KEY_REVOKED, "INTEGRATION_KEY_REVOKED");
     });
     await bumpIntegrationAuthGeneration();
+    return detail(code);
+};
+
+const SSO_SECRET_NOT_FOUND = "SSO secret tidak ditemukan";
+
+// N3, service part: the shared schema allows http://localhost; production does not.
+const assertSsoUrlsForEnvironment = (data: RequestIntegrationSsoSettingsDTO): void => {
+    if (!env.isProduction) return;
+    const fields = [
+        ["sso_redirect_uris", data.sso_redirect_uris],
+        ["sso_backchannel_logout_uri", data.sso_backchannel_logout_uri ? [data.sso_backchannel_logout_uri] : []],
+        ["sso_launch_url", data.sso_launch_url ? [data.sso_launch_url] : []],
+    ] as const;
+    const issues = fields
+        .filter(([, urls]) => urls.some((url) => !url.startsWith("https://")))
+        .map(([field]) => ({ code: "custom", path: [field], message: "URL harus https" }));
+    if (issues.length > 0) throw new ValidationError("Validasi gagal", issues);
+};
+
+export const updateSso = async (code: string, data: RequestIntegrationSsoSettingsDTO, actorEmail: string): Promise<ResponseIntegrationClientDetailDTO> => {
+    assertSsoUrlsForEnvironment(data);
+    try {
+        const row = await prisma.integrationClient.update({
+            where: { code },
+            data: {
+                sso_enabled: data.sso_enabled,
+                sso_access_permission: data.sso_access_permission ?? null,
+                sso_redirect_uris: data.sso_redirect_uris,
+                sso_backchannel_logout_uri: blankToNull(data.sso_backchannel_logout_uri) ?? null,
+                sso_launch_url: blankToNull(data.sso_launch_url) ?? null,
+                updated_by: actorEmail,
+            },
+            include: CLIENT_INCLUDE,
+        });
+        return await toClientDetailDTO(prisma, row);
+    } catch (error) {
+        if (isPrismaNotFoundError(error)) throw new NotFoundError(NOT_FOUND);
+        throw error;
+    }
+};
+
+const insertSsoSecretWithinCap = async (code: string, data: RequestIntegrationSsoSecretDTO, actorEmail: string): Promise<ResponseIntegrationSsoSecretCreatedDTO> => {
+    const generated = generateSsoSecret();
+    const row = await prisma.$transaction(async (tx) => {
+        // Row lock on the client serializes parallel creates (D14, no check-then-act race on the cap).
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM integration_clients WHERE code = ${code} FOR UPDATE`;
+        const client = locked[0];
+        if (!client) throw new NotFoundError(NOT_FOUND);
+        const active = await tx.integrationSsoSecret.count({ where: { client_id: client.id, revoked_at: null } });
+        if (active >= MAX_ACTIVE_INTEGRATION_SSO_SECRETS) {
+            throw new ConflictError(`Maksimal ${MAX_ACTIVE_INTEGRATION_SSO_SECRETS} SSO secret aktif per client; revoke secret lama terlebih dahulu`);
+        }
+        return tx.integrationSsoSecret.create({
+            data: { client_id: client.id, secret_prefix: generated.prefix, secret_hash: generated.hash, label: data.label.trim(), created_by: actorEmail },
+        });
+    });
+    return { ...toSsoSecretDTO(row), client_id: code, client_secret: generated.clientSecret };
+};
+
+export const createSsoSecret = async (code: string, data: RequestIntegrationSsoSecretDTO, actorEmail: string): Promise<ResponseIntegrationSsoSecretCreatedDTO> => {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await insertSsoSecretWithinCap(code, data, actorEmail);
+        } catch (error) {
+            // A random prefix collision (36^8) is very rare; retry with a new secret.
+            if (isPrismaUniqueError(error) && attempt < KEY_PREFIX_ATTEMPTS) continue;
+            throw error;
+        }
+    }
+};
+
+export const revokeSsoSecret = async (code: string, prefix: string, actorEmail: string): Promise<ResponseIntegrationClientDetailDTO> => {
+    const secret = await prisma.integrationSsoSecret.findFirst({ where: { secret_prefix: prefix, client: { code } }, select: { id: true } });
+    if (!secret) throw new NotFoundError(SSO_SECRET_NOT_FOUND);
+    // The where guard makes a second revoke a no-op: the first revoked_at and revoked_by stay.
+    await prisma.integrationSsoSecret.updateMany({
+        where: { id: secret.id, revoked_at: null },
+        data: { revoked_at: new Date(), revoked_by: actorEmail },
+    });
     return detail(code);
 };

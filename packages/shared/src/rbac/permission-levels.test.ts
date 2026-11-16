@@ -39,3 +39,12 @@ describe("permission levels", () => {
         expect(PERMISSION_LEVEL_OVERRIDES["prodev:manage"]?.level).toBe("manage");
     });
 });
+
+describe("sso:drp:access level", () => {
+    test("is view by an override with a reason, though the default by its last segment is full", () => {
+        expect(defaultPermissionLevel("sso:drp:access")).toBe("full");
+        expect(permissionLevel("sso:drp:access")).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["sso:drp:access"]?.level).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["sso:drp:access"]?.reason.trim().length).toBeGreaterThan(10);
+    });
+});

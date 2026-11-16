@@ -14,5 +14,6 @@ The first three records describe the stack that existed when this flow was adopt
 | [0003 Background jobs](0003-jobs.md) | Accepted (recorded 2026-10-19) | Redis + BullMQ; queue names in one registry; Redis locks for long runs |
 | [0004 Brand per deployment](0004-brand-per-deployment.md) | Accepted (2026-10-23) | The web app reads the brand name and initial from build-time `VITE_BRAND_*` through `src/lib/brand.ts`; neutral `ERP` fallback |
 | [0005 Dependency direction and injection](0005-dependency-direction.md) | Accepted (2026-11-05) | Functional services take `db: Prisma.TransactionClient = prisma`; no repository ports, use-case classes, or DI container; R011 checks `tx` in `$transaction` callbacks |
-| [0006 Item master with role tables](0006-item-master.md) | Accepted (2026-11-15) | One `items` table with FG and RM role tables; one stock balance per item; old FG and RM tables stay as frozen history |
+| [0006 ERP as OpenID Connect provider](0006-erp-oidc-provider.md) | Accepted (2026-11-16) | ERP issues ES256 ID tokens to satellite apps (authorization code + PKCE, confidential clients) with a small provider on `jose`; authorize step on the ERP web page; back-channel logout by BullMQ |
+| [0007 Item master with role tables](0007-item-master.md) | Accepted (2026-11-15) | One `items` table with FG and RM role tables; one stock balance per item; old FG and RM tables stay as frozen history |
 | Organization or tenant isolation | **Open** | See `AGENTS.md` → Open decisions. Input: `docs/product-context.md` |

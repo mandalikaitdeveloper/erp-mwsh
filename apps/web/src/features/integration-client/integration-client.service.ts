@@ -2,8 +2,9 @@ import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
     QueryIntegrationClientDTO, QueryIntegrationStockLocationOptionDTO, RequestIntegrationApiKeyDTO, RequestIntegrationClientDTO,
+    RequestIntegrationSsoSecretDTO, RequestIntegrationSsoSettingsDTO,
     ResponseIntegrationApiKeyCreatedDTO, ResponseIntegrationClientDTO, ResponseIntegrationClientDetailDTO,
-    ResponseIntegrationStockLocationOptionDTO,
+    ResponseIntegrationSsoSecretCreatedDTO, ResponseIntegrationStockLocationOptionDTO,
 } from "@erp/shared/integration/client/client.schema";
 
 const BASE = "/integration-clients";
@@ -29,3 +30,9 @@ export const createKey = (code: string, body: RequestIntegrationApiKeyDTO): Prom
     apiFetch<ResponseIntegrationApiKeyCreatedDTO>(`${BASE}/${code}/keys`, { method: "POST", json: body });
 export const revokeKey = (code: string, prefix: string): Promise<ResponseIntegrationClientDTO> =>
     apiFetch<ResponseIntegrationClientDTO>(`${BASE}/${code}/keys/${prefix}/revoke`, { method: "POST" });
+export const updateSso = (code: string, body: RequestIntegrationSsoSettingsDTO): Promise<ResponseIntegrationClientDetailDTO> =>
+    apiFetch<ResponseIntegrationClientDetailDTO>(`${BASE}/${code}/sso`, { method: "PUT", json: body });
+export const createSsoSecret = (code: string, body: RequestIntegrationSsoSecretDTO): Promise<ResponseIntegrationSsoSecretCreatedDTO> =>
+    apiFetch<ResponseIntegrationSsoSecretCreatedDTO>(`${BASE}/${code}/sso/secrets`, { method: "POST", json: body });
+export const revokeSsoSecret = (code: string, prefix: string): Promise<ResponseIntegrationClientDetailDTO> =>
+    apiFetch<ResponseIntegrationClientDetailDTO>(`${BASE}/${code}/sso/secrets/${prefix}/revoke`, { method: "POST" });

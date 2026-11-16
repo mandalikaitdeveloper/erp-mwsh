@@ -28,6 +28,10 @@ import { createItemSheetRekeyWorker } from './modules/application/inventory/shee
 import { enqueueItemSheetRekey } from './modules/application/inventory/sheet-rekey/sheet-rekey.queue.js';
 import { createItemRetentionWorker } from './modules/application/inventory/item-retention/item-retention.worker.js';
 import { bootstrapItemRetention } from './modules/application/inventory/item-retention/item-retention.queue.js';
+import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
+import { createSsoLogoutWorker } from './modules/oidc/queue/sso-logout.worker.js';
+import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.js';
+import { bootstrapSsoSessionCleanup } from './queues/sso-session.queue.js';
 
 const workers: Worker[] = [];
 
@@ -107,6 +111,15 @@ enqueueItemSheetRekey().catch((error: unknown) =>
 attachWorkerLogging(QUEUES.ITEM_RETENTION, createItemRetentionWorker());
 bootstrapItemRetention().catch((error: unknown) =>
   logger.error('Item retention bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+
+attachWorkerLogging(QUEUES.SSO_SESSION_END, createSsoEndWorker());
+attachWorkerLogging(QUEUES.SSO_BACKCHANNEL_LOGOUT, createSsoLogoutWorker());
+attachWorkerLogging(QUEUES.SSO_SESSION_CLEANUP, createSsoCleanupWorker());
+bootstrapSsoSessionCleanup().catch((error: unknown) =>
+  logger.error('SSO session cleanup bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

@@ -8,8 +8,9 @@ import type { ApiClientError } from "@/lib/api";
 import {
     QueryIntegrationClientSchema,
     type QueryIntegrationClientDTO, type QueryIntegrationStockLocationOptionDTO, type RequestIntegrationApiKeyDTO,
-    type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO,
-    type ResponseIntegrationClientDetailDTO,
+    type RequestIntegrationClientDTO, type RequestIntegrationSsoSecretDTO, type RequestIntegrationSsoSettingsDTO,
+    type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
+    type ResponseIntegrationSsoSecretCreatedDTO,
 } from "@erp/shared/integration/client/client.schema";
 import * as integrationClientService from "./integration-client.service";
 import { INTEGRATION_CLIENT_KEY, integrationClientQueries } from "./integration-client.queries";
@@ -51,7 +52,11 @@ export function useFormIntegrationClient() {
         mutationFn: ({ code, body }) => integrationClientService.update(code, body),
         onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil diperbarui" }); void invalidate(); },
     });
-    return { create, update };
+    const updateSso = useMutation<ResponseIntegrationClientDetailDTO, ApiClientError, { code: string; body: RequestIntegrationSsoSettingsDTO }>({
+        mutationFn: ({ code, body }) => integrationClientService.updateSso(code, body),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Pengaturan SSO disimpan" }); void invalidate(); },
+    });
+    return { create, update, updateSso };
 }
 
 export function useActionIntegrationClient() {
@@ -82,7 +87,18 @@ export function useActionIntegrationClient() {
         onSuccess: () => { setNotif({ title: TITLE, message: "API key dicabut" }); void invalidate(); },
         onError: onError("Gagal mencabut API key"),
     });
-    return { suspend, activate, createKey, revokeKey };
+    // Same as createKey: the plain SSO secret stays in the dialog state only (gcTime 0).
+    const createSsoSecret = useMutation<ResponseIntegrationSsoSecretCreatedDTO, ApiClientError, { code: string; body: RequestIntegrationSsoSecretDTO }>({
+        gcTime: 0,
+        mutationFn: ({ code, body }) => integrationClientService.createSsoSecret(code, body),
+        onSuccess: () => { void invalidate(); },
+    });
+    const revokeSsoSecret = useMutation<ResponseIntegrationClientDetailDTO, ApiClientError, { code: string; prefix: string }>({
+        mutationFn: ({ code, prefix }) => integrationClientService.revokeSsoSecret(code, prefix),
+        onSuccess: () => { setNotif({ title: TITLE, message: "Secret SSO dicabut" }); void invalidate(); },
+        onError: onError("Gagal mencabut secret SSO"),
+    });
+    return { suspend, activate, createKey, revokeKey, createSsoSecret, revokeSsoSecret };
 }
 
 const ROUTE_ID = "/(application)/integration-client/";

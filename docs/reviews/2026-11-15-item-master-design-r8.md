@@ -20,7 +20,7 @@ Findings:
 - id: F2
   severity: medium
   rule: IM2, IM15, D13
-  path: docs/architecture/0006-item-master.md:19
+  path: docs/architecture/0007-item-master.md:19
   evidence: CLOSED. ADR membedakan role item dan general item; :25 mengecualikan PO/supplier dari FK role. README:37 sudah dikoreksi. flow.md:92 memisahkan guard PO/QC. data.md:93,198 memvalidasi target FK aktual serta rantai QC.
   fix: —
 
@@ -66,7 +66,7 @@ Findings:
   evidence: CLOSED. “Deskripsi” dihapus dari form general. Tidak diperlukan penyimpanan description pada item tanpa role.
   fix: —
 
-Coverage: Seluruh saved diff, disposisi r7, lima dokumen modul, ADR 0006, dan konteks reader integrasi, receipt, supplier, serta constraint terkait.
+Coverage: Seluruh saved diff, disposisi r7, lima dokumen modul, ADR 0007, dan konteks reader integrasi, receipt, supplier, serta constraint terkait.
 
 - Idempotency: found — F4.
 - Race conditions: lock order dan unique diperiksa; acceptance HOLD bertentangan, F1.

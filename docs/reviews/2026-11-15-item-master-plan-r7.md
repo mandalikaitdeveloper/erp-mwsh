@@ -55,7 +55,7 @@ Findings:
   severity: low
   rule: IM24, scope consistency
   path: docs/plans/2026-11-15-item-master.md:13
-  evidence: Non-goals masih mencantumkan “non-production purchases”. Perubahan baris 15 memasukkan general items; ADR 0006:55 secara eksplisit memasukkan mesin, perkakas, dan perlengkapan kantor.
+  evidence: Non-goals masih mencantumkan “non-production purchases”. Perubahan baris 15 memasukkan general items; ADR 0007:55 secara eksplisit memasukkan mesin, perkakas, dan perlengkapan kantor.
   fix: Hapus pengecualian pembelian nonproduksi. Pertahankan Purchase Request sebagai non-goal.
 
 Coverage: Diff tersimpan seluruhnya; hunk cocok dengan plan lokal. Dibandingkan IM2, IM15, IM24–IM27, AC18–AC24, AB16–AB18, flow receipt, API general/supplier, UI Barang Umum, dan konteks review r1–r6. Semua task baru memiliki REQUIRED SKILL dan Verification. Owner baru tunggal: backend/shared=`be`; permission-scopes, sidebar, route, dan fitur FE=`fe`; seed permission=T20 milik `be`. Script API dan glob Vitest sesuai direktori serta jenis tes yang direncanakan.
