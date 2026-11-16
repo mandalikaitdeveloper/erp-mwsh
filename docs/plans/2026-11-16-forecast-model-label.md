@@ -127,3 +127,7 @@ Run live browser or E2E steps only after the user approves that verification.
 | QA | T17 | Codex | f974b2a28 | Chrome and A4 PDF preview | 0 | Horizons 1, 2, 4, and 12; both FG and RM PDF layouts. |
 | preflight recovery | T6 | Codex | 411a3d81b | Select a compatible runtime for Prisma and Vitest subprocesses | 0 | Reused lesson L079. |
 | QA sign-off | T19 | User | f974b2a28 | Local Chrome screen and A4 PDF evidence | 0 | User approved the visual QA on 2026-11-17. |
+| CODE records | T19 | Claude Sonnet | 38cac923c | Read-only follow-up | 0 | APPROVED. PRD status and user-signed QA record. |
+| verify | T20 | Codex | f974b2a28 source, 919f3739d records | Backend verification and isolated suite retry | 0 | 5712 API and 1349 shared tests passed. Prisma, migrations, architecture, typechecks, parity, and security passed. Reused L069 for the QC timeout. |
+| verify | T20 | Codex | f974b2a28 source, 919f3739d records | Web gate, UI suite, and diff checks | 0 | 2696 logic and 1847 UI tests passed. Route tree clean. |
+| hand-off | T20 | Codex | 919f3739d | QA PASS and branch readiness | 0 | Ready for PR. Finish locally before push. |

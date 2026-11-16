@@ -42,6 +42,14 @@ The local visual files are in `.design-board/forecast-model-label-qa/`.
 | Backend | [Security review](../reviews/2026-11-17-forecast-model-label-be-security.md) | 0 | PASS |
 | Frontend | [Security review](../reviews/2026-11-17-forecast-model-label-fe-security.md) | 0 | PASS |
 
+## Final verification
+
+- Backend suite: 5,712 passed. The isolated retry resolved one QC architecture timeout.
+- Shared suite: 1,349 passed.
+- Frontend logic: 2,696 passed. Frontend UI: 1,847 passed.
+- API and web type checks, contract parity, and security scan passed.
+- Frontend conventions returned two advisory warnings. The frontend verification passed.
+
 ## Sign-off
 
 Local implementation and visual evidence are available in the feature worktree.
