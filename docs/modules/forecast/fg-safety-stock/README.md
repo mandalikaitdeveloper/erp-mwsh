@@ -1,6 +1,6 @@
 # Forecast — FG safety stock
 
-Status: implemented (2026-11-10)
+Status: implemented (2026-11-10); run horizon on the table implemented 2026-11-17 (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (Forecast FG read, settings, recipe BOM, RM planning), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` (Forecast FG, Others, settings, recipe, RM)
 Base path: `/api/app/forecast`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -72,11 +72,11 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR15 | MoM = (Sales m − Sales m−1) ÷ Sales m−1 × 100, one decimal. A previous month of 0 or less shows "—". | web helper | implemented |
 | BR16 | CSV and print show the Sales History months of the screen when the request names `sales_history_view`. Without it they use `sales_history_months`. | report services | implemented |
 | BR17 | Only `forecast:settings` changes p. Each change writes the activity log and a settings history row. | route; service | implemented |
-| BR18 | The shared Forecast FG horizon (1–12, default 4) is the table horizon of a viewer whose URL has no `horizon`. A `horizon` of the URL (1–12) sets the table, CSV, and print months for that viewer only. It never changes the shared value. (Changed 2026-11-17; before: the page never read a URL horizon.) | service; DB CHECK; web | planned |
+| BR18 | The shared Forecast FG horizon (1–12, default 4) is the table horizon of a viewer whose URL has no `horizon`. A `horizon` of the URL (1–12) sets the table, CSV, and print months for that viewer only. It never changes the shared value. (Changed 2026-11-17; before: the page never read a URL horizon.) | service; DB CHECK; web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
 | BR19 | Only `forecast:horizon-settings` changes the horizon. The change writes the activity log. The global settings form never writes it. | route; service | implemented |
-| BR21 | A global run (submitted without an FG) that completes while the Forecast FG page is open sets the URL `horizon`, `start_month`, and `start_year` to the submitted values, page 1, once per run. This holds also when the dialog was closed or its polling failed and recovered. A per-FG run, a failed run, and a run that completes after the user left the page change none of them. | web | planned |
-| BR22 | The Run dialog fills Horizon with the horizon that the table shows (BR18), not 12. | web | planned |
-| BR23 | The Horizon select shows the table horizon. A holder of `forecast:horizon-settings` who picks a value saves the shared horizon (BR19) and removes the URL `horizon`. The sidebar menu opens the page without a URL horizon. | web | planned |
+| BR21 | A global run (submitted without an FG) that completes while the Forecast FG page is open sets the URL `horizon`, `start_month`, and `start_year` to the submitted values, page 1, once per run. This holds also when the dialog was closed or its polling failed and recovered. A per-FG run, a failed run, and a run that completes after the user left the page change none of them. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
+| BR22 | The Run dialog fills Horizon with the horizon that the table shows (BR18), not 12. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
+| BR23 | The Horizon select shows the table horizon. A holder of `forecast:horizon-settings` who picks a value saves the shared horizon (BR19) and removes the URL `horizon`. The sidebar menu opens the page without a URL horizon. | web | implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`) |
 | BR20 | RM, Recommendation, Recipe BOM, and materials show one Safety Stock column. No default report column list names the outlet or the total. | web; report services | implemented |
 
 ## Acceptance criteria
@@ -101,12 +101,12 @@ Common data for AC1–AC2: stored gross M1 1,000 and M2 900 (PERCENTAGE); Sales 
 | AC13 | PUT settings with p 35 → 422; without `forecast:settings` → 403; an old body keeps p 0. | `settings/settings.routes.test.ts` → "Safety Stock Gudang percentage…" |
 | AC14 | A report with `sales_history_view` 6 while the setting is 3. Then 6 ACT columns. Without the field: 3. | `forecast.safety-addition.test.ts` → "reports and exports show the months…"; `rm/rm-forecast.routes.test.ts` |
 | AC15 | Horizon 4 → 6 by a holder of the key. Then every reader without a URL `horizon` gets 6; the activity log names 6; `forecast:settings` alone gets 403. | `settings/settings.routes.test.ts` → "Forecast FG horizon…" |
-| AC16 | `/forecast?horizon=9` with a shared horizon of 4. Then 9 months load for this viewer, with no horizon PUT. `/forecast` without `horizon` loads 4 months. A URL `horizon=4` with a shared 4 stays 4 after another user saves 6. | `use.forecast.test.tsx`; `forecast-route-loader.test.ts`; browser check |
-| AC18 | Shared horizon 4, table from January 2027. A global run with start March 2027 and horizon 3 completes. Then the URL has `horizon=3&start_month=3&start_year=2027&page=1`, the table shows March–May 2027, and no horizon PUT is sent. | web test; browser check |
-| AC19 | Shared horizon 4. A per-FG run with horizon 3 completes, or a global run with horizon 3 fails. Then the table keeps 4 months and its start period. | web test |
-| AC20 | The URL has `horizon=3`. The Run dialog opens with Horizon 3. Without a URL horizon and with a shared horizon of 4, it opens with 4. | web test |
-| AC22 | A global run with horizon 3. Its status polling fails, the user closes the dialog, and a later poll returns `completed` while the page is open. Then the URL gets `horizon=3` once; a second `completed` poll of the same job changes nothing. If the user left `/forecast` before completion, returning shows the previous view. | web test |
-| AC21 | The URL has `horizon=3`, shared horizon 4. A holder picks 6. Then one horizon PUT with 6 is sent, the URL loses `horizon`, and the table shows 6 months. Without the key the select is disabled and shows 3. | web test |
+| AC16 | `/forecast?horizon=9` with a shared horizon of 4. Then 9 months load for this viewer, with no horizon PUT. `/forecast` without `horizon` loads 4 months. A URL `horizon=4` with a shared 4 stays 4 after another user saves 6. | `use.forecast.test.tsx` → "uses the URL horizon of this viewer…", "keeps a URL horizon equal to the old shared value…"; `forecast-route-loader.test.ts` (3 loader tests); browser check (QA report) |
+| AC18 | Shared horizon 4, table from January 2027. A global run with start March 2027 and horizon 3 completes. Then the URL has `horizon=3&start_month=3&start_year=2027&page=1`, the table shows March–May 2027, and no horizon PUT is sent. | `run-dialog.test.tsx` → "a completed global run reports its horizon…"; `use.forecast.test.tsx` → "applyRunView writes…"; `forecast-list.test.tsx` → "the Run dialog gets the table horizon…"; browser check (QA report) |
+| AC19 | Shared horizon 4. A per-FG run with horizon 3 completes, or a global run with horizon 3 fails. Then the table keeps 4 months and its start period. | `run-dialog.test.tsx` → "a per-FG run and a failed global run do not change the table" |
+| AC20 | The URL has `horizon=3`. The Run dialog opens with Horizon 3. Without a URL horizon and with a shared horizon of 4, it opens with 4. | `run-dialog.test.tsx` → "fills Horizon with the horizon the table shows" |
+| AC21 | The URL has `horizon=3`, shared horizon 4. A holder picks 6. Then one horizon PUT with 6 is sent, the URL loses `horizon`, and the table shows 6 months. Without the key the select is disabled and shows 3. | `use.forecast.test.tsx` → "clearHorizon removes only the URL horizon…"; `forecast-list.test.tsx` → "a saved Horizon pick removes the URL horizon…" |
+| AC22 | A global run with horizon 3. Its status polling fails, the user closes the dialog, and a later poll returns `completed` while the page is open. Then the URL gets `horizon=3` once; a second `completed` poll of the same job changes nothing. If the user left `/forecast` before completion, returning shows the previous view. | `run-dialog.test.tsx` → "a closed dialog whose polling recovers reports once…" |
 | AC17 | An RM report without `columns`. Then one Safety Stock column. | `rm/rm-planning.read.test.ts` → "a report without `columns`…" |
 
 Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/forecast/` (web).
@@ -121,7 +121,7 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 | AB4 | Cross-scope read | Not applicable: forecasts and settings have no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
 | AB5 | Tampered preference | A script stores 999 or markup as the display filter | The value reads as 3; nothing reaches the API unvalidated | FT03, FS03 | `sales-history-view.test.ts` → "falls back to 3…" | implemented |
 | AB6 | Tampered horizon | PUT horizon with 0, 13, 2.5, "6", null, or an extra field | 422; the DB CHECK rejects 13 | S10, H02, D13 | `settings.routes.test.ts` → "Forecast FG horizon…" | implemented |
-| AB7 | Horizon through the URL | A link with `?horizon=12`, or with 0, 13, or "x" | 12 shows for that viewer only; the shared value stays (no PUT). Values outside 1–12 fail the route search validation of `QueryForecastSchema`, as before | BR18 | `use.forecast.test.tsx`; `forecast.queries.test.ts` | planned |
+| AB7 | Horizon through the URL | A link with `?horizon=12`, or with 0, 13, or "x" | 12 shows for that viewer only; the shared value stays (no PUT). Values outside 1–12 fail the route search validation of `QueryForecastSchema`, as before | BR18 | `use.forecast.test.tsx`; `forecast.queries.test.ts`; `forecast-route-loader.test.ts` → "validateSearch keeps no default horizon…" | implemented |
 | AB8 | Unbounded sort | `sortBy=need_produce` on a very large period | 400 above 50,000 candidates, before any load | D09, D10 | `forecast.safety-addition.test.ts` | implemented |
 
 ## SOP decisions
@@ -135,9 +135,9 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 | FD04 | Forecast FG and Others stay paged. The display filter is not URL state | User request: localStorage |
 | FT07, FT03 | The display filter is a feature preference module with a versioned key, not jotai | Repo pattern |
 | FD05 | The Forecast Settings query is always stale | A shared value must not wait 15 minutes |
-| FD04 | The run horizon is the URL `horizon` of `/forecast`; `normalizeForecastQuery` writes no default horizon (planned 2026-11-17) | User answer: per viewer, survives a reload; a missing value must differ from 4 |
-| FA04, FT06 | The Run dialog calls an `onRunCompleted` prop with the submitted values; the page writes the URL through its table state (planned 2026-11-17) | The page owns the URL state; the dialog stays a component |
-| FT05 | Exception: one effect in the Run dialog reports a completed global run to the page, once per `jobId` (a ref holds the reported id). It syncs an external job state into the router URL; the same shape exists at `use.forecast.ts:196-200` (invalidate on a terminal state) (planned 2026-11-17) | A polled BullMQ job state has no event handler; FT05 lists no accepted effect for it |
+| FD04 | The run horizon is the URL `horizon` of `/forecast`; `normalizeForecastQuery` writes no default horizon (implemented 2026-11-17) | User answer: per viewer, survives a reload; a missing value must differ from 4 |
+| FA04, FT06 | The Run dialog calls an `onRunCompleted` prop with the submitted values; the page writes the URL through its table state (implemented 2026-11-17) | The page owns the URL state; the dialog stays a component |
+| FT05 | Exception: one effect in the Run dialog reports a completed global run to the page, once per `jobId` (a ref holds the reported id). It syncs an external job state into the router URL; the same shape exists at `use.forecast.ts:196-200` (invalidate on a terminal state) (implemented 2026-11-17) | A polled BullMQ job state has no event handler; FT05 lists no accepted effect for it |
 
 ## Decisions
 

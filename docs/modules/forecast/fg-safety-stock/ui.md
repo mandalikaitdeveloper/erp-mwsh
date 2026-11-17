@@ -8,7 +8,7 @@ UIT document: [`docs/testing/forecast-fg-safety-stock-fe-uit.md`](../../../testi
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast` (`index.tsx`) | Forecast FG: display filter, calculation label, MoM, M1 note, Safety Stock FC, shared horizon | `forecast:read` | change the horizon (`forecast:horizon-settings`); a global Run Forecast (`forecast:run`) sets the table view (BR21, planned (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)) | implemented |
+| `/forecast` (`index.tsx`) | Forecast FG: display filter, calculation label, MoM, M1 note, Safety Stock FC, shared horizon | `forecast:read` | change the horizon (`forecast:horizon-settings`); a global Run Forecast (`forecast:run`) sets the table view (BR21, implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)) | implemented |
 | `/forecast/others` (`others.tsx`) | Forecast Others: the same Sales History header, MoM, and M1 note | `forecast:read` | unchanged | implemented |
 | `/forecast/settings` (`settings.tsx`), Global & Engine | Safety Stock Gudang percentage | `forecast:read` (route guard) | save (`forecast:settings`) | implemented |
 | `/forecast/rm` (Forecast RM and Recommendation) | One Safety Stock column; Sales History months of the display filter | `forecast:rm:read` | unchanged | implemented |
@@ -40,11 +40,11 @@ Tooltip M1: Base Forecast 3.009 | Safety Stock Toko +0 | Safety Stock Gudang (20
 - The M1 note shows only when the month has an addition. All values come from the API.
 - The Safety Stock FC cell shows FC Safety only.
 - The Horizon select shows the table horizon: the URL `horizon`, else the shared value (BR18, BR23).
-  It is disabled without `forecast:horizon-settings`. Planned: `docs/plans/2026-11-17-forecast-run-horizon-display.md`.
+  It is disabled without `forecast:horizon-settings`. Implemented: `docs/plans/2026-11-17-forecast-run-horizon-display.md`.
 
 ### Run horizon on the table (BR18, BR21–BR23)
 
-Status: planned (`docs/plans/2026-11-17-forecast-run-horizon-display.md`). No new control and no new endpoint.
+Status: implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`). No new control and no new endpoint.
 
 ```mermaid
 flowchart LR
@@ -126,7 +126,7 @@ file names where they are, not their words.
 |---|---|---|
 | `start_month`, `start_year` | Periode mulai | current month |
 | `sortBy`, `sortOrder` | column sort; `need_produce` follows the shown value | `code`, `asc` |
-| `horizon` on `/forecast` | set by a completed global run; removed by a saved Horizon pick (BR18, BR21, BR23; planned (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)). No default is written to the URL | none: the shared setting, else 4 |
+| `horizon` on `/forecast` | set by a completed global run; removed by a saved Horizon pick (BR18, BR21, BR23; implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)). No default is written to the URL | none: the shared setting, else 4 |
 | `horizon` on `/forecast/others` | Horizon select of Others (per viewer) | 4 |
 
 The display filter is not URL state. It is the localStorage key `forecast.sales-history.view.v1`
@@ -137,7 +137,7 @@ The display filter is not URL state. It is the localStorage key `forecast.sales-
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Global settings | adds `warehouse_safety_stock_percentage` | 403, 422 → toast | implemented |
-| Horizon select on Forecast FG (auto-save) | `fg_horizon_months` | 403, 422 → toast; the select keeps the saved value. On success the URL `horizon` is removed (BR23, planned (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)) | implemented |
+| Horizon select on Forecast FG (auto-save) | `fg_horizon_months` | 403, 422 → toast; the select keeps the saved value. On success the URL `horizon` is removed (BR23, implemented (`docs/plans/2026-11-17-forecast-run-horizon-display.md`)) | implemented |
 
 ## Reports
 

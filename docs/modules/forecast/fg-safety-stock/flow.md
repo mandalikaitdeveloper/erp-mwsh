@@ -129,9 +129,9 @@ flowchart LR
 |---|---|---|---|---|---|
 | None | — | — | — | — | — |
 
-## Run horizon on the table (planned)
+## Run horizon on the table (implemented)
 
-Planned: `docs/plans/2026-11-17-forecast-run-horizon-display.md` (BR18, BR21–BR23). Frontend only; the run job is unchanged.
+Implemented: `docs/plans/2026-11-17-forecast-run-horizon-display.md` (BR18, BR21–BR23). Frontend only; the run job is unchanged.
 
 ```mermaid
 sequenceDiagram
