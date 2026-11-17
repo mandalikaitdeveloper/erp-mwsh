@@ -39,6 +39,27 @@ sequenceDiagram
 The code payload stores the account's ERP session family (`fid` claim of the access token).
 The ID token carries `sid` of the new `SsoSession`.
 
+## Logout started by a satellite (RP-Initiated Logout, BR20, planned)
+
+```mermaid
+sequenceDiagram
+    actor U as User browser
+    participant D as DRP API
+    participant A as ERP API
+    participant Q as ERP worker
+    U->>D: POST /api/auth/logout (DRP ends its own session)
+    D-->>U: end_session_url
+    U->>A: GET /api/oidc/logout?id_token_hint&post_logout_redirect_uri&state
+    A->>A: verify id_token_hint (ES256, iss; exp may be past); read sid and aud
+    A->>A: SsoSession by sid → revoke refresh family erp_family_id; activity log
+    A->>Q: BR13 logout tokens for every live session of that family
+    A-->>U: 302 post_logout_redirect_uri?state (origin = sso_launch_url origin) or ERP /login
+    Q-)D: POST back-channel logout (DRP answers 200; its session already ended)
+```
+
+A token for a `sid` that already ended still redirects; the endpoint is idempotent. A
+`post_logout_redirect_uri` without the client's origin never redirects outside ERP (open redirect).
+
 ## SSO session lifecycle
 
 ```mermaid

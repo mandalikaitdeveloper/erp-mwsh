@@ -38,6 +38,19 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 7. Sessions end through OIDC Back-Channel Logout 1.0, sent by BullMQ jobs. `sid` binds a
    satellite session to one ERP session (refresh family).
 
+## Addendum 2026-11-17 (satellite permissions, `feature/sso-satellite-permissions`)
+
+8. ERP holds the permission keys of a satellite app that asks for it (DRP first) in its own
+   registry module with the prefix `<app>:` from `sso:<app>:access`. The ID token carries
+   `app_permissions`, only the keys of the audience's prefix. This replaces the non-goal "ERP does
+   not manage the RBAC inside a satellite app" for DRP (user decision, DRP plan Q13). ERP never
+   checks a satellite key with `requirePerm` (arch test).
+9. ERP offers RP-Initiated Logout 1.0 at `/api/oidc/logout`. The post-logout target must have the
+   origin of the client's `sso_launch_url`, so no new column is needed.
+
+Consequence: a new DRP key needs an ERP release first. A Jabatan change already ends the
+satellite sessions (BR13), so a permission change reaches DRP at once.
+
 ## Consequences
 
 - ERP owns a security-critical protocol surface. The abuse cases AB1–AB10 in
