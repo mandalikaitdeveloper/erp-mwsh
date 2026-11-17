@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiClientError } from "@/lib/api";
+import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
 import { dedupRefresh } from "./auth.refresh-lock";
@@ -51,6 +53,8 @@ export const useFormAuth = () => {
       // Drop any prior user's personal caches so a new login never sees stale data.
       qc.removeQueries({ queryKey: ["me"] });
       qc.removeQueries({ queryKey: ["me.address"] });
+      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
     },
   });
 
@@ -86,6 +90,8 @@ export const useActionAuth = () => {
       // Personal caches are user-scoped only by login/logout — clear them here too.
       qc.removeQueries({ queryKey: ["me"] });
       qc.removeQueries({ queryKey: ["me.address"] });
+      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
       void navigate({ to: "/login" });
     },
   });
