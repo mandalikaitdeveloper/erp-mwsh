@@ -10,6 +10,7 @@ import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
 import { appPrefixOf, registryKeysWithPrefix } from "@erp/shared/rbac/satellite";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { TokenRequestSchema } from "./token.schema.js";
 
@@ -157,18 +158,30 @@ async function endSessionOfUsedCode(code: string): Promise<void> {
     if (ended.count > 0) await enqueueBackchannelLogout(marker.sid);
 }
 
-// D14 (b5-F1, b7-F1): the family check and the insert run under the account lock that every revocation takes, so a
-// session is never created after the revocation and its end job. Returns false when the family is no longer live.
-async function createSessionOfLiveFamily(sid: string, clientId: string, subject: string, familyId: string): Promise<boolean> {
+const SESSION_ACCOUNT_SELECT = {
+    email: true, status: true,
+    user: { select: { first_name: true, last_name: true } },
+    role: { select: { permissions: true, division: { select: { slug: true } }, position: { select: { slug: true, is_system: true } } } },
+} satisfies Prisma.AccountSelect;
+type SessionAccount = Prisma.AccountGetPayload<{ select: typeof SESSION_ACCOUNT_SELECT }>;
+
+// D14 (b5-F1, b7-F1, be r1 F1): the family check, the account read, and the insert run in one transaction under the
+// account lock that every revocation takes. A session is never created after the revocation and its end job.
+// The account read (the claims) comes after the transaction start, and `created_at` is the transaction start, so a
+// session that holds a key from before a Jabatan edit has created_at <= the end job's revokedAt (BR21).
+// Returns null when the family is no longer live or the account is not active.
+async function createSessionOfLiveFamily(sid: string, clientId: string, subject: string, familyId: string): Promise<SessionAccount | null> {
     return prisma.$transaction(async (tx) => {
         await lockAccountSessions(tx, subject);
         const family = await tx.refreshToken.findFirst({
             where: { family_id: familyId, account_id: subject, revoked_at: null, expires_at: { gt: new Date() } },
             select: { id: true },
         });
-        if (!family) return false;
+        if (!family) return null;
+        const account = await tx.account.findUnique({ where: { id: subject }, select: SESSION_ACCOUNT_SELECT });
+        if (!account || account.status !== "ACTIVE") return null;
         await tx.ssoSession.create({ data: { sid, client_id: clientId, subject, erp_family_id: familyId } });
-        return true;
+        return account;
     });
 }
 
@@ -220,19 +233,8 @@ export async function exchangeCode(
         throw new OAuthError("invalid_grant", "The code does not match the request");
     }
 
-    const account = await prisma.account.findUnique({
-        where: { id: issued.account_id },
-        select: {
-            email: true, status: true,
-            user: { select: { first_name: true, last_name: true } },
-            role: { select: { permissions: true, division: { select: { slug: true } }, position: { select: { slug: true, is_system: true } } } },
-        },
-    });
-    if (!account || account.status !== "ACTIVE") throw new OAuthError("invalid_grant", "The account session is not active");
-
-    if (!(await createSessionOfLiveFamily(sid, client.id, issued.account_id, issued.fid))) {
-        throw new OAuthError("invalid_grant", "The account session is not active");
-    }
+    const account = await createSessionOfLiveFamily(sid, client.id, issued.account_id, issued.fid);
+    if (!account) throw new OAuthError("invalid_grant", "The account session is not active");
     await stampSecretUse(client.secretId, client.code);
 
     const name = [account.user?.first_name, account.user?.last_name].filter(Boolean).join(" ") || account.email;

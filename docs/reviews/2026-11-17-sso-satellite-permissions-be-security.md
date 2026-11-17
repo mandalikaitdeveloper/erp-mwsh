@@ -113,3 +113,11 @@ Range `eae0f8814..2ffa86643`, rules S01, S02, S03, S15, S26, C05, D09, T02, D14.
 - Hint checks: ES256 only, a `kid` of the JWKS, `iss`, 24 h age, `nonce` required, `events` refused, client by `aud`, `sid` bound to the client and `sub`.
 - New dependency: none (`bun audit` not needed).
 - Result: no new finding. F1, F2, and F5 are closed; F3 and F4 are documentation items outside this track and no high or medium item stays open.
+
+### Re-review: code review be r1, F1 (medium, D14, T07, BR21)
+
+- Finding: the code exchange read the account claims before `createSessionOfLiveFamily`. A Jabatan key edit could commit and queue its end job between the read and the insert. The session then had `created_at > revokedAt`, escaped the job, and kept the old keys.
+- Fix: the account read moved into the session transaction, after the account lock and the family check. `sso_sessions.created_at` is the transaction start, so it is never later than the read. A session with old keys has `created_at <=` the commit of the edit `<= revokedAt`, and the job ends it.
+- `revokedAt` in `role.service.ts` is taken after the role transaction commits (unchanged).
+- Evidence: `apps/api/src/test/oidc/role-edit-exchange.race.test.ts` (held lock, both orders, 12 parallel exchanges). Before the fix 2 tests failed (live session with the old key); after the fix all 4 pass, repeated 3 times.
+- Result: closed. No high or medium item stays open.
