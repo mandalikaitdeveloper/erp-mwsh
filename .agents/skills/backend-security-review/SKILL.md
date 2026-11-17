@@ -150,6 +150,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] Locks follow the documented order (stock ledger, RBAC locks) (D14).
 - [ ] Race tests exist for stock, money, and status changes (T07).
 - [ ] Each row of the module's Abuse cases table has a test (T11).
+- [ ] When a rule relies on a revocation, serialise every path that creates those rows under one lock (L168).
 
 ### 9. Identity, outbound calls, cost, surface (S20–S26)
 
@@ -172,6 +173,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] User values reach logs as winston metadata, not in the message string. Header values carry
       no raw user text. A redirect goes to a fixed or allowlisted target (S26).
 - [ ] When a change adds a user value to one activity log, strip control characters in every log of that controller (L139).
+- [ ] Pin the connection to the address the SSRF check resolved; never let fetch resolve the host again (L169).
 
 ## Coverage report (always)
 

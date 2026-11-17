@@ -32,6 +32,7 @@ Constraints:
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
   - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
+  - Do not launch any reviewer; the orchestrator runs every review (L166).
     `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
     port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put

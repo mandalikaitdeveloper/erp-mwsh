@@ -111,6 +111,8 @@ staleTime: "static" })` (FD05). `frontend-verify` step 6d flags `ensureQueryData
   forward navigation, and the mount commit resets `page`. `use.charge-category.ts` still has
   that bug. Source and rules: `references/search-state.md`.
 - Sort and pagination go to the API. Never sort or filter page data in the browser (FU06).
+- Before you claim a derived key covers a new field, read the key function and extend its test (L162).
+- Toggle a URL list inside the navigate search updater (`prev`), never from the rendered search value (L163).
 
 ## List loading modes
 

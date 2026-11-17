@@ -46,6 +46,8 @@ function makeWrapper() {
 Mock data uses the shared DTO types (`ResponseUnitDTO`). Use `Partial<T>` plus a factory with a
 return type when you need only some fields.
 
+- Write Vitest hook bodies in braces; a function that beforeEach returns runs as its teardown (L160).
+
 ## Service (logic suite, FQ07)
 
 Source: `src/test/master-unit/unit.service.test.ts`.
