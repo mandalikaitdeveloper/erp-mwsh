@@ -100,3 +100,4 @@ Fold: 19 lessons folded (L159–L177) into 12 owner files by the approved fold t
 QA report: n/a — no endpoint, screen, or form change; a backend timing fix and skill lines
 
 Lessons: none — the incidents were one-step slips (two fold placements, one wrong script name); the fold closes L174, L175, L177
+| final verify (branch-finish §2) | – | claude:opus-5.5 | 2fb87b2d0 | `backend-verify --skip web` | 0 | bun, prisma, migrate, conventions, arch, typecheck, shared, test 5732 pass 0 fail, parity 0 error, security PASS (19 files, 1 scope). web skipped: no contract or apps/web change. The flaky test passed in the full suite under load average 4 |
