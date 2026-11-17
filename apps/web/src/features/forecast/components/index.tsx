@@ -255,7 +255,7 @@ export function ForecastList() {
                                     <Select
                                         value={String(table.horizon)}
                                         disabled={!canManageHorizon || horizonSetting.isPending}
-                                        onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }); }}
+                                        onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }, { onSuccess: table.clearHorizon }); }}
                                     >
                                         <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
                                         <SelectContent>
@@ -332,6 +332,7 @@ export function ForecastList() {
             <RunForecastDialog
                 open={runOpen} onOpenChange={setRunOpen}
                                 fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
+                horizon={table.horizon} onRunCompleted={table.applyRunView}
             />
             <UnfinalizeForecastDialog
                 open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}

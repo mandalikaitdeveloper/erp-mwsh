@@ -62,8 +62,12 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     useActionForecastHorizon: () => horizonState,
 }));
 
+const runDialogProps = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
 vi.mock("@/features/forecast/components/run-dialog", () => ({
-    RunForecastDialog: () => null,
+    RunForecastDialog: (props: Record<string, unknown>) => {
+        runDialogProps.current = props;
+        return null;
+    },
 }));
 
 vi.mock("@/features/forecast/components/finalize-dialog", () => ({
@@ -145,8 +149,9 @@ function mockTableState(overrides: Partial<Record<string, unknown>> = {}) {
         queryParams: { page: 1, take: 25, sortBy: "code", sortOrder: "asc", horizon: 12, start_month: 1, start_year: 2026, search: undefined, status: undefined, month: undefined, year: undefined },
         setPage: vi.fn(),
         setPageSize: vi.fn(),
-        setHorizon: vi.fn(),
         setStartPeriod: vi.fn(),
+        applyRunView: vi.fn(),
+        clearHorizon: vi.fn(),
         start_month: 1,
         start_year: 2026,
         horizon: 12,
@@ -249,7 +254,34 @@ describe("ForecastList", () => {
         expect(select.hasAttribute("disabled")).toBe(false);
         fireEvent.click(select);
         fireEvent.click(await screen.findByRole("option", { name: "6 Bulan" }));
-        expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 6 }]]);
+        expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 6 }, { onSuccess: expect.any(Function) }]]);
+    });
+
+    test("a saved Horizon pick removes the URL horizon; a failed save keeps it (BR23, AC21)", async () => {
+        permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
+        horizonState.mutate.mockClear();
+        const clearHorizon = vi.fn();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3, clearHorizon }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Horizon Forecast FG" }));
+        fireEvent.click(await screen.findByRole("option", { name: "6 Bulan" }));
+        // Nothing changes before the save returns: a 403 or 422 never reaches onSuccess.
+        expect(clearHorizon).not.toHaveBeenCalled();
+        const options = horizonState.mutate.mock.calls[0]?.[1] as { onSuccess: () => void };
+        options.onSuccess();
+        expect(clearHorizon).toHaveBeenCalledOnce();
+    });
+
+    test("the Run dialog gets the table horizon and writes a completed run through the table state (BR21, BR22)", () => {
+        const applyRunView = vi.fn();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3, applyRunView }) as never);
+        runDialogProps.current = null;
+
+        render(<ForecastList />, { wrapper });
+
+        expect(runDialogProps.current).toMatchObject({ horizon: 3, onRunCompleted: applyRunView });
     });
 
     test("shows month and year above Sales History and Forecast values", () => {
