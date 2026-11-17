@@ -151,8 +151,9 @@ describe("refresh token revocation call sites in apps/api/src (N5)", () => {
             "src/modules/application/user/user.service.ts",
             "src/modules/application/rbac/account/account.service.ts",
             "src/modules/application/me/me.service.ts",
+            "src/modules/oidc/logout/logout.service.ts",
         ]));
-        expect(sites.length).toBeGreaterThanOrEqual(7);
+        expect(sites.length).toBeGreaterThanOrEqual(8);
     });
 
     test("every site enqueues the end-session job, directly or through every caller of its helper", () => {

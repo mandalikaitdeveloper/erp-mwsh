@@ -5,17 +5,46 @@ import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../lib/prisma-errors.js";
+import { getAllPermissionKeys } from "@erp/shared/rbac/permissions";
+import { appPrefixOf } from "@erp/shared/rbac/satellite";
+import { logger } from "../../../../lib/logger.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { DIVISION_TREE, POSITION_ORDER, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
 import { assertPermissionsDelegable, isProtectedRole } from "../../../../lib/rbac/role-assignment.js";
 import { roleDisplayName } from "../../../../lib/rbac/role-name.js";
 import { nextAvailableSlug, slugLookupPrefix } from "../../../../lib/rbac/slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { enqueueEndSsoSessions } from "../../../../queues/sso-session.queue.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { QueryRoleDTO, RequestRoleDTO, ResponseRoleDTO } from "./role.schema.js";
 
 const ROLE_SLUG_MAX = 200;
+// C05: at most this many Redis calls at the same time when the end jobs are queued.
+const ENQUEUE_CHUNK = 100;
+
+// BR21: a satellite key is a registry key with the prefix `<app>:` of an `sso:<app>:access` key; the access key counts too.
+const isSatelliteSessionKey = (key: string): boolean => {
+    if (appPrefixOf(key) !== null) return true;
+    const prefixes = getAllPermissionKeys().map((registryKey) => appPrefixOf(registryKey)).filter((prefix): prefix is string => prefix !== null);
+    return prefixes.some((prefix) => key.startsWith(prefix));
+};
+
+// BR21, AC27: after the commit of an edit that adds or removes such a key, end the satellite sessions of every account
+// of the Jabatan. The ERP sessions stay, so no refresh token is revoked here. One account query, no query in a loop (D09).
+async function endSatelliteSessionsOfRole(roleId: string, changedKeys: string[]): Promise<void> {
+    if (!changedKeys.some(isSatelliteSessionKey)) return;
+    // The edit is committed: a failed read here must not turn it into an error (BR14, like the enqueue itself).
+    try {
+        const accounts = await prisma.account.findMany({ where: { role_id: roleId }, select: { id: true } });
+        const revokedAt = new Date();
+        for (let start = 0; start < accounts.length; start += ENQUEUE_CHUNK) {
+            await Promise.all(accounts.slice(start, start + ENQUEUE_CHUNK).map((account) => enqueueEndSsoSessions({ kind: "account", subject: account.id, revokedAt })));
+        }
+    } catch (error) {
+        logger.error("SSO end-session jobs of a Jabatan edit could not be queued", { error, roleId });
+    }
+}
 
 // No Account fields: RBAC_READ_KEYS holders may read Roles (spec §7).
 const ROLE_SELECT = {
@@ -128,8 +157,9 @@ export async function updateRolePermissions(id: string, permissions: string[], a
     const invalid = next.filter((key) => !isValidPermissionKey(key));
     if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
 
+    let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
     try {
-        return await prisma.$transaction(async (tx) => {
+        saved = await prisma.$transaction(async (tx) => {
             await takeLock(tx, RBAC_GRANT);
             // Compare the old and new lists on the same row version (spec §8).
             await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM roles WHERE id = ${id} FOR UPDATE`;
@@ -144,12 +174,16 @@ export async function updateRolePermissions(id: string, permissions: string[], a
             const previous = new Set(current.permissions);
             await assertPermissionsDelegable(tx, actorId, next.filter((key) => !previous.has(key)));
             const row = await tx.role.update({ where: { id }, data: { permissions: next }, select: ROLE_SELECT });
-            return toRoleDTO(row);
+            const nextSet = new Set(next);
+            const changedKeys = [...next.filter((key) => !previous.has(key)), ...[...previous].filter((key) => !nextSet.has(key))];
+            return { dto: toRoleDTO(row), changedKeys };
         });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Jabatan tidak ditemukan");
         throw err;
     }
+    await endSatelliteSessionsOfRole(id, saved.changedKeys);
+    return saved.dto;
 }
 
 export async function deleteRole(id: string): Promise<ResponseRoleDTO> {

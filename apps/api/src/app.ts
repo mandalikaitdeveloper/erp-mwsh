@@ -70,9 +70,11 @@ app.use(
 
 app.use("*", compress());
 app.use("*", requestLogger);
+// The OIDC endpoints take signed tokens in the query (id_token_hint): log their path only (S03, S26).
+const OIDC_QUERY = /(\/api\/oidc\/[^\s?]*)\?\S*/;
 app.use(
     "*",
-    honoLogger((str) => logger.http(str)),
+    honoLogger((str) => logger.http(str.replace(OIDC_QUERY, "$1"))),
 );
 app.use("*", timeout(60000));
 app.use("*", sanitizer);
