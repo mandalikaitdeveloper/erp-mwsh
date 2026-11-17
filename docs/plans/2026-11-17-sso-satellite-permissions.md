@@ -117,3 +117,4 @@ Notes:
 | 2026-11-17 | O3 probe | worker | claude:sonnet (Claude 2.1.311, Orca 1.4.261) | pass in this repo: two commits, Postgres and Redis reachable, no file left (dispatch ctx_8340bbae1e69) | throwaway worktree, removed |
 | 2026-11-17 | contract | T1 | claude:sonnet (orca, ctx_5060cc6c3294) | succeeded @bfe0cbdb2: RED 4 failing → GREEN 71 pass; shared gate 0; check:parity 0; api and web typecheck 0 (after `apps/api` build); orchestrator reran `bun test src/rbac` → 71 pass | commit bfe0cbdb2 |
 | 2026-11-17 | hand-off | T3 | orchestrator | contract SHA bfe0cbdb2; worktrees -be, -fe created from the records commit | this plan |
+| 2026-11-17 | fix | T21-fix | claude:claude-sonnet-5-5 | succeeded @fda091832: review F1 (S22) one total delivery deadline and cap of 2 addresses; flaky ::1 test uses a port free on 127.0.0.1; RED 3 failing → GREEN 114 pass x3; api gate 0 | commit fda091832 |
