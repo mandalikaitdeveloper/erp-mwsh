@@ -154,25 +154,58 @@ test("detail drops a summary-only sort key from its echo and falls back to produ
 });
 
 
+/** The M1 forecast row (December 2026) of `${prefix}FG-1`. Method scope BR3 gives Toko only to an FG whose M1 row is PERCENTAGE. */
+async function seedM1Row(model: "PERCENTAGE" | "LINEAR_REGRESSION") {
+    const fg = await prisma.finishGood.findUniqueOrThrow({ where: { code: `${prefix}FG-1` } });
+    const forecastFor = new Date(Date.UTC(2026, 11, 1));
+    await prisma.forecast.create({
+        data: {
+            fg_id: fg.id, month: 12, year: 2026, model_used: model, status: "DRAFT",
+            base_forecast: 1000, final_forecast: 1000, is_actionable: true, forecast_for: forecastFor, generated_in: forecastFor,
+        },
+    });
+}
+
+const clearM1Row = () => prisma.forecast.deleteMany({ where: { fg: { code: `${prefix}FG-1` } } });
+
 test("Forecast FG reads M−1 Outlet SS consistently in list, selected report and CSV", async () => {
     const { get, reportRows, reportCsv } = await import("../../../modules/application/forecast/forecast.service.js");
     const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
-    const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
-    const list = await get(forecastQuery);
-    const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
-    // Start Des reads the Nov file: weeks [11, 9, 15, 10] → SD 2.63 × Z80 = 2.21 → ROUND 2; outlet B stays 0.
-    expect(fg.safety_stock_outlet).toBe(2);
-    const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
-        columns: ["fg_code", "safety_stock", "safety_stock_outlet"],
-        query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
-    // Toko is inside Forecast M1: it has its own report column and never adds to FC Safety.
-    expect(fg.monthly_data[0]?.safety_addition).toBe(2 + fg.safety_stock_warehouse);
-    const report = await reportRows(request);
-    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: fg.safety_stock, safety_stock_outlet: 2 }]);
-    const csv = (await reportCsv(request)).toString("utf8");
-    expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (DI M1)");
-    expect(csv).toContain(`,${fg.safety_stock},2\r\n`);
-    expect(csv).not.toContain("(FC ");
+    await seedM1Row("PERCENTAGE");
+    try {
+        const forecastQuery = QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" });
+        const list = await get(forecastQuery);
+        const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
+        // Start Des reads the Nov file: weeks [11, 9, 15, 10] → SD 2.63 × Z80 = 2.21 → ROUND 2; outlet B stays 0.
+        expect(fg.safety_stock_outlet).toBe(2);
+        const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
+            columns: ["fg_code", "safety_stock", "safety_stock_outlet"],
+            query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
+        // Toko is inside Forecast M1: it has its own report column and never adds to FC Safety.
+        expect(fg.monthly_data[0]?.safety_addition).toBe(2 + fg.safety_stock_warehouse);
+        const report = await reportRows(request);
+        expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: fg.safety_stock, safety_stock_outlet: 2 }]);
+        const csv = (await reportCsv(request)).toString("utf8");
+        expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (DI M1)");
+        expect(csv).toContain(`,${fg.safety_stock},2\r\n`);
+        expect(csv).not.toContain("(FC ");
+    } finally {
+        await clearM1Row();
+    }
+});
+
+test("Forecast FG reads no Outlet SS when its M1 row is LINEAR_REGRESSION (BR3, AC5)", async () => {
+    const { get } = await import("../../../modules/application/forecast/forecast.service.js");
+    const { QueryForecastSchema } = await import("@erp/shared/forecast/forecast.schema");
+    await seedM1Row("LINEAR_REGRESSION");
+    try {
+        const list = await get(QueryForecastSchema.parse({ start_month: "12", start_year: "2026", search: `${prefix}FG-1`, take: "1" }));
+        const fg = list.items.find(row => row.fg_code === `${prefix}FG-1`)!;
+        // The Nov file still gives outlet SS 2, so 0 proves the model gate and not missing sales.
+        expect(fg.safety_stock_outlet).toBe(0);
+    } finally {
+        await clearM1Row();
+    }
 });
 
 test("Forecast Outlet SS reads the weekly Sales of M−1 (year rollover) and follows the service level", async () => {
