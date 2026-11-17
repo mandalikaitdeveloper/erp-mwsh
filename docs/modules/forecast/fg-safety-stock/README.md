@@ -55,11 +55,11 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR5 | Toko and Gudang are computed on every read and never stored. | mapper; read service | implemented |
 | BR6 | BR4 applies to every period, FINALIZED included. A change of p shows at once, with no run. | read service | implemented |
 | BR7 | The FG `safety_stock` is FC Safety only. Toko and Gudang count once, inside Total Fc. Total Demand = Total Fc + FC Safety for PERCENTAGE, Others, and a period without an M1 row. A regular FG whose M1 row is MODEL has FC Safety inside M1, so its Total Demand = Total Fc (user decision 2026-11-10, issue #230). A PURE report adds the same FC Safety part to the gross total. | mapper, `forecast-report.ts` | implemented |
-| BR8a | FG Forecast active: BOM safety line = FC Safety of the M1 row, rounded to whole units; no row gives 0. A non-Others FG with a MODEL M1 row gives 0, because M1 holds its FC Safety. | BOM projection | implemented |
-| BR8b | FG Forecast inactive: BOM safety line = ROUND(mean issuance of the last N months × FG safety percentage). N = Window Safety Stock. An Others FG with 0% uses 25%. | BOM projection | implemented |
+| BR8a | FG Forecast active: BOM safety line = FC Safety of the M1 row, rounded to whole units; no row gives 0. A non-Others FG with a MODEL M1 row gives 0, because M1 holds its FC Safety. Planned change: an Others FG gets 0 ([method-scope](../method-scope/README.md) BR4). | BOM projection | planned change |
+| BR8b | FG Forecast inactive: BOM safety line = ROUND(mean issuance of the last N months × FG safety percentage). N = Window Safety Stock. An Others FG with 0% uses 25%. Planned change: an Others FG gets 0 ([method-scope](../method-scope/README.md) BR4). | BOM projection | planned change |
 | BR8c | The BOM projection has no separate outlet line. RM Safety Stock = BOM safety line × recipe. | BOM projection | implemented |
 | BR9 | An anchor group member FG gets no Toko and no Gudang in the BOM projection. A non-member FG on an anchor RM follows BR8a or BR8b. | BOM projection | implemented |
-| BR10 | BR1–BR7 apply to regular and Others FG, MODEL and PERCENTAGE. | read service | implemented |
+| BR10 | Replaced by [method-scope](../method-scope/README.md) BR3 and BR4: a regular FG gets Toko and Gudang only with a PERCENTAGE M1 row; an Others FG gets none. Until that plan merges: BR1–BR7 apply to regular and Others FG, MODEL and PERCENTAGE. | read service | planned change |
 | BR11 | An `RM_ENGINE` RM does not read Forecast FG M1. It gets no Toko and no Gudang. | RM read | implemented |
 | BR12 | `sortBy=need_produce` orders by the shown Need Produce. More than 50,000 candidates gives 400 before any load. | read service | implemented |
 | BR13 | The Sales History display filter has 3, 6, and 12 months, default 3, per browser. Forecast FG, Others, Forecast RM, and Recommendation read it. Only Forecast FG and Others change it. | web | implemented |

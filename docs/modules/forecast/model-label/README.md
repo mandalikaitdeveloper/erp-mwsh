@@ -25,9 +25,9 @@ This change covers Forecast FG and Forecast RM. It excludes calculation changes,
 
 | Rule | Requirement | Source |
 | --- | --- | --- |
-| BR1 | Show the model in Forecast FG when Forecast FG is active and the configured method is Model. | User |
+| BR1 | Replaced by [method-scope](../method-scope/README.md) BR1: show the model in Forecast FG when the configured method is Model. Was: only when Forecast FG is active. | User, 2026-11-17 |
 | BR2 | Hide the model label when Forecast FG is active and the configured method is Percentage. | User |
-| BR3 | Show the model for RM engine results when Forecast FG is inactive and the method is Model. | User |
+| BR3 | Replaced by [method-scope](../method-scope/README.md) BR1: show the model for RM engine results when the method is Model. Was: only when Forecast FG is inactive. | User, 2026-11-17 |
 | BR4 | Show one actual model per row for the full displayed horizon. Use the word Model and omit month ranges. | User |
 | BR5 | Print the same model under Nama FG or Nama RM in the existing name cell. | User |
 | BR6 | Omit the label when the horizon has no confirmed single statistical model. | User, A1 |

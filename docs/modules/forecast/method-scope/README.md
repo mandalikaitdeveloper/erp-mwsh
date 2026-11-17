@@ -1,6 +1,6 @@
 # Forecast Method Scope
 
-Status: discovery (branch `feature/forecast-fg-model-label`, PR #347)
+Status: designed (branch `feature/forecast-fg-model-label`, PR #347). Docs: [UI](ui.md), [API](api.md), [flow](flow.md), [data](data.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
 Plans: PENDING
@@ -149,6 +149,21 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR9.
 - Q9: How far does "Others without safety" go? → A: Hide safety stock, Toko, and Gudang on Others (BR5).
   Interpretation for the Ready stop: the calculation also drops them (BR4). Else hidden values still raise M1 and the BOM line.
 - Finding: Others rows store `model_used` LINEAR_REGRESSION by default (`schema.prisma:464`), so BR3 reads only regular FG.
+
+### Design session 2026-11-17
+
+- D1: How are Others safety values set to 0? → A: "Hide saja": reads treat them as 0; stored values stay.
+- D2: Others % Safety PATCH endpoint? → A: Keep it; the stored value has no effect.
+- D3: Toko and Gudang report columns of Forecast FG in Model? → A: Omit them when the configured method is Model.
+- D4: Others report requests that name safety columns? → A: Omit them from the options; an old request gets 0.
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | No wire schema change; values change only | D2, D4; old clients keep working |
+| D11 | No delete of stored settings or Others safety data | D1 "hide dulu"; the rule can be reversed |
+| FA01 | The API decides Toko, Gudang, and Others safety; the web only hides elements | `<Can>` and UI hiding are UX only |
 
 ## Ready
 
