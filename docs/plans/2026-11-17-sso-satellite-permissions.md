@@ -153,3 +153,16 @@ Notes:
 | 2026-11-17 | baseline O7 (2) | – | orchestrator | @5f3db59a5 after T20 and the r5 fix: check:bun 0; API gate 0; shared gate 0; API test 5,819 pass 0 fail (426 files); parity strict 0; web gate 0; test:ui 1,841 pass; check:security PASS (60 files) | /tmp/drp-foundation/erp-baseline-2.out |
 | 2026-11-17 | qa | T15, T16 | claude:sonnet (orca, ctx_805073125475, ctx_e3bbe77d7692) | report @340870068: BB 58 (55 PASS, 3 PENDING live DRP BB42–BB44), WB 24 PASS; Q1 closed in 913dc0a5c; Q2–Q5 low; result PENDING (live cases + user sign-off) | docs/qa/2026-11-17-sso-satellite-permissions.md |
 | 2026-11-17 | review-QA final | r1 | codex:gpt-6-luna high | APPROVED @452c72c05, 0 high/medium, 2 low (F2 fixed, F1 in the sign-off update) | docs/reviews/2026-11-17-sso-satellite-permissions-qa-final-r1.md |
+
+## Addendum: live E2E with DRP and follow-up (2026-11-17)
+
+The live E2E with DRP (`refactor/drp-foundation`) on the dev database `flamboyan` passed the
+authorize, token, ID token (`app_permissions`, `erp_is_system`), RP-Initiated Logout by POST, and
+back-channel delivery with retry (BR13, BR14, BR20). Finding E2: `checkDeliveryHost`
+(`apps/api/src/modules/oidc/queue/sso-session.service.ts`) resolves the logout host, orders IPv4
+first, and pins one address; a satellite that listens only on `::1` refused every attempt
+(ECONNREFUSED) until it moved to 127.0.0.1.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T21 | be | BE | jobs | `apps/api/src/modules/oidc/queue/sso-session.service.ts` (try each checked address in order on a connection error; keep the SSRF checks on every address), `apps/api/src/test/oidc/queue/` | `backend-jobs`, `backend-security-review`, `backend-testing` | S22, J01 | Fails first: a logout URI on `localhost` whose server listens only on `::1` gets the token (no ECONNREFUSED); a blocked address is still refused; a connection error on every address still fails the job for a retry; API gate | – |
