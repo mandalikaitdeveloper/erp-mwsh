@@ -144,11 +144,24 @@ function doFetch(
 ): Promise<Response> {
   const { json, formData, searchParams: _ignored, headers, ...init } = options
 
+  // The caller's headers may be a plain object, a Headers, or an array of pairs; keys are case-insensitive.
+  const explicitAuthorization = new Headers(headers).get('authorization')
+  const callerHeaders: Record<string, string> =
+    !headers || Array.isArray(headers) || headers instanceof Headers
+      ? Object.fromEntries(new Headers(headers).entries())
+      : (headers as Record<string, string>)
   const fetchHeaders: Record<string, string> = {
     Accept: 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(cookie ? { Cookie: cookie } : {}),
-    ...(headers as Record<string, string>),
+    ...callerHeaders,
+  }
+  if (explicitAuthorization !== null) {
+    // The explicit header is the one sent: drop every case variant, then set the canonical key once.
+    for (const key of Object.keys(fetchHeaders)) {
+      if (key.toLowerCase() === 'authorization') delete fetchHeaders[key]
+    }
+    fetchHeaders.Authorization = explicitAuthorization
   }
 
   if (json !== undefined) {
@@ -172,8 +185,7 @@ function doFetch(
  * const products = await apiFetch<ProductDTO[]>('/products', { searchParams: { page: 1 } })
  */
 function hasAuthorizationHeader(headers: RequestInit['headers']): boolean {
-  if (!headers || Array.isArray(headers) || headers instanceof Headers) return false
-  return 'Authorization' in headers
+  return new Headers(headers).has('authorization')
 }
 
 async function requestWithAuth(path: string, options: RequestOptions): Promise<Response> {
