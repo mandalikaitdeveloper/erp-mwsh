@@ -25,7 +25,7 @@ const HINT_FUTURE_SKEW_SEC = 60;
 type VerifiedHint = { aud: string; sub: string; sid: string };
 
 // The ERP web login page: the fixed target of every redirect that is not the satellite URI.
-const loginUrl = (): string => `${new URL(env.OIDC_AUTHORIZE_URL).origin}/login`;
+export const loginUrl = (): string => `${new URL(env.OIDC_AUTHORIZE_URL).origin}/login`;
 
 const toLogin = (reason: string, ip: string): LogoutResult => {
     // The hint is never logged: it is a signed token of the user (S03, S26).

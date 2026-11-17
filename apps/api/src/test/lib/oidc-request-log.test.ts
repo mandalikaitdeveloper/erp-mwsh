@@ -72,3 +72,38 @@ describe("GET /api/oidc/logout at LOG_LEVEL=http", () => {
         expect(lines.join("\n")).not.toContain("eyJ");
     });
 });
+
+describe("POST /api/oidc/logout at LOG_LEVEL=http", () => {
+    const form = (params: Record<string, string>, contentType = "application/x-www-form-urlencoded") =>
+        ({ method: "POST", redirect: "manual", headers: { "Content-Type": contentType }, body: new URLSearchParams(params).toString() }) as const;
+
+    test("a valid hint in the form body leaves no token text in any log line", async () => {
+        const sid = "sid-reqlog-post";
+        await prisma.ssoSession.create({ data: { sid, client_id: drp.clientId, subject: user.id, erp_family_id: "oidcfam0123456789abcdef012345678" } });
+        const hint = await signIdTokenHint({ sub: user.id, sid, aud: drp.code });
+        const log = capture();
+
+        const res = await app.request("/api/oidc/logout", form({ id_token_hint: hint, post_logout_redirect_uri: "https://reqlog.example.test/", state: "s" }));
+
+        const lines = log.lines();
+        log.restore();
+        expect(res.status).toBe(302);
+        expect(lines.some((line) => line.includes("POST /api/oidc/logout"))).toBe(true);
+        expect(lines.join("\n")).not.toContain("eyJ");
+        expect(lines.join("\n")).not.toContain(hint);
+    });
+
+    test("an invalid hint, a repeated hint, and a JSON body leave no token text either", async () => {
+        const hint = await signIdTokenHint({ sub: user.id, sid: "sid-unknown", aud: drp.code });
+        const log = capture();
+
+        await app.request("/api/oidc/logout", form({ id_token_hint: hint }));
+        await app.request("/api/oidc/logout", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `id_token_hint=${hint}&id_token_hint=${hint}` });
+        await app.request("/api/oidc/logout", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id_token_hint: hint }) });
+
+        const lines = log.lines();
+        log.restore();
+        expect(lines.length).toBeGreaterThan(0);
+        expect(lines.join("\n")).not.toContain("eyJ");
+    });
+});
