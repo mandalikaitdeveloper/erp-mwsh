@@ -4,7 +4,7 @@ Scope: apps/api BI exchange rate fetch in `exchange-rate.worker.ts` and its work
 Skill: backend-security-review
 Findings: No open findings. The change adds no route, input, permission, query, or stored data.
 Remediation: None needed.
-Re-review: PENDING
+Re-review: API typecheck passed and the worker test file passed 3 of 3 runs after RED. Checked the signal scope, the unchanged URL source, and the size cap. Final scan: security-quality: PASS (4 changed files, 1 security scope(s)).
 Status: PASS
 
 `fetchBiRates` creates one `AbortSignal.timeout(timeoutMs)` for the batch and passes it to each `fetchOneRate`.
