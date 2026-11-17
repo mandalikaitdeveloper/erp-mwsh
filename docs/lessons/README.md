@@ -211,3 +211,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L181 | 2026-11-17 | security | To list the routes or callers a guard must cover, read every write route and caller, never a verb grep. | guard, route-list, caller, grep, act-as, design, forbidActAs, apiFetch | active |
 | L182 | 2026-11-17 | database | Never ask a worker to run prisma format; it realigns unrelated models. Run prisma validate only. | prisma, format, schema.prisma, diff, worker-spec, surgical | active |
 | L183 | 2026-11-17 | frontend | Pin the clock with vi.setSystemTime in every test whose code reads the current time. | clock, fake-timers, setSystemTime, fixture, date, expires_at, flaky, vitest | active |
+| L184 | 2026-11-17 | security | Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard. | session, expiry, cleanup, guard, 401, act-as, audit, compare-and-delete | active |

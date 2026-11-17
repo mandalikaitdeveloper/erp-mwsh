@@ -1,7 +1,7 @@
 # Act-as — work as a lower-ranked account by grant
 
 Status: implemented ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
-Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
+Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/me/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
 Base path: `/api/app/me/act-as` (session, targets) and `/api/app/users/:id/act-as-grant` (grant)
 Plans: [2026-11-17-act-as](../../plans/2026-11-17-act-as.md)
@@ -198,7 +198,7 @@ change, and an auth change).
 |---|---|---|
 | S02 | The audit of act-as uses the normal activity log with the real actor's email | User decisions Q4, Q13; accepted risk R1 below |
 | S05 | The act-as scope comes from the grant and the Division tree in the database on every request | BR10; `role-assignment.ts:38-46` |
-| S01 | The session and target routes live under `me/act-as/` with an explicit `requireActAsCapability` guard (except `GET /me/act-as` and `DELETE /me/act-as/session`, which read or end only the caller's own session); the grant routes keep `requirePerm(user:read / user:update)` and add `requireSystem` | The target list returns other accounts, so a folder exception alone is not enough (DESIGN r1 F5); BR1 needs a system account, which no permission key can express |
+| S01 | The session and target routes live under `me/act-as/`. `GET /targets` and `POST /session` have an explicit `requireActAsCapability` guard; `GET /me/act-as`, `POST /session/resume`, and `DELETE /session` act only on the caller's own session, and resume re-checks BR10 in its service so it can end a session that lost its grant (CODE branch r1, group B); the grant routes keep `requirePerm(user:read / user:update)` and add `requireSystem` | The target list returns other accounts, so a folder exception alone is not enough (DESIGN r1 F5); BR1 needs a system account, which no permission key can express |
 | S14 | Approvals, approval-flow starts, print signature actions, and target self-service writes are refused during act-as (`forbidActAs`) | BR7, BR8; an actor cannot decide a document under another identity |
 | S14 | Grant and revoke: `requireSystem` replaces a dedicated permission key; no reason field (approved exception, Q23); the activity log entry records the Division set before and after | The user chose fewer controls; only system accounts can grant, and the before/after set stays in the log |
 | D13 | The grant PUT replaces the Division set in one transaction after a row lock on the grantee account | Two parallel saves end with one complete set |

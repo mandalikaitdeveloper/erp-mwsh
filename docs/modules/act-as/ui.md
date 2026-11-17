@@ -1,6 +1,6 @@
 # Act-as — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/act-as/` (session, banner,
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/act-as/` (session, banner,
 dialogs) and `apps/web/src/features/user/` (Manage User list and row actions). Routes: the
 existing `apps/web/src/app/(application)/user/index.tsx`; no new route. QA report (black box per
 AC): `docs/qa/<YYYY-MM-DD>-act-as.md`.

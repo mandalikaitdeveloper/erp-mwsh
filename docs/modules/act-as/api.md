@@ -1,6 +1,6 @@
 # Act-as — API
 
-After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/act-as/`,
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/me/act-as/`,
 and `packages/shared/src/user/act-as-grant.schema.ts`) and the route files. This file lists
 endpoints, guards, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
@@ -23,12 +23,12 @@ Two route groups:
 | GET | `/api/app/me/act-as` | `can_start` (the caller has a grant with at least one Division, or is a system account) and the active `session` (target, `started_at`, `expires_at`) or `null` | authenticated-only | 200 | 401 | implemented |
 | GET | `/api/app/me/act-as/targets` | Eligible targets of the caller (BR4, BR5), paged, `search` on name and email | `requireActAsCapability` | 200 | 401, 403 | implemented |
 | POST | `/api/app/me/act-as/session` | Start act-as on `target_account_id`; replaces an active session of the caller (Q20); returns `tokens` (`accessToken`, `accessTokenExpiresIn`, as login does; README → SOP decisions H04), `started_at`, `expires_at`, and the target | `requireActAsCapability`; own token only | 201 | 401, 403, 404, 422 | implemented |
-| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19); writes one `LOGIN` entry "Lanjut act-as sebagai …" | `requireActAsCapability`; own token only | 200 | 401, 403, 404 | implemented |
-| DELETE | `/api/app/me/act-as/session` | End the caller's session. Without a key (never started, already ended, or past the cleanup TTL) it answers 200 with `ended: false` and writes no entry (Q21); a repeat is safe | authenticated-only; own token or act-as token | 200 | 401 | implemented |
+| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19); writes one `LOGIN` entry "Lanjut act-as sebagai …" | own token only; the service re-checks BR10: on failure it ends the session (compare-and-delete), writes one end entry, and answers 403 `ACT_AS_NOT_ELIGIBLE` | 200 | 401, 403, 404 | implemented |
+| DELETE | `/api/app/me/act-as/session` | End the caller's session. With an act-as token it ends only the session of that token's `sid`. Without a key (never started, already ended, or past the cleanup TTL) it answers 200 with `ended: false` and writes no entry (Q21); a repeat is safe | authenticated-only; own token or act-as token | 200 | 401 | implemented |
 
 "Own token only": an act-as token gets 403 `ACT_AS_BLOCKED` (ASSUMPTION A1, no nesting).
 
-`requireActAsCapability` is an explicit middleware on these three routes. It reads the database:
+`requireActAsCapability` is an explicit middleware on `GET /targets` and `POST /session`. It reads the database:
 the caller holds a grant with at least one Division, or holds a system Position. Otherwise it
 answers 403 `ACT_AS_NOT_ELIGIBLE`. The `me/` folder is outside the BSEC001 scan
 (`scripts/check-security-quality.ts:24-25`), so this guard and its 401/403 route tests carry
@@ -68,7 +68,7 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 401 | `ACT_AS_ENDED` | The act-as session ended: expired, ended, replaced, or the BR10 check failed | implemented |
+| 401 | `ACT_AS_ENDED` | The act-as session ended: expired (also when the token itself is past its `exp`: `authenticate` reads the `act` claim of an expired token, ends the session, and writes the end entry), ended, replaced, or the BR10 check failed | implemented |
 | 403 | `ACT_AS_BLOCKED` | A BR7 or BR8 action, or a start or resume with an act-as token | implemented |
 | 403 | `ACT_AS_NOT_ELIGIBLE` | Start on a target outside BR4 or BR5, or a target that is not active | implemented |
 | 403 | `FORBIDDEN` | A grant endpoint called by a non-system account (`requireSystem`) | implemented |
