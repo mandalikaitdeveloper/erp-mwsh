@@ -190,6 +190,45 @@ describe("useActAsSession", () => {
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
 
+  it("a start response that arrives after logout installs nothing and ends the new server session", async () => {
+    let resolveStart: (value: typeof SESSION_RESPONSE) => void = () => {};
+    vi.mocked(actAsService.startSession).mockImplementationOnce(() => new Promise((resolve) => { resolveStart = resolve; }));
+    const me = vi.spyOn(authService, "me");
+    const { store, wrapper } = makeWrapper();
+
+    const { result } = renderHook(() => useActAsSession(), { wrapper });
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = result.current.start(TARGET.id); });
+    act(() => store.set(clearSessionAtom));
+    await act(async () => {
+      resolveStart(SESSION_RESPONSE);
+      await pending;
+    });
+
+    expect(store.get(actAsTokenAtom)).toBeNull();
+    expect(me).not.toHaveBeenCalled();
+    expect(actAsService.endSession).toHaveBeenCalledTimes(1);
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("a start response that arrives after an end installs nothing", async () => {
+    let resolveStart: (value: typeof SESSION_RESPONSE) => void = () => {};
+    vi.mocked(actAsService.startSession).mockImplementationOnce(() => new Promise((resolve) => { resolveStart = resolve; }));
+    const { store, wrapper } = makeWrapper();
+    store.set(beginActAsAtom, { user: TARGET_USER, token: "OLD-ACT", session: STATE });
+
+    const { result } = renderHook(() => useActAsSession(), { wrapper });
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = result.current.start(TARGET.id); });
+    act(() => store.set(endActAsAtom));
+    await act(async () => {
+      resolveStart(SESSION_RESPONSE);
+      await pending;
+    });
+
+    expect(store.get(actAsTokenAtom)).toBeNull();
+  });
+
   it("end restores the own session first, then calls DELETE with the own token", async () => {
     const { store, wrapper } = makeWrapper();
     store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });

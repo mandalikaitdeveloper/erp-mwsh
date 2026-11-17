@@ -5,6 +5,7 @@ import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { authQueries } from "@/features/auth/auth.queries";
 import {
     actAsCanStartAtom,
+    actAsGenerationAtom,
     actAsEndedAtom,
     actAsResumeDoneAtom,
     actAsSessionAtom,
@@ -31,10 +32,13 @@ export function useActAsSession() {
     const isActAs = useAtomValue(isActAsAtom);
 
     // Read the target's user with the act-as token (BR6), then switch the web app to it.
-    const begin = async (response: ResponseActAsSessionDTO): Promise<void> => {
+    // `generation` is read before the request. A logout or an end since then makes the response stale.
+    const begin = async (response: ResponseActAsSessionDTO, generation: number): Promise<boolean> => {
         const token = response.tokens.accessToken;
+        if (store.get(actAsGenerationAtom) !== generation) return discardStale();
         try {
             const me = await qc.query(authQueries.me(token));
+            if (store.get(actAsGenerationAtom) !== generation) return discardStale();
             store.set(beginActAsAtom, {
                 user: me.account,
                 token,
@@ -47,16 +51,24 @@ export function useActAsSession() {
         }
         // Cached data belongs to the other identity.
         void qc.resetQueries();
+        return true;
+    };
+
+    // The new server session is not wanted: close it (best effort, own token) and install nothing.
+    const discardStale = async (): Promise<false> => {
+        await actAsService.endSession().catch(() => undefined);
+        return false;
     };
 
     const start = async (targetAccountId: string): Promise<void> => {
+        const generation = store.get(actAsGenerationAtom);
         const response = await startMutation.mutateAsync({ target_account_id: targetAccountId });
-        await begin(response);
-        void navigate({ to: "/" });
+        if (await begin(response, generation)) void navigate({ to: "/" });
     };
 
     const resume = async (): Promise<void> => {
-        await begin(await resumeMutation.mutateAsync());
+        const generation = store.get(actAsGenerationAtom);
+        await begin(await resumeMutation.mutateAsync(), generation);
     };
 
     // Back to the own session first, so the DELETE goes out with the own token (BR11 end entry).

@@ -29,6 +29,9 @@ export const actAsResumeDoneAtom = atom(false);
  */
 export const actAsCanStartAtom = atom<boolean | null>(null);
 
+/** Rises on every end and on logout. A start or resume that began under an older value is stale. */
+export const actAsGenerationAtom = atom(0);
+
 export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
 
 /** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */
@@ -78,6 +81,7 @@ export const beginActAsAtom = atom(
 /** End act-as in the web app: drop the act-as token and restore the own user. Does nothing without a session. */
 export const endActAsAtom = atom(null, (get, set) => {
   if (!get(actAsTokenAtom)) return;
+  set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
   set(currentUserAtom, get(actAsOwnUserAtom));
   set(actAsTokenAtom, null);
   set(actAsSessionAtom, null);
@@ -86,7 +90,8 @@ export const endActAsAtom = atom(null, (get, set) => {
 });
 
 /** Clear all session state — post-logout / failed 401 retry. */
-export const clearSessionAtom = atom(null, (_get, set) => {
+export const clearSessionAtom = atom(null, (get, set) => {
+  set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
   set(currentUserAtom, null);
   set(accessTokenAtom, null);
   set(accessTokenExpiresAtAtom, null);
