@@ -24,6 +24,7 @@ const row = {
     safety_stock_outlet: 50,
     safety_stock_warehouse: 160,
     monthly_data: [{ month: 3, year: 2026, status: "DRAFT", base_forecast: 500, final_forecast: 500, gross_forecast: 500, safety_addition: 210 }],
+// reason: a partial fixture; the Others cells under test read only the fields above.
 } as unknown as ResponseForecastDTO;
 
 function columnById(id: string): ColumnDef<ResponseForecastDTO> {
