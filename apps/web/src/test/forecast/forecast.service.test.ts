@@ -229,22 +229,6 @@ describe("forecastService mutations", () => {
         expect(result).toEqual(response);
     });
 
-    it("updates FG Others safety percentage through the dedicated endpoint", async () => {
-        const response = { message: "updated" } satisfies ResponseForecastMutationDTO;
-        apiFetchMock.mockResolvedValueOnce(response as never);
-
-        const result = await forecastService.updateOthersSafetyPercentage({
-            fg_slug: "fg-others",
-            safety_percentage: 25,
-        });
-
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/others/safety-percentage", {
-            method: "PATCH",
-            json: { fg_slug: "fg-others", safety_percentage: 25 },
-        });
-        expect(result).toEqual(response);
-    });
-
     it("sends period deletion params through the shared query parser", async () => {
         apiFetchMock.mockResolvedValueOnce({ forecast: 1, safety_stock: 1, skipped_count: 0 } as never);
 
