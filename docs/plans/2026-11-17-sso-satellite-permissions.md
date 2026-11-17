@@ -119,3 +119,5 @@ Notes:
 | 2026-11-17 | hand-off | T3 | orchestrator | contract SHA bfe0cbdb2; worktrees -be, -fe created from the records commit | this plan |
 | 2026-11-17 | fe | T9 | claude:sonnet (orca, ctx_f121d510184a) | succeeded @d134317f9: RED 2 failing → GREEN 13 logic + 14 ui; web gate 0; verify-greps 0; orchestrator reran permission-scopes test → 13 pass | commit d134317f9 |
 | 2026-11-17 | security | T10 | claude:sonnet (orca, ctx_f121d510184a) | PASS @e5e2b0010, 0 findings | docs/reviews/2026-11-17-sso-satellite-permissions-fe-security.md (fe branch) |
+| 2026-11-17 | review-CODE fe | r1 | codex:gpt-6-luna high | APPROVED @e5e2b0010, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-fe-r1.md |
+| 2026-11-17 | hand-off | T11 | orchestrator | fe track settled; merge in O7 | – |
