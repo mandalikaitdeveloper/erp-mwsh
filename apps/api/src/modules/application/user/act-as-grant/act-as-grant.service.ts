@@ -23,12 +23,15 @@ type GrantRow = Prisma.ActAsGrantDivisionGetPayload<{ select: typeof GRANT_ROW_S
 
 function toGrantDTO(accountId: string, rows: GrantRow[]): ResponseActAsGrantDTO {
     const sorted = [...rows].sort((a, b) => a.division.name.localeCompare(b.division.name) || a.division_id.localeCompare(b.division_id));
+    const [first] = sorted;
+    // Callers pass the rows of a grant that exists; an empty list is a programming error, not a state.
+    if (!first) throw new Error("A grant holds at least one Division");
     return {
         account_id: accountId,
         division_ids: sorted.map((row) => row.division_id),
         divisions: sorted.map((row) => ({ id: row.division.id, name: row.division.name })),
-        granted_by: sorted[0]?.granted_by ?? "",
-        created_at: sorted.reduce((latest, row) => (row.created_at > latest ? row.created_at : latest), sorted[0]!.created_at),
+        granted_by: first.granted_by,
+        created_at: sorted.reduce((latest, row) => (row.created_at > latest ? row.created_at : latest), first.created_at),
     };
 }
 
@@ -57,6 +60,11 @@ async function lockGrantee(tx: Prisma.TransactionClient, accountId: string): Pro
 const readRows = (tx: Prisma.TransactionClient, accountId: string): Promise<GrantRow[]> =>
     tx.actAsGrantDivision.findMany({ where: { account_id: accountId }, select: GRANT_ROW_SELECT });
 
+/**
+ * The grant of one account: its Division ids and names.
+ * Errors: 403 FORBIDDEN when the caller is not an active account on a system Position (read in the database);
+ * 404 NOT_FOUND when the account does not exist or holds no grant.
+ */
 export async function getGrant(accountId: string, actor: ActAsGrantActor): Promise<ResponseActAsGrantDTO> {
     await assertSystemCaller(prisma, actor.id);
     const account = await prisma.account.findUnique({ where: { id: accountId }, select: { id: true } });
