@@ -1,9 +1,9 @@
 # Act-as — work as a lower-ranked account by grant
 
-Status: planned ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
+Status: implemented ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
 Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
-Base path: `/api/app/me/act-as` (session, targets) and `/api/app/user/:id/act-as-grant` (grant)
+Base path: `/api/app/me/act-as` (session, targets) and `/api/app/users/:id/act-as-grant` (grant)
 Plans: [2026-11-17-act-as](../../plans/2026-11-17-act-as.md)
 
 ## Purpose
@@ -91,10 +91,10 @@ activity log names the real actor.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| System account (Developer, Super Admin) | Grant and revoke act-as for an account | none (system only, like `requireSystem`) | all non-system accounts | planned |
-| System account | Start act-as on any active non-system account, without a grant | none | all non-system accounts | planned |
-| Grantee (non-system account with a grant) | List its eligible targets in Manage User and start act-as | none (the grant is the authority) | BR4 | planned |
-| Account in act-as | Use the permissions of the target's Jabatan, except BR7 and BR8 | the target's keys | as the target | planned |
+| System account (Developer, Super Admin) | Grant and revoke act-as for an account | none (system only, like `requireSystem`) | all non-system accounts | implemented |
+| System account | Start act-as on any active non-system account, without a grant | none | all non-system accounts | implemented |
+| Grantee (non-system account with a grant) | List its eligible targets in Manage User and start act-as | none (the grant is the authority) | BR4 | implemented |
+| Account in act-as | Use the permissions of the target's Jabatan, except BR7 and BR8 | the target's keys | as the target | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -118,20 +118,20 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Only a system account creates or revokes an act-as grant. | User Q3 (Session 2026-11-17) | service | planned |
-| BR2 | A grant names one non-system account and one or more Divisions. It stays valid until a system account revokes it. | User Q3, Q14, Q15 | service, schema | planned |
-| BR3 | A grant covers each granted Division and every sub-Division of it. | User Q7; `division-tree.ts:16-34` | service | planned |
-| BR4 | A grantee may act as an account only when that account is active, is not a system account, is not the grantee, has a Position `rank` larger than the grantee's `rank`, and sits in a Division that BR3 covers. A grantee or target without a `rank` matches nothing. | User Q6; `approval-hierarchy.ts:59-60` | service | planned |
-| BR5 | A system account may act as any active non-system account without a grant. It may never act as a system account. | User Q11 | service | planned |
-| BR6 | During act-as, every permission check uses the permission keys of the target's Jabatan, and the session is not a system session. | User Q1, Q10 | token, middleware | planned |
-| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: PO submit, approve, request-correction; candidate work-order approve and approve-bulk; QC handover create, submit, approve-qc, approve-rm, reject, receive). | User Q10; findings | middleware or route guard | planned |
-| BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | planned |
-| BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | planned |
-| BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | planned |
-| BR11 | The start of an act-as session writes one activity log entry with its planned end time. An end by the actor, by a new start (replaced), by a failed BR10 check, or by the open web app at the end time writes one end entry. | User Q4, Q13, Q21 | service + web | planned |
-| BR12 | During act-as, each activity log entry has the real actor's email in `email`, and its description starts with `[act-as <target email>]`. | User Q13; Ory | `logActivity` | planned |
-| BR13 | In Manage User, a grantee without `user:read` sees only its eligible targets (BR4) with one row action "Act-as". A grantee with `user:read` sees the full list, and "Act-as" shows only on eligible rows. | User Q17 | API scope + web | planned |
-| BR14 | In Manage User, a system account sees a row action to set the act-as grant of a non-system account (Divisions, or revoke). | User Q16 | web + service | planned |
+| BR1 | Only a system account creates or revokes an act-as grant. | User Q3 (Session 2026-11-17) | service | implemented |
+| BR2 | A grant names one non-system account and one or more Divisions. It stays valid until a system account revokes it. | User Q3, Q14, Q15 | service, schema | implemented |
+| BR3 | A grant covers each granted Division and every sub-Division of it. | User Q7; `division-tree.ts:16-34` | service | implemented |
+| BR4 | A grantee may act as an account only when that account is active, is not a system account, is not the grantee, has a Position `rank` larger than the grantee's `rank`, and sits in a Division that BR3 covers. A grantee or target without a `rank` matches nothing. | User Q6; `approval-hierarchy.ts:59-60` | service | implemented |
+| BR5 | A system account may act as any active non-system account without a grant. It may never act as a system account. | User Q11 | service | implemented |
+| BR6 | During act-as, every permission check uses the permission keys of the target's Jabatan, and the session is not a system session. | User Q1, Q10 | token, middleware | implemented |
+| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: PO submit, approve, request-correction; candidate work-order approve and approve-bulk; QC handover create, submit, approve-qc, approve-rm, reject, receive). | User Q10; findings | middleware or route guard | implemented |
+| BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | implemented |
+| BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | implemented |
+| BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | implemented |
+| BR11 | The start of an act-as session writes one activity log entry with its planned end time. An end by the actor, by a new start (replaced), by a failed BR10 check, or by the open web app at the end time writes one end entry. | User Q4, Q13, Q21 | service + web | implemented |
+| BR12 | During act-as, each activity log entry has the real actor's email in `email`, and its description starts with `[act-as <target email>]`. | User Q13; Ory | `logActivity` | implemented |
+| BR13 | In Manage User, a grantee without `user:read` sees only its eligible targets (BR4) with one row action "Act-as". A grantee with `user:read` sees the full list, and "Act-as" shows only on eligible rows. | User Q17 | API scope + web | implemented |
+| BR14 | In Manage User, a system account sees a row action to set the act-as grant of a non-system account (Divisions, or revoke). | User Q16 | web + service | implemented |
 
 ## Acceptance criteria
 
@@ -180,17 +180,17 @@ change, and an auth change).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Target outside scope | Budi sends the id of Rina or Tono to the start endpoint | 403; no session | BR4 | route test | planned |
-| AB2 | Self-grant by a non-system account | A non-system account with `user:update` or `system:role:manage` sends a grant request | 403; no grant | BR1 | route test | planned |
-| AB3 | Approval under act-as | The act-as session calls PO approve or QC approve-qc | 403; document unchanged | BR7 | route test | planned |
-| AB4 | Create as subordinate, approve as self | Budi submits a PO as Sari, ends act-as, approves it as Budi | The submit under act-as is refused (403), so no PO reaches approval through act-as | BR7 | route test | planned |
-| AB5 | Takeover of the target account | The act-as session changes Sari's password or signature | 403; nothing changes | BR8 | route test | planned |
-| AB6 | Use after revoke | The session keeps its token after Dev revokes G1 | The next request is refused | BR10 | route test | planned |
-| AB7 | Session past its limit | A client keeps or refreshes the act-as token after 60 minutes | Refused; no new act-as token | BR9 | route test | planned |
-| AB8 | Nested act-as | The act-as session starts act-as on another account | Refused | ASSUMPTION A1 | route test | planned |
-| AB9 | Escalation to a system account | A grantee or Dev targets a system account | 403 | BR4, BR5 | route test | planned |
-| AB10 | Cross-scope list read | Budi without `user:read` asks the Manage User list with a filter for Purchasing | Only BR4 targets return; Tono is absent | BR13 | route test | planned |
-| AB11 | Token claim forgery | A client edits the act-as claims of its token | PASETO v3.local decrypt fails; 401 | BR6 | existing auth tests + route test | planned |
+| AB1 | Target outside scope | Budi sends the id of Rina or Tono to the start endpoint | 403; no session | BR4 | route test | implemented |
+| AB2 | Self-grant by a non-system account | A non-system account with `user:update` or `system:role:manage` sends a grant request | 403; no grant | BR1 | route test | implemented |
+| AB3 | Approval under act-as | The act-as session calls PO approve or QC approve-qc | 403; document unchanged | BR7 | route test | implemented |
+| AB4 | Create as subordinate, approve as self | Budi submits a PO as Sari, ends act-as, approves it as Budi | The submit under act-as is refused (403), so no PO reaches approval through act-as | BR7 | route test | implemented |
+| AB5 | Takeover of the target account | The act-as session changes Sari's password or signature | 403; nothing changes | BR8 | route test | implemented |
+| AB6 | Use after revoke | The session keeps its token after Dev revokes G1 | The next request is refused | BR10 | route test | implemented |
+| AB7 | Session past its limit | A client keeps or refreshes the act-as token after 60 minutes | Refused; no new act-as token | BR9 | route test | implemented |
+| AB8 | Nested act-as | The act-as session starts act-as on another account | Refused | ASSUMPTION A1 | route test | implemented |
+| AB9 | Escalation to a system account | A grantee or Dev targets a system account | 403 | BR4, BR5 | route test | implemented |
+| AB10 | Cross-scope list read | Budi without `user:read` asks the Manage User list with a filter for Purchasing | Only BR4 targets return; Tono is absent | BR13 | route test | implemented |
+| AB11 | Token claim forgery | A client edits the act-as claims of its token | PASETO v3.local decrypt fails; 401 | BR6 | existing auth tests + route test | implemented |
 
 ## SOP decisions
 

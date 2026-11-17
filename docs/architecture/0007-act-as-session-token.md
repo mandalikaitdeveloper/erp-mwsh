@@ -1,6 +1,6 @@
 # 0007 Act-as session token
 
-Status: Proposed (2026-11-17, branch `feature/act-as`). Module docs: `docs/modules/act-as/`.
+Status: Accepted (2026-11-17, branch `feature/act-as`; built per plan `docs/plans/2026-11-17-act-as.md`). Module docs: `docs/modules/act-as/`.
 
 ## Context
 

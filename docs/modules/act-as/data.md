@@ -25,7 +25,7 @@ has no grant.
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ActAsGrantDivision` (`act_as_grant_divisions`) | One granted Division of one grantee | `@@id([account_id, division_id])`; FK `account_id` → `accounts` `onDelete: Cascade`; FK `division_id` → `divisions` `onDelete: Cascade` | `@@index([division_id])` | planned |
+| `ActAsGrantDivision` (`act_as_grant_divisions`) | One granted Division of one grantee | `@@id([account_id, division_id])`; FK `account_id` → `accounts` `onDelete: Cascade`; FK `division_id` → `divisions` `onDelete: Cascade` | `@@index([division_id])` | implemented |
 
 `granted_by` holds the email of the system account that saved the set, for display in the
 dialog. It is not an audit trail; the activity log is (BR11, accepted risk R1).

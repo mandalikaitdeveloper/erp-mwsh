@@ -28,13 +28,13 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/user` (`app/(application)/user/index.tsx`) | Manage User: full list, or the target view of BR13 | `user:read`, or an act-as capability (`can_start` of `GET /api/app/me/act-as`) | Atur act-as (`user:update` + system account), Act-as (grant or system account) | planned |
+| `/user` (`app/(application)/user/index.tsx`) | Manage User: full list, or the target view of BR13 | `user:read`, or an act-as capability (`can_start` of `GET /api/app/me/act-as`) | Atur act-as (`user:update` + system account), Act-as (grant or system account) | implemented |
 
 Two gates change for the target view (BR13). Both are UX only; the API guards stay the authority:
 
 - The route `beforeLoad` of `/user` passes when the user holds `user:read`, or when `can_start` is true. It loads the full list only with `user:read`; otherwise it loads the target list.
 - The sidebar item "Manajemen User" (`components/layout/sidebar.config.ts`, today `perm: user:read`) shows on the same condition. The app shell reads `GET /api/app/me/act-as` once after the session bootstrap.
-| App shell (`components/layout/topbar.tsx` area) | Act-as banner on every screen during act-as | any session in act-as | Kembali ke akun saya | planned |
+| App shell (`components/layout/topbar.tsx` area) | Act-as banner on every screen during act-as | any session in act-as | Kembali ke akun saya | implemented |
 
 ## Elements
 
@@ -51,7 +51,7 @@ Table: Nama | Email | Jabatan | Status | Act-as (badge, System only) | ⋮ @tabl
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table row | existing fields, plus `can_act_as`, `has_act_as_grant` | `GET /api/app/user?search&role_id&status&page&take` | `user:read` | AC26 |
+| Table row | existing fields, plus `can_act_as`, `has_act_as_grant` | `GET /api/app/users?search&role_id&status&page&take` | `user:read` | AC26 |
 | Badge "Act-as" (column) | `has_act_as_grant` (shown only to a system account) | – | system account | AC28 |
 | Row menu "Atur act-as" (non-system rows) | – | → Atur act-as dialog | `user:update` + system account | AC28 |
 | Row menu "Act-as" (rows with `can_act_as`) | – | → Mulai act-as confirm | grant or system account | AC5, AC11, AC26 |
@@ -85,10 +85,10 @@ Batal | Cabut hak (destructive, only when a grant exists) | Simpan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Current grant | `division_ids`, `divisions[].name` | `GET /api/app/user/:id/act-as-grant` | `user:read` + system account | AC28 |
+| Current grant | `division_ids`, `divisions[].name` | `GET /api/app/users/:id/act-as-grant` | `user:read` + system account | AC28 |
 | Divisi multi-select | visible Divisions: `id`, `name`, `parent_id` | `GET /api/app/rbac/divisions` (existing) | RBAC read keys (system passes) | AC3 |
-| Simpan | `division_ids` | `PUT /api/app/user/:id/act-as-grant` | `user:update` + system account | AC1, AC3 |
-| Cabut hak | – | `ConfirmDialog` → `DELETE /api/app/user/:id/act-as-grant` | `user:update` + system account | AC21 |
+| Simpan | `division_ids` | `PUT /api/app/users/:id/act-as-grant` | `user:update` + system account | AC1, AC3 |
+| Cabut hak | – | `ConfirmDialog` → `DELETE /api/app/users/:id/act-as-grant` | `user:update` + system account | AC21 |
 
 ### Confirm "Mulai act-as"
 
@@ -145,7 +145,7 @@ Actors from `README.md` → Actors and permissions. "Grantee" holds a grant; "Ad
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Atur act-as | `division_ids` | 409 hidden Division → field; 422 → field; 403 → toast | planned |
+| Atur act-as | `division_ids` | 409 hidden Division → field; 422 → field; 403 → toast | implemented |
 
 ## Session behavior in the web app
 
