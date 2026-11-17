@@ -33,6 +33,7 @@ Constraints:
     For a test written after its code: break the behavior, run the test, restore the code.
   - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
     `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
+  - Do not launch any reviewer; the orchestrator runs every review (L166).
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
     port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
     `env DATABASE_URL=<db url> REDIS_DB=<n>` on every Prisma command; the Prisma CLI reads only

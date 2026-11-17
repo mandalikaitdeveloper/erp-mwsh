@@ -245,6 +245,7 @@ reviewer (`docs/team.md` → Review rules).
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.
 - A worker report is a claim. Check its commit exists and rerun one `Verification` before you
   accept `succeeded`.
+- Before you accept a report, read its transcript for forbidden commands: any reviewer launch, `git checkout`, and piped gates (L166).
 - Copy the report summary (commits, checks, outcome) into the plan ledger before the next launch.
   `/tmp/<topic>/` does not survive a restart; a launch that a restart stopped gets a resume note (L094).
 - An empty wait or a silent process is not a failure. Inspect the worker before you retry,

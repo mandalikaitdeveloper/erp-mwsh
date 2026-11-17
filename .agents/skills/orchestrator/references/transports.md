@@ -236,6 +236,8 @@ orca orchestration worker-release --dispatch <id> --json
   launch that worker with the `cli` transport.
 - `--worktree "path:$WT"` works for a worktree that git created: Orca reports
   `worktree action: reused` (verified 2026-10-17).
+- Pass the real path to `--worktree`, such as `/private/tmp/...`; a `/tmp` path gives `selector_not_found` (L175).
+- Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
 - Reviewers never run through Orca. Use the `cli` reviewer rows.

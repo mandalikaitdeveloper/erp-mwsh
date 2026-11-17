@@ -170,6 +170,7 @@ developer holds `ARC`.
    review is the exception: it is the `QA` group of tasks (rule 0). The `orchestrator` calls this point the track's "security
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
+8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
 
 ## Ownership rules
 
@@ -203,10 +204,12 @@ One row per track. A worker writes only its `May write` paths.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
+- Before a plan changes a read value, grep tests outside the module that assert it; give each an owner row (L174).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
+- Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
 
 ## Checklist
 

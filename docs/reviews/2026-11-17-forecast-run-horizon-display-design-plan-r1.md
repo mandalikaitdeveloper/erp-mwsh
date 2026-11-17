@@ -82,8 +82,8 @@ Limitations: Review bersifat statis. Tidak ada file diubah, tes atau gate dijala
 | F3 | medium | accepted | ui.md States: a settings failure on the first load still shows the route error; the fallback applies to a later refetch only. T7 tests the rejection |
 | F4 | medium | accepted | `clearHorizon` sets page 1 (N1, T6) |
 | F5 | medium | accepted | T7 adds `forecast-route-loader.test.ts` (logic), pattern from the exchange rate loader test |
-| F6 | medium | accepted | AC15 limited to readers without a URL horizon; AC16 adds the URL 4 / shared 6 case; T6 tests it. Lesson L174 |
+| F6 | medium | accepted | AC15 limited to readers without a URL horizon; AC16 adds the URL 4 / shared 6 case; T6 tests it. Lesson L178 |
 | F7 | low | accepted | T6 asserts `queryParams` (read by CSV and print) carry the URL horizon and start period |
 | F8 | low | accepted | FE ownership and T9 name `docs/reviews/2026-11-17-forecast-run-horizon-display-fe-security.md` |
 
-Candidate lessons: F6 → L174 (written). F4 is covered by FD04; no new lesson.
+Candidate lessons: F6 → L178 (written). F4 is covered by FD04; no new lesson.

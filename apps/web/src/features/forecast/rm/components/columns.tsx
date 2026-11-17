@@ -5,6 +5,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
+import { ForecastModelSummary } from "../../components/forecast-model-summary";
 import { FormulaHint, RowActions, SkuCell } from "./column-cells";
 import { getPlanningColumns } from "./planning-columns";
 import { getSafetyRatioColumn } from "./safety-ratio-column";
@@ -28,6 +29,7 @@ export function getForecastRmColumns({
   sortOrder,
   onSort,
   fgForecastActive,
+  showModel = false,
   safetyWindowMonths = 4,
   salesHistoryMonths = 3,
   openPoPeriods = [],
@@ -48,6 +50,7 @@ export function getForecastRmColumns({
   sortOrder?: "asc" | "desc";
   onSort?: (key: string) => void;
   fgForecastActive: boolean;
+  showModel?: boolean;
   safetyWindowMonths?: number;
   salesHistoryMonths?: number;
   openPoPeriods?: OpenPoPeriod[];
@@ -162,20 +165,22 @@ export function getForecastRmColumns({
         }
         const rowHorizon = row.original.total_need_horizon_effective;
         return (
-          <div className="flex items-center gap-2">
-            {planningMode && <span className="text-muted-foreground">Planning tidak tersedia</span>}
-            {periods.map((p, i) => (
-              <ForecastMonthCell
-                key={`${p.year}-${p.month}`}
-                period={p}
-                row={row.original}
-                readOnly={readOnly}
-                fgForecastActive={fgForecastActive}
-                inTotalNeedHorizon={i < rowHorizon}
-                needBuy={row.original.monthly_data.find((month) => month.month === p.month && month.year === p.year)?.need_buy ?? false}
-              />
-            ))}
-          </div>
+          <ForecastModelSummary showModel={showModel && !planningMode} months={row.original.monthly_data}>
+            <div className="flex items-center gap-2">
+              {planningMode && <span className="text-muted-foreground">Planning tidak tersedia</span>}
+              {periods.map((p, i) => (
+                <ForecastMonthCell
+                  key={`${p.year}-${p.month}`}
+                  period={p}
+                  row={row.original}
+                  readOnly={readOnly}
+                  fgForecastActive={fgForecastActive}
+                  inTotalNeedHorizon={i < rowHorizon}
+                  needBuy={row.original.monthly_data.find((month) => month.month === p.month && month.year === p.year)?.need_buy ?? false}
+                />
+              ))}
+            </div>
+          </ForecastModelSummary>
         );
       },
     },

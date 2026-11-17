@@ -45,4 +45,4 @@ Limitations: Review statis tanpa perubahan berkas. Tes, gates, dan browser tidak
 | F2 | medium | accepted (confirmed: `forecast.queries.ts` stops polling on a terminal state; 15-minute staleTime). Also fixes the pre-existing stale "completed" display of a second global run | `useActionRunForecast` removes the cached status of the returned job id; tests in `run-dialog.test.tsx` and `use.forecast.test.tsx` failed first |
 | F3 | medium | accepted (Radix Select fires `onValueChange` only on change) | The Horizon select gets a value no item has while the URL horizon differs from the shared one, and shows the text through `SelectValue` children; test "a holder can save the URL horizon itself…" failed first |
 
-Candidate lessons: F1/F2 → L175 (written). F3: no lesson (one-off).
+Candidate lessons: F1/F2 → L179 (written). F3: no lesson (one-off).

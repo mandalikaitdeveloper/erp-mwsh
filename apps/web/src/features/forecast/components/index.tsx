@@ -1,3 +1,4 @@
+import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
@@ -112,6 +113,7 @@ export function ForecastList() {
         [table.horizon, table.start_month, table.start_year],
     );
 
+    const showModel = !table.queryParams.is_others && canShowForecastModel(setting);
     const showGrowth = fgForecastActive && setting?.forecast_method === "PERCENTAGE";
     const growth = useForecastGrowth(periods, showGrowth);
 
@@ -131,17 +133,24 @@ export function ForecastList() {
                 onSalesHistoryViewChange: setSalesHistoryView,
                 safetyWindowMonths,
                 groupColors,
+                showModel,
                 showGrowth,
                 showPercentages: showGrowth,
                 growthByPeriod: growth.growthByPeriod,
                 growthLoading: growth.isLoading,
             }),
-        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showGrowth, growth.growthByPeriod, growth.isLoading],
+        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showModel, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
-    // A report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
-    const reportColumnIds = [...new Set(withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
-        .concat("current_stock"))]
+    const chosenColumnIds = visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []);
+    // Percentage: a report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
+    // Model: Forecast M1 holds neither, so the report omits both columns (D3).
+    const methodColumnIds = setting?.forecast_method === "MODEL"
+        ? chosenColumnIds.filter((id) => id !== "safety_stock_outlet" && id !== "safety_stock_warehouse")
+        : withSafetyAdditionColumns(chosenColumnIds);
+    const reportColumnIds = [...new Set(methodColumnIds.concat("current_stock"))]
         .filter(isForecastReportColumnId);
+    // The report columns depend on the method: wait for the Settings instead of guessing one.
+    const reportBlocked = report.isPending || setting === undefined;
     // CSV and print show the Sales History months that the screen shows (the display filter).
     const reportQuery = { ...table.queryParams, sales_history_view: salesHistoryView };
     const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: reportQuery, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
@@ -160,8 +169,8 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <ForecastCsvExportButton params={{ ...reportQuery, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={report.isPending} />
-                    <Button size="sm" variant="outline" className="font-bold" disabled={report.isPending} onClick={() => void report.printPdf(reportOptions("ALL"))}>
+                    <ForecastCsvExportButton params={{ ...reportQuery, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={reportBlocked} />
+                    <Button size="sm" variant="outline" className="font-bold" disabled={reportBlocked} onClick={() => void report.printPdf(reportOptions("ALL"))}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>
                     {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>

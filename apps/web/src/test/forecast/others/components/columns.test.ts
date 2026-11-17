@@ -4,7 +4,6 @@ import { getForecastOthersColumns } from "@/features/forecast/others/components/
 const columns = () =>
     getForecastOthersColumns({
         periods: [{ month: 3, year: 2026 }],
-        safetyWindowMonths: 4,
         salesHistoryView: 3,
         onEditBase: () => {},
         onResetRow: () => {},
@@ -20,10 +19,14 @@ describe("getForecastOthersColumns", () => {
 
     it("renders the Others-specific columns", () => {
         const ids = columns().map((column) => column.id);
-        expect(ids).toContain("safety_percentage");
-        expect(ids).toContain("safety_stock");
         expect(ids).toContain("sales-history");
         expect(ids).toContain("forecast-values");
+    });
+
+    it("omits the safety columns (BR5)", () => {
+        const ids = columns().map((column) => column.id);
+        expect(ids).not.toContain("safety_percentage");
+        expect(ids).not.toContain("safety_stock");
     });
 
     it("uses FG identity and omits RM purchasing fields", () => {

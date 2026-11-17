@@ -9,7 +9,8 @@ import type { ForecastReadDb } from "./forecast.db.shared.js";
 import {
     buildForecastResponse,
     buildSalesHistoryMap,
-    resolveSafetyAddition,
+    resolveFgSafetyAddition,
+    type ForecastRow,
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
 import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
@@ -225,8 +226,8 @@ const loadShownNeedProduce = async (
     outletSafetyStock: ReadonlyMap<string, number>,
     warehousePercentage: number,
 ): Promise<{ fgIds: string[]; needProduce: number[] }> => {
-    const candidates = await db.$queryRaw<Array<{ fg_id: string; fg_code: string | null; gross: number }>>`
-        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code",
+    const candidates = await db.$queryRaw<Array<{ fg_id: string; fg_code: string | null; is_others: boolean; model_used: ForecastRow["model_used"] | null; gross: number }>>`
+        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code", "fg"."is_others" AS "is_others", "f"."model_used"::text AS "model_used",
                (CASE WHEN "f"."model_used" = 'PERCENTAGE' THEN "f"."base_forecast" ELSE "f"."final_forecast" END)::float8 AS "gross"
         ${sourceSql}
     `;
@@ -240,7 +241,7 @@ const loadShownNeedProduce = async (
             fetchSalesHistory(db, batchIds, year, month, 1),
         ]);
         for (const row of batch) {
-            const addition = resolveSafetyAddition(row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
+            const addition = resolveFgSafetyAddition({ isOthers: row.is_others, m1ModelUsed: row.model_used }, row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
             const gross = Math.max(0, Number(row.gross)) + addition.outlet + addition.warehouse;
             fgIds.push(row.fg_id);
             needProduce.push(Math.max(0, gross - Math.max(0, stockByFg.get(row.fg_id) ?? 0)));
@@ -461,14 +462,19 @@ export const getForecast = async (
 
     const batchItems: ResponseForecastDTO[] = orderedFgs.map((fg) => {
         const salesHistory = salesHistoryMap.get(fg.id) ?? makeZeroSalesHistory(salesHistoryMonths);
+        const fgForecasts = forecastsByFg.get(fg.id) ?? [];
+        const m1Row = fgForecasts.find((row) => row.month === anchorMonth && row.year === anchorYear);
         return buildForecastResponse(
             fg,
             monthsWindow,
-            forecastsByFg.get(fg.id) ?? [],
+            fgForecasts,
             ssByFgPeriod.get(fg.id) ?? new Map(),
             salesHistory,
             stockByFg.get(fg.id) ?? 0,
-            resolveSafetyAddition(fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
+            resolveFgSafetyAddition(
+                { isOthers: query.is_others ?? false, m1ModelUsed: m1Row?.model_used },
+                fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage,
+            ),
             query.is_others ?? false,
         );
     });
@@ -561,6 +567,6 @@ export const getForecastDetail = async (
         ssByPeriod,
         salesHistory,
         openingStockByFg.get(fg_id) ?? 0,
-        resolveSafetyAddition(fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
+        resolveFgSafetyAddition({ isOthers: false, m1ModelUsed: anchorForecast.model_used }, fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
     );
 };

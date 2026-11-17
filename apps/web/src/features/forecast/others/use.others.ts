@@ -182,24 +182,6 @@ export function useActionBulkResetForecastOthers() {
     });
 }
 
-export function useFormForecastOthersSafetyPercentage() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecastOthers();
-    return useMutation<
-        ResponseForecastMutationDTO,
-        ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_slug" | "safety_percentage">>
-    >({
-        mutationFn: (body) => forecastService.updateOthersSafetyPercentage(body),
-        onSuccess: () => {
-            setNotif({ title: "% Safety", message: "% Safety disimpan" });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal menyimpan % Safety" }),
-    });
-}
-
 export function useActionFinalizeForecastOthers() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
