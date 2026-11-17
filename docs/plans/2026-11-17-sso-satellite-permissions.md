@@ -144,3 +144,4 @@ Notes:
 | 2026-11-17 | review-CODE branch | r1 | codex:gpt-6-luna high | REVISE, 4 medium (docs) | docs/reviews/2026-11-17-sso-satellite-permissions-code-branch-r1.md |
 | 2026-11-17 | review-CODE branch | r2 | codex:gpt-6-luna high | APPROVED @343077d08, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-branch-r2.md |
 | 2026-11-17 | hand-off | T14 | orchestrator | records and branch review done; next QA (Mikael) | – |
+| 2026-11-17 | decision | Q22 | user | DRP fe CODE review F1: the end-session endpoint accepts POST (form) too; be fix dispatch T20 | docs/modules/sso/README.md Q22 |
