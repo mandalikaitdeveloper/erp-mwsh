@@ -44,8 +44,8 @@ sequenceDiagram
     W->>A: PATCH … (act-as token)
     A->>R: GET act-as:session:<budi>, compare sid
     A->>D: re-check BR4, read Sari's permission keys (BR10, BR6)
-    A->>A: requirePerm with Sari's keys; forbidActAs when the route is listed (BR7, BR8)
-    A->>D: write; activity log (email budi, "[act-as sari@…] …") (BR12)
+    A->>A: requirePerm with Sari's keys, then forbidActAs on a listed route (BR7, BR8)
+    A->>D: write, then activity log with email budi and prefix act-as sari (BR12)
     A-->>W: 200
 ```
 
