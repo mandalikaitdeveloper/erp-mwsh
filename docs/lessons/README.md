@@ -212,3 +212,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L182 | 2026-11-17 | database | Never ask a worker to run prisma format; it realigns unrelated models. Run prisma validate only. | prisma, format, schema.prisma, diff, worker-spec, surgical | active |
 | L183 | 2026-11-17 | frontend | Pin the clock with vi.setSystemTime in every test whose code reads the current time. | clock, fake-timers, setSystemTime, fixture, date, expires_at, flaky, vitest | active |
 | L184 | 2026-11-17 | security | Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard. | session, expiry, cleanup, guard, 401, act-as, audit, compare-and-delete | active |
+| L185 | 2026-11-17 | process | Give every fix dispatch the full check set of its track, verify-greps included, not only the tests. | fix-dispatch, worker-spec, verify-greps, FA02, orchestrator, track-checks | active |
