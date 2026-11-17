@@ -57,7 +57,7 @@ export function parseLatestSellRate(xml: string, currency: Currency): number {
     return latest.rate;
 }
 
-/** Bank Indonesia answers in about one second; a stalled call must not hold a refresh or the cron job (S23, C04). */
+/** Bank Indonesia answers in about one second; a stalled batch must not hold a refresh or the cron job. One deadline covers all requests of the batch (S23, C04). */
 export const BI_FETCH_TIMEOUT_MS = 15_000;
 
 /** A 7-day BI answer is a few kilobytes; anything far larger is not a rate response (S23). */
@@ -82,10 +82,10 @@ async function readCappedText(res: Response, maxBytes: number, currency: Currenc
     return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-async function fetchOneRate(currency: Currency, timeoutMs: number): Promise<number> {
+async function fetchOneRate(currency: Currency, signal: AbortSignal): Promise<number> {
     const url = buildRateUrl(currency);
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { signal });
     if (!res.ok) throw new Error(`BI SOAP ${currency} HTTP ${res.status}`);
 
     const xml = await readCappedText(res, BI_MAX_RESPONSE_BYTES, currency);
@@ -95,11 +95,13 @@ async function fetchOneRate(currency: Currency, timeoutMs: number): Promise<numb
 export async function fetchBiRates(timeoutMs: number = BI_FETCH_TIMEOUT_MS): Promise<BiRates> {
     logger.info("Fetching BI exchange rates");
 
+    // One deadline for the batch: every request aborts in the same event, so none outlives the rejection.
+    const signal = AbortSignal.timeout(timeoutMs);
     const [usd_sell, cny_sell, eur_sell, jpy_sell] = await Promise.all([
-        fetchOneRate("USD", timeoutMs),
-        fetchOneRate("CNY", timeoutMs),
-        fetchOneRate("EUR", timeoutMs),
-        fetchOneRate("JPY", timeoutMs),
+        fetchOneRate("USD", signal),
+        fetchOneRate("CNY", signal),
+        fetchOneRate("EUR", signal),
+        fetchOneRate("JPY", signal),
     ]);
 
     logger.info("BI exchange rates fetched", { usd_sell, cny_sell, eur_sell, jpy_sell });
