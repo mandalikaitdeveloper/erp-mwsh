@@ -81,5 +81,5 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-17 | New `packages/shared/src/act-as/` schemas: grant request and response, status, target query and row, session start request and response | no (new) | plan pending |
-| 2026-11-17 | `ResponseUserSchema` adds `can_act_as` and `has_act_as_grant` | no (additive) | plan pending |
+| 2026-11-17 | New `packages/shared/src/act-as/` schemas: grant request and response, status, target query and row, session start request and response | no (new) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-11-17 | `ResponseUserSchema` adds `can_act_as` and `has_act_as_grant` | no (additive) | [plan](../../plans/2026-11-17-act-as.md) |
