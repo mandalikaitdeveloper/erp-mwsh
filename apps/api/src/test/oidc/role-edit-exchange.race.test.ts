@@ -20,7 +20,9 @@ import { basicAuth, cleanupOidc, createOidcClient, issueCode, VERIFIER, REDIRECT
 const PREFIX = `roleexch${Date.now()}`;
 const PASSWORD = "Password1!";
 const KEY = "drp:integration:read";
-const STEP_MS = 250;
+const ACCOUNT_SESSION_LOCK_NAMESPACE = 7_302_001; // classid of lib/account-session-lock.ts
+const WAIT_ATTEMPTS = 250;
+const WAIT_STEP_MS = 20;
 const device = { ip: "127.0.0.1", userAgent: "bun-test/1.0" };
 
 let actorId = "";
@@ -51,6 +53,25 @@ const keysOf = (result: Awaited<ReturnType<typeof exchange>>): unknown[] => {
     const claim = decodeJwt(result.response.id_token)["app_permissions"];
     return Array.isArray(claim) ? claim : [];
 };
+
+const lockWaiters = async (accountId: string): Promise<number> => {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_locks
+        WHERE locktype = 'advisory' AND NOT granted
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND classid = ${ACCOUNT_SESSION_LOCK_NAMESPACE}::oid
+          AND objid::bigint = (hashtext(${accountId})::bigint & 4294967295)`;
+    return row?.waiting ?? 0;
+};
+
+/** Bounded wait until a backend is blocked on the account lock. It never waits on a timer alone. */
+async function waitForLockWaiter(accountId: string): Promise<void> {
+    for (let attempt = 0; attempt < WAIT_ATTEMPTS; attempt += 1) {
+        if ((await lockWaiters(accountId)) >= 1) return;
+        await Bun.sleep(WAIT_STEP_MS);
+    }
+    throw new Error("race setup timed out: the exchange never waited for the account lock");
+}
 
 /** The invariant of F1: the session holds the old key only while it is live and was created after the end job's cut. */
 async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {
@@ -84,16 +105,28 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
         const role = await newRole(["sso:drp:access", KEY]);
         const account = await newAccountOfRole(role.roleId);
         const code = await issueCode(drp.code, account.id, { fid: account.fid });
-        let exchanged: ReturnType<typeof exchange> | undefined;
-
-        await prisma.$transaction(async (tx) => {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, account.id);
-            exchanged = exchange(code);
-            exchanged.catch(() => undefined);
-            await Bun.sleep(STEP_MS);
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        // `.then()` starts the query now; a stored promise would never reach the database.
+        const exchanged = exchange(code).then((value) => value);
+        exchanged.catch(() => undefined);
+        try {
+            await waitForLockWaiter(account.id);
             await removeKey(role.roleId);
-        });
-        const result = await exchanged!;
+        } finally {
+            release();
+            await holder;
+        }
+        const result = await exchanged;
         await runEndJobs();
 
         await expectNoLiveSessionWithOldKey(account.id, keysOf(result));
