@@ -63,6 +63,7 @@ In scope:
 
 Out of scope:
 - RM Others safety (`rm-forecast.mapper.utils.ts:76`). The user named only FG Others.
+- Anchor groups, the Grup Anchor settings tab, and the Kertas Tester Recommendation tab (user, scope check 2026-11-17).
 - A Model engine run for FG Others. Others stay manual.
 - A delete of stored settings or stored `safety_percentage` values.
 
@@ -158,6 +159,10 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR9.
 - D2: Others % Safety PATCH endpoint? → A: Keep it; the stored value has no effect.
 - D3: Toko and Gudang report columns of Forecast FG in Model? → A: Omit them when the configured method is Model.
 - D4: Others report requests that name safety columns? → A: Omit them from the options; an old request gets 0.
+
+### Scope check 2026-11-17 (after the start bundle)
+
+- Q: Hide the Grup Anchor settings tab and the Kertas Tester Recommendation tab in Model? → A: No. Keep both, and keep the anchor groups active, in both methods (anchor-group BR7, BR11 stay). No change to this design or the plan.
 
 ## SOP decisions
 
