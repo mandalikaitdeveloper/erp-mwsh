@@ -3,11 +3,18 @@
 Scope: apps/api act-as (diff `fa6926c7b..HEAD`, tasks T7–T13: `lib/rbac/act-as-*`, `middleware/auth.ts`, `middleware/act-as.ts`, `lib/paseto.ts`, `lib/activity-logger.ts`, three job payloads, `user/act-as-grant`, `user` list flags, `me/act-as`, and the `forbidActAs` route guards)
 Skill: backend-security-review
 Findings: No 🔴 finding. Three 🟡 findings (F1 BR12 gap in five forecast reset paths; F2 resume writes an entry that `flow.md` says it does not; F3 grant routes trust the `is_system` token claim) and four ℹ️ notes (F4 ownership notes, F5 no per-actor limit on start, F6 double `authenticate` on rbac routes, F7 BR6 amplification by design). Details below, each with a proposed fix.
-Remediation: none in this launch (the checkpoint launch fixes nothing). Proposed fixes are listed per finding; F1 needs the orchestrator to widen the Files of a continuation task, and F3 needs a decision to fix or to accept the risk.
-Re-review: API typecheck 0; 181 tests of the T7–T13 files pass (10 files); conventions 0 errors; arch 23 pass; regression runs passed (`src/test/auth`, `src/test/middleware`, `src/test/me`, `src/test/user`, `src/test/forecast`, `src/test/activity-log`, `src/test/purchase`, `src/test/qc/handover`). Scan: see the line `Scan:` at the end of this file.
+Remediation (continuation launch, dispositions of the orchestrator, 2026-11-17):
+- F1 fixed in `0f402555a`. The review named five paths; the code has seven (FG: delete period, reset by FG, bulk reset, others bulk reset; RM: delete period, reset by RM, bulk reset). All seven now pass `auditIdentityOf(user)` from the controller through the service to the reset shared function. Tests: `activity-logger.act-as.test.ts` → "forecast reset paths (BR12)", one case per path (7); each case expects two entries (service and controller), both with the actor's email and the `[act-as <target>]` prefix, and none naming the target. RED before the fix (7 fail), GREEN after (22 pass).
+- F2 accepted, option (a): the resume entry stays. No code change. The orchestrator updates `flow.md` and `api.md`.
+- F3 fixed in `f9bc305ec`. `setGrant` and `revokeGrant` take the caller `{ id, email }` and read it in the transaction (active, system Position); otherwise 403 `FORBIDDEN`. Tests: `act-as-grant.service.test.ts` → "the caller is re-read in the database (F3, S05, S14)" (not system, suspended, unknown caller; set, revoke, no change) and `act-as-grant.route.test.ts` → "a demoted system account keeps its token but loses the right (F3)" (PUT and DELETE, 403, no change). RED before (4 fail), GREEN after (26 pass).
+- F4 accepted: the shared fixture file stays.
+- F5 accepted risk (low): the global limiter covers it.
+- F6 out of scope (`rbac.route.ts` is outside this plan).
+- F7 by design (BR6, Q10).
+Re-review: from the repo root and `apps/api` in this launch: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, 1 old warn; arch 23 pass; typecheck 0); `bun test --serial` of every T7–T13 test file plus `src/test/user` and `src/test/forecast`: 1783 pass, 0 fail (104 files); `bun run check:parity` exit 0 (0 error, 0 warn). Scan: see the line `Scan:` at the end of this file.
 Status: PASS
 
-`Status: PASS` follows the skill rule: no 🔴 finding remains. The 🟡 findings stay open for the orchestrator's disposition.
+`Status: PASS` follows the skill rule: no 🔴 finding remained, and the two accepted 🟡 findings (F1, F3) are fixed and tested. The body below is the first review (checkpoint launch); its F1 and F3 text describes the state before the fixes.
 
 ## Security Review — act-as (backend)
 
