@@ -1,0 +1,70 @@
+# Act-as — API
+
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/act-as/`,
+and the additive fields in `packages/shared/src/user/`) and the route files. This file lists
+endpoints, guards, and error cases. It does not copy Zod fields. Error envelope and codes:
+`apps/api/docs/ERROR_HANDLING.md`.
+
+Two route groups:
+- The grant belongs to the account in Manage User: `apps/api/src/modules/application/user/`
+  (`act-as-grant` feature). It keeps `requirePerm` (S01, BSEC001) and adds `requireSystem` (BR1).
+- The session and the target list belong to the token's own account:
+  `apps/api/src/modules/application/me/act-as/` (self-service, S01 "authenticated-only"). The
+  scope comes only from the token account's grant or system Position (S05).
+
+## Endpoints
+
+| Method | Path | Purpose | Guard | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/user` | Existing list; adds `can_act_as` (BR4, BR5 for the caller) and `has_act_as_grant` (`null` unless the caller is a system account) per row | `user:read` | 200 | 401, 403 | planned |
+| GET | `/api/app/user/:id/act-as-grant` | The grant of one account: `division_ids` and Division names | `user:read` + `requireSystem` | 200 | 401, 403, 404 | planned |
+| PUT | `/api/app/user/:id/act-as-grant` | Set the grant Divisions (replace the set) | `user:update` + `requireSystem` | 200 | 401, 403, 404, 409, 422 | planned |
+| DELETE | `/api/app/user/:id/act-as-grant` | Revoke the grant | `user:update` + `requireSystem` | 200 | 401, 403, 404 | planned |
+| GET | `/api/app/me/act-as` | `can_start` (the caller has a grant with at least one Division, or is a system account) and the active `session` (target, `started_at`, `expires_at`) or `null` | authenticated-only | 200 | 401 | planned |
+| GET | `/api/app/me/act-as/targets` | Eligible targets of the caller (BR4, BR5), paged, `search` on name and email | authenticated-only; 403 when `can_start` is false | 200 | 401, 403 | planned |
+| POST | `/api/app/me/act-as/session` | Start act-as on `target_account_id`; replaces an active session of the caller (Q20); returns the act-as access token and `expires_at` | authenticated-only; own token only | 201 | 401, 403, 404, 422 | planned |
+| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19) | authenticated-only; own token only | 200 | 401, 404 | planned |
+| DELETE | `/api/app/me/act-as/session` | End the caller's active session | authenticated-only; own token or act-as token | 200 | 401 | planned |
+
+"Own token only": an act-as token gets 403 `ACT_AS_BLOCKED` (ASSUMPTION A1, no nesting).
+
+## Guards that change existing routes
+
+| Guard | Where | Rule | Status |
+|---|---|---|---|
+| Act-as resolution in `authenticate` | every route with `authenticate` | A token with the actor claim is checked against Redis and the database (BR10). On success, `c.get("user")` holds the target's id, email, Role, and the target's permission keys read from the database (BR6), `is_system: false`, plus the actor (`act`). On failure: 401 `ACT_AS_ENDED` | planned |
+| `forbidActAs` | PO `submit`, `approve`, `request-correction`; candidate work-order `approve` and `approve-bulk` (3 categories each); QC handover `POST /`, `submit`, `approve-qc`, `approve-rm`, `receive` | BR7: 403 `ACT_AS_BLOCKED` before the handler | planned |
+| `forbidActAs` | every write under `/api/app/me` except `DELETE /me/act-as/session`; `POST /api/app/me/sso/authorize` | BR8: 403 `ACT_AS_BLOCKED` | planned |
+| Refresh | `POST /api/auth/refresh` | An act-as token is never refreshed; its expiry is the session `expires_at` (BR9). The refresh cookie stays the actor's own | planned |
+
+The `forbidActAs` route list is fixed by a test that names every guarded route. A new route that
+decides an approval, starts an approval flow, or fills a print signature slot must join the list
+(BR7). The plan records this check.
+
+## List query
+
+| Endpoint | Param | Values | Default |
+|---|---|---|---|
+| `GET /me/act-as/targets` | `search` | text on first name, last name, email | empty |
+| `GET /me/act-as/targets` | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
+| `GET /me/act-as/targets` | sort | fixed: first name, then email | – |
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 401 | `ACT_AS_ENDED` | The act-as session ended: expired, ended, replaced, or the BR10 check failed | planned |
+| 403 | `ACT_AS_BLOCKED` | A BR7 or BR8 action, or a start or resume with an act-as token | planned |
+| 403 | `ACT_AS_NOT_ELIGIBLE` | Start on a target outside BR4 or BR5, or a target that is not active | planned |
+| 403 | `FORBIDDEN` | A grant endpoint called by a non-system account (`requireSystem`) | planned |
+| 404 | `NOT_FOUND` | Unknown account; no grant on GET or DELETE; no active session on resume | planned |
+| 409 | `ACT_AS_GRANTEE_SYSTEM` | A grant for a system account | planned |
+| 409 | `DIVISION_HIDDEN` | A grant that adds a hidden Division (ASSUMPTION A4) | planned |
+| 422 | `VALIDATION_ERROR` | Empty `division_ids`, an unknown Division id, a duplicate id, more than 100 ids | planned |
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-11-17 | New `packages/shared/src/act-as/` schemas: grant request and response, status, target query and row, session start request and response | no (new) | plan pending |
+| 2026-11-17 | `ResponseUserSchema` adds `can_act_as` and `has_act_as_grant` | no (additive) | plan pending |

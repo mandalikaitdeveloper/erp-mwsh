@@ -1,0 +1,80 @@
+# Act-as — Flows
+
+## Session lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> active: start (grant or system account, BR4/BR5)
+    active --> active: resume after reload (new token, same sid)
+    active --> ended: Kembali ke akun saya
+    active --> ended: new start by the same actor (replaced)
+    active --> ended: expires_at reached (60 min)
+    active --> ended: BR10 check fails on a request
+    ended --> [*]
+```
+
+| Transition | Who | Guard | Side effects | Status |
+|---|---|---|---|---|
+| none → active | grantee or system account, with its own token | BR4 or BR5 in the database; target active | Redis key set (replaces an old one); activity log `LOGIN` "Mulai act-as sebagai <target email> sampai <HH:mm>" (BR11); an old session gets its end entry "(diganti)" | planned |
+| active → active (resume) | the same actor, own token | the Redis key exists; BR10 check passes | new token with the same `sid` and `expires_at`; no log entry | planned |
+| active → ended (manual) | the actor, own token or act-as token | the Redis key exists | key deleted; activity log `LOGOUT` "Selesai act-as sebagai <target email>" | planned |
+| active → ended (expiry) | the web app at `expires_at`, own token | – | key already gone by TTL; when the app is open, `DELETE /me/act-as/session` writes `LOGOUT` "… (waktu habis)". A closed app writes nothing; the start entry holds the end time (Q21) | planned |
+| active → ended (BR10) | any request of the session | grant revoked; actor or target not active; Division, Jabatan, or `rank` no longer eligible | key deleted; 401 `ACT_AS_ENDED`; activity log `LOGOUT` "… (tidak berhak lagi)" once, by the request that deletes the key | planned |
+
+Start and end entries use the existing `LOGIN` and `LOGOUT` values of `LogActivities`, so the
+enum needs no migration. Their `email` is the actor's email (BR12).
+
+## Main flow — start and a request
+
+```mermaid
+sequenceDiagram
+    actor U as Grantee (Budi)
+    participant W as apps/web
+    participant A as apps/api
+    participant R as Redis
+    participant D as Postgres
+    U->>W: Manage User, row "Act-as" on Sari, Mulai
+    W->>A: POST /me/act-as/session (own token)
+    A->>D: read grant, Division tree, ranks, statuses (BR4)
+    A->>R: SET act-as:session:<budi> {sid, sari, expires_at} EX ≤ 3600
+    A->>D: activity log LOGIN (email budi, "Mulai act-as sebagai sari… sampai 10:00")
+    A-->>W: 201 act-as token (sub sari, act {budi, sid}), expires_at
+    W->>A: GET /me (act-as token) → Sari's user and permissions
+    U->>W: edits a record
+    W->>A: PATCH … (act-as token)
+    A->>R: GET act-as:session:<budi>, compare sid
+    A->>D: re-check BR4, read Sari's permission keys (BR10, BR6)
+    A->>A: requirePerm with Sari's keys; forbidActAs when the route is listed (BR7, BR8)
+    A->>D: write; activity log (email budi, "[act-as sari@…] …") (BR12)
+    A-->>W: 200
+```
+
+## Activity log identity
+
+`logActivity` reads `c.get("user")`. In act-as, it writes the actor's email and prefixes the
+description with `[act-as <target email>] ` (BR12). The 255-character limit still applies; the
+prefix comes first, so a long description loses its end, not the prefix.
+
+Callers that pass an email explicitly (`logActivityFor`, `logActivityForTransaction`) take the
+same identity from the request user. Today these are in `forecast` (reset helpers and the two
+run workers, through the job payload), `purchase/po/receipt`, and `me/sso`
+(`grep -rn "logActivityFor" apps/api/src/modules`, 2026-11-17). Business records keep the
+target's identity (for example `created_by`): that is the purpose of act-as (Q18).
+
+## Jobs and cross-module calls
+
+| Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
+|---|---|---|---|---|---|
+| none | – | – | – | – | – |
+
+| Caller | Callee | Why | Status |
+|---|---|---|---|
+| `authenticate` (`src/middleware/auth.ts`) | act-as resolution in `src/lib/rbac/` (Redis + Prisma) | BR6, BR10 on every act-as request | planned |
+| `user` list service | the same eligibility helper | `can_act_as` per row (BR13) | planned |
+| `me/act-as` service | the same eligibility helper | start, targets, resume | planned |
+| PO approval, candidates, QC handover, `me`, `me/sso` routes | `forbidActAs` middleware | BR7, BR8 | planned |
+| `forecast` run jobs | job payload carries the audit identity | BR12 for queued work | planned |
+
+The eligibility helper reuses `descendantIds` (`src/lib/rbac/division-tree.ts`) and the `rank`
+comparison of `canDecide` (`src/lib/rbac/approval-hierarchy.ts:59-60`), with the granted
+Divisions in place of the actor's own Division.

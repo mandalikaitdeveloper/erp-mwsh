@@ -1,8 +1,9 @@
 # Act-as — work as a lower-ranked account by grant
 
-Status: ready (branch `feature/act-as`)
-Owner modules: decided in `feature-design` (expected: a new backend feature for grants and act-as sessions, the auth middleware, the `user` module, the activity log helper, `@erp/shared`, and the web `user` and `auth` features)
-Base path: decided in `feature-design`
+Status: planned (branch `feature/act-as`; plan pending)
+Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
+Base path: `/api/app/me/act-as` (session, targets) and `/api/app/user/:id/act-as-grant` (grant)
 Plans: none yet
 
 ## Purpose
@@ -127,7 +128,7 @@ Out of scope:
 | BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | planned |
 | BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | planned |
 | BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | planned |
-| BR11 | The start and the end of an act-as session each write one activity log entry. | User Q4, Q13 | service | planned |
+| BR11 | The start of an act-as session writes one activity log entry with its planned end time. An end by the actor, by a new start (replaced), by a failed BR10 check, or by the open web app at the end time writes one end entry. | User Q4, Q13, Q21 | service + web | planned |
 | BR12 | During act-as, each activity log entry has the real actor's email in `email`, and its description starts with `[act-as <target email>]`. | User Q13; Ory | `logActivity` | planned |
 | BR13 | In Manage User, a grantee without `user:read` sees only its eligible targets (BR4) with one row action "Act-as". A grantee with `user:read` sees the full list, and "Act-as" shows only on eligible rows. | User Q17 | API scope + web | planned |
 | BR14 | In Manage User, a system account sees a row action to set the act-as grant of a non-system account (Divisions, or revoke). | User Q16 | web + service | planned |
@@ -146,7 +147,7 @@ Operasional.
 | AC2 | BR1 | Given Andi (non-system) with `user:update`, when Andi sends a grant request for Sari, then the reply is 403 and no grant exists. | - | route test |
 | AC3 | BR2 | Given Dev grants Budi the Divisions Operasional and Purchasing in one request, then one grant covers both Divisions. | `/user` | service test |
 | AC4 | BR2 | Given Dev tries to grant act-as to Dev's own system account or another system account, then the reply is 4xx and no grant exists. | - | route test |
-| AC5 | BR3, BR4 | Given G1, when Budi starts act-as on Sari (Staff rank 4, Gudang under Operasional), then the session starts. | `/user` | route test |
+| AC5 | BR3, BR4 | Given G1, when Budi starts act-as on Sari (Staff rank 4, Gudang under Operasional), then the session starts. | `/user` → Mulai act-as confirm | route test |
 | AC6 | BR4 | Given G1, when Budi starts act-as on Andi (rank 3, Operasional), then the session starts. | `/user` | service test |
 | AC7 | BR4 | Given G1, when Budi starts act-as on Rina (Manager rank 2, Gudang), then the reply is 403: the same rank is not below. | - | route test |
 | AC8 | BR3, BR4 | Given G1, when Budi starts act-as on Tono (Staff, Purchasing), then the reply is 403: Purchasing is not granted. | - | route test |
@@ -161,17 +162,18 @@ Operasional.
 | AC17 | BR7 | Given Budi acts as Sari, when the session edits a field that writes no signature slot and Sari holds its key, then the reply is 200. | - | route test |
 | AC18 | BR8 | Given Budi acts as Sari, when the session changes Sari's password, then the reply is 403 and the password is unchanged. | - | route test |
 | AC19 | BR8 | Given Budi acts as Sari, when the session calls SSO authorize, then the reply is 403. | - | route test |
-| AC20 | BR9 | Given Budi started act-as on Sari at 09:00, when a request of that session arrives at 10:00:01, then it is refused and the web app returns Budi to his own session. | - | service test + web logic test |
+| AC20 | BR9 | Given Budi started act-as on Sari at 09:00, when a request of that session arrives at 10:00:01, then it is refused and the web app returns Budi to his own session. | banner | service test + web logic test |
 | AC21 | BR10 | Given Budi acts as Sari, when Dev revokes G1 and the session sends its next request, then the request is refused and the session ends. | - | route test |
 | AC22 | BR10 | Given Budi acts as Sari, when an admin moves Sari to the Division Purchasing, then the next request of the session is refused. | - | route test |
-| AC23 | BR11 | Given Budi starts and then ends act-as on Sari, then the activity log has two entries with Budi's email: one start, one end, each naming Sari. | - | route test |
+| AC23 | BR11 | Given Budi starts act-as on Sari at 09:00 and ends it with "Kembali ke akun saya", then the activity log has two entries with Budi's email: a start entry naming Sari and the end time 10:00, and an end entry naming Sari. | banner | route test |
+| AC29 | BR11 | Given Budi acts as Sari and starts act-as on Andi, then the activity log has an end entry for Sari marked as replaced, and a start entry for Andi. | `/user` | route test |
 | AC24 | BR12 | Given Budi acts as Sari, when the session updates a record that writes an activity log entry, then the entry has Budi's email and its description starts with `[act-as sari@…]`. | - | route test |
 | AC25 | BR13 | Given G1 and Budi has no `user:read`, when Budi opens Manage User, then the list shows Andi and Sari only, each with one action "Act-as". | `/user` | route test + UI test |
 | AC26 | BR13 | Given G1 and Budi has `user:read`, when Budi opens Manage User, then every account shows, and "Act-as" shows only on Andi and Sari. | `/user` | UI test |
 | AC27 | BR13 | Given no grant and no `user:read` for Tono, when Tono requests the Manage User list, then the reply is 403. | - | route test |
-| AC28 | BR14 | Given Dev opens Manage User, when Dev opens the row action of Budi, then Dev can choose Divisions or revoke the grant. Given Andi (non-system), the action does not show. | `/user` | UI test |
+| AC28 | BR14 | Given Dev opens Manage User, when Dev opens the row action of Budi, then Dev can choose Divisions or revoke the grant, and Budi's row shows the "Act-as" badge. Given Andi (non-system), the action and the badge do not show. | `/user` → Atur act-as dialog | UI test |
 
-QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (new endpoints, a screen
+QA scope: report needed: black box AC1–AC29, white box BR1–BR14 (new endpoints, a screen
 change, and an auth change).
 
 ## Abuse cases
@@ -196,6 +198,11 @@ change, and an auth change).
 |---|---|---|
 | S02 | The audit of act-as uses the normal activity log with the real actor's email | User decisions Q4, Q13; accepted risk R1 below |
 | S05 | The act-as scope comes from the grant and the Division tree in the database on every request | BR10; `role-assignment.ts:38-46` |
+| S01 | The session and target routes live under `me/act-as/` as authenticated-only routes; the grant routes keep `requirePerm(user:read / user:update)` and add `requireSystem` | The session scope comes only from the token account's grant or system Position; BR1 needs a system account, which no permission key can express |
+| S14 | Approvals, approval-flow starts, print signature actions, and target self-service writes are refused during act-as (`forbidActAs`) | BR7, BR8; an actor cannot decide a document under another identity |
+| D13 | The grant PUT replaces the Division set in one transaction after a row lock on the grantee account | Two parallel saves end with one complete set |
+| D11 | Grant rows are hard deleted; sessions live in Redis with a TTL | ASSUMPTION A3; `data.md` → Delete strategy |
+| H06 | `ResponseUserSchema` changes are additive (`can_act_as`, `has_act_as_grant`) | Existing clients keep working |
 
 Accepted risks (user decisions, Session 2026-11-17):
 - R1: the activity log is the only trail of act-as, and it is wiped on 1 Jan and 1 Jul.
@@ -209,7 +216,7 @@ Accepted risks (user decisions, Session 2026-11-17):
 | C1 | Problem and outcome | Clear | User Q18 (a superior does a subordinate's input) |
 | C2 | Actors, permissions, scope | Clear | User Q3, Q6, Q7, Q11, Q17; no organization boundary (S09) |
 | C3 | Scope and non-goals | Clear | User Q14, Q16 |
-| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC28 |
+| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC29 |
 | C5 | Data, lifecycle, delete strategy | Clear | Grant valid until revoked (Q14); the revoke delete strategy is ASSUMPTION A3 |
 | C6 | States and transitions | Clear | Session: active → ended (manual, 60 minutes, BR10 failure) |
 | C7 | UX flow and list mode | Clear | Manage User only (Q16, Q17); the existing `/user` list mode stays; banner is ASSUMPTION A2 |
@@ -218,7 +225,7 @@ Accepted risks (user decisions, Session 2026-11-17):
 | C10 | Non-functional, privacy, compliance | Clear | Audit per BR11–BR12 with accepted risks R1–R3; one DB check per act-as request (BR10) |
 | C11 | Impact on modules and the contract | Clear | Findings: auth, rbac, user, me, sso, activity-log, purchase, qc; new `@erp/shared` contract |
 | C12 | Terminology | Clear | "Act-as" is the user's term (Session 2026-11-17); Jabatan, Divisi, Posisi from the RBAC module |
-| C13 | Completion signal | Clear | AC1–AC28 |
+| C13 | Completion signal | Clear | AC1–AC29 |
 
 ## Clarifications
 
@@ -242,6 +249,15 @@ Accepted risks (user decisions, Session 2026-11-17):
 - Q16: The grant list screen and its list mode? → A: no separate screen; grants and act-as live in Manage User. (user)
 - Q17: What does a grantee without `user:read` see in Manage User? → A: only its eligible targets, with the action "Act-as". (user)
 - Q18: The main problem? → A: a superior enters data on behalf of a subordinate. (user)
+### Session 2026-11-17 (design)
+
+- Q19: What happens to act-as on a browser reload? → A: the session continues (resume with a new token). (user)
+- Q20: A new start while a session is active? → A: the old session is replaced and ended. (user)
+- Q21: How is the end of an expired session logged? → A: the start entry holds the end time; the open app logs the end. BR11 changed accordingly. (user)
+- Q22: Should DEV see which accounts hold a grant? → A: yes, an "Act-as" badge on the row, for system accounts only. (user)
+
+### Assumptions
+
 - ASSUMPTION A1: an act-as session cannot start another act-as (no nesting) → refused; RFC 8693 nested actors are not needed for this goal.
 - ASSUMPTION A2: during act-as, the web app shows a banner with the target's name and a "Kembali ke akun saya" action → the design places it.
 - ASSUMPTION A3: a revoke deletes the grant row, and the activity log records the grant and the revoke → no history table.
