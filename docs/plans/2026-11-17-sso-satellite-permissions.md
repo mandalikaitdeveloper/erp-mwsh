@@ -1,0 +1,111 @@
+# Plan: SSO satellite permissions and RP-Initiated Logout
+
+Date: 2026-11-17 · Branch: `feature/sso-satellite-permissions` · Tier: Full (Q20)
+Modules: [sso](../modules/sso/README.md), [rbac](../modules/rbac/ui.md)
+Companion job: DRP repo `refactor/drp-foundation` (`docs/plans/2026-11-17-drp-foundation.md`), the
+relying party that consumes this change.
+
+## Change brief
+
+ERP holds the DRP permission keys and sends them to DRP in the ID token, and ERP offers
+RP-Initiated Logout. Changes: a registry module `drp` with four keys, their levels and
+dependencies (BR18); the ID token claim `app_permissions` filtered by the audience's prefix and the
+registry (BR15, BR18); `end_session_endpoint` and `app_permissions` in the discovery document; the
+endpoint `GET /api/oidc/logout` with the `id_token_hint` checks of BR20; an arch test that no
+`requirePerm` names a satellite key (BR19); the Hak Akses editor scope "DRP" (AC25); the DRP
+meaning in `docs/product-context.md` (Q18). Design: `docs/modules/sso/` README (BR15, BR18–BR20,
+AC23–AC36, Clarifications 2026-11-17), `api.md`, `flow.md`, `ui.md`; `docs/modules/rbac/ui.md`;
+ADR 0006 Addendum 2026-11-17. DESIGN review `APPROVED` at `65f6f32e8`. No Prisma change: the
+inspected models `SsoSession` (`sid`, `client_id`, `subject`, `erp_family_id`) and
+`IntegrationClient` (`sso_access_permission`, `sso_launch_url`) hold every field the change reads.
+Non-goals: a new column, a logged-out page in the ERP web, any other satellite app.
+
+## Per position
+
+Hand-off order: ARC → BE / FE → ARC (records) → QA. Solo mode: one holder.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | done (discovery delta, `ui.md` rows) | Ready 2026-11-17; DESIGN review `APPROVED` | ARC (Mikael) |
+| ARC | Mikael | T1–T3, T13–T14 | Start bundle approved; `self-review ARC`; contract SHA (T1) with the shared gate green; records | BE, FE (Mikael); after T14: QA (Mikael) |
+| BE | Mikael | T4–T8 | `be` tasks in the ledger, API tests and type check green, security evidence, track merged | ARC (Mikael) |
+| FE | Mikael | T9–T11 | `fe` task in the ledger, web tests and type check green, security evidence, track merged | ARC (Mikael) |
+| QA | Mikael | T15–T18 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | shared contract | `packages/shared/src/rbac/permissions.ts` (module `drp`: `drp:activity-log:read`, `drp:activity-log:clean`, `drp:integration:read`, `drp:integration:manage`), `permission-levels.ts`, `permission-dependencies.ts`, their tests `permissions.test.ts`, `permission-levels.test.ts`, `permission-dependencies.test.ts`, `packages/shared/src/rbac/satellite.ts` (prefix of an access key `sso:<app>:access`, keys of a prefix) with `satellite.test.ts` | `backend-auth`, `backend-module` | H01, H07, S01 | Fails first: `cd packages/shared && bun test src/rbac`: the four keys exist in module `drp`; levels `view`/`full` and dependencies on the `read` key (AC36); `sso:drp:access` → prefix `drp:`; a key `drp:old` is not a registry key (AC34 input). Then `bun run --cwd packages/shared gate`; `bun run check:parity`. One contract-lock commit (L111); no Prisma change (inspected models in the brief) | T3 |
+| T2 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: every AC23–AC36 and BR15, BR18–BR20 maps to a Verification; every endpoint has a consumer (the DRP server and the user's browser) | – |
+| T3 | contract | ARC | hand-off | – | none (hand-off) | – | Start bundle approved; then T1 commit = contract SHA; worktrees `-be`, `-fe` from it; next BE and FE (Mikael) | T2 |
+| T4 | be | BE | service | `apps/api/src/modules/oidc/token/token.service.ts` (claim `app_permissions`), `apps/api/src/modules/oidc/discovery/discovery.service.ts` (`claims_supported`), `apps/api/src/test/oidc/token.test.ts` (AC19 exact claim list updated), `apps/api/src/test/oidc/discovery.test.ts` | `backend-auth`, `backend-testing` | S01, S05, T02 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/oidc/token.test.ts src/test/oidc/discovery.test.ts`: Jabatan with `sso:drp:access`, `drp:integration:read`, `qc:handover:write` → `["drp:integration:read"]` (AC23); `is_system` without `drp:` keys → `[]` (AC24); retired `drp:old` left out (AC34); `is_system` with `drp:activity-log:read` → that key (AC35); exact claims = BR15 + protocol claims (AC19) | T3 |
+| T5 | be | BE | endpoint | `apps/api/src/modules/oidc/logout/` (route, controller, service), `apps/api/src/modules/oidc/oidc.routes.ts`, `apps/api/src/modules/oidc/discovery/discovery.service.ts` (`end_session_endpoint`), `apps/api/src/config/env.ts` (rate limit per minute, if a new env), `apps/api/src/test/oidc/logout.test.ts` | `backend-endpoint`, `backend-auth`, `backend-security-review`, `backend-testing` | S01, S02, S15, S26, T02 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/oidc/logout.test.ts`: valid hint → refresh family revoked, BR13 jobs queued, 302 to the DRP URL with `state` (AC29); bad key, `alg` not ES256, unknown `aud`, `iat` 25 h ago, `sid` of another client or `sub`, unknown `sid` → no revoke, no activity row, 302 `/login` (AC30); other-origin URI → revoke, 302 `/login` (AC31); ended `sid` → no change, no job, 302 DRP URL (AC32); activity row names B, DRP, `sid` (AC33); 429 after the limit | T4 |
+| T6 | be | BE | tests | `apps/api/src/test/arch/satellite-permission.arch.test.ts`, `apps/api/src/test/rbac/role/` (role update with `drp:unknown`), `apps/api/src/test/oidc/revocation-call-sites.test.ts` (only if the logout path adds a call site) | `backend-testing`, `backend-auth` | S01, T01 | `bun run --cwd apps/api check:arch` with the new test: no `requirePerm`/`requireAnyPerm` names a `drp:` key (AC28); `cd apps/api && NODE_ENV=test bun test --serial src/test/rbac/role/`: `drp:unknown` → 400 (AC26), a saved `drp:` key is accepted; Jabatan change ends the DRP session (AC27, existing AC17c test still green) | T5 |
+| T7 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`; security evidence `docs/reviews/2026-11-17-sso-satellite-permissions-be-security.md`; API type check and affected tests green | T6 |
+| T8 | be | BE | hand-off | – | none (hand-off) | – | CODE track review loop; merge `-be`; next ARC (Mikael). BE stops | T7 |
+| T9 | fe | FE | ui | `apps/web/src/features/rbac/permission/permission-scopes.ts` (scope "DRP", prefix `drp:`, breadcrumb "Aplikasi satelit", "DRP"), `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/rbac/permission-scope-panel.test.tsx` (if the panel snapshot lists scopes) | `frontend-auth`, `frontend-ui`, `frontend-testing` | FS01, DS-W01 | Fails first: `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts`: the four `drp:` keys classify into scope "DRP", not "Lainnya" (AC25); `bun run --cwd apps/web test:ui src/test/rbac`; web gate | T3 |
+| T10 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; security evidence `docs/reviews/2026-11-17-sso-satellite-permissions-fe-security.md`; web type check and affected tests green | T9 |
+| T11 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review loop; merge `-fe`; next ARC (Mikael). FE stops | T10 |
+| T13 | docs | ARC | docs | `docs/modules/sso/` (statuses `implemented`, plan link), `docs/modules/rbac/ui.md`, `docs/product-context.md:40` (Distribution Requirements Planning), `docs/prd/README.md` (SSO row), `docs/architecture/0006-erp-oidc-provider.md` (addendum status) | `module-documentation` | – | `bun scripts/check-parity.ts --strict`; `grep -rn "Delivery Resource Planning" docs` prints only history files; statuses `implemented` | T8, T11 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; CODE branch review loop (cap 5); next QA (Mikael). ARC stops | T13 |
+| T15 | qa | QA | black box | `docs/qa/2026-11-17-sso-satellite-permissions.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC23–AC36; the end-to-end logout with DRP (AC29) runs with the DRP branch locally, browser only after the user says yes | T14 |
+| T16 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR15, BR18–BR20 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T14 |
+| T17 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T15, T16 |
+| T18 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | Sign-off (solo: the user signs the black box part at the end stop); `branch-finish`; finish = stop before push | T17 |
+
+T1 is the contract lock (one commit). T12 is unused.
+
+Notes:
+- N1 (hint checks, BR20): verify with `jose` against the local JWKS keys, `algorithms: ["ES256"]`,
+  `issuer: OIDC_ISSUER`, no `exp` check, then `iat` ≥ now − 24 h; look up the client by `aud`
+  and the `SsoSession` by `sid` with the same `client_id` and `subject`. Revoke through the
+  existing refresh-family revocation, so the BR13 jobs come from the existing path (no new call
+  site). If T5 must add a call site, T6 updates `revocation-call-sites.test.ts`.
+- N2 (claim filter, BR18): `app_permissions` = Jabatan keys ∩ registry keys with the prefix from
+  `client.sso_access_permission` (`satellite.ts` from T1).
+- N3 (DRP keys): the same four keys are in the DRP registry (DRP plan N3). A change to one list
+  needs a change to the other.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract (T1) | claude:sonnet | `feature/sso-satellite-permissions` | `packages/shared/src/rbac/` | `apps/`, `docs/` |
+| be (T4–T6) | claude:sonnet | `feature/sso-satellite-permissions-be` from the contract SHA | `apps/api/src/modules/oidc/`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/src/test/oidc/`, `apps/api/src/test/arch/satellite-permission.arch.test.ts`, `apps/api/src/test/rbac/role/` | `apps/web/`, `packages/`, `docs/` |
+| fe (T9) | claude:sonnet | `feature/sso-satellite-permissions-fe` from the contract SHA | `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/rbac/` | `apps/api/`, `packages/`, `docs/` |
+| docs (T13–T14) | this session (orchestrator) | branch, after both merges | `docs/`, the ledger | `apps/`, `packages/` |
+| qa (T15–T18) | QA holder session | branch, after T14 | `docs/qa/2026-11-17-sso-satellite-permissions.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (the DRP session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort high
+- Main executor (contract and be): `claude:sonnet` (user, 2026-11-17)
+- fe executor: `claude:sonnet` (user, 2026-11-17)
+- Code reviewer: `codex:gpt-6-luna`, effort high
+- Review cap: 5 per stage (Full)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- QA report: `docs/qa/2026-11-17-sso-satellite-permissions.md` (AC23–AC36; BR15, BR18–BR20)
+- Base commit: `PENDING`
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Environment per track: `PENDING` (O3: `flamboyan_ssoperm_be` and `flamboyan_ssoperm_be_test`, `REDIS_DB` per owner; contract needs no database)
+
+## Ledger
+
+| Date | Stage | Task | Agent:model | Exit | Evidence |
+|---|---|---|---|---|---|
+| 2026-11-17 | review-DESIGN | r1 | codex:gpt-6-luna high | REVISE @0ca5032bd, 1 high + 5 medium | docs/reviews/2026-11-17-sso-satellite-permissions-design-r1.md |
+| 2026-11-17 | review-DESIGN | r2 | codex:gpt-6-luna high | REVISE @7f36144da, 1 medium | docs/reviews/2026-11-17-sso-satellite-permissions-design-r2.md |
+| 2026-11-17 | review-DESIGN | r3 | codex:gpt-6-luna high | APPROVED @65f6f32e8, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-design-r3.md |
+| 2026-11-17 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: AC23–AC36 and BR15, BR18–BR20 each map to T1, T4, T5, T6, or T9; both endpoints have consumers | this plan |
