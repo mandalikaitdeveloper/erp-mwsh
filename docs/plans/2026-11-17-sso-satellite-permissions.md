@@ -145,3 +145,5 @@ Notes:
 | 2026-11-17 | review-CODE branch | r2 | codex:gpt-6-luna high | APPROVED @343077d08, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-branch-r2.md |
 | 2026-11-17 | hand-off | T14 | orchestrator | records and branch review done; next QA (Mikael) | – |
 | 2026-11-17 | decision | Q22 | user | DRP fe CODE review F1: the end-session endpoint accepts POST (form) too; be fix dispatch T20 | docs/modules/sso/README.md Q22 |
+| 2026-11-17 | be | T20 | claude:sonnet (orca, ctx_2a4539c02654) | succeeded @b91aa6f36 (913dc0a5c): POST end-session + Q1 tests; RED 39/76 → 490 pass; gate 0; check:security PASS. Orchestrator rerun of logout.test.ts: first run 2 fail in beforeAll (P2002 on a fixture id, a concurrent runner on the shared slot), second run 72 pass 0 fail | commits |
+| 2026-11-17 | incident | – | orchestrator | the QA worker and the T20 worker ran tests on one slot (flamboyan_ssoperm_be_test, REDIS_DB 11) at the same time; lesson candidate: one slot per runner also for QA | this ledger |
