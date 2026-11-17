@@ -15,6 +15,7 @@ Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W05.
 - Use the direct command form. Avoid "Mohon" and "Silakan" (existing uses are old debt).
 - Keep abbreviations to the domain terms users already know (PO, FG, RM, QC). Never "Qty" or "Jml".
 - Leave room for longer text. Never size a control to the exact width of its label.
+- When you port UI text from an old commit, check every string against DS-W first (L161).
 
 ## Casing and punctuation
 

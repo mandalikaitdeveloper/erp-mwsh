@@ -149,6 +149,7 @@ the QA sign-off. In `solo` mode ask the black box sign-off here: `Black box OK? 
 
 Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
 orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
+Run git push as its own command, after this branch's go-ahead; an earlier approval does not carry over (L173).
 
 ```bash
 git push -u origin <branch>
