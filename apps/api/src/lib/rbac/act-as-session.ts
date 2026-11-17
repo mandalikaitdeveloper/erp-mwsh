@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { redisClient } from "../../config/redis.js";
+import { logActivityFor } from "../activity-logger.js";
 
 /**
  * The act-as session store (ADR 0007, docs/modules/act-as/data.md → Session store).
@@ -68,4 +69,25 @@ export async function startActAsSession(
 /** True only for the one call that deletes the key. False for an old `sid` or a missing key. */
 export async function endActAsSession(actorId: string, sid: string): Promise<boolean> {
     return (await redisClient.eval(END_SCRIPT, 1, sessionKey(actorId), sid)) === 1;
+}
+
+export type ActAsEndReason = "diganti" | "waktu habis" | "tidak berhak lagi";
+
+/**
+ * Ends the session and writes its end entry (BR11). Only the call that deletes the key writes the
+ * entry, so two parallel end paths write one (PLAN r1 F1). Returns whether this call ended it.
+ */
+export async function endActAsSessionLogged(input: {
+    actorId: string;
+    actorEmail: string;
+    targetEmail: string;
+    sid: string;
+    reason?: ActAsEndReason;
+}): Promise<boolean> {
+    const ended = await endActAsSession(input.actorId, input.sid);
+    if (ended) {
+        const suffix = input.reason ? ` (${input.reason})` : "";
+        await logActivityFor(input.actorEmail, "LOGOUT", `Selesai act-as sebagai ${input.targetEmail}${suffix}`);
+    }
+    return ended;
 }
