@@ -91,7 +91,14 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: `be` needs a dev and a `_test` database and a free `REDIS_DB`; contract and `fe` run no API tests)
+- Environment per track (O3, 2026-11-17; `redis-cli -n <n> dbsize` = 0 before assignment, L105):
+
+  | Owner | Development database | Test database | `REDIS_DB` (.env / .env.test) | Command scope |
+  |---|---|---|---|---|
+  | be | `flamboyan_methodscope_be` | `flamboyan_methodscope_be_test` | 7 / 6 | `bun run --cwd apps/api test <paths>` in the `be` worktree |
+  | contract | – | – | – | `packages/shared` tests and type checks only |
+  | fe | – | – | – | Vitest and the web type check only |
+  | orchestrator (O7) | reuses the `be` slot after the `be` track settles | | | baseline verify |
 
 ## Ledger
 
@@ -101,3 +108,5 @@ Notes:
 | review DESIGN r1–r3 | – | codex:gpt-6-luna high | 2eefdfac4 → eff6b879b | `codex exec -s read-only` | 0 | r1 REVISE (4 medium, fixed), r2 REVISE (1 medium, fixed), r3 APPROVED; `docs/reviews/2026-11-17-forecast-method-scope-design-r{1,2,3}.md` |
 | self-review ARC | T5 | claude:opus-5.5 | 5a6ce9e9c | `feature-plan` checklist | 0 | AC1–AC17 and BR1–BR9 map to T4, T7–T9, T12–T15 Verifications (AC15 Prodev part: unchanged read, QA black box); the four N1 caller lines belong to `be` (T7) and `fe` (T14, T15); no two tracks write one path |
 | review PLAN r1–r3 | – | codex:gpt-6-luna high | 57247a9ec → a4a4543df | `codex exec -s read-only` | 0 | r1 REVISE (3 medium, fixed), r2 REVISE (1 medium, fixed), r3 APPROVED; `docs/reviews/2026-11-17-forecast-method-scope-plan-r{1,2,3}.md` |
+| O3 smoke | – | claude:sonnet (Claude 2.1.311, Orca 1.4.261) | 6735d0082 → probe branch fcd1124f8, ef01e1f7d (deleted) | worker probe spec, `orca orchestration worker-start --worktree path:/private/tmp/method-scope/probe-wt` | 0 | **pass**: `worker_done` sent, both commits, `bun --version` 1.3.14, `pg_isready` and `redis-cli ping` 0, tree clean. `path:/tmp/...` gave `selector_not_found`; the real path `/private/tmp/...` worked |
+| O3 env | – | claude:opus-5.5 | – | `createdb flamboyan_methodscope_be`, `createdb flamboyan_methodscope_be_test`, `redis-cli -n 6/7 dbsize` | 0 | databases created; Redis 6 and 7 empty |
