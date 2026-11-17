@@ -126,3 +126,6 @@ Notes:
 | review CODE be r1 | – | codex:gpt-6-luna high | 5b0c98e7b | `codex exec -s read-only`, slices A (source) and B (tests) | – | launched |
 | review CODE be r1 | – | codex:gpt-6-luna high | 5b0c98e7b | `codex exec -s read-only`, slices A and B | 0 | both APPROVED, no findings; `docs/reviews/2026-11-17-forecast-method-scope-code-be-r1.md` |
 | self-review BE / hand-off | T10, T11 | claude:opus-5.5 (solo BE holder) | 5b0c98e7b | security evidence PASS (L1, L2 fixed); CODE be APPROVED | 0 | BE track settled at 5b0c98e7b; next ARC records |
+| O7 merge | – | claude:opus-5.5 | 3b397eeb8 → 2596b5083 | `git merge --no-ff` be, then fe | 0 | no conflict |
+| records | T18 | claude:opus-5.5 (ARC) | 2596b5083 → (this commit) | `bun run --cwd apps/api postman:validate`; `git diff --check`; link check | 0 | method-scope docs `implemented`; ui.md name-cell label (FG inactive) and removed popover; api.md L1 values; fg-safety-stock BR7, BR8a, BR8b, BR10 and model-label BR1, BR3 current; forecast README row; PRD `implemented` (solo); Postman unchanged |
+| hand-off | T19 | claude:opus-5.5 (ARC) | records commit | – | – | next QA (solo) after the O7 baseline and the CODE branch review |

@@ -1,6 +1,6 @@
 # Forecast Method Scope Flow
 
-Status: planned ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
 
 ## Safety addition decision
 

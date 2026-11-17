@@ -1,6 +1,6 @@
 # Forecast Method Scope UI
 
-Status: planned ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
 
 Every screen keeps its floorplan. Forecast FG, Forecast Others, and Forecast RM stay list reports.
 Forecast Settings stays a settings page with one form. The change hides elements by method; it adds no action
@@ -60,6 +60,8 @@ The M1 cell shows `+Toko` and `+Gudang` only when the row gets them (BR3). The v
 When the configured method is Model, the report column options and the default report columns omit
 `SS TOKO (DI M1)` and `SS GUDANG (DI M1)` (D3). In Percentage they stay as today.
 The Model label follows BR1 and BR2 with the placement of [model-label UI](../model-label/ui.md).
+When FG Forecast is inactive, the list shows only the minimal column set without the Forecast column.
+The label then sits under Nama FG, as in the print (accepted at the fe security checkpoint, 2026-11-17).
 
 ```wireframe
 Forecast FG @primary | Print PDF
@@ -71,7 +73,7 @@ Nov 2026 | Des 2026 | Jan 2027
 
 ## Forecast Others
 
-The list hides the `%Safety` column with its edit popover and the `Safety Stock FC` column (BR5).
+The list hides the `%Safety` column and the `Safety Stock FC` column (BR5). The web no longer has the % Safety edit popover; the PATCH endpoint stays (D2).
 The M1 cell shows no `+Toko` or `+Gudang` note. The Total Demand hint reads "Total Demand = Total Fc".
 The report column options and the default report columns omit Safety Stock FC, %Safety, SS TOKO, and SS GUDANG (D4).
 

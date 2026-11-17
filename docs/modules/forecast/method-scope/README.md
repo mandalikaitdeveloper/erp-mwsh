@@ -1,6 +1,6 @@
 # Forecast Method Scope
 
-Status: designed (branch `feature/forecast-fg-model-label`, PR #347). Docs: [UI](ui.md), [API](api.md), [flow](flow.md), [data](data.md)
+Status: implemented on the feature branch (`feature/forecast-fg-model-label`, PR #347). Docs: [UI](ui.md), [API](api.md), [flow](flow.md), [data](data.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
 Plans: [2026-11-17-forecast-method-scope](../../../plans/2026-11-17-forecast-method-scope.md)
@@ -71,15 +71,15 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Show the Model label on Forecast FG and Forecast RM when the configured method is Model. FG Forecast active or inactive does not matter. Forecast Others and the existing RM source rule (model-label A2) stay as they are. | User, 2026-11-17 | shared gate, FG and RM list and print | planned |
-| BR2 | Hide the Model label when the configured method is Percentage. | User; model-label BR2 | shared gate | planned |
-| BR3 | A regular FG gets Safety Stock Toko and Gudang in Forecast M1 only when its M1 row has `model_used` PERCENTAGE. Any other M1 row, or no M1 row, gets neither. | User, Q1 and Q3 2026-11-17 (replaces fg-safety-stock BR10) | FG read, BOM, print | planned |
-| BR4 | An FG Others gets no Safety Stock Toko, no Safety Stock Gudang, and no % Safety reserve, in both methods. This covers the FG read, the print, and the BOM safety line (fg-safety-stock BR8a and BR8b, the 25 % fallback included). | User, Q5 and Q9 2026-11-17 | FG read, Others mutations, BOM | planned |
-| BR5 | The Forecast Others screen and print hide the Safety Stock, Toko, and Gudang values and the % Safety action. Stored `safety_percentage` values stay. | User, Q9 2026-11-17 | Others screen and print | planned |
-| BR6 | When FG Forecast is inactive, the BOM safety line of a regular FG (fg-safety-stock BR8b) and the RM Safety Stock keep the window formula. | User, Q2 2026-11-17 | BOM, RM read | planned |
-| BR7 | Forecast Settings shows inputs by state. Percentage: all inputs. Model with FG Forecast active: hide Riwayat Penjualan, Window Safety Stock, Target Layanan Safety Stock Outlet, and Safety Stock Gudang. Model with FG Forecast inactive: show only Window Safety Stock of these four. | User, answer 5, Q2, Q4 2026-11-17 | Settings screen | planned |
-| BR8 | Riwayat Penjualan is hidden in Model. Prodev and the default ACT months of print and CSV keep reading the stored value. | User, Q4 2026-11-17 | Settings screen | planned |
-| BR9 | A hidden input keeps its stored value when the admin saves Settings or switches the method. | Derived from BR7 and BR8; fg-safety-stock BR17 history | Settings screen and service | planned |
+| BR1 | Show the Model label on Forecast FG and Forecast RM when the configured method is Model. FG Forecast active or inactive does not matter. Forecast Others and the existing RM source rule (model-label A2) stay as they are. | User, 2026-11-17 | shared gate, FG and RM list and print | implemented |
+| BR2 | Hide the Model label when the configured method is Percentage. | User; model-label BR2 | shared gate | implemented |
+| BR3 | A regular FG gets Safety Stock Toko and Gudang in Forecast M1 only when its M1 row has `model_used` PERCENTAGE. Any other M1 row, or no M1 row, gets neither. | User, Q1 and Q3 2026-11-17 (replaces fg-safety-stock BR10) | FG read, BOM, print | implemented |
+| BR4 | An FG Others gets no Safety Stock Toko, no Safety Stock Gudang, and no % Safety reserve, in both methods. This covers the FG read, the print, and the BOM safety line (fg-safety-stock BR8a and BR8b, the 25 % fallback included). | User, Q5 and Q9 2026-11-17 | FG read, Others mutations, BOM | implemented |
+| BR5 | The Forecast Others screen and print hide the Safety Stock, Toko, and Gudang values and the % Safety action. Stored `safety_percentage` values stay. | User, Q9 2026-11-17 | Others screen and print | implemented |
+| BR6 | When FG Forecast is inactive, the BOM safety line of a regular FG (fg-safety-stock BR8b) and the RM Safety Stock keep the window formula. | User, Q2 2026-11-17 | BOM, RM read | implemented |
+| BR7 | Forecast Settings shows inputs by state. Percentage: all inputs. Model with FG Forecast active: hide Riwayat Penjualan, Window Safety Stock, Target Layanan Safety Stock Outlet, and Safety Stock Gudang. Model with FG Forecast inactive: show only Window Safety Stock of these four. | User, answer 5, Q2, Q4 2026-11-17 | Settings screen | implemented |
+| BR8 | Riwayat Penjualan is hidden in Model. Prodev and the default ACT months of print and CSV keep reading the stored value. | User, Q4 2026-11-17 | Settings screen | implemented |
+| BR9 | A hidden input keeps its stored value when the admin saves Settings or switches the method. | Derived from BR7 and BR8; fg-safety-stock BR17 history | Settings screen and service | implemented |
 
 ## Acceptance criteria
 
@@ -87,23 +87,23 @@ Common data for AC4–AC6: stored gross M1 1,000; Sales M−1 800; Gudang 20 % (
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given Model and FG Forecast inactive, and an FG with LINEAR_REGRESSION for 4 months, when the planner opens Forecast FG or prints it, then one `Model · Regresi linear` shows on the row | Forecast FG and PDF | planned |
-| AC2 | BR1 | Given Model and FG Forecast active, and a Master RM row whose months are HOLT_WINTERS, when the planner opens Master RM or prints it, then one `Model · Holt-Winters` shows | Forecast RM and PDF | planned |
-| AC3 | BR1 | Given Model and FG Forecast active, and a Recommendation row with source `FG_BOM`, when the planner opens Recommendation, then no Model label shows | Recommendation | planned |
-| AC4 | BR2 | Given Percentage, when the planner opens or prints Forecast FG or Forecast RM, then no Model label shows | Forecast FG, RM, PDF | planned |
-| AC5 | BR3 | Given a regular FG whose M1 row is LINEAR_REGRESSION and the common data, when the planner opens Forecast FG, then M1 gross is 1,000 and no `+Toko` or `+Gudang` note shows | Forecast FG | planned |
-| AC6 | BR3 | Given a regular FG whose M1 row is PERCENTAGE and the common data, when the planner opens Forecast FG, then M1 gross is 1,000 + 50 + 160 = 1,210 | Forecast FG | planned |
-| AC7 | BR3 | Given the AC5 FG and Safety Stock Gudang changed from 20 % to 50 %, when the planner reloads Forecast FG, then M1 gross stays 1,000 | Forecast FG | planned |
-| AC8 | BR4 | Given an FG Others with % Safety 20, manual M1 500, and the common Sales, Toko, and Gudang, in Percentage, when the planner opens Forecast Others, then M1 gross is 500 and the safety value is 0 | Forecast Others | planned |
-| AC9 | BR4 | Given FG Forecast inactive and an FG Others with % Safety 0 and issuance, when the planner opens the Recipe BOM, then the BOM safety line of that FG is 0 (not the 25 % fallback) | Recipe BOM | planned |
-| AC10 | BR5 | Given any method, when the planner opens or prints Forecast Others, then no Safety Stock, Toko, or Gudang value and no % Safety action shows | Forecast Others and PDF | planned |
-| AC11 | BR6 | Given FG Forecast inactive, Window 4, and an RM with mean usage 120 over 4 months, when the planner opens Master RM, then its Safety Stock is 120, as today | Forecast RM | planned |
-| AC12 | BR7 | Given Model and FG Forecast active, when the admin opens Forecast Settings, then Riwayat Penjualan, Window Safety Stock, Target Layanan Safety Stock Outlet, and Safety Stock Gudang are hidden | Forecast Settings | planned |
-| AC13 | BR7 | Given Model and FG Forecast inactive, when the admin opens Forecast Settings, then Window Safety Stock shows and the other three stay hidden | Forecast Settings | planned |
-| AC14 | BR7 | Given Percentage, when the admin opens Forecast Settings, then all four inputs show | Forecast Settings | planned |
-| AC15 | BR8, BR9 | Given Riwayat Penjualan 6 and Model, when the admin saves Settings and a planner creates a Prodev Projection, then the stored value stays 6 and the Projection copies 6 months | Forecast Settings, Prodev | planned |
-| AC16 | BR3 | Given FG Forecast active, a regular FG that is not an anchor group member, opening stock 0, and the common data, when the planner opens the Recipe BOM, then the FG projection M1 forecast is 1,210 for a PERCENTAGE M1 row and 1,000 for a LINEAR_REGRESSION M1 row | Recipe BOM | planned |
-| AC17 | BR3 | Given the AC5 and AC6 FGs and the configured method Percentage, when the planner prints Forecast FG with SS TOKO and SS GUDANG, then the PERCENTAGE row shows 50 and 160 and the LINEAR_REGRESSION row shows 0 and 0 | Forecast FG PDF | planned |
+| AC1 | BR1 | Given Model and FG Forecast inactive, and an FG with LINEAR_REGRESSION for 4 months, when the planner opens Forecast FG or prints it, then one `Model · Regresi linear` shows on the row | Forecast FG and PDF | implemented |
+| AC2 | BR1 | Given Model and FG Forecast active, and a Master RM row whose months are HOLT_WINTERS, when the planner opens Master RM or prints it, then one `Model · Holt-Winters` shows | Forecast RM and PDF | implemented |
+| AC3 | BR1 | Given Model and FG Forecast active, and a Recommendation row with source `FG_BOM`, when the planner opens Recommendation, then no Model label shows | Recommendation | implemented |
+| AC4 | BR2 | Given Percentage, when the planner opens or prints Forecast FG or Forecast RM, then no Model label shows | Forecast FG, RM, PDF | implemented |
+| AC5 | BR3 | Given a regular FG whose M1 row is LINEAR_REGRESSION and the common data, when the planner opens Forecast FG, then M1 gross is 1,000 and no `+Toko` or `+Gudang` note shows | Forecast FG | implemented |
+| AC6 | BR3 | Given a regular FG whose M1 row is PERCENTAGE and the common data, when the planner opens Forecast FG, then M1 gross is 1,000 + 50 + 160 = 1,210 | Forecast FG | implemented |
+| AC7 | BR3 | Given the AC5 FG and Safety Stock Gudang changed from 20 % to 50 %, when the planner reloads Forecast FG, then M1 gross stays 1,000 | Forecast FG | implemented |
+| AC8 | BR4 | Given an FG Others with % Safety 20, manual M1 500, and the common Sales, Toko, and Gudang, in Percentage, when the planner opens Forecast Others, then M1 gross is 500 and the safety value is 0 | Forecast Others | implemented |
+| AC9 | BR4 | Given FG Forecast inactive and an FG Others with % Safety 0 and issuance, when the planner opens the Recipe BOM, then the BOM safety line of that FG is 0 (not the 25 % fallback) | Recipe BOM | implemented |
+| AC10 | BR5 | Given any method, when the planner opens or prints Forecast Others, then no Safety Stock, Toko, or Gudang value and no % Safety action shows | Forecast Others and PDF | implemented |
+| AC11 | BR6 | Given FG Forecast inactive, Window 4, and an RM with mean usage 120 over 4 months, when the planner opens Master RM, then its Safety Stock is 120, as today | Forecast RM | implemented |
+| AC12 | BR7 | Given Model and FG Forecast active, when the admin opens Forecast Settings, then Riwayat Penjualan, Window Safety Stock, Target Layanan Safety Stock Outlet, and Safety Stock Gudang are hidden | Forecast Settings | implemented |
+| AC13 | BR7 | Given Model and FG Forecast inactive, when the admin opens Forecast Settings, then Window Safety Stock shows and the other three stay hidden | Forecast Settings | implemented |
+| AC14 | BR7 | Given Percentage, when the admin opens Forecast Settings, then all four inputs show | Forecast Settings | implemented |
+| AC15 | BR8, BR9 | Given Riwayat Penjualan 6 and Model, when the admin saves Settings and a planner creates a Prodev Projection, then the stored value stays 6 and the Projection copies 6 months | Forecast Settings, Prodev | implemented |
+| AC16 | BR3 | Given FG Forecast active, a regular FG that is not an anchor group member, opening stock 0, and the common data, when the planner opens the Recipe BOM, then the FG projection M1 forecast is 1,210 for a PERCENTAGE M1 row and 1,000 for a LINEAR_REGRESSION M1 row | Recipe BOM | implemented |
+| AC17 | BR3 | Given the AC5 and AC6 FGs and the configured method Percentage, when the planner prints Forecast FG with SS TOKO and SS GUDANG, then the PERCENTAGE row shows 50 and 160 and the LINEAR_REGRESSION row shows 0 and 0 | Forecast FG PDF | implemented |
 
 QA scope: report needed: black box AC1–AC17, white box BR1–BR9.
 
@@ -112,7 +112,7 @@ QA scope: report needed: black box AC1–AC17, white box BR1–BR9.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Hidden input write | A user without `forecast:settings` sends a Settings PUT with a hidden input | 403; nothing changes | S01 | existing `settings.routes.test.ts` | implemented |
-| AB2 | Safety on Others by direct call | A client calls the Others % Safety endpoint while the action is hidden | The stored value can change, but BR4 keeps the Others safety at 0 in every read | BR4 | planned | planned |
+| AB2 | Safety on Others by direct call | A client calls the Others % Safety endpoint while the action is hidden | The stored value can change, but BR4 keeps the Others safety at 0 in every read | BR4 | `forecast.routes.test.ts` (AB2 route test) | implemented |
 
 ## Coverage
 
