@@ -90,7 +90,7 @@ Notes:
 - QA report: `docs/qa/2026-11-17-forecast-method-scope.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Base commit: `7aa32a216` (branch head before the contract lock)
 - Environment per track (O3, 2026-11-17; `redis-cli -n <n> dbsize` = 0 before assignment, L105):
 
   | Owner | Development database | Test database | `REDIS_DB` (.env / .env.test) | Command scope |
