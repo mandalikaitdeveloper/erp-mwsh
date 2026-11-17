@@ -138,3 +138,4 @@ Notes:
 | be evidence update | – | claude:sonnet-5.5 (ctx_0fbe7a0f0b86) | a25b51eab → 01728dd16 | backend-security-review on de4c83ba2, c8bf152e3, 8b6da9542; check:security | 0 | no new finding; merged at b88dfdab8; scan: security-quality: PASS (95 changed files, 2 security scope(s)) |
 | QA black box + white box | T20, T21 | claude:opus-5.5 (QA, solo) | b88dfdab8 | QA report from template | – | BB1–BB20 PASS (6 cases need the user's visual check), WB1–WB12 PASS, Q1–Q4 closed or accepted |
 | self-review QA | T22 | claude:opus-5.5 | b88dfdab8 | docs/qa/README.md checklist | 0 | every AC has a BB case, every BR has a WB row, every finding has a status |
+| QA final review r1 | T22 | codex:gpt-6-luna high | 136a9b7f8 | `codex exec -s read-only` | 0 | APPROVED; F1 low (WB path:line) fixed in the QA report; `docs/reviews/2026-11-17-forecast-method-scope-qa-final-r1.md` |
