@@ -134,6 +134,9 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 | FD04 | Forecast FG and Others stay paged. The display filter is not URL state | User request: localStorage |
 | FT07, FT03 | The display filter is a feature preference module with a versioned key, not jotai | Repo pattern |
 | FD05 | The Forecast Settings query is always stale | A shared value must not wait 15 minutes |
+| FD04 | The run horizon is the URL `horizon` of `/forecast`; `normalizeForecastQuery` writes no default horizon (planned 2026-11-17) | User answer: per viewer, survives a reload; a missing value must differ from 4 |
+| FA04, FT06 | The Run dialog calls an `onRunCompleted` prop with the submitted values; the page writes the URL through its table state (planned 2026-11-17) | The page owns the URL state; the dialog stays a component |
+| FT05 | The completed-run report rides the existing terminal-state handling of the run status; no state is copied into an effect (planned 2026-11-17) | A polled job state has no event handler |
 
 ## Decisions
 
