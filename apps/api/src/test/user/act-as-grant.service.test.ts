@@ -6,7 +6,7 @@ import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "..
 
 // BR1, BR2, BR14 (service); AC3, AC4; ASSUMPTION A4; D13 (docs/modules/act-as/README.md).
 const P = `aag-${Date.now()}`;
-const DEV = { email: `${P}-dev@test.local` };
+let DEV: { id: string; email: string };
 const ids: Record<string, string> = {};
 const MISSING = "00000000-0000-4000-8000-000000000000";
 
@@ -21,6 +21,8 @@ beforeAll(async () => {
     const system = await createRoleFixture(P, "sys", { isSystem: true, divisionId: ids["div:d1"]! });
     ids["acc:budi"] = await createAccountFixture(P, "budi", staff.roleId);
     ids["acc:sys"] = await createAccountFixture(P, "sys", system.roleId);
+    // The caller: an active account on a system Position, read from the database (F3).
+    DEV = { id: ids["acc:sys"]!, email: `${P}-sys@test.local` };
 });
 beforeEach(async () => {
     await prisma.actAsGrantDivision.deleteMany({ where: { account_id: ids["acc:budi"]! } });
@@ -121,6 +123,35 @@ describe("setGrant", () => {
     });
 });
 
+describe("the caller is re-read in the database (F3, S05, S14)", () => {
+    const seed = () => prisma.actAsGrantDivision.create({ data: { account_id: ids["acc:budi"]!, division_id: ids["div:d1"]!, granted_by: "x" } });
+
+    test("a caller that is not on a system Position gets 403 FORBIDDEN on set and revoke, and nothing changes", async () => {
+        await seed();
+        const notSystem = { id: ids["acc:budi"]!, email: `${P}-budi@test.local` };
+
+        await expect(setGrant(ids["acc:budi"]!, { division_ids: d("d2") }, notSystem)).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
+        await expect(revokeGrant(ids["acc:budi"]!, notSystem)).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
+        expect((await rows()).map((row) => row.division_id)).toEqual(d("d1"));
+    });
+
+    test("a suspended system caller gets 403, and nothing changes", async () => {
+        await seed();
+        await prisma.account.update({ where: { id: DEV.id }, data: { status: "SUSPENDED" } });
+        try {
+            await expect(setGrant(ids["acc:budi"]!, { division_ids: d("d2") }, DEV)).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
+            await expect(revokeGrant(ids["acc:budi"]!, DEV)).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
+            expect((await rows()).map((row) => row.division_id)).toEqual(d("d1"));
+        } finally {
+            await prisma.account.update({ where: { id: DEV.id }, data: { status: "ACTIVE" } });
+        }
+    });
+
+    test("an unknown caller gets 403", async () => {
+        await expect(setGrant(ids["acc:budi"]!, { division_ids: d("d1") }, { id: MISSING, email: "x@test.local" })).rejects.toMatchObject({ statusCode: 403 });
+    });
+});
+
 describe("getGrant", () => {
     test("returns the Division ids and names", async () => {
         await setGrant(ids["acc:budi"]!, { division_ids: d("d1", "d2") }, DEV);
@@ -141,16 +172,16 @@ describe("revokeGrant", () => {
     test("removes every row and reports the revoked set", async () => {
         await setGrant(ids["acc:budi"]!, { division_ids: d("d1", "d2") }, DEV);
 
-        const result = await revokeGrant(ids["acc:budi"]!);
+        const result = await revokeGrant(ids["acc:budi"]!, DEV);
 
         expect(result.before.sort()).toEqual([`${P} d1`, `${P} d2`]);
         expect(await rows()).toHaveLength(0);
     });
 
     test("404 when no grant exists, also on a repeat", async () => {
-        await expect(revokeGrant(ids["acc:budi"]!)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(revokeGrant(ids["acc:budi"]!, DEV)).rejects.toMatchObject({ statusCode: 404 });
         await setGrant(ids["acc:budi"]!, { division_ids: d("d1") }, DEV);
-        await revokeGrant(ids["acc:budi"]!);
-        await expect(revokeGrant(ids["acc:budi"]!)).rejects.toMatchObject({ statusCode: 404 });
+        await revokeGrant(ids["acc:budi"]!, DEV);
+        await expect(revokeGrant(ids["acc:budi"]!, DEV)).rejects.toMatchObject({ statusCode: 404 });
     });
 });

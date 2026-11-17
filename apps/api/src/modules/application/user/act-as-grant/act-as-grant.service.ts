@@ -1,9 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import type { RequestActAsGrantDTO, ResponseActAsGrantDTO } from "./act-as-grant.schema.js";
 
-export type ActAsGrantActor = { email: string };
+/** The system account that saves the grant. `id` is read in the database, not taken from the token (F3). */
+export type ActAsGrantActor = { id: string; email: string };
 export type ActAsGrantChange = {
     grant: ResponseActAsGrantDTO;
     /** Email of the grantee, for the activity log. */
@@ -29,6 +30,17 @@ function toGrantDTO(accountId: string, rows: GrantRow[]): ResponseActAsGrantDTO 
         granted_by: sorted[0]?.granted_by ?? "",
         created_at: sorted.reduce((latest, row) => (row.created_at > latest ? row.created_at : latest), sorted[0]!.created_at),
     };
+}
+
+/** S05, S14: the caller is an active account on a system Position, read in the same transaction as the write. */
+async function assertSystemCaller(tx: Prisma.TransactionClient, callerId: string): Promise<void> {
+    const caller = await tx.account.findUnique({
+        where: { id: callerId },
+        select: { status: true, role: { select: { position: { select: { is_system: true } } } } },
+    });
+    if (!caller || caller.status !== "ACTIVE" || !caller.role.position.is_system) {
+        throw new ForbiddenError("Akses terbatas untuk Developer atau System position");
+    }
 }
 
 /** D13: lock the grantee account row, then read its current Role under the lock. */
@@ -63,6 +75,7 @@ export async function setGrant(
     actor: ActAsGrantActor,
 ): Promise<ActAsGrantChange> {
     return prisma.$transaction(async (tx) => {
+        await assertSystemCaller(tx, actor.id);
         const grantee = await lockGrantee(tx, accountId);
         if (grantee.isSystem) {
             throw new ConflictError("Akun System tidak dapat diberi act-as grant", "ACT_AS_GRANTEE_SYSTEM");
@@ -93,8 +106,9 @@ export async function setGrant(
 }
 
 /** Deletes every grant row of the account. 404 when it holds none, also on a repeat. */
-export async function revokeGrant(accountId: string): Promise<{ target_email: string; before: string[] }> {
+export async function revokeGrant(accountId: string, actor: ActAsGrantActor): Promise<{ target_email: string; before: string[] }> {
     return prisma.$transaction(async (tx) => {
+        await assertSystemCaller(tx, actor.id);
         const grantee = await lockGrantee(tx, accountId);
         const before = await readRows(tx, accountId);
         if (before.length === 0) throw new NotFoundError("Act-as grant tidak ditemukan");

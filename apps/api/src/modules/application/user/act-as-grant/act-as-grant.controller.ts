@@ -17,7 +17,7 @@ export async function getGrantHandler(c: GrantContext) {
 export async function setGrantHandler(c: GrantContext) {
     const { id } = getValidated<ParamUserDTO>(c, "param");
     const body = getValidated<RequestActAsGrantDTO>(c, "json");
-    const { grant, target_email, before } = await GrantService.setGrant(id, body, { email: c.var.user.email });
+    const { grant, target_email, before } = await GrantService.setGrant(id, body, { id: c.var.user.id, email: c.var.user.email });
     // S14: the Division set before and after, in the activity log.
     const lines = [
         ...GrantService.grantLogLines("Act-as grant diatur:", target_email, "sebelum", before),
@@ -29,7 +29,7 @@ export async function setGrantHandler(c: GrantContext) {
 
 export async function revokeGrantHandler(c: GrantContext) {
     const { id } = getValidated<ParamUserDTO>(c, "param");
-    const { target_email, before } = await GrantService.revokeGrant(id);
+    const { target_email, before } = await GrantService.revokeGrant(id, { id: c.var.user.id, email: c.var.user.email });
     for (const line of GrantService.grantLogLines("Act-as grant dicabut:", target_email, "sebelum", before)) {
         await logActivity(c, "UPDATE", line);
     }

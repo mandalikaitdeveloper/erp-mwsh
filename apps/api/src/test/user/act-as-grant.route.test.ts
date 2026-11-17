@@ -80,6 +80,26 @@ describe("403 for an account that is not a system account (BR1, AC2, AB2)", () =
     });
 });
 
+describe("a demoted system account keeps its token but loses the right (F3)", () => {
+    test("PUT and DELETE answer 403 and change nothing", async () => {
+        await prisma.actAsGrantDivision.create({ data: { account_id: ids["acc:budi"]!, division_id: ids["div:d1"]!, granted_by: "x" } });
+        const demoted = await prisma.account.findUniqueOrThrow({ where: { id: TEST_SUPERADMIN_ID }, select: { role_id: true } });
+        const plain = await createRoleFixture(P, "demoted", { divisionId: ids["div:d1"]! });
+        await prisma.account.update({ where: { id: TEST_SUPERADMIN_ID }, data: { role_id: plain.roleId } });
+        try {
+            const put403 = await put(devToken, ids["acc:budi"]!, { division_ids: [ids["div:d2"]] });
+            const del403 = await del(devToken, ids["acc:budi"]!);
+
+            expect(put403.status).toBe(403);
+            expect(await put403.json()).toMatchObject({ code: "FORBIDDEN" });
+            expect(del403.status).toBe(403);
+            expect(await grantRows()).toBe(1);
+        } finally {
+            await prisma.account.update({ where: { id: TEST_SUPERADMIN_ID }, data: { role_id: demoted.role_id } });
+        }
+    });
+});
+
 describe("a system account (BR1, BR14)", () => {
     test("grants, reads, replaces, and revokes (AC1)", async () => {
         const created = await put(devToken, ids["acc:budi"]!, { division_ids: [ids["div:d1"], ids["div:d2"]] });
