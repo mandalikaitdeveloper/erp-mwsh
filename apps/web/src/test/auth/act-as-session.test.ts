@@ -24,6 +24,7 @@ import * as authService from "@/features/auth/auth.service";
 import { resolveAuthToken } from "@/features/auth/auth.guard";
 import {
   accessTokenAtom,
+  actAsCanStartAtom,
   actAsEndedAtom,
   actAsSessionAtom,
   actAsTokenAtom,
@@ -248,6 +249,17 @@ describe("useActAsLifecycle", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(actAsService.resumeSession).not.toHaveBeenCalled();
     expect(store.get(isActAsAtom)).toBe(false);
+  });
+
+  it("keeps can_start of the status in the store, and false during act-as (BR13 UX)", async () => {
+    vi.mocked(actAsService.status).mockResolvedValue({ can_start: true, session: null });
+    const { store, wrapper } = makeWrapper();
+
+    renderHook(() => useActAsLifecycle(), { wrapper });
+
+    await waitFor(() => expect(store.get(actAsCanStartAtom)).toBe(true));
+    act(() => store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE }));
+    await waitFor(() => expect(store.get(actAsCanStartAtom)).toBe(false));
   });
 
   it("does not read the status before the own user is loaded", () => {

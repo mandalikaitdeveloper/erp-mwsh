@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { authQueries } from "@/features/auth/auth.queries";
 import {
+    actAsCanStartAtom,
     actAsEndedAtom,
     actAsResumeDoneAtom,
     actAsSessionAtom,
@@ -86,6 +87,12 @@ export function useActAsLifecycle(): void {
     const resumeDone = useAtomValue(actAsResumeDoneAtom);
     const ended = useAtomValue(actAsEndedAtom);
     const status = useActAsStatus(!!user && !isActAs);
+
+    // The sidebar and the `/user` guard read can_start from the store. It is false during act-as (BR13, UX only).
+    useEffect(() => {
+        if (isActAs) store.set(actAsCanStartAtom, false);
+        else if (status.data) store.set(actAsCanStartAtom, status.data.can_start);
+    }, [status.data, isActAs]);
 
     // Resume: only once per page load, so an end never starts a session again.
     useEffect(() => {

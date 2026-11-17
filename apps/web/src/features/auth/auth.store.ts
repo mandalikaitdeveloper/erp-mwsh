@@ -23,6 +23,12 @@ export const actAsEndedAtom = atom<{ at: number } | null>(null);
 /** True once the reload resume check ran for this session (Q19), so an end never resumes again. */
 export const actAsResumeDoneAtom = atom(false);
 
+/**
+ * `can_start` of `GET /me/act-as` for the own session, or null while unknown. The sidebar and the
+ * `/user` guard read it (BR13, UX only); the shell keeps it current (`useActAsLifecycle`).
+ */
+export const actAsCanStartAtom = atom<boolean | null>(null);
+
 export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
 
 /** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */
@@ -88,4 +94,5 @@ export const clearSessionAtom = atom(null, (_get, set) => {
   set(actAsSessionAtom, null);
   set(actAsOwnUserAtom, null);
   set(actAsResumeDoneAtom, false);
+  set(actAsCanStartAtom, null);
 });
