@@ -124,3 +124,5 @@ Notes:
 | self-review FE / hand-off | T16, T17 | claude:opus-5.5 (solo FE holder) | 1014a714d | security evidence PASS; CODE fe APPROVED | 0 | FE track settled at 1014a714d; next ARC records after the be track |
 | be continuation | T10 | claude:sonnet-5.5 (ctx_dc4642c284c9) | df7d48aaa → 5b0c98e7b | api gate; `test src/test/forecast src/test/reports`; check:parity | 0 (reported) | L1 and L2 fixed test-first (16929e50a); a Gudang setting leak from the new route test fixed with a finally restore; 1,572 tests. Orchestrator rerun: safety-addition + routes tests 112 pass. Track settled |
 | review CODE be r1 | – | codex:gpt-6-luna high | 5b0c98e7b | `codex exec -s read-only`, slices A (source) and B (tests) | – | launched |
+| review CODE be r1 | – | codex:gpt-6-luna high | 5b0c98e7b | `codex exec -s read-only`, slices A and B | 0 | both APPROVED, no findings; `docs/reviews/2026-11-17-forecast-method-scope-code-be-r1.md` |
+| self-review BE / hand-off | T10, T11 | claude:opus-5.5 (solo BE holder) | 5b0c98e7b | security evidence PASS (L1, L2 fixed); CODE be APPROVED | 0 | BE track settled at 5b0c98e7b; next ARC records |
