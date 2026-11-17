@@ -132,3 +132,5 @@ Notes:
 | 2026-11-17 | be | T19 | claude:sonnet (orca, ctx_b355cb20bbce) | succeeded @2ffa86643: RED 10 failing → GREEN 604 pass; API gate 0; parity 0; orchestrator reran role, logout, race, and logger tests → 194 pass | commit 2ffa86643 |
 | 2026-11-17 | security | T7 | claude:sonnet | PASS @9be009a95 after T19 (F1, F2, F5 fixed; F3, F4 to T13 and N4; F6, F7 accepted) | docs/reviews/2026-11-17-sso-satellite-permissions-be-security.md (be branch) |
 | 2026-11-17 | review-CODE be | r1 | codex:gpt-6-luna high | REVISE @9be009a95, 1 medium + 1 low | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r1.md |
+| 2026-11-17 | be fix | CODE r1 F1 | claude:sonnet (orca, ctx_9840d0cc6b60) | succeeded @53ef82236: race test 2/4 failing → 4/4 pass; 463 tests pass; orchestrator reran race + token tests → 34 pass | commit 53ef82236 |
+| 2026-11-17 | review-CODE be | r2 | codex:gpt-6-luna high | REVISE @53ef82236, 1 medium (F3) | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r2.md |
