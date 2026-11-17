@@ -122,3 +122,5 @@ Notes:
 | be continuation | T10 | claude:sonnet-5.5 (ctx_dc4642c284c9) | df7d48aaa → – | L1, L2 + final track checks | – | dispatched |
 | review CODE fe r1–r2 | – | codex:gpt-6-luna high | eaa9bc58a → 1014a714d | `codex exec -s read-only` | 0 | r1: slice A APPROVED, slice B REVISE (FT01 reason comment, fixed in 1014a714d by ctx_3649469285eb); r2 APPROVED; `docs/reviews/2026-11-17-forecast-method-scope-code-fe-r{1,2}.md` |
 | self-review FE / hand-off | T16, T17 | claude:opus-5.5 (solo FE holder) | 1014a714d | security evidence PASS; CODE fe APPROVED | 0 | FE track settled at 1014a714d; next ARC records after the be track |
+| be continuation | T10 | claude:sonnet-5.5 (ctx_dc4642c284c9) | df7d48aaa → 5b0c98e7b | api gate; `test src/test/forecast src/test/reports`; check:parity | 0 (reported) | L1 and L2 fixed test-first (16929e50a); a Gudang setting leak from the new route test fixed with a finally restore; 1,572 tests. Orchestrator rerun: safety-addition + routes tests 112 pass. Track settled |
+| review CODE be r1 | – | codex:gpt-6-luna high | 5b0c98e7b | `codex exec -s read-only`, slices A (source) and B (tests) | – | launched |
