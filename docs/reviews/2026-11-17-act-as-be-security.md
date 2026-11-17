@@ -112,4 +112,4 @@ One input to watch (info): `readActAsActor` reads the whole `divisions` table (`
 | DELETE `/me/act-as/session` | ok | ok: one end entry for parallel calls; `ended: false` after the TTL | ok: needs only a token; acts on the caller's own key | ok: key is `act-as:session:<token account or actor>` | n/a | n/a | n/a |
 | GET `/me/act-as/targets` | ok | n/a | ok: 403 without capability | ok: only BR4 and BR5 rows (AB10) | ok: `take` ≤ 100 | n/a | n/a |
 
-Scan: pending (the `Scan:` line is updated after `bun run check:security -- --base fa6926c7b --head HEAD`).
+Scan: `bun run check:security -- --base fa6926c7b --head HEAD` (run once, exit 0, on the evidence commit): `security-quality: PASS (51 changed files, 1 security scope(s))`. This line and the `Re-review:` line were edited after the scan; the orchestrator runs the scan again in O7.
