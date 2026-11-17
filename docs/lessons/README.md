@@ -201,3 +201,6 @@ Historical menu search review replies and ledger rows retain their original iden
 | L171 | 2026-11-16 | tooling | In an env validation test, spawn the child bun with cwd apps/api so Bun loads apps/api/.env.test. | env.test, Bun.spawn, cwd, child, envalid, env.ts, positiveInt | active |
 | L172 | 2026-11-16 | tooling | In claude --allowedTools, write an absolute path rule with //; a single / is project-relative. | allowedTools, Edit, permission, absolute, path, denied, claude, worker | active |
 | L173 | 2026-11-16 | process | Run git push as its own command, after this branch's go-ahead; an earlier approval does not carry over. | push, go-ahead, finish, approval, branch-finish, chain, remote | active |
+| L174 | 2026-11-17 | process | Before a plan changes a read value, grep tests outside the module that assert it; give each an owner. | plan, ownership, test, outside, module, read, value, baseline | active |
+| L175 | 2026-11-17 | tooling | Pass the real path to orca worker-start --worktree; a /tmp path gives selector_not_found. | orca, worker-start, worktree, selector_not_found, tmp, private, symlink | active |
+| L176 | 2026-11-17 | backend | When a rule zeroes a stored value for a row type, zero every response field read from that row. | zero, response, field, stored, row, others, safety, ratio, mapper | active |

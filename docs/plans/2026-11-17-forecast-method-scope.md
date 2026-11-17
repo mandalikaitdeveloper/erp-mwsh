@@ -139,3 +139,4 @@ Notes:
 | QA black box + white box | T20, T21 | claude:opus-5.5 (QA, solo) | b88dfdab8 | QA report from template | – | BB1–BB20 PASS (6 cases need the user's visual check), WB1–WB12 PASS, Q1–Q4 closed or accepted |
 | self-review QA | T22 | claude:opus-5.5 | b88dfdab8 | docs/qa/README.md checklist | 0 | every AC has a BB case, every BR has a WB row, every finding has a status |
 | QA final review r1 | T22 | codex:gpt-6-luna high | 136a9b7f8 | `codex exec -s read-only` | 0 | APPROVED; F1 low (WB path:line) fixed in the QA report; `docs/reviews/2026-11-17-forecast-method-scope-qa-final-r1.md` |
+| lessons close-out | – | claude:opus-5.5 | – | `lessons.ts check` | 0 | O7 baseline fail → L174; O3 Orca `/tmp` selector → L175; CODE branch r1 A/F1 → L176; worker piped test → L110 (existing); DESIGN r1–r2, PLAN r1–r2, FE r1 FT01, branch r1 C/F1 → no lesson (one-step doc or comment slips); branch r1 B/F1 → no lesson (rejected with evidence). Fold due: 18 active lessons |
