@@ -44,5 +44,5 @@ Coverage (owasp.md, frontend reading):
 - N+1: not found — no API call per row or in a loop; the loader and the table share one list query key (`forecast-route-loader.test.ts`).
 
 Remediation: not needed
-Re-review: pending the `check:security` scan on the committed branch.
+Re-review: `bun run check:security -- --base 411a3d81b394b1ab0333fb9ed75cf5ff03202c63 --head HEAD` → `security-quality: PASS (20 changed files, 1 security scope(s))`. Affected tests green: `test:ui src/test/forecast` 66 files / 625 passed; `test:logic src/test/forecast` 72 files / 628 passed.
 Status: PASS
