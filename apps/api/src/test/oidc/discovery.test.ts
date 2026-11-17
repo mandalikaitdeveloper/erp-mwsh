@@ -18,6 +18,7 @@ describe("GET /api/oidc/.well-known/openid-configuration", () => {
             authorization_endpoint: env.OIDC_AUTHORIZE_URL,
             token_endpoint: `${issuerBase}/token`,
             jwks_uri: `${issuerBase}/jwks`,
+            end_session_endpoint: `${issuerBase}/logout`,
             response_types_supported: ["code"],
             grant_types_supported: ["authorization_code"],
             subject_types_supported: ["public"],
