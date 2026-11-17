@@ -199,6 +199,7 @@ describe("useActAsSession", () => {
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     let pending: Promise<void> = Promise.resolve();
     act(() => { pending = result.current.start(TARGET.id); });
+    await waitFor(() => expect(actAsService.startSession).toHaveBeenCalledTimes(1));
     act(() => store.set(clearSessionAtom));
     await act(async () => {
       resolveStart(SESSION_RESPONSE);
@@ -220,6 +221,7 @@ describe("useActAsSession", () => {
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     let pending: Promise<void> = Promise.resolve();
     act(() => { pending = result.current.start(TARGET.id); });
+    await waitFor(() => expect(actAsService.startSession).toHaveBeenCalledTimes(1));
     act(() => store.set(endActAsAtom));
     await act(async () => {
       resolveStart(SESSION_RESPONSE);
