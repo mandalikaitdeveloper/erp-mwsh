@@ -81,6 +81,9 @@ its hand-off.
 | orchestrator check (fold) | T2 | claude:opus-5.5 | 4b4bfb4bc | diff read | – | 2 placement defects: L166 bullet split a bullet from its continuation (`worker-spec.md`); L176 was a numbered step after Route (`backend-endpoint`). Fix dispatch. No lesson: one-step placement slips |
 | fold fix | T2 | claude:sonnet-5.5 (ctx_2da8c4582cfc) | 4b4bfb4bc → 0ccc02a8d | `lessons.ts check` | 0 | both lines moved; check ok, 0 active |
 | orchestrator rerun | T1, T2 | claude:opus-5.5 | 0ccc02a8d | `bun run --cwd apps/api test src/test/master/exchange-rate` ×3; `typecheck:heap`; `lessons.ts check`; `lessons.test.ts` | 0 | 27 pass ×3; typecheck 0; lessons ok (0 active, 175 folded, 2 retired); 29 pass. Scratch worktree removed |
+| review CODE r1 | – | codex:gpt-6-luna high | 4a470c2b3 | `codex exec -s read-only` | 0 | REVISE: F1 medium (L166 owner line dropped "any reviewer launch") accepted; `docs/reviews/2026-11-17-exchange-rate-timeout-flake-code-branch-r1.md`. No lesson: Fold step 4 already holds the rule |
+| fix r1 | T2 | claude:sonnet-5.5 (ctx_313af9ca37fd) | ab50cc865 → 9fd8ceb43 | `lessons.ts check` | 0 | one line in `orchestrator/SKILL.md`; check ok |
+| review CODE r2 | – | codex:gpt-6-luna high | 9fd8ceb43 | delta round | 0 | APPROVED; `docs/reviews/2026-11-17-exchange-rate-timeout-flake-code-branch-r2.md` |
 
 ## Record
 
@@ -90,7 +93,7 @@ Fix: `fetchBiRates` creates one deadline signal for the batch and passes it to e
 Test: the existing test now pauses 3 ms in its fake `fetch` — failed before (line 86, received false), passes after (3/3 by the worker, 3/3 by the orchestrator).
 Verification: affected tests `src/test/master/exchange-rate` 27 pass ×3; API typecheck 0; `lessons.ts check` ok; `lessons.test.ts` 29 pass; check:security `security-quality: PASS (4 changed files, 1 security scope(s))` at `738545206`. The full gate follows in `branch-finish` §2.
 Security: none — checked: signal scope, the fixed URL source (no SSRF change), the response size cap, parser, and logging (`docs/reviews/2026-11-17-exchange-rate-timeout-flake-be-security.md`).
-Review: PENDING (codex:gpt-6-luna high, CODE round 1).
+Review: `docs/reviews/2026-11-17-exchange-rate-timeout-flake-code-branch-r1.md` (REVISE, F1 fixed in `9fd8ceb43`) and `-r2.md` (APPROVED at `9fd8ceb43`).
 Related risks: when one request fails fast (HTTP error), the others still run until the shared deadline; the batch has already rejected, and the deadline bounds them.
 Fold: 19 lessons folded (L159–L177) into 12 owner files by the approved fold table; user decision to fold on this `bugfix/` branch.
 
