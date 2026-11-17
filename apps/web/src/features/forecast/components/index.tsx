@@ -253,9 +253,9 @@ export function ForecastList() {
                                 <div className="w-full sm:w-32">
                                     <Label htmlFor="forecast-fg-horizon" className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
                                     <Select
-                                        // A URL horizon that differs from the shared one gets a value no item has, so a
-                                        // holder can pick that same month count to save it (BR23; Radix fires only on change).
-                                        value={setting != null && table.horizon !== setting.fg_horizon_months ? `url-${table.horizon}` : String(table.horizon)}
+                                        // A URL horizon gets a value no item has, so a holder can pick that same month
+                                        // count to save it and drop the override (BR23; Radix fires only on change).
+                                        value={table.hasUrlHorizon ? `url-${table.horizon}` : String(table.horizon)}
                                         disabled={!canManageHorizon || horizonSetting.isPending}
                                         onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }, { onSuccess: table.clearHorizon }); }}
                                     >

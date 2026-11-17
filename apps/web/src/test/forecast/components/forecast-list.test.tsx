@@ -278,7 +278,7 @@ describe("ForecastList", () => {
         permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
         settingsState.fgHorizonMonths = 4;
         horizonState.mutate.mockClear();
-        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3 }) as never);
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3, hasUrlHorizon: true }) as never);
 
         render(<ForecastList />, { wrapper });
 
@@ -287,6 +287,35 @@ describe("ForecastList", () => {
         fireEvent.click(select);
         fireEvent.click(await screen.findByRole("option", { name: "3 Bulan" }));
         expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 3 }, { onSuccess: expect.any(Function) }]]);
+    });
+
+    test("a holder can re-pick a URL horizon equal to the shared one to drop the override (code review r2 F3)", async () => {
+        permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
+        settingsState.fgHorizonMonths = 3;
+        horizonState.mutate.mockClear();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3, hasUrlHorizon: true }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        const select = screen.getByRole("combobox", { name: "Horizon Forecast FG" });
+        expect(select.textContent).toContain("3 Bulan");
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole("option", { name: "3 Bulan" }));
+        expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 3 }, { onSuccess: expect.any(Function) }]]);
+        settingsState.fgHorizonMonths = 4;
+    });
+
+    test("without a URL horizon, re-picking the shared value sends nothing", async () => {
+        permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
+        settingsState.fgHorizonMonths = 4;
+        horizonState.mutate.mockClear();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 4, hasUrlHorizon: false }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Horizon Forecast FG" }));
+        fireEvent.click(await screen.findByRole("option", { name: "4 Bulan" }));
+        expect(horizonState.mutate).not.toHaveBeenCalled();
     });
 
     test("the Run dialog gets the table horizon and writes a completed run through the table state (BR21, BR22)", () => {

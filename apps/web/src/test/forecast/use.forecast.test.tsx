@@ -317,12 +317,14 @@ describe("useForecastTableState — debounce + page reset", () => {
         const url = renderHook(() => useForecastTableState(6), { wrapper });
         expect(url.result.current.horizon).toBe(9);
         expect(url.result.current.queryParams.horizon).toBe(9);
+        expect(url.result.current.hasUrlHorizon).toBe(true);
         // The viewer still has no setter that saves the shared horizon through the table state.
         expect(url.result.current).not.toHaveProperty("setHorizon");
 
         searchState = { page: 1 };
         const shared = renderHook(() => useForecastTableState(6), { wrapper });
         expect(shared.result.current.queryParams.horizon).toBe(6);
+        expect(shared.result.current.hasUrlHorizon).toBe(false);
         // Without the shared setting (still loading, or the read failed) the default is 4.
         const bare = renderHook(() => useForecastTableState(), { wrapper });
         expect(bare.result.current.queryParams.horizon).toBe(4);

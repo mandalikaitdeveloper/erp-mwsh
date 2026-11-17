@@ -145,6 +145,7 @@ export function useForecastTableState(sharedHorizon?: number) {
         resetFilters,
         queryParams,
         horizon,
+        hasUrlHorizon: search.horizon !== undefined,
         start_month,
         start_year,
         setPage: (p: number) => patch({ page: p }),
