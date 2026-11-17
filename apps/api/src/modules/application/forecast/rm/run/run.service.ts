@@ -51,6 +51,7 @@ export async function enqueue(
     request: Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
         Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>,
     actorEmail: string,
+    actAsActorEmail?: string,
 ): Promise<ResponseForecastRmRunEnqueueDTO> {
     const parsedRequest = RequestForecastRmSchema
         .pick({
@@ -90,7 +91,7 @@ export async function enqueue(
     }
 
     try {
-        const jobId = await enqueueForecastRmRun({ request: parsedRequest, actorEmail, lockToken });
+        const jobId = await enqueueForecastRmRun({ request: parsedRequest, actorEmail, ...(actAsActorEmail ? { actAsActorEmail } : {}), lockToken });
         return { jobId, state: "queued" };
     } catch (error) {
         if (lockToken) {

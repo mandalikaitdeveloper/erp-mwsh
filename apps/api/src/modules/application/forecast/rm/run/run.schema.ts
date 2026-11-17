@@ -8,6 +8,8 @@ import {
 export const ForecastRmRunJobPayloadSchema = z.object({
     request: RequestForecastRmSchema,
     actorEmail: z.string().email(),
+    // The real actor in an act-as session; `actorEmail` then names the target (flow.md → Activity log identity).
+    actAsActorEmail: z.string().email().optional(),
     lockToken: z.string().optional(),
 });
 export type ForecastRmRunJobPayloadDTO = z.infer<

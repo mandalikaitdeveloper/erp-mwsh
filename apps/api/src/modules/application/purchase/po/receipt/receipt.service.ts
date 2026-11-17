@@ -13,7 +13,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../../../lib/errors.js";
-import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
+import { auditIdentityOf, logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import type { ResponsePurchaseReceiptDTO } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { assertPurchaseOrderPermission, derivePurchaseOrderStatusFromDb, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
@@ -486,7 +486,7 @@ const postReversalTransaction = async (
 
   await logActivityForTransaction(
     tx,
-    actorEmail,
+    auditIdentityOf(actor),
     "UPDATE",
     `Reversed purchase receipt line as ${reversalNumber} for PO ${lockedPo.slug}`,
   );

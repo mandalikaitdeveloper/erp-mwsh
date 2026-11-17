@@ -20,8 +20,8 @@ const REFRESH_LOCK_SCRIPT = `
 `;
 
 export type CleanJobData =
-  | { mode: "olderThan"; days: number; actorEmail: string }
-  | { mode: "all"; actorEmail: string }
+  | { mode: "olderThan"; days: number; actorEmail: string; actAsActorEmail?: string }
+  | { mode: "all"; actorEmail: string; actAsActorEmail?: string }
   | Record<string, never>;
 
 let _queue: Queue<CleanJobData> | undefined;
