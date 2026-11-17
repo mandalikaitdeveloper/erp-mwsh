@@ -294,6 +294,41 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         }
     });
 
+    describe("report columns by configured method (D3)", () => {
+        const printedColumns = async () => {
+            const printSpy = vi.spyOn(forecastService, "report").mockResolvedValue({ title: "Forecast", columns: [{ key: "fg_code", label: "Kode" }], rows: [{ fg_code: "FG001" }], total: 1, periods: [], history_periods: [] });
+            vi.spyOn(window, "open").mockReturnValue(window);
+            vi.spyOn(window, "focus").mockImplementation(() => {});
+            vi.spyOn(document, "write").mockImplementation(() => {});
+            vi.spyOn(document, "close").mockImplementation(() => {});
+            try {
+                renderList();
+                fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
+                await waitFor(() => expect(printSpy).toHaveBeenCalled());
+                return printSpy.mock.calls.at(-1)?.[0].columns ?? [];
+            } finally {
+                printSpy.mockRestore();
+                vi.mocked(window.open).mockRestore(); vi.mocked(window.focus).mockRestore();
+                vi.mocked(document.write).mockRestore(); vi.mocked(document.close).mockRestore();
+            }
+        };
+
+        test("Model omits SS TOKO and SS GUDANG from the default report columns", async () => {
+            settingsState.forecastMethod = "MODEL";
+            const columns = await printedColumns();
+            expect(columns).toContain("safety_stock");
+            expect(columns).not.toContain("safety_stock_outlet");
+            expect(columns).not.toContain("safety_stock_warehouse");
+        });
+
+        test("Percentage keeps SS TOKO and SS GUDANG after Safety Stock FC", async () => {
+            settingsState.forecastMethod = "PERCENTAGE";
+            const columns = await printedColumns();
+            const at = columns.indexOf("safety_stock");
+            expect(columns.slice(at, at + 3)).toEqual(["safety_stock", "safety_stock_outlet", "safety_stock_warehouse"]);
+        });
+    });
+
     test("renders Alert banner when fg_forecast_active is false", () => {
         settingsState.fgForecastActive = false;
         renderList();

@@ -192,7 +192,7 @@ describe("ForecastList", () => {
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState() as never);
     });
 
-    test("shows one model above the entire FG horizon and hides it in Percentage mode", () => {
+    test("shows one model above the entire FG horizon in Model, with FG Forecast active or inactive, and hides it in Percentage (AC1, AC4)", () => {
         const result = renderWithRow({
             ...FIXTURE_ROW,
             monthly_data: Array.from({ length: 12 }, (_, index) => ({ ...FIXTURE_ROW.monthly_data[0]!, month: index + 1, model_used: "LINEAR_REGRESSION" })),
@@ -210,7 +210,7 @@ describe("ForecastList", () => {
         settingsState.forecastMethod = "MODEL";
         settingsState.fgForecastActive = false;
         result.rerender(<ForecastList />);
-        expect(screen.queryByText("Model · Regresi linear")).toBeNull();
+        expect(screen.getAllByText("Model · Regresi linear")).toHaveLength(1);
     });
 
     test("hides the FG label when saved months have different models", () => {

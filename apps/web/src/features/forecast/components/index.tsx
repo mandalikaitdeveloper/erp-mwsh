@@ -113,7 +113,7 @@ export function ForecastList() {
         [table.horizon, table.start_month, table.start_year],
     );
 
-    const showModel = !table.queryParams.is_others && canShowForecastModel("FG", setting);
+    const showModel = !table.queryParams.is_others && canShowForecastModel(setting);
     const showGrowth = fgForecastActive && setting?.forecast_method === "PERCENTAGE";
     const growth = useForecastGrowth(periods, showGrowth);
 
@@ -141,9 +141,13 @@ export function ForecastList() {
             }),
         [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showModel, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
-    // A report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
-    const reportColumnIds = [...new Set(withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
-        .concat("current_stock"))]
+    const chosenColumnIds = visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []);
+    // Percentage: a report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
+    // Model: Forecast M1 holds neither, so the report omits both columns (D3).
+    const methodColumnIds = setting?.forecast_method === "MODEL"
+        ? chosenColumnIds.filter((id) => id !== "safety_stock_outlet" && id !== "safety_stock_warehouse")
+        : withSafetyAdditionColumns(chosenColumnIds);
+    const reportColumnIds = [...new Set(methodColumnIds.concat("current_stock"))]
         .filter(isForecastReportColumnId);
     // CSV and print show the Sales History months that the screen shows (the display filter).
     const reportQuery = { ...table.queryParams, sales_history_view: salesHistoryView };
