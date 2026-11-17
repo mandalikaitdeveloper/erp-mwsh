@@ -68,10 +68,9 @@ export function actAsTargetFilter(actor: ActAsActor): Prisma.AccountWhereInput |
     };
 }
 
-/** The ids in `targetIds` that the actor may act as: one batch, a fixed set of queries. */
-export async function eligibleTargetIds(actorId: string, targetIds: readonly string[]): Promise<Set<string>> {
+/** The ids in `targetIds` that a loaded actor may act as: one query. A null actor matches nothing. */
+export async function eligibleAmong(actor: ActAsActor | null, targetIds: readonly string[]): Promise<Set<string>> {
     if (targetIds.length === 0) return new Set();
-    const actor = await readActAsActor(actorId);
     const filter = actor ? actAsTargetFilter(actor) : null;
     if (!filter) return new Set();
     const rows = await prisma.account.findMany({
@@ -79,6 +78,12 @@ export async function eligibleTargetIds(actorId: string, targetIds: readonly str
         select: { id: true },
     });
     return new Set(rows.map((row) => row.id));
+}
+
+/** The ids in `targetIds` that the actor may act as: one batch, a fixed set of queries. */
+export async function eligibleTargetIds(actorId: string, targetIds: readonly string[]): Promise<Set<string>> {
+    if (targetIds.length === 0) return new Set();
+    return eligibleAmong(await readActAsActor(actorId), targetIds);
 }
 
 export async function isEligibleTarget(actorId: string, targetId: string): Promise<boolean> {
