@@ -176,3 +176,5 @@ first, and pins one address; a satellite that listens only on `::1` refused ever
 | 2026-11-17 | review-CODE be | T21 r1 | codex:gpt-6-luna high | REVISE @678993221, 1 medium (F1 S22: total delivery time not bounded) → T21-fix | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r7.md |
 | 2026-11-17 | review-CODE be | T21 r2 | codex:gpt-6-luna high | APPROVED @fda091832, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r8.md |
 | 2026-11-17 | merge | T21 | orchestrator | `feature/sso-satellite-permissions-be` (678993221, fda091832) merged with --no-ff; plan conflict resolved: these rows moved under the addendum | this commit |
+| 2026-11-17 | baseline O7 (3) | – | orchestrator | @89ee984da after the T21 merge: check:bun 0; API gate 0; shared gate 0; API test 5,838 pass 0 fail (426 files); parity strict 0; web gate 0; test:ui 1,841 pass (224 files); check:security PASS | /tmp/drp-foundation/erp-baseline-3.out |
+| 2026-11-17 | qa | T15 | orchestrator | QA report: live run BB42–BB44 PASS; Q3, Q4 closed; Q6 (medium, live) fixed by T21; WB10 path:line (QA final r1 F1) | docs/qa/2026-11-17-sso-satellite-permissions.md |

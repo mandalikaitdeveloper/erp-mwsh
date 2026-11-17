@@ -162,14 +162,14 @@ Checks of the four review skills by QA on the diff: `backend-security-review` (r
 | Q3 | low | BB42–BB44 | AB9 (forged logout token) and AB10 (login CSRF, `state`) are DRP-side rules; the ERP side is proved, the DRP side waits for the DRP repo tests (`docs/integration/sso.md`) | DRP team (outside ERP) | closed: the DRP repo tests now cover both rules (DRP `refactor/drp-foundation`: `auth/sso/backchannel.route.test.ts` → `answers 400 and ends nothing (plan AC20, AC32)` with a bad signature, and `auth/sso/sso.callback.test.ts` → `a valid state without the login cookie of this browser (login CSRF, plan AC27)`) |
 | Q4 | low | Environment | The live cases need the DRP branch `refactor/drp-foundation` and a running ERP stack. This report did not start either | USER | closed: the live run with DRP passed on 2026-11-17 (BB42–BB44) |
 | Q5 | low | WB24 | The global sanitizer (`middleware/sanitizer.ts:21-26`) compares the media type case-sensitive, so a POST with `Application/X-WWW-Form-Urlencoded` gets 415 before the controller runs, although the media type is case-insensitive. Nothing ends in that case. A satellite that sends the lowercase type is not affected (DRP does) | BE (global middleware, outside this track) | open (low; does not block the result). The BE code review r6 recorded the same item as information. The user accepts it at sign-off or asks for a change |
-| Q6 | medium | Live run | Back-channel delivery pinned the first IPv4 address of `localhost`. DRP listened on `::1` only, so the delivery failed with `ECONNREFUSED` until a retry after a DRP restart on `127.0.0.1` (DRP plan addendum E2). No automated test caught it | BE | fixed on `feature/sso-satellite-permissions-be` (T21 `678993221`, review fix pending merge): the delivery tries the next checked address after a connection error |
+| Q6 | medium | Live run | Back-channel delivery pinned the first IPv4 address of `localhost`. DRP listened on `::1` only, so the delivery failed with `ECONNREFUSED` until a retry after a DRP restart on `127.0.0.1` (DRP plan addendum E2). No automated test caught it | BE | fixed in `678993221` and `fda091832` (T21, CODE be r8 APPROVED), merged in `89ee984da`: the delivery tries the next checked address after a connection error, at most 2 addresses within one 5 s deadline. Baseline on `89ee984da`: API 5,838 pass, 0 fail |
 
-One medium finding (Q6) came from the live run; its fix waits for the T21 review loop and the merge. No FAIL went to an owner. Q1, Q3, and Q4 are closed. Q2 and Q5 stay open or accepted, both low.
+One medium finding (Q6) came from the live run; it is fixed and merged in `89ee984da`. No FAIL went to an owner. Q1, Q3, and Q4 are closed. Q2 and Q5 stay open or accepted, both low.
 
 ## Sign-off
 
 - [x] Every BB and WB row is PASS. (WB1–WB24 PASS. BB1–BB41, BB45–BB47, and BB48–BB58 PASS by automated test. BB42–BB44 PASS in the live run with DRP.)
-- [ ] No high or medium finding is open. (Q6 medium: open until the T21 review fix merges into this branch.)
+- [x] No high or medium finding is open. (Q6 medium is fixed.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (the QA holder signs after the T21 review fix merges). Black box sign-off (solo mode): pending (the user, after BB42–BB44).
+QA sign-off: pending (the QA holder signs; the T21 fix is merged). Black box sign-off (solo mode): pending (the user, after BB42–BB44).
