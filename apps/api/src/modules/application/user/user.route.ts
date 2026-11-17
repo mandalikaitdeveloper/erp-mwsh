@@ -17,6 +17,7 @@ import {
   resetUserPasswordHandler,
   hardDeleteUserHandler,
 } from "./user.controller.js";
+import actAsGrantRoute from "./act-as-grant/act-as-grant.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const userRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -69,5 +70,7 @@ userRoute.delete( "/:id/hard",
   requirePerm("user:delete"),
   validate("param", ParamUserSchema),
   hardDeleteUserHandler);
+
+userRoute.route("/:id/act-as-grant", actAsGrantRoute);
 
 export default userRoute;
