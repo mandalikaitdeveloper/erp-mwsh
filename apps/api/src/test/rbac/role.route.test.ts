@@ -102,6 +102,26 @@ describe("Role routes — behaviour", () => {
         expect(((await removed.json()) as { data: { permissions: string[] } }).data.permissions).toEqual(["supplier:read"]);
     });
 
+    test("PUT permissions: drp:unknown is 422 VALIDATION_ERROR and nothing is saved (AC26)", async () => {
+        const target = await createRoleFixture(PREFIX, "put-drp-unknown", { permissions: ["supplier:read"] });
+
+        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: ["supplier:read", "drp:unknown"] });
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect((await prisma.role.findUniqueOrThrow({ where: { id: target.roleId } })).permissions).toEqual(["supplier:read"]);
+    });
+
+    test("PUT permissions: a drp key of the registry is saved and read back (AC26)", async () => {
+        const target = await createRoleFixture(PREFIX, "put-drp-saved");
+
+        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "drp:integration:read"] });
+
+        expect(res.status).toBe(200);
+        expect(((await res.json()) as { data: { permissions: string[] } }).data.permissions).toEqual(["sso:drp:access", "drp:integration:read"]);
+        expect((await prisma.role.findUniqueOrThrow({ where: { id: target.roleId } })).permissions).toEqual(["sso:drp:access", "drp:integration:read"]);
+    });
+
     test("stale token: a key revoked in the DB cannot be delegated although the token still holds it", async () => {
         const target = await createRoleFixture(PREFIX, "stale");
         await prisma.role.update({ where: { id: managerRole.roleId }, data: { permissions: ["system:role:manage"] } });
