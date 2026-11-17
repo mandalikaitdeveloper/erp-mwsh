@@ -1,5 +1,5 @@
 // app/src/features/auth/auth.bridge.ts
-import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, apiFetch, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
@@ -18,8 +18,13 @@ export function registerAuthBridge(): void {
     getToken: () => jotaiStore.get(effectiveTokenAtom),
     isActAs: () => jotaiStore.get(isActAsAtom),
     // End only the session whose token got the 401; a newer session stays.
+    // The server session ends too: the DELETE goes out after the act-as token is dropped, so with the
+    // own token (best effort, errors ignored, never retried). A late 401 of an older token sends none.
     onActAsEnded: (token) => {
-      if (jotaiStore.get(actAsTokenAtom) === token) jotaiStore.set(endActAsAtom);
+      if (jotaiStore.get(actAsTokenAtom) !== token) return;
+      jotaiStore.set(endActAsAtom);
+      // apiFetch, not the act-as service: no cross-feature service import (FS1).
+      void apiFetch("/me/act-as/session", { method: "DELETE" }).catch(() => undefined);
     },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {

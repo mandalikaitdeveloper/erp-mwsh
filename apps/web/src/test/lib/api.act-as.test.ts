@@ -70,9 +70,7 @@ describe("apiFetch with an act-as token (DESIGN r1 F1)", () => {
   it("never refreshes and never retries a 401; it ends the act-as session and throws the original error", async () => {
     startActAs();
     const refresh = vi.spyOn(authService, "refresh");
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse(401, { success: false, code: "ACT_AS_ENDED", message: "Act-as ended" }));
+    const fetchMock = respondByToken();
 
     const error = await apiFetch("/ping").catch((e: unknown) => e);
 
@@ -80,7 +78,7 @@ describe("apiFetch with an act-as token (DESIGN r1 F1)", () => {
     expect((error as ApiClientError).status).toBe(401);
     expect((error as ApiClientError).message).toBe("Act-as ended");
     expect(refresh).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentWithActAsToken(fetchMock)).toBe(1);
     expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
     expect(jotaiStore.get(actAsSessionAtom)).toBeNull();
     expect(jotaiStore.get(currentUserAtom)).toEqual(OWN_USER);
@@ -89,22 +87,24 @@ describe("apiFetch with an act-as token (DESIGN r1 F1)", () => {
 
   it("does not repeat a write under the own identity after a 401", async () => {
     startActAs();
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+    const fetchMock = respondByToken();
 
     await expect(apiFetch("/orders", { method: "POST", json: { qty: 1 } })).rejects.toBeInstanceOf(ApiClientError);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The write goes out once, with the act-as token; the only other call is the DELETE of the session.
+    expect(sentWithActAsToken(fetchMock)).toBe(1);
+    expect(fetchMock.mock.calls.filter(([, init]: [unknown, RequestInit | undefined]) => (init as RequestInit).method === "POST")).toHaveLength(1);
   });
 
   it("applies the same rule to apiFetchBlob", async () => {
     startActAs();
     const refresh = vi.spyOn(authService, "refresh");
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+    const fetchMock = respondByToken();
 
     await expect(apiFetchBlob("/export")).rejects.toBeInstanceOf(ApiClientError);
 
     expect(refresh).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentWithActAsToken(fetchMock)).toBe(1);
     expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
   });
 
@@ -193,5 +193,69 @@ describe("a late 401 of an ended act-as session (F2)", () => {
     expect(await pending).toBeInstanceOf(ApiClientError);
     expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
     expect(jotaiStore.get(actAsSessionAtom)).not.toBeNull();
+  });
+});
+
+function sentWithActAsToken(fetchMock: ReturnType<typeof vi.spyOn>): number {
+  return fetchMock.mock.calls.filter(([, init]: [unknown, RequestInit | undefined]) => ((init as RequestInit).headers as Record<string, string>).Authorization === "Bearer ACT-TOKEN").length;
+}
+
+// The act-as token gets 401; any other token gets 200 (the end call goes out with the own token).
+function respondByToken(): ReturnType<typeof vi.spyOn> {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const header = ((init as RequestInit).headers as Record<string, string>).Authorization;
+    return header === "Bearer ACT-TOKEN"
+      ? jsonResponse(401, { success: false, code: "ACT_AS_ENDED", message: "Act-as ended" })
+      : jsonResponse(200, { status: "success", data: { ended: false } });
+  });
+}
+
+describe("a 401 of an act-as token ends the server session too (CODE branch r1 A)", () => {
+  it("clears the act-as state, then sends exactly one DELETE /me/act-as/session with the own token", async () => {
+    startActAs();
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = respondByToken();
+
+    await expect(apiFetch("/ping")).rejects.toBeInstanceOf(ApiClientError);
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [first, second] = fetchMock.mock.calls as [[string, RequestInit], [string, RequestInit]];
+    expect(authHeader(fetchMock, 0)).toBe("Bearer ACT-TOKEN");
+    expect(second[0]).toContain("/me/act-as/session");
+    expect(second[1].method).toBe("DELETE");
+    expect(authHeader(fetchMock, 1)).toBe("Bearer OWN-TOKEN");
+    expect(first[0]).toContain("/ping");
+    expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("ignores an error of the end call and never repeats it", async () => {
+    startActAs();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const header = ((init as RequestInit).headers as Record<string, string>).Authorization;
+      return header === "Bearer ACT-TOKEN" ? jsonResponse(401, { message: "Act-as ended" }) : jsonResponse(500, { message: "boom" });
+    });
+
+    await expect(apiFetch("/ping")).rejects.toMatchObject({ status: 401 });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends no DELETE for a late 401 of an older token (F2)", async () => {
+    startActAs("ACT-TOKEN-A");
+    let resolveA: (res: Response) => void = () => {};
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveA = resolve; }));
+
+    const pending = apiFetch("/slow").catch((e: unknown) => e);
+    jotaiStore.set(endActAsAtom);
+    startActAs("ACT-TOKEN-B");
+    resolveA(jsonResponse(401, { message: "Act-as ended" }));
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
   });
 });
