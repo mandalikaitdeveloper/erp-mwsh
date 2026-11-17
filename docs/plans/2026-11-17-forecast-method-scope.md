@@ -1,0 +1,101 @@
+# Plan: Forecast Method Scope
+
+Date: 2026-11-17 · Branch: `feature/forecast-fg-model-label` (PR #347) · Tier: Full
+Modules: [Forecast Method Scope](../modules/forecast/method-scope/README.md), deltas in [fg-safety-stock](../modules/forecast/fg-safety-stock/README.md) and [model-label](../modules/forecast/model-label/README.md)
+
+## Change brief
+
+The Model label shows for every Model calculation on Forecast FG and Forecast RM (BR1, BR2).
+Safety Stock Toko and Gudang go into M1 only for a regular FG whose M1 row is PERCENTAGE (BR3).
+An FG Others gets no Toko, no Gudang, and no % Safety reserve, on screen and in every read (BR4, BR5).
+Forecast Settings shows only the inputs of the selected method and FG Forecast state (BR7–BR9).
+Window keeps its RM and BOM role when FG Forecast is inactive (BR6).
+No Prisma, wire schema, endpoint, or permission change ([API](../modules/forecast/method-scope/api.md), [data](../modules/forecast/method-scope/data.md)).
+The contract lock changes only the shared helper `canShowForecastModel` and its four callers. Inspected models: `ForecastSetting`, `Forecast`, `FinishGoodForecastParam` (unchanged).
+Non-goals: RM Others safety, an engine run for FG Others, a delete of stored settings or Others safety data.
+See [rules and examples](../modules/forecast/method-scope/README.md#business-rules), [UI](../modules/forecast/method-scope/ui.md), and [flow](../modules/forecast/method-scope/flow.md).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo: one developer holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | solo | T1–T3 | Ready stop passed (fa16a695c); self-review recorded | ARC |
+| ARC | solo | T4–T6, T17–T18 | Start bundle approved, contract SHA with shared gate and both type checks green. Records: module docs `implemented`, PRD row | BE, FE; after T17: QA |
+| BE | solo | T7–T11 | FG read, BOM, and report tasks in the ledger, affected tests and API type check green, security self-review | ARC |
+| FE | solo | T12–T16 | Settings, Forecast FG, Others, and RM label tasks in the ledger, affected tests and web type check green, security self-review | ARC |
+| QA | solo | T19–T22 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/method-scope/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded at fa16a695c (done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, AC2–AC17 compute against their rule, every screen element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: design commit 5a6ce9e9c, next ARC (solo) | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/model-label.ts`, `packages/shared/src/forecast/model-label.test.ts`; caller fixes: `apps/api/src/modules/application/forecast/forecast.service.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/web/src/features/forecast/components/index.tsx`, `apps/web/src/features/forecast/rm/components/index.tsx` | `backend-dev-flow`, `backend-testing` | H01, H07, T01 | `cd packages/shared && bun test src/forecast/model-label.test.ts` fails first on the BR1 cases (Model + FG inactive → true for FG; Model + FG active → true for RM), then passes; `bun run --cwd packages/shared gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`. One commit (see N1) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, BR1–BR9 and AC1–AC17 mapped below | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; next BE and FE (solo) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts`, `internal/forecast.read.shared.ts`, `apps/api/src/test/forecast/forecast.safety-addition.test.ts`, `apps/api/src/test/forecast/forecast.mapper.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, D09, T01, T09 | `bun run --cwd apps/api test src/test/forecast/forecast.safety-addition.test.ts src/test/forecast/forecast.mapper.test.ts` fails first on AC5, AC7, AC8 and the sort case (N2), then passes; AC6 stays green | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.read.test.ts` | `backend-dev-flow`, `backend-testing` | A04, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/rm/rm-planning.read.test.ts` fails first on AC9 and AC16 (LINEAR_REGRESSION row 1,000), then passes; AC11 and the anchor member case (fg-safety-stock BR9) stay green | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/forecast/forecast.service.ts`, `apps/api/src/test/reports/forecast-reports.service.test.ts`, `apps/api/src/test/reports/forecast-reports.routes.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-endpoint`, `backend-testing`, `print-report`, `export-csv` | H06, S01, S18, T01, T02 | `bun run --cwd apps/api test src/test/reports/forecast-reports.service.test.ts src/test/reports/forecast-reports.routes.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts` fails first on AC1–AC4 print cases, AC17, D3 default columns (Model omits SS TOKO and SS GUDANG), and D4 (Others default omits safety columns; an old request gets 0), then passes | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-17-forecast-method-scope-be-security.md`; ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/forecast-fg-model-label-be` settled after its CODE review loop; next ARC (solo) | T10 |
+| T12 | fe | FE | ui, form | `apps/web/src/features/forecast/settings/components/operational-settings-section.tsx`, `global-settings-panel.tsx`, `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx` | `frontend-dev-flow`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FU08, DS-O, DS-W | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/global-settings-panel.test.tsx` fails first on AC12, AC13, AC14, and AC15 (a hidden input keeps its value in the PUT body), then passes | T6 |
+| T13 | fe | FE | ui | `apps/web/src/features/forecast/others/components/columns.tsx`, `others/components/index.tsx`, `apps/web/src/test/forecast/others/components/index.test.tsx` | `frontend-dev-flow`, `frontend-ui`, `frontend-testing`, `print-report` | FU09, DS-G, DS-O | `bun run --cwd apps/web test:ui src/test/forecast/others/components/index.test.tsx` fails first on AC10 (no %Safety, Safety Stock FC, `+Toko`, `+Gudang`; report options omit them; Total Demand hint "Total Demand = Total Fc"), then passes | T6 |
+| T14 | fe | FE | ui | `apps/web/src/features/forecast/components/index.tsx`, `apps/web/src/test/forecast/components/forecast-list.test.tsx`, `apps/web/src/test/forecast/components/index.test.tsx` | `frontend-dev-flow`, `frontend-ui`, `frontend-testing`, `print-report` | FU09, DS-G | `bun run --cwd apps/web test:ui src/test/forecast/components/forecast-list.test.tsx src/test/forecast/components/index.test.tsx` fails first on AC1 (FG inactive + Model shows the label), AC4, and D3 (Model omits SS TOKO and SS GUDANG from report options and default columns), then passes | T6 |
+| T15 | fe | FE | ui | `apps/web/src/test/forecast/rm/components/index.test.tsx`, `apps/web/src/test/forecast/rm/components/columns.test.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx` | `frontend-testing` | FT02 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components` fails first on AC2 (FG active + Model shows the Master RM label) and AC3 stays green, then passes; `bun run --cwd apps/web typecheck`; `bun run check:parity` | T6 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-11-17-forecast-method-scope-fe-security.md`; ledger row `self-review FE` | T12, T13, T14, T15 |
+| T17 | docs | ARC | docs | `docs/modules/forecast/method-scope/`, `docs/modules/forecast/fg-safety-stock/README.md`, `docs/modules/forecast/model-label/`, `docs/modules/forecast/README.md`, `docs/prd/README.md` | `module-documentation` | – | Links resolve; method-scope status `implemented`; fg-safety-stock BR7, BR8a, BR8b, BR10 and model-label BR1, BR3 rewritten as current rules; Postman unchanged (no endpoint change; `bun run --cwd apps/api postman:validate`) | T11, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (solo) | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-11-17-forecast-method-scope.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC17 with negative and permission cases (AB1, AB2); every row PASS | T18 |
+| T20 | qa | QA | white box | `docs/qa/2026-11-17-forecast-method-scope.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR9 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2026-11-17-forecast-method-scope.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`; end stop to the user | T21 |
+
+Notes:
+- N1: T4 drops the `kind` argument: `canShowForecastModel(settings)` returns true for MODEL only. The four callers keep their Others and `RM_ENGINE` checks. After T4, the label tests in `apps/api/src/test/reports/` and `apps/web/src/test/forecast/` that assert the old FG-active rule fail; T9, T14, and T15 own them.
+- N2: One decision function for the Toko and Gudang addition lives in `forecast.mapper.utils.ts` (FG Others → none; else M1 row `model_used` PERCENTAGE → add). The list, the detail, the `need_produce` sort query (`forecast.read.shared.ts:225-244`), and the BOM projection call it. The sort query already reads `model_used`; it adds `is_others`. A test sorts two FGs whose order flips only when the addition is wrong.
+- N3: Others safety is 0 on read in `buildForecastResponse` and in the BOM safety line. No mutation, no stored-row change (D1). The Others PATCH endpoint stays (D2).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | `feature/forecast-fg-model-label` | `packages/shared/src/forecast/model-label.ts`, `model-label.test.ts`; the four caller lines of N1 | everything else |
+| be | `be` executor | `feature/forecast-fg-model-label-be` | `apps/api/src/modules/application/forecast/`, `apps/api/src/test/forecast/`, `apps/api/src/test/reports/forecast-reports.*.test.ts`, `docs/reviews/2026-11-17-forecast-method-scope-be-security.md` | `apps/web/`, `packages/` |
+| fe | `fe` executor | `feature/forecast-fg-model-label-fe` | `apps/web/src/features/forecast/`, `apps/web/src/test/forecast/`, `docs/reviews/2026-11-17-forecast-method-scope-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (ARC) | `feature/forecast-fg-model-label`, after the tracks merge | `docs/modules/forecast/`, `docs/prd/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session as QA (solo) | `feature/forecast-fg-model-label`, after the records commit | `docs/qa/2026-11-17-forecast-method-scope.md`, its review records, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (reviewers: `cli` read-only)
+- Orchestrator: `claude:opus-5.5` (this session)
+- Doc author: `claude:opus-5.5`
+- Doc reviewer: `codex:gpt-6-luna` effort high
+- Main executor (contract): `claude:sonnet-5.5`
+- Parallel executors: `be = claude:sonnet-5.5; fe = claude:sonnet-5.5`
+- Code reviewer: `codex:gpt-6-luna` effort high
+- Review cap: 5 per stage (Full)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo` (michael@mandalikaperfume.co.id)
+- QA report: `docs/qa/2026-11-17-forecast-method-scope.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: `be` needs a dev and a `_test` database and a free `REDIS_DB`; contract and `fe` run no API tests)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5.5 | fa16a695c | discovery checklist | 0 | 9 BR, 17 AC (AC16–AC17 added in DESIGN r1), every AC number computed against its BR; Ready by user 2026-11-17 |
+| review DESIGN r1–r3 | – | codex:gpt-6-luna high | 2eefdfac4 → eff6b879b | `codex exec -s read-only` | 0 | r1 REVISE (4 medium, fixed), r2 REVISE (1 medium, fixed), r3 APPROVED; `docs/reviews/2026-11-17-forecast-method-scope-design-r{1,2,3}.md` |
+| self-review ARC | T5 | claude:opus-5.5 | 5a6ce9e9c | `feature-plan` checklist | 0 | AC1–AC17 and BR1–BR9 map to T4, T7–T9, T12–T15 Verifications (AC15 Prodev part: unchanged read, QA black box); the four N1 caller lines are contract-owned until the contract SHA (L115 solo rule), then `be` and `fe` own them; no two tracks write one path in parallel |
