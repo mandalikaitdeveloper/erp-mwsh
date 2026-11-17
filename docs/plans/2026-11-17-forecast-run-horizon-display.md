@@ -84,7 +84,8 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `2` (step-by-step; user answer 2026-11-17, start bundle approved)
+- Browser check: `yes` for T13 (user answer 2026-11-17)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
