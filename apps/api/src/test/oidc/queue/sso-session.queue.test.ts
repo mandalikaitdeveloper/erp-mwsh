@@ -9,7 +9,7 @@ import { oidcSigning } from "../../../lib/oidc-signing.js";
 import {
     bootstrapSsoSessionCleanup, enqueueBackchannelLogout, enqueueEndSsoSessions, getSsoCleanupQueue, getSsoEndQueue, getSsoLogoutQueue,
 } from "../../../queues/sso-session.queue.js";
-import { isBlockedAddress, parseAllowedHosts, pinnedRequestOptions, postPinned, type PinnedPost } from "../../../modules/oidc/queue/sso-session.service.js";
+import { MAX_DELIVERY_ADDRESSES, isBlockedAddress, parseAllowedHosts, pinnedRequestOptions, postPinned, type PinnedPost } from "../../../modules/oidc/queue/sso-session.service.js";
 import { processEndSsoSessionsJob } from "../../../modules/oidc/queue/sso-end.worker.js";
 import { processBackchannelLogoutJob } from "../../../modules/oidc/queue/sso-logout.worker.js";
 import { processSsoCleanupJob } from "../../../modules/oidc/queue/sso-cleanup.worker.js";
@@ -573,6 +573,232 @@ describe("pinned transport (b5-F4)", () => {
         const v6: unknown[] = [];
         literal.lookup("2606:4700::1111", {}, (...args: unknown[]) => v6.push(args));
         expect(v6).toEqual([[null, "2606:4700::1111", 6]]);
+    });
+});
+
+describe("delivery tries every checked address (T21, S22)", () => {
+    const pending = (client: OidcClientFixture) => makeSession(client, { ended_at: new Date(), logout_status: "PENDING" });
+    const connectError = (code: string) => Object.assign(new Error(`connect ${code}`), { code });
+    const bodies: string[] = [];
+    const listener = (hostname: string) => Bun.serve({ port: 0, hostname, fetch: async (req) => { bodies.push(await req.text()); return new Response("ok"); } });
+    const clientOn = (port: number | undefined, label: string) => createOidcClient(label, { sso_backchannel_logout_uri: `http://localhost:${port}/logout` });
+    let tried: string[] = [];
+
+    beforeEach(() => { bodies.length = 0; tried = []; });
+    afterEach(() => { env.OIDC_BACKCHANNEL_ALLOWED_HOSTS = ""; });
+
+    // Only ::1 listens on the port. A port that 127.0.0.1 also uses would let the IPv4 attempt reach another server.
+    const listenOnlyOnIpv6 = () => {
+        for (let attempt = 0; attempt < 20; attempt++) {
+            const v6 = listener("::1");
+            try {
+                Bun.serve({ port: v6.port, hostname: "127.0.0.1", fetch: () => new Response("probe") }).stop(true);
+                return v6;
+            } catch {
+                void v6.stop(true);
+            }
+        }
+        throw new Error("no port is free on both 127.0.0.1 and ::1");
+    };
+
+    test("localhost whose server listens only on ::1 receives the token", async () => {
+        const v6 = listenOnlyOnIpv6();
+        const client = await clientOn(v6.port, "qv6");
+        const session = await pending(client);
+
+        const result = await processBackchannelLogoutJob(deliveryJob(session.sid));
+
+        await v6.stop(true);
+        expect(result).toEqual({ status: "sent" });
+        expect(new URLSearchParams(bodies[0]).get("logout_token")).toBeString();
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("SENT");
+    });
+
+    test("localhost whose server listens only on 127.0.0.1 still receives the token", async () => {
+        const v4 = listener("127.0.0.1");
+        const client = await clientOn(v4.port, "qv4");
+        const session = await pending(client);
+
+        const result = await processBackchannelLogoutJob(deliveryJob(session.sid));
+
+        await v4.stop(true);
+        expect(result).toEqual({ status: "sent" });
+        expect(bodies.length).toBe(1);
+    });
+
+    test("every address refusing the connection fails the attempt, keeps PENDING for the BullMQ retry, and tries each address once", async () => {
+        const closed = listener("127.0.0.1");
+        const port = closed.port;
+        await closed.stop(true);
+        const client = await clientOn(port, "qdead");
+        const session = await pending(client);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 0))).rejects.toThrow(/ECONNREFUSED/);
+
+        const row = await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } });
+        expect(row.logout_status).toBe("PENDING");
+        expect(row.logout_attempted_at).not.toBeNull();
+    });
+
+    test("the last attempt with every address refusing records FAILED", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); throw connectError("ECONNREFUSED"); };
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 4, 5), { resolve: async () => ["127.0.0.1", "::1"], post })).rejects.toThrow();
+
+        expect(tried).toEqual(["127.0.0.1", "::1"]);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("FAILED");
+    });
+
+    test.each(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"])("a %s on one address moves on to the next, IPv4 first", async (code) => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => {
+            tried.push(target.address);
+            if (target.address === "127.0.0.1") throw connectError(code);
+            return { status: 200 };
+        };
+
+        const result = await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["::1", "127.0.0.1"], post });
+
+        expect(result).toEqual({ status: "sent" });
+        expect(tried).toEqual(["127.0.0.1", "::1"]);
+    });
+
+    test("an HTTP error status from a reached server does not move on", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); return { status: 500 }; };
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "::1"], post })).rejects.toThrow(/status 500/);
+
+        expect(tried).toEqual(["127.0.0.1"]);
+    });
+
+    test("a 4xx answer from a reached server stays permanent and does not move on", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); return { status: 400 }; };
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "::1"], post })).rejects.toBeInstanceOf(UnrecoverableError);
+
+        expect(tried).toEqual(["127.0.0.1"]);
+    });
+
+    test("an error that is not a connection error does not move on", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); throw connectError("ECONNRESET"); };
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "::1"], post })).rejects.toThrow();
+
+        expect(tried).toEqual(["127.0.0.1"]);
+    });
+
+    test("a resolved blocked address refuses the whole delivery before any connection, even when an earlier address is fine", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); return { status: 200 }; };
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "169.254.169.254"], post })).rejects.toThrow(/blocked address 169\.254\.169\.254/);
+
+        expect(tried).toEqual([]);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("PENDING");
+    });
+
+    test("a real listener behind a blocked address (loopback over https) is never reached", async () => {
+        const trap = listener("127.0.0.1");
+        const client = await createOidcClient("qtrap", { sso_backchannel_logout_uri: `https://localhost:${trap.port}/logout` });
+        const session = await pending(client);
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["::1", "127.0.0.1"] })).rejects.toThrow(/blocked address/);
+
+        await trap.stop(true);
+        expect(bodies).toEqual([]);
+    });
+
+    test("every attempt keeps the original Host header, the TLS server name, and the 5 s deadline", async () => {
+        const session = await pending(drp);
+        const seen: Array<{ uri: string; timeoutMs: number }> = [];
+        const post: PinnedPost = async (target) => {
+            seen.push({ uri: target.uri, timeoutMs: target.timeoutMs });
+            if (target.address === "127.0.0.1") throw connectError("ECONNREFUSED");
+            return { status: 200 };
+        };
+
+        await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["::1", "127.0.0.1"], post });
+
+        const uri = drp.logoutUri ?? "";
+        expect(seen.map((entry) => entry.uri)).toEqual([uri, uri]);
+        // The attempts share one 5 s deadline: each gets the time that remains.
+        for (const entry of seen) expect(entry.timeoutMs).toBeWithin(4000, 5001);
+        expect(pinnedRequestOptions({ uri, address: "::1", body: "a=1", timeoutMs: 5000 })).toMatchObject({ host: "localhost" });
+    });
+
+    test("only the first MAX_DELIVERY_ADDRESSES addresses are tried, in order, IPv4 first", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); throw connectError("ECONNREFUSED"); };
+        const resolved = ["2001:db8::1", "93.184.216.34", "2001:db8::2", "93.184.216.35"];
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => resolved, post })).rejects.toThrow(/ECONNREFUSED/);
+
+        expect(tried).toEqual(["93.184.216.34", "93.184.216.35", "2001:db8::1", "2001:db8::2"].slice(0, MAX_DELIVERY_ADDRESSES));
+        expect(tried.length).toBe(MAX_DELIVERY_ADDRESSES);
+    });
+
+    test("a blocked address beyond the cap still refuses the whole delivery", async () => {
+        const session = await pending(drp);
+        const post: PinnedPost = async (target) => { tried.push(target.address); return { status: 200 }; };
+        const resolved = ["93.184.216.34", "93.184.216.35", "93.184.216.36", "169.254.169.254"];
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => resolved, post })).rejects.toThrow(/blocked address 169\.254\.169\.254/);
+
+        expect(tried).toEqual([]);
+    });
+
+    test("one deadline covers all attempts: a later attempt gets only the remaining time", async () => {
+        const session = await pending(drp);
+        const budget = 400;
+        const seen: number[] = [];
+        const post: PinnedPost = async (target) => {
+            seen.push(target.timeoutMs);
+            if (seen.length === 1) {
+                await new Promise((resolve) => setTimeout(resolve, 250));
+                throw connectError("ECONNREFUSED");
+            }
+            return { status: 200 };
+        };
+
+        const result = await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: async () => ["127.0.0.1", "::1"], post, timeoutMs: budget });
+
+        expect(result).toEqual({ status: "sent" });
+        expect(seen[0]).toBeLessThanOrEqual(budget);
+        expect(seen[1]).toBeLessThan(budget - 200);
+        expect(seen[1]).toBeGreaterThan(0);
+    });
+
+    test("no time left after a slow connection error stops the delivery as a retryable timeout", async () => {
+        const session = await pending(drp);
+        const budget = 100;
+        const post: PinnedPost = async (target) => {
+            tried.push(target.address);
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            throw connectError("ETIMEDOUT");
+        };
+        const started = Date.now();
+
+        await expect(processBackchannelLogoutJob(deliveryJob(session.sid, 0), { resolve: async () => ["127.0.0.1", "::1"], post, timeoutMs: budget })).rejects.toThrow(/timed out/);
+
+        expect(tried).toEqual(["127.0.0.1"]);
+        expect(Date.now() - started).toBeLessThan(budget + 400);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: session.sid } })).logout_status).toBe("PENDING");
+    });
+
+    test("postPinned reports a connect refusal with its code, and a slow answer after the connect is not a connect error", async () => {
+        const closed = listener("127.0.0.1");
+        const port = closed.port;
+        await closed.stop(true);
+        await expect(postPinned({ uri: `http://localhost:${port}/logout`, address: "127.0.0.1", body: "a=1", timeoutMs: 2000 })).rejects.toMatchObject({ code: "ECONNREFUSED" });
+
+        respond = () => new Promise((resolve) => setTimeout(() => resolve(new Response("late")), 1500));
+        const error = await postPinned({ uri: `http://localhost:${server.port}/logout`, address: "127.0.0.1", body: "a=1", timeoutMs: 100 }).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(Error);
+        expect((error as { code?: string }).code).not.toBe("ETIMEDOUT");
     });
 });
 

@@ -12,6 +12,8 @@ import { enqueueBackchannelLogout, type EndSsoSessionsPayload } from "../../../q
 
 export const LOGOUT_TOKEN_TTL_SEC = 120;
 export const DELIVERY_TIMEOUT_MS = 5_000;
+// The most checked addresses that one delivery tries. Every resolved address is still checked.
+export const MAX_DELIVERY_ADDRESSES = 2;
 export const SESSION_RETENTION_DAYS = 30;
 const CLEANUP_BATCH = 1000;
 const ENQUEUE_CHUNK = 100;
@@ -110,9 +112,10 @@ export function isBlockedAddress(address: string, options: { allowLoopback: bool
     return true;
 }
 
-// Resolves the host of the logout URI once and checks every address. The caller connects to the returned address.
-// IPv4 comes first: the pinned connection uses one address. A literal IP is checked as is, without a lookup.
-async function checkDeliveryHost(uri: string, resolve: HostResolver, timeoutMs: number): Promise<{ address: string } | { refused: string }> {
+// Resolves the host of the logout URI once and checks every address. The caller connects to the returned addresses in order.
+// IPv4 comes first, and at most MAX_DELIVERY_ADDRESSES are returned. A literal IP is checked as is, without a lookup.
+// One blocked address refuses all of them, also one beyond the cap.
+async function checkDeliveryHost(uri: string, resolve: HostResolver, timeoutMs: number): Promise<{ addresses: string[] } | { refused: string }> {
     const url = new URL(uri);
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const allowLoopback = url.protocol === "http:" && host === "localhost" && !env.isProduction;
@@ -122,7 +125,30 @@ async function checkDeliveryHost(uri: string, resolve: HostResolver, timeoutMs: 
     const blocked = found.find((address) => isBlockedAddress(address, { allowLoopback, allowPrivate }));
     if (blocked !== undefined) return { refused: `blocked address ${blocked}` };
     const ordered = [...found.filter((address) => isIP(address) === 4), ...found.filter((address) => isIP(address) === 6)];
-    return { address: ordered[0] ?? found[0] ?? "" };
+    return { addresses: ordered.slice(0, MAX_DELIVERY_ADDRESSES) };
+}
+
+// The errors that mean no server answered at this address: the next checked address may still work. An error after the
+// connect (reset, slow answer) and an HTTP status are not in this list: the server was reached.
+const CONNECTION_ERROR_CODES = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
+const isConnectionError = (error: unknown): boolean =>
+    error instanceof Error && CONNECTION_ERROR_CODES.has((error as NodeJS.ErrnoException).code ?? "");
+
+// Posts to each checked address in order and moves on only after a connection error. The last connection error is thrown
+// when every address fails. All attempts share one deadline: each attempt gets the time that remains.
+async function postToCheckedAddresses(uri: string, addresses: string[], body: string, deadline: number, post: PinnedPost): Promise<{ status: number }> {
+    let lastError: unknown = new Error("no address");
+    for (const address of addresses) {
+        const timeoutMs = deadline - Date.now();
+        if (timeoutMs <= 0) throw new Error("delivery timed out");
+        try {
+            return await post({ uri, address, body, timeoutMs });
+        } catch (error) {
+            if (!isConnectionError(error)) throw error;
+            lastError = error;
+        }
+    }
+    throw lastError;
 }
 
 type LookupCallback = (error: Error | null, address: string | Array<{ address: string; family: number }>, family?: number) => void;
@@ -151,17 +177,30 @@ export function pinnedRequestOptions(target: PostTarget) {
     };
 }
 
-/** One POST over node:http(s) to the checked address. No redirect is followed. The timeout covers connect and answer. */
+/**
+ * One POST over node:http(s) to the checked address. No redirect is followed. One timer covers connect and answer.
+ * A timeout before the TCP connect is an ETIMEDOUT connection error; a timeout after it is a plain error.
+ */
 export const postPinned: PinnedPost = (target) =>
     new Promise((resolve, reject) => {
         const options = pinnedRequestOptions(target);
         const send = new URL(target.uri).protocol === "https:" ? https.request : http.request;
-        const request = send({ ...options, signal: AbortSignal.timeout(target.timeoutMs), timeout: target.timeoutMs }, (response) => {
+        let connected = false;
+        const request = send(options, (response) => {
+            clearTimeout(timer);
             response.resume();
             resolve({ status: response.statusCode ?? 0 });
         });
-        request.on("timeout", () => request.destroy(new Error("request timed out")));
-        request.on("error", reject);
+        const timer = setTimeout(() => {
+            request.destroy(connected
+                ? new Error("request timed out")
+                : Object.assign(new Error("connect timed out"), { code: "ETIMEDOUT" }));
+        }, target.timeoutMs);
+        request.on("socket", (socket) => {
+            if (socket.connecting) socket.once("connect", () => { connected = true; });
+            else connected = true;
+        });
+        request.on("error", (error) => { clearTimeout(timer); reject(error); });
         request.end(target.body);
     });
 
@@ -209,7 +248,8 @@ async function recordAttempt(sid: string, final: boolean): Promise<void> {
 }
 
 /**
- * ending → sent or failed (flow.md). One HTTP attempt: no redirect, 5 s timeout, no retry here (BullMQ retries).
+ * ending → sent or failed (flow.md). One HTTP attempt per checked address, in order, and only after a connection error:
+ * no redirect, 5 s timeout per address, no retry here (BullMQ retries).
  * A throw makes BullMQ retry; the last attempt also records FAILED (BR14).
  */
 export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAttempt): Promise<DeliveryResult> {
@@ -235,16 +275,18 @@ export async function deliverBackchannelLogout(sid: string, attempt: DeliveryAtt
     let failure: string | null = null;
     let permanent = false;
     const timeoutMs = attempt.timeoutMs ?? DELIVERY_TIMEOUT_MS;
+    // One deadline covers the DNS lookup and every POST attempt.
+    const deadline = Date.now() + timeoutMs;
     try {
         const checked = await checkDeliveryHost(uri, attempt.resolve ?? resolveHost, timeoutMs);
         if ("refused" in checked) {
             logger.warn("SSO back-channel logout refused: host address not allowed", { client: session.client.code, sid, reason: checked.refused });
             throw new Error(checked.refused);
         }
-        // The connection goes to the address that was checked: DNS cannot change between the check and the connect (b5-F4).
-        const response = await (attempt.post ?? postPinned)({
-            uri, address: checked.address, timeoutMs, body: new URLSearchParams({ logout_token: logoutToken }).toString(),
-        });
+        // The connection goes to an address that was checked: DNS cannot change between the check and the connect (b5-F4).
+        const response = await postToCheckedAddresses(
+            uri, checked.addresses, new URLSearchParams({ logout_token: logoutToken }).toString(), deadline, attempt.post ?? postPinned,
+        );
         // OIDC Back-Channel Logout 1.0 §2.8: 200 is success. A 3xx is a failure: the redirect is never followed.
         if (response.status !== 200 && response.status !== 204) failure = `status ${response.status}`;
         // b2-F1: a 4xx answer is not a temporary fault (Back-Channel Logout 1.0 §2.5): record FAILED and do not retry.

@@ -166,3 +166,13 @@ first, and pins one address; a satellite that listens only on `::1` refused ever
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T21 | be | BE | jobs | `apps/api/src/modules/oidc/queue/sso-session.service.ts` (try each checked address in order on a connection error; keep the SSRF checks on every address), `apps/api/src/test/oidc/queue/` | `backend-jobs`, `backend-security-review`, `backend-testing` | S22, J01 | Fails first: a logout URI on `localhost` whose server listens only on `::1` gets the token (no ECONNREFUSED); a blocked address is still refused; a connection error on every address still fails the job for a retry; API gate | – |
+
+### Addendum ledger
+
+| Date | Stage | Task | Agent:model | Exit | Evidence |
+|---|---|---|---|---|---|
+| 2026-11-17 | be | T21 | claude:sonnet | succeeded @678993221: RED 7 of 110 failing → oidc 251 pass; API gate 0; parity 0. Orchestrator rerun of `src/test/oidc/queue`: 109 pass 1 flaky fail (the ::1 listener shared a port number with a 127.0.0.1 server), then 110 pass x3 → fixed in T21-fix | docs/reviews/2026-11-17-sso-satellite-permissions-be-security.md (T21 re-review) |
+| 2026-11-17 | fix | T21-fix | claude:claude-sonnet-5-5 | succeeded @fda091832: review F1 (S22) one total delivery deadline and cap of 2 addresses; flaky ::1 test uses a port free on 127.0.0.1; RED 3 failing → GREEN 114 pass x3; api gate 0 | commit fda091832 |
+| 2026-11-17 | review-CODE be | T21 r1 | codex:gpt-6-luna high | REVISE @678993221, 1 medium (F1 S22: total delivery time not bounded) → T21-fix | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r7.md |
+| 2026-11-17 | review-CODE be | T21 r2 | codex:gpt-6-luna high | APPROVED @fda091832, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r8.md |
+| 2026-11-17 | merge | T21 | orchestrator | `feature/sso-satellite-permissions-be` (678993221, fda091832) merged with --no-ff; plan conflict resolved: these rows moved under the addendum | this commit |

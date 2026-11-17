@@ -145,3 +145,24 @@ Files: `modules/oidc/logout/logout.controller.ts`, `src/test/oidc/logout.test.ts
 - Evidence: RED first (6 of 12 new body tests failed). Tests cover `application/x-www-form-urlencodedx`, `text/plain; x=application/x-www-form-urlencoded`, `application/json`, `state=%ZZ`, `state=abc%`, `state=%4`, a hint field ending in `%`, and `application/x-www-form-urlencoded; charset=utf-8` (accepted). After the fix: `bun test --serial --timeout 60000 src/test/oidc src/test/lib` 383 pass, 0 fail (slot `flamboyan_ssoperm_be_test`, `REDIS_DB` 11); `bun run --cwd apps/api gate` exit 0.
 - Observation, information, outside this track: the global `sanitizer` (`middleware/sanitizer.ts`) checks the type with a case-sensitive `includes`. It answers 415 JSON to `text/plain` before the controller runs, and to a mixed-case `Application/X-WWW-Form-Urlencoded`. Nothing ends in either case. A type that only contains an allowed name passes the sanitizer, and the controller now refuses it.
 - Result: closed. Status stays PASS.
+
+### Re-review: T21, try every checked address for back-channel delivery, commit `fix(sso): try every checked address for back-channel delivery`
+
+Files: `modules/oidc/queue/sso-session.service.ts`, `src/test/oidc/queue/sso-session.queue.test.ts`. Rules S21, S22, J01.
+
+- Finding: the live E2E with DRP showed that a satellite listening only on `::1` refused every attempt (`ECONNREFUSED`). `checkDeliveryHost` checked all addresses but the delivery pinned the first one (IPv4).
+- Fix: `checkDeliveryHost` returns the checked addresses, IPv4 first. `postToCheckedAddresses` posts to each in order and moves on only after a connection error (`ECONNREFUSED`, `EHOSTUNREACH`, `ENETUNREACH`, `ETIMEDOUT`). An HTTP status, a reset, or a slow answer after the connect does not move on. When all addresses fail, the last error is thrown and BullMQ retries.
+- SSRF (S21): every address is checked before the first connection. One blocked address refuses the whole delivery, and no connection opens. The loop connects only to addresses that passed the check. The Host header, the TLS server name, and the redirect rule are unchanged.
+- Cost (S22): each attempt has its own 5 s timer, so one job uses at most 5 s times the number of addresses. A host with many A records raises this bound; accepted, information. `postPinned` uses one timer for connect and answer. A timeout before the TCP connect is `ETIMEDOUT`, a timeout after it is a plain error.
+- Worker (J01): the loop runs in the logout job in the worker process. Attempt counting, FAILED on the last attempt, and the `UnrecoverableError` for 4xx are unchanged.
+- Evidence: RED first (7 of 110 tests failed; the `::1` case ended with `ECONNREFUSED`). Tests: `localhost` on `::1` only receives the token; on 127.0.0.1 only still receives it; all addresses refusing keeps PENDING (FAILED on the last attempt) and tries each address once; each connection error code moves on, IPv4 first; 500, 400, and `ECONNRESET` do not move on; a resolved blocked address after a fine one refuses with no connection; a real listener behind a blocked loopback over https is never reached. After the fix: `cd apps/api && bun test --serial --timeout 60000 src/test/oidc` 251 pass, 0 fail (slot `flamboyan_ssoperm_be_test`, `REDIS_DB` 11); `bun run --cwd apps/api gate` exit 0 (same 1 existing warn, arch 31 pass, `tsc` clean); `bun run check:parity` 0 error, 0 warn.
+- Result: no new high or medium finding. Status stays PASS.
+
+### Re-review: T21-fix, bound the total back-channel delivery time, commit `fix(sso): bound the total back-channel delivery time`
+
+Files: `modules/oidc/queue/sso-session.service.ts`, `src/test/oidc/queue/sso-session.queue.test.ts`. Rules S21, S22.
+
+- Finding: CODE review be r7 F1 (medium, S22). The cost item above ("5 s times the number of addresses", accepted as information) is no longer accepted.
+- Fix: `MAX_DELIVERY_ADDRESSES = 2` limits the tried addresses, IPv4 first. The blocked check still runs on every resolved address, also one beyond the cap. One deadline (`DELIVERY_TIMEOUT_MS`) covers the DNS lookup and every POST attempt; each attempt gets the remaining time, and no remaining time is a retryable `delivery timed out`.
+- Evidence: RED first (3 of 114 failing). `bun test --serial --timeout 60000 src/test/oidc/queue/` 114 pass x3 (executor) and 114 pass (orchestrator rerun); API gate exit 0. CODE review be r8 APPROVED.
+- Result: no open high or medium finding. Status stays PASS.
