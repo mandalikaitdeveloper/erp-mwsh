@@ -100,6 +100,24 @@ describe("a demoted system account keeps its token but loses the right (F3)", ()
     });
 });
 
+// CODE be r1 b4-F2 (S01, S05): GET re-reads the caller as PUT and DELETE do.
+describe("a demoted system account cannot read a grant with its old token", () => {
+    test("GET answers 403 and does not reveal the Divisions", async () => {
+        await prisma.actAsGrantDivision.create({ data: { account_id: ids["acc:budi"]!, division_id: ids["div:d1"]!, granted_by: "x" } });
+        const demoted = await prisma.account.findUniqueOrThrow({ where: { id: TEST_SUPERADMIN_ID }, select: { role_id: true } });
+        const plain = await createRoleFixture(P, "demoted-get", { divisionId: ids["div:d1"]! });
+        await prisma.account.update({ where: { id: TEST_SUPERADMIN_ID }, data: { role_id: plain.roleId } });
+        try {
+            const res = await get(devToken, ids["acc:budi"]!);
+
+            expect(res.status).toBe(403);
+            expect(await res.json()).toMatchObject({ code: "FORBIDDEN" });
+        } finally {
+            await prisma.account.update({ where: { id: TEST_SUPERADMIN_ID }, data: { role_id: demoted.role_id } });
+        }
+    });
+});
+
 describe("a system account (BR1, BR14)", () => {
     test("grants, reads, replaces, and revokes (AC1)", async () => {
         const created = await put(devToken, ids["acc:budi"]!, { division_ids: [ids["div:d1"], ids["div:d2"]] });

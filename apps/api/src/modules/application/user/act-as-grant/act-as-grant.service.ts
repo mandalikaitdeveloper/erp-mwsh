@@ -57,7 +57,8 @@ async function lockGrantee(tx: Prisma.TransactionClient, accountId: string): Pro
 const readRows = (tx: Prisma.TransactionClient, accountId: string): Promise<GrantRow[]> =>
     tx.actAsGrantDivision.findMany({ where: { account_id: accountId }, select: GRANT_ROW_SELECT });
 
-export async function getGrant(accountId: string): Promise<ResponseActAsGrantDTO> {
+export async function getGrant(accountId: string, actor: ActAsGrantActor): Promise<ResponseActAsGrantDTO> {
+    await assertSystemCaller(prisma, actor.id);
     const account = await prisma.account.findUnique({ where: { id: accountId }, select: { id: true } });
     if (!account) throw new NotFoundError("User tidak ditemukan");
     const rows = await readRows(prisma, accountId);

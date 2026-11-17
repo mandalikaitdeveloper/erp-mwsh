@@ -11,7 +11,7 @@ type GrantContext = Context<{ Variables: { user: RequestUser } }>;
 
 export async function getGrantHandler(c: GrantContext) {
     const { id } = getValidated<ParamUserDTO>(c, "param");
-    return sendSuccess(c, await GrantService.getGrant(id));
+    return sendSuccess(c, await GrantService.getGrant(id, { id: c.var.user.id, email: c.var.user.email }));
 }
 
 export async function setGrantHandler(c: GrantContext) {

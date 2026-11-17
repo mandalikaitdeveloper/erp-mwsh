@@ -147,6 +147,12 @@ describe("the caller is re-read in the database (F3, S05, S14)", () => {
         }
     });
 
+    test("getGrant also refuses a caller that is not on a system Position (F2)", async () => {
+        await seed();
+
+        await expect(getGrant(ids["acc:budi"]!, { id: ids["acc:budi"]!, email: "x@test.local" })).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
+    });
+
     test("an unknown caller gets 403", async () => {
         await expect(setGrant(ids["acc:budi"]!, { division_ids: d("d1") }, { id: MISSING, email: "x@test.local" })).rejects.toMatchObject({ statusCode: 403 });
     });
@@ -156,15 +162,15 @@ describe("getGrant", () => {
     test("returns the Division ids and names", async () => {
         await setGrant(ids["acc:budi"]!, { division_ids: d("d1", "d2") }, DEV);
 
-        const grant = await getGrant(ids["acc:budi"]!);
+        const grant = await getGrant(ids["acc:budi"]!, DEV);
 
         expect(grant.account_id).toBe(ids["acc:budi"]!);
         expect(grant.divisions.map((division) => division.name).sort()).toEqual([`${P} d1`, `${P} d2`]);
     });
 
     test("404 for an account without a grant, and for an unknown account", async () => {
-        await expect(getGrant(ids["acc:budi"]!)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(getGrant(MISSING)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(getGrant(ids["acc:budi"]!, DEV)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(getGrant(MISSING, DEV)).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
