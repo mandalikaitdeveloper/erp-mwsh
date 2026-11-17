@@ -308,6 +308,7 @@ describe("GlobalSettingsPanel", () => {
     });
 
     test("renders sales history and safety window with current values as comboboxes", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
         render(<GlobalSettingsPanel />, { wrapper });
         const comboboxes = screen.getAllByRole("combobox");
         expect(comboboxes.length).toBeGreaterThanOrEqual(2);
@@ -316,6 +317,7 @@ describe("GlobalSettingsPanel", () => {
     test("Safety Stock Gudang select shows Nonaktif and 10%–70%, and saves the chosen percentage", async () => {
         // jsdom has no scrollIntoView; the option list calls it on open.
         Element.prototype.scrollIntoView = vi.fn();
+        mockSetting.forecast_method = "PERCENTAGE";
         render(<GlobalSettingsPanel />, { wrapper });
         const select = screen.getByRole("combobox", { name: /safety stock gudang/i });
         expect(select.textContent).toContain("Nonaktif");
@@ -330,7 +332,7 @@ describe("GlobalSettingsPanel", () => {
     });
 
     test("Safety Stock Gudang select shows the saved percentage", () => {
-        globalQueryState.setting = { ...mockSetting, warehouse_safety_stock_percentage: 20 };
+        globalQueryState.setting = { ...mockSetting, forecast_method: "PERCENTAGE", warehouse_safety_stock_percentage: 20 };
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByRole("combobox", { name: /safety stock gudang/i }).textContent).toContain("20%");
     });
@@ -351,6 +353,7 @@ describe("GlobalSettingsPanel", () => {
     });
 
     test("places validated fields and submit action in the same form", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
         render(<GlobalSettingsPanel />, { wrapper });
         const salesHistory = screen.getByLabelText(/riwayat penjualan/i);
         const save = screen.getByRole("button", { name: /simpan pengaturan/i });
@@ -375,9 +378,7 @@ describe("GlobalSettingsPanel", () => {
         mockSetting.fg_forecast_active = false;
         mockSetting.auto_selection_metric = "MAPE";
         render(<GlobalSettingsPanel />, { wrapper });
-        const salesCombobox = screen.getByLabelText(/riwayat penjualan/i);
         const safetyCombobox = screen.getByLabelText(/window safety stock/i);
-        expect((salesCombobox as HTMLButtonElement).disabled).toBe(true);
         expect((safetyCombobox as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /gunakan lead time/i }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /fg forecast aktif/i }) as HTMLButtonElement).disabled).toBe(true);
@@ -385,6 +386,14 @@ describe("GlobalSettingsPanel", () => {
         expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Metrik aktif: MAPE")).toBeTruthy();
         expect((screen.getByLabelText(/batas ambang mape/i) as HTMLInputElement).disabled).toBe(true);
+    });
+
+    test("disables the Percentage window inputs for read-only users", () => {
+        permissionState.permissions = new Set(["forecast:read"]);
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect((screen.getByLabelText(/riwayat penjualan/i) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByLabelText(/window safety stock/i) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("renders panel title", () => {
@@ -465,5 +474,83 @@ describe("GlobalSettingsPanel", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
         expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_mape_threshold: null });
+    });
+});
+
+describe("GlobalSettingsPanel method scope (BR7-BR9)", () => {
+    const WINDOW_INPUTS = [/riwayat penjualan/i, /window safety stock/i, /target layanan safety stock outlet/i, /safety stock gudang/i];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        globalQueryState.setting = undefined;
+        globalQueryState.isLoading = false;
+        globalQueryState.isError = false;
+        globalQueryState.growthFetching = false;
+        globalQueryState.growthError = false;
+        globalQueryState.percentages = [];
+        mockSetting.forecast_method = "MODEL";
+        mockSetting.use_lead_time = true;
+        mockSetting.fg_forecast_active = true;
+        mockSetting.auto_selection_metric = "MAE";
+        mockSetting.auto_mape_threshold = null;
+        mockSetting.sales_history_months = 3;
+        mockSetting.safety_window_months = 4;
+    });
+
+    test("AC12: Model with FG Forecast active hides all four inputs and the card", () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        for (const name of WINDOW_INPUTS) expect(screen.queryByLabelText(name)).toBeNull();
+        expect(screen.queryByText("Jendela Waktu")).toBeNull();
+        expect(screen.getByRole("checkbox", { name: /gunakan lead time/i })).toBeTruthy();
+    });
+
+    test("AC13: Model with FG Forecast inactive shows only Window Safety Stock", () => {
+        mockSetting.fg_forecast_active = false;
+        mockSetting.auto_selection_metric = "MAPE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByLabelText(/window safety stock/i)).toBeTruthy();
+        expect(screen.queryByLabelText(/riwayat penjualan/i)).toBeNull();
+        expect(screen.queryByLabelText(/target layanan safety stock outlet/i)).toBeNull();
+        expect(screen.queryByLabelText(/safety stock gudang/i)).toBeNull();
+        expect(screen.getByText("Jendela Waktu")).toBeTruthy();
+        expect(screen.getByText("Bulan rata-rata pemakaian untuk Safety Stock RM dan Resep BOM saat FG Forecast nonaktif.")).toBeTruthy();
+    });
+
+    test("AC14: Percentage shows all four inputs with the method-scoped help text", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        for (const name of WINDOW_INPUTS) expect(screen.getByLabelText(name)).toBeTruthy();
+        expect(screen.getByText(/Bulan rata-rata Safety Stock FC metode Percentage \(Forecast M1–M4 setelah stok\)\./)).toBeTruthy();
+        expect(screen.getByText("Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage.")).toBeTruthy();
+    });
+
+    test("the card follows the unsaved method and FG Forecast fields", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByLabelText(/riwayat penjualan/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "MODEL" }));
+        expect(screen.queryByLabelText(/riwayat penjualan/i)).toBeNull();
+        expect(screen.queryByText("Jendela Waktu")).toBeNull();
+        fireEvent.click(screen.getByRole("checkbox", { name: /fg forecast aktif/i }));
+        expect(screen.getByLabelText(/window safety stock/i)).toBeTruthy();
+    });
+
+    test("AC15: hidden inputs keep their stored values in the PUT body", async () => {
+        mockSetting.sales_history_months = 6;
+        mockSetting.safety_window_months = 5;
+        mockSetting.outlet_service_level = 90;
+        mockSetting.warehouse_safety_stock_percentage = 30;
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.queryByLabelText(/riwayat penjualan/i)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({
+            forecast_method: "MODEL",
+            sales_history_months: 6,
+            safety_window_months: 5,
+            outlet_service_level: 90,
+            warehouse_safety_stock_percentage: 30,
+        });
     });
 });
