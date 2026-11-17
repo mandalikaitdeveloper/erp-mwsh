@@ -118,29 +118,43 @@ export async function revokeGrant(accountId: string, actor: ActAsGrantActor): Pr
 }
 
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
-const LOG_LIST_ROOM = 150;
+const LOG_LINE_MAX = 255; // LoggingActivity.description; the logger cuts the text here.
+const LIST_SEPARATOR = ", ";
+const PART_MARKER_MAX = " (999/999)".length;
+
+/** Packs names into groups whose joined text fits `room`. A name longer than `room` is split. */
+function packNames(names: string[], room: number): string[] {
+    const groups: string[] = [];
+    let current = "";
+    for (const name of names) {
+        for (let start = 0; start < Math.max(name.length, 1); start += room) {
+            const piece = name.slice(start, start + room);
+            const joined = current === "" ? piece : `${current}${LIST_SEPARATOR}${piece}`;
+            if (current !== "" && (joined.length > room || start > 0)) {
+                groups.push(current);
+                current = piece;
+            } else {
+                current = joined;
+            }
+        }
+    }
+    if (current !== "") groups.push(current);
+    return groups;
+}
 
 /**
- * Activity log lines for a Division set (S14, Q23). One line holds up to about 150 characters of
- * names; a longer set continues in numbered lines, so the 255-character limit never cuts the set.
+ * Activity log lines for a Division set (S14, Q23). Each line is sized by its full rendered text
+ * (heading, email, phase, part marker, names) and holds at most 255 characters, so the logger never
+ * cuts a name list. A longer set continues in numbered lines.
  */
 export function grantLogLines(heading: string, email: string, phase: "sebelum" | "sesudah", names: string[]): string[] {
     const clean = names.map((name) => name.replace(CONTROL_CHARACTERS, " "));
-    const groups: string[][] = [];
-    let current: string[] = [];
-    let length = 0;
-    for (const name of clean) {
-        if (current.length > 0 && length + name.length + 2 > LOG_LIST_ROOM) {
-            groups.push(current);
-            current = [];
-            length = 0;
-        }
-        current.push(name);
-        length += name.length + 2;
-    }
-    groups.push(current);
-    return groups.map((group, index) => {
-        const part = groups.length > 1 ? ` (${index + 1}/${groups.length})` : "";
-        return `${heading} ${email} ${phase}${part}: ${group.length === 0 ? "-" : group.join(", ")}`;
-    });
+    const prefix = (part: string) => `${heading} ${email} ${phase}${part}: `;
+    if (clean.length === 0) return [`${prefix("")}-`];
+
+    const single = packNames(clean, LOG_LINE_MAX - prefix("").length);
+    if (single.length === 1) return [`${prefix("")}${single[0]}`];
+
+    const groups = packNames(clean, LOG_LINE_MAX - prefix(" ".repeat(PART_MARKER_MAX)).length);
+    return groups.map((group, index) => `${prefix(` (${index + 1}/${groups.length})`)}${group}`);
 }

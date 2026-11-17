@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { ResponseActAsGrantSchema } from "@erp/shared/user/act-as-grant.schema";
-import { getGrant, revokeGrant, setGrant } from "../../modules/application/user/act-as-grant/act-as-grant.service.js";
+import { getGrant, grantLogLines, revokeGrant, setGrant } from "../../modules/application/user/act-as-grant/act-as-grant.service.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../fixtures/rbac.js";
 
 // BR1, BR2, BR14 (service); AC3, AC4; ASSUMPTION A4; D13 (docs/modules/act-as/README.md).
@@ -183,5 +183,41 @@ describe("revokeGrant", () => {
         await setGrant(ids["acc:budi"]!, { division_ids: d("d1") }, DEV);
         await revokeGrant(ids["acc:budi"]!, DEV);
         await expect(revokeGrant(ids["acc:budi"]!, DEV)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+// CODE be r1 b4-F1 (S02, S14): the 255-character limit of the log must never cut a name list.
+describe("grantLogLines", () => {
+    const heading = "Act-as grant diatur:";
+    const longEmail = `${"e".repeat(89)}@test.local`; // 100 characters
+
+    test("sizes each line by its full rendered length: every line at most 255, every name once", () => {
+        expect(longEmail).toHaveLength(100);
+        const names = Array.from({ length: 14 }, (_, index) => `Divisi-${String(index).padStart(2, "0")}-${"n".repeat(70 + (index % 3) * 10)}`);
+
+        const lines = grantLogLines(heading, longEmail, "sesudah", names);
+
+        expect(lines.length).toBeGreaterThan(1);
+        for (const line of lines) expect(line.length).toBeLessThanOrEqual(255);
+        for (const name of names) expect(lines.join("\n").split(name)).toHaveLength(2); // present exactly once
+        for (const [index, line] of lines.entries()) expect(line).toContain(`(${index + 1}/${lines.length})`);
+    });
+
+    test("a name longer than a line is split over lines and stays whole in the join", () => {
+        const name = "x".repeat(400);
+
+        const lines = grantLogLines(heading, longEmail, "sebelum", [name]);
+
+        for (const line of lines) expect(line.length).toBeLessThanOrEqual(255);
+        expect(lines.map((line) => line.slice(line.indexOf("): ") + 3)).join("")).toBe(name);
+    });
+
+    test("a short set is one line without a part marker; an empty set is a dash", () => {
+        expect(grantLogLines(heading, "a@test.local", "sesudah", ["Ops", "Gudang"])).toEqual([`${heading} a@test.local sesudah: Ops, Gudang`]);
+        expect(grantLogLines(heading, "a@test.local", "sebelum", [])).toEqual([`${heading} a@test.local sebelum: -`]);
+    });
+
+    test("control characters in a name become spaces", () => {
+        expect(grantLogLines(heading, "a@test.local", "sesudah", ["Ops\nX"])[0]).toBe(`${heading} a@test.local sesudah: Ops X`);
     });
 });
