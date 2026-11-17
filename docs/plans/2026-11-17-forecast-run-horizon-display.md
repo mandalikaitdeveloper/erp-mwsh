@@ -125,3 +125,4 @@ Notes:
 | QA black box | T13 | claude:opus-5.5 | `abf63d914` | browser pane on API :3100 + worker + web :3003, dev DB `erp_mandalika_20261027`; one global run (Des 2026, 3) approved by the user | – | BB1–BB8 PASS in the browser; BB9–BB12 PASS by component tests (writes outside the approved scope or not reproducible). Environment restored (servers stopped, Redis container stopped, `.claude/launch.json` removed). `docs/qa/2026-11-17-forecast-run-horizon-display.md` |
 | QA white box | T14 | claude:opus-5.5 | `abf63d914` | – | – | WB1–WB9 PASS; security evidence PASS; CODE review APPROVED (r3) |
 | self-review QA | T15 | claude:opus-5.5 | `abf63d914` | – | – | Every AC has a BB row, every BR has a WB row, every finding (Q1–Q4, low) has a status; no high or medium open. no lesson |
+| QA sign-off | T16 | user + claude:opus-5.5 | – | – | – | User black box sign-off 2026-11-17; QA report Result PASS; next `branch-finish` |

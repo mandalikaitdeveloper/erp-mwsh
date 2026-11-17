@@ -3,7 +3,7 @@
 Date: 2026-11-17 · Branch: `bugfix/forecast-run-horizon-display` · Plan: [2026-11-17-forecast-run-horizon-display](../plans/2026-11-17-forecast-run-horizon-display.md)
 Modules: [forecast / fg-safety-stock](../modules/forecast/fg-safety-stock/README.md)
 Head commit: `abf63d914` (code); this report adds docs only · Team mode: solo · QA holder: kujangga (agent claude:opus-5.5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: kujangga (agent), user black box 2026-11-17
 
 ## Environment
 
@@ -70,4 +70,4 @@ CODE review (another model family): `codex:gpt-6.1-sol` (high), round 1 REVISE (
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: kujangga (agent claude:opus-5.5), 2026-11-17. Black box sign-off (solo mode): pending user.
+QA sign-off: kujangga (agent claude:opus-5.5), 2026-11-17. Black box sign-off (solo mode): user, 2026-11-17 ("Sign-off, lanjut finish").
