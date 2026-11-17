@@ -26,6 +26,7 @@ Under `apps/api/src/modules/oidc/`, outside `/api/app/*`, like `modules/integrat
 | GET | `/api/oidc/.well-known/openid-configuration` | External caller: DRP server. Discovery document: issuer, endpoints, `S256` only, `code` only, `client_secret_basic`, `ES256`, `backchannel_logout_supported: true`, `backchannel_logout_session_supported: true` (`sid` in every ID and logout token) | none | 200 | – | implemented |
 | GET | `/api/oidc/jwks` | External caller: DRP server. Public signing keys (current and previous) | none | 200 | – | implemented |
 | POST | `/api/oidc/token` | External caller: DRP server. Exchange a code + `code_verifier` for an ID token (`grant_type=authorization_code` only) | `client_secret_basic` (client `code` + SSO secret) | 200 | 400, 401, 429, 503 | implemented |
+| GET, POST | `/api/oidc/logout` (GET: query; POST: form body with `id_token_hint`, `post_logout_redirect_uri`, `state`; body limit 8 KiB) | External caller: the user's browser, sent by DRP. RP-Initiated Logout 1.0: check `id_token_hint` as BR20 says (`ES256` + JWKS `kid`, `iss`, `aud` = a known client, `iat` ≤ 24 h, `sid` of that client and `sub`), end the ERP session of its `sid` (revoke `erp_family_id`, which queues the BR13 logout tokens), write the activity log, then 302 to `post_logout_redirect_uri` (with `state`) when its origin equals the origin of the client's `sso_launch_url`; in every other case 302 to the ERP web `/login`; an invalid hint ends nothing and writes only a warn log (BR20) | none (signed `id_token_hint`; rate limit per IP, `OIDC_LOGOUT_RATE_LIMIT_PER_MIN`) | 302 | 302 (never an error page that leaks the reason); 429 over the rate limit; 400 from the global sanitizer for a query value over 2000 characters | implemented |
 
 The token endpoint answers in the OAuth error format (RFC 6749 §5.2: `error`,
 `error_description`), not the ERP envelope, because satellite apps use standard OIDC libraries.
@@ -57,6 +58,10 @@ unchanged. Required: `client_id`, `redirect_uri`, `response_type=code`, `scope` 
 
 Protocol: `iss`, `sub` (account id), `aud` (client `code`), `exp` (5 min), `iat`, `nonce`, `sid`.
 Profile (BR15): `email`, `name`, `erp_is_system`, `erp_division` (slug), `erp_position` (slug).
+Satellite permissions (BR18, implemented): `app_permissions`, an array of the account's Jabatan keys
+that are registry keys with the audience's prefix (a stored key outside the registry is left out). The prefix is `<app>:` from the client's access key
+`sso:<app>:access` (DRP: `drp:`). An `is_system` account gets its Jabatan keys too, often `[]`;
+the satellite applies `erp_is_system` itself.
 Signed with `ES256`; the header names the `kid`.
 
 ## Back-channel logout (ERP → satellite)
@@ -87,4 +92,5 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 |---|---|---|---|
 | 2026-11-16 | Integration client detail response: add SSO settings and SSO secrets | no (additive) | implemented |
 | 2026-11-16 | New `@erp/shared` module `sso`: authorize request and response, app list item | no (new) | implemented |
+| 2026-11-17 | ID token: add `app_permissions` (BR18); discovery: add `end_session_endpoint` and `app_permissions` to `claims_supported`; new `GET /api/oidc/logout` (BR20); registry: new module `drp` with 4 keys | no (additive) | `docs/plans/2026-11-17-sso-satellite-permissions.md` |
 | 2026-11-16 | Access token claims: add `fid` (ERP session family) for the `sid` binding (D3) | no (server-internal claim) | implemented |

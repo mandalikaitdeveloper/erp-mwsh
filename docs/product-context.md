@@ -35,9 +35,9 @@ middleware, dan test yang relevan tersedia.
 | RBAC | Kontrol akses berbasis role/position dan permission registry. |
 | Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
 | Prodev | Product development (R&D): perencanaan FG berstatus `NEW_LAUNCHING` sebelum FG punya penjualan sendiri (`docs/modules/prodev/`). |
-| Aplikasi satelit (satellite app) | Aplikasi internal terpisah (repo sendiri) yang terdaftar di ERP sebagai integration client dan memakai login ERP lewat SSO. RBAC di dalam aplikasi satelit milik aplikasi itu. |
-| SSO | Login ke aplikasi satelit lewat ERP (OpenID Connect): ERP membuktikan identitas dan akses aplikasi; aplikasi satelit mengatur izin di dalamnya. |
-| DRP | Delivery Resource Planning: aplikasi satelit pertama yang memakai SSO ERP. |
+| Aplikasi satelit (satellite app) | Aplikasi internal terpisah (repo sendiri) yang terdaftar di ERP sebagai integration client dan memakai login ERP lewat SSO. RBAC di dalam aplikasi satelit milik aplikasi itu, kecuali bila ERP memegang izinnya (DRP, `docs/modules/sso/README.md` BR18). |
+| SSO | Login ke aplikasi satelit lewat ERP (OpenID Connect): ERP membuktikan identitas dan akses aplikasi; aplikasi satelit mengatur izin di dalamnya, atau menerima izinnya dari ERP (`app_permissions`). |
+| DRP | Distribution Requirements Planning: aplikasi satelit pertama yang memakai SSO ERP. ERP memegang izin DRP (key `drp:*`) dan mengirimnya di ID token. |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 
 ## Domain Boundaries And Source Of Truth
@@ -101,9 +101,11 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   dengan halaman `/me/sso/authorize` dan grup sidebar "Aplikasi". Akses per aplikasi =
   satu permission key statis (`sso:drp:access`); Jabatan `is_system` lolos dan setiap
   login tercatat di activity log. Logout ERP, revokasi refresh, suspend, ganti Jabatan,
-  dan reset password mengakhiri sesi satelit lewat back-channel logout. Capability ini
-  tidak mencakup access token untuk API ERP, RBAC di dalam aplikasi satelit, MFA, atau
-  identity provider eksternal. Panduan consumer: `docs/integration/sso.md`.
+  dan reset password mengakhiri sesi satelit lewat back-channel logout; edit key satelit
+  atau `sso:*:access` sebuah Jabatan juga mengakhiri sesi satelit akunnya (BR21). Capability ini
+  tidak mencakup access token untuk API ERP, MFA, atau identity provider eksternal. RBAC di
+  dalam aplikasi satelit di luar cakupan, kecuali DRP: ERP memegang key `drp:*` dan mengirimnya
+  di klaim `app_permissions` (`docs/modules/sso/README.md` BR18). Panduan consumer: `docs/integration/sso.md`.
 
 - Dokumen stok dari client integrasi (plan 1 implemented di branch
   `feature/pos-stock-documents`, belum di-deploy;
