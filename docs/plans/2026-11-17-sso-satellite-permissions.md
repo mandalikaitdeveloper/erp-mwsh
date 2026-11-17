@@ -131,3 +131,4 @@ Notes:
 | 2026-11-17 | security | be | claude:sonnet | OPEN @eabbff8df: F1 medium accepted (T19), F2 medium → user Q21: end DRP sessions (BR21, T19), F3 low accepted (docs, T13), F4 low accepted (rollout note N4), F5 low accepted (T19); F6, F7 info accepted | docs/reviews/2026-11-17-sso-satellite-permissions-be-security.md (be branch) |
 | 2026-11-17 | be | T19 | claude:sonnet (orca, ctx_b355cb20bbce) | succeeded @2ffa86643: RED 10 failing → GREEN 604 pass; API gate 0; parity 0; orchestrator reran role, logout, race, and logger tests → 194 pass | commit 2ffa86643 |
 | 2026-11-17 | security | T7 | claude:sonnet | PASS @9be009a95 after T19 (F1, F2, F5 fixed; F3, F4 to T13 and N4; F6, F7 accepted) | docs/reviews/2026-11-17-sso-satellite-permissions-be-security.md (be branch) |
+| 2026-11-17 | review-CODE be | r1 | codex:gpt-6-luna high | REVISE @9be009a95, 1 medium + 1 low | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r1.md |
