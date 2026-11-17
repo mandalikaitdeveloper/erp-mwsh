@@ -329,6 +329,22 @@ describe("ForecastList — fg_forecast_active visibility", () => {
         });
     });
 
+    test("report actions wait for the Forecast Settings (D3)", () => {
+        settingsState.isLoading = true;
+        const reportSpy = vi.spyOn(forecastService, "report");
+        const csvSpy = vi.spyOn(forecastService, "exportReportCsv");
+        try {
+            renderList();
+            const print = screen.getByRole("button", { name: "Print PDF" });
+            const csv = screen.getByRole("button", { name: "CSV" });
+            expect(print.hasAttribute("disabled")).toBe(true);
+            expect(csv.hasAttribute("disabled")).toBe(true);
+            fireEvent.click(print);
+            expect(reportSpy).not.toHaveBeenCalled();
+            expect(csvSpy).not.toHaveBeenCalled();
+        } finally { reportSpy.mockRestore(); csvSpy.mockRestore(); }
+    });
+
     test("renders Alert banner when fg_forecast_active is false", () => {
         settingsState.fgForecastActive = false;
         renderList();
