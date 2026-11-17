@@ -7,6 +7,7 @@ const user = (id: string, first: string, last: string | null, email: string) => 
     role: { id: "99999999-9999-4999-8999-999999999999", slug: "qc", name: "QC", is_system: false },
     profile: { first_name: first, last_name: last, photo: null, phone: null, whatsapp: null },
     created_at: new Date(), updated_at: new Date(),
+    can_act_as: false, has_act_as_grant: null,
 });
 
 vi.mock("@/features/user/user.service", () => ({
