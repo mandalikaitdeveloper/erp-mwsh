@@ -39,6 +39,8 @@ export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js"
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
+const MODEL_OMITTED_REPORT_COLUMNS = ["safety_stock_outlet", "safety_stock_warehouse"] as const;
+const OTHERS_SAFETY_REPORT_COLUMNS = ["safety_percentage", "safety_stock", ...MODEL_OMITTED_REPORT_COLUMNS] as const;
 
 const csvEscape = (value: unknown): string => {
     const original = value == null ? "" : String(typeof value === "number" ? Math.round(value) : value);
@@ -225,9 +227,12 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         // The months the screen shows (display filter), else the months of Forecast Settings.
         const historyMonths = query.sales_history_view ?? settings?.sales_history_months ?? 3;
         const history_periods = Array.from({ length: historyMonths }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - historyMonths + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
-        const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"] as const;
+        const modelMethod = canShowForecastModel(settings ?? { forecast_method: "MODEL", fg_forecast_active: true });
+        // The default columns hide what the method does not use: Toko and Gudang in Model (D3), every safety column of an FG Others (D4).
+        const omittedByDefault: readonly string[] = query.is_others ? OTHERS_SAFETY_REPORT_COLUMNS : modelMethod ? MODEL_OMITTED_REPORT_COLUMNS : [];
+        const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"].filter(key => !omittedByDefault.includes(key));
         const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
-        const showModel = !query.is_others && canShowForecastModel(settings ?? { forecast_method: "MODEL", fg_forecast_active: true });
+        const showModel = !query.is_others && modelMethod;
         const plan = requested.flatMap(key => {
             if (key === "model_used" && target === "PRINT") {
                 return [{ key, label: "Model", value: (row: ResponseForecastDTO) => showModel ? resolveForecastModel(row.monthly_data) : null }];
@@ -255,7 +260,8 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
             if (key === "safety_stock_ratio") return [{ key, label: "%SAFETY SYSTEM", value: (row: ResponseForecastDTO) => row.safety_stock_summary?.safety_stock_ratio ?? null }];
             if (!isForecastReportColumnId(key)) throw new BadRequestError("Kolom tidak tersedia.");
             const columns = buildForecastReportColumns(result.items, [key], periods, query.export_mode ?? "DISPLAY", target);
-            return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: column.value }));
+            // An old request that names % Safety for an FG Others gets 0 (D4); the stored value stays.
+            return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: query.is_others && key === "safety_percentage" ? () => 0 : column.value }));
         });
         if (!plan.length || new Set(plan.map(column => column.key)).size !== plan.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
         return ResponseForecastPrintReportSchema.parse({ title: query.is_others ? "Forecast Others" : "Forecast FG", columns: plan.map(p => ({ key: p.key, label: p.label })), rows: result.items.map(row => Object.fromEntries(plan.map(p => [p.key, p.value(row) ?? null]))), total: result.items.length, periods, history_periods, fg_forecast_active: settings?.fg_forecast_active ?? true, safety_window_months: settings?.safety_window_months ?? 4, export_mode: query.export_mode ?? "DISPLAY" });
