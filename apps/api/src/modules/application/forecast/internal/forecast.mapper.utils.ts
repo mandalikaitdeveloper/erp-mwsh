@@ -179,7 +179,7 @@ export function buildForecastResponse(
     const safetyStockQty = anchorSs && !isOthers
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
-    const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
+    const addSsRatioTop = anchorSs && !isOthers ? Number(anchorSs.additional_ratio) : 0;
     // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
     // the actionable month), so Total Demand must not add it again. PERCENTAGE and Others keep it apart.
     const safetyInsideM1 = !isOthers && anchorForecast !== undefined && anchorForecast.model_used !== "PERCENTAGE";
