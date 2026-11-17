@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { validate } from "../../../lib/validator.js";
 import { PayloadTooLargeError } from "../../../lib/errors.js";
+import { forbidActAs } from "../../../middleware/act-as.js";
 import {
     getProfileHandler,
     updateProfileHandler,
@@ -23,20 +24,23 @@ const meRoute = new Hono();
 meRoute.get("/", getProfileHandler);
 meRoute.patch(
     "/",
+    forbidActAs,
     validate("json", RequestMeProfileSchema.partial()),
     updateProfileHandler,
 );
 meRoute.post(
     "/photo",
+    forbidActAs,
     bodyLimit({
         maxSize: 6 * 1024 * 1024,
         onError: () => { throw new PayloadTooLargeError("Ukuran multipart foto melebihi batas"); },
     }),
     uploadPhotoHandler,
 );
-meRoute.delete("/photo", deletePhotoHandler);
+meRoute.delete("/photo", forbidActAs, deletePhotoHandler);
 meRoute.patch(
     "/password",
+    forbidActAs,
     validate("json", RequestMePasswordSchema),
     changePasswordHandler,
 );
