@@ -113,3 +113,4 @@ Notes:
 | 2026-11-17 | review-DESIGN | r3 | codex:gpt-6-luna high | APPROVED @65f6f32e8, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-design-r3.md |
 | 2026-11-17 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: AC23–AC36 and BR15, BR18–BR20 each map to T1, T4, T5, T6, or T9; both endpoints have consumers | this plan |
 | 2026-11-17 | review-PLAN | r1 | codex:gpt-6-luna high | REVISE @3691b7215, 1 high + 4 medium + 2 low | docs/reviews/2026-11-17-sso-satellite-permissions-plan-r1.md |
+| 2026-11-17 | review-PLAN | r2 | codex:gpt-6-luna high | APPROVED @b8f86e53b, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-plan-r2.md |
