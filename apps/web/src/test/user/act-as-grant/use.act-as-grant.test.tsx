@@ -71,7 +71,7 @@ describe("act-as grant hooks", () => {
         expect(grantService.save).toHaveBeenCalledWith(ACCOUNT_ID, { division_ids: [DIVISION_ID] });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [ACT_AS_GRANT_KEY], type: "all" });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["user.list"], type: "all" });
-        expect(store.get(notificationAtom)?.message).toBe("Hak act-as berhasil disimpan");
+        expect(store.get(notificationAtom)?.message).toBe("Hak act-as disimpan");
     });
 
     it("revoke invalidates the grant and the user list, and sets the toast", async () => {

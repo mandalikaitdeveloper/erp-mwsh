@@ -7,7 +7,9 @@ import {
     Pencil,
     ShieldCheck,
     Trash2,
+    UserCheck,
     UserCog,
+    UserRoundCog,
     UserX,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +23,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ParseDate } from "@/lib/utils";
-import type { ResponseUserDTO } from "../../user.schema";
+import type { ResponseUserListItemDTO } from "@erp/shared/user/act-as-grant.schema";
 import type { PermissionKey } from "@/shared/permissions";
 
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */
@@ -32,17 +34,21 @@ export type UserRowAction =
     | "reset"
     | "hard-delete"
     | "suspend"
-    | "unsuspend";
+    | "unsuspend"
+    | "act-as"
+    | "act-as-grant";
 
-const statusVariant = (s: ResponseUserDTO["status"]) =>
+const statusVariant = (s: ResponseUserListItemDTO["status"]) =>
     s === "ACTIVE" ? "default" : s === "SUSPENDED" ? "destructive" : ("secondary" as const);
 
 type ColumnsOptions = {
-    onAction: (user: ResponseUserDTO, action: UserRowAction) => void;
+    onAction: (user: ResponseUserListItemDTO, action: UserRowAction) => void;
     can: (permission: PermissionKey) => boolean;
+    /** The caller is a system account: it sees the act-as badge and sets grants (BR1, UX only). */
+    isSystem: boolean;
 };
 
-export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
+export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
@@ -81,6 +87,17 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
             <Badge variant={statusVariant(row.original.status)}>{row.original.status}</Badge>
         ),
     },
+    ...(isSystem
+        ? [
+              {
+                  id: "act_as",
+                  accessorKey: "has_act_as_grant",
+                  header: "ACT-AS",
+                  cell: ({ row }) =>
+                      row.original.has_act_as_grant ? <Badge variant="secondary">Act-as</Badge> : null,
+              } satisfies ColumnDef<ResponseUserListItemDTO>,
+          ]
+        : []),
     {
         id: "created_at",
         accessorKey: "created_at",
@@ -99,7 +116,9 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
             const user = row.original;
             const canUpdate = can("user:update");
             const canDelete = can("user:delete");
-            if (!canUpdate && !canDelete) return null;
+            const canStartActAs = user.can_act_as;
+            const canSetGrant = isSystem && canUpdate && !user.role.is_system;
+            if (!canUpdate && !canDelete && !canStartActAs) return null;
             // is_restricted (Developer/is_system) → BE 403s every mutation, so the
             // whole action menu is locked out.
             if (user.is_restricted) {
@@ -136,6 +155,13 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
                                 </>
                             ) : (
                                 <>
+                                    {canStartActAs && <DropdownMenuItem onClick={() => onAction(user, "act-as")}>
+                                        <UserCheck className="size-4" /> Act-as
+                                    </DropdownMenuItem>}
+                                    {canSetGrant && <DropdownMenuItem onClick={() => onAction(user, "act-as-grant")}>
+                                        <UserRoundCog className="size-4" /> Atur act-as
+                                    </DropdownMenuItem>}
+                                    {(canStartActAs || canSetGrant) && canUpdate && <DropdownMenuSeparator />}
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "edit")}>
                                         <Pencil className="size-4" /> Edit Profil
                                     </DropdownMenuItem>}

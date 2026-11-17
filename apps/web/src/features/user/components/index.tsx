@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react";
+import { useAtomValue } from "jotai";
 import { Can } from "@/components/auth/can";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { ActAsTargetTable } from "@/features/me/act-as/components/act-as-target-table";
+import { ActAsGrantDialog } from "@/features/user/act-as-grant/components/act-as-grant-dialog";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FilterX, Plus, Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DataTable } from "@/components/ui/table/data";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useRoleOptions, useUserQuery, useUserTableState } from "../use.user";
-import { STATUS_OPTIONS, USER_STATUS, type ResponseUserDTO } from "../user.schema";
+import { STATUS_OPTIONS, USER_STATUS } from "../user.schema";
+import type { ResponseUserListItemDTO } from "@erp/shared/user/act-as-grant.schema";
 import { UserColumns, type UserRowAction } from "./table/columns";
 import { CreateUserDialog } from "./dialogs/create";
 import { EditProfileDialog } from "./dialogs/edit-profile";
@@ -22,13 +27,61 @@ import { HardDeleteDialog } from "./dialogs/hard-delete";
 import { SuspendDialog } from "./dialogs/suspend";
 import { UnsuspendDialog } from "./dialogs/unsuspend";
 
-type ActiveAction = { user: ResponseUserDTO; action: UserRowAction } | null;
+type ActiveAction = { user: ResponseUserListItemDTO; action: UserRowAction } | null;
 
+/** Full view with `user:read`; otherwise the target view of act-as (BR13). The API guards decide (UX only). */
 export function UserManagementPage() {
+    const { has } = usePermissions();
+    return has(PERMISSIONS.user.read) ? <UserFullView /> : <UserTargetView />;
+}
+
+function UserTargetView() {
+    usePageTitle("Manajemen User");
+
+    const table = useUserTableState();
+
+    return (
+        <div className="flex w-full flex-col gap-6">
+            <div className="flex flex-col gap-1">
+                <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                    Manajemen User
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                    Pilih akun untuk bekerja sebagai akun tersebut (act-as).
+                </p>
+            </div>
+            <Card className="border-border rounded-md shadow-none">
+                <CardContent className="p-4 md:p-6 space-y-4">
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            aria-label="Cari akun"
+                            placeholder="Cari email atau nama..."
+                            value={table.search}
+                            onChange={(e) => table.setSearch(e.target.value)}
+                            className="h-9 text-xs font-medium pl-9 bg-card"
+                        />
+                    </div>
+                    <div className="border-t border-border pt-4">
+                        <ActAsTargetTable
+                            params={{ search: table.queryParams.search, page: table.page, take: table.take }}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            onStart={() => undefined}
+                        />
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+function UserFullView() {
     usePageTitle("Manajemen User");
 
     const table = useUserTableState();
     const { has } = usePermissions();
+    const isSystem = useAtomValue(currentUserAtom)?.is_system === true;
     const { items, total, isLoading, isFetching } = useUserQuery(table.queryParams);
     const { options: roleOptions, isLoading: rolesLoading } = useRoleOptions();
 
@@ -37,8 +90,8 @@ export function UserManagementPage() {
     const closeAction = () => setActive(null);
 
     const columns = useMemo(
-        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has }),
-        [has],
+        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has, isSystem }),
+        [has, isSystem],
     );
 
     const hasActiveFilters =
@@ -153,6 +206,9 @@ export function UserManagementPage() {
             ) : null}
             {active?.action === "unsuspend" ? (
                 <UnsuspendDialog user={active.user} open onClose={closeAction} />
+            ) : null}
+            {active?.action === "act-as-grant" ? (
+                <ActAsGrantDialog user={active.user} open onClose={closeAction} />
             ) : null}
             {active?.action === "hard-delete" ? (
                 <HardDeleteDialog user={active.user} open onClose={closeAction} />

@@ -1,15 +1,19 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import type { RequestActAsGrantDTO, ResponseActAsGrantDTO } from "@erp/shared/user/act-as-grant.schema";
 import { ACT_AS_GRANT_KEY, actAsGrantQueries } from "./act-as-grant.queries";
 import * as grantService from "./act-as-grant.service";
 
-// READ — gated with skipToken until the dialog has an account id.
+// READ — gated with skipToken until the dialog has an account id. A 404 means "no grant": no retry.
 export function useActAsGrant(accountId: string | undefined) {
     const options = actAsGrantQueries.detail(accountId ?? "");
-    return useQuery({ queryKey: options.queryKey, queryFn: accountId ? options.queryFn : skipToken });
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: accountId ? options.queryFn : skipToken,
+        retry: (failureCount, error) => !(error instanceof ApiClientError && error.status === 404) && failureCount < 2,
+    });
 }
 
 // The grant badge and `can_act_as` live in the user list, so a change refreshes it too.
@@ -31,7 +35,7 @@ export function useFormActAsGrant(accountId: string) {
         mutationKey: [ACT_AS_GRANT_KEY, "save"],
         mutationFn: (body) => grantService.save(accountId, body),
         onSuccess: () => {
-            setNotif({ title: "Atur act-as", message: "Hak act-as berhasil disimpan" });
+            setNotif({ title: "Atur act-as", message: "Hak act-as disimpan" });
             void invalidate();
         },
     });
