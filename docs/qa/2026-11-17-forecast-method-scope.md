@@ -2,7 +2,7 @@
 
 Date: 2026-11-17 · Branch: `feature/forecast-fg-model-label` (PR #347) · Plan: [2026-11-17-forecast-method-scope](../plans/2026-11-17-forecast-method-scope.md)
 Modules: [Forecast Method Scope](../modules/forecast/method-scope/README.md), deltas in [fg-safety-stock](../modules/forecast/fg-safety-stock/README.md) and [model-label](../modules/forecast/model-label/README.md)
-Head commit: `b88dfdab8` · Team mode: solo · QA holder: michael@mandalikaperfume.co.id (solo, run by claude:opus-5.5)
+Head commit: `6b8e9a094` · Team mode: solo · QA holder: michael@mandalikaperfume.co.id (solo, run by claude:opus-5.5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -53,7 +53,7 @@ Every case runs through the public service, route, or rendered component. "Visua
 | WB9 | BR6 | `rm-forecast.mapper.utils.ts:76-79` (unchanged) | FG inactive RM safety from the window | `rm-planning.read.test.ts` (window cases) | PASS | No code change |
 | WB10 | BR7 | `apps/web/src/features/forecast/settings/components/operational-settings-section.tsx:28-36` | Three states by method and FG Forecast | `global-settings-panel.test.tsx` → AC12, AC13, AC14, "the card follows the unsaved method and FG Forecast fields" | PASS | |
 | WB11 | BR8, BR9 | `apps/web/src/features/forecast/settings/components/operational-settings-section.tsx:36-55` | Hidden inputs stay registered | `global-settings-panel.test.tsx` → AC15 | PASS | |
-| WB12 | D3 | `apps/web/src/features/forecast/components/index.tsx:143-151` | Model omits SS TOKO and SS GUDANG; Percentage adds them | `index.test.tsx` → "report columns by configured method (D3)" | PASS | Accepted risk: before Settings loads, the options can include both (branch r1 B/F2) |
+| WB12 | D3 | `apps/web/src/features/forecast/components/index.tsx:143-151` | Model omits SS TOKO and SS GUDANG; Percentage adds them | `index.test.tsx` → "report columns by configured method (D3)"; "report actions wait for the Forecast Settings (D3)" | PASS | Q3 fixed: CSV and Print PDF stay disabled until Settings loads (`3f1c64103`) |
 
 ## Security review
 
@@ -62,9 +62,9 @@ Every case runs through the public service, route, or rendered component. "Visua
 | be | `docs/reviews/2026-11-17-forecast-method-scope-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-11-17-forecast-method-scope-fe-security.md` | 0 | PASS |
 
-`bun run check:security -- --base 411a3d81b --head HEAD`: `security-quality: PASS (95 changed files, 2 security scope(s))`.
+`bun run check:security -- --base 411a3d81b --head HEAD`: `security-quality: PASS (95 changed files, 2 security scope(s))`. After the Q3 fix at `6b8e9a094`: `security-quality: PASS (101 changed files, 2 security scope(s))`; the fe evidence has a Q3 `Re-review:` line.
 
-CODE review (another model family): `codex:gpt-6-luna` effort high. Per track: fe r1–r2, be r1, all APPROVED. Whole branch: r1–r2, APPROVED at `8e7580eb0`. Records `docs/reviews/2026-11-17-forecast-method-scope-code-*.md`.
+CODE review (another model family): `codex:gpt-6-luna` effort high. Per track: fe r1–r2, be r1, all APPROVED. Whole branch: r1–r2, APPROVED at `8e7580eb0`; r3 (Q3 delta) APPROVED at `6b8e9a094`. Records `docs/reviews/2026-11-17-forecast-method-scope-code-*.md`.
 
 ## Findings
 
@@ -72,7 +72,7 @@ CODE review (another model family): `codex:gpt-6-luna` effort high. Per track: f
 |---|---|---|---|---|---|
 | Q1 | medium | O7 baseline | `safety-stock.service.test.ts:164` expected Toko 2 for an FG without an M1 row; BR3 gives 0. Plan gap: the test was outside the be ownership | BE | fixed in `de4c83ba2` |
 | Q2 | low | CODE branch r1 A/F1 | Others `monthly_data` ratios and top-level `add_ss_ratio` read stored ratios | BE | fixed in `c8bf152e3`, `8b6da9542` |
-| Q3 | low | CODE branch r1 B/F2 | Before Settings loads, the FG report options can include SS TOKO and SS GUDANG (values stay correct) | FE | accepted risk |
+| Q3 | low | CODE branch r1 B/F2 | Before Settings loads, the FG report options can include SS TOKO and SS GUDANG (values stay correct) | FE | fixed in `3f1c64103` (CODE branch r3 APPROVED) |
 | Q4 | low | CODE branch r1 C/F1 | model-label BR2 text did not cover FG Forecast inactive | ARC | fixed in `a9cd94271` |
 
 ## Sign-off

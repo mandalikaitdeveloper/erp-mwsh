@@ -204,3 +204,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L174 | 2026-11-17 | process | Before a plan changes a read value, grep tests outside the module that assert it; give each an owner. | plan, ownership, test, outside, module, read, value, baseline | active |
 | L175 | 2026-11-17 | tooling | Pass the real path to orca worker-start --worktree; a /tmp path gives selector_not_found. | orca, worker-start, worktree, selector_not_found, tmp, private, symlink | active |
 | L176 | 2026-11-17 | backend | When a rule zeroes a stored value for a row type, zero every response field read from that row. | zero, response, field, stored, row, others, safety, ratio, mapper | active |
+| L177 | 2026-11-17 | tooling | Pass the Claude CLI alias, such as sonnet, to orca worker-start --model; never the roster label. | orca, worker-start, model, alias, sonnet, roster | active |
