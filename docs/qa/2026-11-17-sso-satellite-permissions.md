@@ -3,7 +3,7 @@
 Date: 2026-11-17 · Branch: `feature/sso-satellite-permissions` · Plan: [2026-11-17-sso-satellite-permissions](../plans/2026-11-17-sso-satellite-permissions.md)
 Modules: [sso](../modules/sso/README.md), [rbac](../modules/rbac/ui.md)
 Head commit: `d80b75b80` (the code under test is `5f3db59a5`, which holds T20 and the round 5 fix; `d80b75b80` adds one plan ledger row; the report commit follows it) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-sonnet-5-5 fills the automated black box rows and the white box)
-Result: PENDING (only the live black box cases with DRP, BB42–BB44, and the user sign-off; solo only. Updated after T20: BB48–BB58, WB24, and Q5 are new) · Sign-off: pending
+Result: PENDING (the user sign-off; solo only. Live run with DRP done 2026-11-17: BB42–BB44 PASS. Updated after T20: BB48–BB58, WB24, and Q5 are new) · Sign-off: pending
 
 ## Environment
 
@@ -28,7 +28,7 @@ Paths: API tests are under `apps/api/src/test/`, web tests under `apps/web/src/t
 
 ## Black box
 
-Cases from the AC rows (`docs/qa/README.md` → Black box testing). Rows BB1–BB41, BB45–BB47, and BB48–BB58 are proved by an automated test through the API or the component, run in R1–R7; that is supporting evidence, not the user's black box run. Rows BB42–BB44 are the live cases with DRP: status PENDING, steps in the Steps column.
+Cases from the AC rows (`docs/qa/README.md` → Black box testing). Rows BB1–BB41, BB45–BB47, and BB48–BB58 are proved by an automated test through the API or the component, run in R1–R7; that is supporting evidence, not the user's black box run. Rows BB42–BB44 are the live cases with DRP. They ran on 2026-11-17; the result is in "Live run result" below.
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -73,9 +73,9 @@ Cases from the AC rows (`docs/qa/README.md` → Black box testing). Rows BB1–B
 | BB39 | AC34 | boundary | Jabatan stores `drp:integration:read` and the retired `drp:old` | `app_permissions` is `["drp:integration:read"]` | as expected | PASS | R1: `token.test.ts` → "AC34: a stored key that is not in the registry is left out"; R3: `satellite.test.ts` → "a key outside the registry, such as drp:old, is not returned and is not valid" |
 | BB40 | AC35 | main | `is_system` Jabatan that holds `drp:activity-log:read` | `erp_is_system: true`, `app_permissions: ["drp:activity-log:read"]` | as expected | PASS | R1: `token.test.ts` → "AC35: an is_system account gets the drp keys its Jabatan holds" |
 | BB41 | AC36 | main | Read the registry levels and dependencies | `activity-log:read` and `integration:read` are `view`; `activity-log:clean` and `integration:manage` are `full`; each needs its `read` key | as expected | PASS | R3: `permission-levels.test.ts` → "drp satellite key levels (AC36)"; `permission-dependencies.test.ts` → "drp satellite key dependencies (AC36)"; `permissions.test.ts` → "registers the four DRP satellite keys in module drp (BR18, AC36)" |
-| BB42 | AC1, AC14 | main (live) | 1. Start ERP (api, worker, web) and the DRP branch. 2. Log in to ERP with a user whose Jabatan holds `sso:drp:access`. 3. Open DRP and choose login. 4. Watch the browser. | Browser goes to ERP `/me/sso/authorize`, shows "Mengarahkan ke aplikasi…", lands on the DRP callback with a session. No password field, no consent screen | not run | PENDING — live run with DRP | The user runs it. No screenshot yet |
-| BB43 | AC15, AC22 | main (live) | 1. Log out of ERP. 2. Open DRP and choose login. 3. Log in at the ERP form. | ERP shows the login form first; after login the browser returns to DRP with a session | not run | PENDING — live run with DRP | The user runs it |
-| BB44 | AC29 | main (live) | 1. Log in to DRP through ERP. 2. In DRP, choose logout (DRP posts a hidden form, Q22). 3. Open an ERP tab. 4. Open the ERP activity log. | DRP posts its ID token to the ERP end-session endpoint (GET stays valid); the browser returns to the DRP logged-out page; the ERP tab asks for login; the activity log has one `LOGOUT` row with the account, `drp`, and the `sid`; the DRP logout endpoint receives the BR13 logout token | not run | PENDING — live run with DRP | The user runs it with the DRP branch `refactor/drp-foundation`. Browser only after the user says yes (flow §6) |
+| BB42 | AC1, AC14 | main (live) | 1. Start ERP (api, worker, web) and the DRP branch. 2. Log in to ERP with a user whose Jabatan holds `sso:drp:access`. 3. Open DRP and choose login. 4. Watch the browser. | Browser goes to ERP `/me/sso/authorize`, shows "Mengarahkan ke aplikasi…", lands on the DRP callback with a session. No password field, no consent screen | As expected: ERP `POST /api/app/me/sso/authorize` 200, then the DRP callback 302 with a session; activity rows "SSO kode diterbitkan: drp, is_system true" and "SSO sesi dibuat: drp" (09:32:28). The user ran live part A and reported it done; the interstitial text is not in a log | PASS | Live run result (below) |
+| BB43 | AC15, AC22 | main (live) | 1. Log out of ERP. 2. Open DRP and choose login. 3. Log in at the ERP form. | ERP shows the login form first; after login the browser returns to DRP with a session | As expected: after the ERP logout (09:41:19), the ERP login form, "User logged in" (09:42:12), then "SSO kode diterbitkan: drp" and "SSO sesi dibuat: drp" (09:42:12); DRP callback 302 with a session | PASS | Live run result (below) |
+| BB44 | AC29 | main (live) | 1. Log in to DRP through ERP. 2. In DRP, choose logout (DRP posts a hidden form, Q22). 3. Open an ERP tab. 4. Open the ERP activity log. | DRP posts its ID token to the ERP end-session endpoint (GET stays valid); the browser returns to the DRP logged-out page; the ERP tab asks for login; the activity log has one `LOGOUT` row with the account, `drp`, and the `sid`; the DRP logout endpoint receives the BR13 logout token | As expected: DRP `POST /api/auth/logout` 200, the hidden form POST to ERP `/api/oidc/logout` 302, the DRP page "Anda sudah keluar"; one ERP `LOGOUT` row "SSO sesi diakhiri: drp, sid …" (09:42:21); the ERP session ended (the user saw the ERP login); DRP `POST /api/auth/sso/backchannel-logout` 200 | PASS | Live run result (below) |
 | BB45 | AC1–AC22 | regression | Run the whole SSO provider suite again | The 22 earlier cases stay green | as expected after T20 and the round 5 fix (R1 333 pass, R2 170 pass) | PASS | R1 (the `oidc`, `me/sso`, `integration-client` SSO, `auth`, `user` files), R2, R5 |
 | BB46 | AC29 | permission | Call the end-session endpoint (GET and POST) without a hint; over the rate limit | 302 `/login` and no session ended; 429 with `Retry-After` after `OIDC_LOGOUT_RATE_LIMIT_PER_MIN` | as expected | PASS | R1, R7 (each test runs for GET and POST): `logout.test.ts` → "no id_token_hint, or a repeated one, ends nothing and redirects to /login"; "429 with Retry-After after the limit per IP, for a valid and an invalid hint alike" |
 | BB47 | AC17c, AC27 | state | A key-list edit and a code exchange of the same Jabatan run in both orders and in parallel | No live DRP session keeps a removed key | as expected | PASS | R1: `oidc/role-edit-exchange.race.test.ts` → 4 tests (F1) |
@@ -90,6 +90,22 @@ Cases from the AC rows (`docs/qa/README.md` → Black box testing). Rows BB1–B
 | BB56 | AC30 (BR20) | negative (POST) | POST an empty body with the valid hint only in the URL query | The query of a POST is ignored: 302 `/login`, nothing ends | as expected | PASS | R1, R7: same group → "the query of a POST is ignored: a hint in the query ends nothing" |
 | BB57 | AC30 (Q1) | boundary | GET and POST with a hint of 2001 characters; a valid hint with a `state` of 513 characters | GET: 400 from the global sanitizer. POST: 302 `/login` (schema). Both: the value is not in the response or the warn log, and nothing ends. `state` over 512: 302 `/login`, nothing ends | as expected | PASS | R1, R7: "GET …" and "POST /api/oidc/logout: an oversized parameter (Q1)" groups (2 tests each). Closes Q1 |
 | BB58 | AC29–AC33 | regression | GET variants of AC29–AC33 after the POST change | The GET cases (BB34–BB38, BB46) stay green | as expected | PASS | R1, R7: the `GET /api/oidc/logout` groups run the same tests as POST through `METHODS = ["GET", "POST"]` |
+
+### Live run result (2026-11-17)
+
+ERP ran from this branch (API 3000, web 3001, worker) on the development database `flamboyan` (user choice).
+DRP ran from `refactor/drp-foundation` (API 4000, web 4001). The DRP client `drp` was set up through the ERP UI.
+Evidence: the ERP and DRP request logs and SQL reads of `logging_activities`. Codes, states, tokens, `sid` values, and
+the client secret are removed. Times are database times.
+
+| Row | Evidence |
+|---|---|
+| BB42 | `POST /api/app/me/sso/authorize` 200 and the DRP callback 302; rows "SSO kode diterbitkan: drp, is_system true" and "SSO sesi dibuat: drp" |
+| BB43 | ERP logout, ERP login form, "User logged in", then a new DRP session as in BB42 |
+| BB44 | `POST /api/oidc/logout` 302 (form POST, Q22); one `LOGOUT` row "SSO sesi diakhiri: drp, sid …"; the DRP back-channel endpoint answered 200 |
+| Token endpoint | `POST /api/oidc/token` 200 (4 times), `GET /api/oidc/jwks` 200 |
+
+The live run found Q6 (back-channel delivery to an IPv6-only `localhost`). The DRP side also needed a fix (DRP plan addendum E1–E3).
 
 ## White box
 
@@ -106,7 +122,7 @@ Rows from the BR rows and the changed functions (`docs/qa/README.md` → White b
 | WB7 | BR7 | `sso.service.ts:27-28`; `token.service.ts:250` | `is_system` passes without the key and the claim is `true` / otherwise `false` | `sso.service.test.ts` → "an is_system Jabatan passes without the key…"; `token.test.ts` → "the is_system claim follows the Jabatan (BR7)" | PASS | |
 | WB8 | BR8 | `sso.service.ts:31-32` (`logRefusal`), `:64`, `:69`, `:85`; audit text returned by `authorize`, written by the controller | One row for an issued code / one row for each refusal (not active, client inactive, no access); no code or secret in a row | `sso.route.test.ts` → "AC11: one activity row names the account, the app, and is_system…"; `sso.service.test.ts` → "AC9/AB6/AC11b…", "AC4/AB5…", "AC20…" | PASS | |
 | WB9 | BR9 | `token.service.ts:73-93` (`authenticateClient`) | Missing / malformed / wrong / revoked / other client / API key format all fail before the code is read | `token.test.ts` → "AC12/AB7…", "no credential, a malformed credential, a secret of another client, and the API key format all fail before the code is read" | PASS | |
-| WB10 | BR10 | none changed: `git diff` lists 0 files under `modules/integration`, `lib/integration-key.ts`, `middleware/integration-auth.ts` | The branch leaves the Integration API auth alone | R2 (`test/integration/*`, 170 pass); `integration-client.sso.test.ts` → "an SSO secret does not authenticate the Integration API" | PASS | |
+| WB10 | BR10 | unchanged code: `lib/integration-key.ts:4` (`KEY_PATTERN` `erp_…`), `:22-23` (`parseIntegrationKey`), `:30` (`SSO_SECRET_PATTERN` `erpsso_…`, a separate pattern); `middleware/integration-auth.ts:21` (Bearer → `parseIntegrationKey`), `:25-30` (malformed, unknown, prefix, expiry), `:47` (one 401). `git diff` lists 0 changed lines in these files and under `modules/integration` | The branch leaves the Integration API auth alone | R2 (`test/integration/*`, 170 pass); `integration-client.sso.test.ts` → "an SSO secret does not authenticate the Integration API" | PASS | |
 | WB11 | BR11 | `sso.service.ts:76-100`; `apps/web/src/features/me/sso/components/sso-authorize-page.tsx` | Live family: code without a password / no session: login first | `me/sso/sso.service.test.ts` → "authorize: a code is issued" group; `apps/web/src/test/me/sso/sso-authorize-page.test.tsx` → "navigates to redirect_to from the API"; `login-next-roundtrip.test.tsx` | PASS | Live part: BB42, BB43 |
 | WB12 | BR12 | `sso.service.ts:114-126` (`listApps`); `apps/web/src/features/me/sso/components/sso-app-group.tsx` | Allowed / hidden / empty / at most 100 | `sso.service.test.ts` → "listApps (AC16)" group; `apps/web/src/test/layout/sso-app-group.test.tsx` | PASS | |
 | WB13 | BR13 | `modules/oidc/queue/sso-session.service.ts:172-176` (`endSessions`); call sites `modules/auth/auth.service.ts:223,243,317`, `modules/application/user/user.service.ts:212,243,267`, `modules/oidc/logout/logout.service.ts:86-100` | Family target / account target (`created_at <= revokedAt`); enqueue after the commit; a failed enqueue never throws | `oidc/queue/sso-session.queue.test.ts` → "end sessions job (AC17, AC17b)" group; `auth/auth.sso-end.test.ts`; `user/user.sso-end.test.ts`; `oidc/revocation-call-sites.test.ts` → "every site enqueues the end-session job…"; `oidc/session-lock.race.test.ts` | PASS | |
@@ -143,16 +159,17 @@ Checks of the four review skills by QA on the diff: `backend-security-review` (r
 |---|---|---|---|---|---|
 | Q1 | low | WB20 | BR20 and `api.md` say a query value over 2000 characters gets 400 from the global sanitizer. No test called `/api/oidc/logout` with such a value | BE | fixed in `913dc0a5c` (T20): group "an oversized parameter (Q1)" for GET (400) and POST (302 `/login`); BB57. Verified by QA in R1 and R7 |
 | Q2 | low | BB25, WB17 | AC21 has no test with a 29-day-old session. The rule is proved through the live refresh family (`expires_at > now`). Same item as Q1 of `2026-11-16-erp-sso-provider.md` | BE | accepted before (QA report 2026-11-16); the user confirms at sign-off |
-| Q3 | low | BB42–BB44 | AB9 (forged logout token) and AB10 (login CSRF, `state`) are DRP-side rules; the ERP side is proved, the DRP side waits for the DRP repo tests (`docs/integration/sso.md`) | DRP team (outside ERP) | accepted as an ERP-side limit (README rows say "DRP side pending") |
-| Q4 | low | Environment | The live cases need the DRP branch `refactor/drp-foundation` and a running ERP stack. This report did not start either | USER | open until the user runs BB42–BB44 |
+| Q3 | low | BB42–BB44 | AB9 (forged logout token) and AB10 (login CSRF, `state`) are DRP-side rules; the ERP side is proved, the DRP side waits for the DRP repo tests (`docs/integration/sso.md`) | DRP team (outside ERP) | closed: the DRP repo tests now cover both rules (DRP `refactor/drp-foundation`: `auth/sso/backchannel.route.test.ts` → `answers 400 and ends nothing (plan AC20, AC32)` with a bad signature, and `auth/sso/sso.callback.test.ts` → `a valid state without the login cookie of this browser (login CSRF, plan AC27)`) |
+| Q4 | low | Environment | The live cases need the DRP branch `refactor/drp-foundation` and a running ERP stack. This report did not start either | USER | closed: the live run with DRP passed on 2026-11-17 (BB42–BB44) |
 | Q5 | low | WB24 | The global sanitizer (`middleware/sanitizer.ts:21-26`) compares the media type case-sensitive, so a POST with `Application/X-WWW-Form-Urlencoded` gets 415 before the controller runs, although the media type is case-insensitive. Nothing ends in that case. A satellite that sends the lowercase type is not affected (DRP does) | BE (global middleware, outside this track) | open (low; does not block the result). The BE code review r6 recorded the same item as information. The user accepts it at sign-off or asks for a change |
+| Q6 | medium | Live run | Back-channel delivery pinned the first IPv4 address of `localhost`. DRP listened on `::1` only, so the delivery failed with `ECONNREFUSED` until a retry after a DRP restart on `127.0.0.1` (DRP plan addendum E2). No automated test caught it | BE | fixed on `feature/sso-satellite-permissions-be` (T21 `678993221`, review fix pending merge): the delivery tries the next checked address after a connection error |
 
-No high or medium finding exists. No FAIL went to an owner. Q1 is closed. Q2, Q3, Q4, and Q5 stay open or accepted, all low.
+One medium finding (Q6) came from the live run; its fix waits for the T21 review loop and the merge. No FAIL went to an owner. Q1, Q3, and Q4 are closed. Q2 and Q5 stay open or accepted, both low.
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (WB1–WB24 PASS. BB1–BB41, BB45–BB47, and BB48–BB58 PASS by automated test. BB42–BB44 are PENDING: live run with DRP.)
-- [x] No high or medium finding is open.
+- [x] Every BB and WB row is PASS. (WB1–WB24 PASS. BB1–BB41, BB45–BB47, and BB48–BB58 PASS by automated test. BB42–BB44 PASS in the live run with DRP.)
+- [ ] No high or medium finding is open. (Q6 medium: open until the T21 review fix merges into this branch.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (the QA holder signs after the live rows). Black box sign-off (solo mode): pending (the user, after BB42–BB44).
+QA sign-off: pending (the QA holder signs after the T21 review fix merges). Black box sign-off (solo mode): pending (the user, after BB42–BB44).
