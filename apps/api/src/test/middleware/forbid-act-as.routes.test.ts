@@ -150,6 +150,19 @@ describe("an act-as token (BR7, BR8)", () => {
         expect(((await res.json()) as { code: string }).code).toBe("ACT_AS_BLOCKED");
     });
 
+    // T02: every guarded route answers 401 without a token, before any guard or validation runs.
+    test.each(GUARDED_ROUTES)("%s answers 401 without a token", async (route) => {
+        const { method, url } = concrete(route);
+
+        const res = await app.request(url, {
+            method,
+            headers: { "content-type": "application/json" },
+            ...(method === "DELETE" || method === "GET" ? {} : { body: "{}" }),
+        });
+
+        expect(res.status).toBe(401);
+    });
+
     test.each(GUARDED_ROUTES)("%s: the same call with a normal token passes the guard", async (route) => {
         const res = await call(route, await normalToken());
 
