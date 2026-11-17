@@ -45,7 +45,7 @@ export async function resumeSessionHandler(c: ActAsContext) {
 
 export async function endSessionHandler(c: ActAsContext) {
     const actor = actorOf(c);
-    const result = await ActAsService.endSession(actor.id);
+    const result = await ActAsService.endSession(actor.id, c.var.user.act?.sid);
     if (result.ended) {
         const suffix = result.reason ? ` (${result.reason})` : "";
         await logActivityFor(actor.email, "LOGOUT", `Selesai act-as sebagai ${result.targetEmail}${suffix}`);

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { requireActAsCapability } from "../../../../middleware/act-as.js";
+import { forbidActAs, requireActAsCapability } from "../../../../middleware/act-as.js";
 import { validate } from "../../../../lib/validator.js";
 import { QueryActAsTargetSchema, RequestActAsSessionStartSchema } from "./act-as.schema.js";
 import {
@@ -18,7 +18,9 @@ const actAsRoute = new Hono<{ Variables: { user: RequestUser } }>();
 actAsRoute.get("/", statusHandler);
 actAsRoute.get("/targets", requireActAsCapability, validate("query", QueryActAsTargetSchema), listTargetsHandler);
 actAsRoute.post("/session", requireActAsCapability, validate("json", RequestActAsSessionStartSchema), startSessionHandler);
-actAsRoute.post("/session/resume", requireActAsCapability, resumeSessionHandler);
+// Resume has no capability guard: an actor whose grant is gone must still reach the BR10 check that ends its
+// session. "Own token only" stays (no nesting, AB8).
+actAsRoute.post("/session/resume", forbidActAs, resumeSessionHandler);
 actAsRoute.delete("/session", endSessionHandler);
 
 export default actAsRoute;
