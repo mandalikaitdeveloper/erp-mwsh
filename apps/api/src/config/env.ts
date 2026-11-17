@@ -102,6 +102,8 @@ const _env = cleanEnv(process.env, {
     OIDC_SIGNING_KEYS: str({ default: "" }),
     // Token endpoint: requests per authenticated client per minute.
     OIDC_TOKEN_RATE_LIMIT_PER_MIN: num({ default: 120 }),
+    // End-session endpoint (RP-Initiated Logout): requests per client IP per minute.
+    OIDC_LOGOUT_RATE_LIMIT_PER_MIN: num({ default: 60 }),
     // S21 exception (code review be r1 b5-F3): hosts of back-channel logout URIs that may resolve to private
     // addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7). Comma list of host names; empty by default.
     OIDC_BACKCHANNEL_ALLOWED_HOSTS: str({ default: "" }),
@@ -113,6 +115,10 @@ if (_env.ACCESS_TOKEN_TTL_SEC <= 0 || _env.REFRESH_TOKEN_TTL_SEC <= 0) {
 
 if (_env.OIDC_TOKEN_RATE_LIMIT_PER_MIN <= 0) {
     throw new Error("OIDC_TOKEN_RATE_LIMIT_PER_MIN must be positive");
+}
+
+if (_env.OIDC_LOGOUT_RATE_LIMIT_PER_MIN <= 0) {
+    throw new Error("OIDC_LOGOUT_RATE_LIMIT_PER_MIN must be positive");
 }
 
 if (_env.INTEGRATION_RATE_LIMIT_PER_MIN <= 0) {

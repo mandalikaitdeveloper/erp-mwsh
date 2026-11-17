@@ -69,3 +69,14 @@ describe("sso:drp:access dependencies", () => {
         expect(permissionDependents("sso:drp:access")).toEqual([]);
     });
 });
+
+describe("drp satellite key dependencies (AC36)", () => {
+    test("clean needs activity-log read and manage needs integration read", () => {
+        expect(permissionPrerequisites("drp:activity-log:read")).toEqual([]);
+        expect(permissionPrerequisites("drp:integration:read")).toEqual([]);
+        expect(permissionPrerequisites("drp:activity-log:clean")).toEqual(["drp:activity-log:read"]);
+        expect(permissionPrerequisites("drp:integration:manage")).toEqual(["drp:integration:read"]);
+        expect(permissionDependents("drp:activity-log:read")).toEqual(["drp:activity-log:clean"]);
+        expect(permissionDependents("drp:integration:read")).toEqual(["drp:integration:manage"]);
+    });
+});

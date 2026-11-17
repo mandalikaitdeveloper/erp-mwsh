@@ -124,6 +124,12 @@ with a copy button (DS-M: a dialog may show a value the user must copy once).
 | Form | `label` | Buat → `POST /api/app/integration-clients/:code/sso/secrets` | `system:integration:manage` | AC12 |
 | Result | `client_id` (client `code`), `client_secret` (once) | Tutup | `system:integration:manage` | AC12 |
 
+### Hak Akses editor — scope "DRP" (rbac, implemented)
+
+Owned by `docs/modules/rbac/ui.md` (row "scope DRP"). The four `drp:` keys show in their own
+scope, not in "Lainnya". Data: `GET /api/app/rbac/permissions` (existing). Save: the existing role
+update (`system:role:manage`). AC25.
+
 ## Permission matrix
 
 | Action (permission) | ERP user | Integration admin |

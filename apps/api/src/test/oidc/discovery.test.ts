@@ -18,6 +18,7 @@ describe("GET /api/oidc/.well-known/openid-configuration", () => {
             authorization_endpoint: env.OIDC_AUTHORIZE_URL,
             token_endpoint: `${issuerBase}/token`,
             jwks_uri: `${issuerBase}/jwks`,
+            end_session_endpoint: `${issuerBase}/logout`,
             response_types_supported: ["code"],
             grant_types_supported: ["authorization_code"],
             subject_types_supported: ["public"],
@@ -28,6 +29,9 @@ describe("GET /api/oidc/.well-known/openid-configuration", () => {
             backchannel_logout_session_supported: true,
         });
         expect(doc["scopes_supported"]).toContain("openid");
+        expect(doc["claims_supported"]).toEqual(
+            ["iss", "sub", "aud", "exp", "iat", "nonce", "sid", "email", "name", "erp_is_system", "erp_division", "erp_position", "app_permissions"],
+        );
     });
 });
 

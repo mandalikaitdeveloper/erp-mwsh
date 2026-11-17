@@ -48,3 +48,14 @@ describe("sso:drp:access level", () => {
         expect(PERMISSION_LEVEL_OVERRIDES["sso:drp:access"]?.reason.trim().length).toBeGreaterThan(10);
     });
 });
+
+describe("drp satellite key levels (AC36)", () => {
+    test("read keys are view and clean and manage keys are full, all by default rule", () => {
+        expect(permissionLevel("drp:activity-log:read")).toBe("view");
+        expect(permissionLevel("drp:integration:read")).toBe("view");
+        expect(permissionLevel("drp:activity-log:clean")).toBe("full");
+        expect(permissionLevel("drp:integration:manage")).toBe("full");
+        expect(PERMISSION_LEVELS["drp:activity-log:read"]).toBe("view");
+        expect(PERMISSION_LEVELS["drp:integration:manage"]).toBe("full");
+    });
+});
