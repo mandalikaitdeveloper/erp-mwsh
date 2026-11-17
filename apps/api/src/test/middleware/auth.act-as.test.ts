@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import pg from "pg";
 import { Hono } from "hono";
+import realApp from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
 import { encryptAccess } from "../../lib/paseto.js";
@@ -305,5 +306,42 @@ describe("D09: the act-as check", () => {
             redisGet.mockRestore();
             queries.mockRestore();
         }
+    });
+});
+
+// V3 (fe security evidence): the web app reads the session user from GET /api/auth/me (BR6).
+describe("GET /api/auth/me with an act-as token", () => {
+    const me = (token: string) => realApp.request("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+    type MeBody = { data: { account: { id: string; email: string; permissions: string[]; is_system: boolean } } };
+
+    test("answers as Sari with the keys read from the database, not from the token (BR6)", async () => {
+        await grantBudi();
+        const { token } = await startAs("budi", "sari"); // the token claims perms ["supplier:read"] and is_system true
+        const role = await prisma.role.findFirstOrThrow({ where: { slug: `${P}-gudang-staff` }, select: { id: true, permissions: true } });
+        await prisma.role.update({ where: { id: role.id }, data: { permissions: ["qc:handover:read", "inventory:fg:read"] } });
+        try {
+            const res = await me(token);
+
+            expect(res.status).toBe(200);
+            const { account } = ((await res.json()) as MeBody).data;
+            expect(account.id).toBe(acc("sari"));
+            expect(account.email).toBe(email("sari"));
+            expect([...account.permissions].sort()).toEqual(["inventory:fg:read", "qc:handover:read"]);
+            expect(account.is_system).toBe(false);
+        } finally {
+            await prisma.role.update({ where: { id: role.id }, data: { permissions: role.permissions } });
+        }
+    });
+
+    test("answers 401 ACT_AS_ENDED after the grant is revoked", async () => {
+        await grantBudi();
+        const { token } = await startAs("budi", "sari");
+        expect((await me(token)).status).toBe(200);
+        await prisma.actAsGrantDivision.deleteMany({ where: { account_id: acc("budi") } });
+
+        const res = await me(token);
+
+        expect(res.status).toBe(401);
+        expect(await code(res)).toBe("ACT_AS_ENDED");
     });
 });
