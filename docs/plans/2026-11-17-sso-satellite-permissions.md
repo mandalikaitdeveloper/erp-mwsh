@@ -54,7 +54,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T13 | docs | ARC | docs | `docs/modules/sso/` (statuses `implemented`, plan link), `docs/modules/rbac/ui.md`, `docs/product-context.md:40` (Distribution Requirements Planning), `docs/prd/README.md` (SSO row), `docs/architecture/0006-erp-oidc-provider.md` (addendum status) | `module-documentation` | – | `bun scripts/check-parity.ts --strict`; `grep -n "Delivery Resource Planning" docs/product-context.md` prints nothing (the plans, reviews, and README Clarifications keep the old term as history); statuses `implemented` | T8, T11 |
 | T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; CODE branch review loop (cap 5); next QA (Mikael). ARC stops | T13 |
 | T15 | qa | QA | black box | `docs/qa/2026-11-17-sso-satellite-permissions.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, the README QA scope (`docs/modules/sso/README.md` → QA scope); AC1–AC22 rerun as regression; the end-to-end logout with DRP (AC29) runs with the DRP branch locally, browser only after the user says yes | T14 |
-| T16 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR20 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T14 |
+| T16 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR21 with `path:line` and its test (BR21: `rbac/role/role.service.ts` and the AC27 and race tests); security evidence PASS; CODE branch review `APPROVED` | T14 |
 | T17 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T15, T16 |
 | T18 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | Sign-off (solo: the user signs the black box part at the end stop); `branch-finish`; finish = stop before push | T17 |
 
@@ -104,7 +104,7 @@ Notes:
 - GitHub tracking: no
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
-- QA report: `docs/qa/2026-11-17-sso-satellite-permissions.md` (README QA scope: AC1–AC22 with AC9b, AC11b, AC17b, AC17c, and AC23–AC36; BR1–BR20)
+- QA report: `docs/qa/2026-11-17-sso-satellite-permissions.md` (README QA scope: AC1–AC22 with AC9b, AC11b, AC17b, AC17c, and AC23–AC36; BR1–BR21)
 - Base commit: `0b2565e09`
 - Contract SHA: `bfe0cbdb2`
 - Fork SHA: `eae0f8814`
@@ -141,3 +141,4 @@ Notes:
 | 2026-11-17 | hand-off | T8 | orchestrator | be track settled | – |
 | 2026-11-17 | docs | T13 | orchestrator | records: sso and rbac docs `implemented`, sanitizer 400 and rate-limit line (N4, CODE r1 F2), product-context DRP term and satellite RBAC exception, PRD row `implemented` with Next QA; parity strict 0; diff --check clean | this commit |
 | 2026-11-17 | baseline O7 | – | orchestrator | @0c598c432: check:bun 0; API gate 0; shared gate 0; API test 5,768 pass 0 fail (426 files); parity strict 0; web gate 0; test:ui 1,841 pass (224 files); check:security PASS (55 files, 2 scopes) | /tmp/drp-foundation/erp-b-*.log |
+| 2026-11-17 | review-CODE branch | r1 | codex:gpt-6-luna high | REVISE, 4 medium (docs) | docs/reviews/2026-11-17-sso-satellite-permissions-code-branch-r1.md |

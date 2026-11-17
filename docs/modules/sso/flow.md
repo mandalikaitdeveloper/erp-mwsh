@@ -88,7 +88,7 @@ enqueue the same job (the plan adds a test that lists the call sites).
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | implemented |
+| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account); `rbac/role` edit of a Jabatan's key list that adds or removes a satellite key or an `sso:*:access` key (by each account of the Jabatan, BR21; the ERP sessions stay) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | implemented |
 | Back-channel logout delivery | `SSO_BACKCHANNEL_LOGOUT` (new) | one job per session from the job above | `jobId` = `sid` | 5 attempts, exponential backoff from 10 s; HTTP timeout 5 s | implemented |
 | SSO session cleanup | `SSO_SESSION_CLEANUP` (new, repeatable daily, `tz: Asia/Jakarta`) | cron | single repeatable job | default | implemented |
 

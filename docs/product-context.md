@@ -101,9 +101,11 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   dengan halaman `/me/sso/authorize` dan grup sidebar "Aplikasi". Akses per aplikasi =
   satu permission key statis (`sso:drp:access`); Jabatan `is_system` lolos dan setiap
   login tercatat di activity log. Logout ERP, revokasi refresh, suspend, ganti Jabatan,
-  dan reset password mengakhiri sesi satelit lewat back-channel logout. Capability ini
-  tidak mencakup access token untuk API ERP, RBAC di dalam aplikasi satelit, MFA, atau
-  identity provider eksternal. Panduan consumer: `docs/integration/sso.md`.
+  dan reset password mengakhiri sesi satelit lewat back-channel logout; edit key satelit
+  atau `sso:*:access` sebuah Jabatan juga mengakhiri sesi satelit akunnya (BR21). Capability ini
+  tidak mencakup access token untuk API ERP, MFA, atau identity provider eksternal. RBAC di
+  dalam aplikasi satelit di luar cakupan, kecuali DRP: ERP memegang key `drp:*` dan mengirimnya
+  di klaim `app_permissions` (`docs/modules/sso/README.md` BR18). Panduan consumer: `docs/integration/sso.md`.
 
 - Dokumen stok dari client integrasi (plan 1 implemented di branch
   `feature/pos-stock-documents`, belum di-deploy;
