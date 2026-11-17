@@ -28,6 +28,14 @@ describe("logger metadata serialization", () => {
         });
     });
 
+    test("redacts an ID token, an ID token hint, and a PKCE verifier (S03)", () => {
+        expect(serializeLogValue({
+            query: { id_token_hint: "eyJhbGciOi.x.y", id_token: "eyJhbGciOi.x.z", code_verifier: "v".repeat(43), state: "abc" },
+        })).toEqual({
+            query: { id_token_hint: "[REDACTED]", id_token: "[REDACTED]", code_verifier: "[REDACTED]", state: "abc" },
+        });
+    });
+
     test("redacts the customer reference of a stock document, a personal identifier (S03, review F9)", () => {
         expect(serializeLogValue({
             document_id: "0b6f5c1e-8a0e-4d6c-9a39-6d1f2f0a7c01",

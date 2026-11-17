@@ -17,5 +17,9 @@ export const HintClaimsSchema = z.object({
     sub: z.string().min(1).max(64),
     sid: z.string().min(1).max(64),
     iat: z.number().finite(),
+    // F5: ERP puts a nonce in every ID token and an `events` claim in every logout token. A token of another type
+    // that ERP signed with the same key is not a hint.
+    nonce: z.string().min(1).max(512),
+    events: z.never().optional(),
 });
 export type HintClaimsDTO = z.input<typeof HintClaimsSchema>;

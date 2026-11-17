@@ -105,3 +105,8 @@ export const unsignedHint = (claims: HintClaims): string => {
     const iat = nowSec();
     return `${part({ alg: "none", kid: oidcSigning.kid })}.${part({ iss: env.OIDC_ISSUER, aud: claims.aud, sub: claims.sub, sid: claims.sid, iat, exp: iat + 300 })}.`;
 };
+
+/** Any claims signed by ERP, for a token that is not an ID token (a logout token) or an ID token with a claim missing. */
+export async function signRawHint(claims: Record<string, unknown>, aud: string, jti?: string): Promise<string> {
+    return oidcSigning.sign(claims, { issuer: env.OIDC_ISSUER, audience: aud, expiresIn: 300, ...(jti ? { jti } : {}) });
+}

@@ -7,7 +7,7 @@ import { processEndSsoSessionsJob } from "../../modules/oidc/queue/sso-end.worke
 import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { flushRedis } from "../setup.js";
 import {
-    FID, OIDC_CLIENT_PREFIX, cleanupOidc, createOidcAccount, createOidcClient, signHintWithHmac, signHintWithOtherKey, signIdTokenHint,
+    FID, OIDC_CLIENT_PREFIX, cleanupOidc, createOidcAccount, createOidcClient, signHintWithHmac, signHintWithOtherKey, signIdTokenHint, signRawHint,
     unsignedHint, type HintClaims, type OidcAccountFixture, type OidcClientFixture,
 } from "./oidc.fixture.js";
 
@@ -147,6 +147,10 @@ describe("GET /api/oidc/logout: an invalid id_token_hint (AC30)", () => {
         ["aud names no client", (sid) => signIdTokenHint({ ...claimsOf(drp, user, sid), aud: "it_oidc_unknown" })],
         ["iat 25 h ago", (sid) => signIdTokenHint(claimsOf(drp, user, sid), { ageSec: 25 * 3600 })],
         ["another issuer", (sid) => signIdTokenHint(claimsOf(drp, user, sid), { issuer: "https://other.example.test/api/oidc" })],
+        ["a logout_token of ERP (events claim)", (sid) => signRawHint(
+            { sub: user.id, sid, nonce: "n", events: { "http://schemas.openid.net/event/backchannel-logout": {} } }, drp.code, "jti-1",
+        )],
+        ["an ES256 token without nonce", (sid) => signRawHint({ sub: user.id, sid }, drp.code)],
         ["sub of another account", (sid) => signIdTokenHint({ ...claimsOf(drp, user, sid), sub: admin.id })],
         ["sid that names no session", async () => signIdTokenHint(claimsOf(drp, user, "sid-does-not-exist"))],
         ["not a token", async () => "not.a.jwt"],

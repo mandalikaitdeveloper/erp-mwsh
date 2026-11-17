@@ -1,10 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { ResponseRoleListSchema, ResponseRoleSchema } from "../../modules/application/rbac/role/role.schema.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
-import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
+import { processEndSsoSessionsJob } from "../../modules/oidc/queue/sso-end.worker.js";
+import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
+import { createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, flushRedis } from "../setup.js";
 
 const BASE = "/api/app/rbac/roles";
 const PREFIX = `rrt-${Date.now()}`;
@@ -149,5 +152,91 @@ describe("Role routes — behaviour", () => {
         expect((await send("DELETE", `/${system.id}`, superToken)).status).toBe(403);
         const free = await createRoleFixture(PREFIX, "del-free");
         expect((await send("DELETE", `/${free.roleId}`, managerToken)).status).toBe(200);
+    });
+});
+
+// BR21, AC27 (be security F2): an edit of the key list of a Jabatan that adds or removes a satellite key or an
+// `sso:*:access` key ends the satellite sessions of its accounts. The ERP sessions stay.
+describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", () => {
+    const FAMILY = "rolesso0123456789abcdef012345678";
+    let drp: OidcClientFixture;
+
+    beforeEach(async () => {
+        await flushRedis();
+        drp = await createOidcClient(`role${Date.now()}`);
+    });
+    afterEach(async () => {
+        await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
+        await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
+        await prisma.integrationClient.deleteMany({ where: { code: { startsWith: "it_oidc" } } });
+        await prisma.refreshToken.deleteMany({ where: { account: { email: { startsWith: PREFIX } } } });
+    });
+
+    async function holder(key: string, permissions: string[]) {
+        const role = await createRoleFixture(PREFIX, key, { permissions });
+        const accountId = await createAccountFixture(PREFIX, key, role.roleId);
+        await prisma.refreshToken.create({ data: { jti: crypto.randomUUID(), family_id: FAMILY, account_id: accountId, expires_at: new Date(Date.now() + 3_600_000) } });
+        const sid = `sid-role-${key}-${Date.now()}`;
+        await prisma.ssoSession.create({ data: { sid, client_id: drp.clientId, subject: accountId, erp_family_id: FAMILY } });
+        return { roleId: role.roleId, accountId, sid };
+    }
+
+    const endJobs = async () => (await getSsoEndQueue().getJobs(["waiting", "delayed", "active"])).map((job) => job.data);
+
+    test("AC27: removing drp:integration:read queues one end job for B, the DRP session ends, the ERP session stays", async () => {
+        const b = await holder("ac27", ["sso:drp:access", "drp:integration:read", "supplier:read"]);
+
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "supplier:read"] });
+
+        expect(res.status).toBe(200);
+        const jobs = await endJobs();
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0]).toMatchObject({ kind: "account", subject: b.accountId });
+        await processEndSsoSessionsJob({ data: jobs[0] as never });
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: b.sid } })).ended_at).not.toBeNull();
+        expect((await getSsoLogoutQueue().getJob(`sid-${b.sid}`))?.data).toEqual({ sid: b.sid });
+        expect(await prisma.refreshToken.count({ where: { account_id: b.accountId, revoked_at: null } })).toBe(1);
+    });
+
+    test("adding or removing sso:drp:access queues the end job as well", async () => {
+        const added = await holder("add-access", ["supplier:read"]);
+        const removed = await holder("rem-access", ["sso:drp:access"]);
+
+        await send("PUT", `/${added.roleId}/permissions`, superToken, { permissions: ["supplier:read", "sso:drp:access"] });
+        await send("PUT", `/${removed.roleId}/permissions`, superToken, { permissions: [] });
+
+        expect((await endJobs()).map((data) => (data as { subject: string }).subject).sort()).toEqual([added.accountId, removed.accountId].sort());
+    });
+
+    test("an edit that changes no satellite key and no access key queues nothing, even when the Jabatan holds them", async () => {
+        const b = await holder("plain", ["sso:drp:access", "drp:integration:read", "supplier:read"]);
+
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "drp:integration:read", "inventory:fg:read"] });
+
+        expect(res.status).toBe(200);
+        expect(await endJobs()).toEqual([]);
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: b.sid } })).ended_at).toBeNull();
+    });
+
+    test("a refused edit (unknown key) queues nothing", async () => {
+        const b = await holder("refused", ["drp:integration:read"]);
+
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["drp:unknown"] });
+
+        expect(res.status).toBe(422);
+        expect(await endJobs()).toEqual([]);
+    });
+
+    test("C05: a Jabatan with 105 accounts gets one job per account, from one account query", async () => {
+        const role = await createRoleFixture(PREFIX, "many", { permissions: ["drp:integration:read"] });
+        await prisma.account.createMany({
+            data: Array.from({ length: 105 }, (_, index) => ({ email: `${PREFIX}-many-${index}@test.local`, password: "x", status: "ACTIVE" as const, role_id: role.roleId })),
+        });
+
+        const res = await send("PUT", `/${role.roleId}/permissions`, superToken, { permissions: [] });
+
+        expect(res.status).toBe(200);
+        const subjects = new Set((await endJobs()).map((data) => (data as { subject: string }).subject));
+        expect(subjects.size).toBe(105);
     });
 });
