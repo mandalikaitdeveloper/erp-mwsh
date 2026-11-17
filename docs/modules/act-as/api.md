@@ -1,7 +1,7 @@
 # Act-as — API
 
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/act-as/`,
-and the additive fields in `packages/shared/src/user/`) and the route files. This file lists
+and `packages/shared/src/user/act-as-grant.schema.ts`) and the route files. This file lists
 endpoints, guards, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
 
@@ -16,7 +16,7 @@ Two route groups:
 
 | Method | Path | Purpose | Guard | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/user` | Existing list; adds `can_act_as` (BR4, BR5 for the caller) and `has_act_as_grant` (`null` unless the caller is a system account) per row | `user:read` | 200 | 401, 403 | planned |
+| GET | `/api/app/user` | Existing list; each row becomes a `ResponseUserListItemSchema` item with `can_act_as` (BR4, BR5 for the caller) and `has_act_as_grant` (`null` unless the caller is a system account) per row | `user:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/user/:id/act-as-grant` | The grant of one account: `division_ids` and Division names | `user:read` + `requireSystem` | 200 | 401, 403, 404 | planned |
 | PUT | `/api/app/user/:id/act-as-grant` | Set the grant Divisions (replace the set); the activity log entry holds the Division set before and after (S14, Q23) | `user:update` + `requireSystem` | 200 | 401, 403, 404, 409, 422 | planned |
 | DELETE | `/api/app/user/:id/act-as-grant` | Revoke the grant; the activity log entry holds the revoked Division set | `user:update` + `requireSystem` | 200 | 401, 403, 404 | planned |
@@ -81,5 +81,5 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-17 | New `packages/shared/src/act-as/` schemas: grant request and response, status, target query and row, session start request and response | no (new) | [plan](../../plans/2026-11-17-act-as.md) |
-| 2026-11-17 | `ResponseUserSchema` adds `can_act_as` and `has_act_as_grant` | no (additive) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-11-17 | New `packages/shared/src/me/act-as/act-as.schema.ts` (status, target query and row, session start and resume) and `packages/shared/src/user/act-as-grant.schema.ts` (grant request and response, user list item) | no (new) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-11-17 | New `ResponseUserListItemSchema` extends `ResponseUserSchema` with `can_act_as` and `has_act_as_grant`; the list endpoint returns it; `ResponseUserSchema` does not change (plan N1) | no (additive) | [plan](../../plans/2026-11-17-act-as.md) |
