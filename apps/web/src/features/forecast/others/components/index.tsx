@@ -3,7 +3,7 @@ import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
 import { useMemo, useState } from "react";
 import { useAuthQuery } from "@/features/auth/use.auth";
-import { isForecastReportColumnId, withSafetyAdditionColumns } from "@erp/shared/forecast/forecast-report";
+import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { salesHistoryCalculationLabel } from "@/features/forecast/sales-history-view";
 import { Search, Printer, LockOpen } from "lucide-react";
@@ -38,6 +38,8 @@ const STATUS_OPTIONS: Array<{
     { label: "Adjusted", value: "ADJUSTED" },
     { label: "Finalized", value: "FINALIZED" },
 ];
+
+const OTHERS_HIDDEN_REPORT_COLUMN_IDS = ["safety_percentage", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"];
 
 export function ForecastOthersList() {
     usePageTitle("Forecast Others");
@@ -79,7 +81,6 @@ export function ForecastOthersList() {
     const columns = useMemo(
         () => getForecastOthersColumns({
             periods,
-            safetyWindowMonths,
             salesHistoryView,
             salesHistoryLabel,
             onSalesHistoryViewChange: setSalesHistoryView,
@@ -89,10 +90,12 @@ export function ForecastOthersList() {
             onEditBase: (row, period) => setBaseTarget({ row, month: period.month, year: period.year }),
             onResetRow: setResetRow,
         }),
-        [periods, safetyWindowMonths, salesHistoryView, salesHistoryLabel, setSalesHistoryView, table.sortBy, table.sortOrder, table.onSort],
+        [periods, salesHistoryView, salesHistoryLabel, setSalesHistoryView, table.sortBy, table.sortOrder, table.onSort],
     );
 
-    const reportColumnIds = withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+    // Others have no safety stock, so a stale column choice cannot bring a safety column into a report (BR5).
+    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+        .filter((id) => !OTHERS_HIDDEN_REPORT_COLUMN_IDS.includes(id))
         .filter(isForecastReportColumnId);
     // CSV and print show the Sales History months that the screen shows (the display filter).
     const reportQuery = { ...table.queryParams, sales_history_view: salesHistoryView };

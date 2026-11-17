@@ -87,7 +87,7 @@ export function ForecastRmList() {
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
-    const showModel = !table.queryParams.is_others && canShowForecastModel("RM", settings);
+    const showModel = !table.queryParams.is_others && canShowForecastModel(settings);
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
     // The shown Sales History months follow the display filter of Forecast FG (one per-browser
     // preference, changed on the Forecast FG page), not the calculation months of Forecast Settings.

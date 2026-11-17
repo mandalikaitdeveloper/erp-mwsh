@@ -79,6 +79,13 @@ describe("getForecastRmColumns", () => {
         expect(screen.queryByText(/Model ·/)).toBeNull();
     });
 
+    test("shows the RM model with FG Forecast active when the gate allows it (AC2)", () => {
+        const month = { ...rowData.monthly_data[0]!, model_used: "HOLT_WINTERS" as const };
+        const client = new QueryClient();
+        render(<QueryClientProvider client={client}><TestTable showModel fgForecastActive monthlyData={[month]} /></QueryClientProvider>);
+        expect(screen.getAllByText("Model · Holt-Winters")).toHaveLength(1);
+    });
+
     test("keeps independent engine controls when optional planning is absent", () => {
         const client = new QueryClient();
         const view = render(<QueryClientProvider client={client}><TestTable planningMode fgForecastActive={false} /></QueryClientProvider>);

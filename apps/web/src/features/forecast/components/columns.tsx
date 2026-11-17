@@ -164,7 +164,12 @@ export function getForecastColumns({
                 id: "fg_name", enableHiding: false,
                 meta: { label: "Nama FG" },
                 header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-                cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
+                // FG Forecast inactive hides the Forecast column, so the Model label sits under the name, as in the print.
+                cell: ({ row }) => (
+                    <ForecastModelSummary showModel={showModel} months={row.original.monthly_data} labelPosition="below">
+                        <ForecastProductLabel row={row.original} showGroup={false} />
+                    </ForecastModelSummary>
+                ),
             },
             {
                 id: "sales-history",
