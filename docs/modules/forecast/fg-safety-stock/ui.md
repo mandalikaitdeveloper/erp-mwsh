@@ -61,7 +61,7 @@ flowchart LR
 |---|---|---|---|---|---|
 | Forecast FG table | months from `start_month`, `start_year`, and the table horizon (URL `horizon`, else `fg_horizon_months`, else 4) | read the list | `GET /api/app/forecast` (unchanged, `horizon` query) | `forecast:read` | AC16 |
 | Run dialog, toolbar | Horizon default = table horizon; Bulan Mulai, Tahun Mulai | Run Forecast | `POST /api/app/forecast/run` (unchanged) | `forecast:run` | AC20 |
-| Run dialog, completed (global run only) | `horizon`, `start_month`, `start_year` of the submitted run | write them to the URL, page 1 | none (URL) | `forecast:run` | AC18, AC19 |
+| Run dialog, completed (global run only) | `horizon`, `start_month`, `start_year` of the submitted run | write them to the URL, page 1 | none (URL) | `forecast:run` | AC18, AC19, AC22 |
 | Horizon select | table horizon | pick a value: save the shared horizon, then remove the URL `horizon` | `PUT /api/app/forecast/settings/horizon` (unchanged) | `forecast:horizon-settings` | AC21 |
 | Sidebar menu Forecast FG | — | open `/forecast` without `horizon` | none | `forecast:read` | AC16 |
 
@@ -148,6 +148,7 @@ after Safety Stock FC ([api.md](api.md#report-columns)).
 
 - FG Forecast inactive: Forecast FG shows the audit columns (code, name, Sales History with MoM,
   MAPE). The Horizon select is hidden, as before.
-- Settings loading or failed: Forecast FG uses the URL `horizon`, else 4, and the label "Tampil N bln".
+- Settings failed on the first load: the loader still reads the settings, so the route error shows, as before.
+- Settings loading or failed on a later refetch: Forecast FG uses the URL `horizon`, else 4, and the label "Tampil N bln".
 - Mutation pending: the Horizon select is disabled until the save returns.
 - Storage blocked: the display filter works in memory for the page and starts at 3.

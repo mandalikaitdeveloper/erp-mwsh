@@ -11,7 +11,7 @@ After a Run Forecast of 5 months, the Forecast FG table still shows the shared h
 (`components/run-dialog.tsx:61`). The user wants the table to follow a completed global run, for
 the runner only. Other viewers keep the shared horizon.
 
-Design delta: README BR18 (changed), BR21–BR23, AC16 (changed), AC18–AC21, AB7, SOP decisions
+Design delta: README BR18 (changed), BR21–BR23, AC15–AC16 (changed), AC18–AC22, AB7, SOP decisions
 FD04/FA04/FT05; [ui.md → Run horizon on the table](../modules/forecast/fg-safety-stock/ui.md);
 [flow.md → Run horizon on the table](../modules/forecast/fg-safety-stock/flow.md).
 
@@ -47,14 +47,14 @@ The full gate (`frontend-verify`) runs once on the final commit in `branch-finis
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Solo: SA and ARC are one holder; the design commit `9077adf07` is the hand-off | T2 |
 | T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist; BR18, BR21–BR23 and AC16, AC18–AC21, AB7 map to T6–T8 | T3 |
 | T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit = hand-off SHA (no contract lock); next FE | T4 |
-| T6 | fe | FE | api-client | `apps/web/src/features/forecast/forecast.queries.ts`, `apps/web/src/features/forecast/use.forecast.ts`, `apps/web/src/test/forecast/forecast.queries.test.ts`, `apps/web/src/test/forecast/use.forecast.test.tsx` | `frontend-api-client`, `frontend-testing` | FD04, FT05, FT01 | `bun run --cwd apps/web test:logic src/test/forecast/forecast.queries.test.ts src/test/forecast/use.forecast.test.tsx` fails first: no default horizon in the normalized search; URL `horizon` 9 beats the shared 6 (AC16, AB7); `applyRunView` patches horizon, start period, page 1 (AC18); `clearHorizon` removes only `horizon` (AC21). See N1 | T5 |
-| T7 | fe | FE | route | `apps/web/src/app/(application)/forecast/index.tsx` | `frontend-route` | FD04, FD07 | `bun run --cwd apps/web typecheck`; loader prefetch key equals the table query key with a URL horizon (`visual: /forecast?horizon=3` loads without a second list request) | T6 |
-| T8 | fe | FE | ui | `apps/web/src/features/forecast/components/run-dialog.tsx`, `apps/web/src/features/forecast/components/index.tsx`, `apps/web/src/test/forecast/components/run-dialog.test.tsx`, `apps/web/src/test/forecast/components/forecast-list.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | FA04, FT05, FT06, DS-N01 | `bun run --cwd apps/web test:ui src/test/forecast/components/run-dialog.test.tsx src/test/forecast/components/forecast-list.test.tsx` fails first: dialog Horizon default = `horizon` prop (AC20); completed global run calls `onRunCompleted` once with the submitted values, skip details included (AC18); per-FG and failed runs do not (AC19); a saved Horizon pick clears the URL horizon (AC21). See N2 | T7 |
-| T9 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file; ledger row `self-review FE` | T8 |
+| T6 | fe | FE | api-client | `apps/web/src/features/forecast/forecast.queries.ts`, `apps/web/src/features/forecast/use.forecast.ts`, `apps/web/src/test/forecast/forecast.queries.test.ts`, `apps/web/src/test/forecast/use.forecast.test.tsx` | `frontend-api-client`, `frontend-testing` | FD04, FT05, FT01 | `bun run --cwd apps/web test:logic src/test/forecast/forecast.queries.test.ts src/test/forecast/use.forecast.test.tsx` fails first: no default horizon in the normalized search; URL `horizon` 9 beats the shared 6 (AC16, AB7); `applyRunView` patches horizon, start period, page 1 (AC18); `clearHorizon` removes `horizon` and sets page 1, other params kept (AC21); a URL `horizon=4` stays 4 when the shared value turns 6 (AC16); `queryParams`, which CSV and print read (`use.forecast-report.ts:12`), carry the URL horizon and start period (BR18). See N1 | T5 |
+| T7 | fe | FE | route | `apps/web/src/app/(application)/forecast/index.tsx`, `apps/web/src/test/forecast/forecast-route-loader.test.ts` | `frontend-route`, `frontend-testing` | FD04, FD07 | `bun run --cwd apps/web test:logic src/test/forecast/forecast-route-loader.test.ts` fails first (pattern: `src/test/master/exchange-rate/exchange-rate-route-loader.test.ts`): `validateSearch` keeps no default horizon; the loader lists with URL `horizon` 3 over the shared 6, and with the shared 6 without one; its list query key equals `forecastQueries.list(table queryParams)`; a settings failure still rejects; then `bun run --cwd apps/web typecheck` | T6 |
+| T8 | fe | FE | ui | `apps/web/src/features/forecast/components/run-dialog.tsx`, `apps/web/src/features/forecast/components/index.tsx`, `apps/web/src/test/forecast/components/run-dialog.test.tsx`, `apps/web/src/test/forecast/components/forecast-list.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | FA04, FT05, FT06, DS-N01 | `bun run --cwd apps/web test:ui src/test/forecast/components/run-dialog.test.tsx src/test/forecast/components/forecast-list.test.tsx` fails first: dialog Horizon default = `horizon` prop (AC20); completed global run calls `onRunCompleted` once with the submitted values, skip details included (AC18); per-FG and failed runs do not (AC19); a closed dialog whose polling recovers reports once, and a repeated `completed` poll does not report again (AC22); a saved Horizon pick clears the URL horizon and a failed save does not (AC21). See N2 | T7 |
+| T9 | fe | FE | self-review | `docs/reviews/2026-11-17-forecast-run-horizon-display-fe-security.md` | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file; ledger row `self-review FE` | T8 |
 | T10 | fe | FE | hand-off | – | none (hand-off) | – | Inline: commits on `bugfix/forecast-run-horizon-display`; next ARC (records) | T9 |
-| T11 | docs | ARC | docs | `docs/modules/forecast/fg-safety-stock/` (README, ui.md, flow.md), `docs/prd/README.md` | `module-documentation` | – | BR18, BR21–BR23, AC16, AC18–AC21, AB7 status `implemented` with test names; PRD row `implemented`; links resolve; committed before the CODE branch review | T10 |
+| T11 | docs | ARC | docs | `docs/modules/forecast/fg-safety-stock/` (README, ui.md, flow.md), `docs/prd/README.md` | `module-documentation` | – | BR18, BR21–BR23, AC15, AC16, AC18–AC22, AB7 status `implemented` with test names; PRD row `implemented`; links resolve; committed before the CODE branch review | T10 |
 | T12 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T11 |
-| T13 | qa | QA | black box | `docs/qa/2026-11-17-forecast-run-horizon-display.md` → Black box | `frontend-testing` | – | One BB case per AC16, AC18–AC21 and AB7, PASS. Browser cases only after the user says yes (testing policy); without it, the component tests stand as evidence and the gap is stated | T12 |
+| T13 | qa | QA | black box | `docs/qa/2026-11-17-forecast-run-horizon-display.md` → Black box | `frontend-testing` | – | One BB case per AC16, AC18–AC22 and AB7, PASS. Browser cases only after the user says yes (testing policy); without it, the component tests stand as evidence and the gap is stated | T12 |
 | T14 | qa | QA | white box | `docs/qa/2026-11-17-forecast-run-horizon-display.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR18, BR21–BR23 with `path:line` and its test; security evidence PASS; CODE branch review (codex) `APPROVED` | T12 |
 | T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T13, T14 |
 | T16 | qa | QA | hand-off | `docs/qa/2026-11-17-forecast-run-horizon-display.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`; end stop before push | T15 |
@@ -62,10 +62,14 @@ The full gate (`frontend-verify`) runs once on the final commit in `branch-finis
 Notes:
 - N1: The table horizon is `search.horizon ?? sharedHorizon ?? 4`. The table state gets two
   patches: `applyRunView({ horizon, start_month, start_year })` (page 1) and `clearHorizon()`
-  (`horizon: undefined`). Build both from the router `prev` search (L163). The existing test
+  (`horizon: undefined`, page 1; FD04 resets the page on a filter change). Build both from the router `prev` search (L163). The existing test
   "uses the shared horizon … not the URL horizon" is replaced, because BR18 changed.
 - N2: The dialog reports a completed run from the submitted mutation `variables`, once per
-  `jobId`, and only when it has no `fg_slug`. It does not wait for the auto-close timer, so a run
+  `jobId` (a ref holds the reported id), and only when `variables.fg_slug` is empty. It reads the
+  submitted body, not the current `fg_slug` prop, because one dialog instance serves the toolbar
+  and the rows. The report is one effect on the polled job state: the FT05 exception in the module
+  README → SOP decisions. The dialog stays mounted while closed, so it keeps polling; leaving the
+  page unmounts it and drops the job (BR21). It does not wait for the auto-close timer, so a run
   with skip details also updates the table. The page passes `onRunCompleted={table.applyRunView}`
   and `horizon={table.horizon}`. The Horizon select calls `table.clearHorizon()` in the
   mutation's `onSuccess`, so a failed save keeps the URL.
@@ -74,7 +78,7 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| fe | claude:opus-5.5 (this session) | `bugfix/forecast-run-horizon-display` | `apps/web/src/features/forecast/`, `apps/web/src/app/(application)/forecast/`, `apps/web/src/test/forecast/` | `apps/api/`, `packages/` |
+| fe | claude:opus-5.5 (this session) | `bugfix/forecast-run-horizon-display` | `apps/web/src/features/forecast/`, `apps/web/src/app/(application)/forecast/`, `apps/web/src/test/forecast/`, the T9 evidence file `docs/reviews/2026-11-17-forecast-run-horizon-display-fe-security.md` | `apps/api/`, `packages/` |
 | docs | plan owner (this session) | `bugfix/forecast-run-horizon-display`, after T10 | `docs/modules/forecast/fg-safety-stock/`, `docs/prd/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
 | qa | this session (solo) | `bugfix/forecast-run-horizon-display`, after T12 | `docs/qa/2026-11-17-forecast-run-horizon-display.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
@@ -93,7 +97,7 @@ Notes:
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Positions: `SA=kujangga; ARC=kujangga; BE=n/a; FE=kujangga; QA=kujangga`
-- QA report: `docs/qa/2026-11-17-forecast-run-horizon-display.md` (AC16, AC18–AC21, AB7)
+- QA report: `docs/qa/2026-11-17-forecast-run-horizon-display.md` (AC16, AC18–AC22, AB7)
 - Contract SHA: `n/a` (no contract lock)
 - Fork SHA (track worktrees start here): `n/a` (inline)
 - Base commit: `PENDING`
