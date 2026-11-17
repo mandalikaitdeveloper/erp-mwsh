@@ -48,8 +48,9 @@ valid PKCE request. The library also owns the login interaction, which ERP web a
 9. ERP offers RP-Initiated Logout 1.0 at `/api/oidc/logout`. The post-logout target must have the
    origin of the client's `sso_launch_url`, so no new column is needed.
 
-Consequence: a new DRP key needs an ERP release first. A Jabatan change already ends the
-satellite sessions (BR13), so a permission change reaches DRP at once.
+Consequence: a new DRP key needs an ERP release first. A change of an account's Jabatan ends its
+satellite sessions (BR13), and an edit of a Jabatan's satellite or app-access keys ends the satellite
+sessions of its accounts (BR21), so a permission change reaches DRP at once.
 
 ## Consequences
 
