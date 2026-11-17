@@ -34,7 +34,7 @@ export function useActAsSession() {
     const begin = async (response: ResponseActAsSessionDTO): Promise<void> => {
         const token = response.tokens.accessToken;
         try {
-            const me = await qc.fetchQuery(authQueries.me(token));
+            const me = await qc.query(authQueries.me(token));
             store.set(beginActAsAtom, {
                 user: me.account,
                 token,
