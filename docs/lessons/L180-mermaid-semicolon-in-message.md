@@ -17,7 +17,7 @@ Never write a semicolon in Mermaid diagram text; use a comma or the word then.
 
 ## Guard
 
-None yet. Follow-up on a `docs/` branch with a reviewer of another model family. There, `render-board.ts` fails on a semicolon inside a Mermaid block. `module-documentation` also gets this rule. Until then, scan each Mermaid block for `;` before the commit.
+None yet. The user declined a separate guard branch (2026-11-17). Scan each Mermaid block for `;` before the commit, then look at the rendered board.
 
 ## Evidence
 

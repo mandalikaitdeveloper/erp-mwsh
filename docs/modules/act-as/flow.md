@@ -55,11 +55,22 @@ sequenceDiagram
 description with `[act-as <target email>] ` (BR12). The 255-character limit still applies; the
 prefix comes first, so a long description loses its end, not the prefix.
 
-Callers that pass an email explicitly (`logActivityFor`, `logActivityForTransaction`) take the
-same identity from the request user. Today these are in `forecast` (reset helpers and the two
-run workers, through the job payload), `purchase/po/receipt`, and `me/sso`
-(`grep -rn "logActivityFor" apps/api/src/modules`, 2026-11-17). Business records keep the
-target's identity (for example `created_by`): that is the purpose of act-as (Q18).
+One audit identity serves every logging path. It is built from the request user: `email` is
+`act.email` when `act` is set, else `user.email`; `actAsTargetEmail` is the target's email in
+act-as, else absent. The activity logger applies BR12 from this identity.
+
+- `logActivity(c, …)` builds it from `c.get("user")`.
+- `logActivityFor` and `logActivityForTransaction` take the identity instead of a bare email
+  where a request user exists. Callers today: `forecast/internal/forecast.reset.shared.ts`,
+  `forecast/rm/internal/rm-forecast.reset.shared.ts`, `purchase/po/receipt/receipt.service.ts`,
+  and `me/sso/sso.service.ts` (`grep -rn "logActivityFor" apps/api/src/modules`, 2026-11-17).
+  Login, logout, OIDC, and the integration API have no act-as session and keep a bare email.
+- Queued work: the forecast run job payloads keep `actorEmail` (the real actor) and add an
+  optional `actAsTargetEmail`. The workers (`forecast/run/queue/run.worker.ts:40-43`,
+  `forecast/rm/run/queue/run.worker.ts`) pass both to the logger.
+
+Business records keep the target's identity (for example `created_by`): that is the purpose of
+act-as (Q18).
 
 ## Jobs and cross-module calls
 

@@ -29,6 +29,11 @@ flowchart LR
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/user` (`app/(application)/user/index.tsx`) | Manage User: full list, or the target view of BR13 | `user:read`, or an act-as capability (`can_start` of `GET /api/app/me/act-as`) | Atur act-as (`user:update` + system account), Act-as (grant or system account) | planned |
+
+Two gates change for the target view (BR13). Both are UX only; the API guards stay the authority:
+
+- The route `beforeLoad` of `/user` passes when the user holds `user:read`, or when `can_start` is true. It loads the full list only with `user:read`; otherwise it loads the target list.
+- The sidebar item "Manajemen User" (`components/layout/sidebar.config.ts`, today `perm: user:read`) shows on the same condition. The app shell reads `GET /api/app/me/act-as` once after the session bootstrap.
 | App shell (`components/layout/topbar.tsx` area) | Act-as banner on every screen during act-as | any session in act-as | Kembali ke akun saya | planned |
 
 ## Elements
@@ -150,8 +155,12 @@ Actors from `README.md` → Actors and permissions. "Grantee" holds a grant; "Ad
   guards use the target's permissions (BR6). Navigate to `/`.
 - Reload: after the own session bootstraps, `GET /api/app/me/act-as` shows an active session;
   `POST /api/app/me/act-as/session/resume` returns a new act-as token (user decision Q19).
-- A 401 with `ACT_AS_ENDED`: drop the act-as token, restore the own user, clear the query cache,
-  toast "Sesi act-as berakhir", navigate to `/user`. Never run the refresh flow for it.
+- While the act-as token is in use, `apiFetch` never runs the refresh flow and never retries.
+  It checks this before the refresh step of `requestWithAuth` (`apps/web/src/lib/api.ts:143`).
+  Any 401 then ends the act-as session in the web app and throws the original error. The
+  request is not sent again, so a write never repeats under the actor's own identity.
+- Ending in the web app: drop the act-as token, restore the own user, clear the query cache,
+  toast "Sesi act-as berakhir", navigate to `/user`.
 - At `expires_at`, the app ends the session the same way and calls
   `DELETE /api/app/me/act-as/session` with the own token (BR11 end entry).
 - A 403 with `ACT_AS_BLOCKED`: toast "Aksi ini tidak tersedia saat act-as". The session stays.

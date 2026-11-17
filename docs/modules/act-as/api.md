@@ -18,22 +18,37 @@ Two route groups:
 |---|---|---|---|---|---|---|
 | GET | `/api/app/user` | Existing list; adds `can_act_as` (BR4, BR5 for the caller) and `has_act_as_grant` (`null` unless the caller is a system account) per row | `user:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/user/:id/act-as-grant` | The grant of one account: `division_ids` and Division names | `user:read` + `requireSystem` | 200 | 401, 403, 404 | planned |
-| PUT | `/api/app/user/:id/act-as-grant` | Set the grant Divisions (replace the set) | `user:update` + `requireSystem` | 200 | 401, 403, 404, 409, 422 | planned |
-| DELETE | `/api/app/user/:id/act-as-grant` | Revoke the grant | `user:update` + `requireSystem` | 200 | 401, 403, 404 | planned |
+| PUT | `/api/app/user/:id/act-as-grant` | Set the grant Divisions (replace the set); the activity log entry holds the Division set before and after (S14, Q23) | `user:update` + `requireSystem` | 200 | 401, 403, 404, 409, 422 | planned |
+| DELETE | `/api/app/user/:id/act-as-grant` | Revoke the grant; the activity log entry holds the revoked Division set | `user:update` + `requireSystem` | 200 | 401, 403, 404 | planned |
 | GET | `/api/app/me/act-as` | `can_start` (the caller has a grant with at least one Division, or is a system account) and the active `session` (target, `started_at`, `expires_at`) or `null` | authenticated-only | 200 | 401 | planned |
-| GET | `/api/app/me/act-as/targets` | Eligible targets of the caller (BR4, BR5), paged, `search` on name and email | authenticated-only; 403 when `can_start` is false | 200 | 401, 403 | planned |
-| POST | `/api/app/me/act-as/session` | Start act-as on `target_account_id`; replaces an active session of the caller (Q20); returns the act-as access token and `expires_at` | authenticated-only; own token only | 201 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19) | authenticated-only; own token only | 200 | 401, 404 | planned |
+| GET | `/api/app/me/act-as/targets` | Eligible targets of the caller (BR4, BR5), paged, `search` on name and email | `requireActAsCapability` | 200 | 401, 403 | planned |
+| POST | `/api/app/me/act-as/session` | Start act-as on `target_account_id`; replaces an active session of the caller (Q20); returns the act-as access token and `expires_at` | `requireActAsCapability`; own token only | 201 | 401, 403, 404, 422 | planned |
+| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19) | `requireActAsCapability`; own token only | 200 | 401, 403, 404 | planned |
 | DELETE | `/api/app/me/act-as/session` | End the caller's active session | authenticated-only; own token or act-as token | 200 | 401 | planned |
 
 "Own token only": an act-as token gets 403 `ACT_AS_BLOCKED` (ASSUMPTION A1, no nesting).
+
+`requireActAsCapability` is an explicit middleware on these three routes. It reads the database:
+the caller holds a grant with at least one Division, or holds a system Position. Otherwise it
+answers 403 `ACT_AS_NOT_ELIGIBLE`. The `me/` folder is outside the BSEC001 scan
+(`scripts/check-security-quality.ts:24-25`), so this guard and its 401/403 route tests carry
+S01 for these routes. The services then scope every row to BR4 or BR5 (S05).
+
+## Target row
+
+| Field | Source |
+|---|---|
+| `id`, `email` | `Account` |
+| `name` | `User.first_name` and `User.last_name` |
+| `role_name` | the target's Role: Division name and Position name, as Manage User shows a Jabatan today |
+| `division_name` | `Role.division.name` |
 
 ## Guards that change existing routes
 
 | Guard | Where | Rule | Status |
 |---|---|---|---|
 | Act-as resolution in `authenticate` | every route with `authenticate` | A token with the actor claim is checked against Redis and the database (BR10). On success, `c.get("user")` holds the target's id, email, Role, and the target's permission keys read from the database (BR6), `is_system: false`, plus the actor (`act`). On failure: 401 `ACT_AS_ENDED` | planned |
-| `forbidActAs` | PO `submit`, `approve`, `request-correction`; candidate work-order `approve` and `approve-bulk` (3 categories each); QC handover `POST /`, `submit`, `approve-qc`, `approve-rm`, `receive` | BR7: 403 `ACT_AS_BLOCKED` before the handler | planned |
+| `forbidActAs` | PO `submit`, `approve`, `request-correction`; candidate work-order `approve` and `approve-bulk` (3 categories each); QC handover `POST /`, `submit`, `approve-qc`, `approve-rm`, `reject`, `receive` | BR7: 403 `ACT_AS_BLOCKED` before the handler | planned |
 | `forbidActAs` | every write under `/api/app/me` except `DELETE /me/act-as/session`; `POST /api/app/me/sso/authorize` | BR8: 403 `ACT_AS_BLOCKED` | planned |
 | Refresh | `POST /api/auth/refresh` | An act-as token is never refreshed; its expiry is the session `expires_at` (BR9). The refresh cookie stays the actor's own | planned |
 

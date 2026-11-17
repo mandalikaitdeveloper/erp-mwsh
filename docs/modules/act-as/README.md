@@ -63,8 +63,8 @@ activity log names the real actor.
 - Affected: the QC handover print fills five signature slots from actor names: `CREATED_BY`,
   `QC_APPROVER`, `RM_APPROVER`, `SURRENDERED_BY`, `RECEIVED_BY`
   (`packages/shared/src/qc/handover/handover.schema.ts:28`, `apps/api/src/modules/application/qc/handover/handover.service.ts:855-861`).
-  The routes that set them: `POST /`, `/:slug/submit`, `/:slug/approve-qc`, `/:slug/approve-rm`,
-  `/:slug/receive` (`qc/handover/handover.route.ts:57-74`).
+  The routes that set them, or decide a stage: `POST /`, `/:slug/submit`, `/:slug/approve-qc`,
+  `/:slug/approve-rm`, `/:slug/reject`, `/:slug/receive` (`qc/handover/handover.route.ts:57-74`).
 - Affected: self-service writes under `/me` (profile, photo, password, address, signature,
   SSO authorize) have no `requirePerm` and act on the token's account
   (`apps/api/src/modules/application/me/me.route.ts:24-38`, `me/address/address.route.ts:20-39`,
@@ -124,7 +124,7 @@ Out of scope:
 | BR4 | A grantee may act as an account only when that account is active, is not a system account, is not the grantee, has a Position `rank` larger than the grantee's `rank`, and sits in a Division that BR3 covers. A grantee or target without a `rank` matches nothing. | User Q6; `approval-hierarchy.ts:59-60` | service | planned |
 | BR5 | A system account may act as any active non-system account without a grant. It may never act as a system account. | User Q11 | service | planned |
 | BR6 | During act-as, every permission check uses the permission keys of the target's Jabatan, and the session is not a system session. | User Q1, Q10 | token, middleware | planned |
-| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: PO submit, approve, request-correction; candidate work-order approve and approve-bulk; QC handover create, submit, approve-qc, approve-rm, receive). | User Q10; findings | middleware or route guard | planned |
+| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: PO submit, approve, request-correction; candidate work-order approve and approve-bulk; QC handover create, submit, approve-qc, approve-rm, reject, receive). | User Q10; findings | middleware or route guard | planned |
 | BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | planned |
 | BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | planned |
 | BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | planned |
@@ -198,8 +198,9 @@ change, and an auth change).
 |---|---|---|
 | S02 | The audit of act-as uses the normal activity log with the real actor's email | User decisions Q4, Q13; accepted risk R1 below |
 | S05 | The act-as scope comes from the grant and the Division tree in the database on every request | BR10; `role-assignment.ts:38-46` |
-| S01 | The session and target routes live under `me/act-as/` as authenticated-only routes; the grant routes keep `requirePerm(user:read / user:update)` and add `requireSystem` | The session scope comes only from the token account's grant or system Position; BR1 needs a system account, which no permission key can express |
+| S01 | The session and target routes live under `me/act-as/` with an explicit `requireActAsCapability` guard (except `GET /me/act-as` and `DELETE /me/act-as/session`, which read or end only the caller's own session); the grant routes keep `requirePerm(user:read / user:update)` and add `requireSystem` | The target list returns other accounts, so a folder exception alone is not enough (DESIGN r1 F5); BR1 needs a system account, which no permission key can express |
 | S14 | Approvals, approval-flow starts, print signature actions, and target self-service writes are refused during act-as (`forbidActAs`) | BR7, BR8; an actor cannot decide a document under another identity |
+| S14 | Grant and revoke: `requireSystem` replaces a dedicated permission key; no reason field (approved exception, Q23); the activity log entry records the Division set before and after | The user chose fewer controls; only system accounts can grant, and the before/after set stays in the log |
 | D13 | The grant PUT replaces the Division set in one transaction after a row lock on the grantee account | Two parallel saves end with one complete set |
 | D11 | Grant rows are hard deleted; sessions live in Redis with a TTL | ASSUMPTION A3; `data.md` → Delete strategy |
 | H06 | `ResponseUserSchema` changes are additive (`can_act_as`, `has_act_as_grant`) | Existing clients keep working |
@@ -255,6 +256,7 @@ Accepted risks (user decisions, Session 2026-11-17):
 - Q20: A new start while a session is active? → A: the old session is replaced and ended. (user)
 - Q21: How is the end of an expired session logged? → A: the start entry holds the end time; the open app logs the end. BR11 changed accordingly. (user)
 - Q22: Should DEV see which accounts hold a grant? → A: yes, an "Act-as" badge on the row, for system accounts only. (user)
+- Q23: Must DEV give a reason to grant or revoke (S14)? → A: no; record the S14 exception and log the Division set before and after. (user)
 
 ### Assumptions
 

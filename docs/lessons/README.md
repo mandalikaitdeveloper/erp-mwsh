@@ -208,3 +208,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L178 | 2026-11-17 | docs | After a rule change, grep the module README for its term and fix every AC with the old behavior. | business rule, acceptance criteria, discovery, delta, contradiction, Standard | active |
 | L179 | 2026-11-17 | frontend | Read the backend enqueue code before keying on a job id; a deterministic id needs a per-submission key. | bullmq, jobId, dedupe, ref guard, run status, cache, polling, forecast | active |
 | L180 | 2026-11-17 | docs | Never write a semicolon in Mermaid diagram text; use a comma or the word then. | mermaid, semicolon, sequenceDiagram, syntax-error, design-board, flow.md | active |
+| L181 | 2026-11-17 | security | To list the routes or callers a guard must cover, read every write route and caller, never a verb grep. | guard, route-list, caller, grep, act-as, design, forbidActAs, apiFetch | active |
