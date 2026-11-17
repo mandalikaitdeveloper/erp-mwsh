@@ -1,0 +1,48 @@
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ApiClientError } from "@/lib/api";
+import type {
+    QueryActAsTargetDTO,
+    RequestActAsSessionStartDTO,
+    ResponseActAsSessionDTO,
+    ResponseActAsSessionEndDTO,
+} from "@erp/shared/me/act-as/act-as.schema";
+import { ACT_AS_KEY, actAsQueries } from "./act-as.queries";
+import * as actAsService from "./act-as.service";
+
+// READ
+export function useActAsStatus(enabled = true) {
+    const options = actAsQueries.status();
+    return useQuery({ queryKey: options.queryKey, queryFn: enabled ? options.queryFn : skipToken });
+}
+
+export function useActAsTargets(params: QueryActAsTargetDTO, enabled = true) {
+    const options = actAsQueries.targets(params);
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: enabled ? options.queryFn : skipToken,
+        staleTime: options.staleTime,
+    });
+}
+
+// ACTION — start, resume, end. Token handling lives in `use.act-as-session.ts`.
+export function useActionActAs() {
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: [ACT_AS_KEY], type: "all" });
+
+    const start = useMutation<ResponseActAsSessionDTO, ApiClientError, RequestActAsSessionStartDTO>({
+        mutationKey: [ACT_AS_KEY, "start"],
+        mutationFn: (body) => actAsService.startSession(body),
+        onSuccess: () => void invalidate(),
+    });
+    const resume = useMutation<ResponseActAsSessionDTO, ApiClientError, void>({
+        mutationKey: [ACT_AS_KEY, "resume"],
+        mutationFn: () => actAsService.resumeSession(),
+    });
+    const end = useMutation<ResponseActAsSessionEndDTO, ApiClientError, void>({
+        mutationKey: [ACT_AS_KEY, "end"],
+        mutationFn: () => actAsService.endSession(),
+        onSuccess: () => void invalidate(),
+    });
+
+    return { start, resume, end };
+}

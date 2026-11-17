@@ -26,6 +26,8 @@ vi.mock("@/features/purchase/po/use.po", () => ({
     usePendingApprovalCount: () => ({ count: null }),
 }));
 vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div> }));
+// The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
+vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));
 
 beforeEach(() => { localStorage.clear(); });
 

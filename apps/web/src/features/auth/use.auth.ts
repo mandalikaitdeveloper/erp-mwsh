@@ -2,16 +2,21 @@
 // Hook split per frontend-dev-flow: READ / WRITE / ACTION / wrapper.
 // useAuthDetail & useAuthTableState = N/A for auth.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiClientError } from "@/lib/api";
+import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import { useActionActAs } from "@/features/me/act-as/use.act-as";
+import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
 import { dedupRefresh } from "./auth.refresh-lock";
 import {
-  accessTokenAtom,
   clearSessionAtom,
   currentUserAtom,
+  effectiveTokenAtom,
+  endActAsAtom,
+  isActAsAtom,
   isAuthenticatedAtom,
   setSessionAtom,
   setTokensAtom,
@@ -23,9 +28,9 @@ import type {
   ResponseRefreshDTO,
 } from "./auth.schema";
 
-/** READ — current user (/me), enabled when an access token exists. */
+/** READ — current user (/me), enabled when an access token exists. Reads the act-as token during act-as. */
 export const useAuth = () => {
-  const accessToken = useAtomValue(accessTokenAtom);
+  const accessToken = useAtomValue(effectiveTokenAtom);
   return useQuery(authQueries.me(accessToken));
 };
 
@@ -51,6 +56,8 @@ export const useFormAuth = () => {
       // Drop any prior user's personal caches so a new login never sees stale data.
       qc.removeQueries({ queryKey: ["me"] });
       qc.removeQueries({ queryKey: ["me.address"] });
+      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
     },
   });
 
@@ -63,6 +70,8 @@ export const useActionAuth = () => {
   const setTokens = useSetAtom(setTokensAtom);
   const clearSession = useSetAtom(clearSessionAtom);
   const navigate = useNavigate();
+  const store = useStore();
+  const { end: endActAs } = useActionActAs();
 
   const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
     mutationKey: ["auth.refresh"],
@@ -79,13 +88,22 @@ export const useActionAuth = () => {
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({
     mutationKey: ["auth.logout"],
-    mutationFn: () => authService.logout(),
+    mutationFn: async () => {
+      // Logout during act-as ends the server session first, with the own token (best effort).
+      if (store.get(isActAsAtom)) {
+        store.set(endActAsAtom);
+        await endActAs.mutateAsync().catch(() => undefined);
+      }
+      return authService.logout();
+    },
     onSettled: () => {
       clearSession();
       qc.removeQueries({ queryKey: ["auth.me"] });
       // Personal caches are user-scoped only by login/logout — clear them here too.
       qc.removeQueries({ queryKey: ["me"] });
       qc.removeQueries({ queryKey: ["me.address"] });
+      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
       void navigate({ to: "/login" });
     },
   });

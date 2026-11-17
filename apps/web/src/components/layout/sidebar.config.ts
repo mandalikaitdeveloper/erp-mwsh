@@ -70,6 +70,8 @@ export type SidebarItemConfig = {
   perm?: PermissionKey | PermissionKey[];
   /** Every listed permission is required in addition to the existing any-of `perm` gate. */
   allOf?: readonly PermissionKey[];
+  /** The item also shows when the caller can start act-as (`can_start`), without `perm` (BR13, UX only). */
+  orActAsStart?: boolean;
   items?: SidebarItemConfig[];
 };
 
@@ -603,6 +605,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/user",
         icon: Users,
         perm: PERMISSIONS.user.read,
+        orActAsStart: true,
       },
       {
         title: "Struktur Organisasi",
@@ -710,9 +713,14 @@ export function isSidebarLeafActive(item: SidebarItemConfig, pathname: string, s
 /** Predicate supplied by the caller (wraps `usePermissions().hasAny`). */
 export type PermPredicate = (perm: PermissionKey | PermissionKey[]) => boolean;
 
-function isItemAllowed(item: SidebarItemConfig, can: PermPredicate): boolean {
+export interface SidebarFilterOptions {
+  /** `can_start` of the act-as status: opens items marked `orActAsStart`. */
+  canStartActAs?: boolean;
+}
+
+function isItemAllowed(item: SidebarItemConfig, can: PermPredicate, options: SidebarFilterOptions): boolean {
   return (
-    (item.perm === undefined || can(item.perm)) &&
+    (item.perm === undefined || can(item.perm) || (item.orActAsStart === true && options.canStartActAs === true)) &&
     (item.allOf === undefined || item.allOf.every((key) => can(key)))
   );
 }
@@ -739,6 +747,7 @@ export function filterSidebarItems(
   items: SidebarItemConfig[],
   can: PermPredicate,
   fgForecastActive = false,
+  options: SidebarFilterOptions = {},
 ): SidebarItemConfig[] {
   const kept: SidebarItemConfig[] = [];
 
@@ -747,11 +756,11 @@ export function filterSidebarItems(
       kept.push(item);
       continue;
     }
-    if (!isItemAllowed(item, can)) continue;
+    if (!isItemAllowed(item, can, options)) continue;
     if (fgForecastActive && item.rmPlanningGroup === "ALL") continue;
 
     if (item.items?.length) {
-      const children = filterSidebarItems(item.items, can, fgForecastActive);
+      const children = filterSidebarItems(item.items, can, fgForecastActive, options);
       if (children.some((c) => c.url || c.items?.length)) {
         kept.push({
           ...item,
@@ -800,11 +809,12 @@ export function filterSidebarGroups(
   groups: SidebarGroupConfig[],
   can: PermPredicate,
   fgForecastActive = false,
+  options: SidebarFilterOptions = {},
 ): SidebarGroupConfig[] {
   return groups
     .map((group) => ({
       ...group,
-      items: filterSidebarItems(group.items, can, fgForecastActive),
+      items: filterSidebarItems(group.items, can, fgForecastActive, options),
     }))
     .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }

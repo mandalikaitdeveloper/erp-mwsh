@@ -1,0 +1,36 @@
+import { apiFetch } from "@/lib/api";
+import type { PaginatedResponse } from "@erp/shared";
+import {
+    ResponseActAsSessionSchema,
+    ResponseActAsStatusSchema,
+    type QueryActAsTargetDTO,
+    type RequestActAsSessionStartDTO,
+    type ResponseActAsSessionDTO,
+    type ResponseActAsSessionEndDTO,
+    type ResponseActAsStatusDTO,
+    type ResponseActAsTargetDTO,
+} from "@erp/shared/me/act-as/act-as.schema";
+
+const BASE = "/me/act-as";
+
+// Responses with dates are parsed, so `started_at` and `expires_at` are real Date objects.
+export const status = async (): Promise<ResponseActAsStatusDTO> =>
+    ResponseActAsStatusSchema.parse(await apiFetch<unknown>(BASE));
+
+export const listTargets = (
+    params: QueryActAsTargetDTO,
+): Promise<PaginatedResponse<ResponseActAsTargetDTO, QueryActAsTargetDTO>> =>
+    apiFetch<PaginatedResponse<ResponseActAsTargetDTO, QueryActAsTargetDTO>>(`${BASE}/targets`, {
+        searchParams: params,
+    });
+
+export const startSession = async (body: RequestActAsSessionStartDTO): Promise<ResponseActAsSessionDTO> =>
+    ResponseActAsSessionSchema.parse(
+        await apiFetch<unknown>(`${BASE}/session`, { method: "POST", json: body }),
+    );
+
+export const resumeSession = async (): Promise<ResponseActAsSessionDTO> =>
+    ResponseActAsSessionSchema.parse(await apiFetch<unknown>(`${BASE}/session/resume`, { method: "POST" }));
+
+export const endSession = (): Promise<ResponseActAsSessionEndDTO> =>
+    apiFetch<ResponseActAsSessionEndDTO>(`${BASE}/session`, { method: "DELETE" });

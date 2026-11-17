@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { useAtomValue } from "jotai";
+import { actAsCanStartAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -13,16 +15,17 @@ export function useNavigation() {
     const { data: settings } = useGlobalSettings(hasAny([PERMISSIONS.forecastRm.read]));
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const { poApprovalEnabled } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
+    const canStartActAs = useAtomValue(actAsCanStartAtom) === true;
     const { count: pendingCount } = usePendingApprovalCount(hasAny(anyPurchaseApprovePermission()));
 
     return useMemo(() => {
         const can = (perm: PermissionKey | PermissionKey[]) =>
             hasAny(Array.isArray(perm) ? perm : [perm]);
         return {
-            sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive), {
+            sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs }), {
                 approvalEnabled: poApprovalEnabled, pendingCount,
             }),
             accountItems: filterSidebarItems(ACCOUNT_MENU_ITEMS, can),
         };
-    }, [hasAny, fgForecastActive, poApprovalEnabled, pendingCount]);
+    }, [hasAny, fgForecastActive, poApprovalEnabled, pendingCount, canStartActAs]);
 }

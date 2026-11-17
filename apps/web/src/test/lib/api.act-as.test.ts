@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
+import { jotaiStore } from "@/lib/store";
+import { registerAuthBridge } from "@/features/auth/auth.bridge";
+import * as authService from "@/features/auth/auth.service";
+import {
+  accessTokenAtom,
+  actAsSessionAtom,
+  actAsTokenAtom,
+  beginActAsAtom,
+  clearSessionAtom,
+  endActAsAtom,
+  currentUserAtom,
+} from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+
+const OWN_USER: AuthUser = {
+  id: "own",
+  email: "budi@example.test",
+  status: "ACTIVE",
+  role: "manager",
+  permissions: [],
+  profile: { first_name: "Budi", last_name: null, photo: null },
+};
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function authHeader(fetchMock: ReturnType<typeof vi.spyOn>, call: number): string | undefined {
+  const init = fetchMock.mock.calls[call]?.[1] as RequestInit | undefined;
+  return (init?.headers as Record<string, string> | undefined)?.Authorization;
+}
+
+function startActAs(token = "ACT-TOKEN"): void {
+  jotaiStore.set(beginActAsAtom, {
+    user: { ...OWN_USER, id: "t1", email: "sari@example.test", role: "staff" },
+    token,
+    session: {
+      target: { id: "t1", email: "sari@example.test", name: "Sari" },
+      started_at: new Date("2026-11-17T09:00:00.000Z"),
+      expires_at: new Date("2026-11-17T10:00:00.000Z"),
+    },
+  });
+}
+
+beforeEach(() => {
+  registerAuthBridge();
+  jotaiStore.set(accessTokenAtom, "OWN-TOKEN");
+  jotaiStore.set(currentUserAtom, OWN_USER);
+});
+
+afterEach(() => {
+  jotaiStore.set(clearSessionAtom);
+  vi.restoreAllMocks();
+});
+
+describe("apiFetch with an act-as token (DESIGN r1 F1)", () => {
+  it("sends the act-as token instead of the own token", async () => {
+    startActAs();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, { status: "success", data: {} }));
+
+    await apiFetch("/ping");
+
+    expect(authHeader(fetchMock, 0)).toBe("Bearer ACT-TOKEN");
+  });
+
+  it("never refreshes and never retries a 401; it ends the act-as session and throws the original error", async () => {
+    startActAs();
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(jsonResponse(401, { success: false, code: "ACT_AS_ENDED", message: "Act-as ended" }));
+
+    const error = await apiFetch("/ping").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect((error as ApiClientError).status).toBe(401);
+    expect((error as ApiClientError).message).toBe("Act-as ended");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
+    expect(jotaiStore.get(actAsSessionAtom)).toBeNull();
+    expect(jotaiStore.get(currentUserAtom)).toEqual(OWN_USER);
+    expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
+  });
+
+  it("does not repeat a write under the own identity after a 401", async () => {
+    startActAs();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(apiFetch("/orders", { method: "POST", json: { qty: 1 } })).rejects.toBeInstanceOf(ApiClientError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies the same rule to apiFetchBlob", async () => {
+    startActAs();
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(apiFetchBlob("/export")).rejects.toBeInstanceOf(ApiClientError);
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
+  });
+
+  it("keeps a non-401 error from ending the session", async () => {
+    startActAs();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(403, { code: "ACT_AS_BLOCKED", message: "blocked" }));
+
+    await expect(apiFetch("/me", { method: "PATCH", json: {} })).rejects.toBeInstanceOf(ApiClientError);
+
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+});
+
+describe("apiFetch with the own token (no regression)", () => {
+  it("still refreshes once and retries once on a 401", async () => {
+    vi.spyOn(authService, "refresh").mockResolvedValue({
+      accessToken: "OWN-TOKEN-2",
+      refreshToken: "r",
+      accessTokenExpiresIn: 60,
+      refreshTokenExpiresIn: 600,
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { message: "expired" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { ok: 1 } }));
+
+    const data = await apiFetch<{ ok: number }>("/ping");
+
+    expect(data).toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authHeader(fetchMock, 0)).toBe("Bearer OWN-TOKEN");
+    expect(authHeader(fetchMock, 1)).toBe("Bearer OWN-TOKEN-2");
+  });
+});
+
+describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {
+  const blocked = () => jsonResponse(403, { success: false, code: "ACT_AS_BLOCKED", message: "Action blocked during act-as" });
+
+  it("shows the Indonesian toast, keeps the session, and throws the 403", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(blocked());
+
+    const error = await apiFetch("/purchase/po/x/approve", { method: "POST" }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect((error as ApiClientError).status).toBe(403);
+    expect((error as ApiClientError).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+    expect(ACT_AS_BLOCKED_MESSAGE).toBe("Aksi ini tidak tersedia saat act-as");
+    expect(jotaiStore.get(errorAtom).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+
+  it("applies the same rule to apiFetchBlob", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(blocked());
+
+    await expect(apiFetchBlob("/export")).rejects.toMatchObject({ message: ACT_AS_BLOCKED_MESSAGE });
+
+    expect(jotaiStore.get(errorAtom).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+  });
+
+  it("leaves another 403 untouched", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(403, { success: false, code: "FORBIDDEN", message: "Permission required: po:read" }));
+
+    await expect(apiFetch("/po")).rejects.toMatchObject({ message: "Permission required: po:read" });
+
+    expect(jotaiStore.get(errorAtom).message).toBe("");
+  });
+});
+
+describe("a late 401 of an ended act-as session (F2)", () => {
+  it("does not end a newer session: start A, end A, start B, late 401 of A, B stays", async () => {
+    startActAs("ACT-TOKEN-A");
+    let resolveA: (res: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveA = resolve; }));
+
+    const pending = apiFetch("/slow").catch((e: unknown) => e);
+    jotaiStore.set(endActAsAtom);
+    startActAs("ACT-TOKEN-B");
+    resolveA(jsonResponse(401, { message: "Act-as ended" }));
+
+    expect(await pending).toBeInstanceOf(ApiClientError);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
+    expect(jotaiStore.get(actAsSessionAtom)).not.toBeNull();
+  });
+});

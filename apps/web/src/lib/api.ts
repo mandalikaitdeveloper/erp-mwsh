@@ -56,7 +56,20 @@ export interface AuthBridge {
   onAuthFail: () => void
   /** Backend `requireActive` rejected a non-ACTIVE account (403). Clear session + redirect. */
   onAccountInactive: () => void
+  /**
+   * True while the token from `getToken` is an act-as token. That token is never refreshed and a
+   * 401 is never retried, so a write never repeats under the actor's own identity (DESIGN r1 F1).
+   */
+  isActAs?: () => boolean
+  /** A 401 reached an act-as token: the session is over. End it in the web app. */
+  onActAsEnded?: (token: string | null) => void
+  /** A 403 `ACT_AS_BLOCKED` (BR7, BR8): show the notice. The session stays. */
+  onActAsBlocked?: () => void
 }
+
+/** Shown for a 403 `ACT_AS_BLOCKED`; it replaces the backend message so every error toast reads the same. */
+export const ACT_AS_BLOCKED_MESSAGE = 'Aksi ini tidak tersedia saat act-as'
+
 
 let authBridge: AuthBridge | null = null
 export function setAuthBridge(bridge: AuthBridge): void {
@@ -76,6 +89,30 @@ function handleInactive(status: number, message: string): void {
   if (status === 403 && message === ACCOUNT_INACTIVE_MESSAGE) {
     authBridge?.onAccountInactive()
   }
+}
+
+function isActAsBlocked(status: number, payload: unknown): boolean {
+  return (
+    status === 403 &&
+    typeof payload === 'object' &&
+    payload !== null &&
+    'code' in payload &&
+    payload.code === 'ACT_AS_BLOCKED'
+  )
+}
+
+/** Build the error of a non-2xx response and run the global handlers (inactive account, act-as blocked). */
+function buildApiError(status: number, payload: unknown): ApiClientError {
+  let message =
+    payload && typeof payload === 'object' && 'message' in payload
+      ? String((payload as { message: unknown }).message)
+      : `Request gagal (${status})`
+  handleInactive(status, message)
+  if (isActAsBlocked(status, payload)) {
+    message = ACT_AS_BLOCKED_MESSAGE
+    authBridge?.onActAsBlocked?.()
+  }
+  return new ApiClientError(status, message, payload)
 }
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
@@ -138,7 +175,17 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
   const url = buildUrl(path, options.searchParams)
   const cookie = forwardedCookieHeader()
 
-  let res = await doFetch(url, options, authBridge?.getToken() ?? null, cookie)
+  // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
+  const usedActAsToken = authBridge?.isActAs?.() ?? false
+  const sentToken = authBridge?.getToken() ?? null
+  let res = await doFetch(url, options, sentToken, cookie)
+
+  // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
+  if (res.status === 401 && usedActAsToken) {
+    // The token identity lets the bridge ignore a late 401 of a session that already ended.
+    authBridge?.onActAsEnded?.(sentToken)
+    return res
+  }
 
   // 401 → refresh sekali → retry sekali. Gagal total → onAuthFail.
   if (res.status === 401 && authBridge) {
@@ -168,14 +215,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const payload: unknown = res.status === 204 ? null : await res.json().catch(() => null)
 
-  if (!res.ok) {
-    const message =
-      payload && typeof payload === 'object' && 'message' in payload
-        ? String((payload as { message: unknown }).message)
-        : `Request gagal (${res.status})`
-    handleInactive(res.status, message)
-    throw new ApiClientError(res.status, message, payload)
-  }
+  if (!res.ok) throw buildApiError(res.status, payload)
 
   if (payload && typeof payload === 'object' && 'data' in payload) {
     return (payload as ApiEnvelope<T>).data
@@ -194,12 +234,7 @@ export async function apiFetchBlob(path: string, options: RequestOptions = {}): 
 
   if (!res.ok) {
     const payload: unknown = await res.json().catch(() => null)
-    const message =
-      payload && typeof payload === 'object' && 'message' in payload
-        ? String((payload as { message: unknown }).message)
-        : `Request gagal (${res.status})`
-    handleInactive(res.status, message)
-    throw new ApiClientError(res.status, message, payload)
+    throw buildApiError(res.status, payload)
   }
 
   return res.blob()
