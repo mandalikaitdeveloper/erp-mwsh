@@ -140,3 +140,4 @@ Notes:
 | 2026-11-17 | review-CODE be | r4 | codex:gpt-6-luna high | APPROVED @ded26a1ff, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r4.md |
 | 2026-11-17 | hand-off | T8 | orchestrator | be track settled | – |
 | 2026-11-17 | docs | T13 | orchestrator | records: sso and rbac docs `implemented`, sanitizer 400 and rate-limit line (N4, CODE r1 F2), product-context DRP term and satellite RBAC exception, PRD row `implemented` with Next QA; parity strict 0; diff --check clean | this commit |
+| 2026-11-17 | baseline O7 | – | orchestrator | @0c598c432: check:bun 0; API gate 0; shared gate 0; API test 5,768 pass 0 fail (426 files); parity strict 0; web gate 0; test:ui 1,841 pass (224 files); check:security PASS (55 files, 2 scopes) | /tmp/drp-foundation/erp-b-*.log |
