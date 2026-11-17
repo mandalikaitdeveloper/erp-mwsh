@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/rbac/act-as-scope.js";
 import {
     endActAsSession,
+    endActAsSessionLogged,
     readActAsSession,
     startActAsSession,
     type ActAsEndReason,
@@ -155,8 +156,14 @@ export async function resumeSession(actor: ActAsActorRef): Promise<{ response: R
 
     const target = await prisma.account.findUnique({ where: { id: session.target_account_id }, select: TARGET_SELECT });
     if (!target || !(await isEligibleTarget(actor.id, target.id))) {
-        // BR10: the right is gone; end the session, with no entry from this path (the next request would write it).
-        await endActAsSession(actor.id, session.sid);
+        // BR10, BR11: the right is gone. Only the call whose compare-and-delete wins writes the end entry.
+        await endActAsSessionLogged({
+            actorId: actor.id,
+            actorEmail: actor.email,
+            targetEmail: target?.email ?? session.target_account_id,
+            sid: session.sid,
+            reason: "tidak berhak lagi",
+        });
         throw notEligible();
     }
     return { response: await issueResponse(actor, session, target), until: clock(new Date(session.expires_at)) };

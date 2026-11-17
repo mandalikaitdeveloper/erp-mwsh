@@ -118,6 +118,40 @@ describe("resumeSession (Q19)", () => {
             await prisma.actAsGrantDivision.createMany({ data: rows });
         }
     });
+
+    // CODE be r1 b3-F1 (BR11, S02): the delete that wins writes the one end entry.
+    const endEntries = () => prisma.loggingActivity.findMany({ where: { email: fx.email("budi"), activity: "LOGOUT" } });
+
+    test("a resume that fails BR10 writes one LOGOUT entry (tidak berhak lagi)", async () => {
+        await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: P } } });
+        await startSession(actor("budi"), fx.acc("sari"));
+        const rows = await prisma.actAsGrantDivision.findMany({ where: { account_id: fx.acc("budi") } });
+        await prisma.actAsGrantDivision.deleteMany({ where: { account_id: fx.acc("budi") } });
+        try {
+            await expect(resumeSession(actor("budi"))).rejects.toMatchObject({ statusCode: 403 });
+
+            const entries = await endEntries();
+            expect(entries).toHaveLength(1);
+            expect(entries[0]!.description).toBe(`Selesai act-as sebagai ${fx.email("sari")} (tidak berhak lagi)`);
+        } finally {
+            await prisma.actAsGrantDivision.createMany({ data: rows });
+        }
+    });
+
+    test("two parallel failing resumes write one entry: the delete that loses writes none", async () => {
+        await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: P } } });
+        await startSession(actor("budi"), fx.acc("sari"));
+        const rows = await prisma.actAsGrantDivision.findMany({ where: { account_id: fx.acc("budi") } });
+        await prisma.actAsGrantDivision.deleteMany({ where: { account_id: fx.acc("budi") } });
+        try {
+            const results = await Promise.allSettled([resumeSession(actor("budi")), resumeSession(actor("budi"))]);
+
+            expect(results.every((result) => result.status === "rejected")).toBe(true);
+            expect(await endEntries()).toHaveLength(1);
+        } finally {
+            await prisma.actAsGrantDivision.createMany({ data: rows });
+        }
+    });
 });
 
 describe("endSession (BR11, Q21)", () => {
