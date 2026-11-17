@@ -1,5 +1,5 @@
 // apps/web/src/features/forecast/components/run-dialog.tsx
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
@@ -35,14 +35,23 @@ const SKIP_REASON_LABELS: Record<ForecastSkipReasonEnumDTO, string> = {
     FG_NOT_ELIGIBLE: "FG dihapus atau tidak aktif saat run berjalan.",
 };
 
+type RunView = Required<Pick<RunForecastForm, "start_month" | "start_year">> & { horizon: number };
+
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     fg_slug?: string;
     fg_name?: string;
+    /** The horizon the table shows; the Horizon field starts there (BR22). */
+    horizon?: number;
+    /** Called once when a global run (no FG) completes, with the submitted period (BR21). */
+    onRunCompleted?: (view: RunView) => void;
 };
 
-export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Props) {
+// Mirrors the API default of an omitted run horizon (`forecast.route.ts`).
+const API_DEFAULT_HORIZON = 4;
+
+export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizon, onRunCompleted }: Props) {
     const settings = useRunForecastSettings(open);
     const settingsReady = open && !settings.isPending && !settings.isFetching && !settings.isError && settings.data != null;
     const isPercentage = settingsReady && settings.data?.forecast_method === "PERCENTAGE" && settings.data.fg_forecast_active;
@@ -61,7 +70,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
         return {
             start_month: currentPeriod.month,
             start_year: currentPeriod.year,
-            horizon: 12,
+            horizon: horizon ?? 12,
             model_used: "AUTO",
             fg_slug,
         };
@@ -74,10 +83,30 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
     // Re-seed the form (including fg_slug) every time the dialog opens — the
     // same instance is reused for both the toolbar's global run (no fg_slug)
     // and a per-row run (fg_slug set), so stale values from a previous open
-    // must not leak across uses. fg_name is display-only, not a dependency.
+    // must not leak across uses. fg_name is display-only and horizon is read at open time;
+    // neither is a dependency, so a refetch does not reset the form while the user edits it.
     useEffect(() => {
         if (open) form.reset(defaults());
     }, [open, fg_slug, form]);
+
+    // FT05 exception (module README → SOP decisions): the polled job state has no event handler, so
+    // one effect reports a completed global run to the page, once per submission. Every global run
+    // reuses one job id, so the submission time is part of the key. It reads the submitted body,
+    // not the fg_slug prop: one dialog instance serves the toolbar and the rows.
+    const reportedRun = useRef<string | null>(null);
+    const jobId = runForecast.jobId;
+    const submitted = runForecast.variables;
+    const runKey = jobId == null ? null : `${jobId}:${runForecast.submittedAt}`;
+    useEffect(() => {
+        if (!isCompleted || runKey == null || reportedRun.current === runKey) return;
+        reportedRun.current = runKey;
+        if (submitted == null || submitted.fg_slug) return;
+        onRunCompleted?.({
+            horizon: submitted.horizon ?? API_DEFAULT_HORIZON,
+            start_month: submitted.start_month,
+            start_year: submitted.start_year,
+        });
+    }, [isCompleted, runKey, submitted, onRunCompleted]);
 
     const clearJob = runForecast.clearJob;
     useEffect(() => {

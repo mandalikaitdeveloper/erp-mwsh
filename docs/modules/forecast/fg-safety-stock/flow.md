@@ -128,3 +128,29 @@ flowchart LR
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
 | None | — | — | — | — | — |
+
+## Run horizon on the table (implemented)
+
+Implemented: `docs/plans/2026-11-17-forecast-run-horizon-display.md` (BR18, BR21–BR23). Frontend only; the run job is unchanged.
+
+```mermaid
+sequenceDiagram
+    actor U as Forecast user (forecast:run)
+    participant W as Forecast FG page
+    participant A as API
+    U->>W: Run Forecast (toolbar), start March 2027, horizon 3
+    W->>A: POST /api/app/forecast/run
+    A-->>W: jobId
+    loop until completed or failed
+        W->>A: GET run status (jobId)
+    end
+    alt completed, global run
+        W->>W: URL horizon=3, start_month=3, start_year=2027, page=1
+        W->>A: GET /api/app/forecast?horizon=3&start_month=3&start_year=2027
+    else failed, or a per-FG run
+        W->>W: URL unchanged; read views refresh as before
+    end
+```
+
+Other viewers keep the shared horizon: nothing is written to `forecast_settings`.
+

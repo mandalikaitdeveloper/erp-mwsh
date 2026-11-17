@@ -262,11 +262,13 @@ export function ForecastList() {
                                 <div className="w-full sm:w-32">
                                     <Label htmlFor="forecast-fg-horizon" className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
                                     <Select
-                                        value={String(table.horizon)}
+                                        // A URL horizon gets a value no item has, so a holder can pick that same month
+                                        // count to save it and drop the override (BR23; Radix fires only on change).
+                                        value={table.hasUrlHorizon ? `url-${table.horizon}` : String(table.horizon)}
                                         disabled={!canManageHorizon || horizonSetting.isPending}
-                                        onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }); }}
+                                        onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }, { onSuccess: table.clearHorizon }); }}
                                     >
-                                        <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                        <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue>{table.horizon} Bulan</SelectValue></SelectTrigger>
                                         <SelectContent>
                                             {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                                                 <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
@@ -341,6 +343,7 @@ export function ForecastList() {
             <RunForecastDialog
                 open={runOpen} onOpenChange={setRunOpen}
                                 fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
+                horizon={table.horizon} onRunCompleted={table.applyRunView}
             />
             <UnfinalizeForecastDialog
                 open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
