@@ -162,7 +162,11 @@ Actors from `README.md` → Actors and permissions. "Grantee" holds a grant; "Ad
 - Ending in the web app: drop the act-as token, restore the own user, clear the query cache,
   toast "Sesi act-as berakhir", navigate to `/user`.
 - At `expires_at`, the app ends the session the same way and calls
-  `DELETE /api/app/me/act-as/session` with the own token (BR11 end entry).
+  `DELETE /api/app/me/act-as/session` with that session's act-as token (BR11 end entry). The server
+  ends only that token's `sid`, also when the token is expired, so another tab's newer session stays.
+- Every end path of an act-as session in the web app (expiry, an act-as 401, Kembali ke akun saya)
+  sends `DELETE` with the act-as token of the session it ends, captured before the token is dropped.
+  Logout sends it with the own token, because a logout ends whatever session is current.
 - A 403 with `ACT_AS_BLOCKED`: toast "Aksi ini tidak tersedia saat act-as". The session stays.
 
 ## States

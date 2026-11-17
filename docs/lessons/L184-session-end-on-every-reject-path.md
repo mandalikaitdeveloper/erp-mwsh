@@ -21,4 +21,4 @@ Tests of the fix: an expired act-as token ends the session once and answers `ACT
 
 ## Evidence
 
-`docs/reviews/2026-11-17-act-as-code-branch-r1.md`, groups A and B. The fixes are the be and fe commits named "CODE branch r1".
+`docs/reviews/2026-11-17-act-as-code-branch-r1.md`, groups A and B. The fixes are the be and fe commits named "CODE branch r1". Round 2 found the same seam on the web side (`docs/reviews/2026-11-17-act-as-code-branch-r2.md`, F1). The fallback DELETE used the own token, so it could end a newer session of another tab.
