@@ -371,7 +371,7 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
     });
 
-    test("AC4e: positive outlet safety is ignored for a member FG; a non-member FG gets it inside Forecast M1", async () => {
+    test("AC4e: positive outlet safety is ignored for a member FG; a non-member FG with a PERCENTAGE M1 row gets it inside Forecast M1", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25 });
         await forecastFourMonths(fg.id, flat(23_750));
         const other = await createFg();
@@ -379,7 +379,12 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         await setForecast(other.id, 10, 2026, 10);
 
         const plain = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map());
-        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map([[fg.code, 1000], [other.code, 700]]));
+        const outlet = new Map([[fg.code, 1000], [other.code, 700]]);
+        // A LINEAR_REGRESSION M1 row gets no Toko (method-scope BR3); only a PERCENTAGE M1 row does.
+        const linear = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, outlet);
+        expect(linear.get(anchor.id)!.monthly[0]!.sub(plain.get(anchor.id)!.monthly[0]!).toNumber()).toBe(0);
+        await prisma.forecast.updateMany({ where: { fg_id: other.id, month: 10, year: 2026 }, data: { model_used: "PERCENTAGE" } });
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, outlet);
 
         expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
         expect(source.get(anchor.id)!.safety.toNumber()).toBe(plain.get(anchor.id)!.safety.toNumber());
