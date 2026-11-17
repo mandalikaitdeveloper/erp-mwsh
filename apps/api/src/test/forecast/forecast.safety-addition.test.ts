@@ -147,6 +147,34 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect((await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}OTHERS-` })).items).toHaveLength(0);
     });
 
+    test("BR4: an FG Others reads no stored safety ratio in monthly_data; a regular FG keeps its stored ratios", async () => {
+        const others = await createFixture("RATIO-OTHERS", { m1: 500, m2: 0, stock: 0, salesOctober: 0, isOthers: true, model: "LINEAR_REGRESSION" });
+        const regular = await createFixture("RATIO-REGULAR", { m1: 500, m2: 0, stock: 0, salesOctober: 0, model: "LINEAR_REGRESSION" });
+        for (const fg of [others, regular]) {
+            await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 100, safety_stock_ratio: 7, z_value_used: 1.65, additional_ratio: 3 } });
+        }
+
+        const othersRow = (await getForecast(prisma, { ...PERIOD, search: others.code, is_others: true })).items.find((row) => row.fg_slug === others.slug)!;
+        const regularRow = (await getForecast(prisma, { ...PERIOD, search: regular.code })).items.find((row) => row.fg_slug === regular.slug)!;
+
+        expect(othersRow.monthly_data[0]).toMatchObject({ safety_stock_ratio: 0, add_ss_ratio: 0 });
+        expect(regularRow.monthly_data[0]).toMatchObject({ safety_stock_ratio: 7, add_ss_ratio: 3 });
+    });
+
+    test("BR4: an FG Others reads add_ss_ratio 0 at the top level; a regular FG keeps its stored anchor ratio", async () => {
+        const others = await createFixture("TOP-OTHERS", { m1: 500, m2: 0, stock: 0, salesOctober: 0, isOthers: true, model: "LINEAR_REGRESSION" });
+        const regular = await createFixture("TOP-REGULAR", { m1: 500, m2: 0, stock: 0, salesOctober: 0, model: "LINEAR_REGRESSION" });
+        for (const fg of [others, regular]) {
+            await prisma.fGSafetyStock.create({ data: { fg_id: fg.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 100, safety_stock_ratio: 7, z_value_used: 1.65, additional_ratio: 3 } });
+        }
+
+        const othersRow = (await getForecast(prisma, { ...PERIOD, search: others.code, is_others: true })).items.find((row) => row.fg_slug === others.slug)!;
+        const regularRow = (await getForecast(prisma, { ...PERIOD, search: regular.code })).items.find((row) => row.fg_slug === regular.slug)!;
+
+        expect(othersRow.add_ss_ratio).toBe(0);
+        expect(regularRow.add_ss_ratio).toBe(3);
+    });
+
     test("the detail of an FG Others stays closed: GET /forecast/:fg_slug lists regular FG only", async () => {
         const fg = await createFixture("OTHERS-DETAIL", { m1: 500, m2: 0, stock: 0, salesOctober: 800, isOthers: true });
         await expect(getForecastDetail(prisma, fg.slug, 11, 2026, 2)).rejects.toMatchObject({ statusCode: 404 });

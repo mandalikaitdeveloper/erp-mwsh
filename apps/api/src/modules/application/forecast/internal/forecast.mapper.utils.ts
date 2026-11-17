@@ -100,8 +100,9 @@ export function buildForecastResponse(
         const ss = ssByPeriod.get(`${m.month}|${m.year}`);
         const baseFc = Number(f?.base_forecast ?? 0);
         const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
-        const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
-        const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
+        // An FG Others reads no stored safety ratio (BR4); the stored rows stay (D1).
+        const ssRatio = ss && !isOthers ? Number(ss.safety_stock_ratio) : 0;
+        const addSsRatio = ss && !isOthers ? Number(ss.additional_ratio) : 0;
         const isActionable =
             f?.is_actionable ??
             (m.month === monthsWindow[0]!.month &&
@@ -178,7 +179,7 @@ export function buildForecastResponse(
     const safetyStockQty = anchorSs && !isOthers
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
-    const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
+    const addSsRatioTop = anchorSs && !isOthers ? Number(anchorSs.additional_ratio) : 0;
     // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
     // the actionable month), so Total Demand must not add it again. PERCENTAGE and Others keep it apart.
     const safetyInsideM1 = !isOthers && anchorForecast !== undefined && anchorForecast.model_used !== "PERCENTAGE";
