@@ -364,6 +364,8 @@ agent recommended DRP-local permissions and showed the release-coupling cost.
   margin]; one fallback: ERP web `/login`). Logout CSRF: only a party that holds the user's ID token
   can force the logout, and DRP never sends it to the browser except in the end-session URL.
   `docs/product-context.md:40` changes to "Distribution Requirements Planning" in a plan task.
+- Design review r1 rule changes (BR18 registry filter; BR20 hint checks, 24 h age, `/login`
+  fallback) → approved by the user, 2026-11-17 (L022).
 - Fact: a Jabatan change already revokes every refresh family and sends a logout token to
   every satellite session (BR13, AC17c), so a permission change reaches DRP at once.
 
