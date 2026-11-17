@@ -101,7 +101,7 @@ Notes:
 - QA report: `docs/qa/2026-11-17-sso-satellite-permissions.md` (README QA scope: AC1–AC22 with AC9b, AC11b, AC17b, AC17c, and AC23–AC36; BR1–BR20)
 - Base commit: `0b2565e09`
 - Contract SHA: `bfe0cbdb2`
-- Fork SHA: `PENDING` (the records commit below; worktrees fork from it)
+- Fork SHA: `eae0f8814`
 - Environment per track (O3, 2026-11-17): be worktree `ERP-FLAMBOYAN-sso-satellite-perms-be`: `.env` `flamboyan_ssoperm_be`, `REDIS_DB` 10; `.env.test` `flamboyan_ssoperm_be_test`, `REDIS_DB` 11. fe worktree `...-fe`: Vitest only. contract: no database
 
 ## Ledger
