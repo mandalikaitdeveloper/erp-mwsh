@@ -32,5 +32,12 @@ export const startSession = async (body: RequestActAsSessionStartDTO): Promise<R
 export const resumeSession = async (): Promise<ResponseActAsSessionDTO> =>
     ResponseActAsSessionSchema.parse(await apiFetch<unknown>(`${BASE}/session/resume`, { method: "POST" }));
 
-export const endSession = (): Promise<ResponseActAsSessionEndDTO> =>
-    apiFetch<ResponseActAsSessionEndDTO>(`${BASE}/session`, { method: "DELETE" });
+/**
+ * Ends the caller's session. With `actAsToken` the call carries that act-as token, so the server ends
+ * only the session of its `sid` (also when expired); without it the own token ends the current session.
+ */
+export const endSession = (actAsToken?: string): Promise<ResponseActAsSessionEndDTO> =>
+    apiFetch<ResponseActAsSessionEndDTO>(`${BASE}/session`, {
+        method: "DELETE",
+        ...(actAsToken ? { headers: { Authorization: `Bearer ${actAsToken}` } } : {}),
+    });

@@ -234,19 +234,14 @@ describe("useActAsSession", () => {
     expect(store.get(actAsTokenAtom)).toBeNull();
   });
 
-  it("end restores the own session first, then calls DELETE with the own token", async () => {
+  it("Kembali ke akun saya restores the own session, then calls DELETE with the act-as token of that session", async () => {
     const { store, wrapper } = makeWrapper();
     store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
-    let tokenAtDelete: string | null = null;
-    vi.mocked(actAsService.endSession).mockImplementationOnce(async () => {
-      tokenAtDelete = store.get(effectiveTokenAtom);
-      return { ended: true };
-    });
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     await act(() => result.current.end());
 
-    expect(tokenAtDelete).toBe("OWN-TOKEN");
+    expect(actAsService.endSession).toHaveBeenCalledWith("ACT-TOKEN");
     expect(store.get(currentUserAtom)).toEqual(OWN_USER);
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
@@ -315,16 +310,11 @@ describe("useActAsLifecycle", () => {
     expect(actAsService.status).not.toHaveBeenCalled();
   });
 
-  it("ends the session at expires_at and calls DELETE with the own token (AC20)", async () => {
+  it("ends the session at expires_at and calls DELETE with the act-as token of that session (AC20)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date(EXPIRES_AT.getTime() - 60_000));
     const { store, wrapper } = makeWrapper();
     store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
-    let tokenAtDelete: string | null = null;
-    vi.mocked(actAsService.endSession).mockImplementationOnce(async () => {
-      tokenAtDelete = store.get(effectiveTokenAtom);
-      return { ended: true };
-    });
 
     renderHook(() => useActAsLifecycle(), { wrapper });
     expect(store.get(isActAsAtom)).toBe(true);
@@ -334,7 +324,7 @@ describe("useActAsLifecycle", () => {
 
     expect(store.get(isActAsAtom)).toBe(false);
     expect(store.get(currentUserAtom)).toEqual(OWN_USER);
-    expect(tokenAtDelete).toBe("OWN-TOKEN");
+    expect(actAsService.endSession).toHaveBeenCalledWith("ACT-TOKEN");
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
 

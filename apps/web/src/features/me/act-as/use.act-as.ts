@@ -38,9 +38,10 @@ export function useActionActAs() {
         mutationKey: [ACT_AS_KEY, "resume"],
         mutationFn: () => actAsService.resumeSession(),
     });
-    const end = useMutation<ResponseActAsSessionEndDTO, ApiClientError, void>({
+    // `actAsToken`: the session to end with its own token; undefined ends the current session with the own token.
+    const end = useMutation<ResponseActAsSessionEndDTO, ApiClientError, string | undefined>({
         mutationKey: [ACT_AS_KEY, "end"],
-        mutationFn: () => actAsService.endSession(),
+        mutationFn: (actAsToken) => actAsService.endSession(actAsToken),
         onSuccess: () => void invalidate(),
     });
 

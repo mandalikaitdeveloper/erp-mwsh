@@ -6,6 +6,7 @@ import { authQueries } from "@/features/auth/auth.queries";
 import {
     actAsCanStartAtom,
     actAsGenerationAtom,
+    actAsTokenAtom,
     actAsEndedAtom,
     actAsResumeDoneAtom,
     actAsSessionAtom,
@@ -35,10 +36,10 @@ export function useActAsSession() {
     // `generation` is read before the request. A logout or an end since then makes the response stale.
     const begin = async (response: ResponseActAsSessionDTO, generation: number): Promise<boolean> => {
         const token = response.tokens.accessToken;
-        if (store.get(actAsGenerationAtom) !== generation) return discardStale();
+        if (store.get(actAsGenerationAtom) !== generation) return discardStale(token);
         try {
             const me = await qc.query(authQueries.me(token));
-            if (store.get(actAsGenerationAtom) !== generation) return discardStale();
+            if (store.get(actAsGenerationAtom) !== generation) return discardStale(token);
             store.set(beginActAsAtom, {
                 user: me.account,
                 token,
@@ -46,7 +47,7 @@ export function useActAsSession() {
             });
         } catch (error) {
             // The server session is open but the web app cannot use it: close it, then show the original error.
-            await actAsService.endSession().catch(() => undefined);
+            await actAsService.endSession(token).catch(() => undefined);
             throw error;
         }
         // Cached data belongs to the other identity.
@@ -54,9 +55,9 @@ export function useActAsSession() {
         return true;
     };
 
-    // The new server session is not wanted: close it (best effort, own token) and install nothing.
-    const discardStale = async (): Promise<false> => {
-        await actAsService.endSession().catch(() => undefined);
+    // The new server session is not wanted: close it with its own token (best effort) and install nothing.
+    const discardStale = async (token: string): Promise<false> => {
+        await actAsService.endSession(token).catch(() => undefined);
         return false;
     };
 
@@ -71,12 +72,14 @@ export function useActAsSession() {
         await begin(await resumeMutation.mutateAsync(), generation);
     };
 
-    // Back to the own session first, so the DELETE goes out with the own token (BR11 end entry).
+    // The DELETE carries the act-as token of the session it ends, captured before the token is dropped
+    // (BR11 end entry; the server ends only that `sid`).
     const end = async (): Promise<void> => {
-        if (!store.get(isActAsAtom)) return;
+        const token = store.get(actAsTokenAtom);
+        if (!token) return;
         store.set(endActAsAtom);
         try {
-            await endMutation.mutateAsync();
+            await endMutation.mutateAsync(token);
         } catch {
             // The session key expires by itself (ADR 0007); the web app is already back on the own session.
         }

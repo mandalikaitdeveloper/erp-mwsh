@@ -171,12 +171,19 @@ function doFetch(
  * @example
  * const products = await apiFetch<ProductDTO[]>('/products', { searchParams: { page: 1 } })
  */
+function hasAuthorizationHeader(headers: RequestInit['headers']): boolean {
+  if (!headers || Array.isArray(headers) || headers instanceof Headers) return false
+  return 'Authorization' in headers
+}
+
 async function requestWithAuth(path: string, options: RequestOptions): Promise<Response> {
   const url = buildUrl(path, options.searchParams)
   const cookie = forwardedCookieHeader()
 
+  // A caller-supplied Authorization header (the end call of an act-as session) is used as is: no refresh, no retry.
+  const explicitAuth = hasAuthorizationHeader(options.headers)
   // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
-  const usedActAsToken = authBridge?.isActAs?.() ?? false
+  const usedActAsToken = !explicitAuth && (authBridge?.isActAs?.() ?? false)
   const sentToken = authBridge?.getToken() ?? null
   let res = await doFetch(url, options, sentToken, cookie)
 
@@ -186,6 +193,8 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
     authBridge?.onActAsEnded?.(sentToken)
     return res
   }
+
+  if (res.status === 401 && explicitAuth) return res
 
   // 401 → refresh sekali → retry sekali. Gagal total → onAuthFail.
   if (res.status === 401 && authBridge) {
