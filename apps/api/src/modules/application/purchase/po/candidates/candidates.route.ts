@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../../lib/validator.js";
+import { forbidActAs } from "../../../../../middleware/act-as.js";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
@@ -39,28 +40,28 @@ import {
 const candidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Bulk WO approval (BR2): no :rm_slug, so these come before the per-RM paths of each category.
-candidatesRoute.post("/fragrance/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveFragranceHandler);
-candidatesRoute.post("/general/local/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.localCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveLocalHandler);
-candidatesRoute.post("/general/import/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.importCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveImportHandler);
+candidatesRoute.post("/fragrance/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveFragranceHandler);
+candidatesRoute.post("/general/local/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.localCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveLocalHandler);
+candidatesRoute.post("/general/import/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.importCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveImportHandler);
 
 candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
 candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);
 candidatesRoute.post("/fragrance/:rm_slug/add-to-draft", requirePerm(PERMISSIONS.purchase.fragranceWrite), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateDraftActionSchema, 400), addFragranceHandler);
-candidatesRoute.post("/fragrance/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveFragranceHandler);
+candidatesRoute.post("/fragrance/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), forbidActAs, validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveFragranceHandler);
 candidatesRoute.put("/fragrance/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.fragranceCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionSchema, 400), correctionFragranceHandler);
 candidatesRoute.delete("/fragrance/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.fragranceCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionDeleteSchema, 400), deleteCorrectionFragranceHandler);
 
 candidatesRoute.get("/general/local", requirePerm(PERMISSIONS.purchase.localRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listLocalHandler);
 candidatesRoute.get("/general/local/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.localRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listLocalSuppliersHandler);
 candidatesRoute.post("/general/local/:rm_slug/add-to-draft", requirePerm(PERMISSIONS.purchase.localWrite), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateDraftActionSchema, 400), addLocalHandler);
-candidatesRoute.post("/general/local/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.localCandidateApprove), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveLocalHandler);
+candidatesRoute.post("/general/local/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.localCandidateApprove), forbidActAs, validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveLocalHandler);
 candidatesRoute.put("/general/local/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.localCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionSchema, 400), correctionLocalHandler);
 candidatesRoute.delete("/general/local/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.localCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionDeleteSchema, 400), deleteCorrectionLocalHandler);
 
 candidatesRoute.get("/general/import", requirePerm(PERMISSIONS.purchase.importRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listImportHandler);
 candidatesRoute.get("/general/import/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.importRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listImportSuppliersHandler);
 candidatesRoute.post("/general/import/:rm_slug/add-to-draft", requirePerm(PERMISSIONS.purchase.importWrite), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateDraftActionSchema, 400), addImportHandler);
-candidatesRoute.post("/general/import/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.importCandidateApprove), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveImportHandler);
+candidatesRoute.post("/general/import/:rm_slug/work-order/approve", requirePerm(PERMISSIONS.purchase.importCandidateApprove), forbidActAs, validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateApproveSchema, 400), approveImportHandler);
 candidatesRoute.put("/general/import/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.importCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionSchema, 400), correctionImportHandler);
 candidatesRoute.delete("/general/import/:rm_slug/correction", requirePerm(PERMISSIONS.purchase.importCandidateCorrection), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateCorrectionDeleteSchema, 400), deleteCorrectionImportHandler);
 

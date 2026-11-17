@@ -3,7 +3,7 @@ import type { RequestRmWorkOrderSaveDTO, QueryRmWorkOrderResetDTO } from "@erp/s
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
-import { logActivity } from "../../../../lib/activity-logger.js";
+import { auditIdentityOf, logActivity } from "../../../../lib/activity-logger.js";
 import * as rmForecastService from "./rm-forecast.service.js";
 import type {
     RequestForecastRmDTO,
@@ -105,8 +105,8 @@ export const unfinalizeHandler = async (c: Context) => {
 
 export const deleteByPeriodHandler = async (c: Context) => {
     const query = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await rmForecastService.deleteByPeriod(query, actorEmail);
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
+    const result = await rmForecastService.deleteByPeriod(query, actor);
     await logActivity(c, "DELETE", `Forecast RM Delete Period: ${query.month}/${query.year}`);
     return sendSuccess(c, result, 200);
 };
@@ -114,12 +114,12 @@ export const deleteByPeriodHandler = async (c: Context) => {
 export const resetHandler = async (c: Context) => {
     const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await rmForecastService.resetByRm(
         rm_slug,
         Number(month),
         Number(year),
-        actorEmail,
+        actor,
     );
     await logActivity(c, "DELETE", `Forecast RM Reset RM: ${rm_slug} untuk ${month}/${year}`);
     return sendSuccess(c, result, 200);
@@ -155,12 +155,12 @@ export const safetyPercentageHandler = async (c: Context) => {
 
 export const bulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await rmForecastService.bulkReset(
         body.rm_slugs,
         Number(body.month),
         Number(body.year),
-        actorEmail,
+        actor,
     );
     await logActivity(c, "DELETE", `Forecast RM Bulk Reset: ${body.rm_slugs.length} RM untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);

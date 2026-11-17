@@ -11,6 +11,8 @@ export type AccessClaims = {
     email: string;
     // ERP session family (RefreshToken.family_id); binds an SSO session to this login. Missing on tokens issued before SSO.
     fid?: string;
+    // Act-as session (ADR 0007): the real actor. `sub`, `role`, and `email` then name the target.
+    act?: { sub: string; email: string; sid: string };
     type: "access";
 };
 export type RefreshClaims = {
@@ -28,13 +30,13 @@ function makeExp(ttlSeconds: number): string {
     return new Date(Date.now() + ttlSeconds * 1000).toISOString();
 }
 
+/** `expiresAt` replaces the default TTL: an act-as token ends with its session (BR9). */
 export async function encryptAccess(
     claims: Omit<AccessClaims, "type">,
+    options: { expiresAt?: Date } = {},
 ): Promise<string> {
-    return V3.encrypt(
-        { ...claims, type: "access", exp: makeExp(env.ACCESS_TOKEN_TTL_SEC) },
-        getKey(),
-    );
+    const exp = options.expiresAt ? options.expiresAt.toISOString() : makeExp(env.ACCESS_TOKEN_TTL_SEC);
+    return V3.encrypt({ ...claims, type: "access", exp }, getKey());
 }
 
 export async function encryptRefresh(

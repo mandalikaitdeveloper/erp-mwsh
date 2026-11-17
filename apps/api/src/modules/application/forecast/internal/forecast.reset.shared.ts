@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { logActivityForTransaction } from "../../../../lib/activity-logger.js";
+import { logActivityForTransaction, type AuditActor } from "../../../../lib/activity-logger.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import type {
     QueryForecastDTO,
@@ -46,7 +46,7 @@ const lockResetForecasts = async (
 export const deleteForecastByPeriod = async (
     db: ForecastResetDb,
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
@@ -77,7 +77,7 @@ export const deleteForecastByPeriod = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast Delete Period: ${result.forecast} forecast, ${result.safety_stock} safety stock untuk ${month}/${year}`,
         );
@@ -90,7 +90,7 @@ export const resetForecastByFg = async (
     fgSlug: string,
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> => {
     const fg = await db.finishGood.findFirst({
         where: { slug: fgSlug, deleted_at: null },
@@ -129,7 +129,7 @@ export const resetForecastByFg = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast Reset FG: ${fgSlug} - ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
         );
@@ -142,7 +142,7 @@ export const bulkResetForecast = async (
     fgSlugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
     const fgs = await db.finishGood.findMany({
@@ -176,7 +176,7 @@ export const bulkResetForecast = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast Bulk Reset: ${requestedFgSlugs.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (tidak ditemukan atau tidak resettable)`,
         );
@@ -189,7 +189,7 @@ export const bulkResetOthersForecast = async (
     fgSlugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> => {
     const requestedFgSlugs = [...new Set(fgSlugs)];
     const fgs = await db.finishGood.findMany({
@@ -217,7 +217,7 @@ export const bulkResetOthersForecast = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast Others Bulk Reset: ${requestedFgSlugs.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati`,
         );

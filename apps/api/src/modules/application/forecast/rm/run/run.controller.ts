@@ -11,8 +11,8 @@ export async function enqueueHandler(c: Context) {
         Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
             Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>
     >(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await runService.enqueue(body, actorEmail);
+    const user = c.get("user") as RequestUser;
+    const result = await runService.enqueue(body, user.email, user.act?.email);
     return sendSuccess(c, result, 202);
 }
 

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
+import { logActivityForTransaction, type AuditActor } from "../../../../../lib/activity-logger.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import type {
     QueryForecastRmDTO,
@@ -117,7 +117,7 @@ const lockResetRmForecasts = async (
 export const deleteForecastRmByPeriod = async (
     db: ForecastRmResetDb,
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
@@ -149,7 +149,7 @@ export const deleteForecastRmByPeriod = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast RM Delete Period: ${result.forecast} forecast, ${result.safety_stock} safety stock untuk ${month}/${year}`,
         );
@@ -162,7 +162,7 @@ export const resetForecastRmByRm = async (
     rmSlug: string,
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: rmSlug, deleted_at: null },
@@ -202,7 +202,7 @@ export const resetForecastRmByRm = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast RM Reset RM: ${rmSlug} - ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
         );
@@ -215,7 +215,7 @@ export const bulkResetForecastRm = async (
     rmSlugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> => {
     const requestedRmSlugs = [...new Set(rmSlugs)];
     const rms = await db.rawMaterial.findMany({
@@ -250,7 +250,7 @@ export const bulkResetForecastRm = async (
         };
         await logActivityForTransaction(
             tx,
-            actorEmail,
+            actor,
             "DELETE",
             `Forecast RM Bulk Reset: ${requestedRmSlugs.length} RM diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (tidak ditemukan atau tidak resettable)`,
         );
