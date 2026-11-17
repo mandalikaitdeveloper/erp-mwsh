@@ -101,8 +101,8 @@ Notes:
 - QA report: `docs/qa/2026-11-17-forecast-run-horizon-display.md` (AC16, AC18–AC22, AB7)
 - Contract SHA: `n/a` (no contract lock)
 - Fork SHA (track worktrees start here): `n/a` (inline)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `8a0b382f1` (approved plan)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `fe` = Vitest only (no database, no Redis) for T6–T8; T13 browser: API :3000, web :3001 on this checkout's `apps/api/.env`
 
 ## Ledger
 
