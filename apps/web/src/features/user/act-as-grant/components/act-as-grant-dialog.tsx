@@ -37,6 +37,9 @@ const HIDDEN_DIVISION_MESSAGE = "Divisi yang dipilih tidak tersedia. Pilih divis
 export function ActAsGrantDialog({ user, open, onClose }: Props) {
     const name = `${user.profile.first_name}${user.profile.last_name ? ` ${user.profile.last_name}` : ""}`;
     const grant = useActAsGrant(open ? user.id : undefined);
+    const noGrant = grant.error instanceof ApiClientError && grant.error.status === 404;
+    // A 404 is the newest answer: a grant still in the query cache is older and no longer exists.
+    const grantData = noGrant ? undefined : grant.data;
     const { tree, isLoading: divisionsLoading } = useDivisionTree();
     const { save } = useFormActAsGrant(user.id);
     const { revoke } = useActionActAsGrant(user.id);
@@ -49,8 +52,8 @@ export function ActAsGrantDialog({ user, open, onClose }: Props) {
 
     // A missing grant (404) is an empty selection. The form follows the loaded grant (accepted effect, FT05).
     useEffect(() => {
-        if (open) form.reset(grant.data ? { division_ids: grant.data.division_ids } : EMPTY);
-    }, [open, grant.data, form]);
+        if (open) form.reset(grantData ? { division_ids: grantData.division_ids } : EMPTY);
+    }, [open, grantData, form]);
 
     // The Divisions the grant already holds stay selectable, even when the tree no longer lists them.
     const options = useMemo<Option[]>(() => {
@@ -59,16 +62,16 @@ export function ActAsGrantDialog({ user, open, onClose }: Props) {
             label: division.name,
             description: division.path.length > 1 ? division.path.slice(0, -1).join(" › ") : undefined,
         }));
-        const carried = (grant.data?.divisions ?? [])
+        const carried = (grantData?.divisions ?? [])
             .filter((division) => !listed.some((option) => option.value === division.id))
             .map((division) => ({ value: division.id, label: division.name }));
         return [...listed, ...carried];
-    }, [tree, grant.data]);
+    }, [tree, grantData]);
 
-    const hasGrant = Boolean(grant.data);
     const loadingGrant = grant.isLoading;
+    const hasGrant = Boolean(grantData);
     // Only a 404 means "no grant". Any other failure must not look like an empty grant: Simpan would replace it unseen.
-    const loadFailed = !loadingGrant && Boolean(grant.error) && !(grant.error instanceof ApiClientError && grant.error.status === 404);
+    const loadFailed = !loadingGrant && Boolean(grant.error) && !noGrant;
 
     const onSubmit = async (values: RequestActAsGrantDTO) => {
         try {

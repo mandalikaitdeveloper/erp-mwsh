@@ -93,6 +93,16 @@ describe("Atur act-as dialog", () => {
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it("treats a 404 as no grant even when the cache still holds an older grant", () => {
+        hooks.grant = { data: GRANT, isLoading: false, error: new ApiClientError(404, "Not found") };
+
+        renderDialog();
+
+        expect(screen.queryByText("Gudang")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cabut hak" })).toBeNull();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it("shows a skeleton and no form field while the grant loads", () => {
         hooks.grant = { data: undefined, isLoading: true, error: null };
 
