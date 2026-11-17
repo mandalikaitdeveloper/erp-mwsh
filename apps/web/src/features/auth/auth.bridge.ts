@@ -3,7 +3,7 @@ import { setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { accessTokenAtom, clearSessionAtom, setTokensAtom } from "./auth.store";
+import { clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
 /**
@@ -14,7 +14,9 @@ export function registerAuthBridge(): void {
   if (registered) return;
   registered = true;
   setAuthBridge({
-    getToken: () => jotaiStore.get(accessTokenAtom),
+    getToken: () => jotaiStore.get(effectiveTokenAtom),
+    isActAs: () => jotaiStore.get(isActAsAtom),
+    onActAsEnded: () => jotaiStore.set(endActAsAtom),
     refresh: async () => {
       const tokens = await dedupRefresh(() => authService.refresh());
       jotaiStore.set(setTokensAtom, tokens);

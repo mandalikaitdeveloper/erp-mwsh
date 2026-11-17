@@ -9,9 +9,9 @@ import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
 import { dedupRefresh } from "./auth.refresh-lock";
 import {
-  accessTokenAtom,
   clearSessionAtom,
   currentUserAtom,
+  effectiveTokenAtom,
   isAuthenticatedAtom,
   setSessionAtom,
   setTokensAtom,
@@ -23,9 +23,9 @@ import type {
   ResponseRefreshDTO,
 } from "./auth.schema";
 
-/** READ — current user (/me), enabled when an access token exists. */
+/** READ — current user (/me), enabled when an access token exists. Reads the act-as token during act-as. */
 export const useAuth = () => {
-  const accessToken = useAtomValue(accessTokenAtom);
+  const accessToken = useAtomValue(effectiveTokenAtom);
   return useQuery(authQueries.me(accessToken));
 };
 

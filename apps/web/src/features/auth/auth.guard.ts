@@ -3,7 +3,7 @@ import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { accessTokenAtom, setTokensAtom } from "./auth.store";
+import { effectiveTokenAtom, setTokensAtom } from "./auth.store";
 
 type Store = typeof jotaiStore;
 
@@ -29,7 +29,8 @@ type Store = typeof jotaiStore;
  */
 export async function resolveAuthToken(store: Store): Promise<string | null> {
   if (!isServer) {
-    const existing = store.get(accessTokenAtom);
+    // During act-as this is the act-as token, so the shell reads /me of the target.
+    const existing = store.get(effectiveTokenAtom);
     if (existing) return existing;
   }
 

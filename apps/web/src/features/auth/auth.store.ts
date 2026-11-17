@@ -1,6 +1,7 @@
 // app/src/features/auth/auth.store.ts
 import { atom } from "jotai";
 import { SUPER_ADMIN_ROLES, WILDCARD_PERMISSION } from "@/shared/permissions";
+import type { ResponseActAsStatusDTO } from "@erp/shared/me/act-as/act-as.schema";
 import type { AuthTokens, AuthUser } from "./auth.schema";
 
 export const accessTokenAtom = atom<string | null>(null);
@@ -8,6 +9,24 @@ export const accessTokenExpiresAtAtom = atom<number | null>(null); // epoch ms
 export const currentUserAtom = atom<AuthUser | null>(null);
 
 export const isAuthenticatedAtom = atom((get) => !!get(accessTokenAtom));
+
+// Act-as (ADR 0007). The act-as token lives in memory only, beside the own token (FS02).
+// While it is set, `currentUserAtom` holds the target, so <Can>, the sidebar, and route guards
+// use the target's permissions (BR6). The own user waits in `actAsOwnUserAtom`.
+export type ActAsSessionState = NonNullable<ResponseActAsStatusDTO["session"]>;
+
+export const actAsTokenAtom = atom<string | null>(null);
+export const actAsSessionAtom = atom<ActAsSessionState | null>(null);
+export const actAsOwnUserAtom = atom<AuthUser | null>(null);
+/** Set when an act-as session ends in the web app; the shell reads it to clear the cache and notify. */
+export const actAsEndedAtom = atom<{ at: number } | null>(null);
+/** True once the reload resume check ran for this session (Q19), so an end never resumes again. */
+export const actAsResumeDoneAtom = atom(false);
+
+export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
+
+/** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */
+export const effectiveTokenAtom = atom((get) => get(actAsTokenAtom) ?? get(accessTokenAtom));
 
 /** Permission keys held by the current user (empty when unauthenticated). */
 export const permissionsAtom = atom((get) => get(currentUserAtom)?.permissions ?? []);
@@ -39,9 +58,34 @@ export const setTokensAtom = atom(null, (_get, set, tokens: AuthTokens) => {
   set(accessTokenExpiresAtAtom, Date.now() + tokens.accessTokenExpiresIn * 1000);
 });
 
+/** Start (or resume) act-as: show the target's user and keep the own user for the restore. */
+export const beginActAsAtom = atom(
+  null,
+  (get, set, payload: { user: AuthUser; token: string; session: ActAsSessionState }) => {
+    set(actAsOwnUserAtom, get(actAsOwnUserAtom) ?? get(currentUserAtom));
+    set(actAsTokenAtom, payload.token);
+    set(actAsSessionAtom, payload.session);
+    set(currentUserAtom, payload.user);
+  },
+);
+
+/** End act-as in the web app: drop the act-as token and restore the own user. Does nothing without a session. */
+export const endActAsAtom = atom(null, (get, set) => {
+  if (!get(actAsTokenAtom)) return;
+  set(currentUserAtom, get(actAsOwnUserAtom));
+  set(actAsTokenAtom, null);
+  set(actAsSessionAtom, null);
+  set(actAsOwnUserAtom, null);
+  set(actAsEndedAtom, { at: Date.now() });
+});
+
 /** Clear all session state — post-logout / failed 401 retry. */
 export const clearSessionAtom = atom(null, (_get, set) => {
   set(currentUserAtom, null);
   set(accessTokenAtom, null);
   set(accessTokenExpiresAtAtom, null);
+  set(actAsTokenAtom, null);
+  set(actAsSessionAtom, null);
+  set(actAsOwnUserAtom, null);
+  set(actAsResumeDoneAtom, false);
 });

@@ -56,6 +56,13 @@ export interface AuthBridge {
   onAuthFail: () => void
   /** Backend `requireActive` rejected a non-ACTIVE account (403). Clear session + redirect. */
   onAccountInactive: () => void
+  /**
+   * True while the token from `getToken` is an act-as token. That token is never refreshed and a
+   * 401 is never retried, so a write never repeats under the actor's own identity (DESIGN r1 F1).
+   */
+  isActAs?: () => boolean
+  /** A 401 reached an act-as token: the session is over. End it in the web app. */
+  onActAsEnded?: () => void
 }
 
 let authBridge: AuthBridge | null = null
@@ -138,7 +145,15 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
   const url = buildUrl(path, options.searchParams)
   const cookie = forwardedCookieHeader()
 
+  // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
+  const usedActAsToken = authBridge?.isActAs?.() ?? false
   let res = await doFetch(url, options, authBridge?.getToken() ?? null, cookie)
+
+  // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
+  if (res.status === 401 && usedActAsToken) {
+    authBridge?.onActAsEnded?.()
+    return res
+  }
 
   // 401 → refresh sekali → retry sekali. Gagal total → onAuthFail.
   if (res.status === 401 && authBridge) {
