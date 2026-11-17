@@ -32,8 +32,10 @@ export async function createOidcClient(suffix: string, patch: Record<string, unk
 
 export type OidcAccountFixture = { id: string; email: string };
 
-export async function createOidcAccount(prefix: string, key: string, isSystem = false): Promise<OidcAccountFixture> {
-    const role = await createRoleFixture(prefix, key, { permissions: ["sso:drp:access"], isSystem });
+export async function createOidcAccount(
+    prefix: string, key: string, isSystem = false, permissions: string[] = ["sso:drp:access"],
+): Promise<OidcAccountFixture> {
+    const role = await createRoleFixture(prefix, key, { permissions, isSystem });
     const id = await createAccountFixture(prefix, key, role.roleId);
     await prisma.refreshToken.create({ data: { jti: randomUUID(), family_id: FID, account_id: id, expires_at: new Date(Date.now() + 3_600_000) } });
     return { id, email: `${prefix}-${key}@test.local` };

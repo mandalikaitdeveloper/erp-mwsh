@@ -28,6 +28,9 @@ describe("GET /api/oidc/.well-known/openid-configuration", () => {
             backchannel_logout_session_supported: true,
         });
         expect(doc["scopes_supported"]).toContain("openid");
+        expect(doc["claims_supported"]).toEqual(
+            ["iss", "sub", "aud", "exp", "iat", "nonce", "sid", "email", "name", "erp_is_system", "erp_division", "erp_position", "app_permissions"],
+        );
     });
 });
 

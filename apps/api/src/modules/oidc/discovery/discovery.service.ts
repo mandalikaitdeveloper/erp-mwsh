@@ -15,7 +15,7 @@ export function discoveryDocument() {
         token_endpoint_auth_methods_supported: ["client_secret_basic"],
         code_challenge_methods_supported: ["S256"],
         scopes_supported: ["openid", "email", "profile"],
-        claims_supported: ["iss", "sub", "aud", "exp", "iat", "nonce", "sid", "email", "name", "erp_is_system", "erp_division", "erp_position"],
+        claims_supported: ["iss", "sub", "aud", "exp", "iat", "nonce", "sid", "email", "name", "erp_is_system", "erp_division", "erp_position", "app_permissions"],
         backchannel_logout_supported: true,
         backchannel_logout_session_supported: true,
     };

@@ -9,6 +9,7 @@ import { countWithinWindow } from "../../../lib/rate-counter.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
+import { appPrefixOf, registryKeysWithPrefix } from "@erp/shared/rbac/satellite";
 import { z } from "zod";
 import { TokenRequestSchema } from "./token.schema.js";
 
@@ -43,7 +44,7 @@ const RATE_WINDOW_SEC = 60;
 
 const usedCodeKey = (code: string): string => `${authCodeKey(code)}:used`;
 
-type AuthenticatedClient = { id: string; code: string; secretId: string };
+type AuthenticatedClient = { id: string; code: string; secretId: string; accessPermission: string | null };
 
 const rejectClient = async (ip: string): Promise<never> => {
     const { count, ttl } = await countWithinWindow(`oidc:authfail:${ip}`, RATE_WINDOW_SEC);
@@ -77,7 +78,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         where: { secret_hash: hashIntegrationSecret(parsed.secret) },
         select: {
             id: true, secret_prefix: true, revoked_at: true,
-            client: { select: { id: true, code: true, status: true, sso_enabled: true } },
+            client: { select: { id: true, code: true, status: true, sso_enabled: true, sso_access_permission: true } },
         },
     });
     if (
@@ -87,7 +88,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         logger.warn("OIDC client authentication rejected", { client: basic.clientId.slice(0, 40), ip });
         return rejectClient(ip);
     }
-    return { id: secret.client.id, code: secret.client.code, secretId: secret.id };
+    return { id: secret.client.id, code: secret.client.code, secretId: secret.id, accessPermission: secret.client.sso_access_permission };
 }
 
 async function assertClientRateLimit(clientCode: string): Promise<void> {
@@ -180,6 +181,13 @@ async function stampSecretUse(secretId: string, clientCode: string): Promise<voi
     }
 }
 
+// BR18, N2: the Jabatan keys that are registry keys with the prefix of the audience. A stored key outside the registry
+// (a retired key) is left out. An is_system account follows the same rule: its bypass is not a key list.
+const appPermissionsOf = (jabatanKeys: string[], accessPermission: string | null): string[] => {
+    const allowed = new Set(registryKeysWithPrefix(appPrefixOf(accessPermission) ?? ""));
+    return [...new Set(jabatanKeys)].filter((key) => allowed.has(key));
+};
+
 export async function exchangeCode(
     authorization: string | undefined,
     params: Record<string, string>,
@@ -217,7 +225,7 @@ export async function exchangeCode(
         select: {
             email: true, status: true,
             user: { select: { first_name: true, last_name: true } },
-            role: { select: { division: { select: { slug: true } }, position: { select: { slug: true, is_system: true } } } },
+            role: { select: { permissions: true, division: { select: { slug: true } }, position: { select: { slug: true, is_system: true } } } },
         },
     });
     if (!account || account.status !== "ACTIVE") throw new OAuthError("invalid_grant", "The account session is not active");
@@ -228,7 +236,8 @@ export async function exchangeCode(
     await stampSecretUse(client.secretId, client.code);
 
     const name = [account.user?.first_name, account.user?.last_name].filter(Boolean).join(" ") || account.email;
-    // BR15: the claims below are the only profile claims. No phone, address, photo, or permission list.
+    // BR15: the claims below are the only profile claims. No phone, address, photo, or ERP permission list;
+    // app_permissions holds only the keys of the audience's own app (BR18).
     const idToken = await oidcSigning.sign(
         {
             sub: issued.account_id,
@@ -239,6 +248,7 @@ export async function exchangeCode(
             erp_is_system: account.role.position.is_system,
             erp_division: account.role.division.slug,
             erp_position: account.role.position.slug,
+            app_permissions: appPermissionsOf(account.role.permissions, client.accessPermission),
         },
         { issuer: env.OIDC_ISSUER, audience: client.code, expiresIn: ID_TOKEN_TTL_SEC },
     );
