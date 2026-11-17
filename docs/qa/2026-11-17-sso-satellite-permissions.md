@@ -3,7 +3,7 @@
 Date: 2026-11-17 · Branch: `feature/sso-satellite-permissions` · Plan: [2026-11-17-sso-satellite-permissions](../plans/2026-11-17-sso-satellite-permissions.md)
 Modules: [sso](../modules/sso/README.md), [rbac](../modules/rbac/ui.md)
 Head commit: `d80b75b80` (the code under test is `5f3db59a5`, which holds T20 and the round 5 fix; `d80b75b80` adds one plan ledger row; the report commit follows it) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-sonnet-5-5 fills the automated black box rows and the white box)
-Result: PENDING (the user sign-off; solo only. Live run with DRP done 2026-11-17: BB42–BB44 PASS. Updated after T20: BB48–BB58, WB24, and Q5 are new) · Sign-off: pending
+Result: PASS (live run with DRP done 2026-11-17: BB42–BB44 PASS. Updated after T20: BB48–BB58, WB24, and Q5 are new) · Sign-off: Mikael Aditya N, 2026-11-17
 
 ## Environment
 
@@ -172,4 +172,4 @@ One medium finding (Q6) came from the live run; it is fixed and merged in `89ee9
 - [x] No high or medium finding is open. (Q6 medium is fixed.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (the QA holder signs; the T21 fix is merged). Black box sign-off (solo mode): pending (the user, after BB42–BB44).
+QA sign-off: Mikael Aditya N, 2026-11-17 (user approval in the session, after the T21 merge). Black box sign-off (solo mode): Mikael Aditya N, 2026-11-17 ("QA saya approve").
