@@ -139,7 +139,7 @@ describe("the guarded route list (L181)", () => {
         expect(unguarded).toEqual([]);
     });
 
-    test("the capability guard is on start and resume, by method and path", () => {
+    test("the capability guard is on start and the target list, by method and path", () => {
         const withGuard = registered().filter((route) => route.handler === requireActAsCapability).map(key);
         expect([...new Set(withGuard)].sort()).toEqual([...ME_WRITES_WITH_CAPABILITY_GUARD, "GET /api/app/me/act-as/targets"].sort());
     });
