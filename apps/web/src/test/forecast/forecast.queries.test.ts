@@ -46,10 +46,11 @@ describe("normalizeForecastQuery", () => {
             take: 25,
             sortBy: "code",
             sortOrder: "asc",
-            horizon: 4,
             start_month: 7,
             start_year: 2026,
         });
+        // BR18: no default horizon goes into the URL, so a missing horizon stays apart from 4.
+        expect(normalizeForecastQuery(input, new Date("2026-07-15T00:00:00Z"))).not.toHaveProperty("horizon");
         expect(input).toEqual({});
     });
 

@@ -76,9 +76,9 @@ export function useForecastTableState(sharedHorizon?: number) {
         [sortBy, sortOrder, patch],
     );
 
-    // The Forecast FG horizon is one shared setting (Forecast Settings). A `horizon` of the URL never
-    // decides it: without the setting (loading, or a failed read) the default is 4.
-    const horizon = sharedHorizon ?? DEFAULT_FORECAST_HORIZON;
+    // A `horizon` of the URL is this viewer's view (BR18): a completed global run writes it. Without
+    // one the table shows the shared Forecast FG horizon; while that loads or fails, the default is 4.
+    const horizon = search.horizon ?? sharedHorizon ?? DEFAULT_FORECAST_HORIZON;
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
@@ -102,6 +102,15 @@ export function useForecastTableState(sharedHorizon?: number) {
             patch({ start_month, start_year, page: 1 }),
         [patch],
     );
+
+    // BR21: show the months of a completed global run. The updater merges into `prev` (L163).
+    const applyRunView = useCallback(
+        (view: Required<Pick<QueryForecastDTO, "horizon" | "start_month" | "start_year">>) =>
+            patch({ horizon: view.horizon, start_month: view.start_month, start_year: view.start_year, page: 1 }),
+        [patch],
+    );
+    // BR23: back to the shared horizon after a saved Horizon pick.
+    const clearHorizon = useCallback(() => patch({ horizon: undefined, page: 1 }), [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastSchema>>(
         () => ({
@@ -141,6 +150,8 @@ export function useForecastTableState(sharedHorizon?: number) {
         setPage: (p: number) => patch({ page: p }),
         setPageSize,
         setStartPeriod,
+        applyRunView,
+        clearHorizon,
     };
 }
 
