@@ -11,7 +11,7 @@ Forecast M1 of each FG holds the stock that the stores and the warehouse must ke
 Toko and the new Safety Stock Gudang go into Forecast M1 before the stock allocation. The RM safety
 comes from the FC Safety of Forecast FG. The Sales History has a display filter and
 month-over-month (MoM) percentages. The Forecast FG horizon is one shared value with its own
-permission.
+permission. A viewer can show another horizon on the own page through the URL; a global run sets it.
 
 ## Codebase findings
 
@@ -22,6 +22,11 @@ permission.
 - A MODEL run stores `final_forecast` of the actionable month with the safety ratio inside it (`internal/forecast.run.shared.ts`, `resolveFinalForecast`). PERCENTAGE and Others keep FC Safety outside M1.
 - Reuse: a per-browser preference is a feature module with a versioned key and a Zod parse (`apps/web/src/features/outlet/safety-stock/safety-stock-preferences.ts`).
 - Reuse: a shared setting with its own key and an always-stale query (`RmRecommendationSetting`, `forecast:rm:horizon-settings`, `apps/web/src/features/forecast/rm/rm.queries.ts`).
+- The table horizon comes only from the shared setting (`apps/web/src/features/forecast/use.forecast.ts:79-81`). The Run dialog has its own horizon, default 12 (`components/run-dialog.tsx:61`). After a run of 5 months the table still shows the shared horizon (bug report 2026-11-17).
+- `QueryForecastSchema` already accepts `horizon` 1–12 in the URL (`packages/shared/src/forecast/forecast.schema.ts:61`). `normalizeForecastQuery` fills `horizon: 4` when the URL has none (`apps/web/src/features/forecast/forecast.queries.ts:26`), so a missing value and 4 look the same.
+- The route loader prefetches with the shared horizon (`apps/web/src/app/(application)/forecast/index.tsx:12-16`). Reports and CSV read `horizon` from the table query (`use.forecast-report.ts:12`).
+- The run completion is known in `useForecastRunStatus` (`use.forecast.ts`) and in the dialog's auto-close effect (`run-dialog.tsx:79-86`).
+- Practice: keep shareable view state (filters, period) in the URL search params, not in component state (TanStack Router guide "Search Params", https://tanstack.com/router/latest/docs/framework/react/guide/search-params). The page already keeps the start period there.
 - Not affected: Prodev forecasts and the RM Others list do not read the FG projection.
 
 ## Actors and permissions
@@ -67,8 +72,11 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 | BR15 | MoM = (Sales m − Sales m−1) ÷ Sales m−1 × 100, one decimal. A previous month of 0 or less shows "—". | web helper | implemented |
 | BR16 | CSV and print show the Sales History months of the screen when the request names `sales_history_view`. Without it they use `sales_history_months`. | report services | implemented |
 | BR17 | Only `forecast:settings` changes p. Each change writes the activity log and a settings history row. | route; service | implemented |
-| BR18 | The Forecast FG horizon is one value for every viewer (1–12, default 4). The page never reads a `horizon` of the URL. | service; DB CHECK; web | implemented |
+| BR18 | The shared Forecast FG horizon (1–12, default 4) is the table horizon of a viewer whose URL has no `horizon`. A `horizon` of the URL (1–12) sets the table, CSV, and print months for that viewer only. It never changes the shared value. (Changed 2026-11-17; before: the page never read a URL horizon.) | service; DB CHECK; web | planned |
 | BR19 | Only `forecast:horizon-settings` changes the horizon. The change writes the activity log. The global settings form never writes it. | route; service | implemented |
+| BR21 | A global run (toolbar, no FG) that completes sets the URL `horizon`, `start_month`, and `start_year` to the run values, page 1. A per-FG run and a failed run change none of them. | web | planned |
+| BR22 | The Run dialog fills Horizon with the horizon that the table shows (BR18), not 12. | web | planned |
+| BR23 | The Horizon select shows the table horizon. A holder of `forecast:horizon-settings` who picks a value saves the shared horizon (BR19) and removes the URL `horizon`. The sidebar menu opens the page without a URL horizon. | web | planned |
 | BR20 | RM, Recommendation, Recipe BOM, and materials show one Safety Stock column. No default report column list names the outlet or the total. | web; report services | implemented |
 
 ## Acceptance criteria
@@ -93,7 +101,11 @@ Common data for AC1–AC2: stored gross M1 1,000 and M2 900 (PERCENTAGE); Sales 
 | AC13 | PUT settings with p 35 → 422; without `forecast:settings` → 403; an old body keeps p 0. | `settings/settings.routes.test.ts` → "Safety Stock Gudang percentage…" |
 | AC14 | A report with `sales_history_view` 6 while the setting is 3. Then 6 ACT columns. Without the field: 3. | `forecast.safety-addition.test.ts` → "reports and exports show the months…"; `rm/rm-forecast.routes.test.ts` |
 | AC15 | Horizon 4 → 6 by a holder of the key. Then every reader gets 6; the activity log names 6; `forecast:settings` alone gets 403. | `settings/settings.routes.test.ts` → "Forecast FG horizon…" |
-| AC16 | `/forecast?horizon=9` with a shared horizon of 4. Then 4 months load. | `use.forecast.test.tsx` → "uses the shared horizon…"; browser check |
+| AC16 | `/forecast?horizon=9` with a shared horizon of 4. Then 9 months load for this viewer, with no horizon PUT. `/forecast` without `horizon` loads 4 months. | `use.forecast.test.tsx`; browser check |
+| AC18 | Shared horizon 4, table from January 2027. A global run with start March 2027 and horizon 3 completes. Then the URL has `horizon=3&start_month=3&start_year=2027&page=1`, the table shows March–May 2027, and no horizon PUT is sent. | web test; browser check |
+| AC19 | Shared horizon 4. A per-FG run with horizon 3 completes, or a global run with horizon 3 fails. Then the table keeps 4 months and its start period. | web test |
+| AC20 | The URL has `horizon=3`. The Run dialog opens with Horizon 3. Without a URL horizon and with a shared horizon of 4, it opens with 4. | web test |
+| AC21 | The URL has `horizon=3`, shared horizon 4. A holder picks 6. Then one horizon PUT with 6 is sent, the URL loses `horizon`, and the table shows 6 months. Without the key the select is disabled and shows 3. | web test |
 | AC17 | An RM report without `columns`. Then one Safety Stock column. | `rm/rm-planning.read.test.ts` → "a report without `columns`…" |
 
 Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/forecast/` (web).
@@ -108,7 +120,7 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 | AB4 | Cross-scope read | Not applicable: forecasts and settings have no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
 | AB5 | Tampered preference | A script stores 999 or markup as the display filter | The value reads as 3; nothing reaches the API unvalidated | FT03, FS03 | `sales-history-view.test.ts` → "falls back to 3…" | implemented |
 | AB6 | Tampered horizon | PUT horizon with 0, 13, 2.5, "6", null, or an extra field | 422; the DB CHECK rejects 13 | S10, H02, D13 | `settings.routes.test.ts` → "Forecast FG horizon…" | implemented |
-| AB7 | Horizon through the URL | A link with `?horizon=12` | Ignored: the shared value or 4 loads | BR18 | `use.forecast.test.tsx` | implemented |
+| AB7 | Horizon through the URL | A link with `?horizon=12`, or with 0, 13, or "x" | 12 shows for that viewer only; the shared value stays (no PUT). Values outside 1–12 fail the route search validation of `QueryForecastSchema`, as before | BR18 | `use.forecast.test.tsx`; `forecast.queries.test.ts` | planned |
 | AB8 | Unbounded sort | `sortBy=need_produce` on a very large period | 400 above 50,000 candidates, before any load | D09, D10 | `forecast.safety-addition.test.ts` | implemented |
 
 ## SOP decisions
@@ -134,6 +146,45 @@ Reports follow the display filter. The Forecast FG horizon is shared, with its o
 Decided 2026-11-10 (user): Total Demand of a MODEL FG is Total Fc (issue #230, BR7). With FG Forecast
 inactive, an `RM_ENGINE` RM gets no Safety Stock Toko and no Safety Stock Gudang (issue #231, BR11).
 Issue #231 question 1 is BR16 (PR #236).
+
+## Coverage
+
+Change of 2026-11-17 (run horizon on the table, BR18, BR21–BR23).
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | User 2026-11-17: after a run of 5 months the table must show 5 months at once |
+| C2 | Actors, permissions, scope | Clear | Run: `forecast:run`; shared save: `forecast:horizon-settings` (BR19, unchanged). No new key |
+| C3 | Scope and non-goals | Clear | Frontend only. Out: a reset button, per-FG run, Forecast Others, a backend change |
+| C4 | Rules and examples | Clear | BR18, BR21–BR23 with AC16, AC18–AC21 |
+| C5 | Data, lifecycle, delete strategy | N/A | No stored data; the URL holds the view state |
+| C6 | States and transitions | Clear | Only a `completed` run changes the view (BR21) |
+| C7 | UX flow and list mode | Clear | Paged list unchanged (FD04); user answers 2026-11-17 |
+| C8 | Edge, failure, and abuse cases | Clear | AC19, AB7 |
+| C9 | Integrations and background work | Clear | The BullMQ run is unchanged; the page reads its status only |
+| C10 | Non-functional, privacy, compliance | N/A | No personal data; CSV follows the shown months as today |
+| C11 | Impact on modules and the contract | Clear | No `@erp/shared` change; `apps/web/src/features/forecast/` only |
+| C12 | Terminology | Clear | Horizon, Run Forecast, Periode Mulai exist in the UI |
+| C13 | Completion signal | Clear | AC16, AC18–AC21 as web tests; one browser check |
+
+## Clarifications
+
+### Session 2026-11-17
+
+- Q: After a run, should the table follow the run horizon for every user or for the runner only? → A: only for the user who ran it; other users see no change.
+- Q: Where does the run horizon live? → A: the URL `?horizon=` (survives a reload; a copied link carries it).
+- Q: How does the user return to the shared horizon? → A: keep it simple, no new control. The sidebar menu opens the page without `horizon`; a key holder who picks a value saves it (BR23).
+- Q: Does a per-FG run change the table? → A: no, only the global run (BR21).
+- Q: Default horizon of the Run dialog? → A: the horizon the table shows (BR22).
+- Q: Does the table start period follow the run? → A: yes (BR21).
+- ASSUMPTION: the Run dialog start period default stays the current month (unchanged). — owner: user.
+- ASSUMPTION: a disabled Horizon select that shows a URL value of 3, while the shared value is 4, needs no extra label. — owner: user.
+
+## Ready
+
+Ready: 2026-11-17, user (solo). Change: run horizon on the table (BR18, BR21–BR23).
+
+Next: SA (`ui.md` delta, `feature-design` step 6 part A).
 
 ## Open questions
 
