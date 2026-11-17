@@ -39,7 +39,7 @@ sequenceDiagram
 The code payload stores the account's ERP session family (`fid` claim of the access token).
 The ID token carries `sid` of the new `SsoSession`.
 
-## Logout started by a satellite (RP-Initiated Logout, BR20, planned)
+## Logout started by a satellite (RP-Initiated Logout, BR20, implemented)
 
 ```mermaid
 sequenceDiagram

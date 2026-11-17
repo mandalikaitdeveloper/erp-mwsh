@@ -139,3 +139,4 @@ Notes:
 | 2026-11-17 | be fix | CODE r3 F3, F4 | claude:sonnet (orca, ctx_7f3dd9afa701) | succeeded @ded26a1ff: counterfactual failed, 3/3 pass; orchestrator: production diff 0, race test 4 pass | commit ded26a1ff |
 | 2026-11-17 | review-CODE be | r4 | codex:gpt-6-luna high | APPROVED @ded26a1ff, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r4.md |
 | 2026-11-17 | hand-off | T8 | orchestrator | be track settled | – |
+| 2026-11-17 | docs | T13 | orchestrator | records: sso and rbac docs `implemented`, sanitizer 400 and rate-limit line (N4, CODE r1 F2), product-context DRP term and satellite RBAC exception, PRD row `implemented` with Next QA; parity strict 0; diff --check clean | this commit |
