@@ -34,11 +34,17 @@ dialog. It is not an audit trail; the activity log is (BR11, accepted risk R1).
 
 | Key | Value | TTL | Writer |
 |---|---|---|---|
-| `act-as:session:<actor account id>` | `sid`, `target_account_id`, `started_at`, `expires_at` | seconds until `expires_at` (at most 3,600) | `me/act-as` service: start (replaces the key), end (deletes it) |
+| `act-as:session:<actor account id>` | `sid`, `target_account_id`, `started_at`, `expires_at` | seconds until `expires_at`, plus 86,400 | `me/act-as` service: start (replaces the key); every end path deletes it with an atomic compare-and-delete on `sid` |
 
 One key per actor gives "one active session per actor" (Q20). The act-as token carries the
-`sid`; a token whose `sid` differs from the key, or with no key, is ended (BR10). A Redis
-outage ends every act-as session: the check fails closed.
+`sid`; a token whose `sid` differs from the key, or with no key, is ended (BR10). The session
+is active only while `expires_at` is in the future; the TTL only cleans up. The extra day lets
+the web app end an expired session and write its end entry (BR11).
+
+Every end path (manual, replaced, expired, BR10) deletes the key with one atomic
+compare-and-delete on `sid` (a Redis Lua script). Only the call that deletes the key writes the
+end entry, so two parallel end paths write one entry (PLAN r1 F1). A Redis outage ends every
+act-as session: the check fails closed.
 
 ## Normalization
 

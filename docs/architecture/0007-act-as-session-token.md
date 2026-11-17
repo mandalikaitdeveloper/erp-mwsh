@@ -27,8 +27,9 @@ a token in an `act` claim and keeps `sub` as the subject
    from the token. A failure gives 401 `ACT_AS_ENDED`.
 3. `c.get("user")` keeps its shape for the target and adds an optional `act` field. Code that
    must know the real actor (activity log, `forbidActAs`) reads `act`; other code sees the target.
-4. The session state lives in Redis with a TTL, one key per actor. No Postgres table holds
-   sessions.
+4. The session state lives in Redis, one key per actor. The session is valid until its
+   `expires_at`; the key TTL only cleans up. Every end path deletes the key with an atomic
+   compare-and-delete on `sid`. No Postgres table holds sessions.
 
 ## Alternatives
 
@@ -36,7 +37,7 @@ a token in an `act` claim and keeps `sub` as the subject
 |---|---|
 | Put the target's `perms` in the token and trust them, as the normal token does | A revoke or a Role change would wait up to 60 minutes (BR10, user decision Q12) |
 | Keep the actor in `sub` and the target in a header | Every service would need to choose the identity; the Kubernetes impersonation header shows how the audit then loses one side |
-| A Postgres session table | Needs retention and cleanup work; Redis TTL ends sessions without a job |
+| A Postgres session table | Needs retention and cleanup work; a Redis TTL removes old keys without a job |
 
 ## Consequences
 
