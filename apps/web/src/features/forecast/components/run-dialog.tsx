@@ -90,21 +90,23 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name, horizo
     }, [open, fg_slug, form]);
 
     // FT05 exception (module README → SOP decisions): the polled job state has no event handler, so
-    // one effect reports a completed global run to the page, once per job. It reads the submitted
-    // body, not the fg_slug prop: one dialog instance serves the toolbar and the rows.
-    const reportedJobId = useRef<string | null>(null);
+    // one effect reports a completed global run to the page, once per submission. Every global run
+    // reuses one job id, so the submission time is part of the key. It reads the submitted body,
+    // not the fg_slug prop: one dialog instance serves the toolbar and the rows.
+    const reportedRun = useRef<string | null>(null);
     const jobId = runForecast.jobId;
     const submitted = runForecast.variables;
+    const runKey = jobId == null ? null : `${jobId}:${runForecast.submittedAt}`;
     useEffect(() => {
-        if (!isCompleted || jobId == null || reportedJobId.current === jobId) return;
-        reportedJobId.current = jobId;
+        if (!isCompleted || runKey == null || reportedRun.current === runKey) return;
+        reportedRun.current = runKey;
         if (submitted == null || submitted.fg_slug) return;
         onRunCompleted?.({
             horizon: submitted.horizon ?? API_DEFAULT_HORIZON,
             start_month: submitted.start_month,
             start_year: submitted.start_year,
         });
-    }, [isCompleted, jobId, submitted, onRunCompleted]);
+    }, [isCompleted, runKey, submitted, onRunCompleted]);
 
     const clearJob = runForecast.clearJob;
     useEffect(() => {

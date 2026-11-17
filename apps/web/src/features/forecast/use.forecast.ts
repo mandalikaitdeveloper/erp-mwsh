@@ -179,6 +179,7 @@ function useInvalidateForecast() {
 export function useActionRunForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
     const [jobId, setJobId] = useState<string | null>(null);
     const mutation = useMutation<
         ResponseForecastRunEnqueueDTO,
@@ -189,6 +190,9 @@ export function useActionRunForecast() {
         mutationKey: ["forecast", "run"],
         mutationFn: (body) => forecastService.run(body),
         onSuccess: (data) => {
+            // Every global run reuses one job id (`forecast-run-global`), so a cached terminal status of
+            // an earlier run would read as this run's result. Drop it before the dialog polls again.
+            qc.removeQueries({ queryKey: forecastKeys.runStatus(data.jobId), exact: true });
             setJobId(data.jobId);
             setNotif({ title: "Run Forecast", message: "Forecast run masuk antrean" });
         },

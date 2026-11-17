@@ -274,6 +274,21 @@ describe("ForecastList", () => {
         expect(clearHorizon).toHaveBeenCalledOnce();
     });
 
+    test("a holder can save the URL horizon itself as the shared horizon (code review F3)", async () => {
+        permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
+        settingsState.fgHorizonMonths = 4;
+        horizonState.mutate.mockClear();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3 }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        const select = screen.getByRole("combobox", { name: "Horizon Forecast FG" });
+        expect(select.textContent).toContain("3 Bulan");
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole("option", { name: "3 Bulan" }));
+        expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 3 }, { onSuccess: expect.any(Function) }]]);
+    });
+
     test("the Run dialog gets the table horizon and writes a completed run through the table state (BR21, BR22)", () => {
         const applyRunView = vi.fn();
         vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3, applyRunView }) as never);

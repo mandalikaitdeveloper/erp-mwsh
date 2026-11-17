@@ -411,6 +411,20 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expect(result.current.jobId).toBe("job-1"));
     });
 
+    it("a new run drops the cached status of its job id, so an old completed status is not reused (code review F2)", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const statusKey = forecastQueries.runStatus("forecast-run-global").queryKey;
+        // reason: a partial cached status is enough; only its presence is asserted.
+        qc.setQueryData(statusKey, { jobId: "forecast-run-global", state: "completed" } as never);
+        runMock.mockResolvedValueOnce({ jobId: "forecast-run-global", state: "queued" } as never);
+        const { result } = renderHook(() => useActionRunForecast(), { wrapper });
+        act(() => {
+            result.current.mutate({ start_month: 1, start_year: 2026, horizon: 3 });
+        });
+        await waitFor(() => expect(result.current.jobId).toBe("forecast-run-global"));
+        expect(qc.getQueryData(statusKey)).toBeUndefined();
+    });
+
     it("invalidates BOM and Forecast once after a failed run with committed chunks", async () => {
         const { wrapper, qc } = makeWrapper();
         seedForecastCache(qc);

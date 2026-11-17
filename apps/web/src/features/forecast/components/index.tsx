@@ -253,11 +253,13 @@ export function ForecastList() {
                                 <div className="w-full sm:w-32">
                                     <Label htmlFor="forecast-fg-horizon" className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
                                     <Select
-                                        value={String(table.horizon)}
+                                        // A URL horizon that differs from the shared one gets a value no item has, so a
+                                        // holder can pick that same month count to save it (BR23; Radix fires only on change).
+                                        value={setting != null && table.horizon !== setting.fg_horizon_months ? `url-${table.horizon}` : String(table.horizon)}
                                         disabled={!canManageHorizon || horizonSetting.isPending}
                                         onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }, { onSuccess: table.clearHorizon }); }}
                                     >
-                                        <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                        <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue>{table.horizon} Bulan</SelectValue></SelectTrigger>
                                         <SelectContent>
                                             {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                                                 <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
