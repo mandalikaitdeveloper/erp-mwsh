@@ -65,7 +65,7 @@ Notes:
   (`horizon: undefined`, page 1; FD04 resets the page on a filter change). Build both from the router `prev` search (L163). The existing test
   "uses the shared horizon … not the URL horizon" is replaced, because BR18 changed.
 - N2: The dialog reports a completed run from the submitted mutation `variables`, once per
-  `jobId` (a ref holds the reported id), and only when `variables.fg_slug` is empty. It reads the
+  submission (a ref holds `jobId` + `submittedAt`; changed by CODE review round 1, F1), and only when `variables.fg_slug` is empty. It reads the
   submitted body, not the current `fg_slug` prop, because one dialog instance serves the toolbar
   and the rows. The report is one effect on the polled job state: the FT05 exception in the module
   README → SOP decisions. The dialog stays mounted while closed, so it keeps polling; leaving the

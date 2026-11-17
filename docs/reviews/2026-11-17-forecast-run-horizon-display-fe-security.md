@@ -21,7 +21,7 @@ Checked, no issue:
 - Rendering and redirects (FS03, FS04): no `dangerouslySetInnerHTML`, no `window.location`; `navigate` receives only schema-validated numbers from the submitted run body.
 - Env (FS05): no `import.meta.env` in the diff.
 - Errors (FS06): no new error rendering or `console.*`.
-- Integrity (FS09, FS10): no authority field sent. The run POST and horizon PUT bodies are unchanged. The completion report runs once per `jobId` (ref guard), so a repeated poll cannot loop navigations (`run-dialog.test.tsx` → AC22).
+- Integrity (FS09, FS10): no authority field sent. The run POST and horizon PUT bodies are unchanged. The completion report runs once per submission (`jobId` + `submittedAt` ref guard), so a repeated poll cannot loop navigations (`run-dialog.test.tsx` → AC22). After CODE review round 1 (`74b123cb1`), a new run drops the cached status of its job id, so a stale `completed` status cannot move the table (re-checked: no new request, no new data in the URL).
 - Uploads, downloads, dependencies: none in the diff; no `package.json` change.
 
 Coverage (owasp.md, frontend reading):

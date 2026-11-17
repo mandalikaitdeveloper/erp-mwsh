@@ -137,7 +137,7 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 | FD05 | The Forecast Settings query is always stale | A shared value must not wait 15 minutes |
 | FD04 | The run horizon is the URL `horizon` of `/forecast`; `normalizeForecastQuery` writes no default horizon (implemented 2026-11-17) | User answer: per viewer, survives a reload; a missing value must differ from 4 |
 | FA04, FT06 | The Run dialog calls an `onRunCompleted` prop with the submitted values; the page writes the URL through its table state (implemented 2026-11-17) | The page owns the URL state; the dialog stays a component |
-| FT05 | Exception: one effect in the Run dialog reports a completed global run to the page, once per `jobId` (a ref holds the reported id). It syncs an external job state into the router URL; the same shape exists at `use.forecast.ts:196-200` (invalidate on a terminal state) (implemented 2026-11-17) | A polled BullMQ job state has no event handler; FT05 lists no accepted effect for it |
+| FT05 | Exception: one effect in the Run dialog reports a completed global run to the page, once per submission (a ref holds `jobId` + the mutation `submittedAt`, because every global run reuses the job id `forecast-run-global`). The run hook drops the cached status of that job id before it polls. It syncs an external job state into the router URL; the same shape exists at `use.forecast.ts:196-200` (invalidate on a terminal state) (implemented 2026-11-17) | A polled BullMQ job state has no event handler; FT05 lists no accepted effect for it |
 
 ## Decisions
 
