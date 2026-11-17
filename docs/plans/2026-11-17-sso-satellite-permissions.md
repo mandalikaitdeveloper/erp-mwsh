@@ -148,3 +148,5 @@ Notes:
 | 2026-11-17 | be | T20 | claude:sonnet (orca, ctx_2a4539c02654) | succeeded @b91aa6f36 (913dc0a5c): POST end-session + Q1 tests; RED 39/76 → 490 pass; gate 0; check:security PASS. Orchestrator rerun of logout.test.ts: first run 2 fail in beforeAll (P2002 on a fixture id, a concurrent runner on the shared slot), second run 72 pass 0 fail | commits |
 | 2026-11-17 | incident | – | orchestrator | the QA worker and the T20 worker ran tests on one slot (flamboyan_ssoperm_be_test, REDIS_DB 11) at the same time; lesson candidate: one slot per runner also for QA | this ledger |
 | 2026-11-17 | review-CODE be | r5 | codex:gpt-6-luna high | REVISE @b91aa6f36, 1 medium (cap reached; fix-only r6 next) | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r5.md |
+| 2026-11-17 | be fix | CODE r5 F1 | claude:sonnet (orca, ctx_24ae1284dbc3) | succeeded @21aded7b3: RED 6/12 → 383 pass; gate 0; orchestrator reran logout.test.ts → 81 pass | commit 21aded7b3 |
+| 2026-11-17 | review-CODE be | r6 (fix-only) | codex:gpt-6-luna high | APPROVED @21aded7b3, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r6.md |
