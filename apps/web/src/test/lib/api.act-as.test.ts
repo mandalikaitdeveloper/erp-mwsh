@@ -318,3 +318,42 @@ describe("an explicit Authorization header in any form (CODE branch r3 F1)", () 
     expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
   });
 });
+
+describe("the bridge ends the server session through the auth service (FA02)", () => {
+  it("a 401 of the current act-as token calls endActAsSession with that token once", async () => {
+    startActAs("ACT-TOKEN-A");
+    const end = vi.spyOn(authService, "endActAsSession").mockResolvedValue({ ended: true });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(apiFetch("/ping")).rejects.toMatchObject({ status: 401 });
+
+    expect(end.mock.calls).toEqual([["ACT-TOKEN-A"]]);
+  });
+
+  it("ignores an error of the end call", async () => {
+    startActAs("ACT-TOKEN-A");
+    const end = vi.spyOn(authService, "endActAsSession").mockRejectedValue(new Error("offline"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(apiFetch("/ping")).rejects.toMatchObject({ status: 401 });
+
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
+  });
+
+  it("a late 401 of an older token calls nothing", async () => {
+    startActAs("ACT-TOKEN-A");
+    const end = vi.spyOn(authService, "endActAsSession").mockResolvedValue({ ended: true });
+    let resolveA: (res: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveA = resolve; }));
+
+    const pending = apiFetch("/slow").catch((e: unknown) => e);
+    jotaiStore.set(endActAsAtom);
+    startActAs("ACT-TOKEN-B");
+    resolveA(jsonResponse(401, { message: "Act-as ended" }));
+    await pending;
+
+    expect(end).not.toHaveBeenCalled();
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
+  });
+});

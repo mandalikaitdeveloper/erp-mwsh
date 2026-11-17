@@ -1,5 +1,5 @@
 // app/src/features/auth/auth.bridge.ts
-import { ACT_AS_BLOCKED_MESSAGE, apiFetch, setAuthBridge } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
@@ -24,8 +24,8 @@ export function registerAuthBridge(): void {
     onActAsEnded: (token) => {
       if (!token || jotaiStore.get(actAsTokenAtom) !== token) return;
       jotaiStore.set(endActAsAtom);
-      // apiFetch, not the act-as service: no cross-feature service import (FS1).
-      void apiFetch("/me/act-as/session", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+      // Through the auth service (FA02), not the act-as service (FS1).
+      void authService.endActAsSession(token).catch(() => undefined);
     },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
