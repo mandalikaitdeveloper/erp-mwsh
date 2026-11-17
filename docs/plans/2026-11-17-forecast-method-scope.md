@@ -22,7 +22,7 @@ Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo: one devel
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | solo | T1–T3 | Ready stop passed (fa16a695c); self-review recorded | ARC |
-| ARC | solo | T4–T6, T18–T19 | Start bundle approved, contract SHA with the shared gate green and app type errors only at the N1 caller lines. Records: module docs `implemented`, PRD row | BE, FE; after T18: QA |
+| ARC | solo | T4–T6, T18–T19 | Start bundle approved, contract SHA with the shared gate green and app type errors only at the N1 caller lines. Records: module docs `implemented`, PRD row | BE, FE; after T19: QA |
 | BE | solo | T7–T11 | FG read, BOM, and report tasks in the ledger, affected tests and API type check green, security self-review | ARC |
 | FE | solo | T12–T17 | Settings, Forecast FG, Others, and RM label tasks in the ledger, affected tests and web type check green, security self-review | ARC |
 | QA | solo | T20–T23 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
