@@ -108,3 +108,10 @@ test("session end: ended is a boolean", () => {
   expect(ResponseActAsSessionEndSchema.safeParse({ ended: "true" }).success).toBe(false);
   expect(ResponseActAsSessionEndSchema.safeParse({}).success).toBe(false);
 });
+
+test("target query: search accepts 100 characters and refuses 101 (CODE branch r1 E)", () => {
+  expect(QueryActAsTargetSchema.safeParse({ search: "a".repeat(100) }).success).toBe(true);
+  const refused = QueryActAsTargetSchema.safeParse({ search: "a".repeat(101) });
+  expect(refused.success).toBe(false);
+  expect(refused.error?.issues[0]?.message).toBe("Pencarian maksimal 100 karakter");
+});
