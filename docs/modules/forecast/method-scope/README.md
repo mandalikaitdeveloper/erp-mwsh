@@ -20,7 +20,7 @@ every Model calculation.
   It shows on Forecast RM only when FG Forecast is inactive. The user expects it for every Model calculation.
 - Actors: Forecast admin (`forecast:settings`), planners who read Forecast FG, Forecast RM, Recommendation, and Recipe BOM.
 - Outcome: In Model, the Forecast FG and BOM numbers use only the Model formula (SS = Z × MAE). The Settings page shows only the inputs of the selected method.
-- Success signal: A change of Safety Stock Gudang % in Model changes no Forecast FG, BOM, or RM value. Settings in Model hides the Percentage inputs.
+- Success signal: A change of Safety Stock Gudang % changes no Forecast FG, BOM, or RM value of an FG whose M1 row is not PERCENTAGE. An FG Others never gets Toko, Gudang, or safety. Settings in Model hides the Percentage inputs.
 - Non-goals: A new safety formula for Model. A change to the Percentage engine. A change to stored forecasts.
 - Affected: Forecast FG read and print, Forecast Others, Recipe BOM, Forecast RM (`FG_BOM`), Forecast Settings screen, Model label (model-label BR1–BR3).
 
@@ -101,8 +101,10 @@ Common data for AC4–AC6: stored gross M1 1,000; Sales M−1 800; Gudang 20 % (
 | AC13 | BR7 | Given Model and FG Forecast inactive, when the admin opens Forecast Settings, then Window Safety Stock shows and the other three stay hidden | Forecast Settings | planned |
 | AC14 | BR7 | Given Percentage, when the admin opens Forecast Settings, then all four inputs show | Forecast Settings | planned |
 | AC15 | BR8, BR9 | Given Riwayat Penjualan 6 and Model, when the admin saves Settings and a planner creates a Prodev Projection, then the stored value stays 6 and the Projection copies 6 months | Forecast Settings, Prodev | planned |
+| AC16 | BR3 | Given FG Forecast active, a regular FG that is not an anchor group member, opening stock 0, and the common data, when the planner opens the Recipe BOM, then the FG projection M1 forecast is 1,210 for a PERCENTAGE M1 row and 1,000 for a LINEAR_REGRESSION M1 row | Recipe BOM | planned |
+| AC17 | BR3 | Given the AC5 and AC6 FGs and the configured method Percentage, when the planner prints Forecast FG with SS TOKO and SS GUDANG, then the PERCENTAGE row shows 50 and 160 and the LINEAR_REGRESSION row shows 0 and 0 | Forecast FG PDF | planned |
 
-QA scope: report needed: black box AC1–AC15, white box BR1–BR9.
+QA scope: report needed: black box AC1–AC17, white box BR1–BR9.
 
 ## Abuse cases
 
@@ -118,7 +120,7 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR9.
 | C1 | Clear | Problem and impact |
 | C2 | Clear | Existing `forecast:settings` and read keys; no new key |
 | C3 | Clear | Scope; RM Others and an Others engine run are out |
-| C4 | Clear | BR1–BR9 with AC1–AC15 |
+| C4 | Clear | BR1–BR9 with AC1–AC17 |
 | C5 | N/A | No new data; stored forecasts and settings stay |
 | C6 | N/A | No status change |
 | C7 | Clear | Settings states (BR7), Others screen (BR5); list modes unchanged |
@@ -127,7 +129,7 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR9.
 | C10 | Clear | Read-time change only; no export cap change |
 | C11 | Clear | Findings list the callers; fg-safety-stock BR8a, BR8b, BR10 and model-label BR1, BR3 change |
 | C12 | Clear | Terms from fg-safety-stock and model-label |
-| C13 | Clear | AC1–AC15 |
+| C13 | Clear | AC1–AC17 |
 
 ## Clarifications
 

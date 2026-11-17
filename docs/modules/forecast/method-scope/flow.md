@@ -6,16 +6,15 @@ Status: planned (plan PENDING).
 
 One shared decision gives the Toko and Gudang addition of an FG for one opened period.
 Every read that adds them calls it: the FG list and detail, the `need_produce` sort, and the BOM projection.
+The anchor group exception (fg-safety-stock BR9) stays in the BOM projection only, before this decision.
 
 ```mermaid
 flowchart TD
   Start["FG and its M1 row"] --> Others{"FG Others?"}
   Others -->|Yes| None["No Toko, no Gudang, no FC Safety"]
-  Others -->|No| Anchor{"Anchor group member in RM planning?"}
-  Anchor -->|Yes| NoAdd["No Toko, no Gudang (fg-safety-stock BR9)"]
-  Anchor -->|No| Pct{"M1 row model_used is PERCENTAGE?"}
+  Others -->|No| Pct{"M1 row model_used is PERCENTAGE?"}
   Pct -->|Yes| Add["Toko + Gudang into gross M1"]
-  Pct -->|No| NoAdd2["No Toko, no Gudang"]
+  Pct -->|No| NoAdd["No Toko, no Gudang"]
 ```
 
 - The `need_produce` sort computes the shown value in its own query (`forecast.read.shared.ts:225-244`). It applies the same decision, or the sort and the list disagree.
