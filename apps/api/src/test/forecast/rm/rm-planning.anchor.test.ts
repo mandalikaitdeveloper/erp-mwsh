@@ -120,6 +120,22 @@ const BOTH_MODES = [
 describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
     beforeEach(async () => { await setMode(active); });
 
+    test("forecast model projection does not label anchor-group BOM results with a stored RM model", async () => {
+        const { member } = await createTesterGroup();
+        const forecast_for = new Date(Date.UTC(PERIOD.start_year, PERIOD.start_month - 1, 1));
+        await prisma.rMForecast.create({ data: {
+            rm_id: member.id, year: PERIOD.start_year, month: PERIOD.start_month,
+            forecast_for, generated_in: forecast_for, base_forecast: 50, final_forecast: 50, model_used: "HOLT_WINTERS",
+        } });
+        const query = testerQuery();
+        const report = await rmForecastService.reportRows({
+            scope: "SELECTED", selected_ids: [member.slug],
+            query: { group: query.group, start_year: PERIOD.start_year, start_month: PERIOD.start_month, visibility: "ALL" },
+            columns: ["rm_name", "model_used"],
+        });
+        expect(report.rows).toEqual([{ rm_name: member.name, model_used: null }]);
+    });
+
     test("AC6: lists the anchor without a recipe line and its member, counted, with the member need on the anchor", async () => {
         const { anchor, member } = await createTesterGroup();
 

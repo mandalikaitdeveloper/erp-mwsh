@@ -1,7 +1,8 @@
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
-import { ResponseForecastReportSchema } from "@erp/shared/forecast/forecast.schema";
+import { ResponseForecastPrintReportSchema } from "@erp/shared/forecast/forecast.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { brand } from "@/lib/brand";
+import { formatForecastModelLabel } from "../model-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { buildForecastReportColumns, isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
@@ -106,6 +107,7 @@ tbody tr:nth-child(even){background:#f5f5f5}
 .toolbar button{font-family:inherit;font-size:12px;font-weight:600;padding:6px 14px;border:1px solid #888;background:#fff;border-radius:4px;cursor:pointer}
 .toolbar button.primary{background:#222;color:#fff;border-color:#222}
 .print-exact{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.forecast-model-label{display:block;margin-top:2px;color:#555;font-size:.9em;font-weight:400;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
 @media print{
 @page{size:A4 landscape;margin:8mm}
 body{padding:0;font-size:12px}
@@ -115,13 +117,17 @@ thead{display:table-header-group}
 tr{break-inside:avoid!important;page-break-inside:avoid!important}
 }
 `;
-type CellPart = { value: string | number | null; bold?: boolean };
+type CellPart = { value: string | number | null; bold?: boolean; modelLabel?: true };
 export type PrintReportCell = { value?: string | number | null; className?: string; parts?: CellPart[] };
 type Cell = PrintReportCell;
 type PrintReportPage = { headers: Cell[]; rows: Cell[][] };
 const renderCell = (cell: Cell): string => {
     const content = cell.parts
-        ? cell.parts.map((part) => part.bold ? `<strong>${escape(part.value)}</strong>` : escape(part.value)).join("")
+        ? cell.parts.map((part) => {
+            const value = escape(part.value);
+            if (part.modelLabel) return `<span class="forecast-model-label">${value}</span>`;
+            return part.bold ? `<strong>${value}</strong>` : value;
+        }).join("")
         : escape(cell.value);
     if (cell.className?.includes("need") || cell.className?.includes("recommendation")) {
         const raw = String(cell.value ?? "");
@@ -326,7 +332,7 @@ export const downloadCsv = (blob: Blob, filename: string): void => {
 
 /** Render validated server cells through the existing FG/Others document. */
 export function renderForecastTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
-    const report = ResponseForecastReportSchema.parse(input);
+    const report = ResponseForecastPrintReportSchema.parse(input);
     const tones: Record<string, string> = { fg_code: "code", fg_name: "name", distribution_percentage: "distribution", reference_distribution_percentage: "reference", safety_percentage: "safety-percentage", add_ss_ratio: "safety-percentage", safety_stock_ratio: "safety-percentage", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_demand: "demand", current_stock: "stock", need_produce: "need", mape: "percentage" };
     const tone = (key: string): string => {
         if (key.startsWith("sales-history:")) return "sales";
@@ -336,10 +342,13 @@ export function renderForecastTableReport(input: ResponseTableReportDTO, prepare
         }
         return tones[key] ?? "";
     };
-    const headers = report.columns.map(column => ({ value: column.label, className: tone(column.key) }));
-    const rows = report.rows.map(row => report.columns.map(column => {
+    const columns = report.columns.filter(column => column.key !== "model_used");
+    const headers = columns.map(column => ({ value: column.label, className: tone(column.key) }));
+    const rows = report.rows.map(row => columns.map((column): Cell => {
         const raw = row[column.key];
         const value = typeof raw === "number" ? (column.key === "need_produce" ? needLabel(raw) : column.key === "mape" || column.key.endsWith("percentage") || column.key.endsWith("ratio") ? `${number(raw)}%` : ["forecast", "total-forecast", "safety", "demand"].includes(tone(column.key).split(" ")[0]) ? forecastNumber(raw) : number(raw)) : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
+        const model = column.key === "fg_name" ? formatForecastModelLabel(row.model_used) : null;
+        if (model) return { className: "name", parts: [{ value }, { value: model, modelLabel: true }] };
         return { value, className: `${column.key === "fg_name" || column.key === "fg_code" ? "" : "num "}${tone(column.key)}` };
     }));
     const subtitle = `${report.export_mode === "PURE" ? "Pure Forecast" : "Forecast sesuai tampilan"}${report.periods.length ? ` · ${report.periods.map(period => `${MONTHS[period.month - 1]} ${period.year}`).join(" – ")}` : ""}`;

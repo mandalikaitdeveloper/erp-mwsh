@@ -214,7 +214,7 @@ describe("loadBomProjection", () => {
     expect(entry?.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
 
-  test("FG Forecast active, Others: FC Safety of the M1 row; 0% without a row gives 0, no 25% fallback", async () => {
+  test("FG Forecast active, Others: the safety line is 0 even with an FC Safety row (BR4)", async () => {
     const withRow = await createFG("OTHERS-FC", { isOthers: true });
     await createForecast(withRow.id, 10, 2026, { base: 100 });
     await createSafety(withRow.id, 10, 2026, 30);
@@ -224,8 +224,30 @@ describe("loadBomProjection", () => {
 
     const projection = await loadBomProjection(prisma, [withRow.id, withoutRow.id], ANCHOR);
 
-    expect(projection.get(withRow.id)?.projection.safety_stock).toEqual({ available: true, value: 30 });
+    expect(projection.get(withRow.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
     expect(projection.get(withoutRow.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
+  });
+
+  test("AC9: FG Forecast inactive, an FG Others has safety line 0: no 25% fallback, no % Safety (BR4)", async () => {
+    const zeroPercent = await createFG("OTHERS-ZERO", { isOthers: true });
+    await createForecast(zeroPercent.id, 10, 2026, { base: 100 });
+    await createIssuance(zeroPercent.id, "OTHERS_ZERO", [100, 80, 60]);
+    const withPercent = await createFG("OTHERS-PCT", { isOthers: true });
+    await createForecast(withPercent.id, 10, 2026, { base: 100 });
+    await createIssuance(withPercent.id, "OTHERS_PCT", [100, 80, 60]);
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: withPercent.id, z_value: 1.65, lead_time: 30, safety_percentage: 20 } });
+    const regular = await createFG("REGULAR-AVG");
+    await createForecast(regular.id, 10, 2026, { base: 100 });
+    await createIssuance(regular.id, "REGULAR_AVG", [100, 80, 60]);
+    await prisma.finishGoodForecastParam.create({ data: { fg_id: regular.id, z_value: 1.65, lead_time: 30, safety_percentage: 20 } });
+    await pinSetting({ fg_forecast_active: false, safety_window_months: 3 });
+
+    const projection = await loadBomProjection(prisma, [zeroPercent.id, withPercent.id, regular.id], ANCHOR);
+
+    expect(projection.get(zeroPercent.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
+    expect(projection.get(withPercent.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
+    // BR6: a regular FG keeps the window formula: ROUND(240 / 3 × 20%) = 16.
+    expect(projection.get(regular.id)?.projection.safety_stock).toEqual({ available: true, value: 16 });
   });
 
   test("FG Forecast inactive: mean issuance of the Window Safety Stock months × FG safety percentage (BR8b)", async () => {
@@ -274,6 +296,39 @@ describe("loadBomProjection", () => {
     await pinSetting({ warehouse_safety_stock_percentage: 0 });
     const off = await loadBomProjection(prisma, [regular.id], ANCHOR, new Map());
     expect(off.get(regular.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([500, 900, 0, 0]);
+  });
+
+  test("AC16: Toko and Gudang follow the M1 model: 1,210 for PERCENTAGE, 1,000 for LINEAR_REGRESSION (BR3)", async () => {
+    const percentage = await createFG("AC16-PCT");
+    const linear = await createFG("AC16-LR");
+    await createForecast(percentage.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
+    await createForecast(linear.id, 10, 2026, { base: 1000, model: "LINEAR_REGRESSION" });
+    await createIssuance(percentage.id, "AC16_PCT", [700, 800]);
+    await createIssuance(linear.id, "AC16_LR", [700, 800]);
+    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    const outlet = new Map([[percentage.code, 50], [linear.code, 50]]);
+
+    const projection = await loadBomProjection(prisma, [percentage.id, linear.id], ANCHOR, outlet);
+
+    // Gudang = ROUND(800 × 20 ÷ 100) = 160; Toko 50; opening stock 0.
+    expect(projection.get(percentage.id)!.projection.forecast[0]?.amount.value).toBe(1210);
+    expect(projection.get(linear.id)!.projection.forecast[0]?.amount.value).toBe(1000);
+  });
+
+  test("an FG Others and an FG without an M1 row get no Toko and no Gudang (BR3, BR4)", async () => {
+    const others = await createFG("ADD-OTHERS", { isOthers: true });
+    const noRow = await createFG("ADD-NOROW");
+    await createForecast(others.id, 10, 2026, { base: 1000, model: "PERCENTAGE" });
+    await createForecast(noRow.id, 11, 2026, { base: 900, model: "PERCENTAGE" });
+    await createIssuance(others.id, "ADD_OTHERS", [700, 800]);
+    await createIssuance(noRow.id, "ADD_NOROW", [700, 800]);
+    await pinSetting({ warehouse_safety_stock_percentage: 20 });
+    const outlet = new Map([[others.code, 120], [noRow.code, 120]]);
+
+    const projection = await loadBomProjection(prisma, [others.id, noRow.id], ANCHOR, outlet);
+
+    expect(projection.get(others.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([1000, 0, 0, 0]);
+    expect(projection.get(noRow.id)!.projection.forecast.map((row) => row.amount.value)).toEqual([0, 900, 0, 0]);
   });
 
   test("uses the stock of the exact anchor month and ignores earlier and later snapshots (rm-stock BR10)", async () => {
@@ -335,7 +390,7 @@ describe("loadBomProjection", () => {
 });
 
 test("AVG_SALES Safety and chronological stock use real persisted rows", async () => {
-  const fg = await createFG("LEGACY", { isOthers: true });
+  const fg = await createFG("LEGACY");
   const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}LEGACY`, name: "BOM actual", created_by: ACTOR } });
   await prisma.fGIssuance.createMany({ data: [999, 100, 80, 60].map((qty, index) => ({ fg_id: fg.id, channel_id: channel.id, year: 2026, month: 6 + index, qty, created_by: ACTOR })) });
   await pinSetting({ fg_forecast_active: false, safety_window_months: 3 });
@@ -344,7 +399,8 @@ test("AVG_SALES Safety and chronological stock use real persisted rows", async (
   await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LEGACY", period_month: anchorDate(10, 2026), qty: 150 } });
   let result = await loadBomProjection(prisma, [fg.id], ANCHOR);
   expect(result.get(fg.id)?.projection.forecast.map(row => row.amount.value)).toEqual([0, 50, 0, 0]);
-  expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 20 });
+  // A regular FG at 0 % has no safety; the 25 % fallback belonged to the Others FG and ended (BR4).
+  expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
   await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, z_value: 1.65, lead_time: 30, safety_percentage: 10 } });
   result = await loadBomProjection(prisma, [fg.id], ANCHOR);
   expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });

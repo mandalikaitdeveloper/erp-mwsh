@@ -3,7 +3,7 @@ import {
   buildForecastResponse,
   buildSalesHistoryMap,
   NO_SAFETY_ADDITION,
-  resolveSafetyAddition,
+  resolveFgSafetyAddition,
   type ForecastRow,
 } from "../internal/forecast.mapper.utils.js";
 import { shiftMonth } from "../internal/forecast.period.utils.js";
@@ -130,10 +130,12 @@ export const loadBomProjection = async (
     const issuance = historyByFg.get(fg.id) ?? makeZeroSalesHistory(issuanceMonths);
     const history = issuance.slice(-HISTORY_MONTHS);
     const fgForecasts = forecastsByFg.get(fg.id) ?? [];
-    // Anchor group members (gross FG) get no Safety Stock Toko and Gudang in RM planning.
+    // Anchor group members (gross FG) get no Safety Stock Toko and Gudang in RM planning. Every other FG follows
+    // the shared decision: only a regular FG with a PERCENTAGE M1 row gets them (method-scope BR3, BR4).
+    const m1Row = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
     const safetyAddition = grossFgIds?.has(fg.id)
       ? NO_SAFETY_ADDITION
-      : resolveSafetyAddition(fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
+      : resolveFgSafetyAddition({ isOthers: fg.is_others, m1ModelUsed: m1Row?.model_used }, fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
     const projected = buildForecastResponse(
       fg,
       months,
@@ -160,12 +162,14 @@ export const loadBomProjection = async (
     }));
     // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
     // the actionable month), so the safety line would count it twice. PERCENTAGE and Others keep it apart.
-    const m1Forecast = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
-    const safetyInsideM1 = !fg.is_others && m1Forecast !== undefined && m1Forecast.model_used !== "PERCENTAGE";
+    const safetyInsideM1 = !fg.is_others && m1Row !== undefined && m1Row.model_used !== "PERCENTAGE";
     // Whole FG units, like the Safety Stock FC cell of Forecast FG; the recipe conversion rounds the same way.
-    const safetyValue = mode.source === "FORECAST"
-      ? (safetyInsideM1 ? 0 : Math.round(fcSafetyByFg.get(fg.id) ?? 0))
-      : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), fg.is_others, mode.windowMonths);
+    // An FG Others has no safety line in either FG Forecast state (BR4); its stored % Safety stays unread.
+    const safetyValue = fg.is_others
+      ? 0
+      : mode.source === "FORECAST"
+        ? (safetyInsideM1 ? 0 : Math.round(fcSafetyByFg.get(fg.id) ?? 0))
+        : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), false, mode.windowMonths);
     const safetyStock: BomAmount = { available: true, value: safetyValue };
     // Safety Stock Toko and Gudang are inside Forecast M1, so the projection carries no outlet line.
     result.set(fg.id, {

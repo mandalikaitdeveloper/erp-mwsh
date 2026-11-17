@@ -1,4 +1,4 @@
-import type { RequestForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { RequestForecastRmPrintReportDTO, RequestForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderSaveDTO, QueryRmWorkOrderResetDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
@@ -250,7 +250,7 @@ export const planningReportHandler = async (c: Context) => {
 };
 
 export const reportPrintHandler = async (c: Context) => {
-    const request = getValidated<RequestForecastRmReportDTO>(c, "json");
+    const request = getValidated<RequestForecastRmPrintReportDTO>(c, "json");
     const data = await rmForecastService.reportRows(request);
     await logActivity(c, "CREATE", `Report rmForecast: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return sendSuccess(c, data, 200);

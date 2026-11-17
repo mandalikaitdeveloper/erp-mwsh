@@ -1,3 +1,4 @@
+import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 // apps/web/src/features/forecast/rm/components/index.tsx
@@ -86,6 +87,7 @@ export function ForecastRmList() {
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
+    const showModel = !table.queryParams.is_others && canShowForecastModel(settings);
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
     // The shown Sales History months follow the display filter of Forecast FG (one per-browser
     // preference, changed on the Forecast FG page), not the calculation months of Forecast Settings.
@@ -168,6 +170,7 @@ export function ForecastRmList() {
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             fgForecastActive,
+            showModel,
             safetyWindowMonths,
             salesHistoryMonths,
             openPoPeriods,
@@ -175,7 +178,7 @@ export function ForecastRmList() {
           };
           return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));

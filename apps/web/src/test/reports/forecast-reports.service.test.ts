@@ -90,3 +90,28 @@ describe("/forecast/recipe report transport", () => {
         expect(apiFetchBlob).not.toHaveBeenCalled();
     });
 });
+
+it("requests model data only for FG and RM print requests with a name column", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+        title: "Forecast", columns: [{ key: "fg_name", label: "Nama FG" }, { key: "model_used", label: "Model" }],
+        rows: [{ fg_name: "FG", model_used: "HOLT_WINTERS" }], total: 1, periods: [], history_periods: [],
+    });
+    await forecast.report({ scope: "ALL", columns: ["fg_name"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/report/print", { method: "POST", json: { scope: "ALL", columns: ["fg_name", "model_used"] } });
+    vi.mocked(apiFetch).mockResolvedValue({
+        title: "Forecast", columns: [{ key: "rm_name", label: "Nama RM" }, { key: "model_used", label: "Model" }],
+        rows: [{ rm_name: "RM", model_used: "LINEAR_REGRESSION" }], total: 1, periods: [], history_periods: [], po_periods: [],
+    });
+    await rm.report({ scope: "SELECTED", selected_ids: ["rm"], columns: ["rm_name"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "SELECTED", selected_ids: ["rm"], columns: ["rm_name", "model_used"] } });
+
+    vi.mocked(apiFetch).mockResolvedValue({ title: "Forecast", columns: [{ key: "rm_code", label: "Kode" }], rows: [], total: 0, periods: [], history_periods: [], po_periods: [] });
+    await rm.report({ scope: "ALL", columns: ["rm_code"] });
+    expect(apiFetch).toHaveBeenLastCalledWith("/forecast/rm/report/print", { method: "POST", json: { scope: "ALL", columns: ["rm_code"] } });
+
+    vi.mocked(apiFetchBlob).mockResolvedValue(new Blob(["csv"]));
+    await forecast.exportReportCsv({ scope: "ALL", columns: ["fg_name"] });
+    expect(apiFetchBlob).toHaveBeenLastCalledWith("/forecast/report/csv", { method: "POST", json: { scope: "ALL", columns: ["fg_name"] } });
+    await rm.exportReportCsv({ scope: "ALL", columns: ["rm_name"] });
+    expect(apiFetchBlob).toHaveBeenLastCalledWith("/forecast/rm/report/csv", { method: "POST", json: { scope: "ALL", columns: ["rm_name"] } });
+});

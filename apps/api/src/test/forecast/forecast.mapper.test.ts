@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { buildForecastResponse } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
-import { resolveSafetyAddition } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import { resolveFgSafetyAddition, resolveSafetyAddition } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import type { ForecastRow, SafetyStockRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
 import { warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
 import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
@@ -260,12 +260,47 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(actual.total_demand).toBe(1400);
     });
 
-    test("PERCENTAGE, Others, and a period without an M1 row keep FC Safety outside Total Fc", () => {
+    test("PERCENTAGE and a period without an M1 row keep FC Safety outside Total Fc", () => {
         const percentage = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 500);
         expect(percentage.total_demand).toBe(percentage.total_forecast + 150);
-        const others = buildForecastResponse(product(60, 50, 25), months, [forecastRow(11, 1000), forecastRow(12, 900)], fcSafety(150), history, 500, undefined, true);
-        expect(others.total_demand).toBe(others.total_forecast + 150);
         const noRow = buildForecastResponse(product(60, 50, 25), months, [], fcSafety(150), history, 0);
         expect(noRow.total_demand).toBe(noRow.total_forecast + 150);
     });
 });
+
+describe("Safety addition decision (method-scope BR3, BR4)", () => {
+    const outlet = new Map([["FG-PCT", 120]]);
+    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20 };
+    const none = { outlet: 0, warehouse: 0, warehousePercentage: 0 };
+
+    test.each([
+        ["a regular FG with a PERCENTAGE M1 row", false, "PERCENTAGE", addition],
+        ["a regular FG with a LINEAR_REGRESSION M1 row", false, "LINEAR_REGRESSION", none],
+        ["a regular FG with an AUTO M1 row", false, "AUTO", none],
+        ["a regular FG without an M1 row", false, null, none],
+        ["an FG Others with a PERCENTAGE M1 row", true, "PERCENTAGE", none],
+        ["an FG Others with a LINEAR_REGRESSION M1 row", true, "LINEAR_REGRESSION", none],
+    ] as const)("%s", (_name, isOthers, m1ModelUsed, expected) => {
+        expect(resolveFgSafetyAddition({ isOthers, m1ModelUsed }, "FG-PCT", 800, outlet, 20)).toEqual(expected);
+    });
+
+    test("an FG Others reads Safety Stock 0 and Total Demand = Total Fc, whatever FC Safety row exists", () => {
+        const months = [{ month: 11, year: 2026 }];
+        const stored: ForecastRow[] = [{ ...forecastRow(11, 500), model_used: "PERCENTAGE" }];
+        const fcSafety = new Map<string, SafetyStockRow>([["11|2026", {
+            id: 1, fg_id: "fg-parameter-columns", month: 11, year: 2026,
+            mean_absolute_error: new Prisma.Decimal(0), safety_stock_quantity: new Prisma.Decimal(150),
+            safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65), lead_time_used: null,
+            additional_ratio: new Prisma.Decimal(0), avg_forecast: null, total_forecast: null,
+            need_produce: new Prisma.Decimal(0),
+            created_at: new Date("2026-11-01T00:00:00.000Z"), updated_at: new Date("2026-11-01T00:00:00.000Z"),
+        }]]);
+        const others = buildForecastResponse(product(60, 50, 20), months, stored, fcSafety, [{ month: 10, year: 2026, actual_sales: 800 }], 0, undefined, true);
+        expect(others.safety_stock).toBe(0);
+        expect(others.total_demand).toBe(others.total_forecast);
+        expect(others.total_forecast).toBe(500);
+        const regular = buildForecastResponse(product(60, 50, 20), months, stored, fcSafety, [{ month: 10, year: 2026, actual_sales: 800 }], 0);
+        expect(regular.safety_stock).toBe(150);
+    });
+});
+

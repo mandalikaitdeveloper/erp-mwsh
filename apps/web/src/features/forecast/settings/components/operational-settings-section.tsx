@@ -25,8 +25,15 @@ export function OperationalSettingsSection({
   form,
   canWrite,
 }: OperationalSettingsSectionProps) {
+  const method = form.watch("forecast_method");
+  const fgForecastActive = form.watch("fg_forecast_active");
+  // A hidden input keeps its value in the form and in the PUT body (BR9).
+  const isPercentage = method === "PERCENTAGE";
+  const showSafetyWindow = isPercentage || !fgForecastActive;
+
   return (
     <section className="grid grid-cols-2 gap-5">
+      {showSafetyWindow && (
       <div className="rounded-md border border-border bg-card p-4">
         <div className="mb-3">
           <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
@@ -34,53 +41,70 @@ export function OperationalSettingsSection({
           </span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <SelectForm
-            control={form.control}
-            name="sales_history_months"
-            label="Riwayat Penjualan (bulan)"
-            options={MONTH_OPTIONS}
-            placeholder="Pilih jumlah bulan"
-            disabled={!canWrite}
-            error={form.formState.errors.sales_history_months}
-          />
-          <SelectForm
-            control={form.control}
-            name="safety_window_months"
-            label="Window Safety Stock (bulan)"
-            options={MONTH_OPTIONS}
-            placeholder="Pilih jumlah bulan"
-            disabled={!canWrite}
-            error={form.formState.errors.safety_window_months}
-          />
-          <SelectForm
-            control={form.control}
-            name="outlet_service_level"
-            label="Target Layanan Safety Stock Outlet"
-            options={OUTLET_LEVEL_OPTIONS}
-            placeholder="Pilih target layanan"
-            disabled={!canWrite}
-            error={form.formState.errors.outlet_service_level}
-          />
-          <SelectForm
-            control={form.control}
-            name="warehouse_safety_stock_percentage"
-            label="Safety Stock Gudang (% Sales M−1)"
-            options={WAREHOUSE_PERCENTAGE_OPTIONS}
-            placeholder="Pilih persentase"
-            disabled={!canWrite}
-            error={form.formState.errors.warehouse_safety_stock_percentage}
-          />
+          {isPercentage && (
+            <SelectForm
+              control={form.control}
+              name="sales_history_months"
+              label="Riwayat Penjualan (bulan)"
+              options={MONTH_OPTIONS}
+              placeholder="Pilih jumlah bulan"
+              disabled={!canWrite}
+              error={form.formState.errors.sales_history_months}
+            />
+          )}
+          {showSafetyWindow && (
+            <SelectForm
+              control={form.control}
+              name="safety_window_months"
+              label="Window Safety Stock (bulan)"
+              options={MONTH_OPTIONS}
+              placeholder="Pilih jumlah bulan"
+              disabled={!canWrite}
+              error={form.formState.errors.safety_window_months}
+            />
+          )}
+          {isPercentage && (
+            <>
+              <SelectForm
+                control={form.control}
+                name="outlet_service_level"
+                label="Target Layanan Safety Stock Outlet"
+                options={OUTLET_LEVEL_OPTIONS}
+                placeholder="Pilih target layanan"
+                disabled={!canWrite}
+                error={form.formState.errors.outlet_service_level}
+              />
+              <SelectForm
+                control={form.control}
+                name="warehouse_safety_stock_percentage"
+                label="Safety Stock Gudang (% Sales M−1)"
+                options={WAREHOUSE_PERCENTAGE_OPTIONS}
+                placeholder="Pilih persentase"
+                disabled={!canWrite}
+                error={form.formState.errors.warehouse_safety_stock_percentage}
+              />
+            </>
+          )}
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          Window Safety Stock: bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{form.watch("safety_window_months")} setelah stok) dan Others. Metode Model tidak memakai window ini. Saat FG Forecast nonaktif, Safety Stock di Resep BOM memakai rata-rata pengeluaran FG selama window ini.
-        </p>
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          Z Safety Stock Toko dipakai Forecast FG; dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko. Safety Stock Toko dan Gudang masuk Forecast M1, lalu ke RM lewat resep BOM.
-        </p>
-        <p className="mt-2 text-[11px] text-muted-foreground">
-          Safety Stock Gudang = ROUND(Sales M−1 × persen ÷ 100). Ditambahkan ke Forecast M1 sebelum stok. Berlaku langsung, termasuk periode final.
-        </p>
+        {isPercentage ? (
+          <>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{form.watch("safety_window_months")} setelah stok).
+            </p>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Safety Stock Toko dan Gudang hanya ditambahkan ke Forecast M1 metode Percentage.
+            </p>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Z Safety Stock Toko dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko. Safety Stock Gudang = ROUND(Sales M−1 × persen ÷ 100). Berlaku langsung, termasuk periode final.
+            </p>
+          </>
+        ) : (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Bulan rata-rata pemakaian untuk Safety Stock RM dan Resep BOM saat FG Forecast nonaktif.
+          </p>
+        )}
       </div>
+      )}
 
       <div className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
         <CheckboxForm

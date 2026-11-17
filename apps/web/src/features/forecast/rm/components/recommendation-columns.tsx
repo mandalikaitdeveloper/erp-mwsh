@@ -15,6 +15,7 @@ import { stockLineText } from "../paired-fg-stock.labels";
 import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import type { getForecastRmColumns } from "./columns";
+import { ForecastModelSummary } from "../../components/forecast-model-summary";
 import { FormulaHint } from "./column-cells";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
@@ -195,7 +196,11 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             return <span key={`${period.year}-${period.month}`} aria-label={`Sales ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-sm font-bold tabular-nums text-foreground">{actual === undefined ? "—" : formatRmQuantity(actual)}</span>;
         })}</div> },
         { id: "lead_time", header: "LT", cell: ({ row }) => <div><Quantity value={row.original.lead_time} /><p className="text-[9px] text-muted-foreground">Hari</p></div> },
-        { id: "forecast-values", meta: { label: "Needs Buy" }, header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan{!options.readOnly && <Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can>}</p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} readOnly={options.readOnly} onEdit={options.readOnly ? undefined : options.onEditNeed} /> },
+        { id: "forecast-values", meta: { label: "Needs Buy" }, header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan{!options.readOnly && <Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can>}</p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => (
+            <ForecastModelSummary showModel={Boolean(options.showModel) && row.original.planning?.source === "RM_ENGINE"} months={row.original.monthly_data}>
+                <NeedCells row={row.original} periods={options.periods} readOnly={options.readOnly} onEdit={options.readOnly ? undefined : options.onEditNeed} />
+            </ForecastModelSummary>
+        ) },
         ...anchorMetricColumns,
         { id: "total_need", enableHiding: false, meta: { label: "Total Need" }, header: () => <FormulaHeader title="Total Need" formula="Total Need = Σ kebutuhan efektif dalam horizon RM" description="Menjumlahkan kebutuhan dari periode mulai sesuai horizon yang dipilih per RM. Override manual, termasuk nol, menggantikan kebutuhan sumber." />, cell: ({ row }) => {
             const planning = row.original.planning;
