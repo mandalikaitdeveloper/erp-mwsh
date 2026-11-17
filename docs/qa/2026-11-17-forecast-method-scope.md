@@ -3,7 +3,7 @@
 Date: 2026-11-17 · Branch: `feature/forecast-fg-model-label` (PR #347) · Plan: [2026-11-17-forecast-method-scope](../plans/2026-11-17-forecast-method-scope.md)
 Modules: [Forecast Method Scope](../modules/forecast/method-scope/README.md), deltas in [fg-safety-stock](../modules/forecast/fg-safety-stock/README.md) and [model-label](../modules/forecast/model-label/README.md)
 Head commit: `6b8e9a094` · Team mode: solo · QA holder: michael@mandalikaperfume.co.id (solo, run by claude:opus-5.5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: 2026-11-17 (QA holder claude:opus-5.5; black box: the user)
 
 ## Environment
 
@@ -17,8 +17,8 @@ Every case runs through the public service, route, or rendered component. "Visua
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
-| BB1 | AC1 | main | Model, FG Forecast inactive, FG with LINEAR_REGRESSION for 4 months; open Forecast FG and print | `Model · Regresi linear` once under Nama FG, and in the PDF name cell | As expected in the component and print tests | PASS (visual pending) | `forecast-list.test.tsx` → "shows one model above the entire FG horizon in Model, with FG Forecast active or inactive, and hides it in Percentage (AC1, AC4)"; `model-label.test.ts` |
-| BB2 | AC2 | main | Model, FG Forecast active, Master RM row with HOLT_WINTERS; open and print | `Model · Holt-Winters` | As expected | PASS (visual pending) | `rm/components/index.test.tsx` → "shows the RM model with FG Forecast active when the gate allows it (AC2)"; `forecast-reports.service.test.ts` → "RM forecast model projection follows the Model method for every FG Forecast state" |
+| BB1 | AC1 | main | Model, FG Forecast inactive, FG with LINEAR_REGRESSION for 4 months; open Forecast FG and print | `Model · Regresi linear` once under Nama FG, and in the PDF name cell | As expected in the component and print tests | PASS (user visual check OK) | `forecast-list.test.tsx` → "shows one model above the entire FG horizon in Model, with FG Forecast active or inactive, and hides it in Percentage (AC1, AC4)"; `model-label.test.ts` |
+| BB2 | AC2 | main | Model, FG Forecast active, Master RM row with HOLT_WINTERS; open and print | `Model · Holt-Winters` | As expected | PASS (user visual check OK) | `rm/components/index.test.tsx` → "shows the RM model with FG Forecast active when the gate allows it (AC2)"; `forecast-reports.service.test.ts` → "RM forecast model projection follows the Model method for every FG Forecast state" |
 | BB3 | AC3 | negative | Model, FG Forecast active, Recommendation row with source `FG_BOM` | No label | No label | PASS | `recommendation-columns.test.tsx` (existing `RM_ENGINE` source cases, unchanged and green) |
 | BB4 | AC4 | negative | Percentage; open and print Forecast FG and Forecast RM | No label | No label | PASS | `forecast-list.test.tsx` (AC1, AC4); `rm/components/index.test.tsx` → "hides the Master RM model in Percentage (AC4)"; `model-label.test.ts` → "hides the label for Percentage and for missing settings" |
 | BB5 | AC5 | main | Regular FG, M1 LINEAR_REGRESSION, gross 1,000, Sales M−1 800, Gudang 20 %, Toko 50; open list and detail | M1 gross 1,000, no `+Toko`, no `+Gudang` | 1,000, additions 0 | PASS | `forecast.safety-addition.test.ts` → "AC5: a regular FG whose M1 row is not PERCENTAGE gets no Toko and no Gudang, in the list and the detail"; `safety-stock.service.test.ts` → "Forecast FG reads no Outlet SS when its M1 row is LINEAR_REGRESSION (BR3, AC5)" |
@@ -27,11 +27,11 @@ Every case runs through the public service, route, or rendered component. "Visua
 | BB8 | AC8 | main | FG Others, % Safety 20, manual M1 500, Percentage | M1 gross 500, safety 0 | 500, safety 0 | PASS | `forecast.safety-addition.test.ts` → "AC8: an FG Others gets no Toko, no Gudang, and Safety Stock 0, whatever its % Safety and M1 model" |
 | BB9 | AC8 | negative | Others with stored safety ratios above 0 | Ratio fields and top-level `add_ss_ratio` 0; a regular FG keeps its ratios | As expected | PASS | `forecast.safety-addition.test.ts` → both "BR4: an FG Others reads no stored …" cases |
 | BB10 | AC9 | main | FG Forecast inactive, Others FG with % Safety 0 and issuance; open Recipe BOM | Safety line 0 (no 25 % fallback) | 0 | PASS | `recipe-bom.shared.test.ts` → "AC9: FG Forecast inactive, an FG Others has safety line 0: no 25% fallback, no % Safety (BR4)" |
-| BB11 | AC10 | main | Any method; open and print Forecast Others | No %Safety, Safety Stock FC, `+Toko`, `+Gudang`; Total Demand hint "Total Demand = Total Fc" | As expected | PASS (visual pending) | `others/components/columns-scope.test.tsx` (AC10); `others/components/index.test.tsx` → "CSV preserves Others filters and omits every safety column (AC10)" |
+| BB11 | AC10 | main | Any method; open and print Forecast Others | No %Safety, Safety Stock FC, `+Toko`, `+Gudang`; Total Demand hint "Total Demand = Total Fc" | As expected | PASS (user visual check OK) | `others/components/columns-scope.test.tsx` (AC10); `others/components/index.test.tsx` → "CSV preserves Others filters and omits every safety column (AC10)" |
 | BB12 | AC11 | regression | FG Forecast inactive, Window 4, RM mean usage 120 | Master RM Safety Stock 120 | Unchanged path, green | PASS | `rm-planning.read.test.ts` (window cases, green) |
-| BB13 | AC12 | main | Model, FG Forecast active; open Settings | Four inputs and the card hidden | Hidden | PASS (visual pending) | `global-settings-panel.test.tsx` → "AC12: …" |
-| BB14 | AC13 | main | Model, FG Forecast inactive | Only Window Safety Stock shows | As expected | PASS (visual pending) | `global-settings-panel.test.tsx` → "AC13: …" |
-| BB15 | AC14 | main | Percentage | All four inputs with method help text | As expected | PASS (visual pending) | `global-settings-panel.test.tsx` → "AC14: …" |
+| BB13 | AC12 | main | Model, FG Forecast active; open Settings | Four inputs and the card hidden | Hidden | PASS (user visual check OK) | `global-settings-panel.test.tsx` → "AC12: …" |
+| BB14 | AC13 | main | Model, FG Forecast inactive | Only Window Safety Stock shows | As expected | PASS (user visual check OK) | `global-settings-panel.test.tsx` → "AC13: …" |
+| BB15 | AC14 | main | Percentage | All four inputs with method help text | As expected | PASS (user visual check OK) | `global-settings-panel.test.tsx` → "AC14: …" |
 | BB16 | AC15 | boundary | Riwayat 6, Model; save Settings | PUT body keeps 6; Prodev copies 6 months | PUT keeps 6; Prodev read unchanged | PASS | `global-settings-panel.test.tsx` → "AC15: hidden inputs keep their stored values in the PUT body"; Prodev path unchanged (`prodev.fg.shared.ts:13-16`) |
 | BB17 | AC16 | main | FG Forecast active, regular FG, stock 0; open Recipe BOM | M1 1,210 (PERCENTAGE) and 1,000 (LINEAR_REGRESSION) | As expected | PASS | `recipe-bom.shared.test.ts` → "AC16: …"; `rm-planning.read.test.ts` → "AC16: …" |
 | BB18 | AC17 | main | Percentage; print Forecast FG with SS TOKO and SS GUDANG | PERCENTAGE row 50 and 160; LINEAR_REGRESSION row 0 and 0 | As expected | PASS | `forecast-reports.service.test.ts` → "FG and Others report columns follow the method; Toko and Gudang follow the M1 model (D3, D4, AC17)" |
@@ -77,8 +77,8 @@ CODE review (another model family): `codex:gpt-6-luna` effort high. Per track: f
 
 ## Sign-off
 
-- [x] Every BB and WB row is PASS (BB1, BB2, BB11, BB13–BB15 also need the user's visual check).
+- [x] Every BB and WB row is PASS (the user checked BB1, BB2, BB11, BB13–BB15 at the end stop).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: claude:opus-5.5 for the solo QA holder, 2026-11-17. Black box sign-off (solo mode): pending (user).
+QA sign-off: claude:opus-5.5 for the solo QA holder, 2026-11-17. Black box sign-off (solo mode): the user answered "OK" at the end stop, 2026-11-17, head `eebb9e664`.
