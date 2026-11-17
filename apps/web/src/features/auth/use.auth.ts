@@ -2,10 +2,11 @@
 // Hook split per frontend-dev-flow: READ / WRITE / ACTION / wrapper.
 // useAuthDetail & useAuthTableState = N/A for auth.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiClientError } from "@/lib/api";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
@@ -14,6 +15,8 @@ import {
   clearSessionAtom,
   currentUserAtom,
   effectiveTokenAtom,
+  endActAsAtom,
+  isActAsAtom,
   isAuthenticatedAtom,
   setSessionAtom,
   setTokensAtom,
@@ -67,6 +70,8 @@ export const useActionAuth = () => {
   const setTokens = useSetAtom(setTokensAtom);
   const clearSession = useSetAtom(clearSessionAtom);
   const navigate = useNavigate();
+  const store = useStore();
+  const { end: endActAs } = useActionActAs();
 
   const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
     mutationKey: ["auth.refresh"],
@@ -83,7 +88,14 @@ export const useActionAuth = () => {
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({
     mutationKey: ["auth.logout"],
-    mutationFn: () => authService.logout(),
+    mutationFn: async () => {
+      // Logout during act-as ends the server session first, with the own token (best effort).
+      if (store.get(isActAsAtom)) {
+        store.set(endActAsAtom);
+        await endActAs.mutateAsync().catch(() => undefined);
+      }
+      return authService.logout();
+    },
     onSettled: () => {
       clearSession();
       qc.removeQueries({ queryKey: ["auth.me"] });
