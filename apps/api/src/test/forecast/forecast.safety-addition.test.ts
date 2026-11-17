@@ -135,6 +135,9 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
             expect(row.safety_stock_warehouse).toBe(0);
             expect(row.safety_stock).toBe(0);
             expect(row.total_demand).toBe(row.total_forecast);
+            // L1: no stored safety value reaches the response, in the summary or in % Safety.
+            expect(row.safety_stock_summary).toBeNull();
+            expect(row.safety_percentage).toBe(0);
             expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0, final_forecast: 500 });
             expect(row.need_produce).toBe(500);
         }

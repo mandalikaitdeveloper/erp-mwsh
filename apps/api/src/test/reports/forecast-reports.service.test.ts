@@ -325,8 +325,8 @@ test("FG and Others report columns follow the method; Toko and Gudang follow the
             await setting(method);
             const othersDefault = await forecast.reportOthersRows({ scope: "ALL", query: { ...period, search: PREFIX } });
             for (const key of ["safety_percentage", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"]) expect(keys(othersDefault)).not.toContain(key);
-            const old = await forecast.reportOthersRows({ scope: "ALL", query: { ...period, search: PREFIX }, columns: ["fg_code", "safety_percentage", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"] });
-            expect(old.rows).toEqual([{ fg_code: others.code, safety_percentage: 0, safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0 }]);
+            const old = await forecast.reportOthersRows({ scope: "ALL", query: { ...period, search: PREFIX }, columns: ["fg_code", "safety_percentage", "safety_stock", "safety_stock_ratio", "safety_stock_outlet", "safety_stock_warehouse"] });
+            expect(old.rows).toEqual([{ fg_code: others.code, safety_percentage: 0, safety_stock: 0, safety_stock_ratio: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0 }]);
         }
     } finally {
         if (previousDir === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;

@@ -213,9 +213,12 @@ export function buildForecastResponse(
         total_demand: safetyInsideM1 ? totalForecast : totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
-        safety_percentage: hasPercentageSnapshot
-            ? Number(anchorForecast?.safety_percentage_snapshot)
-            : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
+        // An FG Others reads % Safety 0 and no safety summary (BR4); the stored values stay (D1).
+        safety_percentage: isOthers
+            ? 0
+            : hasPercentageSnapshot
+                ? Number(anchorForecast?.safety_percentage_snapshot)
+                : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
         distribution_percentage: hasPercentageSnapshot
             ? Number(anchorForecast?.distribution_percentage_snapshot) : Number(fg.forecast_param?.distribution_percentage ?? 0),
         reference_distribution_percentage: hasPercentageSnapshot
@@ -228,7 +231,7 @@ export function buildForecastResponse(
             : Number(anchorForecast.mape),
         sales_history: salesHistory,
         monthly_data,
-        safety_stock_summary: anchorSs
+        safety_stock_summary: anchorSs && !isOthers
             ? {
                   safety_stock_quantity: Number(anchorSs.safety_stock_quantity),
                   safety_stock_ratio: Number(anchorSs.safety_stock_ratio),

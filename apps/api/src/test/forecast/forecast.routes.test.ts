@@ -570,6 +570,35 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
         })).safety_percentage)).toBe(0);
     });
 
+    test("AB2: a stored % Safety of 30 changes no read of the Others list: safety 0, no Toko, no Gudang (BR4)", async () => {
+        const others = await seedFgWithHistory("SAFETY-AB2");
+        await prisma.finishGood.update({ where: { id: others.id }, data: { is_others: true } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: others.id, month: 1, year: 2026, status: "DRAFT", model_used: "LINEAR_REGRESSION",
+                base_forecast: 500, final_forecast: 500, is_actionable: true,
+                forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
+            },
+        });
+        // Sales M−1 (December 2025) is 112, so a 20 % Gudang would add 22 for a regular FG.
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+
+        const patch = await app.request("/api/app/forecast/others/safety-percentage", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 30 }),
+        });
+        expect(patch.status).toBe(200);
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: others.id } })).safety_percentage)).toBe(30);
+
+        const list = await app.request(`/api/app/forecast?search=${others.code}&is_others=true&start_month=1&start_year=2026&horizon=1`, { headers: json(readToken) });
+        expect(list.status).toBe(200);
+        const body = z.object({ data: z.object({ items: z.array(ResponseForecastSchema) }) }).parse(await list.json());
+        const row = body.data.items.find(item => item.fg_slug === others.slug)!;
+        expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
+        expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
+    });
+
     test("rejects a PENDING Others FG", async () => {
         const pendingOthers = await seedFgWithHistory("SAFETY-PENDING-OTHERS");
         await prisma.finishGood.update({

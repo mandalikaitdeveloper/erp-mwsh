@@ -41,6 +41,8 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
 const MODEL_OMITTED_REPORT_COLUMNS = ["safety_stock_outlet", "safety_stock_warehouse"] as const;
 const OTHERS_SAFETY_REPORT_COLUMNS = ["safety_percentage", "safety_stock", ...MODEL_OMITTED_REPORT_COLUMNS] as const;
+// Every safety value an FG Others report cell can read; each reads 0 (D4). `safety_stock_ratio` is the %SAFETY SYSTEM cell.
+const OTHERS_ZERO_REPORT_KEYS: ReadonlySet<string> = new Set([...OTHERS_SAFETY_REPORT_COLUMNS, "safety_stock_ratio"]);
 
 const csvEscape = (value: unknown): string => {
     const original = value == null ? "" : String(typeof value === "number" ? Math.round(value) : value);
@@ -257,11 +259,14 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
                 const base = `Sisa ${number(row.stock_surplus)}`;
                 return row.stock_covered_until ? `${base} s/d ${CSV_MONTHS_SHORT[row.stock_covered_until.month - 1]} ${row.stock_covered_until.year}` : base;
             } }];
-            if (key === "safety_stock_ratio") return [{ key, label: "%SAFETY SYSTEM", value: (row: ResponseForecastDTO) => row.safety_stock_summary?.safety_stock_ratio ?? null }];
+            if (key === "safety_stock_ratio") return [{ key, label: "%SAFETY SYSTEM", value: (row: ResponseForecastDTO) => query.is_others ? 0 : row.safety_stock_summary?.safety_stock_ratio ?? null }];
             if (!isForecastReportColumnId(key)) throw new BadRequestError("Kolom tidak tersedia.");
             const columns = buildForecastReportColumns(result.items, [key], periods, query.export_mode ?? "DISPLAY", target);
-            // An old request that names % Safety for an FG Others gets 0 (D4); the stored value stays.
-            return columns.map((column, i) => ({ key: key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key, label: column.label, value: query.is_others && key === "safety_percentage" ? () => 0 : column.value }));
+            // An old request that names a safety value for an FG Others gets 0 (D4); the stored values stay.
+            return columns.map((column, i) => {
+                const planKey = key === "add_ss_ratio" && i === 0 ? "safety_stock_ratio" : key;
+                return { key: planKey, label: column.label, value: query.is_others && OTHERS_ZERO_REPORT_KEYS.has(planKey) ? () => 0 : column.value };
+            });
         });
         if (!plan.length || new Set(plan.map(column => column.key)).size !== plan.length) throw new BadRequestError("Pilih minimal satu kolom laporan tanpa duplikasi.");
         return ResponseForecastPrintReportSchema.parse({ title: query.is_others ? "Forecast Others" : "Forecast FG", columns: plan.map(p => ({ key: p.key, label: p.label })), rows: result.items.map(row => Object.fromEntries(plan.map(p => [p.key, p.value(row) ?? null]))), total: result.items.length, periods, history_periods, fg_forecast_active: settings?.fg_forecast_active ?? true, safety_window_months: settings?.safety_window_months ?? 4, export_mode: query.export_mode ?? "DISPLAY" });
