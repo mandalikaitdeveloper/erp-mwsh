@@ -383,3 +383,22 @@ test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month
         await remove(root, { recursive: true, force: true });
     }
 });
+
+test("AC16: Toko and Gudang reach the BOM and RM only through a PERCENTAGE M1 row (BR3)", async () => {
+    const { rmSlug } = await seedActivePlanningFixture();
+    const previous = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: FORECAST_SETTING_ID }, select: { warehouse_safety_stock_percentage: true } });
+    const period = { start_month: 10, start_year: 2026, horizon: 2 };
+    try {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: { warehouse_safety_stock_percentage: 20 } });
+        const recipes = async () => (await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" })).items[0]!.calculation!;
+        // Sales M−1 (September) is 120, so Gudang = ROUND(120 × 20 ÷ 100) = 24. Stock 150 and M1 100: [0, 100 + 24 − 150 + 100] = [0, 74].
+        expect((await recipes()).forecast.map(month => month.amount.value)).toEqual([0, 74, 0, 0]);
+        expect((await recipes()).ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 148, 0, 0]);
+
+        await prisma.forecast.updateMany({ where: { fg: { code: `${FG_PREFIX}CORE` }, month: 10, year: 2026 }, data: { model_used: "LINEAR_REGRESSION" } });
+        expect((await recipes()).forecast.map(month => month.amount.value)).toEqual([0, 50, 0, 0]);
+        expect((await recipes()).ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 100, 0, 0]);
+    } finally {
+        await prisma.forecastSetting.update({ where: { id: FORECAST_SETTING_ID }, data: previous });
+    }
+});
