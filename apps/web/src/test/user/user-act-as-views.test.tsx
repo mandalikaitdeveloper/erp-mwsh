@@ -176,6 +176,26 @@ describe("Manage User full view (AC26, AC28)", () => {
         expect(await screen.findByRole("menuitem", { name: "Atur act-as" })).toBeTruthy();
     });
 
+    it("offers Atur act-as on a suspended non-system row to a system account (BR14)", async () => {
+        state.users = [row("a3", "dewi@example.test", { status: "SUSPENDED", has_act_as_grant: true })];
+
+        renderPage(SYSTEM);
+
+        openRowMenu("dewi@example.test");
+        expect(await screen.findByRole("menuitem", { name: "Atur act-as" })).toBeTruthy();
+        expect(screen.getByRole("menuitem", { name: "Aktifkan Kembali" })).toBeTruthy();
+    });
+
+    it("hides Atur act-as on a suspended row from an admin who is not a system account", async () => {
+        state.users = [row("a3", "dewi@example.test", { status: "SUSPENDED" })];
+
+        renderPage(ADMIN);
+
+        openRowMenu("dewi@example.test");
+        await screen.findByRole("menuitem", { name: "Aktifkan Kembali" });
+        expect(screen.queryByRole("menuitem", { name: "Atur act-as" })).toBeNull();
+    });
+
     it("opens the Atur act-as dialog for the chosen row", async () => {
         renderPage(SYSTEM);
 

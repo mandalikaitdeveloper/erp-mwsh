@@ -142,6 +142,10 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                             </DropdownMenuLabel>
                             {user.status === "SUSPENDED" ? (
                                 <>
+                                    {canSetGrant && <DropdownMenuItem onClick={() => onAction(user, "act-as-grant")}>
+                                        <UserRoundCog className="size-4" /> Atur act-as
+                                    </DropdownMenuItem>}
+                                    {canSetGrant && canUpdate && <DropdownMenuSeparator />}
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
                                         <ArchiveRestore className="size-4" /> Aktifkan Kembali
                                     </DropdownMenuItem>}
