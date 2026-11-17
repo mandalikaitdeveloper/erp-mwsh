@@ -117,3 +117,5 @@ Notes:
 | 2026-11-17 | O3 probe | worker | claude:sonnet (Claude 2.1.311, Orca 1.4.261) | pass in this repo: two commits, Postgres and Redis reachable, no file left (dispatch ctx_8340bbae1e69) | throwaway worktree, removed |
 | 2026-11-17 | contract | T1 | claude:sonnet (orca, ctx_5060cc6c3294) | succeeded @bfe0cbdb2: RED 4 failing → GREEN 71 pass; shared gate 0; check:parity 0; api and web typecheck 0 (after `apps/api` build); orchestrator reran `bun test src/rbac` → 71 pass | commit bfe0cbdb2 |
 | 2026-11-17 | hand-off | T3 | orchestrator | contract SHA bfe0cbdb2; worktrees -be, -fe created from the records commit | this plan |
+| 2026-11-17 | fe | T9 | claude:sonnet (orca, ctx_f121d510184a) | succeeded @d134317f9: RED 2 failing → GREEN 13 logic + 14 ui; web gate 0; verify-greps 0; orchestrator reran permission-scopes test → 13 pass | commit d134317f9 |
+| 2026-11-17 | security | T10 | claude:sonnet (orca, ctx_f121d510184a) | PASS @e5e2b0010, 0 findings | docs/reviews/2026-11-17-sso-satellite-permissions-fe-security.md (fe branch) |
