@@ -54,6 +54,18 @@ export async function decryptAccess(token: string): Promise<AccessClaims> {
     return payload;
 }
 
+/**
+ * The one case that may read a token past its `exp`: an act-as access token, so the caller can end
+ * its session (cleanup on the expiry path). A token that does not decrypt, is not an access token,
+ * has no `act` claim, or has not expired throws; the caller then answers as for any bad token.
+ */
+export async function decryptExpiredActAs(token: string): Promise<AccessClaims & { act: NonNullable<AccessClaims["act"]> }> {
+    const payload = (await V3.decrypt(token, getKey(), { ignoreExp: true })) as AccessClaims & { exp?: string };
+    if (payload.type !== "access" || !payload.act) throw new Error("Not an act-as access token");
+    if (!payload.exp || Date.parse(payload.exp) > Date.now()) throw new Error("Token has not expired");
+    return { ...payload, act: payload.act };
+}
+
 export async function decryptRefresh(token: string): Promise<RefreshClaims> {
     const payload = (await V3.decrypt(token, getKey())) as RefreshClaims;
     if (payload.type !== "refresh") throw new Error("Not a refresh token");

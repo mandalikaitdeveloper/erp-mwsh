@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import prisma from "../config/prisma.js";
-import { decryptAccess, type AccessClaims } from "../lib/paseto.js";
+import { decryptAccess, decryptExpiredActAs, type AccessClaims } from "../lib/paseto.js";
 import { UnauthorizedError } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 import { isEligibleTarget } from "../lib/rbac/act-as-scope.js";
@@ -54,6 +54,29 @@ async function resolveActAs(claims: AccessClaims & { act: NonNullable<AccessClai
     };
 }
 
+/**
+ * BR9, BR11: an act-as token past its `exp` still ends its own session, so the cleanup does not
+ * depend on the web app. Only the call whose compare-and-delete wins writes the end entry, and the
+ * delete matches the `sid` of this token. A token that is not an expired act-as token falls through
+ * to the normal 401. A Redis failure also falls through, to the same 401.
+ */
+async function endExpiredActAs(token: string): Promise<void> {
+    let claims;
+    try {
+        claims = await decryptExpiredActAs(token);
+    } catch {
+        return;
+    }
+    try {
+        await endActAsSessionLogged({
+            actorId: claims.act.sub, actorEmail: claims.act.email, targetEmail: claims.email, sid: claims.act.sid, reason: "waktu habis",
+        });
+    } catch (error) {
+        logger.error("Act-as end after an expired token did not complete", { error });
+    }
+    throw actAsEnded();
+}
+
 export const authenticate: MiddlewareHandler<{
     Variables: { user: RequestUser };
 }> = async (c, next) => {
@@ -69,6 +92,7 @@ export const authenticate: MiddlewareHandler<{
     try {
         claims = await decryptAccess(token);
     } catch {
+        await endExpiredActAs(token);
         throw new UnauthorizedError("Invalid or expired access token");
     }
 

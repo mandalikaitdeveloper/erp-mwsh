@@ -345,3 +345,69 @@ describe("GET /api/auth/me with an act-as token", () => {
         expect(await code(res)).toBe("ACT_AS_ENDED");
     });
 });
+
+// CODE branch r1, group A: a token past its `exp` still ends its session (cleanup on the expiry path).
+describe("an expired act-as token ends its session", () => {
+    const expiredToken = async (sid: string) => encryptAccess(
+        { sub: acc("sari"), role: "x", perms: [], is_system: false, email: email("sari"), act: { sub: acc("budi"), email: email("budi"), sid } },
+        { expiresAt: new Date(Date.now() - 1000) },
+    );
+
+    test("401 ACT_AS_ENDED, the key is gone, one end entry (waktu habis) with the actor's email", async () => {
+        await grantBudi();
+        const { session } = await startAs("budi", "sari");
+
+        const res = await get("/who", await expiredToken(session.sid));
+
+        expect(res.status).toBe(401);
+        expect(await code(res)).toBe("ACT_AS_ENDED");
+        expect(await readActAsSession(acc("budi"))).toBeNull();
+        const entries = await endEntries();
+        expect(entries).toHaveLength(1);
+        expect(entries[0]!.email).toBe(email("budi"));
+        expect(entries[0]!.description).toBe(`Selesai act-as sebagai ${email("sari")} (waktu habis)`);
+    });
+
+    test("two parallel expired requests write one entry", async () => {
+        await grantBudi();
+        const { session } = await startAs("budi", "sari");
+        const token = await expiredToken(session.sid);
+
+        const responses = await Promise.all([get("/who", token), get("/who", token)]);
+
+        expect(responses.map((res) => res.status)).toEqual([401, 401]);
+        expect(await endEntries()).toHaveLength(1);
+    });
+
+    test("an old sid does not end the newer session", async () => {
+        await grantBudi();
+        const first = await startAs("budi", "sari");
+        const second = await startAs("budi", "sari");
+
+        const res = await get("/who", await expiredToken(first.session.sid));
+
+        expect(res.status).toBe(401);
+        expect((await readActAsSession(acc("budi")))?.sid).toBe(second.session.sid);
+        expect(await endEntries()).toHaveLength(0);
+    });
+
+    test("an expired normal token stays 401 UNAUTHORIZED", async () => {
+        const token = await encryptAccess({ sub: acc("sari"), role: "r", perms: [], is_system: false, email: email("sari") }, { expiresAt: new Date(Date.now() - 1000) });
+
+        const res = await get("/who", token);
+
+        expect(res.status).toBe(401);
+        expect(await code(res)).toBe("UNAUTHORIZED");
+    });
+
+    test("a tampered token stays 401 UNAUTHORIZED and ends nothing", async () => {
+        await grantBudi();
+        const { token } = await startAs("budi", "sari");
+
+        const res = await get("/who", `${token.slice(0, -4)}AAAA`);
+
+        expect(res.status).toBe(401);
+        expect(await code(res)).toBe("UNAUTHORIZED");
+        expect(await readActAsSession(acc("budi"))).not.toBeNull();
+    });
+});
