@@ -21,4 +21,4 @@ The act-as plan adds a test that names every guarded route. No skill line yet: a
 
 ## Evidence
 
-`docs/reviews/2026-11-17-act-as-design-r1.md`, findings F1–F5; the fixes are in the commit of this lesson.
+`docs/reviews/2026-11-17-act-as-design-r1.md`, findings F1–F5; the fixes are in the commit of this lesson. The same pattern came back in the plan of the same branch. The T9 Files named the reset helpers but not their five callers (`docs/reviews/2026-11-17-act-as-be-security.md`, F1). The fe row missed `use.navigation.ts` and two `qc/handover` test fixtures (plan ledger, 2026-11-17). Run `codegraph callers <symbol>` for each changed function before the Files cell is final (L103).
