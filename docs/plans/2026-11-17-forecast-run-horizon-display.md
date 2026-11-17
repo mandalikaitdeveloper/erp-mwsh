@@ -109,3 +109,5 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5.5 | `265f1873c` → `9077adf07` | – | – | BR18, BR21–BR23 each have an AC (AC16, AC18–AC21); AC19 and AB7 are the negative cases; every ui.md Elements row names its data source |
 | self-review ARC | – | claude:opus-5.5 | `9077adf07` → `daa59a18a` | – | – | Plan checklist passed: every task has Owner, REQUIRED SKILL, Rules, Verification; BR18→T6, BR21→T6/T8, BR22→T8, BR23→T6/T8; AC16/AB7→T6, AC18–AC21→T6/T8; one owner per path; no contract task (no `@erp/shared` change); QA report scoped |
+| review DESIGN+PLAN r1 | – | codex:gpt-6.1-sol (high) | `150feda30` | `codex exec -s read-only` | 0 | REVISE, 6 medium + 2 low, all accepted and fixed in `ed427f8fc`; `docs/reviews/2026-11-17-forecast-run-horizon-display-design-plan-r1.md` |
+| review DESIGN+PLAN r2 | – | codex:gpt-6.1-sol (high) | `ed427f8fc` | `codex exec -s read-only` (delta) | 0 | APPROVED, no finding; `docs/reviews/2026-11-17-forecast-run-horizon-display-design-plan-r2.md` |
