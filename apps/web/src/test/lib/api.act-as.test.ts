@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import { jotaiStore } from "@/lib/store";
 import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import * as authService from "@/features/auth/auth.service";
@@ -135,5 +136,44 @@ describe("apiFetch with the own token (no regression)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(authHeader(fetchMock, 0)).toBe("Bearer OWN-TOKEN");
     expect(authHeader(fetchMock, 1)).toBe("Bearer OWN-TOKEN-2");
+  });
+});
+
+describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {
+  const blocked = () => jsonResponse(403, { success: false, code: "ACT_AS_BLOCKED", message: "Action blocked during act-as" });
+
+  it("shows the Indonesian toast, keeps the session, and throws the 403", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(blocked());
+
+    const error = await apiFetch("/purchase/po/x/approve", { method: "POST" }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect((error as ApiClientError).status).toBe(403);
+    expect((error as ApiClientError).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+    expect(ACT_AS_BLOCKED_MESSAGE).toBe("Aksi ini tidak tersedia saat act-as");
+    expect(jotaiStore.get(errorAtom).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+
+  it("applies the same rule to apiFetchBlob", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(blocked());
+
+    await expect(apiFetchBlob("/export")).rejects.toMatchObject({ message: ACT_AS_BLOCKED_MESSAGE });
+
+    expect(jotaiStore.get(errorAtom).message).toBe(ACT_AS_BLOCKED_MESSAGE);
+  });
+
+  it("leaves another 403 untouched", async () => {
+    startActAs();
+    jotaiStore.set(errorAtom, { message: "" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(403, { success: false, code: "FORBIDDEN", message: "Permission required: po:read" }));
+
+    await expect(apiFetch("/po")).rejects.toMatchObject({ message: "Permission required: po:read" });
+
+    expect(jotaiStore.get(errorAtom).message).toBe("");
   });
 });

@@ -1,6 +1,7 @@
 // app/src/features/auth/auth.bridge.ts
-import { setAuthBridge } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
+import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
 import { clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
@@ -17,6 +18,7 @@ export function registerAuthBridge(): void {
     getToken: () => jotaiStore.get(effectiveTokenAtom),
     isActAs: () => jotaiStore.get(isActAsAtom),
     onActAsEnded: () => jotaiStore.set(endActAsAtom),
+    onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
       const tokens = await dedupRefresh(() => authService.refresh());
       jotaiStore.set(setTokensAtom, tokens);

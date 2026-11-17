@@ -65,6 +65,12 @@ vi.mock("@/features/user/act-as-grant/components/act-as-grant-dialog", () => ({
     ActAsGrantDialog: ({ user }: { user: { email: string } }) => <div role="dialog" aria-label="Atur act-as">{user.email}</div>,
 }));
 
+vi.mock("@/features/me/act-as/components/act-as-start-confirm", () => ({
+    ActAsStartConfirm: ({ target }: { target: { id: string; email: string; name: string } }) => (
+        <div role="dialog" aria-label="Mulai act-as">{`${target.id}|${target.email}|${target.name}`}</div>
+    ),
+}));
+
 import { UserManagementPage } from "@/features/user/components";
 
 const ROLE = { id: "99999999-9999-4999-8999-999999999999", slug: "staff", name: "Staff Gudang", is_system: false };
@@ -148,6 +154,15 @@ describe("Manage User full view (AC26, AC28)", () => {
         expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
     });
 
+    it("opens the Mulai act-as confirm for the chosen row (AC5)", async () => {
+        renderPage(GRANTEE_WITH_READ);
+
+        openRowMenu("sari@example.test");
+        fireEvent.click(await screen.findByRole("menuitem", { name: /^Act-as$/ }));
+
+        expect((await screen.findByRole("dialog", { name: "Mulai act-as" })).textContent).toBe("a1|sari@example.test|sari");
+    });
+
     it("shows the Act-as badge column and Atur act-as to a system account (AC28)", async () => {
         renderPage(SYSTEM);
 
@@ -219,6 +234,16 @@ describe("Manage User target view (AC25)", () => {
         openRowMenu("sari@example.test");
 
         expect(await screen.findByRole("menuitem", { name: /^Act-as$/ })).toBeTruthy();
+    });
+
+    it("opens the Mulai act-as confirm for the chosen target (AC25)", async () => {
+        state.targets = { data: { items: [TARGET], total: 1, page: 1, take: 20, query: { page: 1, take: 20 } }, isLoading: false, isError: false };
+
+        renderPage(GRANTEE_WITHOUT_READ);
+        openRowMenu("sari@example.test");
+        fireEvent.click(await screen.findByRole("menuitem", { name: /^Act-as$/ }));
+
+        expect((await screen.findByRole("dialog", { name: "Mulai act-as" })).textContent).toBe(`${TARGET.id}|sari@example.test|Sari Dewi`);
     });
 
     it("shows the empty state when no account is eligible", () => {

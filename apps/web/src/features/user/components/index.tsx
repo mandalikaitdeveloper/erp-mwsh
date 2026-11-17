@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { Can } from "@/components/auth/can";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { ActAsStartConfirm } from "@/features/me/act-as/components/act-as-start-confirm";
 import { ActAsTargetTable } from "@/features/me/act-as/components/act-as-target-table";
 import { ActAsGrantDialog } from "@/features/user/act-as-grant/components/act-as-grant-dialog";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -35,10 +36,19 @@ export function UserManagementPage() {
     return has(PERMISSIONS.user.read) ? <UserFullView /> : <UserTargetView />;
 }
 
+type StartTarget = { id: string; email: string; name: string } | null;
+
+const toStartTarget = ({ id, email, profile }: ResponseUserListItemDTO): NonNullable<StartTarget> => ({
+    id,
+    email,
+    name: `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`,
+});
+
 function UserTargetView() {
     usePageTitle("Manajemen User");
 
     const table = useUserTableState();
+    const [startTarget, setStartTarget] = useState<StartTarget>(null);
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -67,11 +77,12 @@ function UserTargetView() {
                             params={{ search: table.queryParams.search, page: table.page, take: table.take }}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            onStart={() => undefined}
+                            onStart={setStartTarget}
                         />
                     </div>
                 </CardContent>
             </Card>
+            {startTarget ? <ActAsStartConfirm target={startTarget} onClose={() => setStartTarget(null)} /> : null}
         </div>
     );
 }
@@ -206,6 +217,9 @@ function UserFullView() {
             ) : null}
             {active?.action === "unsuspend" ? (
                 <UnsuspendDialog user={active.user} open onClose={closeAction} />
+            ) : null}
+            {active?.action === "act-as" ? (
+                <ActAsStartConfirm target={toStartTarget(active.user)} onClose={closeAction} />
             ) : null}
             {active?.action === "act-as-grant" ? (
                 <ActAsGrantDialog user={active.user} open onClose={closeAction} />
