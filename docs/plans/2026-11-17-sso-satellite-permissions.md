@@ -151,3 +151,4 @@ Notes:
 | 2026-11-17 | be fix | CODE r5 F1 | claude:sonnet (orca, ctx_24ae1284dbc3) | succeeded @21aded7b3: RED 6/12 → 383 pass; gate 0; orchestrator reran logout.test.ts → 81 pass | commit 21aded7b3 |
 | 2026-11-17 | review-CODE be | r6 (fix-only) | codex:gpt-6-luna high | APPROVED @21aded7b3, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r6.md |
 | 2026-11-17 | baseline O7 (2) | – | orchestrator | @5f3db59a5 after T20 and the r5 fix: check:bun 0; API gate 0; shared gate 0; API test 5,819 pass 0 fail (426 files); parity strict 0; web gate 0; test:ui 1,841 pass; check:security PASS (60 files) | /tmp/drp-foundation/erp-baseline-2.out |
+| 2026-11-17 | qa | T15, T16 | claude:sonnet (orca, ctx_805073125475, ctx_e3bbe77d7692) | report @340870068: BB 58 (55 PASS, 3 PENDING live DRP BB42–BB44), WB 24 PASS; Q1 closed in 913dc0a5c; Q2–Q5 low; result PENDING (live cases + user sign-off) | docs/qa/2026-11-17-sso-satellite-permissions.md |
