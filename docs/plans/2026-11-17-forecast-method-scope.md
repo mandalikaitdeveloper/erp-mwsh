@@ -88,8 +88,8 @@ Notes:
 - Team mode: solo
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo` (michael@mandalikaperfume.co.id)
 - QA report: `docs/qa/2026-11-17-forecast-method-scope.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `a0b1bb92a`
+- Fork SHA (track worktrees start here): `a0b1bb92a`
 - Base commit: `7aa32a216` (branch head before the contract lock)
 - Environment per track (O3, 2026-11-17; `redis-cli -n <n> dbsize` = 0 before assignment, L105):
 
@@ -110,3 +110,4 @@ Notes:
 | review PLAN r1–r3 | – | codex:gpt-6-luna high | 57247a9ec → a4a4543df | `codex exec -s read-only` | 0 | r1 REVISE (3 medium, fixed), r2 REVISE (1 medium, fixed), r3 APPROVED; `docs/reviews/2026-11-17-forecast-method-scope-plan-r{1,2,3}.md` |
 | O3 smoke | – | claude:sonnet (Claude 2.1.311, Orca 1.4.261) | 6735d0082 → probe branch fcd1124f8, ef01e1f7d (deleted) | worker probe spec, `orca orchestration worker-start --worktree path:/private/tmp/method-scope/probe-wt` | 0 | **pass**: `worker_done` sent, both commits, `bun --version` 1.3.14, `pg_isready` and `redis-cli ping` 0, tree clean. `path:/tmp/...` gave `selector_not_found`; the real path `/private/tmp/...` worked |
 | O3 env | – | claude:opus-5.5 | – | `createdb flamboyan_methodscope_be`, `createdb flamboyan_methodscope_be_test`, `redis-cli -n 6/7 dbsize` | 0 | databases created; Redis 6 and 7 empty |
+| T4 contract | T4 | claude:sonnet-5.5 (orca, dispatch ctx_de714d2c84b5) | 09cdbfd44 → a0b1bb92a | `bun test src/forecast/model-label.test.ts`; `bun run --cwd packages/shared gate`; api and web typecheck | 1 → 0; 0; 2 (expected: only the four N1 caller lines) | RED → GREEN reported; orchestrator rerun 4 pass; diff 2 files in packages/shared |
