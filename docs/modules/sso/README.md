@@ -349,13 +349,15 @@ agent recommended DRP-local permissions and showed the release-coupling cost.
   end-session endpoint of RP-Initiated Logout 1.0 (BR20); `end_session_endpoint` joins the
   discovery document. No new column: the post-logout target must have the origin of
   `sso_launch_url`. (user)
+- Q20 (design): Where do the `drp:` keys show in the Hak Akses editor? → A: their own scope "DRP"
+  in `apps/web/src/features/rbac/permission/permission-scopes.ts` (today an unknown prefix falls to
+  "Lainnya", `permission-scopes.ts:63-72`). The job becomes Full with a small `fe` track. (user)
 - Fact: a Jabatan change already revokes every refresh family and sends a logout token to
   every satellite session (BR13, AC17c), so a permission change reaches DRP at once.
 
 ## Ready
 
-Ready (satellite permissions): 2026-11-17, user — contract confirmed in the DRP session. Next:
-ARC (backend + shared only; FE only if the Hak Akses editor does not group by `group`).
+Ready (satellite permissions): 2026-11-17, user. Tier: Full (Q20: `fe` track for the "DRP" scope). Next: ARC.
 
 Ready (provider): 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA
 writes the `ui.md` requirements (`feature-design` step 6 part A).

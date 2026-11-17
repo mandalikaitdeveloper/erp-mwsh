@@ -4,6 +4,7 @@
 |---|---|---|---|
 | Org chart, "Divisi tersembunyi" | `/settings` | List of hidden Divisions with "Tampilkan" (#114) | implemented |
 | Permission editor dialog | `/settings` → Jabatan → "Atur Izin" | Per scope: a level control ("Tidak ada", "Lihat", "Kelola", "Penuh", "Kustom") above the key list; a notice "Ditambahkan otomatis: …" after an auto-add; a confirm listing dependents before a clear (#111) | implemented |
+| Permission editor dialog — scope "DRP" | `/settings` → Jabatan → "Atur Izin" | A scope "DRP" (breadcrumb "Aplikasi satelit", "DRP") lists the `drp:` keys with the same level control; description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login." (SSO BR18, AC25) | planned (`docs/plans/2026-11-17-sso-satellite-permissions.md`) |
 
 ```wireframe
 [Purchase Order — Local]            ( Tidak ada | Lihat | Kelola | [Penuh] )  Kustom
