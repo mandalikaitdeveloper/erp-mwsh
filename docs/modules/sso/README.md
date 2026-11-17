@@ -179,9 +179,9 @@ Out of scope:
 | BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | implemented |
 | BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, the Jabatan slug, and `app_permissions` (BR18); no phone, address, photo, or ERP permission list | Q9; UU 27/2022; Q16 (2026-11-17) | service | planned (`app_permissions` added) |
 | BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | implemented |
-| BR18 | The registry holds the permission keys of each satellite app in its own group, with the prefix `<app>:` taken from the app's access key `sso:<app>:access`. The ID token carries `app_permissions`: the keys of the account's Jabatan that have the prefix of the token's audience, and no other key | Q16, Q17 (2026-11-17) | shared registry + service | planned |
+| BR18 | The registry holds the permission keys of each satellite app in its own module, with the prefix `<app>:` taken from the app's access key `sso:<app>:access`, each with a level and its dependencies. The ID token carries `app_permissions`: the keys of the account's Jabatan that are registry keys with the prefix of the token's audience, and no other key; a stored key that is not in the registry is left out. An `is_system` account gets its Jabatan keys by the same rule. The claim is bounded by the size of the app's registry module | Q16, Q17 (2026-11-17) | shared registry + service | planned |
 | BR19 | ERP never checks a satellite key with `requirePerm`; a satellite key grants nothing inside ERP | Q17 (2026-11-17) | arch test | planned |
-| BR20 | ERP offers an end-session endpoint (OpenID Connect RP-Initiated Logout 1.0). With a valid `id_token_hint` that ERP signed (an expired token is accepted), ERP ends the ERP session of the token's `sid`, which sends the BR13 logout tokens, and redirects to `post_logout_redirect_uri` only when it has the origin of the client's `sso_launch_url`; otherwise ERP shows the logged-out page and redirects nowhere | D4 (2026-11-17); RP-Initiated Logout 1.0 §2, §3 | service | planned |
+| BR20 | ERP offers an end-session endpoint (OpenID Connect RP-Initiated Logout 1.0). The `id_token_hint` is valid only when its header names `ES256` and a `kid` of the ERP JWKS, its signature verifies, `iss` equals `OIDC_ISSUER`, `aud` is the `code` of a known integration client, `iat` is at most 24 hours old (`exp` may be past), and its `sid` names an `SsoSession` of that client and that `sub`. Then ERP ends the ERP session of that `sid` (revokes `erp_family_id`, which sends the BR13 logout tokens) and writes one activity log row. ERP redirects to `post_logout_redirect_uri` (with `state`) only when the hint is valid and the URI has the origin of the client's `sso_launch_url`; in every other case ERP redirects to the ERP web `/login` and ends no session when the hint is invalid. A `sid` that already ended counts as valid and changes nothing | D4 (2026-11-17); RP-Initiated Logout 1.0 §2, §3 | service | planned |
 | BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | implemented |
 
 ## Acceptance criteria
@@ -222,11 +222,16 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC26 | BR18 | Given an admin saves a Jabatan with the key `drp:unknown`, when the request reaches the API, then the API returns 400 | - | test |
 | AC27 | BR18, BR13 | Given B has a live DRP session, when an admin removes `drp:integration:read` from B's Jabatan, then ERP sends a logout token for that session (existing BR13 path) | - | existing test (AC17c) |
 | AC29 | BR20 | Given B has an ERP session with `sid` S1 and DRP sends B to the end-session endpoint with B's DRP ID token and the DRP logged-out URL, then ERP revokes the S1 refresh family, sends the BR13 logout tokens, and redirects to the DRP URL | - | test |
-| AC30 | BR20 | Given an `id_token_hint` signed by another key, when it reaches the end-session endpoint, then ERP ends no session and redirects nowhere | - | test |
-| AC31 | BR20 | Given a valid `id_token_hint` and a `post_logout_redirect_uri` on another origin, when it reaches the end-session endpoint, then ERP ends the session and shows the logged-out page without a redirect | - | test |
+| AC30 | BR20 | Given an `id_token_hint` signed by another key, or with `alg` other than `ES256`, or with `aud` that names no integration client, or with `iat` 25 hours ago, or with a `sid` of another client or another `sub`, when it reaches the end-session endpoint, then ERP ends no session, writes no activity log row, and redirects to the ERP web `/login` | - | test |
+| AC31 | BR20 | Given a valid `id_token_hint` and a `post_logout_redirect_uri` on another origin, when it reaches the end-session endpoint, then ERP ends the session and redirects to the ERP web `/login`, not to that URI | - | test |
+| AC32 | BR20 | Given a valid `id_token_hint` whose `sid` already ended, when it reaches the end-session endpoint, then ERP changes nothing, queues no logout token, and redirects to the DRP URL | - | test |
+| AC33 | BR20 | Given AC29, when the session ends, then one activity log row names B, DRP, and the `sid` | - | test |
+| AC34 | BR18 | Given B's Jabatan stores `drp:integration:read` and a retired key `drp:old`, when ERP issues an ID token for DRP, then `app_permissions` is `["drp:integration:read"]` | - | test |
+| AC35 | BR18 | Given account D has an `is_system` Jabatan that holds `drp:activity-log:read`, when ERP issues an ID token for DRP, then `erp_is_system` is `true` and `app_permissions` is `["drp:activity-log:read"]` | - | test |
+| AC36 | BR18 | Given the registry, when the levels and dependencies tests run, then `drp:activity-log:read` and `drp:integration:read` are `view`, `drp:activity-log:clean` and `drp:integration:manage` are `full`, and each needs its `read` key | - | test |
 | AC28 | BR19 | Given the ERP API source, when the arch test scans `requirePerm` and `requireAnyPerm` calls, then no call names a key with a satellite prefix | - | arch test |
 
-QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c), white box BR1–BR17.
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, white box BR1–BR20.
 
 ## Abuse cases
 
@@ -267,7 +272,7 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | C1 | Problem and outcome | Clear | user request; Q8 |
 | C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240` |
 | C3 | Scope and non-goals | Clear | Q4, Q5 (user) |
-| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC31 |
+| C4 | Rules and examples | Clear | BR1–BR20, AC1–AC36 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); signing keys and SSO session records: retention set in design |
 | C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); signing key rotation in design |
 | C7 | UX flow and list mode | Clear | Q7, Q10: ERP login (existing) and error page, app list (a short menu, not a list screen), SSO part in the existing integration client dialog (its list mode is unchanged); placement in `ui.md` |
@@ -352,6 +357,13 @@ agent recommended DRP-local permissions and showed the release-coupling cost.
 - Q20 (design): Where do the `drp:` keys show in the Hak Akses editor? → A: their own scope "DRP"
   in `apps/web/src/features/rbac/permission/permission-scopes.ts` (today an unknown prefix falls to
   "Lainnya", `permission-scopes.ts:63-72`). The job becomes Full with a small `fe` track. (user)
+- Design review r1 (2026-11-17): BR18 and BR20 made precise (registry filter, levels and
+  dependencies mirror `activity_log:*` and `system:integration:*` in
+  `packages/shared/src/rbac/permission-levels.ts:35-48` and `permission-dependencies.ts:11-24`;
+  `id_token_hint` checks, 24 h age limit [Guessing: DRP sessions last 12 h, so 24 h leaves a
+  margin]; one fallback: ERP web `/login`). Logout CSRF: only a party that holds the user's ID token
+  can force the logout, and DRP never sends it to the browser except in the end-session URL.
+  `docs/product-context.md:40` changes to "Distribution Requirements Planning" in a plan task.
 - Fact: a Jabatan change already revokes every refresh family and sends a logout token to
   every satellite session (BR13, AC17c), so a permission change reaches DRP at once.
 
