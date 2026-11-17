@@ -57,17 +57,20 @@ describe("401 without a token", () => {
 });
 
 describe("403 ACT_AS_NOT_ELIGIBLE for an account that cannot start (AC10, S01)", () => {
-    test("targets, start, and resume", async () => {
+    test("targets and start", async () => {
         for (const [method, path, body] of [
             ["GET", "/targets", undefined],
             ["POST", "/session", { target_account_id: fx.acc("sari") }],
-            ["POST", "/session/resume", undefined],
         ] as const) {
             const res = await call(method, path, tokens.andi!, body);
             expect(res.status).toBe(403);
             expect(await codeOf(res)).toBe("ACT_AS_NOT_ELIGIBLE");
         }
         expect(await redisClient.exists(sessionKey("andi"))).toBe(0);
+    });
+
+    test("resume has no capability guard: with no session it answers 404 (group B)", async () => {
+        expect((await call("POST", "/session/resume", tokens.andi!)).status).toBe(404);
     });
 
     test("status stays open: can_start false, no session", async () => {
@@ -230,6 +233,43 @@ describe("POST /session/resume (Q19)", () => {
 
         expect(data.can_start).toBe(true);
         expect(data.session.target.email).toBe(fx.email("sari"));
+    });
+});
+
+// CODE branch r1, group B: resume after a revoke ends the session, writes one entry, and answers 403.
+describe("POST /session/resume after the grant is revoked", () => {
+    test("403 ACT_AS_NOT_ELIGIBLE, the key is gone, one end entry (tidak berhak lagi)", async () => {
+        await startAs(tokens.budi!, "sari");
+        await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: P } } });
+        const rows = await prisma.actAsGrantDivision.findMany({ where: { account_id: fx.acc("budi") } });
+        await prisma.actAsGrantDivision.deleteMany({ where: { account_id: fx.acc("budi") } });
+        try {
+            const res = await call("POST", "/session/resume", tokens.budi!);
+
+            expect(res.status).toBe(403);
+            expect(await codeOf(res)).toBe("ACT_AS_NOT_ELIGIBLE");
+            expect(await redisClient.exists(sessionKey("budi"))).toBe(0);
+            const rowsAfter = await entries();
+            expect(rowsAfter).toHaveLength(1);
+            expect(rowsAfter[0]!.description).toBe(`Selesai act-as sebagai ${fx.email("sari")} (tidak berhak lagi)`);
+        } finally {
+            await prisma.actAsGrantDivision.createMany({ data: rows });
+        }
+    });
+
+    test("a repeat answers 404: no session is left and no second entry is written", async () => {
+        await startAs(tokens.budi!, "sari");
+        const rows = await prisma.actAsGrantDivision.findMany({ where: { account_id: fx.acc("budi") } });
+        await prisma.actAsGrantDivision.deleteMany({ where: { account_id: fx.acc("budi") } });
+        try {
+            await call("POST", "/session/resume", tokens.budi!);
+            const second = await call("POST", "/session/resume", tokens.budi!);
+
+            expect(second.status).toBe(404); // the session is gone
+            expect((await entries()).filter((row) => row.activity === "LOGOUT")).toHaveLength(1);
+        } finally {
+            await prisma.actAsGrantDivision.createMany({ data: rows });
+        }
     });
 });
 

@@ -166,6 +166,26 @@ describe("endSession (BR11, Q21)", () => {
         expect(await readActAsSession(fx.acc("budi"))).toBeNull();
     });
 
+    // CODE branch r1, group C: an act-as token ends only the session of its own sid.
+    test("an end with the sid of an older session leaves the newer session alone", async () => {
+        await startSession(actor("budi"), fx.acc("sari"));
+        const older = (await readActAsSession(fx.acc("budi")))!;
+        await startSession(actor("budi"), fx.acc("andi"));
+        const newer = (await readActAsSession(fx.acc("budi")))!;
+
+        const stale = await endSession(fx.acc("budi"), older.sid);
+
+        expect(stale).toEqual({ ended: false });
+        expect(await readActAsSession(fx.acc("budi"))).toEqual(newer);
+    });
+
+    test("an end with the sid of the current session ends it", async () => {
+        await startSession(actor("budi"), fx.acc("sari"));
+        const current = (await readActAsSession(fx.acc("budi")))!;
+
+        expect(await endSession(fx.acc("budi"), current.sid)).toMatchObject({ ended: true });
+    });
+
     test("two parallel ends: exactly one ends the session", async () => {
         await startSession(actor("budi"), fx.acc("sari"));
 

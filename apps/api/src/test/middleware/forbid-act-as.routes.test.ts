@@ -46,12 +46,16 @@ const BR8_ROUTES = [
     "DELETE /api/app/me/signature",
     "POST /api/app/me/sso/authorize",
 ];
+
+
 const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
 // Start and resume carry `requireActAsCapability`, which refuses an act-as token itself (no nesting, AB8).
-const ME_WRITES_WITH_CAPABILITY_GUARD = ["POST /api/app/me/act-as/session", "POST /api/app/me/act-as/session/resume"];
+const ME_WRITES_WITH_CAPABILITY_GUARD = ["POST /api/app/me/act-as/session"];
+// Resume has no capability guard (group B: a revoked actor must still end its session), only "own token only".
+const ME_WRITES_OWN_TOKEN_ONLY = ["POST /api/app/me/act-as/session/resume"];
 
 const registered = () => app.routes.filter((route) => route.method !== "ALL");
 const key = (route: { method: string; path: string }) => `${route.method} ${route.path}`;
@@ -122,7 +126,8 @@ const call = (route: string, token: string, body: string | undefined = "{}") => 
 describe("the guarded route list (L181)", () => {
     test("forbidActAs is on exactly the routes of BR7 and BR8, by method and path", () => {
         const guarded = registered().filter((route) => route.handler === forbidActAs).map(key);
-        expect([...new Set(guarded)].sort()).toEqual([...GUARDED_ROUTES].sort());
+        // Resume is "own token only": forbidActAs without a permission check (group B).
+        expect([...new Set(guarded)].sort()).toEqual([...GUARDED_ROUTES, ...ME_WRITES_OWN_TOKEN_ONLY].sort());
     });
 
     test("every write under /me has forbidActAs, or is on the explicit list of open writes", () => {
@@ -130,7 +135,7 @@ describe("the guarded route list (L181)", () => {
         const meWrites = [...new Set(
             registered().filter((route) => route.method !== "GET" && route.path.startsWith("/api/app/me")).map(key),
         )];
-        const unguarded = meWrites.filter((route) => !guarded.has(route) && !ME_WRITES_WITHOUT_FORBID.includes(route) && !ME_WRITES_WITH_CAPABILITY_GUARD.includes(route));
+        const unguarded = meWrites.filter((route) => !guarded.has(route) && !ME_WRITES_WITHOUT_FORBID.includes(route) && !ME_WRITES_WITH_CAPABILITY_GUARD.includes(route) && !ME_WRITES_OWN_TOKEN_ONLY.includes(route));
         expect(unguarded).toEqual([]);
     });
 

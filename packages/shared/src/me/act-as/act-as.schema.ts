@@ -23,7 +23,7 @@ export type ResponseActAsStatusDTO = z.infer<typeof ResponseActAsStatusSchema>;
 
 // GET /me/act-as/targets: page of eligible targets (api.md → List query).
 export const QueryActAsTargetSchema = z.object({
-  search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100, "Pencarian maksimal 100 karakter").optional(),
   page: zQueryNumber
     .pipe(z.number().int().min(1))
     .default(1),

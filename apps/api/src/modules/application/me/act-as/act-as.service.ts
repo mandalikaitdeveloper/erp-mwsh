@@ -175,11 +175,13 @@ export type ActAsEndResult =
 
 /**
  * DELETE /me/act-as/session. Without a key (never started, ended, or past the cleanup TTL) it answers
- * `ended: false` and the caller writes no entry (Q21). Only the call that deletes the key reports `ended`.
+ * `ended: false` and the caller writes no entry (Q21). With `sid` it ends only that session. Only the call that deletes the key reports `ended`.
  */
-export async function endSession(actorId: string): Promise<ActAsEndResult> {
+export async function endSession(actorId: string, sid?: string): Promise<ActAsEndResult> {
     const session = await readActAsSession(actorId);
     if (!session) return { ended: false };
+    // An act-as token ends only the session of its own `sid`; the own token (no `sid`) ends the current one.
+    if (sid !== undefined && session.sid !== sid) return { ended: false };
     if (!(await endActAsSession(actorId, session.sid))) return { ended: false };
 
     const target = await prisma.account.findUnique({ where: { id: session.target_account_id }, select: { email: true } });
