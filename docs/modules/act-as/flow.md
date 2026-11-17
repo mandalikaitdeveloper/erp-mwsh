@@ -16,7 +16,7 @@ stateDiagram-v2
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
 | none → active | grantee or system account, with its own token | BR4 or BR5 in the database; target active | Redis key set (replaces an old one); activity log `LOGIN` "Mulai act-as sebagai <target email> sampai <HH:mm>" (BR11); an old session gets its end entry "(diganti)" | planned |
-| active → active (resume) | the same actor, own token | the Redis key exists; BR10 check passes | new token with the same `sid` and `expires_at`; no log entry | planned |
+| active → active (resume) | the same actor, own token | the Redis key exists; BR10 check passes | new token with the same `sid` and `expires_at`; activity log `LOGIN` "Lanjut act-as sebagai <target email>", because a new token was issued (be security F2, option a; convention R002) | planned |
 | active → ended (manual) | the actor, own token or act-as token | the Redis key exists | key deleted; activity log `LOGOUT` "Selesai act-as sebagai <target email>" | planned |
 | active → ended (expiry) | the web app at `expires_at`, own token | the key holds an `expires_at` in the past | `DELETE /me/act-as/session` deletes the key (compare-and-delete) and writes `LOGOUT` "… (waktu habis)". A closed app writes nothing, and the key expires one day later; the start entry holds the end time (Q21). A `DELETE` after that TTL finds no key: 200 with `ended: false`, no entry | planned |
 | active → ended (BR10) | any request of the session | grant revoked; actor or target not active; Division, Jabatan, or `rank` no longer eligible | compare-and-delete of the key; 401 `ACT_AS_ENDED`; activity log `LOGOUT` "… (tidak berhak lagi)" only from the request whose delete succeeds | planned |

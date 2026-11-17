@@ -23,7 +23,7 @@ Two route groups:
 | GET | `/api/app/me/act-as` | `can_start` (the caller has a grant with at least one Division, or is a system account) and the active `session` (target, `started_at`, `expires_at`) or `null` | authenticated-only | 200 | 401 | planned |
 | GET | `/api/app/me/act-as/targets` | Eligible targets of the caller (BR4, BR5), paged, `search` on name and email | `requireActAsCapability` | 200 | 401, 403 | planned |
 | POST | `/api/app/me/act-as/session` | Start act-as on `target_account_id`; replaces an active session of the caller (Q20); returns `tokens` (`accessToken`, `accessTokenExpiresIn`, as login does; README → SOP decisions H04), `started_at`, `expires_at`, and the target | `requireActAsCapability`; own token only | 201 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19) | `requireActAsCapability`; own token only | 200 | 401, 403, 404 | planned |
+| POST | `/api/app/me/act-as/session/resume` | A new act-as token for the caller's active session, after a reload (Q19); writes one `LOGIN` entry "Lanjut act-as sebagai …" | `requireActAsCapability`; own token only | 200 | 401, 403, 404 | planned |
 | DELETE | `/api/app/me/act-as/session` | End the caller's session. Without a key (never started, already ended, or past the cleanup TTL) it answers 200 with `ended: false` and writes no entry (Q21); a repeat is safe | authenticated-only; own token or act-as token | 200 | 401 | planned |
 
 "Own token only": an act-as token gets 403 `ACT_AS_BLOCKED` (ASSUMPTION A1, no nesting).
