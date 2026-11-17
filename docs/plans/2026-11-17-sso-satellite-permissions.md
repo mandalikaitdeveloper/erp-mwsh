@@ -99,10 +99,10 @@ Notes:
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-17-sso-satellite-permissions.md` (README QA scope: AC1–AC22 with AC9b, AC11b, AC17b, AC17c, and AC23–AC36; BR1–BR20)
-- Base commit: `PENDING`
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
-- Environment per track: `PENDING` (O3: `flamboyan_ssoperm_be` and `flamboyan_ssoperm_be_test`, `REDIS_DB` per owner; contract needs no database)
+- Base commit: `0b2565e09`
+- Contract SHA: `bfe0cbdb2`
+- Fork SHA: `PENDING` (the records commit below; worktrees fork from it)
+- Environment per track (O3, 2026-11-17): be worktree `ERP-FLAMBOYAN-sso-satellite-perms-be`: `.env` `flamboyan_ssoperm_be`, `REDIS_DB` 10; `.env.test` `flamboyan_ssoperm_be_test`, `REDIS_DB` 11. fe worktree `...-fe`: Vitest only. contract: no database
 
 ## Ledger
 
@@ -114,3 +114,6 @@ Notes:
 | 2026-11-17 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: AC23–AC36 and BR15, BR18–BR20 each map to T1, T4, T5, T6, or T9; both endpoints have consumers | this plan |
 | 2026-11-17 | review-PLAN | r1 | codex:gpt-6-luna high | REVISE @3691b7215, 1 high + 4 medium + 2 low | docs/reviews/2026-11-17-sso-satellite-permissions-plan-r1.md |
 | 2026-11-17 | review-PLAN | r2 | codex:gpt-6-luna high | APPROVED @b8f86e53b, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-plan-r2.md |
+| 2026-11-17 | O3 probe | worker | claude:sonnet (Claude 2.1.311, Orca 1.4.261) | pass in this repo: two commits, Postgres and Redis reachable, no file left (dispatch ctx_8340bbae1e69) | throwaway worktree, removed |
+| 2026-11-17 | contract | T1 | claude:sonnet (orca, ctx_5060cc6c3294) | succeeded @bfe0cbdb2: RED 4 failing → GREEN 71 pass; shared gate 0; check:parity 0; api and web typecheck 0 (after `apps/api` build); orchestrator reran `bun test src/rbac` → 71 pass | commit bfe0cbdb2 |
+| 2026-11-17 | hand-off | T3 | orchestrator | contract SHA bfe0cbdb2; worktrees -be, -fe created from the records commit | this plan |
