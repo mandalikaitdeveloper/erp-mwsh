@@ -11,6 +11,7 @@ import {
   actAsTokenAtom,
   beginActAsAtom,
   clearSessionAtom,
+  endActAsAtom,
   currentUserAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -33,10 +34,10 @@ function authHeader(fetchMock: ReturnType<typeof vi.spyOn>, call: number): strin
   return (init?.headers as Record<string, string> | undefined)?.Authorization;
 }
 
-function startActAs(): void {
+function startActAs(token = "ACT-TOKEN"): void {
   jotaiStore.set(beginActAsAtom, {
     user: { ...OWN_USER, id: "t1", email: "sari@example.test", role: "staff" },
-    token: "ACT-TOKEN",
+    token,
     session: {
       target: { id: "t1", email: "sari@example.test", name: "Sari" },
       started_at: new Date("2026-11-17T09:00:00.000Z"),
@@ -175,5 +176,22 @@ describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {
     await expect(apiFetch("/po")).rejects.toMatchObject({ message: "Permission required: po:read" });
 
     expect(jotaiStore.get(errorAtom).message).toBe("");
+  });
+});
+
+describe("a late 401 of an ended act-as session (F2)", () => {
+  it("does not end a newer session: start A, end A, start B, late 401 of A, B stays", async () => {
+    startActAs("ACT-TOKEN-A");
+    let resolveA: (res: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveA = resolve; }));
+
+    const pending = apiFetch("/slow").catch((e: unknown) => e);
+    jotaiStore.set(endActAsAtom);
+    startActAs("ACT-TOKEN-B");
+    resolveA(jsonResponse(401, { message: "Act-as ended" }));
+
+    expect(await pending).toBeInstanceOf(ApiClientError);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
+    expect(jotaiStore.get(actAsSessionAtom)).not.toBeNull();
   });
 });

@@ -62,7 +62,7 @@ export interface AuthBridge {
    */
   isActAs?: () => boolean
   /** A 401 reached an act-as token: the session is over. End it in the web app. */
-  onActAsEnded?: () => void
+  onActAsEnded?: (token: string | null) => void
   /** A 403 `ACT_AS_BLOCKED` (BR7, BR8): show the notice. The session stays. */
   onActAsBlocked?: () => void
 }
@@ -177,11 +177,13 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
 
   // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
   const usedActAsToken = authBridge?.isActAs?.() ?? false
-  let res = await doFetch(url, options, authBridge?.getToken() ?? null, cookie)
+  const sentToken = authBridge?.getToken() ?? null
+  let res = await doFetch(url, options, sentToken, cookie)
 
   // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
   if (res.status === 401 && usedActAsToken) {
-    authBridge?.onActAsEnded?.()
+    // The token identity lets the bridge ignore a late 401 of a session that already ended.
+    authBridge?.onActAsEnded?.(sentToken)
     return res
   }
 

@@ -4,7 +4,7 @@ import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
+import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
 /**
@@ -17,7 +17,10 @@ export function registerAuthBridge(): void {
   setAuthBridge({
     getToken: () => jotaiStore.get(effectiveTokenAtom),
     isActAs: () => jotaiStore.get(isActAsAtom),
-    onActAsEnded: () => jotaiStore.set(endActAsAtom),
+    // End only the session whose token got the 401; a newer session stays.
+    onActAsEnded: (token) => {
+      if (jotaiStore.get(actAsTokenAtom) === token) jotaiStore.set(endActAsAtom);
+    },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
       const tokens = await dedupRefresh(() => authService.refresh());
