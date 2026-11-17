@@ -27,13 +27,20 @@ const parseParams = (raw: Record<string, string[] | undefined>): LogoutQueryDTO 
     return parsed.success ? parsed.data : null;
 };
 
+const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
+// URLSearchParams keeps a bad escape as literal text. A well-formed body has two hex digits after every %.
+const MALFORMED_PERCENT = /%(?![0-9a-f]{2})/i;
+
 // GET reads the query. POST reads an application/x-www-form-urlencoded body and ignores the query (RP-Initiated
-// Logout 1.0 §2). Any other content type is malformed, and its body is not read.
+// Logout 1.0 §2). Any other media type, or a body with a malformed escape, is malformed: nothing is read or parsed.
 const readInput = async (c: Context): Promise<LogoutQueryDTO | null> => {
     if (c.req.method !== "POST") return parseParams(c.req.queries());
-    if (!(c.req.header("Content-Type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")) return null;
+    const mediaType = (c.req.header("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase();
+    if (mediaType !== FORM_MEDIA_TYPE) return null;
+    const body = await c.req.text();
+    if (MALFORMED_PERCENT.test(body)) return null;
     const raw: Record<string, string[]> = {};
-    for (const [key, value] of new URLSearchParams(await c.req.text())) (raw[key] ??= []).push(value);
+    for (const [key, value] of new URLSearchParams(body)) (raw[key] ??= []).push(value);
     return parseParams(raw);
 };
 

@@ -363,6 +363,76 @@ describe("POST /api/oidc/logout: the body (BR20, Q22)", () => {
         expect(await liveTokens(user)).toBe(1);
     });
 
+    // The global sanitizer lets a type through when it contains an allowed name, so the controller must refuse these itself.
+    for (const contentType of ["application/x-www-form-urlencodedx", "text/plain; x=application/x-www-form-urlencoded", "application/json"]) {
+        test(`the content type ${contentType} is refused: nothing ends, no activity row, a warn log without the hint`, async () => {
+            const sid = await newSession(drp, user);
+            const hint = await signIdTokenHint(claimsOf(drp, user, sid));
+            const warn = spyOn(logger, "warn");
+
+            const res = await post(new URLSearchParams({ id_token_hint: hint }).toString(), contentType);
+
+            expect(res.status).toBe(302);
+            expect(res.headers.get("Location")).toBe(LOGIN);
+            expect(await liveTokens(user)).toBe(1);
+            expect(await endJob()).toBeUndefined();
+            expect(await activityRows()).toEqual([]);
+            expect(warn).toHaveBeenCalled();
+            expect(JSON.stringify(warn.mock.calls)).not.toContain(hint);
+            warn.mockRestore();
+        });
+    }
+
+    test("the global sanitizer answers 415 to text/plain, and nothing ends", async () => {
+        const sid = await newSession(drp, user);
+        const hint = await signIdTokenHint(claimsOf(drp, user, sid));
+
+        const res = await post(new URLSearchParams({ id_token_hint: hint }).toString(), "text/plain");
+
+        expect(res.status).toBe(415);
+        expect(await liveTokens(user)).toBe(1);
+        expect(await endJob()).toBeUndefined();
+    });
+
+    test("a media type with a charset parameter is accepted", async () => {
+        const sid = await newSession(drp, user);
+        const hint = await signIdTokenHint(claimsOf(drp, user, sid));
+
+        const res = await post(new URLSearchParams({ id_token_hint: hint }).toString(), `${FORM}; charset=utf-8`);
+
+        expect(res.status).toBe(302);
+        expect(await liveTokens(user)).toBe(0);
+    });
+
+    for (const [name, tail] of [["state=%ZZ", "state=%ZZ"], ["a lone % at the end", "state=abc%"], ["a % with one hex digit", "state=%4"]]) {
+        test(`a valid hint in a body with malformed percent-encoding (${name}) ends nothing and redirects to /login`, async () => {
+            const sid = await newSession(drp, user);
+            const hint = await signIdTokenHint(claimsOf(drp, user, sid));
+            const warn = spyOn(logger, "warn");
+
+            const res = await post(`id_token_hint=${hint}&${tail}`, FORM);
+
+            expect(res.status).toBe(302);
+            expect(res.headers.get("Location")).toBe(LOGIN);
+            expect(await liveTokens(user)).toBe(1);
+            expect(await endJob()).toBeUndefined();
+            expect(await activityRows()).toEqual([]);
+            expect(warn).toHaveBeenCalled();
+            expect(JSON.stringify(warn.mock.calls)).not.toContain(hint);
+            warn.mockRestore();
+        });
+    }
+
+    test("a hint field with a broken % ends nothing and redirects to /login", async () => {
+        const sid = await newSession(drp, user);
+        const hint = await signIdTokenHint(claimsOf(drp, user, sid));
+
+        const res = await post(`id_token_hint=${hint}%`, FORM);
+
+        expect(res.headers.get("Location")).toBe(LOGIN);
+        expect(await liveTokens(user)).toBe(1);
+    });
+
     test("a form body over 8 KiB ends nothing and redirects to /login, with no JSON error page", async () => {
         const sid = await newSession(drp, user);
         const hint = await signIdTokenHint(claimsOf(drp, user, sid));
