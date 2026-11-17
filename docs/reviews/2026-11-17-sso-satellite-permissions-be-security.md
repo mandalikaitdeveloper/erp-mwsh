@@ -2,12 +2,12 @@
 
 Scope: apps/api (`modules/oidc/logout/`, `modules/oidc/token/token.service.ts`, `modules/oidc/discovery/discovery.service.ts`, `modules/oidc/oidc.routes.ts`, `config/env.ts`, `.env.example`, and the tests under `src/test/oidc/`, `src/test/arch/satellite-permission.arch.test.ts`, `src/test/rbac/role.route.test.ts`). Neighbour code read for the findings: `modules/application/rbac/role/role.service.ts`, `middleware/request.logger.ts`, `middleware/sanitizer.ts`, `lib/logger.ts`, `app.ts`.
 Skill: backend-security-review
-Reviewed range: `eae0f8814..befa056a3` (T4 `0e04319b6`, T5 `15c95d098`, T6 `befa056a3`)
+Reviewed range: `eae0f8814..2ffa86643` (T4 `0e04319b6`, T5 `15c95d098`, T6 `befa056a3`, evidence `eabbff8df`, T19 fix `2ffa86643`)
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the code review gate is another model family)
-Findings: F1 (medium), F2 (medium, needs an ARC decision), F3 (low), F4 (low), F5 (low); F6 and F7 (information, accepted). No finding is fixed in this launch.
-Remediation: every item below is a proposed fix. No code was changed after the findings. The fix of each item belongs to a later launch.
-Re-review: not done. Run it after the fixes, on the new HEAD. Commands on `befa056a3`, before this evidence commit: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/oidc src/test/rbac/role.route.test.ts src/test/user/user.sso-end.test.ts src/test/auth/auth.sso-end.test.ts` exit 0 (207 pass, 0 fail); `bun run check:parity` exit 0 (0 error, 0 warn); `bun run check:security -- --base eae0f8814 --head HEAD` printed no BSEC finding and one evidence error (this file was missing; it exists now).
-Status: OPEN (F1, F2, F5 need a fix or a decision before `Status: PASS`)
+Findings: F1 (medium, fixed), F2 (medium, fixed, user decision Q21), F3 (low, accepted, docs), F4 (low, accepted, rollout note N4), F5 (low, fixed); F6 and F7 (information, accepted).
+Remediation: F1, F2, and F5 are fixed in `2ffa86643` (details in the Dispositions section). F3 and F4 are documentation items of the ARC position (T13, plan note N4); no code.
+Re-review: on HEAD `2ffa86643`, before this evidence commit, with `backend-security-review` on `eae0f8814..HEAD`: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error and 1 existing warn in `forecast/settings`, arch 31 pass, `tsc` clean); `cd apps/api && bun test --serial src/test/oidc src/test/rbac src/test/lib src/test/user src/test/auth` (slot `flamboyan_ssoperm_be_test`, `REDIS_DB` 11) exit 0 (604 pass, 0 fail); `bun run check:parity` exit 0 (0 error, 0 warn); `bun run check:security -- --base eae0f8814 --head HEAD` printed no BSEC finding (its only error was the missing `Status: PASS` line, set below). No new finding. See the Re-review section.
+Status: PASS
 
 ## Findings
 
@@ -89,3 +89,27 @@ Redirect safety (S26): a `post_logout_redirect_uri` is a target only when its pa
 - API4 Resource consumption: query values capped; one verify (ES256) per request behind a per-IP limit; the 60 s Hono timeout stays. Found: F3 (the global sanitizer answers 400 above 2000 characters), F4.
 - API9 Inventory: the endpoint is in `end_session_endpoint` of the discovery document (test). It is no integration route, so `openapi.v1.json` is unchanged.
 - API10 Third-party APIs: n/a. No outbound call. The BR13 delivery is the existing job.
+
+## Dispositions (after T19, commit `2ffa86643`)
+
+| Finding | Disposition | Fix | Test (RED first: `/tmp/drp-foundation/t19-red.txt`, 10 failing; then 52 pass) |
+|---|---|---|---|
+| F1 medium | Fixed | `SENSITIVE_KEY` (`lib/logger.ts:5`) now also matches `id_token` (so `id_token_hint`) and `code_verifier`. The HTTP logger of `app.ts` cuts the query of every `/api/oidc/*` line (`OIDC_QUERY`), so the path stays and the query never reaches the message string. | `src/test/lib/logger.test.ts` (redaction of the three keys); `src/test/lib/oidc-request-log.test.ts` (`LOG_LEVEL=http`: a valid hint, an invalid hint, and a repeated-parameter request leave no `eyJ` text in the message or in the redacted metadata of any `http`, `info`, `warn`, or `error` call, and the path stays) |
+| F2 medium | Fixed (user decision Q21, BR21) | `updateRolePermissions` (`rbac/role/role.service.ts`) returns the changed keys from its transaction. After the commit, when one of them is a satellite key (prefix from `appPrefixOf` of the registry access keys) or an `sso:*:access` key, one `account.findMany` reads the Jabatan's accounts and `enqueueEndSsoSessions({ kind: "account", subject, revokedAt })` runs in chunks of 100 (C05, D09). No refresh token is revoked, so the ERP sessions stay and `revocation-call-sites.test.ts` needs no new site. A failed read after the commit is logged and never fails the edit (BR14). | `src/test/rbac/role.route.test.ts`, describe "satellite sessions after a key-list edit": AC27 (remove `drp:integration:read` → one end job for B, the session ends, the `sid` logout job is queued, B's refresh token stays live); add and remove of `sso:drp:access`; an edit with no such key and a refused edit queue nothing; 105 accounts give 105 jobs |
+| F3 low | Accepted | Documentation only: the orchestrator writes it (T13). No code. | – |
+| F4 low | Accepted | Rollout note N4 of the plan. No code. | – |
+| F5 low | Fixed | `HintClaimsSchema` requires a string `nonce` and refuses an `events` claim (`modules/oidc/logout/logout.schema.ts`). | `src/test/oidc/logout.test.ts` AC30 table: a `logout_token` signed with `oidcSigning.sign` with `events`, and an ES256 token without `nonce`, give 302 `/login`, no revoke, no activity row, no job, and a warn log |
+| F6 info | Accepted | – | – |
+| F7 info | Accepted | – | – |
+
+## Re-review
+
+Range `eae0f8814..2ffa86643`, rules S01, S02, S03, S15, S26, C05, D09, T02, D14.
+
+- Authorization: the new code adds no route. `PUT /api/app/rbac/roles/:id/permissions` keeps its `requirePerm` and its delegation check; the end-session jobs queue only after the commit and only for the accounts of the edited Jabatan (S05). The arch test AC28 stays green with the new `role.service.ts` imports (no satellite key by name).
+- N+1 and resource use: one `findMany` of ids per edit, queued in chunks of 100 (C05); the logout path is unchanged (3 reads and one transaction).
+- Races: the edit holds `RBAC_GRANT` and the row lock as before. The account job ends only sessions created at or before `revokedAt`, so a login after the edit keeps its session and carries the new claims. No refresh token is written, so no lock-order change (D14).
+- Logs: no hint, token, or verifier reaches a log line at any level (tests above). `state` and `post_logout_redirect_uri` stay in the 4xx metadata; they carry no secret.
+- Hint checks: ES256 only, a `kid` of the JWKS, `iss`, 24 h age, `nonce` required, `events` refused, client by `aud`, `sid` bound to the client and `sub`.
+- New dependency: none (`bun audit` not needed).
+- Result: no new finding. F1, F2, and F5 are closed; F3 and F4 are documentation items outside this track and no high or medium item stays open.
