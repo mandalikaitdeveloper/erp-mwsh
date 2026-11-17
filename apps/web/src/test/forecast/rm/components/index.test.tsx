@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
-    search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true,
+    search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true, method: "MODEL" as "MODEL" | "PERCENTAGE",
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
@@ -38,7 +38,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: vi.fn().mockImplementation(async () => ({
-        forecast_method: "MODEL",
+        forecast_method: planningMocks.method,
         use_lead_time: false,
         sales_history_months: 6,
         safety_window_months: 12,
@@ -101,16 +101,27 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
-    test.each([false, true])("gates the row model on FG active = %s", async (fgActive) => {
+    test.each([false, true])("shows the Master RM model in Model with FG active = %s (AC2)", async (fgActive) => {
         planningMocks.search = { start_month: 1, start_year: 2026 };
         planningMocks.fgActive = fgActive;
         try {
             renderList();
             await screen.findByText("RM-001");
-            if (fgActive) expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
-            else expect(await screen.findByText("Model · Holt-Winters")).toBeTruthy();
+            expect(await screen.findByText("Model · Holt-Winters")).toBeTruthy();
         } finally {
             planningMocks.fgActive = true;
+        }
+    });
+
+    test("hides the Master RM model in Percentage (AC4)", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        planningMocks.method = "PERCENTAGE";
+        try {
+            renderList();
+            await screen.findByText("RM-001");
+            expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
+        } finally {
+            planningMocks.method = "MODEL";
         }
     });
 
