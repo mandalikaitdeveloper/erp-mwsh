@@ -8,11 +8,8 @@ export type ForecastDisplayModelDTO = z.infer<typeof ForecastDisplayModelSchema>
 type ForecastModelSettings = { forecast_method: ForecastMethodDTO; fg_forecast_active: boolean };
 type ForecastModelMonth = { model_used: ForecastModelDTO | null; status: ForecastStatusDTO | null };
 
-export function canShowForecastModel(
-    kind: "FG" | "RM",
-    settings: ForecastModelSettings | null | undefined,
-): boolean {
-    return settings?.forecast_method === "MODEL" && settings.fg_forecast_active === (kind === "FG");
+export function canShowForecastModel(settings: ForecastModelSettings | null | undefined): boolean {
+    return settings?.forecast_method === "MODEL";
 }
 
 export function resolveForecastModel(months: readonly ForecastModelMonth[]): ForecastDisplayModelDTO | null {

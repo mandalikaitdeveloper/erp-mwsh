@@ -17,13 +17,15 @@ describe("Forecast model label", () => {
         }
     });
 
-    test("applies the configured method and FG status to each forecast", () => {
-        expect(canShowForecastModel("FG", { forecast_method: "MODEL", fg_forecast_active: true })).toBe(true);
-        expect(canShowForecastModel("RM", { forecast_method: "MODEL", fg_forecast_active: false })).toBe(true);
-        expect(canShowForecastModel("RM", { forecast_method: "MODEL", fg_forecast_active: true })).toBe(false);
-        expect(canShowForecastModel("FG", { forecast_method: "MODEL", fg_forecast_active: false })).toBe(false);
-        expect(canShowForecastModel("FG", { forecast_method: "PERCENTAGE", fg_forecast_active: true })).toBe(false);
-        expect(canShowForecastModel("RM", { forecast_method: "PERCENTAGE", fg_forecast_active: false })).toBe(false);
-        expect(canShowForecastModel("FG", undefined)).toBe(false);
+    test("shows the label for every Model calculation, whatever the FG status", () => {
+        expect(canShowForecastModel({ forecast_method: "MODEL", fg_forecast_active: false })).toBe(true);
+        expect(canShowForecastModel({ forecast_method: "MODEL", fg_forecast_active: true })).toBe(true);
+    });
+
+    test("hides the label for Percentage and for missing settings", () => {
+        expect(canShowForecastModel({ forecast_method: "PERCENTAGE", fg_forecast_active: true })).toBe(false);
+        expect(canShowForecastModel({ forecast_method: "PERCENTAGE", fg_forecast_active: false })).toBe(false);
+        expect(canShowForecastModel(undefined)).toBe(false);
+        expect(canShowForecastModel(null)).toBe(false);
     });
 });
