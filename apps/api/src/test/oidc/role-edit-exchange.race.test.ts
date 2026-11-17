@@ -73,6 +73,21 @@ async function waitForLockWaiter(accountId: string): Promise<void> {
     throw new Error("race setup timed out: the exchange never waited for the account lock");
 }
 
+/** Bounded wait for the holder callback. A holder that fails or ends before its callback fails the test with its own error. */
+async function waitForLockTaken(lockTaken: Promise<void>, holder: Promise<void>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("race setup timed out: the holder never took the account lock")), WAIT_ATTEMPTS * WAIT_STEP_MS);
+    });
+    const holderEnded = holder.then(() => { throw new Error("race setup failed: the holder ended before it took the account lock"); });
+    try {
+        await Promise.race([lockTaken, holderEnded, timeout]);
+    } finally {
+        clearTimeout(timer);
+        holderEnded.catch(() => undefined);
+    }
+}
+
 /** The invariant of F1: the session holds the old key only while it is live and was created after the end job's cut. */
 async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {
     const sessions = await prisma.ssoSession.findMany({ where: { subject: accountId } });
@@ -114,7 +129,8 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
             taken();
             await released;
         }, { timeout: 20_000 });
-        await lockTaken;
+        holder.catch(() => undefined);
+        await waitForLockTaken(lockTaken, holder);
 
         // `.then()` starts the query now; a stored promise would never reach the database.
         const exchanged = exchange(code).then((value) => value);
@@ -122,12 +138,13 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
         try {
             await waitForLockWaiter(account.id);
             await removeKey(role.roleId);
+            // Under the held lock: the old order has read the old keys and has no session yet, the new order has not read.
+            await runEndJobs();
         } finally {
             release();
             await holder;
         }
         const result = await exchanged;
-        await runEndJobs();
 
         await expectNoLiveSessionWithOldKey(account.id, keysOf(result));
     });
