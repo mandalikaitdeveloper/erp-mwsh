@@ -15,6 +15,7 @@ import {
     RequestMePasswordSchema,
 } from "./me.schema.js";
 
+import actAsRoute from "./act-as/act-as.route.js";
 import addressRoute from "./address/address.route.js";
 import signatureRoute from "./signature/signature.route.js";
 import ssoRoute from "./sso/sso.route.js";
@@ -45,6 +46,7 @@ meRoute.patch(
     changePasswordHandler,
 );
 
+meRoute.route("/act-as", actAsRoute);
 meRoute.route("/addresses", addressRoute);
 meRoute.route("/signature", signatureRoute);
 meRoute.route("/sso", ssoRoute);

@@ -5,7 +5,7 @@ import { redisClient } from "../../config/redis.js";
 import { getAllPermissions } from "../../lib/permissions.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { startActAsSession } from "../../lib/rbac/act-as-session.js";
-import { forbidActAs } from "../../middleware/act-as.js";
+import { forbidActAs, requireActAsCapability } from "../../middleware/act-as.js";
 import { cleanupRbacFixtures } from "../fixtures/rbac.js";
 
 // BR7, BR8; AC15-AC19; AB3, AB4, AB5 (docs/modules/act-as/README.md, plan N4).
@@ -50,6 +50,8 @@ const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
+// Start and resume carry `requireActAsCapability`, which refuses an act-as token itself (no nesting, AB8).
+const ME_WRITES_WITH_CAPABILITY_GUARD = ["POST /api/app/me/act-as/session", "POST /api/app/me/act-as/session/resume"];
 
 const registered = () => app.routes.filter((route) => route.method !== "ALL");
 const key = (route: { method: string; path: string }) => `${route.method} ${route.path}`;
@@ -128,8 +130,13 @@ describe("the guarded route list (L181)", () => {
         const meWrites = [...new Set(
             registered().filter((route) => route.method !== "GET" && route.path.startsWith("/api/app/me")).map(key),
         )];
-        const unguarded = meWrites.filter((route) => !guarded.has(route) && !ME_WRITES_WITHOUT_FORBID.includes(route));
+        const unguarded = meWrites.filter((route) => !guarded.has(route) && !ME_WRITES_WITHOUT_FORBID.includes(route) && !ME_WRITES_WITH_CAPABILITY_GUARD.includes(route));
         expect(unguarded).toEqual([]);
+    });
+
+    test("the capability guard is on start and resume, by method and path", () => {
+        const withGuard = registered().filter((route) => route.handler === requireActAsCapability).map(key);
+        expect([...new Set(withGuard)].sort()).toEqual([...ME_WRITES_WITH_CAPABILITY_GUARD, "GET /api/app/me/act-as/targets"].sort());
     });
 });
 
