@@ -74,6 +74,25 @@ describe("Atur act-as dialog", () => {
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 
+    it("shows an error state and disables Simpan and Cabut hak when the grant fails to load (not 404)", () => {
+        hooks.grant = { data: undefined, isLoading: false, error: new ApiClientError(500, "Request gagal (500)") };
+
+        renderDialog();
+
+        expect(screen.getByRole("alert").textContent).toContain("Hak act-as tidak dapat dimuat");
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.queryByText("Divisi")).toBeNull();
+    });
+
+    it("keeps Cabut hak disabled on a load error even when stale data exists", () => {
+        hooks.grant = { data: GRANT, isLoading: false, error: new ApiClientError(500, "Request gagal (500)") };
+
+        renderDialog();
+
+        expect((screen.getByRole("button", { name: "Cabut hak" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it("shows a skeleton and no form field while the grant loads", () => {
         hooks.grant = { data: undefined, isLoading: true, error: null };
 

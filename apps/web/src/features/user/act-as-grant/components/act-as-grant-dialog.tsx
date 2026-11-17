@@ -18,7 +18,8 @@ import { Form } from "@/components/ui/form/main";
 import { MultiSelectForm, type Option } from "@/components/ui/form/multi.select";
 import { flattenTree } from "@/features/rbac/division/division-tree";
 import { useDivisionTree } from "@/features/rbac/division/use.division";
-import { apiErrorCode } from "@/lib/api";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { RequestActAsGrantSchema, type RequestActAsGrantDTO } from "@erp/shared/user/act-as-grant.schema";
@@ -66,6 +67,8 @@ export function ActAsGrantDialog({ user, open, onClose }: Props) {
 
     const hasGrant = Boolean(grant.data);
     const loadingGrant = grant.isLoading;
+    // Only a 404 means "no grant". Any other failure must not look like an empty grant: Simpan would replace it unseen.
+    const loadFailed = !loadingGrant && Boolean(grant.error) && !(grant.error instanceof ApiClientError && grant.error.status === 404);
 
     const onSubmit = async (values: RequestActAsGrantDTO) => {
         try {
@@ -109,6 +112,11 @@ export function ActAsGrantDialog({ user, open, onClose }: Props) {
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     {loadingGrant ? (
                         <Skeleton data-testid="act-as-grant-skeleton" className="h-9 w-full" />
+                    ) : loadFailed ? (
+                        <Alert variant="destructive">
+                            <AlertTitle>Hak act-as tidak dapat dimuat</AlertTitle>
+                            <AlertDescription>Tutup dialog ini, lalu buka lagi.</AlertDescription>
+                        </Alert>
                     ) : (
                         <MultiSelectForm
                             name="division_ids"
@@ -126,11 +134,11 @@ export function ActAsGrantDialog({ user, open, onClose }: Props) {
                             Batal
                         </Button>
                         {hasGrant ? (
-                            <Button type="button" variant="destructive" onClick={() => setRevokeOpen(true)}>
+                            <Button type="button" variant="destructive" disabled={loadFailed} onClick={() => setRevokeOpen(true)}>
                                 Cabut hak
                             </Button>
                         ) : null}
-                        <Button type="submit" variant="success" disabled={loadingGrant || save.isPending}>
+                        <Button type="submit" variant="success" disabled={loadingGrant || loadFailed || save.isPending}>
                             {save.isPending ? "Menyimpan..." : "Simpan"}
                         </Button>
                     </DialogFooter>
