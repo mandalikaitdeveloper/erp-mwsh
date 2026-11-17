@@ -77,11 +77,23 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | repro H1 | – | claude:opus-5.5 | 15f8f5ef3 (scratch worktree) | probe: 150 ms busy loop after `fetchBiRates(50)` | 0 | 3/3 `true,true,true,true`; H1 refuted |
 | repro H2 | – | claude:opus-5.5 | 15f8f5ef3 (scratch worktree) | probe: 3 ms pause in the fake `fetch` | 1 | 3/3 `true,false,false,false`, about 52 ms; same assertion fails |
+| T1, T2 | T1, T2 | claude:sonnet-5.5 (ctx_1d7ff1bb1d78) | 406c639b1 → 4b4bfb4bc | `test src/test/master/exchange-rate` (RED, then 3/3); `typecheck:heap`; check:security; `lessons.ts check`; `lessons.test.ts` | 1 → 0 | RED: `signals.every(aborted)` false at line 86; fix `3dd47b3af`; evidence `8c78b9ebb`, `738545206` (PASS, 4 files, 1 scope); fold `4b4bfb4bc` (19 lessons, 12 owner files). Transcript checked (L166): no reviewer, no checkout, no piped test |
+| orchestrator check (fold) | T2 | claude:opus-5.5 | 4b4bfb4bc | diff read | – | 2 placement defects: L166 bullet split a bullet from its continuation (`worker-spec.md`); L176 was a numbered step after Route (`backend-endpoint`). Fix dispatch. No lesson: one-step placement slips |
+| fold fix | T2 | claude:sonnet-5.5 (ctx_2da8c4582cfc) | 4b4bfb4bc → 0ccc02a8d | `lessons.ts check` | 0 | both lines moved; check ok, 0 active |
+| orchestrator rerun | T1, T2 | claude:opus-5.5 | 0ccc02a8d | `bun run --cwd apps/api test src/test/master/exchange-rate` ×3; `typecheck:heap`; `lessons.ts check`; `lessons.test.ts` | 0 | 27 pass ×3; typecheck 0; lessons ok (0 active, 175 folded, 2 retired); 29 pass. Scratch worktree removed |
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: `master/exchange-rate/worker.test.ts` "aborts a BI request that does not answer within the timeout" failed under load: `signals.every(aborted)` was false (52 ms).
+Root cause: `fetchOneRate` created one `AbortSignal.timeout` per currency (`exchange-rate.worker.ts:88` before the fix). A pause of 1 ms or more between two creations puts the timers in different event loop turns, so `Promise.all` rejected while three requests still ran — evidence: probe H2 3/3 `true,false,false,false`; H1 refuted.
+Fix: `fetchBiRates` creates one deadline signal for the batch and passes it to every request (`3dd47b3af`).
+Test: the existing test now pauses 3 ms in its fake `fetch` — failed before (line 86, received false), passes after (3/3 by the worker, 3/3 by the orchestrator).
+Verification: affected tests `src/test/master/exchange-rate` 27 pass ×3; API typecheck 0; `lessons.ts check` ok; `lessons.test.ts` 29 pass; check:security `security-quality: PASS (4 changed files, 1 security scope(s))` at `738545206`. The full gate follows in `branch-finish` §2.
+Security: none — checked: signal scope, the fixed URL source (no SSRF change), the response size cap, parser, and logging (`docs/reviews/2026-11-17-exchange-rate-timeout-flake-be-security.md`).
+Review: PENDING (codex:gpt-6-luna high, CODE round 1).
+Related risks: when one request fails fast (HTTP error), the others still run until the shared deadline; the batch has already rejected, and the deadline bounds them.
+Fold: 19 lessons folded (L159–L177) into 12 owner files by the approved fold table; user decision to fold on this `bugfix/` branch.
 
 QA report: n/a — no endpoint, screen, or form change; a backend timing fix and skill lines
 
-Lessons: PENDING
+Lessons: none — the incidents were one-step slips (two fold placements, one wrong script name); the fold closes L174, L175, L177
