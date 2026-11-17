@@ -85,7 +85,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-17)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (the DRP session)
 - Doc author: `claude:claude-opus-5-5`
