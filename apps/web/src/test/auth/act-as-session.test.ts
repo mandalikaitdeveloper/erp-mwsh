@@ -80,6 +80,9 @@ function makeWrapper(store = ownSessionStore()) {
 }
 
 beforeEach(() => {
+  // Pin Date inside the session window (09:00Z to 10:00Z): the lifecycle timer reads Date.now() against expires_at.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-17T09:30:00.000Z"));
   vi.mocked(actAsService.endSession).mockResolvedValue({ ended: true });
   vi.mocked(actAsService.status).mockResolvedValue({ can_start: true, session: null });
 });
