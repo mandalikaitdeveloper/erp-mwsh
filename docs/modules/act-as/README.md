@@ -203,7 +203,8 @@ change, and an auth change).
 | S14 | Grant and revoke: `requireSystem` replaces a dedicated permission key; no reason field (approved exception, Q23); the activity log entry records the Division set before and after | The user chose fewer controls; only system accounts can grant, and the before/after set stays in the log |
 | D13 | The grant PUT replaces the Division set in one transaction after a row lock on the grantee account | Two parallel saves end with one complete set |
 | D11 | Grant rows are hard deleted; sessions live in Redis with a TTL | ASSUMPTION A3; `data.md` → Delete strategy |
-| H06 | `ResponseUserSchema` changes are additive (`can_act_as`, `has_act_as_grant`) | Existing clients keep working |
+| H06 | `ResponseUserSchema` does not change; the list returns the new `ResponseUserListItemSchema` (`can_act_as`, `has_act_as_grant`) | Existing clients and fixtures keep working (plan N1) |
+| H04 | Exception: the session start and resume responses carry the act-as access token in `tokens` (`accessToken`, `accessTokenExpiresIn`), the same shape as login (`apps/api/src/modules/auth/auth.service.ts:154-156`). No other act-as response holds a token or a credential | Issuing that token is the purpose of these two endpoints; the web app reuses its token setter (found at the contract lock, 2026-11-17) |
 
 Accepted risks (user decisions, Session 2026-11-17):
 - R1: the activity log is the only trail of act-as, and it is wiped on 1 Jan and 1 Jul.
