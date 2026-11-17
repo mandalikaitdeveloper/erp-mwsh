@@ -18,14 +18,15 @@ status query stops polling on a terminal state and stays fresh for 15 minutes.
 
 ## Rule
 
-Before frontend code keys, dedupes, or caches on a job id, read the backend enqueue code; a deterministic id needs a per-submission key.
+Read the backend enqueue code before keying on a job id; a deterministic id needs a per-submission key.
 
 ## Guard
 
 `run-dialog.tsx` keys the report on `jobId` plus the mutation `submittedAt`. `useActionRunForecast`
-removes the cached status of the returned job id before it polls. Tests: `run-dialog.test.tsx` →
-"a second global run under the same job id…", "a cached completed status of an earlier global
-run…"; `use.forecast.test.tsx` → "a new run drops the cached status of its job id…".
+removes the cached status of the returned job id before it polls.
+Tests in `run-dialog.test.tsx`: "a second global run under the same job id…" and "a cached
+completed status of an earlier global run…".
+Test in `use.forecast.test.tsx`: "a new run drops the cached status of its job id…".
 
 ## Evidence
 

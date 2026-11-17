@@ -16,7 +16,7 @@ the module README for the old behavior.
 
 ## Rule
 
-When a delta changes a rule, grep the module README for its key term and fix every AC that states the old behavior.
+After a rule change, grep the module README for its term and fix every AC with the old behavior.
 
 ## Guard
 
