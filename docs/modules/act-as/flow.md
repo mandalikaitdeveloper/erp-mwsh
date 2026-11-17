@@ -65,9 +65,14 @@ act-as, else absent. The activity logger applies BR12 from this identity.
   `forecast/rm/internal/rm-forecast.reset.shared.ts`, `purchase/po/receipt/receipt.service.ts`,
   and `me/sso/sso.service.ts` (`grep -rn "logActivityFor" apps/api/src/modules`, 2026-11-17).
   Login, logout, OIDC, and the integration API have no act-as session and keep a bare email.
-- Queued work: the forecast run job payloads keep `actorEmail` (the real actor) and add an
-  optional `actAsTargetEmail`. The workers (`forecast/run/queue/run.worker.ts:40-43`,
-  `forecast/rm/run/queue/run.worker.ts`) pass both to the logger.
+- Queued work: three job payloads feed the logger today. The forecast FG and RM run jobs
+  (`forecast/run/queue/run.worker.ts:40-43`, `forecast/rm/run/queue/run.worker.ts`) and the
+  activity log clean job (`src/queues/activity-log.queue.ts:22-24`, `activity-log.processor.ts:49`).
+  `actorEmail` stays the request user's email (the target in act-as), because the RM run worker
+  also passes it to the service as the business identity (`forecast/rm/run/queue/run.worker.ts:32`).
+  Each of the three payloads adds an optional `actAsActorEmail` (the real actor). The worker builds
+  the audit identity from both. Other payloads with `actorEmail` set business fields only
+  (`created_by`), so they need no change (plan, 2026-11-17 caller sweep).
 
 Business records keep the target's identity (for example `created_by`): that is the purpose of
 act-as (Q18).
