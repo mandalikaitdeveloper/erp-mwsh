@@ -16,6 +16,9 @@ import { enqueueCleanHandler } from "../../modules/application/activity-log/acti
 import { RequestActivityLogSchema } from "../../modules/application/activity-log/activity-log.schema.js";
 import * as forecastService from "../../modules/application/forecast/forecast.service.js";
 import * as rmForecastService from "../../modules/application/forecast/rm/rm-forecast.service.js";
+import forecastRoute from "../../modules/application/forecast/forecast.route.js";
+import rmForecastRoute from "../../modules/application/forecast/rm/rm-forecast.route.js";
+import { errorHandler } from "../../middleware/error.handler.js";
 import { processForecastRunJob } from "../../modules/application/forecast/run/queue/run.worker.js";
 import { getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import * as runService from "../../modules/application/forecast/run/run.service.js";
@@ -203,5 +206,56 @@ describe("enqueue paths put the real actor in the payload", () => {
             add.mockRestore();
         }
         expect((await rows(ACTOR))[0]?.description.startsWith(PREFIX)).toBe(true);
+    });
+});
+
+// F1 of the act-as security review: the reset paths log inside the service and in the controller.
+// Both entries must name the real actor with the BR12 prefix; none may name the target.
+describe("forecast reset paths (BR12)", () => {
+    const FG_SLUG = `${P}-fg`;
+    const RM_SLUG = `${P}-rm`;
+    const app = new Hono<{ Variables: { user: RequestUser } }>();
+    app.onError(errorHandler);
+    app.use("*", async (c, next) => { c.set("user", { ...targetUser, is_system: true }); await next(); });
+    app.route("/fg", forecastRoute);
+    app.route("/rm", rmForecastRoute);
+
+    const cleanFixtures = async () => {
+        await prisma.finishGood.deleteMany({ where: { slug: FG_SLUG } });
+        await prisma.rawMaterial.deleteMany({ where: { slug: RM_SLUG } });
+    };
+    beforeEach(async () => {
+        await cleanFixtures();
+        await prisma.finishGood.create({ data: { code: `${P}-FG`.toUpperCase(), slug: FG_SLUG, name: `${P} fg`, updated_by: ACTOR } });
+        await prisma.rawMaterial.create({ data: { barcode: `${P}-RM`, slug: RM_SLUG, name: `${P} rm`, is_others: false, updated_by: ACTOR } });
+    });
+    afterAll(cleanFixtures);
+
+    const send = (method: string, path: string, body?: unknown) =>
+        app.request(path, {
+            method,
+            headers: { "content-type": "application/json" },
+            ...(body === undefined || body === null ? {} : { body: JSON.stringify(body) }),
+        });
+    const q = "month=1&year=2026";
+    // Every row has a body slot (null for none): a missing fourth value would make Bun pass a `done` callback.
+    const cases: Array<[string, string, string, unknown]> = [
+        ["FG delete period", "DELETE", `/fg/period?${q}`, null],
+        ["FG reset by FG", "DELETE", `/fg/reset/${FG_SLUG}?${q}`, null],
+        ["FG bulk reset", "PATCH", "/fg/bulk-reset", { fg_slugs: [FG_SLUG], month: 1, year: 2026 }],
+        ["FG others bulk reset", "PATCH", "/fg/others/bulk-reset", { fg_slugs: [FG_SLUG], month: 1, year: 2026 }],
+        ["RM delete period", "DELETE", `/rm/period?${q}`, null],
+        ["RM reset by RM", "DELETE", `/rm/reset/${RM_SLUG}?${q}`, null],
+        ["RM bulk reset", "PATCH", "/rm/bulk-reset", { rm_slugs: [RM_SLUG], month: 1, year: 2026 }],
+    ];
+
+    test.each(cases)("%s: every entry names the actor with the prefix, none names the target", async (_name, method, path, body) => {
+        const res = await send(method, path, body);
+
+        expect(res.status).toBe(200);
+        const mine = await prisma.loggingActivity.findMany({ where: { email: { startsWith: P } } });
+        expect(mine).toHaveLength(2); // the service entry and the controller entry
+        expect(mine.every((row) => row.email === ACTOR && row.description.startsWith(PREFIX))).toBe(true);
+        expect(await rows(TARGET)).toHaveLength(0);
     });
 });

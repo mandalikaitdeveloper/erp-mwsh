@@ -1,6 +1,7 @@
 import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast/model-label";
 import { BadRequestError } from "../../../lib/errors.js";
 import prisma from "../../../config/prisma.js";
+import type { AuditActor } from "../../../lib/activity-logger.js";
 import type {
     RequestForecastDTO,
     QueryForecastDTO,
@@ -187,33 +188,33 @@ export const unfinalizeOthers = async (
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    deleteForecastByPeriod(prisma, data, actorEmail);
+    deleteForecastByPeriod(prisma, data, actor);
 
 export const resetByFg = async (
     fg_slug: string,
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    resetForecastByFg(prisma, fg_slug, month, year, actorEmail);
+    resetForecastByFg(prisma, fg_slug, month, year, actor);
 
 export const bulkReset = async (
     fg_slugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
+    bulkResetForecast(prisma, fg_slugs, month, year, actor);
 
 export const bulkResetOthers = async (
     fg_slugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastResetDTO> =>
-    bulkResetOthersForecast(prisma, fg_slugs, month, year, actorEmail);
+    bulkResetOthersForecast(prisma, fg_slugs, month, year, actor);
 
 export const reportRows = async (request: import("@erp/shared/forecast/forecast.schema").RequestForecastPrintReportDTO, target: "PRINT" | "CSV" = "PRINT"): Promise<import("@erp/shared/forecast/forecast.schema").ResponseForecastPrintReportDTO> => {
     const { ResponseForecastPrintReportSchema } = await import("@erp/shared/forecast/forecast.schema");
