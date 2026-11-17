@@ -580,23 +580,28 @@ describe("PATCH /api/app/forecast/others/safety-percentage", () => {
                 forecast_for: new Date(Date.UTC(2026, 0, 1)), generated_in: new Date(Date.UTC(2026, 0, 1)),
             },
         });
+        const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } });
+        const pin = (value: number) => prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, warehouse_safety_stock_percentage: value }, update: { warehouse_safety_stock_percentage: value } });
         // Sales M−1 (December 2025) is 112, so a 20 % Gudang would add 22 for a regular FG.
-        await prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 20 } });
+        await pin(20);
+        try {
+            const patch = await app.request("/api/app/forecast/others/safety-percentage", {
+                method: "PATCH",
+                headers: json(adjustToken),
+                body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 30 }),
+            });
+            expect(patch.status).toBe(200);
+            expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: others.id } })).safety_percentage)).toBe(30);
 
-        const patch = await app.request("/api/app/forecast/others/safety-percentage", {
-            method: "PATCH",
-            headers: json(adjustToken),
-            body: JSON.stringify({ fg_slug: others.slug, safety_percentage: 30 }),
-        });
-        expect(patch.status).toBe(200);
-        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: others.id } })).safety_percentage)).toBe(30);
-
-        const list = await app.request(`/api/app/forecast?search=${others.code}&is_others=true&start_month=1&start_year=2026&horizon=1`, { headers: json(readToken) });
-        expect(list.status).toBe(200);
-        const body = z.object({ data: z.object({ items: z.array(ResponseForecastSchema) }) }).parse(await list.json());
-        const row = body.data.items.find(item => item.fg_slug === others.slug)!;
-        expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
-        expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
+            const list = await app.request(`/api/app/forecast?search=${others.code}&is_others=true&start_month=1&start_year=2026&horizon=1`, { headers: json(readToken) });
+            expect(list.status).toBe(200);
+            const body = z.object({ data: z.object({ items: z.array(ResponseForecastSchema) }) }).parse(await list.json());
+            const row = body.data.items.find(item => item.fg_slug === others.slug)!;
+            expect(row).toMatchObject({ safety_stock: 0, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_percentage: 0, safety_stock_summary: null });
+            expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0 });
+        } finally {
+            await pin(previous?.warehouse_safety_stock_percentage ?? 0);
+        }
     });
 
     test("rejects a PENDING Others FG", async () => {
