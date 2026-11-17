@@ -136,3 +136,6 @@ Notes:
 | 2026-11-17 | review-CODE be | r2 | codex:gpt-6-luna high | REVISE @53ef82236, 1 medium (F3) | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r2.md |
 | 2026-11-17 | be fix | CODE r2 F3 | claude:sonnet (orca, ctx_3b8ed5e8e93a) | succeeded @617954434: held-lock test, counterfactual failed, 4 pass x3; orchestrator: production diff 0 lines, race test 4 pass | commit 617954434 |
 | 2026-11-17 | review-CODE be | r3 | codex:gpt-6-luna high | REVISE @617954434, 2 medium (F3 reopened, F4) | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r3.md |
+| 2026-11-17 | be fix | CODE r3 F3, F4 | claude:sonnet (orca, ctx_7f3dd9afa701) | succeeded @ded26a1ff: counterfactual failed, 3/3 pass; orchestrator: production diff 0, race test 4 pass | commit ded26a1ff |
+| 2026-11-17 | review-CODE be | r4 | codex:gpt-6-luna high | APPROVED @ded26a1ff, 0 open | docs/reviews/2026-11-17-sso-satellite-permissions-code-be-r4.md |
+| 2026-11-17 | hand-off | T8 | orchestrator | be track settled | – |
