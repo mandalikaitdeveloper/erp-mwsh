@@ -1,6 +1,6 @@
 # Plan: Forecast Method Scope
 
-Date: 2026-11-17 · Branch: `feature/forecast-fg-model-label` (PR #347) · Tier: Full
+Date: 2026-11-17 · Status: approved for execution (user, start bundle 2026-11-17) · Branch: `feature/forecast-fg-model-label` (PR #347) · Tier: Full
 Modules: [Forecast Method Scope](../modules/forecast/method-scope/README.md), deltas in [fg-safety-stock](../modules/forecast/fg-safety-stock/README.md) and [model-label](../modules/forecast/model-label/README.md)
 
 ## Change brief
@@ -74,7 +74,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution; user, 2026-11-17 start bundle)
 - Transport: `orca` (reviewers: `cli` read-only)
 - Orchestrator: `claude:opus-5.5` (this session)
 - Doc author: `claude:opus-5.5`

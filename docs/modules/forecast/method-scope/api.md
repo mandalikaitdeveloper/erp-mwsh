@@ -1,6 +1,6 @@
 # Forecast Method Scope API
 
-Status: planned (plan PENDING).
+Status: planned ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
 
 Paths use the /api/app prefix. No endpoint, permission key, request schema, or response schema changes.
 The change alters values only. Every response keeps its current `@erp/shared` shape (H06).

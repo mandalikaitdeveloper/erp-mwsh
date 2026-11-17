@@ -1,6 +1,6 @@
 # Forecast Method Scope UI
 
-Status: planned (plan PENDING).
+Status: planned ([plan](../../../plans/2026-11-17-forecast-method-scope.md)).
 
 Every screen keeps its floorplan. Forecast FG, Forecast Others, and Forecast RM stay list reports.
 Forecast Settings stays a settings page with one form. The change hides elements by method; it adds no action

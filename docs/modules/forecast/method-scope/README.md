@@ -3,7 +3,7 @@
 Status: designed (branch `feature/forecast-fg-model-label`, PR #347). Docs: [UI](ui.md), [API](api.md), [flow](flow.md), [data](data.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
 Base path: `/api/app/forecast`
-Plans: PENDING
+Plans: [2026-11-17-forecast-method-scope](../../../plans/2026-11-17-forecast-method-scope.md)
 
 ## Purpose
 
