@@ -196,22 +196,26 @@ describe("a late 401 of an ended act-as session (F2)", () => {
   });
 });
 
+// Requests (not the end call) that went out with the act-as token.
 function sentWithActAsToken(fetchMock: ReturnType<typeof vi.spyOn>): number {
-  return fetchMock.mock.calls.filter(([, init]: [unknown, RequestInit | undefined]) => ((init as RequestInit).headers as Record<string, string>).Authorization === "Bearer ACT-TOKEN").length;
+  return fetchMock.mock.calls.filter(
+    ([, init]: [unknown, RequestInit | undefined]) =>
+      (init as RequestInit).method !== "DELETE" && ((init as RequestInit).headers as Record<string, string>).Authorization === "Bearer ACT-TOKEN",
+  ).length;
 }
 
-// The act-as token gets 401; any other token gets 200 (the end call goes out with the own token).
+// A request with the act-as token gets 401; the end call (DELETE) and any other token get 200.
 function respondByToken(): ReturnType<typeof vi.spyOn> {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
     const header = ((init as RequestInit).headers as Record<string, string>).Authorization;
-    return header === "Bearer ACT-TOKEN"
+    return header === "Bearer ACT-TOKEN" && (init as RequestInit).method !== "DELETE"
       ? jsonResponse(401, { success: false, code: "ACT_AS_ENDED", message: "Act-as ended" })
       : jsonResponse(200, { status: "success", data: { ended: false } });
   });
 }
 
 describe("a 401 of an act-as token ends the server session too (CODE branch r1 A)", () => {
-  it("clears the act-as state, then sends exactly one DELETE /me/act-as/session with the own token", async () => {
+  it("clears the act-as state, then sends exactly one DELETE /me/act-as/session with the act-as token of the ended session", async () => {
     startActAs();
     const refresh = vi.spyOn(authService, "refresh");
     const fetchMock = respondByToken();
@@ -223,7 +227,7 @@ describe("a 401 of an act-as token ends the server session too (CODE branch r1 A
     expect(authHeader(fetchMock, 0)).toBe("Bearer ACT-TOKEN");
     expect(second[0]).toContain("/me/act-as/session");
     expect(second[1].method).toBe("DELETE");
-    expect(authHeader(fetchMock, 1)).toBe("Bearer OWN-TOKEN");
+    expect(authHeader(fetchMock, 1)).toBe("Bearer ACT-TOKEN");
     expect(first[0]).toContain("/ping");
     expect(jotaiStore.get(actAsTokenAtom)).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
@@ -232,8 +236,7 @@ describe("a 401 of an act-as token ends the server session too (CODE branch r1 A
   it("ignores an error of the end call and never repeats it", async () => {
     startActAs();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      const header = ((init as RequestInit).headers as Record<string, string>).Authorization;
-      return header === "Bearer ACT-TOKEN" ? jsonResponse(401, { message: "Act-as ended" }) : jsonResponse(500, { message: "boom" });
+      return (init as RequestInit).method === "DELETE" ? jsonResponse(500, { message: "boom" }) : jsonResponse(401, { message: "Act-as ended" });
     });
 
     await expect(apiFetch("/ping")).rejects.toMatchObject({ status: 401 });
@@ -257,5 +260,35 @@ describe("a 401 of an act-as token ends the server session too (CODE branch r1 A
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
+  });
+});
+
+describe("two tabs: the end call carries the token of the session it ends (CODE branch r2 F1)", () => {
+  it("tab A holds session A, session B replaced it on the server, tab A gets a 401: DELETE goes out with token A, not the own token", async () => {
+    startActAs("ACT-TOKEN-A");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      (init as RequestInit).method === "DELETE"
+        ? jsonResponse(200, { status: "success", data: { ended: false } })
+        : jsonResponse(401, { success: false, code: "ACT_AS_ENDED", message: "Act-as ended" }),
+    );
+
+    await expect(apiFetch("/ping")).rejects.toMatchObject({ status: 401 });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(authHeader(fetchMock, 1)).toBe("Bearer ACT-TOKEN-A");
+    expect(authHeader(fetchMock, 1)).not.toBe("Bearer OWN-TOKEN");
+  });
+
+  it("a call with an explicit Authorization header never refreshes and never retries on a 401", async () => {
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(
+      apiFetch("/me/act-as/session", { method: "DELETE", headers: { Authorization: "Bearer ACT-TOKEN-A" } }),
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(authHeader(fetchMock, 0)).toBe("Bearer ACT-TOKEN-A");
   });
 });

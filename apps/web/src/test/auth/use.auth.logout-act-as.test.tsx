@@ -89,6 +89,8 @@ describe("logout during act-as (F3)", () => {
     await waitFor(() => expect(result.current.logout.isSuccess).toBe(true));
     expect(calls).toEqual(["endSession", "logout"]);
     expect(tokenAtEnd).toBe("OWN-TOKEN");
+    // Logout keeps the own token: it ends whatever session is current.
+    expect(actAsService.endSession).toHaveBeenCalledWith(undefined);
     expect(store.get(actAsTokenAtom)).toBeNull();
   });
 

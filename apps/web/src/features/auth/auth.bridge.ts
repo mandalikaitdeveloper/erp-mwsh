@@ -18,13 +18,14 @@ export function registerAuthBridge(): void {
     getToken: () => jotaiStore.get(effectiveTokenAtom),
     isActAs: () => jotaiStore.get(isActAsAtom),
     // End only the session whose token got the 401; a newer session stays.
-    // The server session ends too: the DELETE goes out after the act-as token is dropped, so with the
-    // own token (best effort, errors ignored, never retried). A late 401 of an older token sends none.
+    // The server session ends too. The DELETE carries the act-as token that got the 401, so the server ends
+    // only that session (another tab's newer session stays). Best effort, errors ignored, never retried.
+    // A late 401 of an older token than this tab's current one ends nothing and sends nothing.
     onActAsEnded: (token) => {
-      if (jotaiStore.get(actAsTokenAtom) !== token) return;
+      if (!token || jotaiStore.get(actAsTokenAtom) !== token) return;
       jotaiStore.set(endActAsAtom);
       // apiFetch, not the act-as service: no cross-feature service import (FS1).
-      void apiFetch("/me/act-as/session", { method: "DELETE" }).catch(() => undefined);
+      void apiFetch("/me/act-as/session", { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
     },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
