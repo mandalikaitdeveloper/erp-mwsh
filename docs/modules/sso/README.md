@@ -15,7 +15,7 @@ Plans: [2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md)
 ERP stays the source of truth for the login and the account of each person. Separate internal
 apps (satellite apps) send the user to ERP to log in, and get the identity back. DRP is the
 first satellite app; the QC app and later apps follow in their own changes.
-Each satellite app keeps its own RBAC. This change also checks the server-to-server
+Each satellite app keeps its own RBAC, except DRP: since 2026-11-17 ERP holds the DRP permissions (BR18). This change also checks the server-to-server
 integration auth that satellite apps use today.
 
 ## Problem and impact
@@ -177,8 +177,10 @@ Out of scope:
 | BR12 | ERP shows a user only the apps that BR6 and BR7 allow for that user | Q7 | service + FE | implemented |
 | BR13 | When an ERP session ends (logout or revocation of its refresh family), ERP sends a back-channel logout token to every app session bound to that ERP session; when ERP revokes every refresh family of an account (suspend, role change, password reset), ERP sends one to every app session of the account | Q8, D3; OIDC Back-Channel Logout 1.0 | job | implemented |
 | BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | implemented |
-| BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, and the Jabatan slug; no phone, address, photo, or ERP permission list | Q9; UU 27/2022 | service | implemented |
+| BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, the Jabatan slug, and `app_permissions` (BR18); no phone, address, photo, or ERP permission list | Q9; UU 27/2022; Q16 (2026-11-17) | service | planned (`app_permissions` added) |
 | BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | implemented |
+| BR18 | The registry holds the permission keys of each satellite app in its own group, with the prefix `<app>:` taken from the app's access key `sso:<app>:access`. The ID token carries `app_permissions`: the keys of the account's Jabatan that have the prefix of the token's audience, and no other key | Q16, Q17 (2026-11-17) | shared registry + service | planned |
+| BR19 | ERP never checks a satellite key with `requirePerm`; a satellite key grants nothing inside ERP | Q17 (2026-11-17) | arch test | planned |
 | BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | implemented |
 
 ## Acceptance criteria
@@ -213,6 +215,12 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC20 | BR16 | Given DRP's integration client is `SUSPENDED`, when B logs in for DRP, then ERP shows an error and issues no code | `/me/sso/authorize` | test |
 | AC21 | BR17 | Given B logged in to ERP 29 days ago and the refresh session is live, when B opens DRP, then ERP issues a code without the password | - | test |
 | AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | `/login` | test |
+| AC23 | BR18 | Given B's Jabatan holds `sso:drp:access`, `drp:integration:read`, and `qc:handover:write`, when ERP issues an ID token for DRP, then `app_permissions` is `["drp:integration:read"]` | - | test |
+| AC24 | BR18 | Given account D has an `is_system` Jabatan and no `drp:` key, when ERP issues an ID token for DRP, then `erp_is_system` is `true` and `app_permissions` is `[]` | - | test |
+| AC25 | BR18 | Given an admin edits a Jabatan, when the Hak Akses editor opens, then the four DRP keys show in the group "DRP" and can be saved | `/rbac/role` (Hak Akses dialog) | test |
+| AC26 | BR18 | Given an admin saves a Jabatan with the key `drp:unknown`, when the request reaches the API, then the API returns 400 | - | test |
+| AC27 | BR18, BR13 | Given B has a live DRP session, when an admin removes `drp:integration:read` from B's Jabatan, then ERP sends a logout token for that session (existing BR13 path) | - | existing test (AC17c) |
+| AC28 | BR19 | Given the ERP API source, when the arch test scans `requirePerm` and `requireAnyPerm` calls, then no call names a key with a satellite prefix | - | arch test |
 
 QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c), white box BR1–BR17.
 
@@ -255,7 +263,7 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | C1 | Problem and outcome | Clear | user request; Q8 |
 | C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240` |
 | C3 | Scope and non-goals | Clear | Q4, Q5 (user) |
-| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC19 |
+| C4 | Rules and examples | Clear | BR1–BR19, AC1–AC28 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); signing keys and SSO session records: retention set in design |
 | C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); signing key rotation in design |
 | C7 | UX flow and list mode | Clear | Q7, Q10: ERP login (existing) and error page, app list (a short menu, not a list screen), SSO part in the existing integration client dialog (its list mode is unchanged); placement in `ui.md` |
@@ -313,9 +321,35 @@ Required: this change touches permissions and authentication. Rows are drafts un
 - Q (Ready stop): Ready for design? → A: change: focus on DRP first; the QC app later, after
   DRP works. (user) Applied: scope, actors, AC7, AC16, AC17, AB4.
 
+### Session 2026-11-17 (satellite permissions, branch `feature/sso-satellite-permissions`)
+
+Source: the DRP foundation discovery (DRP repo `docs/plans/2026-11-17-drp-foundation.md`, Q13,
+Q16). The user chose that ERP is the source of truth for the DRP RBAC (model B), after the
+agent recommended DRP-local permissions and showed the release-coupling cost.
+
+- Q16: Where do DRP permissions live? → A: in the ERP registry and the ERP Jabatan; ERP sends them
+  to DRP in the ID token. Reverses the non-goal "ERP does not manage the RBAC inside a satellite
+  app" and BR15 "no permission list" for satellite keys only. (user)
+- Q17: The claim? → A: `app_permissions`, the Jabatan keys with the audience's prefix from
+  `sso:<app>:access`; first DRP keys `drp:activity-log:read`, `drp:activity-log:clean`,
+  `drp:integration:read`, `drp:integration:manage`, group "DRP". (user, cross-repo contract)
+- Q18: What does DRP stand for? → A: Distribution Requirements Planning. Replaces Q6 and Q15
+  ("Delivery Resource Planning"). (user, asked twice on 2026-11-17)
+- Practice: the IdP gives attributes; authorization is out of scope of NIST SP 800-63C
+  (https://pages.nist.gov/800-63-4/sp800-63c/Federation). Practitioner consensus keeps
+  fine-grained permissions in the app; the user accepted the opposite for DRP.
+- Weak point: a new DRP key needs an ERP release first; the key list exists in two repos.
+- Weak point: UU 27/2022 data minimization (Q9). [Likely] A list of app keys is not personal
+  data, and the claim carries only the audience's keys.
+- Fact: a Jabatan change already revokes every refresh family and sends a logout token to
+  every satellite session (BR13, AC17c), so a permission change reaches DRP at once.
+
 ## Ready
 
-Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA
+Ready (satellite permissions): 2026-11-17, user — contract confirmed in the DRP session. Next:
+ARC (backend + shared only; FE only if the Hak Akses editor does not group by `group`).
+
+Ready (provider): 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). Next: SA
 writes the `ui.md` requirements (`feature-design` step 6 part A).
 
 ## Open questions
