@@ -292,3 +292,29 @@ describe("two tabs: the end call carries the token of the session it ends (CODE 
     expect(authHeader(fetchMock, 0)).toBe("Bearer ACT-TOKEN-A");
   });
 });
+
+describe("an explicit Authorization header in any form (CODE branch r3 F1)", () => {
+  const forms: Array<[string, () => RequestInit["headers"]]> = [
+    ["a plain object with a lowercase key", () => ({ authorization: "Bearer ACT-TOKEN-A" })],
+    ["a Headers object", () => new Headers({ authorization: "Bearer ACT-TOKEN-A" })],
+    ["an array of pairs", () => [["authorization", "Bearer ACT-TOKEN-A"]]],
+    ["a plain object with the canonical key", () => ({ Authorization: "Bearer ACT-TOKEN-A" })],
+  ];
+
+  it.each(forms)("%s: sends the explicit token, and a 401 neither refreshes, retries, nor ends the act-as session", async (_name, headers) => {
+    startActAs("ACT-TOKEN-B");
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "Act-as ended" }));
+
+    await expect(apiFetch("/me/act-as/session", { method: "DELETE", headers: headers() })).rejects.toMatchObject({ status: 401 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    // Exactly one Authorization value reaches fetch, and it is the explicit one (not the session's token B).
+    const sent = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
+    const authKeys = Object.keys(sent).filter((key) => key.toLowerCase() === "authorization");
+    expect(authKeys).toHaveLength(1);
+    expect(sent[authKeys[0]]).toBe("Bearer ACT-TOKEN-A");
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN-B");
+  });
+});
