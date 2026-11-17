@@ -121,3 +121,17 @@ Range `eae0f8814..2ffa86643`, rules S01, S02, S03, S15, S26, C05, D09, T02, D14.
 - `revokedAt` in `role.service.ts` is taken after the role transaction commits (unchanged).
 - Evidence: `apps/api/src/test/oidc/role-edit-exchange.race.test.ts` (held lock, both orders, 12 parallel exchanges). Before the fix 2 tests failed (live session with the old key); after the fix all 4 pass, repeated 3 times.
 - Result: closed. No high or medium item stays open.
+
+### Re-review: T20, POST at the end-session endpoint (user decision Q22, BR20), commit `913dc0a5c`
+
+Range `ded26a1ff..913dc0a5c`, rules S01, S03, S15, S22, S26, T02. Files: `modules/oidc/logout/logout.{route,controller,service}.ts`, `src/test/oidc/logout.test.ts`, `src/test/lib/oidc-request-log.test.ts`.
+
+- Authorization (S01): the new `POST /` is public like `GET /` and the token route. The signed `id_token_hint` is the credential, and the same `endSessionByHint` verifies it. No state-changing path skips a check.
+- CSRF: a cross-site form post can end a session only with a valid signed hint, as with GET. The hint is a bearer value, so a POST adds no new capability.
+- Input (S22): the body limit is 8 KiB, and `onError` answers 302 `/login` with `Cache-Control: no-store` (no JSON error page). A JSON body or a missing `Content-Type` is read as no input: the body is not read, nothing is ended, and the answer is 302 `/login`. A repeated field counts as malformed. The query of a POST is ignored. The schema limits (hint 2000, state 512) still apply to the form fields.
+- Rate limit (S15): POST uses the same per-IP counter, before any check of the hint. One accepted gap: a body over 8 KiB is refused by `bodyLimit` before the service, so it does not count. It costs no database or Redis work. Severity: information.
+- Logs (S03, S26): `honoLogger` writes the path only for POST. `requestLogger` reads a raw JSON body only for `application/json`, and `id_token_hint` is redacted by `SENSITIVE_KEY`. Tests at `LOG_LEVEL=http` (valid hint, invalid hint, repeated hint, JSON body) leave no `eyJ` text in any log line. The redirect `Location` is built by the service from a parsed URL (S26).
+- QA finding Q1 (closed here): a query value over 2000 characters on GET gets the sanitizer 400 and the hint stays out of the redacted log. The same value in a POST form field is refused by the schema (302 `/login`). Both end nothing and leak nothing. A `state` over 512 characters ends nothing.
+- Discovery: unchanged. `end_session_endpoint` was already listed (`discovery.test.ts`).
+- Evidence: every GET case (AC29–AC33, invalid hints, redirect targets, ended sid, rate limit) runs for GET and POST. RED first: 39 of 76 tests failed with 404 for POST. After the change: `bun test --serial src/test/oidc src/test/rbac src/test/lib` 490 pass, 0 fail (slot `flamboyan_ssoperm_be_test`, `REDIS_DB` 11); `bun run --cwd apps/api gate` exit 0 (conventions 0 error and the same 1 existing warn, arch 31 pass, `tsc` clean); `bun run check:parity` 0 error, 0 warn; `bun run check:security -- --base eae0f8814 --head HEAD` printed `security-quality: PASS (24 changed files, 1 security scope(s))`.
+- Result: no new high or medium finding. Status stays PASS.
