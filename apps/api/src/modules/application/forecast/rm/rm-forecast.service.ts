@@ -538,7 +538,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/rm/rm-for
         const available = new Set([...periods.map(p => `forecast-values:${p.year}:${p.month}`), ...history_periods.map(p => `sales-history:${p.year}:${p.month}`), ...po_periods.map(p => `open_po_monthly:${p.year}:${p.month}`)]);
         if (keys.some(key => key.includes(":") && !available.has(key))) throw new BadRequestError("Kolom periode tidak tersedia.");
         const needs = result.items.map(row => { const month = row.monthly_data.find(p => p.year === anchor.year && p.month === anchor.month); return recommendation ? row.need_produce : month ? (month.final_forecast ?? month.base_forecast) - row.current_stock : row.need_produce; });
-        const showModel = !query.is_others && canShowForecastModel("RM", settings);
+        const showModel = !query.is_others && canShowForecastModel(settings);
         const rows = result.items.map((row, index) => Object.fromEntries(keys.map(key => {
             if (key === "model_used") {
                 const model = showModel && (!recommendation || row.planning?.source === "RM_ENGINE")

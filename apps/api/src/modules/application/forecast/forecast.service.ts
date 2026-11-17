@@ -227,7 +227,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         const history_periods = Array.from({ length: historyMonths }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - historyMonths + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"] as const;
         const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
-        const showModel = !query.is_others && canShowForecastModel("FG", settings ?? { forecast_method: "MODEL", fg_forecast_active: true });
+        const showModel = !query.is_others && canShowForecastModel(settings ?? { forecast_method: "MODEL", fg_forecast_active: true });
         const plan = requested.flatMap(key => {
             if (key === "model_used" && target === "PRINT") {
                 return [{ key, label: "Model", value: (row: ResponseForecastDTO) => showModel ? resolveForecastModel(row.monthly_data) : null }];

@@ -37,13 +37,14 @@ afterEach(async () => {
 });
 
 /** One FG with PERCENTAGE forecasts for November and December 2026, opening stock, and October sales. */
-async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED"; isOthers?: boolean }) {
+async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED"; isOthers?: boolean; model?: "PERCENTAGE" | "LINEAR_REGRESSION"; safetyPercentage?: number }) {
     const code = `${FG_PREFIX}${suffix}`;
     const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", is_others: options.isOthers ?? false, updated_by: ACTOR } });
+    if (options.safetyPercentage !== undefined) await prisma.finishGoodForecastParam.create({ data: { fg_id: fg.id, safety_percentage: options.safetyPercentage } });
     for (const [month, base] of [[11, options.m1], [12, options.m2]] as const) {
         await prisma.forecast.create({
             data: {
-                fg_id: fg.id, month, year: 2026, model_used: "PERCENTAGE", status: options.status ?? "DRAFT",
+                fg_id: fg.id, month, year: 2026, model_used: options.model ?? "PERCENTAGE", status: options.status ?? "DRAFT",
                 base_forecast: new Prisma.Decimal(base), final_forecast: new Prisma.Decimal(base),
                 need_produce: new Prisma.Decimal(month === 11 ? options.storedNeedProduce ?? 0 : 0),
                 is_actionable: month === 11, forecast_for: monthDate(month, 2026), generated_in: monthDate(11, 2026),
@@ -99,16 +100,53 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(stored.map((row) => [Number(row.base_forecast), Number(row.final_forecast), Number(row.need_produce)])).toEqual([[1000, 1000, 0], [900, 900, 0]]);
     });
 
-    test("Forecast Others gets the same M1 addition: Gudang from Sales M−1, before the stock allocation", async () => {
-        const fg = await createFixture("OTHERS", { m1: 1000, m2: 900, stock: 500, salesOctober: 800, isOthers: true });
+    test("AC5: a regular FG whose M1 row is not PERCENTAGE gets no Toko and no Gudang, in the list and the detail", async () => {
+        const fg = await createFixture("AC5", { m1: 1000, m2: 900, stock: 0, salesOctober: 800, model: "LINEAR_REGRESSION" });
 
-        const others = (await getForecast(prisma, { ...PERIOD, search: fg.code, is_others: true })).items[0]!;
-        const addition = others.safety_stock_outlet + 160;
-        expect(others.safety_stock_warehouse).toBe(160);
-        expect(others.monthly_data[0]).toMatchObject({ gross_forecast: 1000 + addition, final_forecast: 500 + addition, safety_addition: addition });
-        expect(others.need_produce).toBe(500 + addition);
+        const item = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items.find((row) => row.fg_slug === fg.slug)!;
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 2);
+
+        for (const row of [item, detail]) {
+            expect(row.safety_stock_outlet).toBe(0);
+            expect(row.safety_stock_warehouse).toBe(0);
+            expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 1000, safety_addition: 0, final_forecast: 1000 });
+            expect(row.need_produce).toBe(1000);
+        }
+    });
+
+    test("AC7: a change of Safety Stock Gudang % changes no M1 of an FG whose M1 row is not PERCENTAGE", async () => {
+        const fg = await createFixture("AC7", { m1: 1000, m2: 900, stock: 0, salesOctober: 800, model: "LINEAR_REGRESSION" });
+        const gross = async () => (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!.monthly_data[0]?.gross_forecast;
+
+        expect(await gross()).toBe(1000);
+        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 50 });
+        expect(await gross()).toBe(1000);
+    });
+
+    test("AC8: an FG Others gets no Toko, no Gudang, and Safety Stock 0, whatever its % Safety and M1 model", async () => {
+        const lr = await createFixture("OTHERS-LR", { m1: 500, m2: 0, stock: 0, salesOctober: 800, isOthers: true, model: "LINEAR_REGRESSION", safetyPercentage: 20 });
+        const pct = await createFixture("OTHERS-PCT", { m1: 500, m2: 0, stock: 0, salesOctober: 800, isOthers: true, safetyPercentage: 20 });
+        await prisma.fGSafetyStock.create({ data: { fg_id: lr.id, month: 11, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 100, safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0 } });
+
+        const items = (await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}OTHERS-`, is_others: true })).items;
+        expect(items).toHaveLength(2);
+        for (const row of items) {
+            expect(row.safety_stock_outlet).toBe(0);
+            expect(row.safety_stock_warehouse).toBe(0);
+            expect(row.safety_stock).toBe(0);
+            expect(row.total_demand).toBe(row.total_forecast);
+            expect(row.monthly_data[0]).toMatchObject({ gross_forecast: 500, safety_addition: 0, final_forecast: 500 });
+            expect(row.need_produce).toBe(500);
+        }
+        // The stored % Safety stays (D1): reads treat it as 0, nothing deletes it.
+        expect(Number((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: pct.id } })).safety_percentage)).toBe(20);
         // The regular tab does not list an Others FG.
-        expect((await getForecast(prisma, { ...PERIOD, search: fg.code })).items).toHaveLength(0);
+        expect((await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}OTHERS-` })).items).toHaveLength(0);
+    });
+
+    test("the detail of an FG Others stays closed: GET /forecast/:fg_slug lists regular FG only", async () => {
+        const fg = await createFixture("OTHERS-DETAIL", { m1: 500, m2: 0, stock: 0, salesOctober: 800, isOthers: true });
+        await expect(getForecastDetail(prisma, fg.slug, 11, 2026, 2)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("a January period reads Sales of December of the previous year for Gudang", async () => {
@@ -239,5 +277,17 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
         const off = await getForecast(prisma, { ...query, sortOrder: "desc" });
         expect(off.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
+    });
+
+    test("N2: sortBy=need_produce applies the same addition decision as the list; the order flips when it is wrong", async () => {
+        // Old rule (addition for every FG): HIGH = 100 + 200 = 300 > LOW = 250. Method rule: HIGH 100 < LOW 250.
+        const high = await createFixture("DEC-HIGH", { m1: 100, m2: 0, stock: 0, salesOctober: 1000, model: "LINEAR_REGRESSION" });
+        const low = await createFixture("DEC-LOW", { m1: 250, m2: 0, stock: 0, salesOctober: 0 });
+        const query = { ...PERIOD, search: `${FG_PREFIX}DEC-`, sortBy: "need_produce" as const, sortOrder: "desc" as const };
+
+        const sorted = await getForecast(prisma, query);
+        expect(sorted.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
+        const listed = await getForecast(prisma, { ...PERIOD, search: `${FG_PREFIX}DEC-` });
+        for (const row of sorted.items) expect(listed.items.find((entry) => entry.fg_code === row.fg_code)?.need_produce).toBe(row.need_produce);
     });
 });

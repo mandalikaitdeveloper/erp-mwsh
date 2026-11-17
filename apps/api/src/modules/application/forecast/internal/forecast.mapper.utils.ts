@@ -65,6 +65,22 @@ export const resolveSafetyAddition = (
     warehousePercentage,
 });
 
+/**
+ * The one decision for the Toko and Gudang addition of an FG for one opened period (method-scope BR3, BR4).
+ * An FG Others gets none. A regular FG gets them only when its M1 row is PERCENTAGE; no M1 row gives none.
+ * The FG list, the detail, the `need_produce` sort, and the BOM projection all call it.
+ */
+export const resolveFgSafetyAddition = (
+    scope: { isOthers: boolean; m1ModelUsed: ForecastRow["model_used"] | null | undefined },
+    fgCode: string | null,
+    salesPreviousMonth: number,
+    outletSafetyStock: ReadonlyMap<string, number>,
+    warehousePercentage: number,
+): ForecastSafetyAddition =>
+    !scope.isOthers && scope.m1ModelUsed === "PERCENTAGE"
+        ? resolveSafetyAddition(fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)
+        : NO_SAFETY_ADDITION;
+
 export function buildForecastResponse(
     fg: SelectedFG,
     monthsWindow: { month: number; year: number }[],
@@ -158,7 +174,8 @@ export function buildForecastResponse(
         anchorForecast.safety_percentage_snapshot != null
         ? Number(anchorForecast.safety_percentage_snapshot)
         : null;
-    const safetyStockQty = anchorSs
+    // An FG Others carries no safety on read (BR4); the stored rows stay (D1).
+    const safetyStockQty = anchorSs && !isOthers
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
     const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
