@@ -42,8 +42,8 @@ type DetailBodyProps = {
 };
 
 function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyProps) {
-    // The item as it was when the dialog opened: the dialog keeps it as its base until it reloads.
-    const [editing, setEditing] = useState<ResponsePurchaseTrackingItemDTO | null>(null);
+    // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
+    const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
     // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
@@ -105,7 +105,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
 
             <section aria-label="Item PO" className="flex flex-col gap-3">
                 <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={setEditing} />
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={(item, opener) => setEditing({ item, opener })} />
             </section>
 
             <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} dataAvailable={detail.shipment_data_available} />
@@ -116,9 +116,10 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
                     open
                     onOpenChange={(open) => { if (!open) setEditing(null); }}
                     poSlug={poSlug}
-                    item={editing}
+                    item={editing.item}
                     capabilities={detail.capabilities}
                     onReload={reloadItem}
+                    restoreFocusTo={editing.opener}
                 />
             )}
         </div>

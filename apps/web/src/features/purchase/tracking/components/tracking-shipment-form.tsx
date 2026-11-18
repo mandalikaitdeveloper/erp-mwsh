@@ -12,11 +12,11 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
-import { Input } from "@/components/ui/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingShipment, useTrackingDetail, useTrackingShipment } from "../use.tracking";
@@ -32,6 +32,7 @@ import {
     type ShipmentFormValues,
 } from "../tracking-form.schema";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
+import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
 const DATE_FIELDS = [
@@ -151,65 +152,63 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
 
             {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
-            <Form methods={form} onSubmit={submit} className="space-y-5">
-                <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                        <FormField control={form.control} name="transport_method" render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Metode <span className="text-destructive">*</span></FormLabel>
-                                <FormControl><Input {...field} maxLength={30} placeholder="SEA, AIR, REGULER" /></FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )} />
-                        <FormField control={form.control} name="reference" render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Referensi</FormLabel>
-                                <FormControl><Input {...field} maxLength={100} /></FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )} />
-                        {DATE_FIELDS.map(([name, label]) => (
-                            <FormField key={name} control={form.control} name={name} render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>{label}</FormLabel>
-                                    <FormControl><Input type="date" {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
-                        ))}
-                    </div>
-
-                    <section aria-label="Item pengiriman" className="flex flex-col gap-2">
-                        <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                        <TrackingShipmentItems
-                            control={form.control}
-                            items={base.detail.items}
-                            liveItems={detail.items}
-                            rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
-                            overShipped={overShipped}
-                            disabled={locked}
-                        />
-                        {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
-                    </section>
-
-                    <FormField control={form.control} name="reason" render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Alasan{reasonRequired && <span className="text-destructive"> *</span>}</FormLabel>
-                            <FormControl>
-                                <Textarea {...field} maxLength={500} placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )} />
-                </fieldset>
-
-                {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
-
-                <div className="flex items-center justify-end gap-2">
-                    <Button type="button" variant="outline" disabled={saving} onClick={cancel}>{readOnly ? "Kembali" : "Batal"}</Button>
-                    {!readOnly && <Button type="submit" disabled={saving || reloading || stale}>{saving ? "Menyimpan..." : "Simpan"}</Button>}
+            {readOnly ? (
+                <div className="flex flex-col gap-5">
+                    <TrackingShipmentSummary shipment={base.shipment} />
+                    <div className="flex justify-end"><Button type="button" variant="outline" onClick={goToDetail}>Kembali</Button></div>
                 </div>
-            </Form>
+            ) : (
+                <Form methods={form} onSubmit={submit} noValidate className="space-y-5">
+                    <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                            <InputForm control={form.control} name="transport_method" label="Metode" required maxLength={30} placeholder="SEA, AIR, REGULER" error={form.formState.errors.transport_method} />
+                            <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
+                            {DATE_FIELDS.map(([name, label]) => (
+                                <DatePickerForm
+                                    key={name}
+                                    control={form.control}
+                                    name={name}
+                                    label={label}
+                                    clearable
+                                    error={form.formState.errors[name]}
+                                    // The picker empties a field to undefined; the form holds an empty string.
+                                    onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+                                />
+                            ))}
+                        </div>
+
+                        <section aria-label="Item pengiriman" className="flex flex-col gap-2">
+                            <h2 className="text-sm font-bold text-foreground">Item PO</h2>
+                            <TrackingShipmentItems
+                                control={form.control}
+                                items={base.detail.items}
+                                liveItems={detail.items}
+                                rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
+                                overShipped={overShipped}
+                                disabled={locked}
+                            />
+                            {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
+                        </section>
+
+                        <TextareaForm
+                            control={form.control}
+                            name="reason"
+                            label="Alasan"
+                            required={reasonRequired}
+                            maxLength={500}
+                            placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"}
+                            error={form.formState.errors.reason}
+                        />
+                    </fieldset>
+
+                    {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
+
+                    <div className="flex items-center justify-end gap-2">
+                        <Button type="button" variant="outline" disabled={saving} onClick={cancel}>Batal</Button>
+                        <Button type="submit" variant="success" disabled={saving || reloading || stale}>{saving ? "Menyimpan..." : "Simpan"}</Button>
+                    </div>
+                </Form>
+            )}
 
             <ConfirmDialog
                 open={confirmLeave}

@@ -1,0 +1,50 @@
+import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatQuantity } from "@/lib/utils";
+import { formatTrackingDate } from "../tracking-format";
+
+export type TrackingShipmentSummaryProps = { shipment: ResponsePurchaseTrackingShipmentDTO | null };
+
+/** Read-only view of a shipment: the values as text, not disabled controls. */
+export function TrackingShipmentSummary({ shipment }: TrackingShipmentSummaryProps) {
+    if (shipment === null) {
+        return <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p>;
+    }
+    const fields: Array<[string, string]> = [
+        ["Metode", shipment.transport_method],
+        ["Referensi", shipment.reference ?? "—"],
+        ["Tanggal Kirim", formatTrackingDate(shipment.shipped_on)],
+        ["ETA", formatTrackingDate(shipment.eta_date)],
+        ["Tanggal Tiba", formatTrackingDate(shipment.arrived_on)],
+    ];
+    return (
+        <div className="flex flex-col gap-5">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {fields.map(([label, value]) => (
+                    <div key={label}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd className="text-sm font-medium">{value}</dd></div>
+                ))}
+            </dl>
+            <section aria-label="Item pengiriman" className="flex flex-col gap-2">
+                <h2 className="text-sm font-bold text-foreground">Item PO</h2>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Item PO</TableHead>
+                            <TableHead>Kuantitas</TableHead>
+                            <TableHead>Satuan</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {shipment.items.map((entry) => (
+                            <TableRow key={entry.po_item_slug}>
+                                <TableCell className="text-sm font-bold">{entry.rm_name}</TableCell>
+                                <TableCell className="tabular-nums">{formatQuantity(entry.quantity)}</TableCell>
+                                <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </section>
+        </div>
+    );
+}

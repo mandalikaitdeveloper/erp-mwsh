@@ -12,15 +12,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { Form } from "@/components/ui/form/main";
-import { Input } from "@/components/ui/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingProduction } from "../use.tracking";
 import { useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
+import { formatTrackingDate } from "../tracking-format";
 import {
     productionFieldForApiPath,
     productionFormDefaults,
@@ -48,9 +49,28 @@ export type TrackingProductionDialogProps = {
     capabilities: ResponsePurchaseTrackingDetailDTO["capabilities"];
     /** Refetches the detail and returns the fresh item. Rejects when the refetch fails. */
     onReload: (itemSlug: string) => Promise<ResponsePurchaseTrackingItemDTO | null>;
+    /** The control that opened the dialog. Focus returns to it on close, because the dialog has no Radix trigger. */
+    restoreFocusTo?: HTMLElement | null;
 };
 
-export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, capabilities, onReload }: TrackingProductionDialogProps) {
+type SavedProductionProps = { item: ResponsePurchaseTrackingItemDTO };
+
+/** Read-only view of the saved progress: values as text, not disabled controls. */
+function SavedProduction({ item }: SavedProductionProps) {
+    const production = item.production;
+    if (production === null) return <p className="text-sm text-muted-foreground">Belum ada progres produksi.</p>;
+    return (
+        <dl className="grid gap-2 text-sm">
+            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Tahap</dt><dd>{TRACKING_STAGE_LABELS[production.stage]}</dd></div>
+            {DATE_FIELDS.map(([name, label]) => (
+                <div key={name}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd>{formatTrackingDate(production[name])}</dd></div>
+            ))}
+            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Catatan kendala</dt><dd className="whitespace-pre-wrap break-words">{production.blocker_note ?? "—"}</dd></div>
+        </dl>
+    );
+}
+
+export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, capabilities, onReload, restoreFocusTo = null }: TrackingProductionDialogProps) {
     const save = useFormTrackingProduction();
     const notify = useSetAtom(setNotificationAtom);
     const writable = useTrackingWriteAccess(capabilities);
@@ -116,7 +136,14 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
 
     return (
         <Dialog open={open} onOpenChange={requestOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+            <DialogContent
+                className="max-h-[90vh] max-w-lg overflow-y-auto"
+                onCloseAutoFocus={(event) => {
+                    if (restoreFocusTo === null) return;
+                    event.preventDefault();
+                    restoreFocusTo.focus();
+                }}
+            >
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><Factory className="size-5 text-primary" aria-hidden /></div>
                     <div>
@@ -125,78 +152,77 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
                     </div>
                 </DialogHeader>
 
-                {!writable && (
-                    <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
-                        PO ini tidak dapat diubah lagi atau Anda tidak memiliki izin tulis. Form hanya dapat dilihat.
-                    </p>
-                )}
-                {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
+                {!writable ? (
+                    <div className="flex flex-col gap-4">
+                        <p role="note" className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
+                            PO ini tidak dapat diubah lagi atau Anda tidak memiliki izin tulis. Progres hanya dapat dilihat.
+                        </p>
+                        <SavedProduction item={base} />
+                        <div className="flex justify-end"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Tutup</Button></div>
+                    </div>
+                ) : (
+                    <>
+                        {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
-                <Form methods={form} onSubmit={submit} className="space-y-4">
-                    <fieldset disabled={locked || !writable} className="m-0 min-w-0 space-y-4 border-0 p-0">
-                        <FormField
-                            control={form.control}
-                            name="stage"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Tahap</FormLabel>
-                                    <Select value={field.value} onValueChange={field.onChange} disabled={locked || !writable}>
-                                        <FormControl><SelectTrigger aria-label="Tahap" className="w-full"><SelectValue /></SelectTrigger></FormControl>
-                                        <SelectContent>
-                                            {PurchaseTrackingProductionStage.map((stage) => <SelectItem key={stage} value={stage}>{TRACKING_STAGE_LABELS[stage]}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {DATE_FIELDS.map(([name, label]) => (
+                        <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
+                            <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
                                 <FormField
-                                    key={name}
                                     control={form.control}
-                                    name={name}
+                                    name="stage"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>{label}</FormLabel>
-                                            <FormControl><Input type="date" {...field} /></FormControl>
+                                            <FormLabel>Tahap</FormLabel>
+                                            <Select value={field.value} onValueChange={field.onChange} disabled={locked}>
+                                                <FormControl><SelectTrigger aria-label="Tahap" className="w-full"><SelectValue /></SelectTrigger></FormControl>
+                                                <SelectContent>
+                                                    {PurchaseTrackingProductionStage.map((stage) => <SelectItem key={stage} value={stage}>{TRACKING_STAGE_LABELS[stage]}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
                                             <FormMessage />
                                         </FormItem>
                                     )}
                                 />
-                            ))}
-                        </div>
-                        <FormField
-                            control={form.control}
-                            name="blocker_note"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Catatan kendala</FormLabel>
-                                    <FormControl><Textarea {...field} maxLength={500} placeholder="Kosongkan bila tidak ada kendala" /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="reason"
-                            render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Alasan koreksi{correction && <span className="text-destructive"> *</span>}</FormLabel>
-                                    <FormControl><Textarea {...field} maxLength={500} placeholder={correction ? "PO sudah selesai. Jelaskan alasan koreksi" : "Opsional"} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                    </fieldset>
+                                {DATE_FIELDS.map(([name, label]) => (
+                                    <DatePickerForm
+                                        key={name}
+                                        control={form.control}
+                                        name={name}
+                                        label={label}
+                                        clearable
+                                        disabled={locked}
+                                        error={form.formState.errors[name]}
+                                        // The picker empties a field to undefined; the form holds an empty string.
+                                        onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+                                    />
+                                ))}
+                                <TextareaForm
+                                    control={form.control}
+                                    name="blocker_note"
+                                    label="Catatan kendala"
+                                    maxLength={500}
+                                    placeholder="Kosongkan bila tidak ada kendala"
+                                    error={form.formState.errors.blocker_note}
+                                />
+                                <TextareaForm
+                                    control={form.control}
+                                    name="reason"
+                                    label="Alasan koreksi"
+                                    required={correction}
+                                    maxLength={500}
+                                    placeholder={correction ? "PO sudah selesai. Jelaskan alasan koreksi" : "Opsional"}
+                                    error={form.formState.errors.reason}
+                                />
+                            </fieldset>
 
-                    {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
+                            {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
-                    <div className="flex items-center justify-end gap-2">
-                        <Button type="button" variant="outline" disabled={locked} onClick={() => onOpenChange(false)}>{writable ? "Batal" : "Tutup"}</Button>
-                        {writable && <Button type="submit" disabled={locked || reloading || stale}>{locked ? "Menyimpan..." : "Simpan"}</Button>}
-                    </div>
-                </Form>
+                            <div className="flex items-center justify-end gap-2">
+                                <Button type="button" variant="outline" disabled={locked} onClick={() => onOpenChange(false)}>Batal</Button>
+                                <Button type="submit" variant="success" disabled={locked || reloading || stale}>{locked ? "Menyimpan..." : "Simpan"}</Button>
+                            </div>
+                        </Form>
+                    </>
+                )}
             </DialogContent>
         </Dialog>
     );

@@ -13,6 +13,7 @@ let writeGrant = true;
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useFormTrackingProduction: () => ({ mutate, isPending: pending }),
 }));
+vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
 }));
@@ -230,15 +231,15 @@ describe("pending save", () => {
 });
 
 describe("write access while the dialog is open", () => {
-    test("turns read-only when the PO becomes read-only: no Simpan, fields disabled, no save", async () => {
+    test("turns read-only when the PO becomes read-only: values as text, no form, no Simpan, no save", async () => {
         const view = renderDialog();
         fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
         view.rerender(<TrackingProductionDialog {...props({ capabilities: { mode: "READ_ONLY", can_write: false } })} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
+        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
+        expect(screen.getByRole("dialog").querySelector("form")).toBeNull();
         expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
-        fireEvent.submit(screen.getByRole("dialog").querySelector("form") as HTMLFormElement);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(screen.getByText("Dalam Produksi")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
     });
@@ -247,6 +248,47 @@ describe("write access while the dialog is open", () => {
         writeGrant = false;
         renderDialog();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
+        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
+        expect(screen.getByText("Dalam Produksi")).toBeTruthy();
+    });
+
+    test("shows saved dates and blocker as text when read-only, and a first-record message without progress", () => {
+        writeGrant = false;
+        const view = renderDialog({ item: item({ production: { ...trackingItem().production, blocker_note: "Menunggu bahan" } }) });
+        expect(screen.getByText("Menunggu bahan")).toBeTruthy();
+        view.unmount();
+        renderDialog({ item: item({ production: null }) });
+        expect(screen.getByText("Belum ada progres produksi.")).toBeTruthy();
+    });
+});
+
+describe("form layout and controls", () => {
+    test("uses one column and marks the correction reason as required through the wrapper", () => {
+        renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
+        expect(screen.getByRole("dialog").querySelector(".sm\\:grid-cols-2")).toBeNull();
+        expect(screen.getByText("Alasan koreksi").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("Catatan kendala").parentElement?.textContent).not.toContain("*");
+    });
+
+    test("a cleared date is sent as null so the saved value is removed", async () => {
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Mulai (rencana)" }));
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { planned_start_date: null, planned_finish_date: "2026-11-20" } });
+    });
+
+    test("the Simpan button uses the success variant", () => {
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
+    });
+
+    test("returns focus to the button that opened the dialog when it closes", async () => {
+        const opener = document.createElement("button");
+        document.body.appendChild(opener);
+        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />);
+        view.rerender(<TrackingProductionDialog {...props({ restoreFocusTo: opener, open: false })} />);
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+        opener.remove();
     });
 });

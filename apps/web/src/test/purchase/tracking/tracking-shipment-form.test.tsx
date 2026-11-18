@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -28,6 +28,7 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 const DETAIL_TARGET = { to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: LIST_SEARCH, replace: true };
+vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
 }));
@@ -45,7 +46,7 @@ const itemB = (overrides: Record<string, unknown> = {}) => trackingItem({ slug: 
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const input = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-const form = () => screen.getByRole("heading", { level: 1 }).closest("div")?.parentElement?.querySelector("form") as HTMLFormElement;
+const form = () => screen.getByRole("heading", { level: 1 }).closest("div")?.parentElement?.querySelector("form") as HTMLFormElement | null;
 
 function setDetail(overrides: Record<string, unknown> = {}) {
     detailState = query(parseDetail(overrides), detailRefetch);
@@ -388,7 +389,7 @@ describe("pending save", () => {
     test("does not start a second command while one is pending", async () => {
         pending = true;
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
-        fireEvent.submit(form());
+        fireEvent.submit(form() as HTMLFormElement);
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(createMutate).not.toHaveBeenCalled();
     });
@@ -422,41 +423,86 @@ describe("completed PO correction (AC28, AC29)", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.getByText("Hanya baca")).toBeTruthy();
+        expect(screen.getByText("Pengiriman baru tidak dapat ditambahkan pada PO ini.")).toBeTruthy();
     });
 });
 
 describe("read-only shipment (AC8, AC34)", () => {
-    test("a cancelled PO disables every field and hides Simpan", () => {
+    test("a cancelled PO shows the saved values as text, with no form, no field and no Simpan", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
         setShipment();
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(input(/Metode/).matches(":disabled")).toBe(true);
-        expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
+        expect(screen.queryByLabelText(/Metode/)).toBeNull();
+        expect(screen.queryByLabelText("Kuantitas Bahan A")).toBeNull();
+        expect(form()).toBeNull();
         expect(screen.getByText("Hanya baca")).toBeTruthy();
+        expect(screen.getByText("SEA")).toBeTruthy();
+        expect(screen.getByText("BL-001")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("Bahan A")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("40")).toBeTruthy();
     });
 
-    test("a reader of an active PO has no Simpan and no save, although the PO is ORDERED", async () => {
+    test("a reader of an active PO has no form and no save, although the PO is ORDERED", () => {
         writeGrant = false;
         setShipment();
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        fireEvent.submit(form());
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(form()).toBeNull();
         expect(updateMutate).not.toHaveBeenCalled();
         expect(createMutate).not.toHaveBeenCalled();
     });
 
-    test("the form turns read-only when the PO becomes cancelled while it is open", async () => {
+    test("the form turns read-only when the PO becomes cancelled while it is open", () => {
         setShipment();
         const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         fill("ETA", "2026-12-01");
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
         view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(input("ETA").matches(":disabled")).toBe(true);
-        fireEvent.submit(form());
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(screen.queryByLabelText("ETA")).toBeNull();
+        expect(form()).toBeNull();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("Kembali leaves a read-only shipment for the originating PO detail", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]);
+    });
+});
+
+describe("form controls", () => {
+    test("marks the method as required through the wrapper and keeps the optional fields unmarked", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Metode").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("Referensi").parentElement?.textContent).not.toContain("*");
+    });
+
+    test("the Simpan button uses the success variant", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
+    });
+
+    test("a cleared ETA is sent as null so the saved date is removed", async () => {
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Hapus ETA" }));
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: null } });
+    });
+
+    test("requires a reason by marking it and blocking the save without relying on native validation", async () => {
+        setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Alasan").parentElement?.textContent).toContain("*");
+        fill("ETA", "2026-12-01");
+        save();
+        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 });

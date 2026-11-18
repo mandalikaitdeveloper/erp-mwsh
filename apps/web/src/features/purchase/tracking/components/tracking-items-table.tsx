@@ -33,7 +33,8 @@ export type TrackingItemsTableProps = {
     detail: ResponsePurchaseTrackingDetailDTO;
     /** Tracking write grant and a writable PO state (`useTrackingWriteAccess`). */
     writable: boolean;
-    onEditProduction: (item: ResponsePurchaseTrackingItemDTO) => void;
+    /** `opener` is the button that was used: the dialog returns focus to it when it closes. */
+    onEditProduction: (item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => void;
 };
 
 /** PO items with server-computed quantities. Production stays visible when shipment data is unavailable. */
@@ -70,7 +71,7 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                                     <ProductionCell item={item} />
                                     {canEditItem(item) && (
                                         <Can perm={TRACKING_WRITE}>
-                                            <TrackingIconButton label={`Ubah progres ${item.rm.name}`} className="size-7 shrink-0" onClick={() => onEditProduction(item)}>
+                                            <TrackingIconButton label={`Ubah progres ${item.rm.name}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(item, event.currentTarget)}>
                                                 <Pencil className="size-3.5" />
                                             </TrackingIconButton>
                                         </Can>
