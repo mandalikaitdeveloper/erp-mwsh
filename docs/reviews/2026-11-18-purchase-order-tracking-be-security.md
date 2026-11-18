@@ -100,6 +100,42 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r1.md` in the c
 | Tests L1–L4 | Fixed: guard order before validation; explicit 200 and raw change keys; replay DTO equality, conflict code, same key on another PO; equal-timestamp journal ties and revision-based event identification | `34eff5ba6`, `ed2ac4b3d`, `1a2803d38` | GREEN |
 | Tests L5–L8 | Fixed: exact foreign-key and index catalog; the F2 test is labeled structural; AB3 is labeled downstream recalculation; mounted route inventory across methods; OWASP IDs and mapping aligned with the canonical block above | `1a2803d38`, this file | GREEN |
 
+## CODE round 2 (BE) dispositions
+
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r2.md` at coordinator commit `902719ab2`. Reviewed head `100e7aec0`. The BE-owned findings are fixed; the database and the shared contract are unchanged. Summary scope: these are backend fixes only. **ARC task T18 (the 256 KiB limit with 413 on all three mutations, and 201 for creation with 200 for replay, in the API records) stays pending with the coordinator.**
+
+| Finding | Result | Commit |
+|---|---|---|
+| RPC responses lose the DTO and status | Fixed with the smallest scoped change: a `reply` wrapper in `tracking.controller.ts` still writes through `sendSuccess` and restates the envelope as a `TypedResponse` with the success data (`JSONParsed` DTO) and the literal status. `sendSuccess`, the other controllers and every wire byte are unchanged. Compile-only assertions in `tracking.rpc.types.test.ts` check the inferred DTO of each of the eight routes, 201 and 200 for shipment create, and `never` for statuses a route does not return. | `cf09e7238` |
+| Body limit missing from API records | ARC T18; not changed here. | n/a |
+| Database accepts an invalid journal target and operation pair | Deferred as dispositioned: it needs its own migration and an existing-data check, outside the locked contract. The read guard reports invalid stored data as a generic integrity error (unchanged, tested). | n/a |
+| Snapshot waiter accepts unrelated lock waiters | Fixed: the seam matches a backend blocked by the holder's pid (`pg_blocking_pids`) whose current statement reads the expected child table (`purchase_tracking_shipment_items` for detail and list, `purchase_tracking_shipments` for the shipment reads, `purchase_tracking_changes` for the journal) before it commits. | `d96670b04` |
+| Declared and streamed body paths not distinguished | Fixed: the oversized-body test builds both `Request` objects, asserts the declared header equals the byte count (above 256 KiB) on one and the absence of the header on the streamed one, then asserts 413 for each on all three mutations. | `d96670b04` |
+| AB7 uses create; readiness can hang | Fixed: AB7 now runs for create and for shipment PATCH (revision, allocation set and journal unchanged after the denial); readiness races the holder and rejects when the holder fails before it holds the lock (tested, no write starts, well under the 5 s loop); the holder and the write are awaited in `finally`. | `d96670b04` |
+| Raw PO-only checks omit lines and use a tracking writer | Fixed: list, detail and `/po/lines` raw responses use the PO-only token with the seeded rows present. | `d96670b04` |
+| Activity assertions can miss unexpected records | Fixed: the test captures the actor's latest activity id first and inspects every later record of that actor, whatever it names. | `d96670b04` |
+| Cleanup removes shared sequences and loses retry state | Fixed: the receipt-sequence cleanup is removed (the global reset owns it) and registry ids are forgotten only after every delete succeeded. | `d96670b04` |
+| Rejection logger cases can miss the body path | Fixed: the refused and unauthenticated requests declare `Content-Length`, the condition under which the shared logger would re-read a small body, and the metadata stays without the body. | `d96670b04` |
+| Inventory ignores all `ALL` registrations | Fixed: `ALL` entries under the tracking path must equal the explicit expected list (empty: the guards sit on the parent mount), and only those are excluded. | `d96670b04` |
+| Evidence lacks the scanned commit and worktree status | Fixed: see "Verification record (R2)" below. | this file |
+| Evidence marks ARC work as complete | Fixed: the sentence above states the backend fixes and leaves T18 pending. | this file |
+
+## Verification record (R2)
+
+Every run names its source commit. The test-store lease is `flamboyan_pot_be_test` with Redis DB 13, held by this worker alone and run serially. Host load averaged 95–119 for part of this round (other agents), so heavy checks were queued by the coordinator.
+
+| Check | Source | Result |
+|---|---|---|
+| `bun run --cwd apps/api typecheck` | `cf09e7238` code and assertions (the later test edits came after it started) | exit 0, no output; it took over 21 minutes under host load |
+| `tracking.read.snapshot.test.ts` | `d96670b04` | exit 0, 7 pass, 0 fail |
+| `tracking.write.test.ts` | `d96670b04` | exit 0, 54 pass, 0 fail |
+| `tracking.routes.limits.test.ts` | `d96670b04` | exit 0, 9 pass, 0 fail |
+| `tracking.routes.test.ts` | `d96670b04` | exit 0, 25 pass, 0 fail |
+| `tracking.read.test.ts`, `tracking.rpc.types.test.ts`, `request.logger.test.ts` | `d96670b04` | exit 0, 45 pass, 0 fail |
+| Full API gate (conventions, arch, typecheck) and a standalone `tsc` on the final head | queued until the coordinator confirms the FE gate slot | pending (see the closing report for the result) |
+
+Remaining scope after this round: the API gate on the final head, strict parity after integration, ARC T18, and the QA items already listed above (black-box AB6 and AC39 with a posted reversal, the AB3 amendment workflow, exports and the integration PO API).
+
 Reference for the logger and body-limit tests: the 413 body path is refused before the request logger can read it (existing rule: a 413 is never re-read), and tracking paths omit the body in every case.
 
 ## 🟡 Findings
