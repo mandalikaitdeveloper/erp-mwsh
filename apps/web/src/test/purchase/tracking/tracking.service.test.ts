@@ -1,0 +1,109 @@
+import { describe, test, expect, vi, beforeEach, type Mock } from "vitest";
+
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
+
+import { ApiClientError, apiFetch } from "@/lib/api";
+import * as trackingService from "@/features/purchase/tracking/tracking.service";
+import { KEY, change, detail, production, row, shipment } from "./fixtures";
+
+const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
+
+beforeEach(() => {
+    apiFetchMock.mockReset();
+});
+
+describe("tracking.service reads", () => {
+    test("list sends the canonical query to GET /purchase/tracking and parses rows", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [row()],
+            total: 1,
+            page: 2,
+            take: 25,
+            query: { tab: "history", page: 2, take: 25 },
+        });
+        const result = await trackingService.list({ tab: "history", category: "LOCAL", status: "RECEIVED", search: "PO-1", page: 2, take: 25 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking", {
+            searchParams: { tab: "history", category: "LOCAL", status: "RECEIVED", search: "PO-1", page: 2, take: 25 },
+        });
+        expect(result.items[0]?.po_number).toBe("PO-202611-0001");
+        expect(result.items[0]?.po_date).toBeInstanceOf(Date);
+    });
+
+    test("list rejects an incompatible tab and status before the request", async () => {
+        await expect(trackingService.list({ tab: "active", status: "RECEIVED", page: 1, take: 25 })).rejects.toThrow();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+
+    test("list rejects a response row without the server flags", async () => {
+        const { missing_eta: _omit, ...broken } = row();
+        apiFetchMock.mockResolvedValueOnce({ items: [broken], total: 1, page: 1, take: 25, query: { tab: "active", page: 1, take: 25 } });
+        await expect(trackingService.list({ tab: "active", page: 1, take: 25 })).rejects.toThrow();
+    });
+
+    test("detail encodes the PO slug and keeps server quantities and capabilities", async () => {
+        apiFetchMock.mockResolvedValueOnce(detail({ shipment_data_available: false, capabilities: { mode: "READ_ONLY", can_write: false } }));
+        const result = await trackingService.detail("po/a b");
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po%2Fa%20b");
+        expect(result.shipment_data_available).toBe(false);
+        expect(result.capabilities).toEqual({ mode: "READ_ONLY", can_write: false });
+        expect(result.items[0]?.remaining_to_ship_qty).toBe(60);
+    });
+
+    test("shipments pages the shipment list and keeps overdue_days and missing_eta", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [shipment({ overdue_days: 3, missing_eta: false }), shipment({ slug: "ship-b", eta_date: null, missing_eta: true })],
+            total: 2,
+            page: 1,
+            take: 10,
+        });
+        const result = await trackingService.shipments("po-a", { page: 1, take: 10 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/shipments", { searchParams: { page: 1, take: 10 } });
+        expect(result.items.map((item) => [item.overdue_days, item.missing_eta])).toEqual([[3, false], [null, true]]);
+    });
+
+    test("shipment reads one shipment with its revision", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 4 }));
+        const result = await trackingService.shipment("po-a", "ship-a");
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/shipments/ship-a");
+        expect(result.revision).toBe(4);
+    });
+
+    test("changes pages the audit journal", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [change()], total: 1, page: 1, take: 25 });
+        const result = await trackingService.changes("po-a", { page: 1, take: 25 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/changes", { searchParams: { page: 1, take: 25 } });
+        expect(result.items[0]?.operation).toBe("SET");
+    });
+});
+
+describe("tracking.service writes", () => {
+    test("setProduction PUTs the production body and returns the saved resource", async () => {
+        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
+        const body = { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, reason: "Koreksi" };
+        const result = await trackingService.setProduction("po-a", "item-a", body);
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/items/item-a/production", { method: "PUT", json: body });
+        expect(result.revision).toBe(3);
+    });
+
+    test("createShipment POSTs the body", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment());
+        const body = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
+        await trackingService.createShipment("po-a", body);
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/shipments", { method: "POST", json: body });
+    });
+
+    test("updateShipment PATCHes only the given body", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
+        const body = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        const result = await trackingService.updateShipment("po-a", "ship-a", body);
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: body });
+        expect(result.revision).toBe(2);
+    });
+
+    test("a stale revision error keeps its code for the caller", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { success: false, code: "STALE_VERSION" }));
+        await expect(
+            trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+        ).rejects.toMatchObject({ status: 409 });
+    });
+});

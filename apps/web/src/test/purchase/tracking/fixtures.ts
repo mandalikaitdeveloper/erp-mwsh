@@ -1,0 +1,105 @@
+// Wire-shaped fixtures for the Purchase Order Tracking tests. Dates are ISO strings, as the API sends them.
+const TS = "2026-11-18T03:00:00.000Z";
+
+export const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+
+export const production = (overrides: Record<string, unknown> = {}) => ({
+    po_item_slug: "item-a",
+    stage: "IN_PRODUCTION",
+    planned_start_date: "2026-11-01T00:00:00.000Z",
+    planned_finish_date: "2026-11-20T00:00:00.000Z",
+    actual_start_date: "2026-11-02T00:00:00.000Z",
+    actual_finish_date: null,
+    blocker_note: null,
+    revision: 2,
+    updated_by: "buyer@test.local",
+    updated_at: TS,
+    ...overrides,
+});
+
+export const total = (overrides: Record<string, unknown> = {}) => ({
+    unit: "KG",
+    ordered_qty: 100,
+    shipped_qty: 40,
+    remaining_to_ship_qty: 60,
+    excess_shipped_qty: 0,
+    received_qty: 10,
+    supplier_open_qty: 90,
+    ...overrides,
+});
+
+export const row = (overrides: Record<string, unknown> = {}) => ({
+    slug: "po-a",
+    po_number: "PO-202611-0001",
+    category: "IMPORT",
+    status: "ORDERED",
+    payment_status: "UNPAID",
+    supplier: { slug: "sup-a", name: "Supplier A" },
+    po_date: "2026-11-10T00:00:00.000Z",
+    tracking_available: true,
+    next_eta_date: "2026-11-25T00:00:00.000Z",
+    overdue_days: null,
+    missing_eta: false,
+    follow_up: [],
+    totals: [total()],
+    ...overrides,
+});
+
+export const trackingItem = (overrides: Record<string, unknown> = {}) => ({
+    slug: "item-a",
+    rm: { slug: "rm-a", code: "RM-A", name: "Bahan A", uom: "KG" },
+    unit: "KG",
+    ordered_qty: 100,
+    cancelled_qty: 0,
+    net_ordered_qty: 100,
+    shipped_qty: 40,
+    remaining_to_ship_qty: 60,
+    excess_shipped_qty: 0,
+    received_qty: 10,
+    supplier_open_qty: 90,
+    production: production(),
+    ...overrides,
+});
+
+export const detail = (overrides: Record<string, unknown> = {}) => ({
+    ...row(),
+    expected_delivery_date: null,
+    shipment_data_available: true,
+    items: [trackingItem()],
+    capabilities: { mode: "EDIT", can_write: true },
+    ...overrides,
+});
+
+export const shipment = (overrides: Record<string, unknown> = {}) => ({
+    slug: "ship-a",
+    po_slug: "po-a",
+    transport_method: "SEA",
+    reference: "BL-001",
+    shipped_on: "2026-11-12T00:00:00.000Z",
+    eta_date: "2026-11-25T00:00:00.000Z",
+    arrived_on: null,
+    is_shipped: true,
+    overdue_days: null,
+    missing_eta: false,
+    revision: 1,
+    items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }],
+    created_by: "buyer@test.local",
+    updated_by: "buyer@test.local",
+    created_at: TS,
+    updated_at: TS,
+    ...overrides,
+});
+
+export const change = (overrides: Record<string, unknown> = {}) => ({
+    id: "0d9e4c1a-6f3b-4d2e-8a7c-5b1f9e3d2c4a",
+    target: "PRODUCTION",
+    target_id: "item-a",
+    operation: "SET",
+    actor_email: "buyer@test.local",
+    act_as_target_email: null,
+    reason: null,
+    before: null,
+    after: { stage: "IN_PRODUCTION" },
+    created_at: TS,
+    ...overrides,
+});
