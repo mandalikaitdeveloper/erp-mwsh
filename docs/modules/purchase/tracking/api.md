@@ -1,6 +1,6 @@
 # Purchase Order Tracking API
 
-Status: planned.
+Status: planned. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
 
 Base path `/api/app/purchase/tracking`. Shared contract `packages/shared/src/purchase/tracking/`. Mount the tracking router under Purchase and expose typed routes through the existing RPC entry.
 

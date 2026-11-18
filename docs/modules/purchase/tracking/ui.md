@@ -1,6 +1,6 @@
 # Purchase Order Tracking UI
 
-Status: planned.
+Status: planned. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
 
 ## Screen flow
 

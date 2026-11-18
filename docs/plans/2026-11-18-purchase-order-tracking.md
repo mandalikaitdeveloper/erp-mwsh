@@ -70,7 +70,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (approved by the user)
 - Transport: `orca`; independent reviews use the read-only CLI transport
 - Orchestrator: current Codex session
 - Doc author: current Codex session
@@ -86,7 +86,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - QA report: `docs/qa/2026-11-18-purchase-order-tracking.md`; black box AC1–AC42, white box BR1–BR30 and abuse cases
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING`
+- Base commit: `a744a8d4430ada3a0085878f226d98684b9d4d1f`
 - Environment per track: `PENDING`. Orchestrator O3 assigns isolated database names, Redis indexes and local ports before the contract run. T6 confirms them before track hand-off.
 
 ## Ledger
