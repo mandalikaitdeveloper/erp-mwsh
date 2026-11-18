@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
@@ -16,6 +16,7 @@ vi.mock("@/features/me/act-as/act-as.service", () => ({
 
 import * as actAsService from "@/features/me/act-as/act-as.service";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import { beginActAsAtom, currentUserAtom } from "@/features/auth/auth.store";
 import { useActAsStatus, useActAsTargets, useActionActAs } from "@/features/me/act-as/use.act-as";
 
 function makeWrapper() {
@@ -81,6 +82,49 @@ describe("act-as READ hooks", () => {
         renderHook(() => useActAsTargets({ page: 1, take: 20 }, false), { wrapper });
 
         expect(actAsService.listTargets).not.toHaveBeenCalled();
+    });
+});
+
+const SESSION_STATE = {
+    target: TARGET,
+    started_at: new Date("2026-11-17T09:00:00.000Z"),
+    expires_at: new Date("2026-11-17T10:00:00.000Z"),
+};
+const ACT_USER = {
+    id: TARGET.id, email: TARGET.email, status: "ACTIVE" as const, role: "staff", permissions: [],
+    profile: { first_name: "Sari", last_name: null, photo: null },
+};
+
+describe("useActAsTargets during act-as (QA Q2)", () => {
+    it("sends no request while an act-as session is active (the targets call is own token only)", () => {
+        const { wrapper, store } = makeWrapper();
+        store.set(currentUserAtom, ACT_USER);
+        store.set(beginActAsAtom, { user: ACT_USER, token: "ACT-TOKEN", session: SESSION_STATE });
+
+        renderHook(() => useActAsTargets({ page: 1, take: 20 }), { wrapper });
+
+        expect(actAsService.listTargets).not.toHaveBeenCalled();
+    });
+
+    it("sends one request in the own session", async () => {
+        const { wrapper } = makeWrapper();
+        vi.mocked(actAsService.listTargets).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20, query: { page: 1, take: 20 } });
+
+        renderHook(() => useActAsTargets({ page: 1, take: 20 }), { wrapper });
+
+        await waitFor(() => expect(actAsService.listTargets).toHaveBeenCalledTimes(1));
+    });
+
+    it("a start while the target view is mounted sends no second targets request (resetQueries refetch)", async () => {
+        const { wrapper, store, qc } = makeWrapper();
+        vi.mocked(actAsService.listTargets).mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: { page: 1, take: 20 } });
+        const { result } = renderHook(() => useActAsTargets({ page: 1, take: 20 }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        act(() => store.set(beginActAsAtom, { user: ACT_USER, token: "ACT-TOKEN", session: SESSION_STATE }));
+        await act(async () => { await qc.resetQueries(); });
+
+        expect(actAsService.listTargets).toHaveBeenCalledTimes(1);
     });
 });
 
