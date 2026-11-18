@@ -102,15 +102,18 @@ describe("service: table report rows", () => {
   });
 
   test("SELECTED returns only the named FG in query order; the total row stays the whole tab", async () => {
-    const { h1, h2 } = await seedHampers();
+    const { h1, h2, y } = await seedHampers();
+    const h3 = await createFg("H3", { category: "hampers", name: "FSA Hampers Three" });
+    await setIssuance(h3.id, y.id, 2026, 1, 100);
 
     const report = await reportService.reportRows(
-      request({ scope: "SELECTED", selected_ids: [h2.slug, h1.slug], query: { tab: "hampers", ...WINDOW, sort_by: "fg_code", sort_order: "desc" } }),
+      request({ scope: "SELECTED", selected_ids: [h1.slug, h2.slug], query: { tab: "hampers", ...WINDOW, sort_by: "fg_code", sort_order: "desc" } }),
       NOW,
     );
 
     expect(report.rows.map((row) => row.fg_code)).toEqual(["FSA-H2", "FSA-H1"]);
-    expect(report.total_row.total_quantity).toBe(37);
+    expect(report.total).toBe(2);
+    expect(report.total_row.total_quantity).toBe(137);
   });
 
   test("AB4: SELECTED with a deleted, PENDING, out-of-tab, or unknown slug is 409", async () => {
@@ -158,6 +161,18 @@ describe("service: CSV", () => {
     expect(lines[2]).toBe("FSA-H2,FSA Hampers Two,Hampers Lebaran,,,0,,0,,0");
     expect(lines[lines.length - 1]).toBe("TOTAL ALL HAMPERS,,,,,10,,15,50,25");
     expect(lines).toHaveLength(4);
+  });
+
+  test("S18: a negative MoM is written as a plain number, not quote-prefixed", async () => {
+    const fg = await createFg("N1");
+    const x = await createChannel("X");
+    await setIssuance(fg.id, x.id, 2026, 1, 20);
+    await setIssuance(fg.id, x.id, 2026, 2, 19);
+
+    const text = bytes(await reportService.reportCsv(request({ scope: "ALL", query: { ...WINDOW, search: "FSA-N1" }, columns: ["fg_code", "mom_2026_02"] }), NOW));
+
+    expect(text).toContain("FSA-N1,-5\r\n");
+    expect(text).not.toContain("'-5");
   });
 
   test("S18: a text cell that starts with a formula character is prefixed with a quote; commas and quotes are escaped", async () => {

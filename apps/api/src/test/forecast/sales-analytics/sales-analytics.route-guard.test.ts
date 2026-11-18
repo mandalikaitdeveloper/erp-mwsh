@@ -18,6 +18,14 @@ describe("report route guards (S06, S15)", () => {
     expect(source).toMatch(/const limitReports = rateLimiter\(/);
   });
 
+  test("limitReports allows 30 requests per 60 seconds", () => {
+    const start = source.indexOf("const limitReports = rateLimiter(");
+    const definition = source.slice(start, source.indexOf(");", start));
+
+    expect(definition).toMatch(/maxRequests: 30\b/);
+    expect(definition).toMatch(/interval: 60\b/);
+  });
+
   for (const path of ["/report/csv", "/report/print"]) {
     test(`POST ${path} names limitReports and requirePerm("forecast:read")`, () => {
       const chain = chainOf(path);

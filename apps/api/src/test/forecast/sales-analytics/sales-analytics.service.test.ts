@@ -104,6 +104,24 @@ describe("quantity and channels (BR1, BR6)", () => {
     expect(rows.query.channel_codes).toEqual([x.code]);
   });
 
+  test("channel_codes with two of three channels sums those two and leaves the third out", async () => {
+    const fg = await createFg("A");
+    const x = await createChannel("X");
+    const y = await createChannel("Y");
+    const z = await createChannel("Z");
+    await setIssuance(fg.id, x.id, 2026, 9, 100);
+    await setIssuance(fg.id, y.id, 2026, 9, 50);
+    await setIssuance(fg.id, z.id, 2026, 9, 7);
+    const period = { start_year: 2026, start_month: 9, end_year: 2026, end_month: 9, channel_codes: `${x.code},${y.code}` };
+
+    const rows = await list(period);
+    const totals = await summary(period);
+
+    expect(rows.items[0]?.total_quantity).toBe(150);
+    expect(totals.summary[0]?.quantity).toBe(150);
+    expect(rows.query.channel_codes).toEqual([x.code, y.code]);
+  });
+
   test("without a channel filter an inactive channel still counts", async () => {
     const fg = await createFg("A");
     const off = await createChannel("OFF", { is_active: false });
@@ -310,5 +328,16 @@ describe("paging bounds (security F1)", () => {
 
     expect(result.items).toEqual([]);
     expect(result.total).toBe(2);
+  });
+
+  test("the largest page the contract accepts returns an empty page with the real total, not a 500", async () => {
+    await createFg("A");
+    await createFg("B");
+
+    const result = await list({ page: Number.MAX_SAFE_INTEGER, take: 100 });
+
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(2);
+    expect(result.page).toBe(Number.MAX_SAFE_INTEGER);
   });
 });
