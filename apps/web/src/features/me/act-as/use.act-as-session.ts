@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { ACT_AS_KEY } from "./act-as.queries";
 import { authQueries } from "@/features/auth/auth.queries";
 import {
     actAsCanStartAtom,
@@ -40,6 +41,9 @@ export function useActAsSession() {
         try {
             const me = await qc.query(authQueries.me(token));
             if (store.get(actAsGenerationAtom) !== generation) return discardStale(token);
+            // The target list answers 403 with an act-as token (own token only). Drop it BEFORE the token switch:
+            // a mounted observer would refetch with the queryFn of its last render, and apiFetch reads the token at send time.
+            qc.removeQueries({ queryKey: [ACT_AS_KEY, "targets"] });
             store.set(beginActAsAtom, {
                 user: me.account,
                 token,
