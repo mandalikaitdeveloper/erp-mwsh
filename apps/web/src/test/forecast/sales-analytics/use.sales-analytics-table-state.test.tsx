@@ -82,6 +82,15 @@ describe("useSalesAnalyticsTableState", () => {
         expect(lastSearch()).toEqual({ ...base, tab: undefined, page: 1 });
     });
 
+    it("keeps the hampers tab in the URL and resets the page", () => {
+        searchState = base;
+        const { result } = renderHook(() => useSalesAnalyticsTableState());
+
+        act(() => { result.current.setTab("hampers"); });
+
+        expect(lastSearch()).toEqual({ ...base, tab: "hampers", page: 1 });
+    });
+
     it("resets the page when the period changes", () => {
         searchState = base;
         const { result } = renderHook(() => useSalesAnalyticsTableState());
