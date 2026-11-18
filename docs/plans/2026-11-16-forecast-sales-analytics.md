@@ -176,4 +176,5 @@ mounts inside `forecast.route.ts`.
 | launch | branch fix r1 | claude 2.1.325:sonnet | f83091544 → 17a9fd2fc | fix dispatch in the integrated worktree (contract slot) | 0, succeeded | 122903c9e (channel_codes cap), 17a9fd2fc (hampers tab test); shared 32, api 64, web logic 83 pass; typecheck api+web ✅ |
 | review-CODE-branch | r2 | agy 1.5.7:gemini-4-hydrogen-high | 17a9fd2fc | delta | APPROVED, 0 high / 0 medium | [code-branch-r2](../reviews/2026-11-18-forecast-sales-analytics-code-branch-r2.md) |
 | verify | after branch fix | claude:claude-opus-5-5 | 17a9fd2fc | `check:security`; `check-parity --strict`; reruns of the affected tests | 0 | security PASS (72 files, 2 scopes); parity 0; shared 32, web logic 83 |
+| qa | T20–T21 | claude:claude-opus-5-5 | 546574db5 | worktree dev DB seeded + `QA-SA-` fixtures; API :3000 and web :3001 from the worktree; `bb.py` (API) and `visual.py` (Playwright) in `/tmp/forecast-sales-analytics/qa/` | PENDING (user black box sign-off) | [QA report](../qa/2026-11-18-forecast-sales-analytics.md): BB1–BB23 PASS, WB1–WB14 PASS; Q1 low open (Hampers labels), Q2 low accepted, Q3 low (suite timeouts outside the module) |
 
