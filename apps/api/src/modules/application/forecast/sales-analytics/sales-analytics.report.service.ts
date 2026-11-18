@@ -10,9 +10,10 @@ import {
     ResponseSalesAnalyticsReportSchema,
     SalesAnalyticsReportColumnSchema,
     type ResponseSalesAnalyticsReportDTO,
+    type ResponseSalesAnalyticsSummaryItemDTO,
     type SalesAnalyticsReportColumnDTO,
 } from "./sales-analytics.schema.js";
-import { countScope, readFgRows, readSummary, resolveChannelIds, resolveWindow, type SalesAnalyticsWindow } from "./sales-analytics.service.js";
+import { countScope, readFgRows, readSummary, resolveChannelIds, resolveWindow, type FgRow, type SalesAnalyticsWindow } from "./sales-analytics.service.js";
 
 // Table reports (CSV and print) of Sales Analytics: docs/modules/table-reports.md. Read-only (S18).
 
@@ -57,6 +58,42 @@ const resolveColumns = (requested: readonly SalesAnalyticsReportColumnDTO[] | un
     return [...requested];
 };
 
+const monthKeyOf = (key: SalesAnalyticsReportColumnDTO): string => `${key.slice(4, 8)}-${key.slice(9)}`;
+
+/** One FG line, projected on the requested columns. */
+const fgCells = (row: FgRow, columns: readonly SalesAnalyticsReportColumnDTO[]): Record<string, ReportCellDTO> => {
+    const months = new Map(row.months.map((month) => [`${month.year}-${pad(month.month)}`, month]));
+    return Object.fromEntries(columns.map((key): [string, ReportCellDTO] => {
+        if (key === "fg_code") return [key, row.code];
+        if (key === "fg_name") return [key, row.name];
+        if (key === "category_name") return [key, row.category_name];
+        if (key === "fg_size") return [key, row.fg_size];
+        if (key === "unit_name") return [key, row.unit_name];
+        if (key === "total_quantity") return [key, row.total_quantity];
+        const month = months.get(monthKeyOf(key));
+        return [key, key.startsWith("qty_") ? (month?.quantity ?? 0) : (month?.percentage ?? null)];
+    }));
+};
+
+/** The TOTAL ALL line: the BR8 monthly totals of the whole tab. */
+const totalCells = (summary: readonly ResponseSalesAnalyticsSummaryItemDTO[], columns: readonly SalesAnalyticsReportColumnDTO[], tab: keyof typeof TOTAL_LABELS): Record<string, ReportCellDTO> => {
+    const byMonth = new Map(summary.map((item) => [`${item.year}-${pad(item.month)}`, item]));
+    const windowTotal = summary.reduce((sum, item) => sum + item.quantity, 0);
+    return Object.fromEntries(columns.map((key): [string, ReportCellDTO] => {
+        if (key === "fg_code") return [key, TOTAL_LABELS[tab]];
+        if (key === "total_quantity") return [key, windowTotal];
+        if (key === "fg_name" || key === "category_name" || key === "fg_size" || key === "unit_name") return [key, null];
+        const item = byMonth.get(monthKeyOf(key));
+        return [key, key.startsWith("qty_") ? (item?.quantity ?? 0) : (item?.percentage ?? null)];
+    }));
+};
+
+/**
+ * The report dataset: FG rows plus the TOTAL ALL row, read in one read-only snapshot.
+ * @throws ValidationError (422) when the period is out of range or a channel code is unknown.
+ * @throws BadRequestError (400) when a period column is outside the window, or the scope holds more than the report cap.
+ * @throws ConflictError (409) when a SELECTED slug is no longer in the tab, the search, or the active FG list.
+ */
 export const reportRows = async (request: SalesAnalyticsReportRequest, now: Date = new Date()): Promise<ResponseSalesAnalyticsReportDTO> =>
     prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
@@ -75,40 +112,13 @@ export const reportRows = async (request: SalesAnalyticsReportRequest, now: Date
         const { rows } = await readFgRows(tx, { scope, window, channelIds, sortBy: query.sort_by, sortOrder: query.sort_order });
         const summary = await readSummary(tx, query.tab, window, channelIds);
 
-        const summaryByKey = new Map(summary.map((item) => [`${item.year}-${pad(item.month)}`, item]));
-        const periodOf = (key: SalesAnalyticsReportColumnDTO) => summaryByKey.get(`${key.slice(4, 8)}-${key.slice(9)}`);
-        const quantityByKey = (row: (typeof rows)[number]) => new Map(row.months.map((month) => [`${month.year}-${pad(month.month)}`, month]));
-
-        const fgCells = (row: (typeof rows)[number]): Record<string, ReportCellDTO> => {
-            const months = quantityByKey(row);
-            return Object.fromEntries(columns.map((key): [string, ReportCellDTO] => {
-                if (key === "fg_code") return [key, row.code];
-                if (key === "fg_name") return [key, row.name];
-                if (key === "category_name") return [key, row.category_name];
-                if (key === "fg_size") return [key, row.fg_size];
-                if (key === "unit_name") return [key, row.unit_name];
-                if (key === "total_quantity") return [key, row.total_quantity];
-                const month = months.get(`${key.slice(4, 8)}-${key.slice(9)}`);
-                return [key, key.startsWith("qty_") ? (month?.quantity ?? 0) : (month?.percentage ?? null)];
-            }));
-        };
-        const windowTotal = summary.reduce((sum, item) => sum + item.quantity, 0);
-        const totalCells = (): Record<string, ReportCellDTO> =>
-            Object.fromEntries(columns.map((key): [string, ReportCellDTO] => {
-                if (key === "fg_code") return [key, TOTAL_LABELS[query.tab]];
-                if (key === "total_quantity") return [key, windowTotal];
-                if (key === "fg_name" || key === "category_name" || key === "fg_size" || key === "unit_name") return [key, null];
-                const item = periodOf(key);
-                return [key, key.startsWith("qty_") ? (item?.quantity ?? 0) : (item?.percentage ?? null)];
-            }));
-
         return ResponseSalesAnalyticsReportSchema.parse({
             title: `Sales Analytics ${TAB_TITLES[query.tab]}`,
             columns: columns.map((key) => ({ key, label: labelOf(key) })),
-            rows: rows.map(fgCells),
+            rows: rows.map((row) => fgCells(row, columns)),
             total: rows.length,
             periods: window.periods,
-            total_row: totalCells(),
+            total_row: totalCells(summary, columns, query.tab),
         });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 55_000 });
 
@@ -119,7 +129,10 @@ const escapeCell = (value: ReportCellDTO): string => {
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
-/** BOM, CRLF, FG rows, then the TOTAL ALL line last (BR12). */
+/**
+ * BOM, CRLF, FG rows, then the TOTAL ALL line last (BR12).
+ * @throws ValidationError (422), BadRequestError (400), ConflictError (409): as `reportRows`.
+ */
 export const reportCsv = async (request: SalesAnalyticsReportRequest, now: Date = new Date()): Promise<Buffer> => {
     const report = await reportRows(request, now);
     const line = (row: Record<string, ReportCellDTO>) => report.columns.map((item) => escapeCell(row[item.key] ?? null)).join(",");

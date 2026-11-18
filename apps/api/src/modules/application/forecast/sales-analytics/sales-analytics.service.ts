@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { addPeriodMonths, latestClosedPeriod, periodMonthDiff, periodMonthRange } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import { ValidationError } from "../../../../lib/errors.js";
+import { GetPagination } from "../../../../lib/utils/pagination.js";
 import {
     SALES_ANALYTICS_MAX_MONTHS,
     type QuerySalesAnalyticsDTO,
@@ -87,7 +88,7 @@ export const resolveWindow = (query: PeriodFields, now: Date = new Date()): Sale
 
 /** BR6: codes to channel ids. null means every channel. An unknown code is a 422. */
 export const resolveChannelIds = async (db: SalesAnalyticsDb, codes: readonly string[] | undefined): Promise<number[] | null> => {
-    if (codes === undefined) return null;
+    if (codes === undefined || codes.length === 0) return null;
     const channels = await db.issuanceChannel.findMany({ where: { code: { in: [...codes] } }, select: { id: true, code: true } });
     const known = new Set(channels.map((channel) => channel.code));
     const missing = codes.filter((code) => !known.has(code));
@@ -121,7 +122,10 @@ const scopeSql = (scope: SalesAnalyticsScope): Prisma.Sql => {
 const issuanceRangeSql = (window: SalesAnalyticsWindow, channelIds: readonly number[] | null): Prisma.Sql => {
     const first = window.previous;
     const last = window.periods[window.periods.length - 1] as Period;
-    const channelSql = channelIds === null ? Prisma.empty : Prisma.sql`AND i.channel_id IN (${Prisma.join([...channelIds])})`;
+    // An empty id list matches nothing; Prisma.join([]) would throw.
+    const channelSql = channelIds === null
+        ? Prisma.empty
+        : channelIds.length === 0 ? Prisma.sql`AND FALSE` : Prisma.sql`AND i.channel_id IN (${Prisma.join([...channelIds])})`;
     return Prisma.sql`(i.year, i.month) >= (${first.year}::int, ${first.month}::int) AND (i.year, i.month) <= (${last.year}::int, ${last.month}::int) ${channelSql}`;
 };
 
@@ -177,6 +181,32 @@ type RawRow = {
     s_qty: bigint | null;
 };
 
+/** The SQL returns one line per FG and month, FG in page order: fold the lines into one FgRow per FG. */
+const groupFgRows = (raw: readonly RawRow[], window: SalesAnalyticsWindow): FgRow[] => {
+    const rows: FgRow[] = [];
+    let quantities = new Map<string, number>();
+    let current: FgRow | null = null;
+    const close = () => {
+        if (current === null) return;
+        current.months = buildMonths(window, quantities);
+        current.total_quantity = current.months.reduce((sum, month) => sum + month.quantity, 0);
+        rows.push(current);
+    };
+    for (const row of raw) {
+        if (row.id === null || row.slug === null || row.code === null || row.name === null) continue;
+        if (current === null || current.slug !== row.slug) {
+            close();
+            quantities = new Map();
+            current = { slug: row.slug, code: row.code, name: row.name, category_name: row.category_name, fg_size: row.fg_size, unit_name: row.unit_name, months: [], total_quantity: 0 };
+        }
+        if (row.s_year !== null && row.s_month !== null && row.s_qty !== null) {
+            quantities.set(periodKey({ year: row.s_year, month: row.s_month }), Number(row.s_qty));
+        }
+    }
+    close();
+    return rows;
+};
+
 /** One SQL: scope, grouped monthly sums, total, order, page, count. FG rows in order plus the scope count. */
 export const readFgRows = async (db: SalesAnalyticsDb, input: ReadRowsInput): Promise<{ rows: FgRow[]; total: number }> => {
     const first = input.window.periods[0] as Period;
@@ -209,29 +239,7 @@ export const readFgRows = async (db: SalesAnalyticsDb, input: ReadRowsInput): Pr
         LEFT JOIN sums s ON s.fg_id = p.id
         ORDER BY p.rn, s.year, s.month`);
 
-    const total = raw[0]?.n ?? 0;
-    const rows: FgRow[] = [];
-    let quantities = new Map<string, number>();
-    let current: FgRow | null = null;
-    const close = () => {
-        if (current === null) return;
-        current.months = buildMonths(input.window, quantities);
-        current.total_quantity = current.months.reduce((sum, month) => sum + month.quantity, 0);
-        rows.push(current);
-    };
-    for (const row of raw) {
-        if (row.id === null || row.slug === null || row.code === null || row.name === null) continue;
-        if (current === null || current.slug !== row.slug) {
-            close();
-            quantities = new Map();
-            current = { slug: row.slug, code: row.code, name: row.name, category_name: row.category_name, fg_size: row.fg_size, unit_name: row.unit_name, months: [], total_quantity: 0 };
-        }
-        if (row.s_year !== null && row.s_month !== null && row.s_qty !== null) {
-            quantities.set(periodKey({ year: row.s_year, month: row.s_month }), Number(row.s_qty));
-        }
-    }
-    close();
-    return { rows, total };
+    return { rows: groupFgRows(raw, input.window), total: raw[0]?.n ?? 0 };
 };
 
 /** Scope size only: the report cap check runs before any row read (S18). */
@@ -276,17 +284,20 @@ const toItem = (row: FgRow): ResponseSalesAnalyticsDTO => ({
     total_quantity: row.total_quantity,
 });
 
+/**
+ * One page of FG rows with monthly quantities, MoM, and the window total.
+ * @throws ValidationError (422) when the period is out of range or a channel code is unknown.
+ */
 export const list = async (query: QuerySalesAnalyticsDTO, now: Date = new Date()): Promise<ResponseSalesAnalyticsListDTO> => {
     const window = resolveWindow(query, now);
     const channelIds = await resolveChannelIds(prisma, query.channel_codes);
-    const { rows, total } = await readFgRows(prisma, {
-        scope: { tab: query.tab, search: query.search },
-        window,
-        channelIds,
-        sortBy: query.sort_by,
-        sortOrder: query.sort_order,
-        page: { skip: (query.page - 1) * query.take, take: query.take },
-    });
+    const scope = { tab: query.tab, search: query.search };
+    const { skip, take } = GetPagination(query.page, query.take);
+    // A page past the last row answers from the count alone: no page bound reaches SQL.
+    const count = await countScope(prisma, scope);
+    const { rows, total } = skip >= count
+        ? { rows: [], total: count }
+        : await readFgRows(prisma, { scope, window, channelIds, sortBy: query.sort_by, sortOrder: query.sort_order, page: { skip, take } });
     return {
         items: rows.map(toItem),
         total,
@@ -307,6 +318,10 @@ export const list = async (query: QuerySalesAnalyticsDTO, now: Date = new Date()
     };
 };
 
+/**
+ * Monthly totals of the tab scope (BR8).
+ * @throws ValidationError (422) when the period is out of range or a channel code is unknown.
+ */
 export const summary = async (query: QuerySalesAnalyticsSummaryDTO, now: Date = new Date()): Promise<ResponseSalesAnalyticsSummaryDTO> => {
     const window = resolveWindow(query, now);
     const channelIds = await resolveChannelIds(prisma, query.channel_codes);
