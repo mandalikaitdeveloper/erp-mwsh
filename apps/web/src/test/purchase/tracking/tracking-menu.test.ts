@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { SIDEBAR_GROUPS, filterSidebarGroups, type PermPredicate, type SidebarItemConfig } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
+import { createStore } from "jotai";
+import { currentUserAtom, isSuperAdminAtom, permissionsAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { testUser } from "./render-with-store";
 
 const TRACKING_READ = PERMISSIONS.purchase.trackingRead;
 const PO_READ = PERMISSIONS.purchase.importRead;
@@ -50,6 +54,22 @@ describe("Pelacakan PO menu item (AC15)", () => {
 
     it("shows the item for the system position", () => {
         expect(leafFor([], true)?.url).toBe("/purchase/tracking");
+    });
+
+    it("uses the real permission predicate: a system account with no grants sees the item, a plain account with none does not", () => {
+        const visible = (user: AuthUser): boolean => {
+            const store = createStore();
+            store.set(currentUserAtom, user);
+            const can: PermPredicate = (perm) => {
+                if (store.get(isSuperAdminAtom)) return true;
+                const keys = Array.isArray(perm) ? perm : [perm];
+                return keys.some((key) => store.get(permissionsAtom).includes(key));
+            };
+            const purchasing = filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing");
+            return purchasing?.items.some((entry) => entry.title === "Pelacakan PO") ?? false;
+        };
+        expect(visible(testUser([], { is_system: true }))).toBe(true);
+        expect(visible(testUser([]))).toBe(false);
     });
 
     it("shows the menu for tracking read plus any category read", () => {

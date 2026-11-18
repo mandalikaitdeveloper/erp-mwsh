@@ -6,7 +6,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
-import { currentUserAtom } from "@/features/auth/auth.store";
+import { beginActAsAtom, currentUserAtom, endActAsAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
 const listMock = vi.fn();
@@ -145,6 +145,40 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
         await act(async () => { resolveOld(page("po-of-a")); });
         expect(result.current.data?.items[0]?.slug).toBe("po-of-b");
+    });
+
+    const SESSION = { id: "s1" } as never;
+
+    test("beginning act-as shows none of the own rows, and a delayed own response never reaches the acted-as view", async () => {
+        let resolveOwn: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOwn = resolve; }));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        listMock.mockResolvedValueOnce(page("po-of-target"));
+        act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
+
+        await act(async () => { resolveOwn(page("po-of-own")); });
+        expect(result.current.data?.items[0]?.slug).toBe("po-of-target");
+    });
+
+    test("ending act-as shows none of the acted-as rows, and a delayed acted-as response never reaches the own view", async () => {
+        listMock.mockResolvedValueOnce(page("po-of-own"));
+        act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
+        let resolveTarget: (value: unknown) => void = () => undefined;
+        listMock.mockReset();
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTarget = resolve; }));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        listMock.mockResolvedValueOnce(page("po-of-own"));
+        act(() => { store.set(endActAsAtom); });
+        expect(result.current.data).toBeUndefined();
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
+
+        await act(async () => { resolveTarget(page("po-of-target")); });
+        expect(result.current.data?.items[0]?.slug).toBe("po-of-own");
     });
 
     test("a changed list filter or PO shows no rows of the previous request", async () => {

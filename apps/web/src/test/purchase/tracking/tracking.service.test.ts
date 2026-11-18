@@ -109,9 +109,23 @@ describe("tracking.service writes", () => {
         expect(result.revision).toBe(2);
     });
 
-    test("a write response that breaks the contract is a generic API error", async () => {
-        apiFetchMock.mockResolvedValueOnce({ slug: "x" });
-        await expect(trackingService.createShipment("po-a", { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "a", quantity: 1 }] })).rejects.toBeInstanceOf(ApiClientError);
+    test.each([
+        ["a contract-breaking body", { slug: "x" }],
+        ["an empty body", null],
+    ])("a write response with %s is a generic status 500 API error without details", async (_name, response) => {
+        const shipmentBody = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "a", quantity: 1 }] };
+        const writes = [
+            () => trackingService.createShipment("po-a", shipmentBody),
+            () => trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+            () => trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const }),
+        ];
+        for (const write of writes) {
+            apiFetchMock.mockResolvedValueOnce(response);
+            const error = await write().catch((caught: unknown) => caught);
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 500, message: "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator." });
+            expect((error as ApiClientError).body).toBeUndefined();
+        }
     });
 
     test("a stale revision error keeps its status and code for the caller", async () => {

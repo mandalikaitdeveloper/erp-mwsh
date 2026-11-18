@@ -50,7 +50,7 @@ const user = (overrides: Partial<AuthUser> = {}): AuthUser => ({
     ...overrides,
 });
 
-async function visit(url: string, account: AuthUser | null) {
+async function visit(url: string, account: AuthUser | null, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
     const store = createStore();
     if (account !== null) {
         meUser = account;
@@ -60,11 +60,12 @@ async function visit(url: string, account: AuthUser | null) {
     const router = createRouter({
         routeTree,
         history: createMemoryHistory({ initialEntries: [url] }),
-        context: { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }), store },
+        context: { queryClient, store },
     });
     await router.load();
     const trackingMatch = router.state.matches.find((match) => match.routeId === "/(application)/purchase/tracking");
-    return { router, trackingMatch };
+    const leaf = router.state.matches.at(-1);
+    return { router, trackingMatch, leaf };
 }
 
 beforeEach(() => {
@@ -112,6 +113,52 @@ describe("loaders run only after the guard passes", () => {
         expect(listMock).toHaveBeenCalledTimes(1);
         expect(detailMock.mock.calls).toEqual([["po-a"], ["po-a"]]);
         expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
+    });
+});
+
+describe("route identity and loader behavior", () => {
+    const allowed = () => user({ permissions: [TRACKING_READ, LOCAL_READ] });
+    const LEAVES = [
+        ["/purchase/tracking", "/(application)/purchase/tracking/"],
+        ["/purchase/tracking/po-a", "/(application)/purchase/tracking/$poSlug/"],
+        ["/purchase/tracking/po-a/shipments/new", "/(application)/purchase/tracking/$poSlug/shipments/new"],
+        ["/purchase/tracking/po-a/shipments/ship-a", "/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug"],
+    ] as const;
+
+    it.each(LEAVES)("%s matches the %s route and keeps no copy of API data in loader data", async (url, routeId) => {
+        const { leaf } = await visit(url, allowed());
+        expect(leaf?.routeId).toBe(routeId);
+        expect(leaf?.status).toBe("success");
+        expect(leaf?.loaderData).toBeUndefined();
+    });
+
+    it("revalidates on re-entry with the same query client, so an external change shows at once", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        expect(detailMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the page on a temporary loader failure when the PO is cached", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        detailMock.mockRejectedValueOnce(new ApiClientError(500, "gagal"));
+        const { leaf } = await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        expect(leaf?.status).toBe("success");
+    });
+
+    it("shows the route error on a temporary failure when nothing is cached", async () => {
+        detailMock.mockRejectedValueOnce(new ApiClientError(500, "gagal"));
+        const { leaf } = await visit("/purchase/tracking/po-a", allowed());
+        expect(leaf?.status).toBe("error");
+    });
+
+    it.each([401, 403, 404])("shows the route error on a terminal %i even when the PO is cached", async (status) => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        detailMock.mockRejectedValueOnce(new ApiClientError(status, "x"));
+        const { leaf } = await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        expect(leaf?.status).toBe("error");
     });
 });
 
