@@ -462,6 +462,13 @@ describe("read-only shipment (AC8, AC34)", () => {
 });
 
 describe("legacy PO without shipment data", () => {
+    test("shows a fractional Sisa Kirim without rounding it (AC40)", () => {
+        setDetail({ items: [trackingItem({ remaining_to_ship_qty: 0.25 }), itemB({ remaining_to_ship_qty: 0.5 })] });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("0,25")).toBeTruthy();
+        expect(screen.getByText("0,5")).toBeTruthy();
+    });
+
     test("shows Sisa Kirim as unavailable", () => {
         setDetail({ shipment_data_available: false, items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] });
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);

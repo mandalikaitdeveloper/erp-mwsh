@@ -214,9 +214,11 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
         shipmentsState = shipments([]);
     });
 
-    test("marks shipment data unavailable and still shows live receipt and production", () => {
+    test("marks the history and the shipment data unavailable and still shows live receipt and production", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("note").textContent).toContain("Riwayat tracking belum tersedia");
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes.some((text) => text.includes("Riwayat tracking belum tersedia"))).toBe(true);
+        expect(notes.some((text) => text.includes("Data pengiriman tidak tersedia"))).toBe(true);
         const items = screen.getByRole("region", { name: "Item PO" });
         expect(within(items).getAllByText("Tidak tersedia").length).toBeGreaterThanOrEqual(3);
         expect(within(items).getByText("10 KG")).toBeTruthy();
@@ -226,6 +228,65 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
     test("explains the empty shipment list", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText("Data pengiriman tidak tersedia untuk PO ini")).toBeTruthy();
+    });
+
+    test("a PO with progress but no shipment record does not claim that its tracking history is missing", () => {
+        detailState = ok(parseDetail({
+            status: "RECEIVED",
+            tracking_available: true,
+            shipment_data_available: false,
+            capabilities: { mode: "READ_ONLY", can_write: false },
+            items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toContain("Data pengiriman tidak tersedia");
+        expect(screen.queryByText("Riwayat tracking belum tersedia")).toBeNull();
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Dalam Produksi")).toBeTruthy();
+    });
+
+    test("a PO without tracking entries but with shipment data shows only the history note", () => {
+        detailState = ok(parseDetail({ tracking_available: false, shipment_data_available: true }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toContain("Riwayat tracking belum tersedia");
+    });
+});
+
+describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", () => {
+    test("keeps fractions in every item quantity instead of rounding them", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ net_ordered_qty: 100.5, cancelled_qty: 0.25, shipped_qty: 99.75, remaining_to_ship_qty: 0.75, excess_shipped_qty: 0.49, received_qty: 10.5, supplier_open_qty: 90.05 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "99,75 KG", "0,75 KG", "Lebih 0,49 KG", "10,5 KG", "90,05 KG"]) {
+            expect(items.getByText(text), text).toBeTruthy();
+        }
+    });
+
+    test("keeps fractions in the totals per unit and does not round a half to one", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem()],
+            totals: [total({ unit: "KG", ordered_qty: 10.5, shipped_qty: 0.5, remaining_to_ship_qty: 0.49, received_qty: 0.25 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const totals = within(screen.getByLabelText("Total per satuan"));
+        expect(totals.getByText(/Dipesan 10,5 KG · Dikirim 0,5 KG · Sisa kirim 0,49 KG · Diterima 0,25 KG/)).toBeTruthy();
+    });
+
+    test("keeps an unavailable total unavailable", () => {
+        detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByLabelText("Total per satuan")).getByText(/Dikirim Tidak tersedia · Sisa kirim Tidak tersedia/)).toBeTruthy();
+    });
+
+    test("keeps fractions in the shipment item quantities", () => {
+        shipmentsState = shipments([shipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 0.25 }] })]);
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("Bahan A × 0,25 KG")).toBeTruthy();
     });
 });
 
@@ -328,6 +389,25 @@ describe("TrackingDetail change history", () => {
         expect(within(section).getByText("Tanggal tiba: 2026-11-10 → 2026-11-12")).toBeTruthy();
         expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
         expect(within(section).getByText("buyer@test.local")).toBeTruthy();
+    });
+
+    test("shows the time in WIB and names the subject of the event from the snapshot", () => {
+        shipmentsState = shipments([shipment({ slug: "ship-a", reference: "BL-001" })]);
+        changesState = ok({
+            items: [ResponsePurchaseTrackingChangeSchema.parse(change({
+                target: "SHIPMENT",
+                operation: "UPDATE",
+                before: { shipment_slug: "ship-a", items: [{ po_item_slug: "item-a", quantity: 10 }] },
+                after: { shipment_slug: "ship-a", items: [{ po_item_slug: "item-a", quantity: 20 }] },
+                created_at: "2026-11-18T03:00:00.000Z",
+            }))],
+            total: 1, page: 1, take: 10,
+        });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = within(screen.getByRole("region", { name: "Riwayat Perubahan" }));
+        expect(section.getByText(/10.00 WIB$/)).toBeTruthy();
+        expect(section.getByText("Pengiriman: BL-001")).toBeTruthy();
+        expect(section.getByText("Bahan A (RM-A): 10 KG → 20 KG")).toBeTruthy();
     });
 
     test("keeps the history of a cancelled PO visible (AC38)", () => {

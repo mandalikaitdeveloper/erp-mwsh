@@ -1,4 +1,5 @@
 import type { ResponsePurchaseTrackingChangeDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { formatQuantity } from "@/lib/utils";
 import { TRACKING_STAGE_LABELS } from "./tracking.labels";
 
 const EMPTY = "—";
@@ -23,31 +24,84 @@ const FIELD_LABELS: Record<string, string> = {
     items: "Item",
 };
 
+// Only these fields hold calendar days. Any other text, such as a reference or a note, is shown as written.
+const DATE_FIELDS: ReadonlySet<string> = new Set([
+    "planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "shipped_on", "eta_date", "arrived_on",
+]);
+// The event subject. A snapshot carries these when the API knows them; they identify the event and are not changes.
+const SUBJECT_KEYS: ReadonlySet<string> = new Set(["po_item_slug", "shipment_slug"]);
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/;
 
-function allocationSummary(value: unknown[]): string {
-    const total = value.reduce<number>((sum, entry) => {
-        const quantity = typeof entry === "object" && entry !== null && "quantity" in entry ? Number(entry.quantity) : 0;
-        return sum + Math.round((Number.isNaN(quantity) ? 0 : quantity) * 100);
-    }, 0);
-    return `${value.length} item (${total / 100})`;
+/** Names for the slugs in a snapshot. Items come from the PO detail; a missing label falls back to the slug. */
+export type TrackingChangeLabels = {
+    items: Record<string, { label: string; unit: string | null }>;
+    shipments?: Record<string, string>;
+};
+
+export type TrackingChangeDescription = { title: string; subject: string | null; lines: string[] };
+
+type Snapshot = Record<string, unknown> | null;
+
+function slugOf(snapshot: Snapshot, key: string): string | null {
+    const value = snapshot?.[key];
+    return typeof value === "string" && value !== "" ? value : null;
+}
+
+function subjectOf(change: ResponsePurchaseTrackingChangeDTO, labels: TrackingChangeLabels | undefined): string | null {
+    if (change.target === "PRODUCTION") {
+        const slug = slugOf(change.after, "po_item_slug") ?? slugOf(change.before, "po_item_slug");
+        return slug === null ? null : `Item: ${labels?.items[slug]?.label ?? slug}`;
+    }
+    const slug = slugOf(change.after, "shipment_slug") ?? slugOf(change.before, "shipment_slug");
+    return slug === null ? null : `Pengiriman: ${labels?.shipments?.[slug] ?? slug}`;
 }
 
 function formatValue(field: string, value: unknown): string {
     if (value === null || value === undefined) return EMPTY;
-    if (Array.isArray(value)) return allocationSummary(value);
     if (field === "stage" && typeof value === "string") return (TRACKING_STAGE_LABELS as Record<string, string>)[value] ?? value;
-    if (typeof value === "string") return ISO_TIMESTAMP.test(value) ? value.slice(0, 10) : value;
+    if (typeof value === "string") return DATE_FIELDS.has(field) && ISO_TIMESTAMP.test(value) ? value.slice(0, 10) : value;
     return String(value);
 }
 
-export type TrackingChangeDescription = { title: string; lines: string[] };
+function allocationsOf(value: unknown): Map<string, number> {
+    const result = new Map<string, number>();
+    if (!Array.isArray(value)) return result;
+    for (const entry of value) {
+        if (typeof entry !== "object" || entry === null || !("po_item_slug" in entry) || !("quantity" in entry)) continue;
+        const slug = entry.po_item_slug;
+        const quantity = Number(entry.quantity);
+        if (typeof slug === "string" && !Number.isNaN(quantity)) result.set(slug, quantity);
+    }
+    return result;
+}
+
+/** One line per item whose quantity changed, with the unit of that item. Quantities of different units never add up. */
+function allocationLines(before: unknown, after: unknown, firstSave: boolean, labels: TrackingChangeLabels | undefined): string[] {
+    const previous = allocationsOf(before);
+    const next = allocationsOf(after);
+    const slugs = [...next.keys(), ...[...previous.keys()].filter((slug) => !next.has(slug))];
+    const lines: string[] = [];
+    for (const slug of slugs) {
+        const item = labels?.items[slug];
+        const show = (quantity: number | undefined): string =>
+            quantity === undefined ? EMPTY : `${formatQuantity(quantity)}${item?.unit ? ` ${item.unit}` : ""}`;
+        const label = item?.label ?? slug;
+        if (firstSave) lines.push(`${label}: ${show(next.get(slug))}`);
+        else if (previous.get(slug) !== next.get(slug)) lines.push(`${label}: ${show(previous.get(slug))} → ${show(next.get(slug))}`);
+    }
+    return lines;
+}
 
 /** One readable line per field that changed. A first save lists the values that were set. */
-export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO): TrackingChangeDescription {
+export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO, labels?: TrackingChangeLabels): TrackingChangeDescription {
     const before = change.before;
     const lines: string[] = [];
     for (const [field, next] of Object.entries(change.after)) {
+        if (SUBJECT_KEYS.has(field)) continue;
+        if (field === "items") {
+            lines.push(...allocationLines(before?.items, next, before === null, labels));
+            continue;
+        }
         const label = FIELD_LABELS[field] ?? field;
         if (before === null) {
             if (next !== null && next !== undefined) lines.push(`${label}: ${formatValue(field, next)}`);
@@ -57,5 +111,5 @@ export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO
         if (JSON.stringify(previous) === JSON.stringify(next)) continue;
         lines.push(`${label}: ${formatValue(field, previous)} → ${formatValue(field, next)}`);
     }
-    return { title: TITLES[change.target][change.operation], lines };
+    return { title: TITLES[change.target][change.operation], subject: subjectOf(change, labels), lines };
 }

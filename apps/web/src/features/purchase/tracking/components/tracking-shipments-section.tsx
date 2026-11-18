@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, CircleAlert, RefreshCw } from "lucide-react";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatNumber } from "@/lib/utils";
+import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
+import { TrackingPager } from "./tracking-pager";
 
 const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -18,7 +19,10 @@ function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
     return shipment.is_shipped ? "Dikirim" : "Belum dikirim";
 }
 
-function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipmentDTO }) {
+type ShipmentStatusProps = { shipment: ResponsePurchaseTrackingShipmentDTO };
+
+/** Status of one shipment. The overdue days and the missing ETA come from the server. */
+function ShipmentStatus({ shipment }: ShipmentStatusProps) {
     return (
         <div className="flex flex-col items-start gap-1">
             <span className={`${PILL} border-border bg-muted text-muted-foreground`}>{statusOf(shipment)}</span>
@@ -28,7 +32,13 @@ function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipme
     );
 }
 
-export type TrackingShipmentsSectionProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO; canWrite: boolean; dataAvailable: boolean };
+export type TrackingShipmentsSectionProps = {
+    poSlug: string;
+    listSearch: QueryPurchaseTrackingDTO;
+    canWrite: boolean;
+    /** False when the PO has no shipment record (`shipment_data_available`). */
+    dataAvailable: boolean;
+};
 
 export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAvailable }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
@@ -38,7 +48,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
     return (
         <section aria-label="Pengiriman" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
-            {query.isError ? (
+            {query.isError && query.data === undefined ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                     <div className="flex flex-col items-start gap-2">
@@ -46,7 +56,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                         <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>
                     </div>
                 </div>
-            ) : query.isPending ? (
+            ) : query.data === undefined ? (
                 <div role="status" aria-label="Memuat pengiriman" className="flex flex-col gap-2">
                     <Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" />
                 </div>
@@ -75,7 +85,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                                     <TableCell className="text-sm font-medium">{shipment.transport_method}</TableCell>
                                     <TableCell className="text-sm">{shipment.reference ?? "—"}</TableCell>
                                     <TableCell className="text-xs">
-                                        {shipment.items.map((entry) => <div key={entry.po_item_slug}>{entry.rm_name} × {formatNumber(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</div>)}
+                                        {shipment.items.map((entry) => <div key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</div>)}
                                     </TableCell>
                                     <TableCell className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</TableCell>
                                     <TableCell className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</TableCell>
@@ -92,13 +102,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                             ))}
                         </TableBody>
                     </Table>
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs text-muted-foreground tabular-nums">Halaman {page} dari {totalPages}</span>
-                        <div className="flex items-center gap-1.5">
-                            <Button variant="outline" size="sm" aria-label="Pengiriman sebelumnya" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4" /></Button>
-                            <Button variant="outline" size="sm" aria-label="Pengiriman berikutnya" disabled={page >= totalPages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4" /></Button>
-                        </div>
-                    </div>
+                    <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
         </section>

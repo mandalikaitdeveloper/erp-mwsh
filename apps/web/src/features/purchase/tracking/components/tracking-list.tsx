@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, CircleAlert, PackageSearch, RefreshCw, RotateCcw } from "lucide-react";
+import { CircleAlert, PackageSearch, RefreshCw, RotateCcw } from "lucide-react";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingRowDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -16,7 +16,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PURCHASE_ORDER_CATEGORY_LABELS, purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
+import { formatNumber } from "@/lib/utils";
 import { useTrackingList, useTrackingTableState } from "../use.tracking";
+import { TrackingPager } from "./tracking-pager";
 import {
     TRACKING_MISSING_ETA_LABEL,
     TRACKING_TAB_LABELS,
@@ -27,7 +29,10 @@ import {
 const ALL = "ALL";
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
-function FollowUpCell({ row }: { row: ResponsePurchaseTrackingRowDTO }) {
+type FollowUpCellProps = { row: ResponsePurchaseTrackingRowDTO };
+
+/** Follow-up flags and the missing ETA, as the server reports them. The missing ETA is shown apart from the flags. */
+function FollowUpCell({ row }: FollowUpCellProps) {
     if (row.follow_up.length === 0 && !row.missing_eta) return <span className="text-xs text-muted-foreground">Tidak ada</span>;
     return (
         <div className="flex flex-col items-start gap-1">
@@ -114,12 +119,12 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                     <h2 className="text-sm font-bold text-foreground">Daftar PO</h2>
                     {query.data && !query.isError && (
                         <span className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground" aria-live="polite">
-                            {total.toLocaleString("id-ID")} hasil
+                            {formatNumber(total)} hasil
                         </span>
                     )}
                 </CardHeader>
                 <CardContent className="p-4">
-                    {query.isError ? (
+                    {query.isError && query.data === undefined ? (
                         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                             <div className="flex flex-col items-start gap-2">
@@ -129,7 +134,7 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                                 </Button>
                             </div>
                         </div>
-                    ) : query.isPending ? (
+                    ) : query.data === undefined ? (
                         <div role="status" aria-label="Memuat daftar PO" className="flex flex-col gap-2">
                             {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)}
                         </div>
@@ -171,13 +176,13 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                             {query.data.total === 0 && (
                                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">{emptyText(search)}</p>
                             )}
-                            <div className="flex items-center justify-between gap-3">
-                                <span className="text-xs text-muted-foreground tabular-nums">Halaman {search.page} dari {totalPages}</span>
-                                <div className="flex items-center gap-1.5">
-                                    <Button variant="outline" size="sm" aria-label="Halaman sebelumnya" disabled={search.page <= 1} onClick={() => table.setPage(search.page - 1)}><ChevronLeft className="size-4" /></Button>
-                                    <Button variant="outline" size="sm" aria-label="Halaman berikutnya" disabled={search.page >= totalPages} onClick={() => table.setPage(search.page + 1)}><ChevronRight className="size-4" /></Button>
+                            {query.data.items.length === 0 && query.data.total > 0 && (
+                                <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-muted/50 p-4">
+                                    <p className="text-sm text-muted-foreground">Halaman {search.page} di luar rentang hasil. Hasil tersedia sampai halaman {totalPages}.</p>
+                                    <Button variant="outline" size="sm" onClick={() => table.setPage(1)}>Ke halaman 1</Button>
                                 </div>
-                            </div>
+                            )}
+                            <TrackingPager page={search.page} totalPages={totalPages} onPageChange={table.setPage} previousLabel="Halaman sebelumnya" nextLabel="Halaman berikutnya" />
                         </div>
                     )}
                 </CardContent>

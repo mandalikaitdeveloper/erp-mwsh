@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ResponsePurchaseTrackingChangeSchema } from "@erp/shared/purchase/tracking/tracking.schema";
-import { describeTrackingChange } from "@/features/purchase/tracking/tracking-change";
+import { describeTrackingChange, type TrackingChangeLabels } from "@/features/purchase/tracking/tracking-change";
 import { change } from "./fixtures";
 
 const parse = (overrides: Record<string, unknown>) => ResponsePurchaseTrackingChangeSchema.parse(change(overrides));
+const LABELS: TrackingChangeLabels = {
+    items: { "item-a": { label: "Bahan A (RM-A)", unit: "KG" }, "item-b": { label: "Bahan B (RM-B)", unit: "L" } },
+    shipments: { "ship-a": "BL-001" },
+};
 
 describe("describeTrackingChange", () => {
     it("names the target and operation", () => {
@@ -35,20 +39,99 @@ describe("describeTrackingChange", () => {
         expect(result.lines).toEqual(["ETA: 2026-11-25 → —"]);
     });
 
-    it("summarizes an allocation set by item count and quantity", () => {
-        const result = describeTrackingChange(
-            parse({
-                target: "SHIPMENT",
-                operation: "UPDATE",
-                before: { items: [{ po_item_slug: "a", quantity: 10 }] },
-                after: { items: [{ po_item_slug: "a", quantity: 30 }, { po_item_slug: "b", quantity: 5 }] },
-            }),
-        );
-        expect(result.lines).toEqual(["Item: 1 item (10) → 2 item (35)"]);
-    });
-
     it("keeps an unknown field readable instead of hiding it", () => {
         const result = describeTrackingChange(parse({ before: null, after: { new_field: 3 } }));
         expect(result.lines).toEqual(["new_field: 3"]);
+    });
+});
+
+describe("calendar fields and free text", () => {
+    it("formats a timestamp in a calendar field as its date", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-10T00:00:00.000Z" }, after: { shipped_on: "2026-11-12T00:00:00.000Z" } }));
+        expect(result.lines).toEqual(["Tanggal kirim: 2026-11-10 → 2026-11-12"]);
+    });
+
+    it("keeps a reference that starts like a timestamp complete and distinguishable (AC30)", () => {
+        const result = describeTrackingChange(
+            parse({ target: "SHIPMENT", operation: "UPDATE", before: { reference: "2026-11-12T08:00-DO-A" }, after: { reference: "2026-11-12T08:00-DO-B" } }),
+        );
+        expect(result.lines).toEqual(["Referensi: 2026-11-12T08:00-DO-A → 2026-11-12T08:00-DO-B"]);
+    });
+
+    it("keeps transport method and blocker note text as written", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { transport_method: "SEA", blocker_note: "2026-11-12T08:00 tunda" }, after: { transport_method: "AIR", blocker_note: "2026-11-12T09:00 tunda" } }));
+        expect(result.lines).toEqual(["Metode: SEA → AIR", "Kendala: 2026-11-12T08:00 tunda → 2026-11-12T09:00 tunda"]);
+    });
+});
+
+describe("allocation changes by item (AC28–AC30)", () => {
+    const update = (before: unknown, after: unknown, labels?: TrackingChangeLabels) =>
+        describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { items: before }, after: { items: after } }), labels);
+
+    it("shows the old and new quantity of each item with its unit", () => {
+        const result = update([{ po_item_slug: "item-a", quantity: 10 }], [{ po_item_slug: "item-a", quantity: 30 }, { po_item_slug: "item-b", quantity: 5 }], LABELS);
+        expect(result.lines).toEqual(["Bahan A (RM-A): 10 KG → 30 KG", "Bahan B (RM-B): — → 5 L"]);
+    });
+
+    it("shows a swap that keeps the row count and the total (10/20 to 20/10)", () => {
+        const result = update(
+            [{ po_item_slug: "item-a", quantity: 10 }, { po_item_slug: "item-b", quantity: 20 }],
+            [{ po_item_slug: "item-a", quantity: 20 }, { po_item_slug: "item-b", quantity: 10 }],
+            LABELS,
+        );
+        expect(result.lines).toEqual(["Bahan A (RM-A): 10 KG → 20 KG", "Bahan B (RM-B): 20 L → 10 L"]);
+    });
+
+    it("never adds quantities of different units", () => {
+        const result = update([{ po_item_slug: "item-a", quantity: 5 }, { po_item_slug: "item-b", quantity: 5 }], [{ po_item_slug: "item-a", quantity: 5 }], LABELS);
+        expect(result.lines).toEqual(["Bahan B (RM-B): 5 L → —"]);
+        expect(result.lines.join(" ")).not.toContain("10");
+    });
+
+    it("lists an unchanged item no more and a removed item as removed", () => {
+        const result = update([{ po_item_slug: "item-a", quantity: 5 }, { po_item_slug: "item-b", quantity: 7 }], [{ po_item_slug: "item-a", quantity: 5 }], LABELS);
+        expect(result.lines).toEqual(["Bahan B (RM-B): 7 L → —"]);
+    });
+
+    it("falls back to the item slug and a bare quantity when no label is known", () => {
+        const result = update([{ po_item_slug: "item-x", quantity: 1.5 }], [{ po_item_slug: "item-x", quantity: 2 }]);
+        expect(result.lines).toEqual(["item-x: 1,5 → 2"]);
+    });
+
+    it("lists the allocations of a first save one per item", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "CREATE", before: null, after: { items: [{ po_item_slug: "item-a", quantity: 10 }, { po_item_slug: "item-b", quantity: 2.25 }] } }), LABELS);
+        expect(result.lines).toEqual(["Bahan A (RM-A): 10 KG", "Bahan B (RM-B): 2,25 L"]);
+    });
+});
+
+describe("event subject from the snapshot", () => {
+    it("names the item of a production change", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION", before: { po_item_slug: "item-a", stage: "WAITING" }, after: { po_item_slug: "item-a", stage: "IN_PRODUCTION" }, operation: "UPDATE" }), LABELS);
+        expect(result.subject).toBe("Item: Bahan A (RM-A)");
+        expect(result.lines).toEqual(["Tahap: Menunggu → Dalam Produksi"]);
+    });
+
+    it("names the shipment of a shipment change, falling back to its slug", () => {
+        const known = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipment_slug: "ship-a", reference: "A" }, after: { shipment_slug: "ship-a", reference: "B" } }), LABELS);
+        expect(known.subject).toBe("Pengiriman: BL-001");
+        const unknown = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipment_slug: "ship-z", reference: "A" }, after: { shipment_slug: "ship-z", reference: "B" } }), LABELS);
+        expect(unknown.subject).toBe("Pengiriman: ship-z");
+    });
+
+    it("reads the subject from the new snapshot of a first save", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "SET", before: null, after: { po_item_slug: "item-b", stage: "WAITING" } }), LABELS);
+        expect(result.subject).toBe("Item: Bahan B (RM-B)");
+        expect(result.lines).toEqual(["Tahap: Menunggu"]);
+    });
+
+    it("never prints the subject slugs as changed values", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipment_slug: "ship-a", po_item_slug: "item-a", reference: "A" }, after: { shipment_slug: "ship-b", po_item_slug: "item-b", reference: "B" } }), LABELS);
+        expect(result.lines).toEqual(["Referensi: A → B"]);
+    });
+
+    it("keeps the older snapshot rendering without a subject", () => {
+        const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "SET", before: null, after: { stage: "IN_PRODUCTION" } }), LABELS);
+        expect(result.subject).toBeNull();
+        expect(result.lines).toEqual(["Tahap: Dalam Produksi"]);
     });
 });

@@ -166,6 +166,31 @@ describe("TrackingList paging", () => {
         expect((screen.getByRole("button", { name: "Halaman sebelumnya" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    test("offers a direct way back to page 1 when the URL page is beyond the results", () => {
+        state.data = page([], 5, { page: 99 });
+        const onChange = renderList({ ...ACTIVE, page: 99 });
+        expect(screen.getByText(/Halaman 99 di luar rentang hasil/)).toBeTruthy();
+        expect(screen.queryByText("Belum ada PO aktif")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Ke halaman 1" }));
+        expect(onChange).toHaveBeenCalledWith({ ...ACTIVE, page: 1 });
+    });
+
+    test("formats a large result count with the shared number format", () => {
+        state.data = page([parse()], 1250);
+        renderList(ACTIVE);
+        expect(screen.getByText(/1\.250 hasil/)).toBeTruthy();
+    });
+
+    test("keeps the rows when a background refetch fails and only shows the error when there is nothing to show", () => {
+        state = { ...state, isError: true };
+        const view = render(<TrackingList search={ACTIVE} onSearchChange={vi.fn()} />);
+        expect(screen.getByRole("link", { name: "PO-202611-0001" })).toBeTruthy();
+        expect(screen.queryByText("Daftar PO gagal dimuat")).toBeNull();
+        state = { ...state, data: undefined, isPending: false };
+        view.rerender(<TrackingList search={ACTIVE} onSearchChange={vi.fn()} />);
+        expect(screen.getByText("Daftar PO gagal dimuat")).toBeTruthy();
+    });
+
     test("shows the result count", () => {
         renderList({ ...ACTIVE, page: 2 });
         expect(screen.getByText(/60 hasil/)).toBeTruthy();

@@ -3,7 +3,7 @@ import type { ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/track
 import { FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatNumber } from "@/lib/utils";
+import { formatQuantity } from "@/lib/utils";
 import { UNAVAILABLE } from "../tracking-format";
 import type { ShipmentFormValues } from "../tracking-form.schema";
 
@@ -60,7 +60,7 @@ export function TrackingShipmentItems({ control, items, liveItems, rowSlugs, ove
                                 />
                             </TableCell>
                             <TableCell className="text-sm">{item.unit ?? "—"}</TableCell>
-                            <TableCell className="tabular-nums">{live.remaining_to_ship_qty === null ? UNAVAILABLE : formatNumber(live.remaining_to_ship_qty)}</TableCell>
+                            <TableCell className="tabular-nums">{live.remaining_to_ship_qty === null ? UNAVAILABLE : formatQuantity(live.remaining_to_ship_qty)}</TableCell>
                         </TableRow>
                     );
                 })}

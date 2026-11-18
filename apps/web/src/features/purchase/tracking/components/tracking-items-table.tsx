@@ -1,17 +1,20 @@
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatNumber } from "@/lib/utils";
+import { formatQuantity } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
 import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
+import { TrackingIconButton } from "./tracking-icon-button";
 
-const withUnit = (value: number, unit: string | null): string => `${formatNumber(value)}${unit ? ` ${unit}` : ""}`;
+// Quantities keep their fractions (two decimals, as the contract). A value the API reports as null stays "unavailable".
+const withUnit = (value: number, unit: string | null): string => `${formatQuantity(value)}${unit ? ` ${unit}` : ""}`;
 const optional = (value: number | null, unit: string | null): string => (value === null ? UNAVAILABLE : withUnit(value, unit));
 
-function ProductionCell({ item }: { item: ResponsePurchaseTrackingItemDTO }) {
+type ProductionCellProps = { item: ResponsePurchaseTrackingItemDTO };
+
+function ProductionCell({ item }: ProductionCellProps) {
     const production = item.production;
     if (production === null) return <span className="text-xs text-muted-foreground">Belum ada progres</span>;
     return (
@@ -67,9 +70,9 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                                     <ProductionCell item={item} />
                                     {canEditItem(item) && (
                                         <Can perm={TRACKING_WRITE}>
-                                            <Button type="button" variant="outline" size="icon" className="size-7 shrink-0" aria-label={`Ubah progres ${item.rm.name}`} onClick={() => onEditProduction(item)}>
+                                            <TrackingIconButton label={`Ubah progres ${item.rm.name}`} className="size-7 shrink-0" onClick={() => onEditProduction(item)}>
                                                 <Pencil className="size-3.5" />
-                                            </Button>
+                                            </TrackingIconButton>
                                         </Can>
                                     )}
                                 </div>
@@ -96,7 +99,7 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                     {detail.totals.map((total) => (
                         <div key={total.unit ?? "none"} className="flex flex-col gap-0.5">
                             <dt className="font-bold text-muted-foreground">Total {total.unit ?? "tanpa satuan"}</dt>
-                            <dd className="tabular-nums">Dipesan {formatNumber(total.ordered_qty)} · Dikirim {total.shipped_qty === null ? UNAVAILABLE : formatNumber(total.shipped_qty)} · Sisa kirim {total.remaining_to_ship_qty === null ? UNAVAILABLE : formatNumber(total.remaining_to_ship_qty)} · Diterima {formatNumber(total.received_qty)}</dd>
+                            <dd className="tabular-nums">Dipesan {withUnit(total.ordered_qty, total.unit)} · Dikirim {optional(total.shipped_qty, total.unit)} · Sisa kirim {optional(total.remaining_to_ship_qty, total.unit)} · Diterima {withUnit(total.received_qty, total.unit)}</dd>
                         </div>
                     ))}
                 </dl>

@@ -13,7 +13,8 @@ import { ApiClientError } from "@/lib/api";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
-import { useTrackingDetail } from "../use.tracking";
+import { useTrackingDetail, useTrackingShipments } from "../use.tracking";
+import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import { TrackingChangesSection } from "./tracking-changes-section";
@@ -21,8 +22,10 @@ import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 
+type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
+
 /** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
-function BackToList({ listSearch }: { listSearch: QueryPurchaseTrackingDTO }) {
+function BackToList({ listSearch }: BackToListProps) {
     return (
         <Button asChild variant="ghost" size="sm" className="w-fit">
             <Link to="/purchase/tracking" search={listSearch}><ArrowLeft className="size-4" />Kembali ke daftar</Link>
@@ -43,6 +46,12 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
     const [editing, setEditing] = useState<ResponsePurchaseTrackingItemDTO | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
+    // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
+    const firstShipments = useTrackingShipments(poSlug, { page: 1, take: 10 });
+    const changeLabels: TrackingChangeLabels = {
+        items: Object.fromEntries(detail.items.map((item) => [item.slug, { label: item.rm.code ? `${item.rm.name} (${item.rm.code})` : item.rm.name, unit: item.unit }])),
+        shipments: Object.fromEntries((firstShipments.data?.items ?? []).map((entry) => [entry.slug, entry.reference ?? entry.transport_method])),
+    };
 
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
         const fresh = await reload();
@@ -75,12 +84,21 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
                 <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Status Pembayaran</dt><dd><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></dd></div>
             </dl>
 
-            {!detail.shipment_data_available && (
+            {!detail.tracking_available && (
                 <div role="note" className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-info">
                     <Info className="size-5 shrink-0" aria-hidden="true" />
                     <div>
                         <p className="text-sm font-bold">{TRACKING_UNAVAILABLE_LABEL}</p>
-                        <p className="mt-1 text-sm">Data pengiriman PO ini tidak tersedia. Data PO dan penerimaan tetap ditampilkan.</p>
+                        <p className="mt-1 text-sm">PO ini belum memiliki catatan produksi atau pengiriman. Data PO dan penerimaan tetap ditampilkan.</p>
+                    </div>
+                </div>
+            )}
+            {!detail.shipment_data_available && (
+                <div role="note" className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-info">
+                    <Info className="size-5 shrink-0" aria-hidden="true" />
+                    <div>
+                        <p className="text-sm font-bold">Data pengiriman tidak tersedia</p>
+                        <p className="mt-1 text-sm">PO ini tidak memiliki catatan pengiriman. Data PO, penerimaan, dan progres produksi tetap ditampilkan.</p>
                     </div>
                 </div>
             )}
@@ -91,7 +109,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
             </section>
 
             <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} dataAvailable={detail.shipment_data_available} />
-            <TrackingChangesSection poSlug={poSlug} />
+            <TrackingChangesSection poSlug={poSlug} labels={changeLabels} />
 
             {editing && (
                 <TrackingProductionDialog
