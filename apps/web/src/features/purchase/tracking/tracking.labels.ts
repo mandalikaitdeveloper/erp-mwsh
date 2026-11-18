@@ -1,3 +1,4 @@
+import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import type {
     PURCHASE_TRACKING_FOLLOW_UP,
     QueryPurchaseTrackingDTO,
@@ -21,6 +22,12 @@ export function trackingFollowUpLabel(flag: TrackingFollowUp, overdueDays: numbe
             return "Pengiriman melebihi pesanan";
     }
 }
+
+export const TRACKING_STAGE_LABELS: Record<PurchaseTrackingProductionStageDTO, string> = {
+    WAITING: "Menunggu",
+    IN_PRODUCTION: "Dalam Produksi",
+    READY_TO_SHIP: "Siap Kirim",
+};
 
 export const TRACKING_MISSING_ETA_LABEL = "ETA belum diisi";
 export const TRACKING_UNAVAILABLE_LABEL = "Riwayat tracking belum tersedia";

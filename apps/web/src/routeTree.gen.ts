@@ -79,6 +79,7 @@ import { Route as applicationPurchasePoDeletedDraftsIdRouteImport } from './app/
 import { Route as applicationPurchasePoFragranceIndexRouteImport } from './app/(application)/purchase/po/fragrance/index'
 import { Route as applicationPurchasePoImportIndexRouteImport } from './app/(application)/purchase/po/import/index'
 import { Route as applicationPurchasePoLocalIndexRouteImport } from './app/(application)/purchase/po/local/index'
+import { Route as applicationPurchaseTrackingPoSlugIndexRouteImport } from './app/(application)/purchase/tracking/$poSlug/index'
 import { Route as applicationQcHandoverSlugIndexRouteImport } from './app/(application)/qc/handover/$slug/index'
 import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
 import { Route as applicationQcIssueSlugIndexRouteImport } from './app/(application)/qc/issue/$slug/index'
@@ -91,6 +92,8 @@ import { Route as applicationInventoryIssuanceRmImportIndexRouteImport } from '.
 import { Route as applicationInventoryIssuanceRmRekapIndexRouteImport } from './app/(application)/inventory/issuance/rm/rekap/index'
 import { Route as applicationInventoryRmStockImportIndexRouteImport } from './app/(application)/inventory/rm/stock/import/index'
 import { Route as applicationInventoryRmStockSummaryIndexRouteImport } from './app/(application)/inventory/rm/stock/summary/index'
+import { Route as applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRouteImport } from './app/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+import { Route as applicationPurchaseTrackingPoSlugShipmentsNewRouteImport } from './app/(application)/purchase/tracking/$poSlug/shipments/new'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -501,6 +504,12 @@ const applicationPurchasePoLocalIndexRoute =
     path: '/purchase/po/local/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchaseTrackingPoSlugIndexRoute =
+  applicationPurchaseTrackingPoSlugIndexRouteImport.update({
+    id: '/$poSlug/',
+    path: '/$poSlug/',
+    getParentRoute: () => applicationPurchaseTrackingRouteRoute,
+  } as any)
 const applicationQcHandoverSlugIndexRoute =
   applicationQcHandoverSlugIndexRouteImport.update({
     id: '/qc/handover/$slug/',
@@ -573,6 +582,18 @@ const applicationInventoryRmStockSummaryIndexRoute =
     path: '/inventory/rm/stock/summary/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute =
+  applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRouteImport.update({
+    id: '/$poSlug/shipments/$shipmentSlug',
+    path: '/$poSlug/shipments/$shipmentSlug',
+    getParentRoute: () => applicationPurchaseTrackingRouteRoute,
+  } as any)
+const applicationPurchaseTrackingPoSlugShipmentsNewRoute =
+  applicationPurchaseTrackingPoSlugShipmentsNewRouteImport.update({
+    id: '/$poSlug/shipments/new',
+    path: '/$poSlug/shipments/new',
+    getParentRoute: () => applicationPurchaseTrackingRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
@@ -644,10 +665,13 @@ export interface FileRoutesByFullPath {
   '/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/purchase/tracking/$poSlug/shipments/$shipmentSlug': typeof applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute
+  '/purchase/tracking/$poSlug/shipments/new': typeof applicationPurchaseTrackingPoSlugShipmentsNewRoute
   '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
@@ -725,10 +749,13 @@ export interface FileRoutesByTo {
   '/purchase/po/fragrance': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local': typeof applicationPurchasePoLocalIndexRoute
+  '/purchase/tracking/$poSlug': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/qc/handover/$slug': typeof applicationQcHandoverSlugIndexRoute
   '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
   '/qc/issue/$slug': typeof applicationQcIssueSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
+  '/purchase/tracking/$poSlug/shipments/$shipmentSlug': typeof applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute
+  '/purchase/tracking/$poSlug/shipments/new': typeof applicationPurchaseTrackingPoSlugShipmentsNewRoute
   '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/issuance/fg/import': typeof applicationInventoryIssuanceFgImportIndexRoute
@@ -810,10 +837,13 @@ export interface FileRoutesById {
   '/(application)/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/(application)/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/(application)/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/(application)/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/(application)/qc/handover/$slug/': typeof applicationQcHandoverSlugIndexRoute
   '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/(application)/qc/issue/$slug/': typeof applicationQcIssueSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug': typeof applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute
+  '/(application)/purchase/tracking/$poSlug/shipments/new': typeof applicationPurchaseTrackingPoSlugShipmentsNewRoute
   '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/(application)/inventory/issuance/fg/import/': typeof applicationInventoryIssuanceFgImportIndexRoute
@@ -895,10 +925,13 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance/'
     | '/purchase/po/import/'
     | '/purchase/po/local/'
+    | '/purchase/tracking/$poSlug/'
     | '/qc/handover/$slug/'
     | '/qc/incoming/$slug/'
     | '/qc/issue/$slug/'
     | '/suppliers/fragrance/import/'
+    | '/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+    | '/purchase/tracking/$poSlug/shipments/new'
     | '/inventory/fg/stock/import/'
     | '/inventory/fg/stock/summary/'
     | '/inventory/issuance/fg/import/'
@@ -976,10 +1009,13 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance'
     | '/purchase/po/import'
     | '/purchase/po/local'
+    | '/purchase/tracking/$poSlug'
     | '/qc/handover/$slug'
     | '/qc/incoming/$slug'
     | '/qc/issue/$slug'
     | '/suppliers/fragrance/import'
+    | '/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+    | '/purchase/tracking/$poSlug/shipments/new'
     | '/inventory/fg/stock/import'
     | '/inventory/fg/stock/summary'
     | '/inventory/issuance/fg/import'
@@ -1060,10 +1096,13 @@ export interface FileRouteTypes {
     | '/(application)/purchase/po/fragrance/'
     | '/(application)/purchase/po/import/'
     | '/(application)/purchase/po/local/'
+    | '/(application)/purchase/tracking/$poSlug/'
     | '/(application)/qc/handover/$slug/'
     | '/(application)/qc/incoming/$slug/'
     | '/(application)/qc/issue/$slug/'
     | '/(application)/suppliers/fragrance/import/'
+    | '/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+    | '/(application)/purchase/tracking/$poSlug/shipments/new'
     | '/(application)/inventory/fg/stock/import/'
     | '/(application)/inventory/fg/stock/summary/'
     | '/(application)/inventory/issuance/fg/import/'
@@ -1571,6 +1610,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoLocalIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/tracking/$poSlug/': {
+      id: '/(application)/purchase/tracking/$poSlug/'
+      path: '/$poSlug'
+      fullPath: '/purchase/tracking/$poSlug/'
+      preLoaderRoute: typeof applicationPurchaseTrackingPoSlugIndexRouteImport
+      parentRoute: typeof applicationPurchaseTrackingRouteRoute
+    }
     '/(application)/qc/handover/$slug/': {
       id: '/(application)/qc/handover/$slug/'
       path: '/qc/handover/$slug'
@@ -1655,17 +1701,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmStockSummaryIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug': {
+      id: '/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+      path: '/$poSlug/shipments/$shipmentSlug'
+      fullPath: '/purchase/tracking/$poSlug/shipments/$shipmentSlug'
+      preLoaderRoute: typeof applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRouteImport
+      parentRoute: typeof applicationPurchaseTrackingRouteRoute
+    }
+    '/(application)/purchase/tracking/$poSlug/shipments/new': {
+      id: '/(application)/purchase/tracking/$poSlug/shipments/new'
+      path: '/$poSlug/shipments/new'
+      fullPath: '/purchase/tracking/$poSlug/shipments/new'
+      preLoaderRoute: typeof applicationPurchaseTrackingPoSlugShipmentsNewRouteImport
+      parentRoute: typeof applicationPurchaseTrackingRouteRoute
+    }
   }
 }
 
 interface applicationPurchaseTrackingRouteRouteChildren {
   applicationPurchaseTrackingIndexRoute: typeof applicationPurchaseTrackingIndexRoute
+  applicationPurchaseTrackingPoSlugIndexRoute: typeof applicationPurchaseTrackingPoSlugIndexRoute
+  applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute: typeof applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute
+  applicationPurchaseTrackingPoSlugShipmentsNewRoute: typeof applicationPurchaseTrackingPoSlugShipmentsNewRoute
 }
 
 const applicationPurchaseTrackingRouteRouteChildren: applicationPurchaseTrackingRouteRouteChildren =
   {
     applicationPurchaseTrackingIndexRoute:
       applicationPurchaseTrackingIndexRoute,
+    applicationPurchaseTrackingPoSlugIndexRoute:
+      applicationPurchaseTrackingPoSlugIndexRoute,
+    applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute:
+      applicationPurchaseTrackingPoSlugShipmentsShipmentSlugRoute,
+    applicationPurchaseTrackingPoSlugShipmentsNewRoute:
+      applicationPurchaseTrackingPoSlugShipmentsNewRoute,
   }
 
 const applicationPurchaseTrackingRouteRouteWithChildren =
