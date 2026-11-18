@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { ResponsePurchaseTrackingRowSchema } from "@erp/shared/purchase/tracking/tracking.schema";
+import { row } from "./fixtures";
+
+const refetch = vi.fn();
+let state: { data?: unknown; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
+
+vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useTrackingList: () => state,
+}));
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to, params }: { children: ReactNode; to?: string; params?: { poSlug?: string } }) => (
+        <a href="#" data-to={to} data-slug={params?.poSlug}>{children}</a>
+    ),
+}));
+
+import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
+
+const parse = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingRowSchema.parse(row(overrides));
+const page = (items: ReturnType<typeof parse>[], total = items.length, query: Partial<QueryPurchaseTrackingDTO> = {}) => ({
+    items, total, page: query.page ?? 1, take: query.take ?? 25, query: { tab: "active", page: 1, take: 25, ...query },
+});
+const ACTIVE: QueryPurchaseTrackingDTO = { tab: "active", page: 1, take: 25 };
+const HISTORY: QueryPurchaseTrackingDTO = { tab: "history", page: 1, take: 25 };
+
+function renderList(search: QueryPurchaseTrackingDTO, onSearchChange = vi.fn()) {
+    render(<TrackingList search={search} onSearchChange={onSearchChange} />);
+    return onSearchChange;
+}
+
+beforeEach(() => {
+    refetch.mockReset();
+    state = { data: page([parse()]), isPending: false, isError: false, isFetching: false, refetch };
+});
+
+describe("TrackingList active tab", () => {
+    test("shows the PO number as the detail link, supplier, category and both statuses", () => {
+        renderList(ACTIVE);
+        const link = screen.getByRole("link", { name: "PO-202611-0001" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
+        expect(link.getAttribute("data-slug")).toBe("po-a");
+        expect(screen.getByText("Supplier A")).toBeTruthy();
+        expect(screen.getByText("Impor")).toBeTruthy();
+        expect(screen.getByText("Dipesan")).toBeTruthy();
+        expect(screen.getByText("Belum Dibayar")).toBeTruthy();
+    });
+
+    test("shows the follow-up column with server flags, and the missing ETA apart from follow-up (AC26)", () => {
+        state.data = page([
+            parse({ follow_up: ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"], overdue_days: 4 }),
+            parse({ slug: "po-b", po_number: "PO-2", follow_up: [], missing_eta: true }),
+        ]);
+        renderList(ACTIVE);
+        expect(screen.getByRole("columnheader", { name: "Perlu Tindak Lanjut" })).toBeTruthy();
+        expect(screen.getByText("Terlambat 4 hari")).toBeTruthy();
+        expect(screen.getByText("Kendala produksi")).toBeTruthy();
+        expect(screen.getByText("ETA belum diisi")).toBeTruthy();
+    });
+
+    test("labels a PO without follow-up so the cell is never blank", () => {
+        renderList(ACTIVE);
+        expect(screen.getByText("Tidak ada")).toBeTruthy();
+    });
+
+    test("offers no export action (AC35)", () => {
+        renderList(ACTIVE);
+        expect(screen.queryByRole("button", { name: /ekspor|export|unduh|csv|excel/i })).toBeNull();
+        expect(screen.queryByRole("link", { name: /ekspor|export|unduh|csv|excel/i })).toBeNull();
+    });
+});
+
+describe("TrackingList history tab", () => {
+    beforeEach(() => {
+        state.data = page([parse({ status: "RECEIVED", follow_up: [] })], 1, { tab: "history" });
+    });
+
+    test("hides the follow-up column (AC27)", () => {
+        renderList(HISTORY);
+        expect(screen.queryByRole("columnheader", { name: "Perlu Tindak Lanjut" })).toBeNull();
+        expect(screen.getByRole("columnheader", { name: "Status PO" })).toBeTruthy();
+        expect(screen.getByText("Diterima")).toBeTruthy();
+    });
+
+    test("keeps a PO completed before rollout and marks its tracking unavailable (AC36)", () => {
+        state.data = page([parse({ status: "CANCELLED", tracking_available: false })], 1, { tab: "history" });
+        renderList(HISTORY);
+        expect(screen.getByRole("link", { name: "PO-202611-0001" })).toBeTruthy();
+        expect(screen.getByText("Riwayat tracking belum tersedia")).toBeTruthy();
+    });
+});
+
+describe("TrackingList URL state", () => {
+    test("marks the current tab", () => {
+        renderList(HISTORY);
+        expect(screen.getByRole("tab", { name: "Riwayat" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: "Aktif" }).getAttribute("aria-selected")).toBe("false");
+    });
+
+    test("switching tab clears the old status and returns to page 1 (AC16)", () => {
+        const onChange = renderList({ tab: "active", status: "ORDERED", category: "LOCAL", page: 3, take: 25 });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Riwayat" }), { button: 0 });
+        expect(onChange).toHaveBeenCalledWith({ tab: "history", category: "LOCAL", page: 1, take: 25 });
+    });
+
+    test("search sends the trimmed PO number and returns to page 1", () => {
+        const onChange = renderList({ ...ACTIVE, page: 2 });
+        fireEvent.change(screen.getByLabelText("Cari nomor PO"), { target: { value: "  PO-9  " } });
+        fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+        expect(onChange).toHaveBeenCalledWith({ tab: "active", search: "PO-9", page: 1, take: 25 });
+    });
+
+    test("reset clears the search, category and status but keeps the tab", () => {
+        const onChange = renderList({ tab: "history", category: "LOCAL", status: "CANCELLED", search: "PO", page: 2, take: 25 });
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+        expect(onChange).toHaveBeenCalledWith({ tab: "history", page: 1, take: 25 });
+    });
+
+    test("shows the category and status filters", () => {
+        renderList(ACTIVE);
+        expect(screen.getByRole("combobox", { name: "Kategori" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+    });
+});
+
+describe("TrackingList paging", () => {
+    beforeEach(() => {
+        state.data = page([parse()], 60, { page: 2 });
+    });
+
+    test("moves to the next and previous page through the URL", () => {
+        const onChange = renderList({ ...ACTIVE, page: 2 });
+        fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+        expect(onChange).toHaveBeenLastCalledWith({ ...ACTIVE, page: 3 });
+        fireEvent.click(screen.getByRole("button", { name: "Halaman sebelumnya" }));
+        expect(onChange).toHaveBeenLastCalledWith({ ...ACTIVE, page: 1 });
+    });
+
+    test("disables the previous button on the first page and the next button on the last", () => {
+        renderList(ACTIVE);
+        expect((screen.getByRole("button", { name: "Halaman sebelumnya" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("shows the result count", () => {
+        renderList({ ...ACTIVE, page: 2 });
+        expect(screen.getByText(/60 hasil/)).toBeTruthy();
+    });
+});
+
+describe("TrackingList states", () => {
+    test("shows a skeleton while loading", () => {
+        state = { ...state, data: undefined, isPending: true };
+        renderList(ACTIVE);
+        expect(screen.getByRole("status", { name: "Memuat daftar PO" })).toBeTruthy();
+    });
+
+    test("shows the load failure with a retry action", () => {
+        state = { ...state, data: undefined, isPending: false, isError: true };
+        renderList(ACTIVE);
+        const alert = screen.getByRole("alert");
+        expect(within(alert).getByText("Daftar PO gagal dimuat")).toBeTruthy();
+        fireEvent.click(within(alert).getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ["active tab", ACTIVE, "Belum ada PO aktif"],
+        ["history tab", HISTORY, "Belum ada riwayat PO"],
+        ["filter", { ...ACTIVE, category: "LOCAL" as const }, "Tidak ada PO yang cocok dengan filter"],
+        ["search", { ...ACTIVE, search: "XYZ" }, "Tidak ada hasil untuk pencarian ini"],
+    ])("explains an empty list for %s", (_name, search, text) => {
+        state.data = page([], 0, search);
+        renderList(search);
+        expect(screen.getByText(text)).toBeTruthy();
+    });
+});

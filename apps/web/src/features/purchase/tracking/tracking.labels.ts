@@ -1,0 +1,26 @@
+import type {
+    PURCHASE_TRACKING_FOLLOW_UP,
+    QueryPurchaseTrackingDTO,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+
+export type TrackingFollowUp = (typeof PURCHASE_TRACKING_FOLLOW_UP)[number];
+
+export const TRACKING_TAB_LABELS: Record<QueryPurchaseTrackingDTO["tab"], string> = {
+    active: "Aktif",
+    history: "Riwayat",
+};
+
+/** Follow-up flags come from the server. The overdue label adds the server-computed day count. */
+export function trackingFollowUpLabel(flag: TrackingFollowUp, overdueDays: number | null): string {
+    switch (flag) {
+        case "OVERDUE_ARRIVAL":
+            return overdueDays === null ? "Terlambat" : `Terlambat ${overdueDays} hari`;
+        case "PRODUCTION_BLOCKER":
+            return "Kendala produksi";
+        case "EXCESS_SHIPPED":
+            return "Pengiriman melebihi pesanan";
+    }
+}
+
+export const TRACKING_MISSING_ETA_LABEL = "ETA belum diisi";
+export const TRACKING_UNAVAILABLE_LABEL = "Riwayat tracking belum tersedia";

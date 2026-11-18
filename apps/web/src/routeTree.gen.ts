@@ -50,6 +50,7 @@ import { Route as applicationOutletSalesUploadRouteImport } from './app/(applica
 import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
+import { Route as applicationPurchaseTrackingIndexRouteImport } from './app/(application)/purchase/tracking/index'
 import { Route as applicationQcHandoverIndexRouteImport } from './app/(application)/qc/handover/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
@@ -327,6 +328,12 @@ const applicationPurchasePoIndexRoute =
     path: '/purchase/po/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchaseTrackingIndexRoute =
+  applicationPurchaseTrackingIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => applicationPurchaseTrackingRouteRoute,
+  } as any)
 const applicationQcHandoverIndexRoute =
   applicationQcHandoverIndexRouteImport.update({
     id: '/qc/handover/',
@@ -570,7 +577,7 @@ const applicationInventoryRmStockSummaryIndexRoute =
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
-  '/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
+  '/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
@@ -608,6 +615,7 @@ export interface FileRoutesByFullPath {
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
+  '/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
   '/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/qc/issue/': typeof applicationQcIssueIndexRoute
@@ -652,7 +660,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
-  '/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/rm': typeof applicationForecastRmRoute
@@ -689,6 +696,7 @@ export interface FileRoutesByTo {
   '/outlet/stock': typeof applicationOutletStockIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
+  '/purchase/tracking': typeof applicationPurchaseTrackingIndexRoute
   '/qc/handover': typeof applicationQcHandoverIndexRoute
   '/qc/incoming': typeof applicationQcIncomingIndexRoute
   '/qc/issue': typeof applicationQcIssueIndexRoute
@@ -735,7 +743,7 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
-  '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
+  '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
   '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
@@ -773,6 +781,7 @@ export interface FileRoutesById {
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
+  '/(application)/purchase/tracking/': typeof applicationPurchaseTrackingIndexRoute
   '/(application)/qc/handover/': typeof applicationQcHandoverIndexRoute
   '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/(application)/qc/issue/': typeof applicationQcIssueIndexRoute
@@ -857,6 +866,7 @@ export interface FileRouteTypes {
     | '/outlet/stock/'
     | '/purchase/draft/'
     | '/purchase/po/'
+    | '/purchase/tracking/'
     | '/qc/handover/'
     | '/qc/incoming/'
     | '/qc/issue/'
@@ -901,7 +911,6 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/'
-    | '/purchase/tracking'
     | '/forecast/discontinue'
     | '/forecast/others'
     | '/forecast/rm'
@@ -938,6 +947,7 @@ export interface FileRouteTypes {
     | '/outlet/stock'
     | '/purchase/draft'
     | '/purchase/po'
+    | '/purchase/tracking'
     | '/qc/handover'
     | '/qc/incoming'
     | '/qc/issue'
@@ -1021,6 +1031,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/stock/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
+    | '/(application)/purchase/tracking/'
     | '/(application)/qc/handover/'
     | '/(application)/qc/incoming/'
     | '/(application)/qc/issue/'
@@ -1357,6 +1368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/tracking/': {
+      id: '/(application)/purchase/tracking/'
+      path: '/'
+      fullPath: '/purchase/tracking/'
+      preLoaderRoute: typeof applicationPurchaseTrackingIndexRouteImport
+      parentRoute: typeof applicationPurchaseTrackingRouteRoute
+    }
     '/(application)/qc/handover/': {
       id: '/(application)/qc/handover/'
       path: '/qc/handover'
@@ -1640,6 +1658,21 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface applicationPurchaseTrackingRouteRouteChildren {
+  applicationPurchaseTrackingIndexRoute: typeof applicationPurchaseTrackingIndexRoute
+}
+
+const applicationPurchaseTrackingRouteRouteChildren: applicationPurchaseTrackingRouteRouteChildren =
+  {
+    applicationPurchaseTrackingIndexRoute:
+      applicationPurchaseTrackingIndexRoute,
+  }
+
+const applicationPurchaseTrackingRouteRouteWithChildren =
+  applicationPurchaseTrackingRouteRoute._addFileChildren(
+    applicationPurchaseTrackingRouteRouteChildren,
+  )
+
 interface applicationForecastRecipeRouteChildren {
   applicationForecastRecipeImportRoute: typeof applicationForecastRecipeImportRoute
   applicationForecastRecipeIndexRoute: typeof applicationForecastRecipeIndexRoute
@@ -1661,7 +1694,7 @@ const applicationForecastRecipeRouteWithChildren =
 
 interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
-  applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRoute
+  applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRouteWithChildren
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
   applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
@@ -1740,7 +1773,8 @@ interface applicationRouteRouteChildren {
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
-  applicationPurchaseTrackingRouteRoute: applicationPurchaseTrackingRouteRoute,
+  applicationPurchaseTrackingRouteRoute:
+    applicationPurchaseTrackingRouteRouteWithChildren,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
   applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
