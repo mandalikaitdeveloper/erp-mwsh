@@ -30,7 +30,7 @@ Add `apps/web/public/favicon-staging.svg` (orange) and `favicon-development.svg`
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: agy:gemini-4-hydrogen-high (updated from agy:claude-sonnet-5-5-high per user choice 2026-11-18)
-- Code reviewer: none (Fast tier, flow §2.0). User request 2026-11-18: CODE r1 by `claude-code:claude-opus-5-5`, then CODE r2 by `codex:gpt-6.1-sol` (effort high) on the fix delta (`gpt-6.2-sol` was refused: `model_not_found` for a ChatGPT account)
+- Code reviewer: none (Fast tier, flow §2.0). On user request (2026-11-18), `claude-code:claude-opus-5-5` ran CODE r1. `codex:gpt-6.1-sol` (effort high) ran CODE r2 and r3 on the fix deltas. Codex refused `gpt-6.2-sol` with `model_not_found` for a ChatGPT account.
 - Review cap: 0 (Fast); 2 rounds on user request
 - Finish: stop before push
 - Team mode: solo
@@ -48,6 +48,8 @@ Add `apps/web/public/favicon-staging.svg` (orange) and `favicon-development.svg`
 | review-fix | r1 F3, F5, F7 | claude-code:claude-opus-5-5 | `14ab37121` → `d1db91b36` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | FS05 lists `VITE_APP_ENV`; ADR 0004 update and consequence; r1 record with dispositions; lesson L193 |
 | review-fix | r1 F1 | claude-code:claude-opus-5-5 | `d1db91b36` | browser check, see Record → Browser evidence | - | Staging build, production build, and `vite dev` checked in the browser pane |
 | verify | final | claude-code:claude-opus-5-5 | `d1db91b36` | Record → Verify | 0 | gate, `test:ui`, `build`, `check:security`, parity all green |
+| review | CODE r2 | codex:gpt-6.1-sol (high) | `676f0ee1d` | `codex exec -s read-only` on delta `1c2d4df6c..676f0ee1d` | 0 | APPROVED; F1–F7 checked; 2 low (F8, F9); `docs/reviews/2026-11-18-env-favicon-marker-code-branch-r2.md` |
+| review-fix | r2 F8, F9 | claude-code:claude-opus-5-5 | `676f0ee1d` → this commit | `bun run check:security -- --base 732cf3aaf --head HEAD`; `git diff --check` | 0 | Security evidence `Re-review` line updated; two plan sentences split |
 
 ## Record
 
@@ -70,7 +72,7 @@ Run from the repo root after `bun run --cwd apps/api build` (L024: a new worktre
 - Staging build: a temporary gitignored `apps/web/.env.production.local` held `VITE_APP_ENV=staging` (the L028 path). `vite build` passed, and `.output/server/index.mjs` served it on :3002.
   The SSR HTML and the client DOM both had `<title>[STAGING] ERP — Dashboard</title>` and one icon link, `/favicon-staging.svg` (no `favicon.ico`).
   `/favicon-staging.svg` returned 200 `image/svg+xml`. After the user signed in, the topbar showed the `Staging` badge (`data-env="staging"`), background `rgb(138, 89, 0)`, white text (contrast about 6:1).
-  At 375 px width the badge sat at x 251–319, the header kept 56 px, the page had no horizontal scroll, and the page title stayed visible.
+  At 375 px width the badge sat at x 251–319, and the header kept 56 px. The page had no horizontal scroll, and the page title stayed visible.
 - Production build (env file removed): the SSR HTML had `<title>ERP — Dashboard</title>`, `/favicon.ico` (48x48), and `/favicon.svg`.
 - `vite dev` with an empty `VITE_APP_ENV`: the title was `[DEV] ERP — Dashboard`, with one icon link `/favicon-development.svg` (200 `image/svg+xml`). Only the login page was checked in dev; `environment-badge.test.tsx` covers the missing dev badge.
 - Not checked: `erp-staging-web` itself, the signed-in dev topbar, and the favicon pixels in a browser tab strip (the pane shows no tab strip).

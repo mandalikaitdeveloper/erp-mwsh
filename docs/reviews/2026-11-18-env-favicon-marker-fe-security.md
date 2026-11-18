@@ -7,7 +7,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/lib/app-env.ts, apps/web/src/types/env.d.ts, apps/web/src/components/layout/environment-badge.tsx, apps/web/src/components/layout/topbar.tsx, apps/web/src/app/__root.tsx
 Findings: none. No high, medium, or low finding.
 Remediation: not needed
-Re-review: security-quality: PASS (13 changed files, 1 security scope(s))
+Re-review: security-quality: PASS (18 changed files, 1 security scope(s)) at the CODE r2 fix commit (r2 F8)
 Status: PASS
 
 ## Entry points reviewed: 2
