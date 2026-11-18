@@ -283,15 +283,20 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
 
     test("AC34 and a completed PO: 409 PO_NOT_EDITABLE for cancelled, 422 REASON_REQUIRED for completed without a reason", async () => {
         const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
-        const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const completed = await seedTrackingPo({ quantities: [100, 100], status: "RECEIVED" });
+        await seedProduction(completed, 0, { stage: "WAITING" });
 
         const rejected = await send(tokens.writer, "PUT", `/${cancelled.po_slug}/items/${cancelled.po_item_slugs[0]}/production`, productionBody({ reason: "x" }));
         expect(rejected.status).toBe(409);
         expect(await errorBody(rejected)).toMatchObject({ code: "PO_NOT_EDITABLE" });
-        const noReason = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody());
+        const noReason = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1 }));
         expect(noReason.status).toBe(422);
         expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED" });
-        expect((await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ reason: "Koreksi tahap" }))).status).toBe(200);
+        expect((await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1, reason: "Koreksi tahap" }))).status).toBe(200);
+        // C1: a first progress record on a completed PO is not a correction.
+        const first = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[1]}/production`, productionBody({ reason: "Catat tahap" }));
+        expect(first.status).toBe(409);
+        expect(await errorBody(first)).toMatchObject({ code: "PO_NOT_EDITABLE" });
     });
 });
 

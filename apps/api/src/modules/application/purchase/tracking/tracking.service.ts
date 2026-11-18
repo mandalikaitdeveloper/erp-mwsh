@@ -399,10 +399,15 @@ const runSetProduction = async (
         }),
         parse: (stored) => ResponsePurchaseTrackingProductionSchema.parse(stored),
         run: async (tx, po, identity) => {
-            assertEditable(po, { allowCompleted: true, reason });
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
             const item = await tx.purchaseOrderItem.findFirst({ where: { slug: poItemSlug, po_id: po.id }, select: { id: true, slug: true } });
             if (!item) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
             const existing = await tx.purchaseTrackingProduction.findUnique({ where: { po_item_id: item.id } });
+            if (po.status === "RECEIVED") {
+                // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
+                if (!existing) throw notEditable();
+                if (!reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
             const row = existing
                 ? await tx.purchaseTrackingProduction.update({

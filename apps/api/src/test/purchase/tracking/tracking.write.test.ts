@@ -142,10 +142,12 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
         const draft = await seedTrackingPo({ quantities: [100], status: "DRAFT" });
 
-        await expect(trackingService.setProduction(completed.po_slug, completed.po_item_slugs[0]!, production(), WRITER))
+        await seedProduction(completed, 0, { stage: "WAITING" });
+
+        await expect(trackingService.setProduction(completed.po_slug, completed.po_item_slugs[0]!, production({ expected_revision: 1 }), WRITER))
             .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const corrected = await trackingService.setProduction(completed.po_slug, completed.po_item_slugs[0]!, production({ reason: "Tahap salah dicatat" }), WRITER);
-        expect(corrected.production.revision).toBe(1);
+        const corrected = await trackingService.setProduction(completed.po_slug, completed.po_item_slugs[0]!, production({ expected_revision: 1, reason: "Tahap salah dicatat" }), WRITER);
+        expect(corrected.production.revision).toBe(2);
         expect((await changes(completed.po_id))[0]).toMatchObject({ reason: "Tahap salah dicatat" });
 
         await expect(trackingService.setProduction(cancelled.po_slug, cancelled.po_item_slugs[0]!, production({ reason: "x" }), WRITER))
@@ -153,6 +155,34 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         await expect(trackingService.setProduction(draft.po_slug, draft.po_item_slugs[0]!, production(), WRITER))
             .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
         expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: { in: [cancelled.po_id, draft.po_id] } } })).toBe(0);
+    });
+
+    test("C1 (BR20): a completed PO corrects existing progress only; a first progress command answers 409 PO_NOT_EDITABLE", async () => {
+        const completed = await seedTrackingPo({ quantities: [100, 100], status: "RECEIVED" });
+        await seedProduction(completed, 0, { stage: "WAITING" });
+        const item = completed.po_item_slugs[1]!;
+
+        for (const reason of [undefined, "Catat tahap pertama"]) {
+            await expect(trackingService.setProduction(completed.po_slug, item, production({ ...(reason && { reason }) }), WRITER))
+                .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        }
+
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: completed.po_id } })).toBe(1);
+        expect(await changes(completed.po_id)).toHaveLength(0);
+        // The existing record is still corrected with a reason, and an active PO still creates progress.
+        const corrected = await trackingService.setProduction(completed.po_slug, completed.po_item_slugs[0]!, production({ expected_revision: 1, stage: "READY_TO_SHIP", reason: "Koreksi" }), WRITER);
+        expect(corrected.production).toMatchObject({ stage: "READY_TO_SHIP", revision: 2 });
+        const active = await seedTrackingPo({ quantities: [100] });
+        expect((await trackingService.setProduction(active.po_slug, active.po_item_slugs[0]!, production(), WRITER)).production.revision).toBe(1);
+    });
+
+    test("a committed first command replays after the PO completes", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const body = production({ stage: "WAITING" });
+        const first = await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, body, WRITER);
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "RECEIVED" } });
+
+        expect(await trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, body, WRITER)).toEqual({ production: first.production, replayed: true });
     });
 
     test("a PO Item of another PO and a missing item answer 404", async () => {
