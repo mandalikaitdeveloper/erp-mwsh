@@ -21,7 +21,9 @@ export function parseTrackingSearch(search: unknown): QueryPurchaseTrackingDTO {
     const picked: Record<string, unknown> = {};
     for (const key of Object.keys(shape) as (keyof typeof shape)[]) {
         if (record[key] === undefined) continue;
-        const result = shape[key].safeParse(record[key]);
+        // The router reads `?search=123` as a number; the search term is text.
+        const raw = key === "search" && typeof record[key] === "number" ? String(record[key]) : record[key];
+        const result = shape[key].safeParse(raw);
         if (result.success && result.data !== undefined) picked[key] = result.data;
     }
     const tab = picked.tab === "history" ? "history" : "active";

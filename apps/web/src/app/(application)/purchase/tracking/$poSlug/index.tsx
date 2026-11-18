@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 
 function TrackingDetailPage() {
     const { poSlug } = Route.useParams();
@@ -9,8 +10,11 @@ function TrackingDetailPage() {
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
-    // A failed prefetch does not throw: the page shows its own error and retry state.
-    loader: ({ context, params }) => context.queryClient.prefetchQuery(trackingQueries.detail(params.poSlug)),
+    loader: ({ context, params }) => {
+        const scope = trackingAuthScopeFromStore(context.store);
+        if (scope === "") return;
+        return context.queryClient.query(trackingQueries.detail(scope, params.poSlug));
+    },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,
     component: TrackingDetailPage,

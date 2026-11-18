@@ -1,9 +1,12 @@
 /** @vitest-environment jsdom */
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { ApiClientError } from "@/lib/api";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
 
 const listMock = vi.fn();
 const detailMock = vi.fn();
@@ -37,28 +40,45 @@ import {
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
 
+const user = (id: string, permissions = ["purchase:tracking:read", "purchase:po:import:read"]): AuthUser => ({
+    id,
+    email: `${id}@test.local`,
+    status: "ACTIVE",
+    role: "STAFF",
+    permissions,
+    profile: { first_name: "Mika", last_name: null, photo: null },
+});
+
 let queryClient: QueryClient;
+let store: ReturnType<typeof createStore>;
 function wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    return <Provider store={store}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></Provider>;
 }
+
+const ACTIVE = { tab: "active" as const, page: 1, take: 25 };
+const page = (slug: string) => ({ items: [{ slug }], total: 1, page: 1, take: 25, query: ACTIVE });
+const KEY_PATTERN = /^[0-9a-f-]{36}$/;
+const keysOf = (mock: ReturnType<typeof vi.fn>, index: number) => mock.mock.calls.map((call) => (call[index] as { idempotency_key: string }).idempotency_key);
 
 beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock]) {
-        mock.mockReset();
-    }
+    store = createStore();
+    store.set(currentUserAtom, user("a"));
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock]) mock.mockReset();
+});
+afterEach(() => {
+    vi.restoreAllMocks();
 });
 
 describe("tracking read hooks", () => {
-    test("useTrackingList sends the exact query", async () => {
-        const page = { items: [], total: 0, page: 1, take: 25, query: { tab: "active", page: 1, take: 25 } };
-        listMock.mockResolvedValueOnce(page);
-        const { result } = renderHook(() => useTrackingList({ tab: "active", page: 1, take: 25 }), { wrapper });
+    test("useTrackingList sends the exact query once", async () => {
+        listMock.mockResolvedValueOnce(page("po-a"));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(listMock).toHaveBeenCalledWith({ tab: "active", page: 1, take: 25 });
+        expect(listMock.mock.calls).toEqual([[ACTIVE]]);
     });
 
-    test("useTrackingDetail, shipments and changes read by PO slug", async () => {
+    test("detail, shipments and changes read by PO slug", async () => {
         detailMock.mockResolvedValueOnce({ slug: "po-a" });
         shipmentsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 10 });
         changesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 });
@@ -66,69 +86,139 @@ describe("tracking read hooks", () => {
         const ships = renderHook(() => useTrackingShipments("po-a", { page: 1, take: 10 }), { wrapper });
         const changes = renderHook(() => useTrackingChanges("po-a", { page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(detail.result.current.isSuccess && ships.result.current.isSuccess && changes.result.current.isSuccess).toBe(true));
-        expect(detailMock).toHaveBeenCalledWith("po-a");
-        expect(shipmentsMock).toHaveBeenCalledWith("po-a", { page: 1, take: 10 });
-        expect(changesMock).toHaveBeenCalledWith("po-a", { page: 1, take: 25 });
+        expect(detailMock.mock.calls).toEqual([["po-a"]]);
+        expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }]]);
+        expect(changesMock.mock.calls).toEqual([["po-a", { page: 1, take: 25 }]]);
     });
 
-    test("useTrackingShipment does not fetch without a shipment slug", () => {
-        const { result } = renderHook(() => useTrackingShipment("po-a", undefined), { wrapper });
-        expect(result.current.fetchStatus).toBe("idle");
-        expect(shipmentMock).not.toHaveBeenCalled();
-    });
-
-    test("useTrackingShipment fetches when the slug is set", async () => {
+    test("useTrackingShipment stays idle without a slug and fetches with one", async () => {
+        const idle = renderHook(() => useTrackingShipment("po-a", undefined), { wrapper });
+        expect(idle.result.current.fetchStatus).toBe("idle");
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
-        const { result } = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        const live = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        await waitFor(() => expect(live.result.current.isSuccess).toBe(true));
+        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
+    });
+
+    test("runs no query without a session", () => {
+        store.set(currentUserAtom, null);
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        expect(result.current.fetchStatus).toBe("idle");
+        expect(listMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("account and act-as isolation (AC7, AC20)", () => {
+    test("another account never reads the rows cached for the first account", async () => {
+        listMock.mockResolvedValueOnce(page("po-of-a"));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-a"));
+
+        listMock.mockResolvedValueOnce(page("po-of-b"));
+        act(() => { store.set(currentUserAtom, user("b")); });
+        expect(result.current.data).toBeUndefined();
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-b"));
+        expect(listMock).toHaveBeenCalledTimes(2);
+    });
+
+    test("a change of effective grants for the same account starts from an empty cache", async () => {
+        detailMock.mockResolvedValueOnce({ slug: "po-a", capabilities: { can_write: true } });
+        const { result } = renderHook(() => useTrackingDetail("po-a"), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(shipmentMock).toHaveBeenCalledWith("po-a", "ship-a");
+        detailMock.mockResolvedValueOnce({ slug: "po-a", capabilities: { can_write: false } });
+        act(() => { store.set(currentUserAtom, user("a", ["purchase:tracking:read", "purchase:po:local:read"])); });
+        expect(result.current.data).toBeUndefined();
+        await waitFor(() => expect(result.current.data).toMatchObject({ capabilities: { can_write: false } }));
+    });
+
+    test("a result that finishes after the identity changed is not shown to the new identity", async () => {
+        let resolveOld: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        listMock.mockResolvedValueOnce(page("po-of-b"));
+        act(() => { store.set(currentUserAtom, user("b")); });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-b"));
+
+        await act(async () => { resolveOld(page("po-of-a")); });
+        expect(result.current.data?.items[0]?.slug).toBe("po-of-b");
+    });
+
+    test("a changed list filter or PO shows no rows of the previous request", async () => {
+        listMock.mockResolvedValueOnce(page("active-po"));
+        const { result, rerender } = renderHook(({ query }) => useTrackingList(query), { wrapper, initialProps: { query: ACTIVE } });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("active-po"));
+        listMock.mockImplementationOnce(() => new Promise(() => undefined));
+        rerender({ query: { ...ACTIVE, tab: "history" as const } });
+        expect(result.current.data).toBeUndefined();
+        expect(result.current.isPlaceholderData).toBe(false);
     });
 });
 
 describe("useFormTrackingProduction", () => {
     const body = { expected_revision: 0, stage: "WAITING" as const };
+    const vars = { poSlug: "po-a", poItemSlug: "item-a", body };
 
-    test("adds an idempotency key and invalidates all tracking queries on success", async () => {
+    test("sends a lazily created key and invalidates all tracking queries on success", async () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
         setProductionMock.mockResolvedValueOnce({ revision: 1 });
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }));
-        const [poSlug, poItemSlug, sent] = setProductionMock.mock.calls[0] as [string, string, Record<string, unknown>];
-        expect([poSlug, poItemSlug]).toEqual(["po-a", "item-a"]);
-        expect(sent).toMatchObject({ ...body, idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+        renderHook(() => useFormTrackingProduction(), { wrapper });
+        expect(uuid).not.toHaveBeenCalled();
+        await act(() => result.current.mutateAsync(vars));
+        expect(uuid).toHaveBeenCalledTimes(1);
+        expect(setProductionMock.mock.calls).toEqual([["po-a", "item-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
         expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
+    });
+
+    test("does not create a key on re-render", () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        const { rerender } = renderHook(() => useFormTrackingProduction(), { wrapper });
+        rerender();
+        rerender();
+        expect(uuid).not.toHaveBeenCalled();
     });
 
     test("reuses the key for a retry of the same payload after a network error", async () => {
         setProductionMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
         setProductionMock.mockResolvedValueOnce({ revision: 1 });
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => {
-            await result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }).catch(() => undefined);
-        });
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }));
-        const keys = setProductionMock.mock.calls.map((call) => (call[2] as { idempotency_key: string }).idempotency_key);
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(() => result.current.mutateAsync(vars));
+        const keys = keysOf(setProductionMock, 2);
+        expect(keys).toHaveLength(2);
         expect(keys[0]).toBe(keys[1]);
+    });
+
+    test("keeps the key after a failed save with unchanged input, and rotates it when the revision changes", async () => {
+        setProductionMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
+        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync({ ...vars, body: { ...body, expected_revision: 1 } }).catch(() => undefined); });
+        const keys = keysOf(setProductionMock, 2);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
     });
 
     test("uses a new key when the payload changes", async () => {
         setProductionMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
         setProductionMock.mockResolvedValueOnce({ revision: 1 });
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => {
-            await result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }).catch(() => undefined);
-        });
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body: { ...body, stage: "IN_PRODUCTION" } }));
-        const keys = setProductionMock.mock.calls.map((call) => (call[2] as { idempotency_key: string }).idempotency_key);
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(() => result.current.mutateAsync({ ...vars, body: { ...body, stage: "IN_PRODUCTION" } }));
+        const keys = keysOf(setProductionMock, 2);
         expect(keys[0]).not.toBe(keys[1]);
     });
 
     test("renews the key after success", async () => {
         setProductionMock.mockResolvedValue({ revision: 1 });
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }));
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }));
-        const keys = setProductionMock.mock.calls.map((call) => (call[2] as { idempotency_key: string }).idempotency_key);
+        await act(() => result.current.mutateAsync(vars));
+        await act(() => result.current.mutateAsync(vars));
+        const keys = keysOf(setProductionMock, 2);
         expect(keys[0]).not.toBe(keys[1]);
     });
 
@@ -136,11 +226,9 @@ describe("useFormTrackingProduction", () => {
         setProductionMock.mockRejectedValueOnce(new ApiClientError(409, "Konflik", { success: false, code: "IDEMPOTENCY_CONFLICT" }));
         setProductionMock.mockResolvedValueOnce({ revision: 1 });
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => {
-            await result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }).catch(() => undefined);
-        });
-        await act(() => result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }));
-        const keys = setProductionMock.mock.calls.map((call) => (call[2] as { idempotency_key: string }).idempotency_key);
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(() => result.current.mutateAsync(vars));
+        const keys = keysOf(setProductionMock, 2);
         expect(keys[0]).not.toBe(keys[1]);
     });
 
@@ -148,50 +236,105 @@ describe("useFormTrackingProduction", () => {
         setProductionMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
-        await act(async () => {
-            await result.current.mutateAsync({ poSlug: "po-a", poItemSlug: "item-a", body }).catch(() => undefined);
-        });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
         expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    test("an older command that finishes after a newer one started does not release the newer key", async () => {
+        let resolveA: (value: unknown) => void = () => undefined;
+        setProductionMock.mockImplementationOnce(() => new Promise((resolve) => { resolveA = resolve; }));
+        setProductionMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+        setProductionMock.mockResolvedValueOnce({ revision: 2 });
+        const { result } = renderHook(() => useFormTrackingProduction(), { wrapper });
+        const a = { ...vars, body: { ...body, stage: "WAITING" as const } };
+        const b = { ...vars, body: { ...body, stage: "IN_PRODUCTION" as const } };
+        let pendingA: Promise<unknown> = Promise.resolve();
+        act(() => { pendingA = result.current.mutateAsync(a).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(b).catch(() => undefined); });
+        await act(async () => { resolveA({ revision: 1 }); await pendingA; });
+        await act(() => result.current.mutateAsync(b));
+        const keys = keysOf(setProductionMock, 2);
+        expect(keys).toHaveLength(3);
+        expect(keys[0]).not.toBe(keys[1]);
+        // B was sent twice with the same payload: the retry keeps B's key although A succeeded in between.
+        expect(keys[2]).toBe(keys[1]);
     });
 });
 
 describe("useFormTrackingShipment", () => {
-    test("create adds a key and invalidates tracking queries", async () => {
+    const createBody = { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] };
+    const updateVars = { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } };
+
+    test("create sends a key and invalidates tracking queries", async () => {
         createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        const body = { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] };
-        await act(() => result.current.create.mutateAsync({ poSlug: "po-a", body }));
-        expect(createShipmentMock).toHaveBeenCalledWith("po-a", { ...body, idempotency_key: expect.any(String) });
+        await act(() => result.current.create.mutateAsync({ poSlug: "po-a", body: createBody }));
+        expect(createShipmentMock.mock.calls).toEqual([["po-a", { ...createBody, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
         expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
     });
 
-    test("update sends the revision and a key", async () => {
-        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+    test("create reuses the key for a retry, rotates it after success and after a changed payload", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-b" });
+        createShipmentMock.mockResolvedValueOnce({ slug: "ship-c" });
         const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        const body = { expected_revision: 1, eta_date: "2026-12-01" };
-        await act(() => result.current.update.mutateAsync({ poSlug: "po-a", shipmentSlug: "ship-a", body }));
-        expect(updateShipmentMock).toHaveBeenCalledWith("po-a", "ship-a", { ...body, idempotency_key: expect.any(String) });
+        const vars = { poSlug: "po-a", body: createBody };
+        await act(async () => { await result.current.create.mutateAsync(vars).catch(() => undefined); });
+        await act(() => result.current.create.mutateAsync(vars));
+        await act(() => result.current.create.mutateAsync(vars));
+        await act(() => result.current.create.mutateAsync({ poSlug: "po-a", body: { ...createBody, reference: "BL-2" } }));
+        const keys = keysOf(createShipmentMock, 1);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
+        expect(keys[3]).not.toBe(keys[2]);
+    });
+
+    test("update sends the revision and a key, reuses it for a retry and renews it after success", async () => {
+        updateShipmentMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 3 });
+        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
+        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
+        await act(() => result.current.update.mutateAsync(updateVars));
+        await act(() => result.current.update.mutateAsync(updateVars));
+        expect(updateShipmentMock.mock.calls[0]).toEqual(["po-a", "ship-a", { expected_revision: 1, eta_date: "2026-12-01", idempotency_key: expect.stringMatching(KEY_PATTERN) }]);
+        const keys = keysOf(updateShipmentMock, 2);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
+    });
+
+    test("update and create keep separate keys", async () => {
+        createShipmentMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
+        updateShipmentMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
+        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
+        await act(async () => { await result.current.create.mutateAsync({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
+        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
+        expect(keysOf(createShipmentMock, 1)[0]).not.toBe(keysOf(updateShipmentMock, 2)[0]);
     });
 
     test("update keeps the cache on STALE_VERSION", async () => {
         updateShipmentMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
         const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        await act(async () => {
-            await result.current.update
-                .mutateAsync({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, reference: "X" } })
-                .catch(() => undefined);
-        });
+        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
         expect(invalidate).not.toHaveBeenCalled();
     });
 });
 
 describe("useRefreshTracking", () => {
-    test("invalidates every tracking query", async () => {
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    test("refetches the active tracking queries and rejects when one fails", async () => {
+        detailMock.mockResolvedValueOnce({ slug: "po-a" });
+        const detail = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
         const { result } = renderHook(() => useRefreshTracking(), { wrapper });
+
+        detailMock.mockResolvedValueOnce({ slug: "po-a", fresh: true });
         await act(() => result.current());
-        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
+        expect(detailMock).toHaveBeenCalledTimes(2);
+
+        detailMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+        await expect(act(() => result.current())).rejects.toBeInstanceOf(ApiClientError);
     });
 });

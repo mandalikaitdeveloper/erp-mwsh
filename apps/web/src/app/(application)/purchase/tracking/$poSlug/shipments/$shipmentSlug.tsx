@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 
 function EditShipmentPage() {
     const { poSlug, shipmentSlug } = Route.useParams();
@@ -9,11 +10,14 @@ function EditShipmentPage() {
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug")({
-    loader: ({ context, params }) =>
-        Promise.all([
-            context.queryClient.prefetchQuery(trackingQueries.detail(params.poSlug)),
-            context.queryClient.prefetchQuery(trackingQueries.shipment(params.poSlug, params.shipmentSlug)),
-        ]),
+    loader: ({ context, params }) => {
+        const scope = trackingAuthScopeFromStore(context.store);
+        if (scope === "") return;
+        return Promise.all([
+            context.queryClient.query(trackingQueries.detail(scope, params.poSlug)),
+            context.queryClient.query(trackingQueries.shipment(scope, params.poSlug, params.shipmentSlug)),
+        ]);
+    },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,
     component: EditShipmentPage,

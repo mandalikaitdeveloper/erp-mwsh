@@ -1,4 +1,5 @@
-import { apiFetch } from "@/lib/api";
+import type { ZodType } from "zod";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import {
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
@@ -28,6 +29,15 @@ const poPath = (poSlug: string): string => `${BASE}/${encodeURIComponent(poSlug)
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
+export const INVALID_RESPONSE_MESSAGE = "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator.";
+
+/** A response that breaks the contract is a generic API error. Validation details stay out of the UI. */
+function readResponse<T>(schema: ZodType<T>, response: unknown): T {
+    const parsed = schema.safeParse(response);
+    if (!parsed.success) throw new ApiClientError(500, INVALID_RESPONSE_MESSAGE);
+    return parsed.data;
+}
+
 export const list = async (query: QueryPurchaseTrackingDTO): Promise<ResponsePurchaseTrackingListDTO> => {
     const parsed = QueryPurchaseTrackingSchema.parse(query);
     const searchParams: QueryParams = {
@@ -38,29 +48,25 @@ export const list = async (query: QueryPurchaseTrackingDTO): Promise<ResponsePur
         page: parsed.page,
         take: parsed.take,
     };
-    return apiFetch<ResponsePurchaseTrackingListDTO>(BASE, { searchParams }).then((response) =>
-        ResponsePurchaseTrackingListSchema.parse(response),
-    );
+    return readResponse(ResponsePurchaseTrackingListSchema, await apiFetch<unknown>(BASE, { searchParams }));
 };
 
-export const detail = (poSlug: string): Promise<ResponsePurchaseTrackingDetailDTO> =>
-    apiFetch<ResponsePurchaseTrackingDetailDTO>(poPath(poSlug)).then((response) =>
-        ResponsePurchaseTrackingDetailSchema.parse(response),
-    );
+export const detail = async (poSlug: string): Promise<ResponsePurchaseTrackingDetailDTO> =>
+    readResponse(ResponsePurchaseTrackingDetailSchema, await apiFetch<unknown>(poPath(poSlug)));
 
 export const shipments = async (
     poSlug: string,
     query: QueryPurchaseTrackingShipmentDTO,
 ): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
     const parsed = QueryPurchaseTrackingShipmentSchema.parse(query);
-    return apiFetch<ResponsePurchaseTrackingShipmentListDTO>(`${poPath(poSlug)}/shipments`, {
-        searchParams: { page: parsed.page, take: parsed.take },
-    }).then((response) => ResponsePurchaseTrackingShipmentListSchema.parse(response));
+    const response = await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, { searchParams: { page: parsed.page, take: parsed.take } });
+    return readResponse(ResponsePurchaseTrackingShipmentListSchema, response);
 };
 
-export const shipment = (poSlug: string, shipmentSlug: string): Promise<ResponsePurchaseTrackingShipmentDTO> =>
-    apiFetch<ResponsePurchaseTrackingShipmentDTO>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`).then(
-        (response) => ResponsePurchaseTrackingShipmentSchema.parse(response),
+export const shipment = async (poSlug: string, shipmentSlug: string): Promise<ResponsePurchaseTrackingShipmentDTO> =>
+    readResponse(
+        ResponsePurchaseTrackingShipmentSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`),
     );
 
 export const changes = async (
@@ -68,35 +74,32 @@ export const changes = async (
     query: QueryPurchaseTrackingChangeDTO,
 ): Promise<ResponsePurchaseTrackingChangeListDTO> => {
     const parsed = QueryPurchaseTrackingChangeSchema.parse(query);
-    return apiFetch<ResponsePurchaseTrackingChangeListDTO>(`${poPath(poSlug)}/changes`, {
-        searchParams: { page: parsed.page, take: parsed.take },
-    }).then((response) => ResponsePurchaseTrackingChangeListSchema.parse(response));
+    const response = await apiFetch<unknown>(`${poPath(poSlug)}/changes`, { searchParams: { page: parsed.page, take: parsed.take } });
+    return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
 
-export const setProduction = (
+export const setProduction = async (
     poSlug: string,
     poItemSlug: string,
     body: RequestPurchaseTrackingProductionDTO,
 ): Promise<ResponsePurchaseTrackingProductionDTO> =>
-    apiFetch<ResponsePurchaseTrackingProductionDTO>(`${poPath(poSlug)}/items/${encodeURIComponent(poItemSlug)}/production`, {
-        method: "PUT",
-        json: body,
-    }).then((response) => ResponsePurchaseTrackingProductionSchema.parse(response));
+    readResponse(
+        ResponsePurchaseTrackingProductionSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/items/${encodeURIComponent(poItemSlug)}/production`, { method: "PUT", json: body }),
+    );
 
-export const createShipment = (
+export const createShipment = async (
     poSlug: string,
     body: RequestPurchaseTrackingShipmentCreateDTO,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
-    apiFetch<ResponsePurchaseTrackingShipmentDTO>(`${poPath(poSlug)}/shipments`, { method: "POST", json: body }).then(
-        (response) => ResponsePurchaseTrackingShipmentSchema.parse(response),
-    );
+    readResponse(ResponsePurchaseTrackingShipmentSchema, await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, { method: "POST", json: body }));
 
-export const updateShipment = (
+export const updateShipment = async (
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingShipmentUpdateDTO,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
-    apiFetch<ResponsePurchaseTrackingShipmentDTO>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, {
-        method: "PATCH",
-        json: body,
-    }).then((response) => ResponsePurchaseTrackingShipmentSchema.parse(response));
+    readResponse(
+        ResponsePurchaseTrackingShipmentSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, { method: "PATCH", json: body }),
+    );

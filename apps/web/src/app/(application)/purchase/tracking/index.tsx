@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
 function TrackingListPage() {
@@ -13,8 +14,12 @@ function TrackingListPage() {
 export const Route = createFileRoute("/(application)/purchase/tracking/")({
     validateSearch: parseTrackingSearch,
     loaderDeps: ({ search }) => ({ search }),
-    // A failed prefetch does not throw: the list shows its own retry state.
-    loader: ({ context, deps }) => context.queryClient.prefetchQuery(trackingQueries.list(deps.search)),
+    // The key carries the authorization scope; a row cached for another identity is never read here.
+    loader: ({ context, deps }) => {
+        const scope = trackingAuthScopeFromStore(context.store);
+        if (scope === "") return;
+        return context.queryClient.query(trackingQueries.list(scope, deps.search));
+    },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,
     component: TrackingListPage,

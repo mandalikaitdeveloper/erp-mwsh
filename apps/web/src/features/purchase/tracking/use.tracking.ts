@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
@@ -13,59 +13,72 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { purchaseTrackingKeys, trackingQueries } from "./tracking.queries";
+import { useTrackingAuthScope } from "./tracking-scope";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
+// Every read is keyed by the authorization scope of the current identity (tracking-scope.ts) and stays idle without a session.
 
-export const useTrackingList = (query: QueryPurchaseTrackingDTO) => useQuery(trackingQueries.list(query));
+export const useTrackingList = (query: QueryPurchaseTrackingDTO) => useQuery(trackingQueries.list(useTrackingAuthScope(), query));
 
-export const useTrackingDetail = (poSlug: string) => useQuery(trackingQueries.detail(poSlug));
+export const useTrackingDetail = (poSlug: string) => useQuery(trackingQueries.detail(useTrackingAuthScope(), poSlug));
 
 export const useTrackingShipments = (poSlug: string, query: QueryPurchaseTrackingShipmentDTO) =>
-    useQuery(trackingQueries.shipments(poSlug, query));
+    useQuery(trackingQueries.shipments(useTrackingAuthScope(), poSlug, query));
 
 /** Reads one shipment. Without a slug (new shipment mode) the query stays idle. */
 export const useTrackingShipment = (poSlug: string, shipmentSlug: string | undefined) =>
-    useQuery({
-        queryKey: purchaseTrackingKeys.shipment(poSlug, shipmentSlug ?? ""),
-        queryFn: shipmentSlug === undefined ? skipToken : () => trackingService.shipment(poSlug, shipmentSlug),
-    });
+    useQuery(trackingQueries.shipment(useTrackingAuthScope(), poSlug, shipmentSlug));
 
 export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingChangeDTO) =>
-    useQuery(trackingQueries.changes(poSlug, query));
+    useQuery(trackingQueries.changes(useTrackingAuthScope(), poSlug, query));
 
-/** Reload action for the stale-save message: refetches every tracking query. */
+/**
+ * Reload action for the stale-save message: refetches every active tracking query and rejects when one fails, so the
+ * caller keeps the form and offers the action again.
+ */
 export function useRefreshTracking(): () => Promise<void> {
     const queryClient = useQueryClient();
-    return useCallback(() => queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" }), [queryClient]);
+    return useCallback(
+        () => queryClient.refetchQueries({ queryKey: purchaseTrackingKeys.all, type: "active" }, { throwOnError: true }),
+        [queryClient],
+    );
 }
 
 /* ─── WRITE ─────────────────────────────────────────────────────────────── */
 
 /**
- * One command key per form open. A retry of the same payload (also after a network error) reuses the key.
- * A changed payload, a success, or an `IDEMPOTENCY_CONFLICT` renews it.
+ * One command key per form. The key is created when a command is first sent, never on render. A retry of the same
+ * payload (also after a network error or a failed save with unchanged input) reuses it. A changed payload rotates it.
+ * A command releases the key only when that same key is still the active one, so an older response cannot release the
+ * key of a newer command.
  */
 function useCommandKey() {
-    const keyRef = useRef<string>(crypto.randomUUID());
-    const payloadRef = useRef<string | null>(null);
-    const reset = useCallback(() => {
-        keyRef.current = crypto.randomUUID();
-        payloadRef.current = null;
-    }, []);
+    const active = useRef<{ key: string; payload: string } | null>(null);
     const keyFor = useCallback((payload: unknown): string => {
         const serialized = JSON.stringify(payload);
-        if (payloadRef.current !== null && payloadRef.current !== serialized) keyRef.current = crypto.randomUUID();
-        payloadRef.current = serialized;
-        return keyRef.current;
+        if (active.current === null || active.current.payload !== serialized) active.current = { key: crypto.randomUUID(), payload: serialized };
+        return active.current.key;
     }, []);
-    const onError = useCallback(
-        (error: ApiClientError) => {
-            if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) reset();
+    const release = useCallback((key: string) => {
+        if (active.current?.key === key) active.current = null;
+    }, []);
+    /** Sends one command with its key. A success or an `IDEMPOTENCY_CONFLICT` releases that key. */
+    const send = useCallback(
+        async <T,>(payload: unknown, run: (key: string) => Promise<T>): Promise<T> => {
+            const key = keyFor(payload);
+            try {
+                const result = await run(key);
+                release(key);
+                return result;
+            } catch (error) {
+                if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) release(key);
+                throw error;
+            }
         },
-        [reset],
+        [keyFor, release],
     );
-    return { keyFor, reset, onError };
+    return { send };
 }
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
@@ -84,19 +97,19 @@ export type TrackingShipmentUpdateVariables = {
 
 /**
  * Production progress save. A stale save (409 `STALE_VERSION`) does not refetch: the dialog keeps the attempted
- * input until the user reloads through `useRefreshTracking` or closes the form.
+ * input until the user reloads through the reload action or closes the form.
  */
 export function useFormTrackingProduction() {
     const queryClient = useQueryClient();
     const command = useCommandKey();
     return useMutation<ResponsePurchaseTrackingProductionDTO, ApiClientError, TrackingProductionVariables>({
-        mutationFn: ({ poSlug, poItemSlug, body }) =>
-            trackingService.setProduction(poSlug, poItemSlug, { ...body, idempotency_key: command.keyFor({ poSlug, poItemSlug, body }) }),
+        mutationFn: (variables) =>
+            command.send(variables, (key) =>
+                trackingService.setProduction(variables.poSlug, variables.poItemSlug, { ...variables.body, idempotency_key: key }),
+            ),
         onSuccess: () => {
-            command.reset();
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
         },
-        onError: command.onError,
     });
 }
 
@@ -108,25 +121,16 @@ export function useFormTrackingShipment() {
     const invalidate = () => queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
 
     const create = useMutation<ResponsePurchaseTrackingShipmentDTO, ApiClientError, TrackingShipmentCreateVariables>({
-        mutationFn: ({ poSlug, body }) =>
-            trackingService.createShipment(poSlug, { ...body, idempotency_key: createCommand.keyFor({ poSlug, body }) }),
-        onSuccess: () => {
-            createCommand.reset();
-            void invalidate();
-        },
-        onError: createCommand.onError,
+        mutationFn: (variables) =>
+            createCommand.send(variables, (key) => trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key })),
+        onSuccess: () => void invalidate(),
     });
     const update = useMutation<ResponsePurchaseTrackingShipmentDTO, ApiClientError, TrackingShipmentUpdateVariables>({
-        mutationFn: ({ poSlug, shipmentSlug, body }) =>
-            trackingService.updateShipment(poSlug, shipmentSlug, {
-                ...body,
-                idempotency_key: updateCommand.keyFor({ poSlug, shipmentSlug, body }),
-            }),
-        onSuccess: () => {
-            updateCommand.reset();
-            void invalidate();
-        },
-        onError: updateCommand.onError,
+        mutationFn: (variables) =>
+            updateCommand.send(variables, (key) =>
+                trackingService.updateShipment(variables.poSlug, variables.shipmentSlug, { ...variables.body, idempotency_key: key }),
+            ),
+        onSuccess: () => void invalidate(),
     });
 
     return { create, update };

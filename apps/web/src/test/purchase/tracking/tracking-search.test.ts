@@ -22,6 +22,11 @@ describe("parseTrackingSearch", () => {
         expect(parseTrackingSearch({ tab: "active", status: "RECEIVED", page: 2 })).toEqual({ tab: "active", page: 2, take: 25 });
     });
 
+    it("keeps a numeric search that the router parsed as a number", () => {
+        expect(parseTrackingSearch({ search: 123 })).toEqual({ tab: "active", search: "123", page: 1, take: 25 });
+        expect(parseTrackingSearch({ search: 0 })).toEqual({ tab: "active", search: "0", page: 1, take: 25 });
+    });
+
     it("falls back to defaults for unknown values", () => {
         expect(parseTrackingSearch({ tab: "other", category: "X", page: "0" })).toEqual({ tab: "active", page: 1, take: 25 });
     });
