@@ -247,6 +247,39 @@ export const buildDetail = (
     capabilities: trackingCapabilities(po.status, actor),
 });
 
+// ─── Write helpers ───────────────────────────────────────────────────────────
+/** A YYYY-MM-DD request date as the UTC-midnight value of a DATE column; null clears a field. */
+export const dayOrNull = (value: string | null | undefined): Date | null => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+
+const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+/** Journal snapshot of a production record: calendar dates stay text so the journal never shifts a day. */
+export const productionSnapshot = (row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">): Record<string, string | number | null> => ({
+    stage: row.stage,
+    planned_start_date: dayText(row.planned_start_date),
+    planned_finish_date: dayText(row.planned_finish_date),
+    actual_start_date: dayText(row.actual_start_date),
+    actual_finish_date: dayText(row.actual_finish_date),
+    blocker_note: row.blocker_note,
+    revision: row.revision,
+});
+
+export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decimal };
+
+/** Journal snapshot of a shipment with its allocation set (D11: a correction keeps the previous set). */
+export const shipmentSnapshot = (
+    row: Pick<TrackingShipmentRow, "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
+    allocations: readonly ShipmentAllocation[],
+): Record<string, unknown> => ({
+    transport_method: row.transport_method,
+    reference: row.reference,
+    shipped_on: dayText(row.shipped_on),
+    eta_date: dayText(row.eta_date),
+    arrived_on: dayText(row.arrived_on),
+    revision: row.revision,
+    items: allocations.map((allocation) => ({ po_item_slug: allocation.po_item_slug, quantity: toQty(allocation.quantity) })),
+});
+
 // ─── Shipment and change rows ────────────────────────────────────────────────
 export type TrackingShipmentRow = {
     slug: string;

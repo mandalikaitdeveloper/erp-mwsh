@@ -24,7 +24,7 @@ export const TRACKING_PERMS = {
 export const ALL_CATEGORY_READ: PermissionKey[] = [TRACKING_PERMS.importRead, TRACKING_PERMS.localRead, TRACKING_PERMS.fragranceRead];
 
 /** A non-system actor with exactly the given permission keys. */
-export const trackingActor = (perms: PermissionKey[], label = "reader"): RequestUser => ({
+export const trackingActor = (perms: string[], label = "reader"): RequestUser => ({
     id: `trk-${label}`,
     role: "purchasing",
     perms,
