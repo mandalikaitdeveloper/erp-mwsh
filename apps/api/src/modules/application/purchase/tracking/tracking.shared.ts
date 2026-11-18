@@ -102,7 +102,9 @@ export type TrackingProductionRow = {
 export type TrackingFacts = {
     hasShipments: boolean;
     shippedByItem: ReadonlyMap<string, Prisma.Decimal>;
-    openShipments: ReadonlyArray<{ eta_date: Date | null }>;
+    // Open shipments (no actual arrival) reduced per PO: the earliest ETA and whether one has no ETA.
+    earliestOpenEta: Date | null;
+    hasOpenWithoutEta: boolean;
     productions: ReadonlyMap<string, TrackingProductionRow>;
     coverage: ReadonlyMap<string, SupplierCoverageRow>;
 };
@@ -110,7 +112,8 @@ export type TrackingFacts = {
 export const emptyFacts = (): TrackingFacts => ({
     hasShipments: false,
     shippedByItem: new Map(),
-    openShipments: [],
+    earliestOpenEta: null,
+    hasOpenWithoutEta: false,
     productions: new Map(),
     coverage: new Map(),
 });
@@ -202,14 +205,9 @@ export const buildTotals = (po: TrackingPoRow, facts: TrackingFacts): ResponsePu
 export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): ResponsePurchaseTrackingRowDTO => {
     const active = isActiveStatus(po.status);
     const today = jakartaDay(now);
-    const overdue = active
-        ? facts.openShipments.reduce<number | null>((longest, shipment) => {
-            const days = overdueDaysOf(shipment.eta_date, today);
-            return days !== null && (longest === null || days > longest) ? days : longest;
-        }, null)
-        : null;
-    const etas = active ? facts.openShipments.flatMap((shipment) => (shipment.eta_date ? [shipment.eta_date] : [])) : [];
-    const nextEta = etas.length > 0 ? new Date(Math.min(...etas.map((eta) => eta.getTime()))) : null;
+    // The earliest open ETA is both the next ETA and the longest overdue shipment.
+    const nextEta = active ? facts.earliestOpenEta : null;
+    const overdue = overdueDaysOf(nextEta, today);
     const items = buildItems(po, facts);
     const followUp: ResponsePurchaseTrackingRowDTO["follow_up"] = [];
     if (active) {
@@ -228,7 +226,7 @@ export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): Re
         tracking_available: active || facts.hasShipments || facts.productions.size > 0,
         next_eta_date: nextEta,
         overdue_days: overdue,
-        missing_eta: active && facts.openShipments.some((shipment) => shipment.eta_date === null),
+        missing_eta: active && facts.hasOpenWithoutEta,
         follow_up: followUp,
         totals: buildTotals(po, facts),
     };

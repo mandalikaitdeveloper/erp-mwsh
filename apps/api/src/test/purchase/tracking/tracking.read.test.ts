@@ -341,6 +341,39 @@ describe("list: overdue and follow-up", () => {
         expect(await row(po.po_slug)).toMatchObject({ overdue_days: 3, next_eta_date: day("2026-01-09") });
     });
 
+    test("F2: open shipments reduce to one grouped result per PO and never load shipment rows", async () => {
+        const mixed = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(mixed, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-11"), items: [{ index: 0, qty: 10 }] });
+        await seedShipment(mixed, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-08"), items: [{ index: 0, qty: 10 }] });
+        await seedShipment(mixed, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] }); // open, no ETA
+        await seedShipment(mixed, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-01"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 10 }] }); // arrived
+        await seedShipment(mixed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 10 }] }); // arrived, no ETA
+        const noEta = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(noEta, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        const allArrived = await seedTrackingPo({ quantities: [100] });
+        await seedShipment(allArrived, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 10 }] });
+        const history = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        await seedShipment(history, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-03"), items: [{ index: 0, qty: 10 }] });
+
+        const active = await trackingService.list(listQuery(), TRACKING_READER, NOW);
+        const past = await trackingService.list(listQuery({ tab: "history" }), TRACKING_READER, NOW);
+
+        // Bounded shape (the Prisma client offers no query hook here, so the structure is asserted on the source):
+        // the open-shipment read is one groupBy of earliest ETA and ETA count per PO, and the service never
+        // materializes shipment rows for a list.
+        const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.service.ts", import.meta.url)).text();
+        const loadFacts = source.slice(source.indexOf("const loadFacts"), source.indexOf("// ─── List"));
+        expect(loadFacts).toMatch(/purchaseTrackingShipment\.groupBy\(\{[^}]*arrived_on: null/s);
+        expect(loadFacts).toContain("_min: { eta_date: true }");
+        expect(loadFacts).not.toContain("purchaseTrackingShipment.findMany");
+
+        const rowOf = (slug: string) => active.items.find((item) => item.slug === slug);
+        expect(rowOf(mixed.po_slug)).toMatchObject({ next_eta_date: day("2026-01-08"), overdue_days: 4, missing_eta: true, follow_up: ["OVERDUE_ARRIVAL"] });
+        expect(rowOf(noEta.po_slug)).toMatchObject({ next_eta_date: null, overdue_days: null, missing_eta: true });
+        expect(rowOf(allArrived.po_slug)).toMatchObject({ next_eta_date: null, overdue_days: null, missing_eta: false });
+        expect(past.items.find((item) => item.slug === history.po_slug)).toMatchObject({ next_eta_date: null, overdue_days: null, missing_eta: false, follow_up: [] });
+    });
+
     test("a production blocker raises PRODUCTION_BLOCKER; a PO on history carries no follow-up", async () => {
         const po = await seedTrackingPo({ quantities: [10, 10] });
         await seedProduction(po, 0, { stage: "WAITING", blocker_note: "Bahan baku terlambat" });

@@ -136,12 +136,13 @@ const findScopedPo = async (poSlug: string, actor: Actor): Promise<PoRecord> => 
 type MutableFacts = {
     hasShipments: boolean;
     shippedByItem: Map<string, Prisma.Decimal>;
-    openShipments: Array<{ eta_date: Date | null }>;
+    earliestOpenEta: Date | null;
+    hasOpenWithoutEta: boolean;
     productions: Map<string, TrackingProductionRow>;
     coverage: Map<string, SupplierCoverageRow>;
 };
 const mutableFacts = (): MutableFacts => ({
-    hasShipments: false, shippedByItem: new Map(), openShipments: [], productions: new Map(), coverage: new Map(),
+    hasShipments: false, shippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
 });
 
 const loadFacts = async (poIds: readonly string[]): Promise<Map<string, TrackingFacts>> => {
@@ -156,7 +157,13 @@ const loadFacts = async (poIds: readonly string[]): Promise<Map<string, Tracking
             _sum: { quantity: true },
         }),
         prisma.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } }),
-        prisma.purchaseTrackingShipment.findMany({ where: { po_id: inPos, arrived_on: null }, select: { po_id: true, eta_date: true } }),
+        // One grouped row per PO: the earliest ETA of the open shipments and how many have an ETA.
+        prisma.purchaseTrackingShipment.groupBy({
+            by: ["po_id"],
+            where: { po_id: inPos, arrived_on: null },
+            _min: { eta_date: true },
+            _count: { _all: true, eta_date: true },
+        }),
         prisma.purchaseTrackingProduction.findMany({ where: { po_id: inPos } }),
     ]);
     for (const row of coverage) facts.get(row.po_id)?.coverage.set(row.po_item_id, row);
@@ -167,7 +174,12 @@ const loadFacts = async (poIds: readonly string[]): Promise<Map<string, Tracking
         const entry = facts.get(row.po_id);
         if (entry) entry.hasShipments = row._count._all > 0;
     }
-    for (const row of open) facts.get(row.po_id)?.openShipments.push({ eta_date: row.eta_date });
+    for (const row of open) {
+        const entry = facts.get(row.po_id);
+        if (!entry) continue;
+        entry.earliestOpenEta = row._min.eta_date;
+        entry.hasOpenWithoutEta = row._count._all > row._count.eta_date;
+    }
     for (const row of productions) facts.get(row.po_id)?.productions.set(row.po_item_id, row);
     return facts;
 };
