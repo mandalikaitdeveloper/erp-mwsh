@@ -123,18 +123,32 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
             .rejects.toMatchObject(status(409, "STALE_VERSION"));
     });
 
-    test("AB2: two writers with the same revision produce one winner and one stale answer", async () => {
+    test("AB2: two authorized actors with one revision give one winner and one STALE_VERSION; the store and the journal match the winner", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
         await trackingService.setProduction(po.po_slug, item, production({ stage: "WAITING" }), WRITER);
+        const actorA = trackingActor(WRITER.perms, "writer-a");
+        const actorB = trackingActor(WRITER.perms, "writer-b");
+        const attempt = (actor: RequestUser, stage: "IN_PRODUCTION" | "READY_TO_SHIP") =>
+            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage }), actor).then(
+                (result) => ({ ok: true as const, actor, stage, result }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false as const, actor, stage, status: error.statusCode, code: error.code }),
+            );
 
-        const outcomes = await Promise.all([
-            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage: "IN_PRODUCTION" }), WRITER).then(() => 200, (error: { statusCode: number }) => error.statusCode),
-            trackingService.setProduction(po.po_slug, item, production({ expected_revision: 1, stage: "READY_TO_SHIP" }), WRITER).then(() => 200, (error: { statusCode: number }) => error.statusCode),
-        ]);
+        const outcomes = await Promise.all([attempt(actorA, "IN_PRODUCTION"), attempt(actorB, "READY_TO_SHIP")]);
 
-        expect(outcomes.sort()).toEqual([200, 409]);
-        expect((await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).revision).toBe(2);
+        const winners = outcomes.filter((outcome) => outcome.ok);
+        const losers = outcomes.filter((outcome) => !outcome.ok);
+        expect([winners.length, losers.length]).toEqual([1, 1]);
+        expect(losers[0]).toMatchObject({ status: 409, code: "STALE_VERSION" });
+        const winner = winners[0]!;
+        const stored = await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } });
+        expect(stored).toMatchObject({ revision: 2, stage: winner.stage, updated_by: winner.actor.email });
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(2);
+        const raced = journal.find((row) => row.actor_id === winner.actor.id);
+        expect(raced).toMatchObject({ operation: "SET", after: expect.objectContaining({ stage: winner.stage, revision: 2 }) });
+        expect(journal.filter((row) => row.actor_id === losers[0]!.actor.id)).toHaveLength(0);
     });
 
     test("a completed PO needs a reason; a cancelled or unissued PO rejects the write", async () => {
@@ -432,31 +446,46 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         let release!: () => void;
         const gate = new Promise<void>((resolve) => { release = resolve; });
+        let holderPid = 0;
         let taken!: () => void;
         const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        // The holder is the cancellation: it takes the PO lock, reports its backend pid, then cancels and commits.
         const canceller = prisma.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${po.po_id} FOR UPDATE`;
+            const [self] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+            holderPid = self!.pid;
             taken();
             await gate;
             await tx.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED", version: { increment: 1 } } });
         }, { timeout: 20_000 });
-        await lockTaken;
+        let write: Promise<{ ok: boolean; status?: number | undefined; code?: string | undefined }> | undefined;
+        let blockedOnHolder = false;
 
-        const write = trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER).then(
-            () => ({ ok: true as const }),
-            (error: { statusCode?: number; code?: string }) => ({ ok: false as const, status: error.statusCode, code: error.code }),
-        );
-        for (let attempt = 0; attempt < 250; attempt += 1) {
-            const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-                SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-            if ((row?.waiting ?? 0) >= 1) break;
-            await Bun.sleep(20);
+        try {
+            await lockTaken;
+            write = trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER).then(
+                () => ({ ok: true }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false, status: error.statusCode, code: error.code }),
+            );
+            // Observe the exact waiter: a backend that the holder's pid blocks. Fail on timeout, never proceed blindly.
+            for (let attempt = 0; attempt < 250 && !blockedOnHolder; attempt += 1) {
+                const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+                    SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND ${holderPid}::int = ANY(pg_blocking_pids(pid))`;
+                blockedOnHolder = (row?.waiting ?? 0) >= 1;
+                if (!blockedOnHolder) await Bun.sleep(20);
+            }
+        } finally {
+            release();
+            await canceller.catch(() => undefined);
+            await write?.catch(() => undefined);
         }
-        release();
-        await canceller;
 
+        expect(blockedOnHolder).toBe(true);
         expect(await write).toEqual({ ok: false, status: 409, code: "PO_NOT_EDITABLE" });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await prisma.purchaseTrackingShipmentItem.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).status).toBe("CANCELLED");
     });
 
     test("AC14: an arrival never posts a receipt: received stays zero and the supplier obligation stays open", async () => {
@@ -532,12 +561,29 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-22" }), WRITER))
             .rejects.toMatchObject(status(409, "STALE_VERSION"));
 
-        const outcomes = await Promise.all([
-            trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { eta_date: "2026-01-23" }), WRITER).then(() => 200, (error: { statusCode: number }) => error.statusCode),
-            trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { eta_date: "2026-01-24" }), WRITER).then(() => 200, (error: { statusCode: number }) => error.statusCode),
-        ]);
-        expect(outcomes.sort()).toEqual([200, 409]);
-        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(3);
+        const actorA = trackingActor(WRITER.perms, "writer-a");
+        const actorB = trackingActor(WRITER.perms, "writer-b");
+        const attempt = (actor: RequestUser, eta: string) =>
+            trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { eta_date: eta }), actor).then(
+                (result) => ({ ok: true as const, actor, eta, result }),
+                (error: { statusCode?: number; code?: string }) => ({ ok: false as const, actor, eta, status: error.statusCode, code: error.code }),
+            );
+
+        const outcomes = await Promise.all([attempt(actorA, "2026-01-23"), attempt(actorB, "2026-01-24")]);
+
+        const winners = outcomes.filter((outcome) => outcome.ok);
+        const losers = outcomes.filter((outcome) => !outcome.ok);
+        expect([winners.length, losers.length]).toEqual([1, 1]);
+        expect(losers[0]).toMatchObject({ status: 409, code: "STALE_VERSION" });
+        const winner = winners[0]!;
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+        expect(stored).toMatchObject({ revision: 3, eta_date: day(winner.eta), updated_by: winner.actor.email });
+        // The earlier single-writer update plus the one winner: the loser left no journal row.
+        const journal = await changes(po.po_id);
+        expect(journal).toHaveLength(2);
+        expect(journal.filter((row) => row.actor_id === winner.actor.id)).toHaveLength(1);
+        expect(journal.filter((row) => row.actor_id === losers[0]!.actor.id)).toHaveLength(0);
+        expect(journal.find((row) => row.actor_id === winner.actor.id)).toMatchObject({ after: expect.objectContaining({ eta_date: winner.eta, revision: 3 }) });
     });
 
     test("an items array replaces the allocation set and records the previous set", async () => {
@@ -725,5 +771,62 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-25" }), WRITER);
 
         expect(await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).toMatchObject({ stage: "READY_TO_SHIP", blocker_note: "Cek mutu", revision: 1 });
+    });
+});
+
+// M4 (D03, S02, S11, BR21): the journal row is written last. A real database failure at that insert must roll back the
+// resource write before it. The journal column `actor_id` is VARCHAR(36); an actor whose id is longer than that, with a
+// normal audit email, fails exactly that insert (SQLSTATE 22001) and nothing else. No trigger or schema change is used.
+describe("rollback when the journal insert fails", () => {
+    const LONG_ID_ACTOR: RequestUser = { ...WRITER, id: `long-${"x".repeat(60)}` };
+    const failure = (run: () => Promise<unknown>) => run().then(() => null, (error: unknown) => error);
+
+    test("a new shipment and its allocations do not survive", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const error = await failure(() => trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { shipped_on: "2026-01-02" }), LONG_ID_ACTOR));
+
+        expect(error).toBeInstanceOf(Error);
+        expect(String((error as Error).message)).toMatch(/too long|22001/i);
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await prisma.purchaseTrackingShipmentItem.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+
+    test("a shipment update keeps its old revision, fields and allocation set", async () => {
+        const po = await seedTrackingPo({ quantities: [100, 50] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 30 }] });
+
+        const error = await failure(() => trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
+            eta_date: "2026-03-01", items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
+        }), LONG_ID_ACTOR));
+
+        expect(error).toBeInstanceOf(Error);
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+        expect(stored).toMatchObject({ revision: 1, eta_date: day("2026-01-20"), updated_by: "seed@test.local" });
+        expect(stored.items.map((row) => [row.po_item_id, Number(row.quantity)])).toEqual([[po.po_item_ids[0], 30]]);
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+
+    test("a production record is not created and an existing one keeps its revision", async () => {
+        const po = await seedTrackingPo({ quantities: [100, 100] });
+        await seedProduction(po, 0, { stage: "WAITING" });
+
+        const created = await failure(() => trackingService.setProduction(po.po_slug, po.po_item_slugs[1]!, production(), LONG_ID_ACTOR));
+        const updated = await failure(() => trackingService.setProduction(po.po_slug, po.po_item_slugs[0]!, production({ expected_revision: 1, stage: "READY_TO_SHIP" }), LONG_ID_ACTOR));
+
+        expect([created instanceof Error, updated instanceof Error]).toEqual([true, true]);
+        expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(1);
+        expect(await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).toMatchObject({ stage: "WAITING", revision: 1 });
+        expect(await changes(po.po_id)).toHaveLength(0);
+    });
+
+    test("the same writes succeed with a normal actor id, so the failure above was the journal width alone", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const result = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
+
+        expect(result.replayed).toBe(false);
+        expect(await changes(po.po_id)).toHaveLength(1);
     });
 });

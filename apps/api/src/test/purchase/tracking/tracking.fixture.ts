@@ -2,13 +2,14 @@ import { Prisma } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import type { RequestUser } from "../../../types/index.js";
-import { cleanupQcCoverageWarehouses, cleanupQcRows } from "../../qc/qc.fixture.js";
-import { cleanupReceiptFixtures, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
+import { seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
 
-// Shared support of the Purchase Order Tracking suites. The fixture reuses the Purchase receipt PO seed
-// (prefix "prcv-tst-"), so the receipt cleanup removes the POs. Tracking rows restrict their PO and
-// PO Items (L144): this cleanup deletes them first.
-const PO_PREFIX = "prcv-tst-";
+// Shared support of the Purchase Order Tracking suites. The fixture reuses the Purchase receipt PO seed, whose slug
+// prefix ("prcv-tst-") is shared with the receipt suites, so the cleanup never goes by prefix: it removes only the
+// rows of the POs that `seedTrackingPo` created (a registry of their ids), child rows first (L144), and leaves the
+// guarded global reset (`resetDatabase`) to the test preload.
+type Owned = { po_id: string; po_slug: string; supplier_id: number; warehouse_id: string; rm_ids: string[] };
+const owned: Owned[] = [];
 
 export type TrackingCategory = "IMPORT" | "LOCAL" | "FRAGRANCE";
 export type TrackingPoStatus = "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED" | "DRAFT" | "PENDING_APPROVAL";
@@ -38,15 +39,60 @@ export const TRACKING_SYSTEM: RequestUser = { id: "trk-system", role: "system", 
 
 export const day = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
+/** Removes only the rows of the POs seeded by `seedTrackingPo` since the last cleanup, children before parents. */
 export const cleanupTracking = async (): Promise<void> => {
-    const where = { po: { slug: { startsWith: PO_PREFIX } } };
-    await prisma.purchaseTrackingChange.deleteMany({ where });
-    await prisma.purchaseTrackingShipmentItem.deleteMany({ where });
-    await prisma.purchaseTrackingShipment.deleteMany({ where });
-    await prisma.purchaseTrackingProduction.deleteMany({ where });
-    await cleanupQcRows();
-    await cleanupQcCoverageWarehouses();
-    await cleanupReceiptFixtures();
+    const batch = owned.splice(0);
+    if (batch.length === 0) return;
+    const poIds = batch.map((row) => row.po_id);
+    const inPos = { in: poIds };
+
+    // Activity events of the tracking routes name the PO slug; they are written for the staff test account.
+    await prisma.loggingActivity.deleteMany({ where: { OR: batch.map((row) => ({ description: { contains: row.po_slug } })) } });
+
+    await prisma.purchaseTrackingChange.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
+
+    // QC coverage rows of these POs (seedCountCorrection): corrections and counts first, QC warehouses last.
+    const incomings = await prisma.qCIncoming.findMany({ where: { po_id: inPos }, select: { id: true, qc_warehouse_id: true } });
+    const incomingIds = incomings.map((row) => row.id);
+    await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos, reversal_of_id: { not: null } } });
+    await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos } });
+    await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });
+    await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });
+    const qcWarehouseIds = incomings.map((row) => row.qc_warehouse_id);
+    await prisma.rMStock.deleteMany({ where: { location_id: { in: qcWarehouseIds } } });
+    await prisma.warehouse.deleteMany({ where: { id: { in: qcWarehouseIds } } });
+
+    // Receipts, their stock movements and the PO rows (the receipt and reversal rows are the tracking POs' own).
+    const receipts = await prisma.purchaseReceipt.findMany({ where: { po_id: inPos }, select: { id: true, receipt_number: true } });
+    const receiptIds = receipts.map((row) => row.id);
+    const receiptItems = await prisma.purchaseReceiptItem.findMany({ where: { receipt_id: { in: receiptIds } }, select: { stock_movement_id: true } });
+    const movementIds = receiptItems.flatMap((row) => (row.stock_movement_id === null ? [] : [row.stock_movement_id]));
+    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receiptIds } } });
+    await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
+    await prisma.stockMovement.deleteMany({ where: { id: { in: movementIds } } });
+    await prisma.rMStock.deleteMany({ where: { location_id: { in: batch.map((row) => row.warehouse_id) } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: inPos } });
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: inPos } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: inPos } });
+    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: batch.map((row) => row.supplier_id) } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: batch.flatMap((row) => row.rm_ids) } } });
+    await prisma.supplier.deleteMany({ where: { id: { in: batch.map((row) => row.supplier_id) } } });
+    await prisma.warehouse.deleteMany({ where: { id: { in: batch.map((row) => row.warehouse_id) } } });
+
+    // A monthly receipt sequence row goes only when none of its receipts remain: it is then these tests' own.
+    const periods = new Set(receipts.map((row) => row.receipt_number.slice(4, 10)));
+    for (const period of periods) {
+        const remaining = await prisma.purchaseReceipt.count({ where: { receipt_number: { startsWith: `RCV-${period}-` } } });
+        if (remaining === 0) await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "RECEIPT", period_key: period } });
+    }
 };
 
 export type TrackingPoFixture = OrderedPoFixture & { category: TrackingCategory; supplier_slug: string; supplier_name: string };
@@ -86,6 +132,7 @@ export const seedTrackingPo = async (input: {
             },
         });
     }
+    owned.push({ po_id: po.po_id, po_slug: po.po_slug, supplier_id: row.supplier_id, warehouse_id: po.warehouse_id, rm_ids: po.rm_ids });
     return { ...po, category, supplier_slug: supplier.slug, supplier_name: supplier.name };
 };
 
