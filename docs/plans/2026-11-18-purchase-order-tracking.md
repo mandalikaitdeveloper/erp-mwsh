@@ -84,8 +84,8 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
 - QA report: `docs/qa/2026-11-18-purchase-order-tracking.md`; black box AC1–AC42, white box BR1–BR30 and abuse cases
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
+- Contract SHA: `317b3a7e0a1ff99a5415d68a8f99e9d5e7f1535e`
+- Fork SHA: `317b3a7e0a1ff99a5415d68a8f99e9d5e7f1535e`
 - Base commit: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0` (origin/main merged during T4)
 - Environment per track: allocated in O3. T6 confirms isolation before worker hand-off.
 
@@ -101,3 +101,5 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 | --- | --- | --- | --- | --- | --- | --- |
 | self-review SA | T2 | Codex | `36236bf1a` → `b04ba1d11` | Module scope and traceability check | 0 | 30 rules and 42 cases linked to screens. Matching endpoint consumers. |
 | self-review ARC | T5 | Codex | `e72ffaca3` → plan commit | Plan checklist | 0 | Contract first, single-writer paths, scoped tests and full QA traceability. |
+| contract | T4 | Claude Sonnet and orchestrator | `b5f3d4545` → `317b3a7e0` | T4 verification and migration catalog checks | 0 | Shared focused 32 pass, shared gate 1450 pass. Both isolated migrations up to date, checksums match. Migration suite 255 pass and 3 existing explicit skips. API and web typechecks passed before the final shipment flags; no app imports tracking yet. Track gates verify consumers. |
+| hand-off contract | T6 | Orchestrator | `317b3a7e0` | Isolated slot and worktree assignment | 0 | BE and FE fork the contract SHA. |
