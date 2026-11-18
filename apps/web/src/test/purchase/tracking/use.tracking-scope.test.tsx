@@ -59,6 +59,19 @@ describe("trackingAuthScope", () => {
         expect(trackingAuthScope(input({ user: user({ is_system: true }) }))).not.toBe(trackingAuthScope(input()));
     });
 
+    it("holds the exact identity and grants, not a digest, and decodes without ambiguity", () => {
+        const scope = trackingAuthScope(input({ user: user({ id: "u1", role: "STAFF", permissions: ["b:read", "a:read"] }), actAsActive: true, generation: 3 }));
+        expect(JSON.parse(scope)).toEqual(["u1", true, 3, "STAFF", false, ["a:read", "b:read"]]);
+    });
+
+    it("cannot collide for identifiers and grant names that look alike", () => {
+        const a = trackingAuthScope(input({ user: user({ id: "u1", permissions: ["x,y"] }) }));
+        const b = trackingAuthScope(input({ user: user({ id: "u1", permissions: ["x", "y"] }) }));
+        const c = trackingAuthScope(input({ user: user({ id: 'u1","own', permissions: [] }) }));
+        const d = trackingAuthScope(input({ user: user({ id: "u1", permissions: [] }) }));
+        expect(new Set([a, b, c, d]).size).toBe(4);
+    });
+
     it("ignores the order of the grants", () => {
         const reordered = user({ permissions: ["purchase:po:import:read", "purchase:tracking:read"] });
         expect(trackingAuthScope(input({ user: reordered }))).toBe(trackingAuthScope(input()));
@@ -127,6 +140,31 @@ describe("tracking cache cleanup", () => {
         expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
         expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toBeUndefined();
         expect(queryClient.getQueryData(["purchase-po", "list"])).toEqual({ keep: true });
+    });
+
+    it("never deletes a query that the new identity adds before the cleanup effect has run", () => {
+        const { store, queryClient, wrapper } = setup();
+        const scopeA = trackingAuthScopeFromStore(store);
+        renderHook(() => useTrackingScopeCleanup(), { wrapper });
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"), { slug: "po-of-a" });
+
+        let scopeB = "";
+        act(() => {
+            store.set(currentUserAtom, user({ id: "b" }));
+            scopeB = trackingAuthScopeFromStore(store);
+            // The loader of the new identity stores its row while the layout still holds the previous scope.
+            queryClient.setQueryData(purchaseTrackingKeys.detail(scopeB, "po-b"), { slug: "po-of-b" });
+        });
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeB, "po-b"))).toEqual({ slug: "po-of-b" });
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toBeUndefined();
+    });
+
+    it("keeps rows of the current scope that exist when the layout mounts", () => {
+        const { store, queryClient, wrapper } = setup();
+        const scope = trackingAuthScopeFromStore(store);
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scope, "po-a"), { slug: "po-a" });
+        renderHook(() => useTrackingScopeCleanup(), { wrapper });
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scope, "po-a"))).toEqual({ slug: "po-a" });
     });
 
     it("removes rows of an earlier scope that were stored before the layout mounted", () => {

@@ -30,6 +30,13 @@ export const purchaseTrackingKeys = {
  */
 export const TRACKING_PO_STALE_MS = 5_000;
 
+/**
+ * Spread into a route loader query. Entering a tracking route always revalidates what it shows, also inside the stale
+ * window, so a receipt reversal or a payment done elsewhere a moment ago is visible at once. The mounted component
+ * keeps the short stale time, so the loader and the component do not fetch twice for one entry.
+ */
+export const TRACKING_REVALIDATE = { staleTime: 0 } as const;
+
 export const trackingQueries = {
     list: (scope: string, query: QueryPurchaseTrackingDTO) =>
         queryOptions({

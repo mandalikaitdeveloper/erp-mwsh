@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
-import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/(application)/purchase/tracking/")({
     loader: ({ context, deps }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
-        return context.queryClient.query(trackingQueries.list(scope, deps.search));
+        return context.queryClient.query({ ...trackingQueries.list(scope, deps.search), ...TRACKING_REVALIDATE });
     },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,

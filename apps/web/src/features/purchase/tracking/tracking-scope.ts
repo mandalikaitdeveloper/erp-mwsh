@@ -7,24 +7,18 @@ import type { jotaiStore } from "@/lib/store";
 
 /**
  * Authorization scope of the tracking cache. Tracking rows depend on the effective grants, so every query key carries
- * the scope of the identity that asked: account, own or act-as session, authorization generation (it rises on every
- * end of an act-as session and on logout), and a digest of the effective grants. No token is part of it. An empty
- * scope means no session: no tracking query may run.
+ * the scope of the identity that asked: the account, whether an act-as session is active, the authorization generation
+ * (it rises on every end of an act-as session and on logout), the role, the system flag and the exact effective
+ * grants. Identifiers and grant names are not credentials, so they stay readable and exact: the scope is the JSON of
+ * that tuple, which decodes without ambiguity and cannot collide. No token is part of it. An empty scope means no
+ * session: no tracking query may run.
  */
 export type TrackingScopeInput = { user: AuthUser | null; actAsActive: boolean; generation: number };
 
-// Small stable digest (djb2): a cache label, not a security primitive. The grants themselves never enter a key.
-function digest(text: string): string {
-    let hash = 5381;
-    for (let index = 0; index < text.length; index += 1) hash = ((hash << 5) + hash + text.charCodeAt(index)) | 0;
-    return (hash >>> 0).toString(36);
-}
-
 export function trackingAuthScope({ user, actAsActive, generation }: TrackingScopeInput): string {
     if (user === null) return "";
-    const grants = [...(user.permissions ?? [])].sort().join(",");
-    const grantDigest = digest(`${user.role}|${user.is_system === true ? "system" : "staff"}|${grants}`);
-    return `${user.id}.${actAsActive ? "as" : "own"}.${generation}.${grantDigest}`;
+    const grants = [...(user.permissions ?? [])].sort();
+    return JSON.stringify([user.id, actAsActive, generation, user.role, user.is_system === true, grants]);
 }
 
 export function trackingAuthScopeFromStore(store: typeof jotaiStore): string {
@@ -46,22 +40,16 @@ export function useTrackingAuthScope(): string {
 const ROOT = "purchase-tracking";
 
 /**
- * Drops every tracking query that belongs to another scope. Mount it once in the tracking layout. A request that
- * started under an older identity may still finish; it can only write under its own scope, which no reader uses,
- * and this cleanup removes it. It does not run for the empty scope.
+ * Drops every tracking query that belongs to another scope. Mount it once in the tracking layout. It runs when the
+ * scope the layout holds changes, and only removes queries of a scope other than the one it holds now. A request of an
+ * earlier identity that finishes later writes to a query that is no longer in the cache, and no reader of the new
+ * scope uses its key. The cleanup has no cache listener: a listener would compare against a scope captured in an older
+ * render and could delete a query the new identity has just added. It does not run for the empty scope.
  */
 export function useTrackingScopeCleanup(): void {
     const queryClient = useQueryClient();
     const scope = useTrackingAuthScope();
     useEffect(() => {
-        const removeOtherScopes = () =>
-            queryClient.removeQueries({ queryKey: [ROOT], predicate: (query) => query.queryKey[1] !== scope });
-        removeOtherScopes();
-        // A late response of an earlier identity can still land after the first cleanup.
-        return queryClient.getQueryCache().subscribe((event) => {
-            if (event.type === "added" || event.type === "updated") {
-                if (event.query.queryKey[0] === ROOT && event.query.queryKey[1] !== scope) removeOtherScopes();
-            }
-        });
+        queryClient.removeQueries({ queryKey: [ROOT], predicate: (query) => query.queryKey[1] !== scope });
     }, [queryClient, scope]);
 }

@@ -28,7 +28,8 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     updateShipment: (...args: unknown[]) => updateShipmentMock(...args),
 }));
 
-import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import {
     useFormTrackingProduction,
     useFormTrackingShipment,
@@ -153,6 +154,46 @@ describe("account and act-as isolation (AC7, AC20)", () => {
         rerender({ query: { ...ACTIVE, tab: "history" as const } });
         expect(result.current.data).toBeUndefined();
         expect(result.current.isPlaceholderData).toBe(false);
+    });
+});
+
+describe("re-entry after an external PO change (AC9, AC39)", () => {
+    const scopeNow = () => trackingAuthScopeFromStore(store);
+
+    test("route entry revalidates the PO detail inside the stale window and the mounted page shows the update", async () => {
+        detailMock.mockResolvedValueOnce({ slug: "po-a", status: "RECEIVED" });
+        // First entry: the loader fetches, then the page mounts inside the stale window without a second request.
+        await queryClient.query({ ...trackingQueries.detail(scopeNow(), "po-a"), ...TRACKING_REVALIDATE });
+        const { result } = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        expect(result.current.data).toMatchObject({ status: "RECEIVED" });
+        expect(detailMock).toHaveBeenCalledTimes(1);
+
+        // A receipt reversal happens elsewhere. Entering the route again, still inside the window, reads the server.
+        detailMock.mockResolvedValueOnce({ slug: "po-a", status: "PARTIALLY_RECEIVED" });
+        await act(async () => { await queryClient.query({ ...trackingQueries.detail(scopeNow(), "po-a"), ...TRACKING_REVALIDATE }); });
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(result.current.data).toMatchObject({ status: "PARTIALLY_RECEIVED" }));
+    });
+
+    test("route entry revalidates the list inside the stale window", async () => {
+        listMock.mockResolvedValueOnce(page("po-old"));
+        await queryClient.query({ ...trackingQueries.list(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE });
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        expect(listMock).toHaveBeenCalledTimes(1);
+        expect(result.current.data?.items[0]?.slug).toBe("po-old");
+
+        listMock.mockResolvedValueOnce(page("po-returned-to-active"));
+        await act(async () => { await queryClient.query({ ...trackingQueries.list(scopeNow(), ACTIVE), ...TRACKING_REVALIDATE }); });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-returned-to-active"));
+        expect(listMock).toHaveBeenCalledTimes(2);
+    });
+
+    test("mounting the page again inside the window does not send a second request by itself", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        const first = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+        renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        expect(detailMock).toHaveBeenCalledTimes(1);
     });
 });
 
