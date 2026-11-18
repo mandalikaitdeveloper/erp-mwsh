@@ -168,6 +168,37 @@ describe("request log omits tracking mutation bodies (S03)", () => {
     });
 });
 
+describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
+    test("the application exposes exactly the eight documented tracking routes and no export or report route on any method", () => {
+        // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
+        const tracking = [...new Set(app.routes
+            .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
+            .map((route) => `${route.method} ${route.path.replace("/api/app/purchase/tracking", "") || "/"}`)
+            .filter((entry) => !entry.startsWith("ALL ")))].sort();
+
+        expect(tracking).toEqual([
+            "GET /",
+            "GET /:poSlug",
+            "GET /:poSlug/changes",
+            "GET /:poSlug/shipments",
+            "GET /:poSlug/shipments/:shipmentSlug",
+            "PATCH /:poSlug/shipments/:shipmentSlug",
+            "POST /:poSlug/shipments",
+            "PUT /:poSlug/items/:poItemSlug/production",
+        ]);
+        // The menu and the absence of an export action are frontend behavior and stay with the FE track.
+    });
+
+    test("a POST, PUT or DELETE to an export or report path is not found on any tracking path", async () => {
+        for (const method of ["POST", "PUT", "DELETE"]) {
+            for (const path of ["/export", "/report", "/csv"]) {
+                const response = await app.request(`${BASE}${path}`, { method, headers: headers(tokens.writer), body: method === "DELETE" ? undefined : "{}" });
+                expect([method, path, [404, 405].includes(response.status)]).toEqual([method, path, true]);
+            }
+        }
+    });
+});
+
 describe("route registration structure (BSEC001)", () => {
     test("each of the eight registrations names its own guards; writes order read, write, limit, then validation", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();

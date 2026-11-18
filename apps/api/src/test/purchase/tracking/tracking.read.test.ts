@@ -384,13 +384,17 @@ describe("list: overdue and follow-up", () => {
         const active = await trackingService.list(listQuery(), TRACKING_READER, NOW);
         const past = await trackingService.list(listQuery({ tab: "history" }), TRACKING_READER, NOW);
 
-        // Bounded shape (the Prisma client offers no query hook here, so the structure is asserted on the source):
-        // the open-shipment read is one groupBy of earliest ETA and ETA count per PO, and the service never
-        // materializes shipment rows for a list.
+        // STRUCTURAL evidence only (the Prisma client offers no query hook here). It asserts on the service source that
+        // the open-shipment read is exactly one groupBy by po_id with the earliest ETA and the ETA count, and that no
+        // shipment rows are materialized. Query count and database cost are NOT measured by this test.
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.service.ts", import.meta.url)).text();
         const loadFacts = source.slice(source.indexOf("const loadFacts"), source.indexOf("// ─── List"));
-        expect(loadFacts).toMatch(/purchaseTrackingShipment\.groupBy\(\{[^}]*arrived_on: null/s);
-        expect(loadFacts).toContain("_min: { eta_date: true }");
+        const openRead = loadFacts.match(/db\.purchaseTrackingShipment\.groupBy\(\{[^}]*arrived_on: null[\s\S]*?\}\);/g) ?? [];
+        expect(openRead).toHaveLength(1);
+        expect(openRead[0]).toContain('by: ["po_id"]');
+        expect(openRead[0]).toContain("_min: { eta_date: true }");
+        expect(openRead[0]).toContain("_count: { _all: true, eta_date: true }");
+        expect(loadFacts.match(/purchaseTrackingShipment\.groupBy\(/g) ?? []).toHaveLength(2); // shipment count and open ETA
         expect(loadFacts).not.toContain("purchaseTrackingShipment.findMany");
 
         const rowOf = (slug: string) => active.items.find((item) => item.slug === slug);
@@ -541,6 +545,34 @@ describe("shipments and changes", () => {
 
         await expect(trackingService.listShipments(importPo.po_slug, { page: 1, take: 25 }, localOnly, NOW)).rejects.toBeInstanceOf(NotFoundError);
         await expect(trackingService.listChanges(importPo.po_slug, { page: 1, take: 25 }, localOnly)).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    test("L4: events with equal timestamps page by descending id, with no gap or repeat across the page boundary", async () => {
+        const po = await seedTrackingPo({ quantities: [1], status: "RECEIVED" });
+        const at = new Date("2026-01-05T00:00:00.000Z");
+        const ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"];
+        const older = new Date("2026-01-01T00:00:00.000Z");
+        for (const [index, id] of ids.entries()) {
+            await prisma.purchaseTrackingChange.create({
+                data: {
+                    id, po_id: po.po_id, target: "SHIPMENT", target_id: `tie-${index}`, operation: "UPDATE", idempotency_key: crypto.randomUUID(),
+                    request_hash: "a".repeat(64), actor_id: "actor-1", created_by: "a@test.local", after: {}, response: {}, created_at: at,
+                },
+            });
+        }
+        await prisma.purchaseTrackingChange.create({
+            data: {
+                id: "00000000-0000-4000-8000-000000000009", po_id: po.po_id, target: "SHIPMENT", target_id: "older", operation: "CREATE", idempotency_key: crypto.randomUUID(),
+                request_hash: "a".repeat(64), actor_id: "actor-1", created_by: "a@test.local", after: {}, response: {}, created_at: older,
+            },
+        });
+
+        const first = await trackingService.listChanges(po.po_slug, { page: 1, take: 2 }, TRACKING_READER);
+        const second = await trackingService.listChanges(po.po_slug, { page: 2, take: 2 }, TRACKING_READER);
+
+        expect(first.items.map((item) => item.id)).toEqual([ids[2], ids[1]]);
+        expect(second.items.map((item) => item.id)).toEqual([ids[0], "00000000-0000-4000-8000-000000000009"]);
+        expect([first.total, second.total]).toEqual([4, 4]);
     });
 
     test("the change journal pages newest first and keeps actor, reason, before and after", async () => {

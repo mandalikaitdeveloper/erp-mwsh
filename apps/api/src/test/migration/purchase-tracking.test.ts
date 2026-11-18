@@ -98,23 +98,38 @@ describe(`Migration ${MIGRATION_NAME}: files and catalog`, () => {
     expect(rows.map((row) => row.label)).toEqual(["WAITING", "IN_PRODUCTION", "READY_TO_SHIP"]);
   });
 
-  test("list and replay paths have indexes", async () => {
-    const rows = (await client.query<{ tablename: string; indexdef: string }>(`
-      SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = ANY($1::text[])`, [TRACKING_TABLES])).rows;
-    const has = (table: string, prefix: string) => rows.some((row) => row.tablename === table && row.indexdef.includes(prefix));
-    expect(has("purchase_tracking_shipments", "(po_id, created_at DESC, id DESC)")).toBe(true);
-    expect(has("purchase_tracking_changes", "(po_id, created_at DESC, id DESC)")).toBe(true);
-    expect(has("purchase_tracking_changes", "UNIQUE INDEX purchase_tracking_changes_po_id_actor_id_idempotency_key_key")).toBe(true);
-    expect(has("purchase_tracking_productions", "UNIQUE INDEX purchase_tracking_productions_po_item_id_key")).toBe(true);
-    expect(has("purchase_tracking_shipment_items", "(po_item_id)")).toBe(true);
+  test("list and replay paths have the documented indexes with their exact columns", async () => {
+    const rows = (await client.query<{ indexname: string; indexdef: string }>(`
+      SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = ANY($1::text[])`, [TRACKING_TABLES])).rows;
+    // "CREATE UNIQUE INDEX <name> ON public.<table> USING btree (<columns>)" reduced to table and columns.
+    const defs =Object.fromEntries(rows.map((row) => [row.indexname, row.indexdef.replace(/^(CREATE (?:UNIQUE )?INDEX) \S+ ON public\.(\S+) USING btree /, "$1 $2 ")]));
+
+    // Replay scope: one command key per PO and effective actor, in exactly this column order.
+    expect(defs["purchase_tracking_changes_po_id_actor_id_idempotency_key_key"]).toBe("CREATE UNIQUE INDEX purchase_tracking_changes (po_id, actor_id, idempotency_key)");
+    // One production record per PO Item.
+    expect(defs["purchase_tracking_productions_po_item_id_key"]).toBe("CREATE UNIQUE INDEX purchase_tracking_productions (po_item_id)");
+    expect(defs["purchase_tracking_shipments_slug_key"]).toBe("CREATE UNIQUE INDEX purchase_tracking_shipments (slug)");
+    expect(defs["purchase_tracking_shipment_items_shipment_id_po_item_id_key"]).toBe("CREATE UNIQUE INDEX purchase_tracking_shipment_items (shipment_id, po_item_id)");
+    // Fixed list orders with an ID tie-break.
+    expect(defs["purchase_tracking_shipments_po_id_created_at_id_idx"]).toBe("CREATE INDEX purchase_tracking_shipments (po_id, created_at DESC, id DESC)");
+    expect(defs["purchase_tracking_changes_po_id_created_at_id_idx"]).toBe("CREATE INDEX purchase_tracking_changes (po_id, created_at DESC, id DESC)");
+    expect(defs["purchase_tracking_shipment_items_po_item_id_idx"]).toBe("CREATE INDEX purchase_tracking_shipment_items (po_item_id)");
   });
 
-  test("tracking foreign keys restrict deletion", async () => {
-    const rows = (await client.query<{ name: string; action: string }>(`
-      SELECT conname AS name, confdeltype AS action FROM pg_constraint
-      WHERE contype = 'f' AND conrelid::regclass::text = ANY($1::text[])`, [TRACKING_TABLES])).rows;
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect({ name: row.name, action: row.action }).toEqual({ name: row.name, action: "r" });
+  test("the tracking foreign keys are exactly these, with their column mappings, and every one restricts deletion", async () => {
+    const rows = (await client.query<{ name: string; definition: string }>(`
+      SELECT conname AS name, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE contype = 'f' AND conrelid::regclass::text = ANY($1::text[]) ORDER BY conname`, [TRACKING_TABLES])).rows;
+
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.definition]))).toEqual({
+      purchase_tracking_changes_po_id_fkey: "FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_productions_po_id_fkey: "FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_productions_po_item_id_po_id_fkey: "FOREIGN KEY (po_item_id, po_id) REFERENCES purchase_order_items(id, po_id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_shipment_items_po_id_fkey: "FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_shipment_items_po_item_id_po_id_fkey: "FOREIGN KEY (po_item_id, po_id) REFERENCES purchase_order_items(id, po_id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_shipment_items_shipment_id_po_id_fkey: "FOREIGN KEY (shipment_id, po_id) REFERENCES purchase_tracking_shipments(id, po_id) ON UPDATE CASCADE ON DELETE RESTRICT",
+      purchase_tracking_shipments_po_id_fkey: "FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT",
+    });
   });
 });
 

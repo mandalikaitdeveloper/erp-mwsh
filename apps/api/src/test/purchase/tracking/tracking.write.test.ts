@@ -85,7 +85,12 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         expect(result.production).toMatchObject({
             revision: 2, planned_finish_date: day("2026-02-10"), blocker_note: "Menunggu bahan baku",
         });
-        const [first, second] = await changes(po.po_id);
+        // Identify each event by the revision it stored, never by timestamp or random id order (equal timestamps swap them).
+        const journal = await changes(po.po_id);
+        const byRevision = (revision: number) => journal.find((row) => (row.after as { revision?: number }).revision === revision);
+        const first = byRevision(1);
+        const second = byRevision(2);
+        expect(journal).toHaveLength(2);
         expect(first).toMatchObject({ target: "PRODUCTION", operation: "SET", before: null, created_by: WRITER.email, actor_id: WRITER.id });
         expect(second).toMatchObject({
             target: "PRODUCTION", operation: "SET", before: expect.objectContaining({ planned_finish_date: "2026-01-20", revision: 1 }),
@@ -626,7 +631,10 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(confirmed.shipment.is_shipped).toBe(true);
     });
 
-    test("AB3: after an amendment reduced the ordered quantity, unrelated edits need no reason and the shipped quantity is preserved", async () => {
+    // Downstream recalculation only: the net ordered quantity is reduced by writing `cancelled_qty` directly, which
+    // proves tracking recalculates against changed PO data. It does not run the PO amendment workflow; QA covers the
+    // amendment integration for AB3 separately.
+    test("AB3 (downstream recalculation): after the ordered quantity is reduced, unrelated edits need no reason and the shipped quantity is preserved", async () => {
         const { po, shipment } = await seeded({ items: [{ index: 0, qty: 900 }] });
         await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[0]! }, data: { cancelled_qty: 400 } });
 

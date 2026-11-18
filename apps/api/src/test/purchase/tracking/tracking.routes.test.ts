@@ -147,12 +147,35 @@ describe("reads: AC20 envelope, scope and paging", () => {
         expect(ResponsePurchaseTrackingDetailSchema.parse(await body(detail)).items[0]).toMatchObject({ shipped_qty: 600, remaining_to_ship_qty: 400 });
 
         const shipments = await get(tokens.reader, `/${po.po_slug}/shipments`);
+        expect(shipments.status).toBe(200);
         expect(ResponsePurchaseTrackingShipmentListSchema.parse(await body(shipments)).total).toBe(1);
         const one = await get(tokens.reader, `/${po.po_slug}/shipments/${shipment.slug}`);
+        expect(one.status).toBe(200);
         expect(ResponsePurchaseTrackingShipmentSchema.parse(await body(one)).slug).toBe(shipment.slug);
         const changes = await get(tokens.reader, `/${po.po_slug}/changes`);
+        expect(changes.status).toBe(200);
         expect(ResponsePurchaseTrackingChangeListSchema.parse(await body(changes)).total).toBe(1);
         expect((await get(tokens.super, `/${po.po_slug}`)).status).toBe(200);
+    });
+
+    test("L2: the raw HTTP change entry carries no stored response or request hash (Zod parsing would strip them)", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        await prisma.purchaseTrackingChange.create({
+            data: {
+                po_id: po.po_id, target: "SHIPMENT", target_id: "t-1", operation: "CREATE", idempotency_key: key(), request_hash: "f".repeat(64),
+                actor_id: "actor", created_by: "a@test.local", after: { eta: "x" }, response: { secret_marker: "RESPONSE-COPY" },
+            },
+        });
+
+        const response = await get(tokens.reader, `/${po.po_slug}/changes`);
+        const raw = await response.text();
+        const entry = (JSON.parse(raw) as { data: { items: Array<Record<string, unknown>> } }).data.items[0]!;
+
+        expect(response.status).toBe(200);
+        expect(Object.keys(entry).sort()).toEqual(["act_as_target_email", "actor_email", "after", "before", "created_at", "id", "operation", "reason", "target", "target_id"]);
+        expect(raw).not.toContain("request_hash");
+        expect(raw).not.toContain("RESPONSE-COPY");
+        expect(raw).not.toContain("f".repeat(64));
     });
 
     test("AC7 and AB4: a reader of local POs cannot reach an import PO; lists and counts omit it", async () => {
@@ -172,6 +195,26 @@ describe("reads: AC20 envelope, scope and paging", () => {
         expect((await send(tokens.localWriter, "PATCH", `/${importPo.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-03-01" })).status).toBe(404);
         expect((await send(tokens.localWriter, "PUT", `/${importPo.po_slug}/items/${importPo.po_item_slugs[0]}/production`, productionBody())).status).toBe(404);
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: importPo.po_id } })).toBe(1);
+    });
+
+    test("M5 (AB4): category scope applies before paging - a newer inaccessible PO does not hide the accessible one on a one-row page", async () => {
+        const accessible = await seedTrackingPo({ quantities: [100], category: "LOCAL", po_date: day("2026-01-01") });
+        await seedShipment(accessible, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 40 }] });
+        const hidden = await seedTrackingPo({ quantities: [900], category: "IMPORT", po_date: day("2026-01-05") });
+        await seedShipment(hidden, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 700 }] });
+
+        const page = await body<{ items: Array<{ slug: string; totals: Array<{ ordered_qty: number; shipped_qty: number | null }> }>; total: number; page: number; take: number }>(
+            await get(tokens.localReader, "?take=1&page=1"),
+        );
+        const second = await body<{ items: unknown[]; total: number }>(await get(tokens.localReader, "?take=1&page=2"));
+
+        // Post-pagination filtering would return the import PO first (newer), then drop it: an empty page and total 2.
+        expect(page.items.map((row) => row.slug)).toEqual([accessible.po_slug]);
+        expect(page.total).toBe(1);
+        expect(page).toMatchObject({ page: 1, take: 1 });
+        // Totals are those of the accessible PO only: none of the hidden PO's 900 ordered or 700 shipped.
+        expect(page.items[0]?.totals).toEqual([expect.objectContaining({ ordered_qty: 100, shipped_qty: 40 })]);
+        expect(second).toMatchObject({ items: [], total: 1 });
     });
 
     test("404 for a missing PO, a draft, a pending PO and a shipment of another PO", async () => {
@@ -307,17 +350,37 @@ describe("POST /:poSlug/shipments", () => {
 
         const first = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(first.status).toBe(201);
-        const created = ResponsePurchaseTrackingShipmentSchema.parse(await body(first));
+        const firstBody = await body<unknown>(first);
+        const created = ResponsePurchaseTrackingShipmentSchema.parse(firstBody);
         expect(created).toMatchObject({ po_slug: po.po_slug, revision: 1, is_shipped: true, reference: "RAHASIA-REF-1" });
         const retry = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, payload);
         expect(retry.status).toBe(200);
-        expect(ResponsePurchaseTrackingShipmentSchema.parse(await body(retry)).slug).toBe(created.slug);
+        // L3: the replay returns the first DTO unchanged, not only the same slug.
+        expect(await body(retry)).toEqual(firstBody);
 
         expect(await activityCount(created.slug)).toBe(1);
         const [event] = await prisma.loggingActivity.findMany({ where: { description: { contains: created.slug } } });
         expect(event?.description).not.toContain("RAHASIA");
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, { ...payload, transport_method: "AIR" })).status).toBe(409);
+        const conflict = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, { ...payload, transport_method: "AIR" });
+        expect(conflict.status).toBe(409);
+        expect(await errorBody(conflict)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    });
+
+    test("L3: the same actor and key on another PO is a separate command with its own effect", async () => {
+        const first = await seedTrackingPo({ quantities: [100] });
+        const second = await seedTrackingPo({ quantities: [100] });
+        const sharedKey = key();
+
+        const a = await send(tokens.writer, "POST", `/${first.po_slug}/shipments`, shipmentBody(first, 5, { idempotency_key: sharedKey }));
+        const b = await send(tokens.writer, "POST", `/${second.po_slug}/shipments`, shipmentBody(second, 7, { idempotency_key: sharedKey }));
+
+        expect([a.status, b.status]).toEqual([201, 201]);
+        const created = [await body<{ slug: string; po_slug: string }>(a), await body<{ slug: string; po_slug: string }>(b)];
+        expect(created[0]!.slug).not.toBe(created[1]!.slug);
+        expect(created.map((row) => row.po_slug)).toEqual([first.po_slug, second.po_slug]);
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: { in: [first.po_id, second.po_id] } } })).toBe(2);
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: { in: [first.po_id, second.po_id] } } })).toBe(2);
     });
 
     test("AC2, AC12, AC24 and AC34: 409 for draft and cancelled POs, 404 for a foreign item, 422 for a missing reason", async () => {
@@ -366,13 +429,59 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
         const first = await send(tokens.writer, "PATCH", path, payload);
         expect(first.status).toBe(200);
-        expect(ResponsePurchaseTrackingShipmentSchema.parse(await body(first))).toMatchObject({ revision: 2, overdue_days: null });
-        expect((await send(tokens.writer, "PATCH", path, payload)).status).toBe(200);
+        const firstBody = await body<unknown>(first);
+        expect(ResponsePurchaseTrackingShipmentSchema.parse(firstBody)).toMatchObject({ revision: 2, overdue_days: null });
+        const replay = await send(tokens.writer, "PATCH", path, payload);
+        expect(replay.status).toBe(200);
+        // L3: the replay returns the first DTO unchanged.
+        expect(await body(replay)).toEqual(firstBody);
         expect(await activityCount(`Updated tracking shipment ${shipment.slug}`)).toBe(1);
         const stale = await send(tokens.writer, "PATCH", path, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" });
         expect(stale.status).toBe(409);
         expect(await errorBody(stale)).toMatchObject({ code: "STALE_VERSION" });
-        expect((await send(tokens.writer, "PATCH", path, { ...payload, arrived_on: "2026-01-18" })).status).toBe(409);
+        const conflict = await send(tokens.writer, "PATCH", path, { ...payload, arrived_on: "2026-01-18" });
+        expect(conflict.status).toBe(409);
+        expect(await errorBody(conflict)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    });
+
+    test("M7 (F6): the activity events are minimal, name the actor, and replays and rejections add none", async () => {
+        const active = await seedTrackingPo({ quantities: [100, 100] });
+        const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
+        const secrets = ["NOTE-RAHASIA-1", "REF-RAHASIA-2", "REASON-RAHASIA-3", "2026-01-20"];
+        const events = async () => (await prisma.loggingActivity.findMany({
+            where: { OR: [{ description: { contains: active.po_slug } }, { description: { contains: completed.po_slug } }] },
+            orderBy: { created_at: "asc" },
+        })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
+
+        const productionPayload = productionBody({ blocker_note: secrets[0], planned_finish_date: secrets[3] });
+        const productionPath = `/${active.po_slug}/items/${active.po_item_slugs[0]}/production`;
+        expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
+        const shipmentPayload = shipmentBody(active, 10, { reference: secrets[1] });
+        const created = await body<{ slug: string }>(await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload));
+        const correctionPayload = { idempotency_key: key(), expected_revision: 1, arrived_on: "2026-01-10", reason: secrets[2] };
+        const correctionPath = `/${completed.po_slug}/shipments/${done.slug}`;
+        expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
+
+        expect(await events()).toEqual([
+            { email: "staff@test.local", activity: "UPDATE", description: `Set tracking production of PO ${active.po_slug} item ${active.po_item_slugs[0]}: IN_PRODUCTION` },
+            { email: "staff@test.local", activity: "CREATE", description: `Created tracking shipment ${created.slug} for PO ${active.po_slug}` },
+            { email: "staff@test.local", activity: "UPDATE", description: `Updated tracking shipment ${done.slug} for PO ${completed.po_slug}` },
+        ]);
+        for (const event of await events()) for (const secret of secrets) expect([secret, event.description.includes(secret)]).toEqual([secret, false]);
+
+        // Replays return the first result and add no event.
+        expect((await send(tokens.writer, "PUT", productionPath, productionPayload)).status).toBe(200);
+        expect((await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, shipmentPayload)).status).toBe(200);
+        expect((await send(tokens.writer, "PATCH", correctionPath, correctionPayload)).status).toBe(200);
+        // Rejections add none: stale, missing reason, conflict, not editable, foreign child, invalid body.
+        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 1, arrived_on: "2026-01-11", reason: "x" })).status).toBe(409);
+        expect((await send(tokens.writer, "PATCH", correctionPath, { idempotency_key: key(), expected_revision: 2, arrived_on: "2026-01-11" })).status).toBe(422);
+        expect((await send(tokens.writer, "PUT", productionPath, { ...productionPayload, stage: "READY_TO_SHIP" })).status).toBe(409);
+        expect((await send(tokens.writer, "POST", `/${completed.po_slug}/shipments`, shipmentBody(completed, 1))).status).toBe(409);
+        expect((await send(tokens.writer, "PATCH", `/${active.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" })).status).toBe(404);
+        expect((await send(tokens.writer, "POST", `/${active.po_slug}/shipments`, { transport_method: "SEA" })).status).toBe(422);
+        expect(await events()).toHaveLength(3);
     });
 
     test("AC28 and AC34: completed PO needs a reason, cancelled PO answers 409 PO_NOT_EDITABLE", async () => {
@@ -411,6 +520,53 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         // A date earlier than the stored shipping confirmation date fails the merged check.
         expect((await send(tokens.writer, "PATCH", path, { ...base, arrived_on: "2026-01-01" })).status).toBe(422);
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
+    });
+});
+
+describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no tracking field", () => {
+    // Tracking-only property names of the tracking contract: none may appear anywhere in a standard Purchase response.
+    const TRACKING_KEYS = [
+        // `supplier_open_qty` is not listed: the existing QC coverage summary of the PO already carries it (H06).
+        "shipped_qty", "remaining_to_ship_qty", "excess_shipped_qty", "overdue_days", "missing_eta", "follow_up",
+        "tracking_available", "next_eta_date", "shipment_data_available", "production", "shipments", "blocker_note", "transport_method",
+        "capabilities", "net_ordered_qty", "is_shipped", "arrived_on", "eta_date", "shipped_on",
+    ];
+    const keysOf = (value: unknown, found = new Set<string>()): Set<string> => {
+        if (Array.isArray(value)) value.forEach((entry) => keysOf(entry, found));
+        else if (value !== null && typeof value === "object") {
+            for (const [name, child] of Object.entries(value)) {
+                found.add(name);
+                keysOf(child, found);
+            }
+        }
+        return found;
+    };
+
+    test("the seeded PO is present in each raw response, and no tracking key appears at any depth", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Catatan kendala internal" });
+        await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-INTERNAL-1", items: [{ index: 0, qty: 600 }] });
+        const asRaw = async (path: string) => {
+            const response = await app.request(`${PO_BASE}${path}`, { headers: auth(tokens.writer) });
+            expect([path, response.status]).toEqual([path, 200]);
+            return response.json() as Promise<{ data: unknown }>;
+        };
+
+        const list = await asRaw(`?search=${po.po_number}`) as { data: { items: Array<{ slug: string }> } };
+        const detail = await asRaw(`/${po.po_slug}`) as { data: { slug: string; items: Array<{ slug: string }> } };
+        const lines = await asRaw(`/lines?status=ORDERED&search=${po.po_number}`) as { data: { items: Array<{ po: { slug: string } }> } };
+
+        // The seeded rows are really in the responses, so an empty result cannot pass the key check by emptiness.
+        expect(list.data.items.map((row) => row.slug)).toContain(po.po_slug);
+        expect(detail.data.slug).toBe(po.po_slug);
+        expect(detail.data.items.map((item) => item.slug)).toContain(po.po_item_slugs[0]!);
+        expect(lines.data.items.map((line) => line.po.slug)).toContain(po.po_slug);
+        for (const [name, response] of [["list", list], ["detail", detail], ["lines", lines]] as const) {
+            const keys = keysOf(response);
+            for (const key of TRACKING_KEYS) expect([name, key, keys.has(key)]).toEqual([name, key, false]);
+            const text = JSON.stringify(response);
+            for (const value of ["Catatan kendala internal", "REF-INTERNAL-1", "READY_TO_SHIP"]) expect([name, value, text.includes(value)]).toEqual([name, value, false]);
+        }
     });
 });
 
