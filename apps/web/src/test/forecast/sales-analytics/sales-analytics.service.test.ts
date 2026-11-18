@@ -75,7 +75,8 @@ describe("forecast sales analytics service transport", () => {
     });
 });
 
-const REPORT_QUERY = { tab: "all" as const, sort_by: "total_quantity" as const, sort_order: "desc" as const };
+// `channel_codes` is the comma string of the wire. The schema output would turn it into an array.
+const REPORT_QUERY = { tab: "all" as const, sort_by: "total_quantity" as const, sort_order: "desc" as const, channel_codes: "SHOPEE,TOKPED" };
 
 const REPORT_RESPONSE = {
     title: "Sales Analytics",
@@ -111,6 +112,19 @@ describe("forecast sales analytics report transport", () => {
         expect(apiFetchMock.mock.calls).toEqual([
             ["/forecast/sales-analytics/report/print", { method: "POST", json: { scope: "SELECTED", query: REPORT_QUERY, selected_ids: ["fg-aurora"] } }],
         ]);
+    });
+
+    it("keeps channel_codes a comma string in the CSV and print payloads", async () => {
+        apiFetchBlobMock.mockResolvedValueOnce(new Blob(["a"]));
+        apiFetchMock.mockResolvedValueOnce(REPORT_RESPONSE);
+
+        await salesAnalyticsService.exportReportCsv({ scope: "ALL", query: REPORT_QUERY });
+        await salesAnalyticsService.report({ scope: "ALL", query: REPORT_QUERY });
+
+        const csvBody = apiFetchBlobMock.mock.calls[0]?.[1] as { json: { query: { channel_codes: unknown } } };
+        const printBody = apiFetchMock.mock.calls[0]?.[1] as { json: { query: { channel_codes: unknown } } };
+        expect(csvBody.json.query.channel_codes).toBe("SHOPEE,TOKPED");
+        expect(printBody.json.query.channel_codes).toBe("SHOPEE,TOKPED");
     });
 
     it("rejects a request with a paging field before any call (strict query)", async () => {

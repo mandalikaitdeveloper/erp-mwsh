@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResponseSalesAnalyticsReportDTO } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
-import { renderSalesAnalyticsReport } from "@/features/forecast/sales-analytics/components/sales-analytics-print";
+import { renderSalesAnalyticsReport } from "@/features/forecast/sales-analytics/sales-analytics-print";
 
 const report = (overrides: Partial<ResponseSalesAnalyticsReportDTO> = {}): ResponseSalesAnalyticsReportDTO => ({
     title: "Sales Analytics",

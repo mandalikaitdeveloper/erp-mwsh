@@ -22,6 +22,7 @@ function renderTable(rows: ResponseSalesAnalyticsDTO[], onSort = vi.fn()) {
                 onPageChange={vi.fn()}
                 onPageSizeChange={vi.fn()}
                 showFooter
+                renderToolbar={(columnSettings) => columnSettings}
                 getRowId={(row: ResponseSalesAnalyticsDTO) => row.fg_slug}
             />
         </TooltipProvider>,
@@ -96,6 +97,16 @@ describe("sales analytics columns", () => {
         expect(within(footer as HTMLElement).getByText("12.000")).toBeTruthy();
         expect(within(footer as HTMLElement).getByText("12.400")).toBeTruthy();
         expect(within(footer as HTMLElement).getByText("24.400")).toBeTruthy();
+    });
+
+    it("keeps the product column visible: the column settings cannot hide it (DS-G02)", () => {
+        renderTable([salesRow()]);
+
+        fireEvent.click(screen.getByRole("button", { name: /Kolom/ }));
+
+        const dialog = screen.getByLabelText("Pengaturan kolom");
+        expect(within(dialog).getByRole("checkbox", { name: "Produk" }).hasAttribute("disabled")).toBe(true);
+        expect(within(dialog).getByRole("checkbox", { name: "Apr 26" }).hasAttribute("disabled")).toBe(false);
     });
 
     it("sorts by the clicked header key (AC13)", () => {

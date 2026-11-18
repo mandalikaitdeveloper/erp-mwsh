@@ -64,7 +64,10 @@ describe("useSalesAnalyticsTableState", () => {
         const withSearch = renderHook(() => useSalesAnalyticsTableState());
         searchState = { ...base, channel_codes: "SHOPEE" };
         const withChannel = renderHook(() => useSalesAnalyticsTableState());
+        searchState = { ...base, start_year: 2026, start_month: 1, end_year: 2026, end_month: 3 };
+        const withPeriod = renderHook(() => useSalesAnalyticsTableState());
 
+        expect(withPeriod.result.current.hasActiveFilter).toBe(true);
         expect(tabOnly.result.current.hasActiveFilter).toBe(false);
         expect(withSearch.result.current.hasActiveFilter).toBe(true);
         expect(withChannel.result.current.hasActiveFilter).toBe(true);
@@ -174,6 +177,20 @@ describe("useSalesAnalyticsTableState", () => {
             end_month: undefined,
             page: 1,
         });
+    });
+
+    it("drops a search typed before the debounce ends when the filters reset", () => {
+        vi.useFakeTimers();
+        searchState = { ...base, channel_codes: "SHOPEE" };
+        const { result } = renderHook(() => useSalesAnalyticsTableState());
+
+        act(() => { result.current.setSearch("aurora"); });
+        act(() => { result.current.resetFilters(); });
+        expect(result.current.search).toBe("");
+        act(() => { vi.advanceTimersByTime(600); });
+
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        expect(lastSearch().search).toBeUndefined();
     });
 
     it("commits the search after the debounce and resets the page", () => {

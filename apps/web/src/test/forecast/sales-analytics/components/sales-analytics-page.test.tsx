@@ -28,13 +28,21 @@ vi.mock("@/features/forecast/sales-analytics/use.sales-analytics-table-state", (
 
 import { SalesAnalyticsPage } from "@/features/forecast/sales-analytics/components";
 
-function setup({ list = queryState(listResponse([salesRow()])), summary = queryState(SUMMARY), table = makeTable(), permissions = [PERMISSIONS.forecast.read] } = {}) {
+const CHANNELS = [{ code: "SHOPEE", name: "Shopee", is_active: true }];
+
+function setup({
+    list = queryState(listResponse([salesRow()])),
+    summary = queryState(SUMMARY),
+    channels = queryState(CHANNELS),
+    table = makeTable(),
+    permissions = [PERMISSIONS.forecast.read],
+} = {}) {
     mocks.useSalesAnalytics.mockReturnValue(list);
     mocks.useSalesAnalyticsSummary.mockReturnValue(summary);
-    mocks.useSalesAnalyticsChannels.mockReturnValue(queryState([{ code: "SHOPEE", name: "Shopee", is_active: true }]));
+    mocks.useSalesAnalyticsChannels.mockReturnValue(channels);
     mocks.useSalesAnalyticsTableState.mockReturnValue(table);
     render(<TooltipProvider>{withUser(permissions, <SalesAnalyticsPage />)}</TooltipProvider>);
-    return { list, summary, table };
+    return { list, summary, channels, table };
 }
 
 afterEach(() => vi.resetAllMocks());
@@ -119,24 +127,40 @@ describe("SalesAnalyticsPage", () => {
         expect(mocks.printPdf.mock.calls).toEqual([[expect.objectContaining({ scope: "ALL", query: table.query, selectedIds: [] })]]);
     });
 
-    it("shows CSV Terpilih only with a selected row and sends its FG slug (AC16)", () => {
-        setup({ list: queryState(listResponse([salesRow(), salesRow({ fg_slug: "fg-borealis", fg_code: "FG-002" })])) });
+    const selectRow = () => fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1] as HTMLElement);
+    const twoRows = () => queryState(listResponse([salesRow(), salesRow({ fg_slug: "fg-borealis", fg_code: "FG-002" })]));
+
+    it("shows CSV Terpilih in the Baris Terpilih group only with a selected row and sends its FG slug (AC16)", () => {
+        setup({ list: twoRows() });
         expect(screen.queryByRole("button", { name: "CSV Terpilih" })).toBeNull();
 
-        fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" })[1] as HTMLElement);
-        fireEvent.click(screen.getByRole("button", { name: "CSV Terpilih" }));
+        selectRow();
+        fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
+        const group = screen.getByRole("group", { name: "Baris Terpilih" });
+        fireEvent.click(within(group).getByRole("button", { name: "CSV Terpilih" }));
 
         expect(screen.getByText("1 terpilih")).toBeTruthy();
         expect(mocks.exportCsv.mock.calls).toEqual([[expect.objectContaining({ scope: "SELECTED", selectedIds: ["fg-borealis"] })]]);
     });
 
     it("hides the report actions from a user without forecast:read", () => {
-        setup({ permissions: [] });
+        setup({ list: twoRows(), permissions: [] });
+        selectRow();
 
         fireEvent.click(screen.getByRole("button", { name: /Ekspor/ }));
 
         expect(screen.queryByRole("button", { name: "Export hasil filter" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Print hasil filter" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "CSV Terpilih" })).toBeNull();
+    });
+
+    it("shows a channel error with a retry action instead of an empty channel filter (FU04)", () => {
+        const channels = queryState(undefined, { isError: true });
+        setup({ channels });
+
+        expect(screen.getByText("Channel gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(channels.refetch).toHaveBeenCalledTimes(1);
     });
 
     it("shows a load error for the totals and keeps the rows visible", () => {

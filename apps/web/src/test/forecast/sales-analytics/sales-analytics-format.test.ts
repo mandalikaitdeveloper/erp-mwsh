@@ -86,6 +86,15 @@ describe("resolvePeriodChange", () => {
         });
     });
 
+    it("keeps a span of exactly 24 months and resets a span of 25 months (BR5, AC6)", () => {
+        // 2024-07 to 2026-06 is 24 months inclusive; 2024-06 to 2026-06 is 25.
+        expect(resolvePeriodChange("start", { year: 2024, month: 7 }, start, end)).toEqual({ start: { year: 2024, month: 7 }, end });
+        expect(resolvePeriodChange("start", { year: 2024, month: 6 }, start, end)).toEqual({
+            start: { year: 2024, month: 6 },
+            end: { year: 2024, month: 6 },
+        });
+    });
+
     it("moves the other side when the range would pass 24 months", () => {
         expect(resolvePeriodChange("start", { year: 2024, month: 1 }, start, end)).toEqual({
             start: { year: 2024, month: 1 },

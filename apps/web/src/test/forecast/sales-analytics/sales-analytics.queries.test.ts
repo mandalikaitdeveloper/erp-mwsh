@@ -70,6 +70,11 @@ describe("forecast sales analytics query factory", () => {
         ]);
     });
 
+    it("keeps the list and the summary fresh for 30 seconds, as ui.md says (FD04)", () => {
+        expect(salesAnalyticsQueries.list(base).staleTime).toBe(30_000);
+        expect(salesAnalyticsQueries.summary(base).staleTime).toBe(30_000);
+    });
+
     it("gates the list and the summary with skipToken for a null input (FD10)", () => {
         expect(salesAnalyticsQueries.list(null).queryFn).toBe(skipToken);
         expect(salesAnalyticsQueries.summary(null).queryFn).toBe(skipToken);

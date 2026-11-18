@@ -24,6 +24,7 @@ const hostMocks = vi.hoisted(() => ({ printTableReportInHost: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printTableReportInHost: hostMocks.printTableReportInHost }));
 
 import * as salesAnalyticsService from "@/features/forecast/sales-analytics/sales-analytics.service";
+import { renderSalesAnalyticsReport } from "@/features/forecast/sales-analytics/sales-analytics-print";
 import {
     buildSalesAnalyticsReportRequest,
     toPreparedBy,
@@ -170,12 +171,20 @@ describe("useActionSalesAnalyticsReport", () => {
         });
         const { result } = renderHook(() => useActionSalesAnalyticsReport(), { wrapper });
 
+        const preparedBy = { fullName: "Mika Aditya", position: "STAFF", division: "" };
+
         await act(async () => {
-            await result.current.printPdf({ scope: "SELECTED", query: QUERY, selectedIds: ["fg-aurora"] });
+            await result.current.printPdf({ scope: "SELECTED", query: QUERY, selectedIds: ["fg-aurora"], preparedBy });
         });
 
-        expect(vi.mocked(salesAnalyticsService.report).mock.calls.map(([body]) => body.scope)).toEqual(["SELECTED"]);
-        expect(hostMocks.printTableReportInHost).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(salesAnalyticsService.report).mock.calls.map(([body]) => body)).toEqual([
+            {
+                scope: "SELECTED",
+                query: { tab: "hampers", search: "aurora", start_year: 2026, start_month: 4, end_year: 2026, end_month: 5, channel_codes: "SHOPEE,TOKPED", sort_by: "fg_name", sort_order: "asc" },
+                selected_ids: ["fg-aurora"],
+            },
+        ]);
+        expect(hostMocks.printTableReportInHost.mock.calls).toEqual([[expect.any(Function), preparedBy, renderSalesAnalyticsReport]]);
     });
 
     it("shows the error toast and stays usable when the export fails", async () => {
