@@ -1,4 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import type { ApiClientError } from "@/lib/api";
 import type {
     QueryActAsTargetDTO,
@@ -15,11 +17,13 @@ export function useActAsStatus(enabled = true) {
     return useQuery({ queryKey: options.queryKey, queryFn: enabled ? options.queryFn : skipToken });
 }
 
+// The targets call answers 403 ACT_AS_BLOCKED with an act-as token (own token only, A1): it runs in the own session only.
 export function useActAsTargets(params: QueryActAsTargetDTO, enabled = true) {
     const options = actAsQueries.targets(params);
+    const isActAs = useAtomValue(isActAsAtom);
     return useQuery({
         queryKey: options.queryKey,
-        queryFn: enabled ? options.queryFn : skipToken,
+        queryFn: enabled && !isActAs ? options.queryFn : skipToken,
         staleTime: options.staleTime,
     });
 }
