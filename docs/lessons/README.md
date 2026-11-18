@@ -219,4 +219,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L189 | 2026-11-18 | backend | Return a report total row in its own field; ResponseTableReportSchema is strict and caps rows at 50,000. | report, total_row, ResponseTableReportSchema, strict, REPORT_MAX_ROWS | active |
 | L190 | 2026-11-18 | process | Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test. | rateLimiter, 429, NODE_ENV, test, QA | active |
 | L191 | 2026-11-18 | frontend | Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04. | FA04, hook, components, cycle, print | active |
-| L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black | active |
+| L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black-box, states, loading, error, ui.md | active |

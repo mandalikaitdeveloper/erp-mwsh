@@ -1,4 +1,4 @@
-# L190 — Plan 429 as a QA case
+# L190 — Plan 429 as QA
 
 Date: 2026-11-18 · Area: process · Source: review · Status: active
 Keywords: rateLimiter, 429, NODE_ENV, test, QA

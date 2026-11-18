@@ -1,7 +1,7 @@
 # L192 — Black box covers screen states
 
 Date: 2026-11-18 · Area: process · Source: review · Status: active
-Keywords: QA, black
+Keywords: QA, black-box, states, loading, error, ui.md
 
 ## Symptom
 

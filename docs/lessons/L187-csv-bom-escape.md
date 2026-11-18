@@ -1,4 +1,4 @@
-# L187 — Write the BOM as an escape
+# L187 — Write BOM as an escape
 
 Date: 2026-11-18 · Area: tooling · Source: review · Status: active
 Keywords: BOM, FEFF, csv, edit, write

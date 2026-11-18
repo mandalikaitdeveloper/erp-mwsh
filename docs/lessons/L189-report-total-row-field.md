@@ -1,4 +1,4 @@
-# L189 — Report total row in its own field
+# L189 — Total row in own field
 
 Date: 2026-11-18 · Area: backend · Source: review · Status: active
 Keywords: report, total_row, ResponseTableReportSchema, strict, REPORT_MAX_ROWS
