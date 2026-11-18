@@ -35,6 +35,7 @@ import {
   PackageX,
   ShoppingBag,
   Rocket,
+  BarChart3,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -177,6 +178,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             title: "Forecast Others",
             url: "/forecast/others",
             icon: Boxes,
+            perm: PERMISSIONS.forecast.read,
+          },
+          {
+            title: "Sales Analytics",
+            keywords: ["penjualan", "pengeluaran fg", "mom", "pertumbuhan"],
+            url: "/forecast/sales-analytics",
+            icon: BarChart3,
             perm: PERMISSIONS.forecast.read,
           },
           // {
@@ -666,6 +674,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /discontinue child — that child has its own "Discontinue" nav item.
   "discontinue",
+  // "Forecast FG" (/forecast) inside the Forecast group must not stay
+  // active on its /sales-analytics child — that child has its own "Sales Analytics" nav item.
+  "sales-analytics",
   // "Daftar Outlet" (/outlet) must not stay active on the Sales/BARDAT upload
   // child routes — each upload has its own nav item.
   "sales",
