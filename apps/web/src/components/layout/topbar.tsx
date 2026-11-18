@@ -13,6 +13,7 @@ import {
 import { useCurrentPageTitle } from "@/components/providers/page-title";
 import { UserAvatar } from "./user-avatar";
 import { AccountMenuItems } from "./account-menu-items";
+import { EnvironmentBadge } from "./environment-badge";
 import { NavigationProgress } from "@/components/route-pending";
 
 interface TopbarProps {
@@ -66,6 +67,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+                <EnvironmentBadge />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <button
