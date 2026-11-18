@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, CircleAlert, PackageSearch, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, PackageSearch, RefreshCw, RotateCcw } from "lucide-react";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingRowDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -17,8 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PURCHASE_ORDER_CATEGORY_LABELS, purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
-import { useTrackingList } from "../use.tracking";
-import { trackingSearchForTab } from "../tracking-search";
+import { useTrackingList, useTrackingTableState } from "../use.tracking";
 import {
     TRACKING_MISSING_ETA_LABEL,
     TRACKING_TAB_LABELS,
@@ -57,17 +55,10 @@ export type TrackingListProps = {
 /** List report of Pelacakan PO. The URL search is the only list state; every control reports the next search. */
 export function TrackingList({ search, onSearchChange }: TrackingListProps) {
     const query = useTrackingList(search);
-    const [input, setInput] = useState(search.search ?? "");
+    const table = useTrackingTableState(search, onSearchChange);
     const statuses = search.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
     const showFollowUp = search.tab === "active";
-    const filtered = Boolean(search.search || search.category || search.status || input);
-
-    const patch = (next: Partial<QueryPurchaseTrackingDTO>) => onSearchChange({ ...search, ...next });
-    const submitSearch = () => patch({ search: input.trim() || undefined, page: 1 });
-    const reset = () => {
-        setInput("");
-        onSearchChange({ tab: search.tab, page: 1, take: search.take });
-    };
+    const filtered = Boolean(search.search || search.category || search.status || table.search);
 
     const total = query.data?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / search.take));
@@ -82,7 +73,7 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                 </div>
             </div>
 
-            <Tabs value={search.tab} onValueChange={(tab) => onSearchChange(trackingSearchForTab(search, tab === "history" ? "history" : "active"))}>
+            <Tabs value={search.tab} onValueChange={(tab) => table.setTab(tab === "history" ? "history" : "active")}>
                 <TabsList>
                     <TabsTrigger value="active">{TRACKING_TAB_LABELS.active}</TabsTrigger>
                     <TabsTrigger value="history">{TRACKING_TAB_LABELS.history}</TabsTrigger>
@@ -95,29 +86,27 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                     <Input
                         id="tracking-search"
                         placeholder="Cari nomor PO…"
-                        value={input}
+                        value={table.search}
                         maxLength={100}
-                        onChange={(event) => setInput(event.target.value)}
-                        onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); }}
+                        onChange={(event) => table.setSearch(event.target.value)}
                         className="h-9 bg-card text-xs sm:w-64"
                     />
                 </div>
-                <Select value={search.category ?? ALL} onValueChange={(value) => patch({ category: value === ALL ? undefined : PurchaseOrderCategory.find((item) => item === value), page: 1 })}>
+                <Select value={search.category ?? ALL} onValueChange={(value) => table.patch({ category: value === ALL ? undefined : PurchaseOrderCategory.find((item) => item === value) })}>
                     <SelectTrigger aria-label="Kategori" className="h-9 w-full bg-card text-xs md:w-40"><SelectValue placeholder="Kategori" /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value={ALL}>Semua kategori</SelectItem>
                         {PurchaseOrderCategory.map((category) => <SelectItem key={category} value={category}>{PURCHASE_ORDER_CATEGORY_LABELS[category]}</SelectItem>)}
                     </SelectContent>
                 </Select>
-                <Select value={search.status ?? ALL} onValueChange={(value) => patch({ status: statuses.find((item) => item === value), page: 1 })}>
+                <Select value={search.status ?? ALL} onValueChange={(value) => table.patch({ status: statuses.find((item) => item === value) })}>
                     <SelectTrigger aria-label="Status" className="h-9 w-full bg-card text-xs md:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value={ALL}>Semua status</SelectItem>
                         {statuses.map((status) => <SelectItem key={status} value={status}>{purchaseOrderStatusLabel(status)}</SelectItem>)}
                     </SelectContent>
                 </Select>
-                <Button className="h-9 text-xs" onClick={submitSearch}><Search className="size-4" />Cari</Button>
-                {filtered && <Button variant="outline" className="h-9 text-xs" onClick={reset}><RotateCcw className="size-4" />Reset</Button>}
+                {filtered && <Button variant="outline" className="h-9 text-xs" onClick={table.reset}><RotateCcw className="size-4" />Reset</Button>}
             </div>
 
             <Card className="gap-0 py-0 shadow-none">
@@ -161,7 +150,7 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                                     {query.data.items.map((item) => (
                                         <TableRow key={item.slug}>
                                             <TableCell>
-                                                <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: item.slug }}>
+                                                <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: item.slug }} search={search}>
                                                     {item.po_number ?? item.slug}
                                                 </Link>
                                             </TableCell>
@@ -185,8 +174,8 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                             <div className="flex items-center justify-between gap-3">
                                 <span className="text-xs text-muted-foreground tabular-nums">Halaman {search.page} dari {totalPages}</span>
                                 <div className="flex items-center gap-1.5">
-                                    <Button variant="outline" size="sm" aria-label="Halaman sebelumnya" disabled={search.page <= 1} onClick={() => patch({ page: search.page - 1 })}><ChevronLeft className="size-4" /></Button>
-                                    <Button variant="outline" size="sm" aria-label="Halaman berikutnya" disabled={search.page >= totalPages} onClick={() => patch({ page: search.page + 1 })}><ChevronRight className="size-4" /></Button>
+                                    <Button variant="outline" size="sm" aria-label="Halaman sebelumnya" disabled={search.page <= 1} onClick={() => table.setPage(search.page - 1)}><ChevronLeft className="size-4" /></Button>
+                                    <Button variant="outline" size="sm" aria-label="Halaman berikutnya" disabled={search.page >= totalPages} onClick={() => table.setPage(search.page + 1)}><ChevronRight className="size-4" /></Button>
                                 </div>
                             </div>
                         </div>

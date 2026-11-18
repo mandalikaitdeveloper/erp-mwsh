@@ -6,10 +6,12 @@ import { useSetAtom } from "jotai";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
+    type QueryPurchaseTrackingDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Form } from "@/components/ui/form/main";
 import { Input } from "@/components/ui/input";
@@ -29,7 +31,6 @@ import {
     shipmentFormToUpdateRequest,
     type ShipmentFormValues,
 } from "../tracking-form.schema";
-import { useTrackingBack } from "./tracking-detail";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
@@ -43,6 +44,8 @@ type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePur
 
 type BodyProps = {
     poSlug: string;
+    /** Validated list search of the visit: the PO detail that this page returns to carries it. */
+    listSearch: QueryPurchaseTrackingDTO;
     /** Live records. Capabilities and "Sisa Kirim" follow them; the form base does not. */
     detail: ResponsePurchaseTrackingDetailDTO;
     shipment: ResponsePurchaseTrackingShipmentDTO | null;
@@ -50,9 +53,9 @@ type BodyProps = {
     onReload: () => Promise<Loaded>;
 };
 
-function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload }: BodyProps) {
-    const back = useTrackingBack();
+function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload }: BodyProps) {
     const navigate = useNavigate();
+    const [confirmLeave, setConfirmLeave] = useState(false);
     const { create, update } = useFormTrackingShipment();
     const notify = useSetAtom(setNotificationAtom);
     // The base of this edit: the shipment revision a save is sent against and the items the rows were built from.
@@ -77,6 +80,8 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload }: BodyPr
     };
     const form = useForm<ShipmentFormValues>({ resolver, defaultValues: shipmentFormDefaults(base.shipment, base.detail.items) });
 
+    // Read during render: the form only tracks a flag that is read here.
+    const isDirty = form.formState.isDirty;
     const watched = form.watch();
     const overShipped = overShippedItemSlugs(watched, detail.items, base.shipment);
     const reasonRequired = correction || overShipped.length > 0;
@@ -84,9 +89,15 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload }: BodyPr
     const itemsErrors = form.formState.errors.items;
     const itemsError = itemsErrors?.message ?? itemsErrors?.root?.message;
 
+    // The detail replaces this page in the history, so the back button never reopens a finished form.
+    const goToDetail = () => { void navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug }, search: listSearch, replace: true }); };
     const done = (message: string) => {
         notify({ title: "Pelacakan PO", message });
-        void navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug } });
+        goToDetail();
+    };
+    const cancel = () => {
+        if (isDirty && !readOnly) setConfirmLeave(true);
+        else goToDetail();
     };
     const fail = (error: ApiClientError, submittedSlugs: readonly string[]) => {
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
@@ -195,10 +206,20 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload }: BodyPr
                 {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
                 <div className="flex items-center justify-end gap-2">
-                    <Button type="button" variant="outline" disabled={saving} onClick={back}>Batal</Button>
+                    <Button type="button" variant="outline" disabled={saving} onClick={cancel}>{readOnly ? "Kembali" : "Batal"}</Button>
                     {!readOnly && <Button type="submit" disabled={saving || reloading || stale}>{saving ? "Menyimpan..." : "Simpan"}</Button>}
                 </div>
             </Form>
+
+            <ConfirmDialog
+                open={confirmLeave}
+                onOpenChange={setConfirmLeave}
+                title="Buang perubahan?"
+                description="Isian yang belum disimpan akan hilang."
+                confirmLabel="Buang perubahan"
+                variant="destructive"
+                onConfirm={goToDetail}
+            />
         </div>
     );
 }
@@ -219,12 +240,12 @@ function LoadError({ message, onRetry }: LoadErrorProps) {
     );
 }
 
-export type TrackingShipmentFormProps = { poSlug: string; shipmentSlug?: string };
+export type TrackingShipmentFormProps = { poSlug: string; shipmentSlug?: string; listSearch: QueryPurchaseTrackingDTO };
 
 const isMissing = (error: unknown): boolean => error instanceof ApiClientError && (error.status === 404 || error.status === 403);
 
 /** Shipment page: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from the PO capabilities. */
-export function TrackingShipmentForm({ poSlug, shipmentSlug }: TrackingShipmentFormProps) {
+export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: TrackingShipmentFormProps) {
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
 
@@ -251,6 +272,7 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug }: TrackingShipmentF
         <TrackingShipmentFormBody
             key={`${poSlug}:${shipmentSlug ?? "new"}`}
             poSlug={poSlug}
+            listSearch={listSearch}
             detail={detail.data}
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}

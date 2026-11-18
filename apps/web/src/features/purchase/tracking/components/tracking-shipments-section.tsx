@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, CircleAlert, RefreshCw } from "lucide-react";
-import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -28,9 +28,9 @@ function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipme
     );
 }
 
-export type TrackingShipmentsSectionProps = { poSlug: string; canWrite: boolean; dataAvailable: boolean };
+export type TrackingShipmentsSectionProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO; canWrite: boolean; dataAvailable: boolean };
 
-export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAvailable }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
@@ -83,7 +83,7 @@ export function TrackingShipmentsSection({ poSlug, canWrite, dataAvailable }: Tr
                                     <TableCell><ShipmentStatus shipment={shipment} /></TableCell>
                                     <TableCell>
                                         <Button asChild variant="outline" size="sm">
-                                            <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: shipment.slug }} aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${shipment.reference ?? shipment.transport_method}`}>
+                                            <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: shipment.slug }} search={listSearch} aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${shipment.reference ?? shipment.transport_method}`}>
                                                 {canWrite ? "Ubah" : "Lihat"}
                                             </Link>
                                         </Button>

@@ -27,6 +27,31 @@ describe("Pelacakan PO menu item (AC15)", () => {
         expect(titles([TRACKING_READ])).not.toContain("Pelacakan PO");
     });
 
+    const leafFor = (permissions: string[], isSystem = false) => {
+        const can: PermPredicate = isSystem ? () => true : canFrom(permissions);
+        const purchasing = filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing");
+        return purchasing?.items.find((entry) => entry.title === "Pelacakan PO");
+    };
+
+    it.each([
+        ["Fragrance", PERMISSIONS.purchase.fragranceRead],
+        ["Impor", PERMISSIONS.purchase.importRead],
+        ["Lokal", PERMISSIONS.purchase.localRead],
+    ])("opens /purchase/tracking for tracking read plus the %s category read (AC20)", (_name, category) => {
+        expect(leafFor([TRACKING_READ, category])?.url).toBe("/purchase/tracking");
+    });
+
+    it("hides the item for a category reader without tracking read, and for tracking read with the write grant only", () => {
+        for (const category of [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead]) {
+            expect(leafFor([category])).toBeUndefined();
+        }
+        expect(leafFor([PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.importRead])).toBeUndefined();
+    });
+
+    it("shows the item for the system position", () => {
+        expect(leafFor([], true)?.url).toBe("/purchase/tracking");
+    });
+
     it("shows the menu for tracking read plus any category read", () => {
         expect(titles([TRACKING_READ, PERMISSIONS.purchase.localRead])).toContain("Pelacakan PO");
         expect(titles([TRACKING_READ, PERMISSIONS.purchase.fragranceRead])).toContain("Pelacakan PO");

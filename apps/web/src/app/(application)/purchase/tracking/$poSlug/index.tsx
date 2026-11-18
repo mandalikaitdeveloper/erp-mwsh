@@ -3,13 +3,16 @@ import { TrackingDetail } from "@/features/purchase/tracking/components/tracking
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TRACKING_REVALIDATE, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
 function TrackingDetailPage() {
     const { poSlug } = Route.useParams();
-    return <TrackingDetail poSlug={poSlug} />;
+    return <TrackingDetail poSlug={poSlug} listSearch={Route.useSearch()} />;
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
+    // The list search of the visit travels with the PO, so "Kembali ke daftar" restores tab, filters and page.
+    validateSearch: parseTrackingSearch,
     loader: ({ context, params }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;

@@ -12,8 +12,10 @@ import {
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchaseTrackingKeys, trackingQueries } from "./tracking.queries";
 import { useTrackingAuthScope } from "./tracking-scope";
+import { trackingSearchForTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -32,6 +34,23 @@ export const useTrackingShipment = (poSlug: string, shipmentSlug: string | undef
 
 export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingChangeDTO) =>
     useQuery(trackingQueries.changes(useTrackingAuthScope(), poSlug, query));
+
+/**
+ * URL state of the list report (FD04). Every filter change returns to page 1, a tab change also clears the status of
+ * the other tab, and the search input is debounced into the URL and follows it on back and forward navigation.
+ */
+export function useTrackingTableState(query: QueryPurchaseTrackingDTO, navigate: (next: QueryPurchaseTrackingDTO) => void) {
+    const patch = useCallback((next: Partial<QueryPurchaseTrackingDTO>) => navigate({ ...query, page: 1, ...next }), [query, navigate]);
+    const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
+    const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
+    const setTab = useCallback((tab: QueryPurchaseTrackingDTO["tab"]) => navigate(trackingSearchForTab(query, tab)), [query, navigate]);
+    const setPage = useCallback((page: number) => navigate({ ...query, page }), [query, navigate]);
+    const reset = useCallback(() => {
+        input.setValue("");
+        navigate({ tab: query.tab, page: 1, take: query.take });
+    }, [input, query.tab, query.take, navigate]);
+    return { patch, setTab, setPage, reset, search: input.value, setSearch: input.setValue };
+}
 
 /**
  * Reload action for the stale-save message: refetches every active tracking query and rejects when one fails, so the

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ResponsePurchaseTrackingRowSchema } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -9,12 +9,14 @@ import { row } from "./fixtures";
 const refetch = vi.fn();
 let state: { data?: unknown; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
 
-vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+// Only the query is faked; the URL-state hook (debounced search, page reset) is the real one.
+vi.mock("@/features/purchase/tracking/use.tracking", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/purchase/tracking/use.tracking")>()),
     useTrackingList: () => state,
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to, params }: { children: ReactNode; to?: string; params?: { poSlug?: string } }) => (
-        <a href="#" data-to={to} data-slug={params?.poSlug}>{children}</a>
+    Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: { poSlug?: string }; search?: unknown }) => (
+        <a href="#" data-to={to} data-slug={params?.poSlug} data-search={JSON.stringify(search)}>{children}</a>
     ),
 }));
 
@@ -106,11 +108,31 @@ describe("TrackingList URL state", () => {
         expect(onChange).toHaveBeenCalledWith({ tab: "history", category: "LOCAL", page: 1, take: 25 });
     });
 
-    test("search sends the trimmed PO number and returns to page 1", () => {
+    test("typing is debounced into the URL as the trimmed PO number at page 1", async () => {
         const onChange = renderList({ ...ACTIVE, page: 2 });
         fireEvent.change(screen.getByLabelText("Cari nomor PO"), { target: { value: "  PO-9  " } });
-        fireEvent.click(screen.getByRole("button", { name: "Cari" }));
-        expect(onChange).toHaveBeenCalledWith({ tab: "active", search: "PO-9", page: 1, take: 25 });
+        expect(onChange).not.toHaveBeenCalled();
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith({ tab: "active", search: "PO-9", page: 1, take: 25 }), { timeout: 2000 });
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    test("the search input follows the URL when the user navigates back or forward", () => {
+        const view = render(<TrackingList search={{ ...ACTIVE, search: "lama" }} onSearchChange={vi.fn()} />);
+        expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("lama");
+        view.rerender(<TrackingList search={{ ...ACTIVE, search: "baru" }} onSearchChange={vi.fn()} />);
+        expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("baru");
+    });
+
+    test("has no separate search button because typing already updates the list", () => {
+        renderList(ACTIVE);
+        expect(screen.queryByRole("button", { name: "Cari" })).toBeNull();
+    });
+
+    test("a detail link carries the validated list search so the list can be restored", () => {
+        state.data = page([parse({ status: "RECEIVED" })], 1, { tab: "history" });
+        renderList({ tab: "history", category: "LOCAL", page: 3, take: 25 });
+        const link = screen.getByRole("link", { name: "PO-202611-0001" });
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual({ tab: "history", category: "LOCAL", page: 3, take: 25 });
     });
 
     test("reset clears the search, category and status but keeps the tab", () => {

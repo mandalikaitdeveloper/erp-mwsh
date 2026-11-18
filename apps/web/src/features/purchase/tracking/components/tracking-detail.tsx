@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { Link, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
-import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type {
+    QueryPurchaseTrackingDTO,
+    ResponsePurchaseTrackingDetailDTO,
+    ResponsePurchaseTrackingItemDTO,
+} from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,26 +21,24 @@ import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 
-/** Back to the list with its tab, filters and page; falls back to the list when the page was opened directly. */
-export function useTrackingBack(): () => void {
-    const router = useRouter();
-    const canGoBack = useCanGoBack();
-    const navigate = useNavigate();
-    return () => {
-        if (canGoBack) router.history.back();
-        else void navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25 } });
-    };
+/** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
+function BackToList({ listSearch }: { listSearch: QueryPurchaseTrackingDTO }) {
+    return (
+        <Button asChild variant="ghost" size="sm" className="w-fit">
+            <Link to="/purchase/tracking" search={listSearch}><ArrowLeft className="size-4" />Kembali ke daftar</Link>
+        </Button>
+    );
 }
 
 type DetailBodyProps = {
     poSlug: string;
     detail: ResponsePurchaseTrackingDetailDTO;
-    back: () => void;
+    listSearch: QueryPurchaseTrackingDTO;
     /** Refetches the detail. Rejects when the refetch fails. */
     reload: () => Promise<ResponsePurchaseTrackingDetailDTO>;
 };
 
-function TrackingDetailBody({ poSlug, detail, back, reload }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyProps) {
     // The item as it was when the dialog opened: the dialog keeps it as its base until it reloads.
     const [editing, setEditing] = useState<ResponsePurchaseTrackingItemDTO | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
@@ -49,7 +51,7 @@ function TrackingDetailBody({ poSlug, detail, back, reload }: DetailBodyProps) {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={back}><ArrowLeft className="size-4" />Kembali ke daftar</Button>
+            <BackToList listSearch={listSearch} />
 
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>
@@ -60,7 +62,7 @@ function TrackingDetailBody({ poSlug, detail, back, reload }: DetailBodyProps) {
                 {mode === "EDIT" && writable && (
                     <Can perm={TRACKING_WRITE}>
                         <Button asChild>
-                            <Link to="/purchase/tracking/$poSlug/shipments/new" params={{ poSlug }}><Plus className="size-4" />Tambah Pengiriman</Link>
+                            <Link to="/purchase/tracking/$poSlug/shipments/new" params={{ poSlug }} search={listSearch}><Plus className="size-4" />Tambah Pengiriman</Link>
                         </Button>
                     </Can>
                 )}
@@ -88,7 +90,7 @@ function TrackingDetailBody({ poSlug, detail, back, reload }: DetailBodyProps) {
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={setEditing} />
             </section>
 
-            <TrackingShipmentsSection poSlug={poSlug} canWrite={writable} dataAvailable={detail.shipment_data_available} />
+            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} dataAvailable={detail.shipment_data_available} />
             <TrackingChangesSection poSlug={poSlug} />
 
             {editing && (
@@ -105,11 +107,10 @@ function TrackingDetailBody({ poSlug, detail, back, reload }: DetailBodyProps) {
     );
 }
 
-export type TrackingDetailProps = { poSlug: string };
+export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 
-export function TrackingDetail({ poSlug }: TrackingDetailProps) {
+export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
     const query = useTrackingDetail(poSlug);
-    const back = useTrackingBack();
 
     // A failed refetch keeps the cached detail on screen, so an open form is never replaced by an error screen.
     if (query.data === undefined) {
@@ -122,7 +123,7 @@ export function TrackingDetail({ poSlug }: TrackingDetailProps) {
                     <p className="text-sm font-bold">{missing ? "PO tidak ditemukan atau Anda tidak memiliki akses" : "Detail PO gagal dimuat"}</p>
                     <div className="flex gap-2">
                         {!missing && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
-                        <Button variant="outline" size="sm" onClick={back}>Kembali ke daftar</Button>
+                        <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
                     </div>
                 </div>
             </div>
@@ -135,5 +136,5 @@ export function TrackingDetail({ poSlug }: TrackingDetailProps) {
         return result.data;
     };
 
-    return <TrackingDetailBody poSlug={poSlug} detail={query.data} back={back} reload={reload} />;
+    return <TrackingDetailBody poSlug={poSlug} detail={query.data} listSearch={listSearch} reload={reload} />;
 }
