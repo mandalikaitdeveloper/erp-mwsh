@@ -26,6 +26,7 @@ import { Route as applicationMeIndexRouteImport } from './app/(application)/me/i
 import { Route as applicationOutletIndexRouteImport } from './app/(application)/outlet/index'
 import { Route as applicationProdevIndexRouteImport } from './app/(application)/prodev/index'
 import { Route as applicationProdevIdRouteImport } from './app/(application)/prodev/$id'
+import { Route as applicationPurchaseTrackingRouteRouteImport } from './app/(application)/purchase/tracking/route'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
@@ -183,6 +184,12 @@ const applicationProdevIdRoute = applicationProdevIdRouteImport.update({
   path: '/prodev/$id',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationPurchaseTrackingRouteRoute =
+  applicationPurchaseTrackingRouteRouteImport.update({
+    id: '/purchase/tracking',
+    path: '/purchase/tracking',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSettingsIndexRoute =
   applicationSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -563,6 +570,7 @@ const applicationInventoryRmStockSummaryIndexRoute =
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
@@ -644,6 +652,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
   '/forecast/rm': typeof applicationForecastRmRoute
@@ -726,6 +735,7 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
+  '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRoute
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
   '/(application)/forecast/recipe': typeof applicationForecastRecipeRouteWithChildren
@@ -809,6 +819,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/login'
     | '/'
+    | '/purchase/tracking'
     | '/forecast/discontinue'
     | '/forecast/others'
     | '/forecast/recipe'
@@ -890,6 +901,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/'
+    | '/purchase/tracking'
     | '/forecast/discontinue'
     | '/forecast/others'
     | '/forecast/rm'
@@ -971,6 +983,7 @@ export interface FileRouteTypes {
     | '/(application)'
     | '/(auth)/login'
     | '/(application)/'
+    | '/(application)/purchase/tracking'
     | '/(application)/forecast/discontinue'
     | '/(application)/forecast/others'
     | '/(application)/forecast/recipe'
@@ -1174,6 +1187,13 @@ declare module '@tanstack/react-router' {
       path: '/prodev/$id'
       fullPath: '/prodev/$id'
       preLoaderRoute: typeof applicationProdevIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/tracking': {
+      id: '/(application)/purchase/tracking'
+      path: '/purchase/tracking'
+      fullPath: '/purchase/tracking'
+      preLoaderRoute: typeof applicationPurchaseTrackingRouteRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/settings/': {
@@ -1641,6 +1661,7 @@ const applicationForecastRecipeRouteWithChildren =
 
 interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
+  applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRoute
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
   applicationForecastRecipeRoute: typeof applicationForecastRecipeRouteWithChildren
@@ -1719,6 +1740,7 @@ interface applicationRouteRouteChildren {
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
+  applicationPurchaseTrackingRouteRoute: applicationPurchaseTrackingRouteRoute,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
   applicationForecastRecipeRoute: applicationForecastRecipeRouteWithChildren,
