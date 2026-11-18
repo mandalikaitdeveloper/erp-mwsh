@@ -2,8 +2,13 @@ import { PackageSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SALES_ANALYTICS_COPY } from "../sales-analytics.labels";
 
+interface Props {
+    hasActiveFilter: boolean;
+    onReset: () => void;
+}
+
 /** Each empty case has its own text (DS-G06). The headline names the object (DS-W05). */
-export function SalesAnalyticsEmpty({ hasActiveFilter, onReset }: { hasActiveFilter: boolean; onReset: () => void }) {
+export function SalesAnalyticsEmpty({ hasActiveFilter, onReset }: Props) {
     const copy = hasActiveFilter ? SALES_ANALYTICS_COPY.emptyNoMatch : SALES_ANALYTICS_COPY.emptyNoFg;
     return (
         <div className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-md border border-border px-4 py-8 text-center">

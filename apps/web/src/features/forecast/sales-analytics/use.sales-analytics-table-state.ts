@@ -70,7 +70,9 @@ export function useSalesAnalyticsTableState() {
         setPeriod: (from: SalesAnalyticsMonth, to: SalesAnalyticsMonth): void =>
             void patch({ start_year: from.year, start_month: from.month, end_year: to.year, end_month: to.month, page: 1 }),
         setChannels: (codes: readonly string[]): void => void patch({ channel_codes: codes.length > 0 ? codes.join(",") : undefined, page: 1 }),
-        resetFilters: (): void =>
+        resetFilters: (): void => {
+            // Clear the typed text too, or a pending debounce writes it back to the URL.
+            setSearchInput("");
             void patch({
                 search: undefined,
                 channel_codes: undefined,
@@ -79,7 +81,8 @@ export function useSalesAnalyticsTableState() {
                 end_year: undefined,
                 end_month: undefined,
                 page: 1,
-            }),
+            });
+        },
         setPage: (page: number): void => void patch({ page }),
         setPageSize: (take: number): void => void patch({ take, page: 1 }),
     };

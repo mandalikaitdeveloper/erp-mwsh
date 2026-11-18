@@ -31,7 +31,8 @@ export const salesAnalyticsColumns = ({ periods, summary, sortBy, sortOrder, onS
         return {
             id: periodColumnId(period),
             meta: { label },
-            header: () => <div className="text-right text-[9px] font-bold uppercase">{label}</div>,
+            enableSorting: false,
+            header: () => <div className="w-full text-right text-[9px] font-bold uppercase">{label}</div>,
             cell: ({ row }) => {
                 const month = row.original.months.find((item) => periodKey(item) === periodKey(period));
                 if (!month) return <div className="text-right text-muted-foreground">—</div>;
@@ -59,6 +60,9 @@ export const salesAnalyticsColumns = ({ periods, summary, sortBy, sortOrder, onS
         {
             id: "product",
             meta: { label: "Produk" },
+            // The identifier column stays visible (DS-G02). The header buttons sort, not the header cell.
+            enableHiding: false,
+            enableSorting: false,
             header: () => (
                 <div className="flex items-center gap-1">
                     <SortableHeader label="Kode" sortKey="fg_code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
@@ -84,8 +88,9 @@ export const salesAnalyticsColumns = ({ periods, summary, sortBy, sortOrder, onS
         {
             id: "total_quantity",
             meta: { label: "Total Qty" },
+            enableSorting: false,
             header: () => (
-                <div className="flex justify-end">
+                <div className="flex w-full justify-end">
                     <SortableHeader label="Total Qty" sortKey="total_quantity" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
                 </div>
             ),

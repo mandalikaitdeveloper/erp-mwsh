@@ -6,8 +6,8 @@ interface Props {
     total: number | undefined;
     selectedCount: number;
     columnSettings?: ReactNode;
-    /** "CSV Terpilih", next to the selection count. */
-    selectedActions?: ReactNode;
+    /** "CSV Terpilih", in the "Baris Terpilih" group of the Ekspor popover. */
+    selectedReports?: ReactNode;
     /** "Export hasil filter" and "Print hasil filter". */
     allReports: ReactNode;
     isFetching: boolean;

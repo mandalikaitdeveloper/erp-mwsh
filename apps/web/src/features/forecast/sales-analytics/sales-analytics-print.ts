@@ -1,7 +1,7 @@
 import { ResponseSalesAnalyticsReportSchema } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { renderCanonicalPrintHtml, type PrintReportIdentity } from "@/lib/utils/print-report";
-import { formatMomPercent, formatMonthLong } from "../sales-analytics-format";
+import { formatMomPercent, formatMonthLong } from "./sales-analytics-format";
 
 const isMomKey = (key: string): boolean => key.startsWith("mom_");
 

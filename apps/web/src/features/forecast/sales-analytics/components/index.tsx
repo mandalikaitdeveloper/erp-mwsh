@@ -61,7 +61,7 @@ export function SalesAnalyticsPage() {
             total={total}
             selectedCount={selection.selectedCount}
             columnSettings={columnSettings}
-            selectedActions={<SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />}
+            selectedReports={<SelectedReportAction isPending={report.isPending} onExport={() => void report.exportCsv(reportOptions("SELECTED"))} />}
             allReports={(
                 <FilteredReportActions
                     isPending={report.isPending}
@@ -107,6 +107,8 @@ export function SalesAnalyticsPage() {
                         channels={channels.data ?? []}
                         channelCodes={table.channelCodes}
                         channelsLoading={channels.isLoading}
+                        channelsError={channels.isError}
+                        onChannelsRetry={() => void channels.refetch()}
                         onChannelsChange={table.setChannels}
                         hasActiveFilter={table.hasActiveFilter}
                         onReset={table.resetFilters}

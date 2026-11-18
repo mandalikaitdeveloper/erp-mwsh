@@ -18,13 +18,16 @@ interface Props {
     channels: readonly ResponseSalesAnalyticsChannelDTO[];
     channelCodes: readonly string[];
     channelsLoading: boolean;
+    channelsError: boolean;
+    onChannelsRetry: () => void;
     onChannelsChange: (codes: string[]) => void;
     hasActiveFilter: boolean;
     onReset: () => void;
 }
 
 export function FilterRow({
-    search, onSearchChange, start, end, onPeriodChange, channels, channelCodes, channelsLoading, onChannelsChange, hasActiveFilter, onReset,
+    search, onSearchChange, start, end, onPeriodChange, channels, channelCodes, channelsLoading, channelsError, onChannelsRetry,
+    onChannelsChange, hasActiveFilter, onReset,
 }: Props) {
     // A month after the latest closed period is not selectable (BR5).
     const max = latestClosedPeriod();
@@ -73,7 +76,17 @@ export function FilterRow({
                     }}
                 />
             </div>
-            <ChannelFilter channels={channels} selected={channelCodes} isLoading={channelsLoading} onChange={onChannelsChange} />
+            {channelsError ? (
+                <div role="alert" className="flex min-w-0 flex-col gap-1.5">
+                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Channel</Label>
+                    <div className="flex h-9 items-center gap-2 text-sm text-destructive">
+                        <span>Channel gagal dimuat.</span>
+                        <Button type="button" variant="outline" size="sm" onClick={onChannelsRetry}>Coba lagi</Button>
+                    </div>
+                </div>
+            ) : (
+                <ChannelFilter channels={channels} selected={channelCodes} isLoading={channelsLoading} onChange={onChannelsChange} />
+            )}
             {hasActiveFilter && (
                 <Button type="button" variant="ghost" size="sm" className="h-9 justify-self-start" onClick={onReset}>
                     Reset filter

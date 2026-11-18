@@ -10,7 +10,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { renderSalesAnalyticsReport } from "./components/sales-analytics-print";
+import { renderSalesAnalyticsReport } from "./sales-analytics-print";
 import * as salesAnalyticsService from "./sales-analytics.service";
 import type { SalesAnalyticsSearch } from "./sales-analytics-search.schema";
 
