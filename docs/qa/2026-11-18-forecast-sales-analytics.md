@@ -2,8 +2,8 @@
 
 Date: 2026-11-18 · Branch: `feature/forecast-sales-analytics` · Plan: [2026-11-16-forecast-sales-analytics](../plans/2026-11-16-forecast-sales-analytics.md)
 Modules: [forecast/sales-analytics](../modules/forecast/sales-analytics/README.md)
-Head commit: `0c37b60db` (QA r1), updated for QA r2 (code: `17a9fd2fc`, CODE branch r2 APPROVED) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
-Result: PENDING (user black box sign-off) · Sign-off: pending
+Head commit: `0bcf16363` (Q1 fix; CODE branch r6 APPROVED) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Result: PASS · Sign-off: Mikael Aditya N (user), 2026-11-18
 
 ## Environment
 
@@ -37,7 +37,7 @@ Result: PENDING (user black box sign-off) · Sign-off: pending
 | BB19 | BR6 | boundary | B Oct without a channel filter | 105 (inactive `QA_OFF` counts) | 105 | PASS | response |
 | BB20 | AC18 | abuse | 31 reports in one minute with one account (two sent before the loop) | 429 `RATE_LIMIT_EXCEEDED` after 30 | first 429 at the 29th loop call (31st of the minute) | PASS | statuses 200 ×28, then 429 |
 | BB21 | ui.md | visual | `/forecast/sales-analytics`, tab Semua FG | floorplan: title, tabs, filter row, cards, toolbar (count, Kolom, Ekspor), table, footer, pagination | as expected; C, D not shown | PASS | `/tmp/forecast-sales-analytics/qa/sa-all.png` |
-| BB22 | ui.md | visual | click "Hampers" | URL `tab=hampers`; H, K only | as expected | PASS (see Q1) | `/tmp/forecast-sales-analytics/qa/sa-hampers.png` |
+| BB22 | ui.md | visual | click "Hampers" | URL `tab=hampers`; H, K only; Hampers labels on cards and footer | as expected; after the Q1 fix (`0bcf16363`): "TOTAL ALL MoM Hampers" and "TOTAL ALL HAMPERS", no FG label; the all tab keeps the FG labels | PASS | `/tmp/forecast-sales-analytics/qa/sa-hampers.png`, rerun `/tmp/forecast-sales-analytics/qa/sa-hampers-q1.png` |
 | BB23 | ui.md | state | search `ZZZNOTHING` | "Tidak ada FG yang cocok", description, "Reset filter" | as expected; cards stay | PASS | `/tmp/forecast-sales-analytics/qa/sa-empty.png` |
 | BB24 | AC17 | permission | open `/forecast/sales-analytics` without a session | redirect to login with `next` | `/login?next=%2Fforecast%2Fsales-analytics…` | PASS | `/tmp/forecast-sales-analytics/qa/sa-nosession.png` |
 | BB25 | AC17 | permission | log in as staff-purchasing (no `forecast:read`), open the route | no data; access refused; no sidebar item | redirect to `/` with "Tidak punya akses"; no table; sidebar item absent | PASS | `/tmp/forecast-sales-analytics/qa/sa-forbidden.png` |
@@ -83,10 +83,10 @@ CODE review (another model family): `agy:gemini-4-hydrogen-high`; be r2 APPROVED
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB22 | On the Hampers tab the screen keeps the labels "TOTAL ALL MOM FG" (cards) and "TOTAL ALL FG" (footer); the CSV of the same tab writes "TOTAL ALL HAMPERS" (`sales-analytics.report.service.ts:32`), and the legacy page used Hampers labels | FE | open — user decision at the end stop |
+| Q1 | low | BB22 | On the Hampers tab the screen keeps the labels "TOTAL ALL MOM FG" (cards) and "TOTAL ALL FG" (footer); the CSV of the same tab writes "TOTAL ALL HAMPERS" (`sales-analytics.report.service.ts:32`), and the legacy page used Hampers labels | FE | fixed in `0bcf16363` (user decision at the end stop 2026-11-18); CODE branch r6 APPROVED; BB22 rerun PASS |
 | Q2 | low | BB29 | Print numbers the TOTAL ALL row like a data row (frontend security finding 4) | FE | accepted risk (module README → Accepted risks) |
-| Q4 | low | BB26 | A tab change shows the full-page route skeleton: the title, the tabs, and the filter row disappear while the list loads; `ui.md` → States names a table and card skeleton | FE | open — user decision at the end stop |
-| Q3 | low | O7 baseline | Full API suite: 7 timeouts in 3 files outside this module under full-suite load; the three files alone pass (16/0) | – | open — reported; not caused by this change |
+| Q4 | low | BB26 | A tab change shows the full-page route skeleton: the title, the tabs, and the filter row disappear while the list loads; `ui.md` → States names a table and card skeleton | FE | accepted by the user 2026-11-18; follow-up on a separate branch |
+| Q3 | low | O7 baseline | Full API suite: 7 timeouts in 3 files outside this module under full-suite load; the three files alone pass (16/0). Final reruns alone on `0bcf16363`: API 6160 pass / 7 fail / 3 errors (`discontinue/material-report.service.test.ts` over 180 s, then the AC7 paired-stock cascade); test:ui 1927 pass / 1 fail (`forecast/rm/components/recommendation-bulk.flow.test.tsx`); both files belong to main | – | open — pre-existing slow tests outside this module; follow-up `bugfix/` branch |
 
 ## Sign-off
 
@@ -94,4 +94,4 @@ CODE review (another model family): `agy:gemini-4-hydrogen-high`; be r2 APPROVED
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent claude-opus-5-5), 2026-11-18. Black box sign-off (solo mode): pending (user).
+QA sign-off: Mikael Aditya N (agent claude-opus-5-5), 2026-11-18. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-18.
