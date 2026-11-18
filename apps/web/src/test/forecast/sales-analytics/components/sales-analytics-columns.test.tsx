@@ -8,7 +8,7 @@ import type { ResponseSalesAnalyticsDTO } from "@erp/shared/forecast/sales-analy
 import { PERIODS, salesRow, SUMMARY } from "./sales-analytics.fixtures";
 
 function renderTable(rows: ResponseSalesAnalyticsDTO[], onSort = vi.fn()) {
-    const columns = salesAnalyticsColumns({ periods: PERIODS, summary: SUMMARY.summary, sortBy: "total_quantity", sortOrder: "desc", onSort });
+    const columns = salesAnalyticsColumns({ tab: "all", periods: PERIODS, summary: SUMMARY.summary, sortBy: "total_quantity", sortOrder: "desc", onSort });
     render(
         <TooltipProvider>
             <DataTable

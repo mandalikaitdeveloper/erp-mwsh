@@ -6,11 +6,12 @@ import type {
 } from "@erp/shared/forecast/sales-analytics/sales-analytics.schema";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatNumber } from "@/lib/utils";
-import { SALES_ANALYTICS_COPY } from "../sales-analytics.labels";
+import { SALES_ANALYTICS_TOTAL_LABELS, type SalesAnalyticsTab } from "../sales-analytics.labels";
 import { formatMonthShort, formatProductSize } from "../sales-analytics-format";
 import { MomIndicator } from "./mom-indicator";
 
 interface Props {
+    tab: SalesAnalyticsTab;
     periods: ResponseSalesAnalyticsPeriodDTO[];
     /** The BR8 totals of the summary query. The footer shows them as they are. */
     summary: ResponseSalesAnalyticsSummaryItemDTO[] | undefined;
@@ -22,7 +23,7 @@ interface Props {
 const periodKey = ({ year, month }: ResponseSalesAnalyticsPeriodDTO): string => `${year}-${month}`;
 export const periodColumnId = (period: ResponseSalesAnalyticsPeriodDTO): string => `period_${period.year}_${period.month}`;
 
-export const salesAnalyticsColumns = ({ periods, summary, sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseSalesAnalyticsDTO>[] => {
+export const salesAnalyticsColumns = ({ tab, periods, summary, sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseSalesAnalyticsDTO>[] => {
     const summaryByPeriod = new Map((summary ?? []).map((item) => [periodKey(item), item]));
     const grandTotal = summary?.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -82,7 +83,7 @@ export const salesAnalyticsColumns = ({ periods, summary, sortBy, sortOrder, onS
                     </div>
                 );
             },
-            footer: () => <span className="text-[10px] font-bold uppercase">{SALES_ANALYTICS_COPY.footerLabel}</span>,
+            footer: () => <span className="text-[10px] font-bold uppercase">{SALES_ANALYTICS_TOTAL_LABELS[tab].footerLabel}</span>,
         },
         ...periodColumns,
         {

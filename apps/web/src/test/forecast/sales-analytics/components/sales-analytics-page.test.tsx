@@ -76,6 +76,23 @@ describe("SalesAnalyticsPage", () => {
         expect(filterRow.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it("labels the totals card and the table footer with FG on the all tab", () => {
+        setup();
+
+        expect(screen.getByRole("region", { name: "TOTAL ALL MoM FG" })).toBeTruthy();
+        expect(screen.getByText("TOTAL ALL FG")).toBeTruthy();
+        expect(screen.queryByText("TOTAL ALL HAMPERS")).toBeNull();
+    });
+
+    it("labels the totals card and the table footer with Hampers on the hampers tab", () => {
+        setup({ table: makeTable({ tab: "hampers" }) });
+
+        expect(screen.getByRole("region", { name: "TOTAL ALL MoM Hampers" })).toBeTruthy();
+        expect(screen.getByText("TOTAL ALL HAMPERS")).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "TOTAL ALL MoM FG" })).toBeNull();
+        expect(screen.queryByText("TOTAL ALL FG")).toBeNull();
+    });
+
     it("shows the empty text of a tab with no FG and no reset action", () => {
         setup({ list: queryState(listResponse([])) });
 

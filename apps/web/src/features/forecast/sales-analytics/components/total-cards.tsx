@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/utils";
-import { SALES_ANALYTICS_COPY, SALES_ANALYTICS_TREND_LABELS } from "../sales-analytics.labels";
+import { SALES_ANALYTICS_COPY, SALES_ANALYTICS_TOTAL_LABELS, SALES_ANALYTICS_TREND_LABELS, type SalesAnalyticsTab } from "../sales-analytics.labels";
 import { formatMonthLong, formatSummaryMom } from "../sales-analytics-format";
 
 interface Props {
+    tab: SalesAnalyticsTab;
     summary: ResponseSalesAnalyticsSummaryDTO | undefined;
     isLoading: boolean;
     isError: boolean;
@@ -15,10 +16,11 @@ interface Props {
 }
 
 /** The BR8 totals per month. They do not follow the search, the sort, or the page. */
-export function TotalCards({ summary, isLoading, isError, onRetry }: Props) {
+export function TotalCards({ tab, summary, isLoading, isError, onRetry }: Props) {
+    const { totalTitle } = SALES_ANALYTICS_TOTAL_LABELS[tab];
     return (
-        <section aria-label={SALES_ANALYTICS_COPY.totalTitle} className="flex flex-col gap-2">
-            <h2 className="text-[10px] font-extrabold uppercase text-muted-foreground">{SALES_ANALYTICS_COPY.totalTitle}</h2>
+        <section aria-label={totalTitle} className="flex flex-col gap-2">
+            <h2 className="text-[10px] font-extrabold uppercase text-muted-foreground">{totalTitle}</h2>
             {isError ? (
                 <Alert variant="destructive" className="rounded-md">
                     <AlertDescription>

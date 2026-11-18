@@ -11,6 +11,12 @@ export const SALES_ANALYTICS_TAB_LABELS: Record<SalesAnalyticsTab, string> = {
     hampers: "Hampers",
 };
 
+/** The totals card title and the table footer label follow the tab. The CSV total row of the same tab uses the footer label. */
+export const SALES_ANALYTICS_TOTAL_LABELS: Record<SalesAnalyticsTab, { totalTitle: string; footerLabel: string }> = {
+    all: { totalTitle: "TOTAL ALL MoM FG", footerLabel: "TOTAL ALL FG" },
+    hampers: { totalTitle: "TOTAL ALL MoM Hampers", footerLabel: "TOTAL ALL HAMPERS" },
+};
+
 /** The text colors are tokens. The trend also has an arrow and a word, so color is never the only signal (DS-A05). */
 export const SALES_ANALYTICS_TREND_LABELS: Record<SalesAnalyticsTrend, { label: string; className: string }> = {
     UP: { label: "Naik", className: "text-success" },
@@ -51,9 +57,7 @@ export const SALES_ANALYTICS_MONTH_SHORT_NAMES = [
 export const SALES_ANALYTICS_COPY = {
     title: "Sales Analytics",
     description: "Qty pengeluaran FG per bulan dan pertumbuhan month-over-month.",
-    totalTitle: "TOTAL ALL MoM FG",
     momBaseZero: "MoM — (basis 0)",
-    footerLabel: "TOTAL ALL FG",
     loadFailed: "Data Sales Analytics gagal dimuat. Silakan muat ulang.",
     retry: "Muat ulang",
     noPeriod: "Tidak ada periode untuk ditampilkan.",

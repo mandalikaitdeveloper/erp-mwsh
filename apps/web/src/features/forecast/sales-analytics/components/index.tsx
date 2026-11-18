@@ -37,8 +37,8 @@ export function SalesAnalyticsPage() {
     const end = table.end ?? periods.at(-1);
 
     const columns = useMemo(
-        () => salesAnalyticsColumns({ periods, summary: summary.data?.summary, sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort }),
-        [periods, summary.data, table.sortBy, table.sortOrder, table.onSort],
+        () => salesAnalyticsColumns({ tab: table.tab, periods, summary: summary.data?.summary, sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort }),
+        [table.tab, periods, summary.data, table.sortBy, table.sortOrder, table.onSort],
     );
 
     const refresh = () => void Promise.all([list.refetch(), summary.refetch()]);
@@ -117,7 +117,7 @@ export function SalesAnalyticsPage() {
 
                 {/* Separate cell borders so the sticky header paints its own dividers. */}
                 <CardContent className="space-y-4 px-3 py-3 sm:px-4 sm:py-4 [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:border-b-0">
-                    <TotalCards summary={summary.data} isLoading={summary.isLoading} isError={summary.isError} onRetry={() => void summary.refetch()} />
+                    <TotalCards tab={table.tab} summary={summary.data} isLoading={summary.isLoading} isError={summary.isError} onRetry={() => void summary.refetch()} />
                     <ListBody
                         isLoading={list.isLoading}
                         isError={list.isError}
