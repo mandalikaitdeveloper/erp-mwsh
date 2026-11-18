@@ -220,3 +220,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L190 | 2026-11-18 | process | Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test. | rateLimiter, 429, NODE_ENV, test, QA | active |
 | L191 | 2026-11-18 | frontend | Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04. | FA04, hook, components, cycle, print | active |
 | L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black-box, states, loading, error, ui.md | active |
+| L193 | 2026-11-18 | process | Give a UI or asset task a visual or browser check in its Verification, not only a test command. | Verification, visual, browser, screenshot, presentation, favicon, plan | active |

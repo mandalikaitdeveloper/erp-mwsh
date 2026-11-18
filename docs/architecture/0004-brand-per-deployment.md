@@ -36,16 +36,20 @@ removed. Remove the variable from each deployment `.env`; a leftover value has n
 
 ## Update 2026-11-18
 
-Production keeps `favicon.ico` and `favicon.svg` without markers. Non-production environments read
-build-time `VITE_APP_ENV` (`production | staging | development`) through
-`apps/web/src/lib/app-env.ts` (`resolveAppEnv`, `appEnv`). Staging shows `favicon-staging.svg`,
-the `[STAGING] ` tab title prefix, and a `Staging` badge in the topbar (`EnvironmentBadge`). Local
-`vite dev` shows `favicon-development.svg`, `[DEV] `, and a `Dev` badge. Non-production builds omit
-`favicon.ico` in `apps/web/src/app/__root.tsx` so browsers cannot pick the blue icon.
+The web app reads the environment marker from the build-time env var `VITE_APP_ENV`
+(`production | staging | development`) through `apps/web/src/lib/app-env.ts` (`resolveAppEnv`,
+`appEnv`). Production keeps `favicon.ico` and `favicon.svg` without markers. Staging shows
+`favicon-staging.svg`, the `[STAGING] ` tab title prefix, and a `Staging` badge in the topbar
+(`EnvironmentBadge`). Local `vite dev` shows `favicon-development.svg` and `[DEV] `, with no badge.
+Non-production builds omit the `favicon.ico` link in `apps/web/src/app/__root.tsx`. Most browsers
+then show the marked SVG in the tab. `manifest.json` and `apple-touch-icon.png` stay neutral, so
+an installed app or a home-screen icon shows no marker.
 
 ## Consequences
 
 - A brand change needs a new build and deploy of `apps/web`. No admin screen changes it.
+- The environment marker is fixed at build time. Each environment needs its own build of
+  `apps/web`. Do not copy a staging build to production.
 - The brand is public client configuration (FS05). It holds no secret.
 - Several brands in one database are out of scope. That is the open decision on organization
   or tenant isolation in `AGENTS.md`.

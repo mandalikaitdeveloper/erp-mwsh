@@ -13,7 +13,11 @@ Status: PASS
 ## Entry points reviewed: 2
 
 1. `apps/web/src/app/__root.tsx` (`Route.head`) → `appEnv` (`resolveAppEnv(import.meta.env)`) → sets `<title>` prefix (`[STAGING] ` / `[DEV] ` / `""`) and favicon `<link>` (`/favicon-staging.svg` / `/favicon-development.svg` / `/favicon.svg` + `/favicon.ico`). Pure build-time env lookup against closed map `APP_ENV_MAP`; no user input or network call.
-2. `apps/web/src/components/layout/topbar.tsx` → `<EnvironmentBadge />` (`apps/web/src/components/layout/environment-badge.tsx`) → renders static badge label (`Staging` / `Dev` / `null`) from `appEnv`. No API call, no mutation, no storage write.
+2. `apps/web/src/components/layout/topbar.tsx` → `<EnvironmentBadge />` (`apps/web/src/components/layout/environment-badge.tsx`) → renders static badge label (`Staging` / `null`) from `appEnv`. No API call, no mutation, no storage write.
+
+Re-check 2026-11-18 after the CODE r1 fixes (F4, F6): the `Dev` badge is removed
+(`badgeLabel: null` for development), and the badge renders one constant class string. The
+entry points, the data sources, and the coverage below are unchanged. No new finding.
 
 ## 🔴 Must fix
 
