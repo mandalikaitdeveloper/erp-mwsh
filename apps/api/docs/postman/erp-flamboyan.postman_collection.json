@@ -8158,7 +8158,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/sales-analytics?tab=all&start_year=2026&start_month=4&end_year=2026&end_month=10&search=&sort_by=total_quantity&sort_order=desc&page=1&take=25",
+                  "raw": "{{base_url}}/api/app/forecast/sales-analytics?tab=all&start_year=2026&start_month=4&end_year=2026&end_month=10&sort_by=total_quantity&sort_order=desc&page=1&take=25",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8191,7 +8191,8 @@
                     },
                     {
                       "key": "search",
-                      "value": ""
+                      "value": "",
+                      "disabled": true
                     },
                     {
                       "key": "sort_by",
@@ -8225,7 +8226,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/forecast/sales-analytics/summary?tab=all&channel_codes=",
+                  "raw": "{{base_url}}/api/app/forecast/sales-analytics/summary?tab=all",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -8243,7 +8244,8 @@
                     },
                     {
                       "key": "channel_codes",
-                      "value": ""
+                      "value": "",
+                      "disabled": true
                     }
                   ]
                 },

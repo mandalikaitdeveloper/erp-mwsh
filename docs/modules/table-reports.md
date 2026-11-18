@@ -77,7 +77,7 @@ SELECTED example, FG issuance rekap (replace slugs with existing rows matching t
 }
 ```
 
-The local [Postman collection](../../apps/api/docs/postman/erp-flamboyan.postman_collection.json) contains 24 POST requests, with an ALL CSV body and SELECTED print body per dataset; each description supplies the alternate scope. Set the existing collection slug variables and matching filters before executing. It uses existing `base_url` / Bearer `access_token` variables; no token or production data is embedded.
+The local [Postman collection](../../apps/api/docs/postman/erp-flamboyan.postman_collection.json) contains the report POST requests of each dataset, with an ALL CSV body and SELECTED print body per dataset (Sales Analytics: folder Forecast → Sales Analytics); each description supplies the alternate scope. Set the existing collection slug variables and matching filters before executing. It uses existing `base_url` / Bearer `access_token` variables; no token or production data is embedded.
 
 ## Dataset filters, columns and metadata
 
