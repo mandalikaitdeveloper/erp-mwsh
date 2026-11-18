@@ -370,7 +370,9 @@ const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: 
 };
 
 // ─── Production ──────────────────────────────────────────────────────────────
-export const setProduction = async (
+// The three commands run inside executeCommand, which owns the single prisma.$transaction. The private run*
+// functions hold the work; the exported functions at the end of the file delegate to them.
+const runSetProduction = async (
     poSlug: string,
     poItemSlug: string,
     body: RequestPurchaseTrackingProductionDTO,
@@ -490,7 +492,7 @@ const allocationMap = (items: readonly ResolvedItem[], requested: ReadonlyArray<
 const canonicalItems = (items: ReadonlyArray<{ po_item_slug: string; quantity: number }> | undefined) =>
     items ? [...items].map((row) => ({ po_item_slug: row.po_item_slug, quantity: row.quantity })).sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug)) : null;
 
-export const createShipment = async (
+const runCreateShipment = async (
     poSlug: string,
     body: RequestPurchaseTrackingShipmentCreateDTO,
     actor: Actor,
@@ -550,7 +552,7 @@ export const createShipment = async (
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
 
-export const updateShipment = async (
+const runUpdateShipment = async (
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingShipmentUpdateDTO,
@@ -644,3 +646,25 @@ export const updateShipment = async (
     });
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
+
+export const setProduction = (
+    poSlug: string,
+    poItemSlug: string,
+    body: RequestPurchaseTrackingProductionDTO,
+    actor: Actor,
+): Promise<ProductionResult> => runSetProduction(poSlug, poItemSlug, body, actor);
+
+export const createShipment = (
+    poSlug: string,
+    body: RequestPurchaseTrackingShipmentCreateDTO,
+    actor: Actor,
+    now?: Date,
+): Promise<ShipmentResult> => runCreateShipment(poSlug, body, actor, now);
+
+export const updateShipment = (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingShipmentUpdateDTO,
+    actor: Actor,
+    now?: Date,
+): Promise<ShipmentResult> => runUpdateShipment(poSlug, shipmentSlug, body, actor, now);

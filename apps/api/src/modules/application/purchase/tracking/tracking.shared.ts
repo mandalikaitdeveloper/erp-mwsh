@@ -270,7 +270,7 @@ export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decima
 export const shipmentSnapshot = (
     row: Pick<TrackingShipmentRow, "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
     allocations: readonly ShipmentAllocation[],
-): Record<string, unknown> => ({
+): Record<string, string | number | null | Array<{ po_item_slug: string; quantity: number }>> => ({
     transport_method: row.transport_method,
     reference: row.reference,
     shipped_on: dayText(row.shipped_on),
