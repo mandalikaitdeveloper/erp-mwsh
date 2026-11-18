@@ -148,16 +148,17 @@ enum StockDocumentSequenceType {
 }
 
 model Division {
-  id         String     @id @default(uuid())
-  name       String     @db.VarChar(100)
-  slug       String     @unique @db.VarChar(100)
-  parent_id  String?
-  parent     Division?  @relation("DivisionTree", fields: [parent_id], references: [id], onDelete: Restrict)
-  children   Division[] @relation("DivisionTree")
-  roles      Role[]
-  created_at DateTime   @default(now())
-  updated_at DateTime   @updatedAt
-  deleted_at DateTime?
+  id                  String               @id @default(uuid())
+  name                String               @db.VarChar(100)
+  slug                String               @unique @db.VarChar(100)
+  parent_id           String?
+  parent              Division?            @relation("DivisionTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children            Division[]           @relation("DivisionTree")
+  roles               Role[]
+  actAsGrantDivisions ActAsGrantDivision[]
+  created_at          DateTime             @default(now())
+  updated_at          DateTime             @updatedAt
+  deleted_at          DateTime?
 
   @@index([parent_id])
   @@index([deleted_at])
@@ -199,20 +200,34 @@ model Role {
 }
 
 model Account {
-  id            String         @id @default(uuid())
-  email         String         @unique @db.VarChar(100)
-  password      String         @db.Text
-  status        STATUS         @default(PENDING)
-  role_id       String
-  role          Role           @relation(fields: [role_id], references: [id])
-  created_at    DateTime       @default(now())
-  updated_at    DateTime       @updatedAt
-  user          User?
-  refreshTokens RefreshToken[]
+  id                  String               @id @default(uuid())
+  email               String               @unique @db.VarChar(100)
+  password            String               @db.Text
+  status              STATUS               @default(PENDING)
+  role_id             String
+  role                Role                 @relation(fields: [role_id], references: [id])
+  created_at          DateTime             @default(now())
+  updated_at          DateTime             @updatedAt
+  user                User?
+  refreshTokens       RefreshToken[]
+  actAsGrantDivisions ActAsGrantDivision[]
 
   @@index([role_id])
   @@index([email, status])
   @@map("accounts")
+}
+
+model ActAsGrantDivision {
+  account_id  String
+  account     Account  @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  division_id String
+  division    Division @relation(fields: [division_id], references: [id], onDelete: Cascade)
+  granted_by  String   @db.VarChar(100)
+  created_at  DateTime @default(now())
+
+  @@id([account_id, division_id])
+  @@index([division_id])
+  @@map("act_as_grant_divisions")
 }
 
 model User {

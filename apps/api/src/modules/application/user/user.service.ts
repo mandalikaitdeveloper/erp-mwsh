@@ -12,6 +12,7 @@ import {
     isPrismaForeignKeyError,
 } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
+import { eligibleAmong, readActAsActor } from "../../../lib/rbac/act-as-scope.js";
 import { RBAC_GRANT, takeLock } from "../../../lib/rbac/locks.js";
 import { assertRoleAssignable, isProtectedRole } from "../../../lib/rbac/role-assignment.js";
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
@@ -22,6 +23,7 @@ import type {
     QueryUserDTO,
     RequestUserDTO,
     ResponseUserDTO,
+    ResponseUserListItemDTO,
 } from "./user.schema.js";
 import type { ResponseRoleOptionDTO } from "@erp/shared/rbac/role/role-options.schema";
 
@@ -83,7 +85,7 @@ function toUserDTO(account: AccountWithRole): ResponseUserDTO {
 export async function list(
     query: QueryUserDTO,
     actorId: string,
-): Promise<PaginatedResponse<ResponseUserDTO, QueryUserDTO>> {
+): Promise<PaginatedResponse<ResponseUserListItemDTO, QueryUserDTO>> {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const { search, role_id, status } = query;
@@ -106,8 +108,23 @@ export async function list(
         prisma.account.count({ where }),
     ]);
 
+    // BR13, BR14: both flags for the page come from one batch, never a query per row (D09).
+    const actor = await readActAsActor(actorId);
+    const pageIds = items.map((account) => account.id);
+    const [eligible, granted] = await Promise.all([
+        eligibleAmong(actor, pageIds),
+        actor?.isSystem && pageIds.length > 0
+            ? prisma.actAsGrantDivision.findMany({ where: { account_id: { in: pageIds } }, select: { account_id: true }, distinct: ["account_id"] })
+            : Promise.resolve([]),
+    ]);
+    const grantedIds = new Set(granted.map((row) => row.account_id));
+
     return {
-        items: items.map(toUserDTO),
+        items: items.map((account) => ({
+            ...toUserDTO(account),
+            can_act_as: eligible.has(account.id),
+            has_act_as_grant: actor?.isSystem ? grantedIds.has(account.id) : null,
+        })),
         total,
         page,
         take,

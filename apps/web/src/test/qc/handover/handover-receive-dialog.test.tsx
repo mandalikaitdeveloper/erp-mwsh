@@ -97,6 +97,7 @@ describe("HandoverReceiveDialog", () => {
             role: { id: "99999999-9999-4999-8999-999999999999", slug: "gudang", name: "Gudang", is_system: false },
             profile: { first_name: first, last_name: null, photo: null, phone: null, whatsapp: null },
             created_at: new Date(), updated_at: new Date(),
+            can_act_as: false, has_act_as_grant: null,
         });
         // The claim is "an officer outside the first page is found by a search", not "100 options render":
         // a short first page with total 101 proves it. 100 jsdom options cost about 1 s per role query and

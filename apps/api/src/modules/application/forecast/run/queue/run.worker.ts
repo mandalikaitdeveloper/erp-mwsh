@@ -1,6 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
-import { logActivityFor } from "../../../../../lib/activity-logger.js";
+import { auditIdentityFromJob, logActivityFor } from "../../../../../lib/activity-logger.js";
 import * as forecastService from "../../forecast.service.js";
 import {
     ForecastRunJobPayloadSchema,
@@ -38,7 +38,7 @@ export async function processForecastRunJob(
             processed_record_count: result.processed_record_count,
         });
         await logActivityFor(
-            payload.actorEmail,
+            auditIdentityFromJob(payload),
             "CREATE",
             `Forecast Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`,
         );

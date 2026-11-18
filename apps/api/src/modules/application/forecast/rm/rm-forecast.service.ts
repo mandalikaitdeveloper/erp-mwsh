@@ -1,5 +1,6 @@
 import { canShowForecastModel, resolveForecastModel } from "@erp/shared/forecast/model-label";
 import prisma from "../../../../config/prisma.js";
+import type { AuditActor } from "../../../../lib/activity-logger.js";
 import { withRmPlanningSnapshot } from "./internal/rm-planning.snapshot.shared.js";
 import { Prisma } from "@prisma/client";
 import type {
@@ -163,25 +164,25 @@ export const unfinalize = async (
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> =>
-    deleteForecastRmByPeriod(prisma, data, actorEmail);
+    deleteForecastRmByPeriod(prisma, data, actor);
 
 export const resetByRm = async (
     rm_slug: string,
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> =>
-    resetForecastRmByRm(prisma, rm_slug, month, year, actorEmail);
+    resetForecastRmByRm(prisma, rm_slug, month, year, actor);
 
 export const bulkReset = async (
     rm_slugs: string[],
     month: number,
     year: number,
-    actorEmail: string,
+    actor: AuditActor,
 ): Promise<ResponseForecastRmResetDTO> =>
-    bulkResetForecastRm(prisma, rm_slugs, month, year, actorEmail);
+    bulkResetForecastRm(prisma, rm_slugs, month, year, actor);
 
 export const upsertTotalNeedHorizon = async (
     body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>,

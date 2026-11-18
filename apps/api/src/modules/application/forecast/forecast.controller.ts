@@ -3,7 +3,7 @@ import type { RequestForecastPrintReportDTO, RequestForecastReportDTO } from "@e
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
-import { logActivity } from "../../../lib/activity-logger.js";
+import { auditIdentityOf, logActivity } from "../../../lib/activity-logger.js";
 import * as forecastService from "./forecast.service.js";
 import type {
     RequestForecastDTO,
@@ -131,8 +131,8 @@ export const othersUnfinalizeHandler = async (c: Context) => {
 
 export const deleteByPeriodHandler = async (c: Context) => {
     const query = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.deleteByPeriod(query, actorEmail);
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
+    const result = await forecastService.deleteByPeriod(query, actor);
     await logActivity(c, "DELETE", `Forecast Delete Period: ${query.month}/${query.year}`);
     return sendSuccess(c, result, 200);
 };
@@ -140,12 +140,12 @@ export const deleteByPeriodHandler = async (c: Context) => {
 export const resetHandler = async (c: Context) => {
     const { fg_slug } = getValidated<ParamForecastDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await forecastService.resetByFg(
         fg_slug,
         Number(month),
         Number(year),
-        actorEmail,
+        actor,
     );
     await logActivity(c, "DELETE", `Forecast Reset FG: ${fg_slug} untuk ${month}/${year}`);
     return sendSuccess(c, result, 200);
@@ -153,12 +153,12 @@ export const resetHandler = async (c: Context) => {
 
 export const bulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await forecastService.bulkReset(
         body.fg_slugs,
         Number(body.month),
         Number(body.year),
-        actorEmail,
+        actor,
     );
     await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
@@ -166,12 +166,12 @@ export const bulkResetHandler = async (c: Context) => {
 
 export const othersBulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
+    const actor = auditIdentityOf(c.get("user") as RequestUser);
     const result = await forecastService.bulkResetOthers(
         body.fg_slugs,
         Number(body.month),
         Number(body.year),
-        actorEmail,
+        actor,
     );
     await logActivity(c, "DELETE", `Forecast Others Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
