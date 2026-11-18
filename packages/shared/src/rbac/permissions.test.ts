@@ -349,3 +349,19 @@ test("registers the SSO app access key of the DRP integration", () => {
   expect(ssoKeys.map((permission) => permission.key)).toEqual(["sso:drp:access"]);
   expect(ssoKeys[0]!.description).toBe("Masuk ke DRP lewat ERP");
 });
+
+test("registers the four DRP satellite keys in module drp (BR18, AC36)", () => {
+  expect(PERMISSIONS.drp.activityLogRead).toBe("drp:activity-log:read");
+  expect(PERMISSIONS.drp.activityLogClean).toBe("drp:activity-log:clean");
+  expect(PERMISSIONS.drp.integrationRead).toBe("drp:integration:read");
+  expect(PERMISSIONS.drp.integrationManage).toBe("drp:integration:manage");
+  const drpKeys = getAllPermissions().filter((permission) => permission.module === "drp");
+  expect(drpKeys.map((permission) => permission.key)).toEqual([
+    "drp:activity-log:read",
+    "drp:activity-log:clean",
+    "drp:integration:read",
+    "drp:integration:manage",
+  ]);
+  expect(drpKeys.every((permission) => permission.description.trim().length > 0)).toBe(true);
+  expect(isValidPermissionKey("drp:old")).toBe(false);
+});

@@ -65,3 +65,19 @@ test("a custom selection shows Kustom and a key the actor cannot delegate shows 
     expect(screen.getByText("Kustom")).toBeDefined();
     expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();
 });
+
+test("the DRP scope shows its breadcrumb, description, and the four drp: keys (AC25)", () => {
+    render(<PermissionScopePanel
+        scopes={getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("drp:")))}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleScope={vi.fn()}
+        onScopeLevel={vi.fn()}
+        delegable={() => true}
+    />);
+    const section = screen.getByRole("region", { name: "DRP" });
+    expect(within(section).getByText("Aplikasi satelit / DRP")).toBeDefined();
+    expect(within(section).getByText("Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login.")).toBeDefined();
+    expect(within(section).getAllByRole("checkbox")).toHaveLength(4);
+    expect(screen.queryByText("Lainnya")).toBeNull();
+});

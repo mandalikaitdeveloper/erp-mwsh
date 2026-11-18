@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 const planningMocks = vi.hoisted(() => ({
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
-    search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true,
+    search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true, method: "MODEL" as "MODEL" | "PERCENTAGE",
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
@@ -38,7 +38,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: vi.fn().mockImplementation(async () => ({
-        forecast_method: "AUTO",
+        forecast_method: planningMocks.method,
         use_lead_time: false,
         sales_history_months: 6,
         safety_window_months: 12,
@@ -60,7 +60,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
                 { month: 12, year: 2025, actual_sales: 90 },
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
-            monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
+            monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "HOLT_WINTERS", actual_sales: null, need_buy: true }],
             planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, purchase_category: "FRAGRANCE", work_order_id: 7, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
             safety_stock_summary: null,
             recipe_safety_stock_avg: 55.5,
@@ -101,6 +101,30 @@ function renderList() {
 }
 
 describe("ForecastRmList", () => {
+    test.each([false, true])("shows the Master RM model in Model with FG active = %s (AC2)", async (fgActive) => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        planningMocks.fgActive = fgActive;
+        try {
+            renderList();
+            await screen.findByText("RM-001");
+            expect(await screen.findByText("Model · Holt-Winters")).toBeTruthy();
+        } finally {
+            planningMocks.fgActive = true;
+        }
+    });
+
+    test("hides the Master RM model in Percentage (AC4)", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        planningMocks.method = "PERCENTAGE";
+        try {
+            renderList();
+            await screen.findByText("RM-001");
+            expect(screen.queryByText("Model · Holt-Winters")).toBeNull();
+        } finally {
+            planningMocks.method = "MODEL";
+        }
+    });
+
     test("offers bulk actions without table selection and hides an RM without a Work Order from the full scope", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");

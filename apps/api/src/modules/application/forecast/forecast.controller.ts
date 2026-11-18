@@ -1,5 +1,5 @@
 import type { RequestForecastOthersReportDTO } from "@erp/shared/forecast/forecast.schema";
-import type { RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
+import type { RequestForecastPrintReportDTO, RequestForecastReportDTO } from "@erp/shared/forecast/forecast.schema";
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
@@ -178,7 +178,7 @@ export const othersBulkResetHandler = async (c: Context) => {
 };
 
 export const reportPrintHandler = async (c: Context) => {
-    const request = getValidated<RequestForecastReportDTO>(c, "json");
+    const request = getValidated<RequestForecastPrintReportDTO>(c, "json");
     const data = await forecastService.reportRows(request);
     await logActivity(c, "CREATE", `Report forecast: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
     return sendSuccess(c, data, 200);

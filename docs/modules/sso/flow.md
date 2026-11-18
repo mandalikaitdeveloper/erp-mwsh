@@ -39,6 +39,28 @@ sequenceDiagram
 The code payload stores the account's ERP session family (`fid` claim of the access token).
 The ID token carries `sid` of the new `SsoSession`.
 
+## Logout started by a satellite (RP-Initiated Logout, BR20, implemented)
+
+```mermaid
+sequenceDiagram
+    actor U as User browser
+    participant D as DRP API
+    participant A as ERP API
+    participant Q as ERP worker
+    U->>D: POST /api/auth/logout (DRP ends its own session)
+    D-->>U: end_session_url
+    U->>A: GET /api/oidc/logout?id_token_hint&post_logout_redirect_uri&state
+    A->>A: check id_token_hint (ES256 + kid, iss, aud = known client, iat ≤ 24 h; exp may be past)
+    A->>A: SsoSession by sid, same client and sub → revoke refresh family erp_family_id; activity log
+    A->>Q: BR13 logout tokens for every live session of that family
+    A-->>U: 302 post_logout_redirect_uri?state (origin = sso_launch_url origin) or ERP /login
+    Q-)D: POST back-channel logout (DRP answers 200; its session already ended)
+```
+
+A token for a `sid` that already ended still redirects to the DRP URL and changes nothing; the
+endpoint is idempotent. An invalid hint ends nothing and redirects to the ERP web `/login`. A
+`post_logout_redirect_uri` without the client's origin never redirects outside ERP (open redirect).
+
 ## SSO session lifecycle
 
 ```mermaid
@@ -66,7 +88,7 @@ enqueue the same job (the plan adds a test that lists the call sites).
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | implemented |
+| End SSO sessions | `SSO_SESSION_END` (new) | `auth` logout and refresh reuse detection (by `fid`); `user` suspend, role change, password reset (by account); `rbac/role` edit of a Jabatan's key list that adds or removes a satellite key or an `sso:*:access` key (by each account of the Jabatan, BR21; the ERP sessions stay) — enqueued after the DB commit | `jobId` = `fid:<family>` or `account:<id>:<revoke time>`; the end update is a no-op for ended rows; rows are found by `subject`, which survives an account hard delete | 3 attempts, exponential | implemented |
 | Back-channel logout delivery | `SSO_BACKCHANNEL_LOGOUT` (new) | one job per session from the job above | `jobId` = `sid` | 5 attempts, exponential backoff from 10 s; HTTP timeout 5 s | implemented |
 | SSO session cleanup | `SSO_SESSION_CLEANUP` (new, repeatable daily, `tz: Asia/Jakarta`) | cron | single repeatable job | default | implemented |
 

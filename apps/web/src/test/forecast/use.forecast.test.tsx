@@ -311,23 +311,83 @@ describe("useForecastTableState — debounce + page reset", () => {
         });
     });
 
-    it("uses the shared horizon of Forecast Settings, not the URL horizon of this viewer", async () => {
+    it("uses the URL horizon of this viewer over the shared horizon (BR18, AC16)", async () => {
         searchState = { page: 3, horizon: 9 };
         const { wrapper } = makeWrapper();
-        const shared = renderHook(() => useForecastTableState(6), { wrapper });
-        expect(shared.result.current.horizon).toBe(6);
-        expect(shared.result.current.queryParams.horizon).toBe(6);
-        // The viewer cannot set a horizon through the table state any more.
-        expect(shared.result.current).not.toHaveProperty("setHorizon");
+        const url = renderHook(() => useForecastTableState(6), { wrapper });
+        expect(url.result.current.horizon).toBe(9);
+        expect(url.result.current.queryParams.horizon).toBe(9);
+        expect(url.result.current.hasUrlHorizon).toBe(true);
+        // The viewer still has no setter that saves the shared horizon through the table state.
+        expect(url.result.current).not.toHaveProperty("setHorizon");
 
-        // Without the shared setting (still loading, or the read failed) the default is 4.
-        // A `horizon` of the URL never decides the months of Forecast FG.
-        const loading = renderHook(() => useForecastTableState(undefined), { wrapper });
-        expect(loading.result.current.horizon).toBe(4);
-        expect(loading.result.current.queryParams.horizon).toBe(4);
         searchState = { page: 1 };
+        const shared = renderHook(() => useForecastTableState(6), { wrapper });
+        expect(shared.result.current.queryParams.horizon).toBe(6);
+        expect(shared.result.current.hasUrlHorizon).toBe(false);
+        // Without the shared setting (still loading, or the read failed) the default is 4.
         const bare = renderHook(() => useForecastTableState(), { wrapper });
         expect(bare.result.current.queryParams.horizon).toBe(4);
+    });
+
+    it("keeps a URL horizon equal to the old shared value when another user changes the shared value (AC16)", async () => {
+        searchState = { page: 1, horizon: 4 };
+        const { wrapper } = makeWrapper();
+        const { result, rerender } = renderHook(({ sharedHorizon }) => useForecastTableState(sharedHorizon), {
+            wrapper,
+            initialProps: { sharedHorizon: 4 },
+        });
+        expect(result.current.horizon).toBe(4);
+        rerender({ sharedHorizon: 6 });
+        expect(result.current.horizon).toBe(4);
+        expect(result.current.queryParams.horizon).toBe(4);
+    });
+
+    it("gives the report query the URL horizon and start period (BR18: CSV and print read queryParams)", async () => {
+        searchState = { page: 1, horizon: 3, start_month: 3, start_year: 2027 };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useForecastTableState(6), { wrapper });
+        expect(result.current.queryParams).toMatchObject({ horizon: 3, start_month: 3, start_year: 2027 });
+        expect(result.current.start_month).toBe(3);
+        expect(result.current.start_year).toBe(2027);
+    });
+
+    it("applyRunView writes the run horizon and start period from the router search, page 1 (BR21, AC18)", async () => {
+        searchState = { page: 1 };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useForecastTableState(4), { wrapper });
+        act(() => {
+            result.current.applyRunView({ horizon: 3, start_month: 3, start_year: 2027 });
+        });
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        // The updater reads `prev` (the pending location), not the rendered search (L163).
+        expect(appliedSearch({ page: 4, search: "parfum", sortBy: "need_produce", sortOrder: "desc", horizon: 6, start_month: 1, start_year: 2027 })).toEqual({
+            page: 1,
+            search: "parfum",
+            sortBy: "need_produce",
+            sortOrder: "desc",
+            horizon: 3,
+            start_month: 3,
+            start_year: 2027,
+        });
+    });
+
+    it("clearHorizon removes only the URL horizon and resets the page (BR23, AC21)", async () => {
+        searchState = { page: 1 };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useForecastTableState(4), { wrapper });
+        act(() => {
+            result.current.clearHorizon();
+        });
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        expect(appliedSearch({ page: 5, sortBy: "need_produce", sortOrder: "desc", horizon: 3, start_month: 3, start_year: 2027 })).toEqual({
+            page: 1,
+            sortBy: "need_produce",
+            sortOrder: "desc",
+            horizon: undefined,
+            start_month: 3,
+            start_year: 2027,
+        });
     });
 
     it("changes only page with setPage", async () => {
@@ -351,6 +411,20 @@ describe("forecast mutations — delegation + invalidation", () => {
         });
         await waitFor(() => expect(runMock).toHaveBeenCalledWith({ start_month: 1, start_year: 2026, model_used: "AUTO" }));
         await waitFor(() => expect(result.current.jobId).toBe("job-1"));
+    });
+
+    it("a new run drops the cached status of its job id, so an old completed status is not reused (code review F2)", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const statusKey = forecastQueries.runStatus("forecast-run-global").queryKey;
+        // reason: a partial cached status is enough; only its presence is asserted.
+        qc.setQueryData(statusKey, { jobId: "forecast-run-global", state: "completed" } as never);
+        runMock.mockResolvedValueOnce({ jobId: "forecast-run-global", state: "queued" } as never);
+        const { result } = renderHook(() => useActionRunForecast(), { wrapper });
+        act(() => {
+            result.current.mutate({ start_month: 1, start_year: 2026, horizon: 3 });
+        });
+        await waitFor(() => expect(result.current.jobId).toBe("forecast-run-global"));
+        expect(qc.getQueryData(statusKey)).toBeUndefined();
     });
 
     it("invalidates BOM and Forecast once after a failed run with committed chunks", async () => {

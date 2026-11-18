@@ -24,7 +24,7 @@ vi.mock("@/features/forecast/components/csv-export-button", () => ({
 vi.mock("@/features/forecast/use.forecast-report", () => ({ useActionForecastReport: () => ({ printPdf: state.print, exportCsv: vi.fn(), isPending: false }) }));
 vi.mock("@/components/ui/table/data", () => ({
     DataTable: ({ onVisibleColumnIdsChange }: { onVisibleColumnIdsChange: (ids: string[]) => void }) => (
-        <button onClick={() => onVisibleColumnIdsChange(["select", "total_demand", "safety_stock", "fg_code", "actions"])}>Change visible columns</button>
+        <button onClick={() => onVisibleColumnIdsChange(["select", "total_demand", "safety_stock", "safety_percentage", "safety_stock_outlet", "fg_code", "actions"])}>Change visible columns</button>
     ),
 }));
 vi.mock("@/features/forecast/others/components/base-forecast-dialog", () => ({ BaseForecastDialog: () => null }));
@@ -37,17 +37,17 @@ import { ForecastOthersList } from "@/features/forecast/others/components";
 describe("Others report actions", () => {
     beforeEach(() => vi.clearAllMocks());
 
-    test("CSV preserves Others filters and sends table data columns including safety and demand", () => {
+    test("CSV preserves Others filters and omits every safety column (AC10)", () => {
         render(<ForecastOthersList />);
         // CSV and print carry the Sales History months that the screen shows (display filter, default 3).
-        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "fg_code,fg_name,sales-history,forecast-values,safety_percentage,total_forecast,safety_stock,safety_stock_outlet,safety_stock_warehouse,total_demand,current_stock,need_produce" });
+        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "fg_code,fg_name,sales-history,forecast-values,total_forecast,total_demand,current_stock,need_produce" });
     });
 
-    test("PDF and CSV share visible order, exclude action columns, and retain cross-year horizon", () => {
+    test("PDF and CSV share visible order, drop safety and action columns, and retain cross-year horizon", () => {
         render(<ForecastOthersList />);
         fireEvent.click(screen.getByRole("button", { name: "Change visible columns" }));
-        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "total_demand,safety_stock,safety_stock_outlet,safety_stock_warehouse,fg_code" });
+        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "total_demand,fg_code" });
         fireEvent.click(screen.getByRole("button", { name: /Print PDF/ }));
-        expect(state.print).toHaveBeenCalledWith(expect.objectContaining({ scope: "ALL", columnIds: ["total_demand", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "fg_code"], query: { ...state.query, sales_history_view: 3 }, selectedIds: [] }));
+        expect(state.print).toHaveBeenCalledWith(expect.objectContaining({ scope: "ALL", columnIds: ["total_demand", "fg_code"], query: { ...state.query, sales_history_view: 3 }, selectedIds: [] }));
     });
 });

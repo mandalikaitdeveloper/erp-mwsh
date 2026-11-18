@@ -76,10 +76,10 @@ describe("token endpoint: success", () => {
         });
         expect(protectedHeader).toMatchObject({ alg: "ES256" });
         expect(Object.keys(payload).sort()).toEqual(
-            ["aud", "email", "erp_division", "erp_is_system", "erp_position", "exp", "iat", "iss", "name", "nonce", "sid", "sub"],
+            ["app_permissions", "aud", "email", "erp_division", "erp_is_system", "erp_position", "exp", "iat", "iss", "name", "nonce", "sid", "sub"],
         );
         expect(payload).toMatchObject({
-            sub: user.id, email: user.email, nonce: "nonce-1", erp_is_system: false,
+            sub: user.id, email: user.email, nonce: "nonce-1", erp_is_system: false, app_permissions: [],
             erp_division: `${PREFIX}-user-div`, erp_position: `${PREFIX}-user-pos`,
         });
         expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(300);
@@ -147,6 +147,52 @@ describe("token endpoint: success", () => {
             .setIssuer(env.OIDC_ISSUER).setAudience(drp.code).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
         await expect(jwtVerify(forged, createLocalJWKSet(await jwks()), { issuer: env.OIDC_ISSUER, audience: drp.code })).rejects.toThrow();
+    });
+});
+
+describe("token endpoint: app_permissions (BR18)", () => {
+    const claimFor = async (account: OidcAccountFixture, client: OidcClientFixture = drp): Promise<unknown> => {
+        const res = await exchange(await issueCode(client.code, account.id), client);
+        expect(res.status).toBe(200);
+        const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
+        return payload["app_permissions"];
+    };
+
+    test("AC23: only the registry keys with the prefix of the audience reach the token", async () => {
+        const mixed = await createOidcAccount(PREFIX, "mixed", false, ["sso:drp:access", "drp:integration:read", "qc:handover:write"]);
+
+        expect(await claimFor(mixed)).toEqual(["drp:integration:read"]);
+    });
+
+    test("AC24: an is_system account without a drp key gets an empty list and erp_is_system true", async () => {
+        const res = await exchange(await issueCode(drp.code, admin.id));
+
+        const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
+        expect(payload["erp_is_system"]).toBe(true);
+        expect(payload["app_permissions"]).toEqual([]);
+    });
+
+    test("AC34: a stored key that is not in the registry is left out", async () => {
+        const stale = await createOidcAccount(PREFIX, "stale", false, ["sso:drp:access", "drp:integration:read", "drp:old"]);
+
+        expect(await claimFor(stale)).toEqual(["drp:integration:read"]);
+    });
+
+    test("AC35: an is_system account gets the drp keys its Jabatan holds", async () => {
+        const system = await createOidcAccount(PREFIX, "sysdrp", true, ["drp:activity-log:read"]);
+
+        const res = await exchange(await issueCode(drp.code, system.id));
+
+        const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
+        expect(payload["erp_is_system"]).toBe(true);
+        expect(payload["app_permissions"]).toEqual(["drp:activity-log:read"]);
+    });
+
+    test("N2: the prefix comes from the access key of the audience, so another app gets no drp key", async () => {
+        const holder = await createOidcAccount(PREFIX, "holder", false, ["sso:drp:access", "drp:integration:read"]);
+        const qcApp = await createOidcClient("qc", { sso_access_permission: "sso:qc:access" });
+
+        expect(await claimFor(holder, qcApp)).toEqual([]);
     });
 });
 

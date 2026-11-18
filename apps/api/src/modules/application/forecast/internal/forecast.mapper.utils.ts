@@ -65,6 +65,22 @@ export const resolveSafetyAddition = (
     warehousePercentage,
 });
 
+/**
+ * The one decision for the Toko and Gudang addition of an FG for one opened period (method-scope BR3, BR4).
+ * An FG Others gets none. A regular FG gets them only when its M1 row is PERCENTAGE; no M1 row gives none.
+ * The FG list, the detail, the `need_produce` sort, and the BOM projection all call it.
+ */
+export const resolveFgSafetyAddition = (
+    scope: { isOthers: boolean; m1ModelUsed: ForecastRow["model_used"] | null | undefined },
+    fgCode: string | null,
+    salesPreviousMonth: number,
+    outletSafetyStock: ReadonlyMap<string, number>,
+    warehousePercentage: number,
+): ForecastSafetyAddition =>
+    !scope.isOthers && scope.m1ModelUsed === "PERCENTAGE"
+        ? resolveSafetyAddition(fgCode, salesPreviousMonth, outletSafetyStock, warehousePercentage)
+        : NO_SAFETY_ADDITION;
+
 export function buildForecastResponse(
     fg: SelectedFG,
     monthsWindow: { month: number; year: number }[],
@@ -84,8 +100,9 @@ export function buildForecastResponse(
         const ss = ssByPeriod.get(`${m.month}|${m.year}`);
         const baseFc = Number(f?.base_forecast ?? 0);
         const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
-        const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
-        const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
+        // An FG Others reads no stored safety ratio (BR4); the stored rows stay (D1).
+        const ssRatio = ss && !isOthers ? Number(ss.safety_stock_ratio) : 0;
+        const addSsRatio = ss && !isOthers ? Number(ss.additional_ratio) : 0;
         const isActionable =
             f?.is_actionable ??
             (m.month === monthsWindow[0]!.month &&
@@ -158,10 +175,11 @@ export function buildForecastResponse(
         anchorForecast.safety_percentage_snapshot != null
         ? Number(anchorForecast.safety_percentage_snapshot)
         : null;
-    const safetyStockQty = anchorSs
+    // An FG Others carries no safety on read (BR4); the stored rows stay (D1).
+    const safetyStockQty = anchorSs && !isOthers
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
-    const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
+    const addSsRatioTop = anchorSs && !isOthers ? Number(anchorSs.additional_ratio) : 0;
     // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
     // the actionable month), so Total Demand must not add it again. PERCENTAGE and Others keep it apart.
     const safetyInsideM1 = !isOthers && anchorForecast !== undefined && anchorForecast.model_used !== "PERCENTAGE";
@@ -196,9 +214,12 @@ export function buildForecastResponse(
         total_demand: safetyInsideM1 ? totalForecast : totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
-        safety_percentage: hasPercentageSnapshot
-            ? Number(anchorForecast?.safety_percentage_snapshot)
-            : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
+        // An FG Others reads % Safety 0 and no safety summary (BR4); the stored values stay (D1).
+        safety_percentage: isOthers
+            ? 0
+            : hasPercentageSnapshot
+                ? Number(anchorForecast?.safety_percentage_snapshot)
+                : finalizedSafetySnapshot ?? Number(fg.forecast_param?.safety_percentage ?? 0),
         distribution_percentage: hasPercentageSnapshot
             ? Number(anchorForecast?.distribution_percentage_snapshot) : Number(fg.forecast_param?.distribution_percentage ?? 0),
         reference_distribution_percentage: hasPercentageSnapshot
@@ -211,7 +232,7 @@ export function buildForecastResponse(
             : Number(anchorForecast.mape),
         sales_history: salesHistory,
         monthly_data,
-        safety_stock_summary: anchorSs
+        safety_stock_summary: anchorSs && !isOthers
             ? {
                   safety_stock_quantity: Number(anchorSs.safety_stock_quantity),
                   safety_stock_ratio: Number(anchorSs.safety_stock_ratio),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const runMock = vi.fn();
@@ -24,6 +24,32 @@ function renderDialog(onOpenChange = vi.fn(), fg_slug?: string) {
         </QueryClientProvider>,
     );
     return { onOpenChange, qc, ...view };
+}
+
+type RunView = { horizon: number; start_month: number; start_year: number };
+
+function renderWithRunView(options: { horizon?: number; fg_slug?: string } = {}) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onOpenChange = vi.fn();
+    const onRunCompleted = vi.fn<(view: RunView) => void>();
+    const ui = (open: boolean, horizon = options.horizon) => (
+        <QueryClientProvider client={qc}>
+            <RunForecastDialog open={open} onOpenChange={onOpenChange} fg_slug={options.fg_slug} fg_name="FG Test" horizon={horizon} onRunCompleted={onRunCompleted} />
+        </QueryClientProvider>
+    );
+    const view = render(ui(true));
+    return { qc, onOpenChange, onRunCompleted, rerenderOpen: (open: boolean, horizon?: number) => view.rerender(ui(open, horizon)) };
+}
+
+const currentPeriod = () => ({ start_month: new Date().getMonth() + 1, start_year: new Date().getFullYear() });
+
+function completedStatus(jobId: string, skipped_details: { fg: string; reason: "NO_SALES_HISTORY" }[] = []) {
+    return {
+        jobId,
+        state: "completed",
+        progress: { processed_fg_count: 4, processed_record_count: 80 },
+        result: { message: "4 FG berhasil diproses", processed_fg_count: 4, processed_record_count: 80, skipped_fg_count: skipped_details.length, skipped_fgs: [], skipped_details },
+    };
 }
 
 describe("RunForecastDialog", () => {
@@ -132,6 +158,95 @@ describe("RunForecastDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+    test("fills Horizon with the horizon the table shows (BR22, AC20)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-h", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "job-h", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
+        renderWithRunView({ horizon: 3 });
+        expect(screen.getByText("3 Bulan")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(runMock).toHaveBeenCalledOnce());
+        expect(runMock.mock.calls[0][0]).toMatchObject({ horizon: 3 });
+    });
+
+    test("a completed global run reports its horizon and start period once (BR21, AC18)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-g", state: "queued" });
+        getRunStatusMock.mockResolvedValue(completedStatus("job-g"));
+        const { onRunCompleted } = renderWithRunView({ horizon: 3 });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(onRunCompleted).toHaveBeenCalled());
+        expect(onRunCompleted.mock.calls).toEqual([[{ horizon: 3, ...currentPeriod() }]]);
+    });
+
+    test("a completed global run with skip details reports before the user closes the dialog (BR21)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-s", state: "queued" });
+        getRunStatusMock.mockResolvedValue(completedStatus("job-s", [{ fg: "FG-1", reason: "NO_SALES_HISTORY" }]));
+        const { onRunCompleted, onOpenChange } = renderWithRunView({ horizon: 5 });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(onRunCompleted.mock.calls).toEqual([[{ horizon: 5, ...currentPeriod() }]]));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("a per-FG run and a failed global run do not change the table (AC19)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-fg", state: "queued" });
+        getRunStatusMock.mockResolvedValue(completedStatus("job-fg"));
+        const perFg = renderWithRunView({ horizon: 3, fg_slug: "fg-a" });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText(/4 FG berhasil diproses/i)).toBeTruthy());
+        expect(perFg.onRunCompleted).not.toHaveBeenCalled();
+        cleanup();
+
+        runMock.mockResolvedValue({ jobId: "job-f", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "job-f", state: "failed", progress: { processed_fg_count: 0, processed_record_count: 0 }, error: "Forecast gagal" });
+        const failed = renderWithRunView({ horizon: 3 });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText("Forecast gagal diproses")).toBeTruthy());
+        expect(failed.onRunCompleted).not.toHaveBeenCalled();
+    });
+
+    test("a closed dialog whose polling recovers reports once; a repeated completed poll does not (AC22)", async () => {
+        runMock.mockResolvedValue({ jobId: "job-r", state: "queued" });
+        getRunStatusMock.mockRejectedValue(new Error("Status unavailable"));
+        const { qc, onOpenChange, onRunCompleted, rerenderOpen } = renderWithRunView({ horizon: 3 });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+        rerenderOpen(false);
+
+        getRunStatusMock.mockResolvedValue(completedStatus("job-r"));
+        await act(async () => { await qc.invalidateQueries({ queryKey: ["forecast", "run", "job-r"] }); });
+        await waitFor(() => expect(onRunCompleted).toHaveBeenCalledOnce());
+        await act(async () => { await qc.invalidateQueries({ queryKey: ["forecast", "run", "job-r"] }); });
+        expect(onRunCompleted.mock.calls).toEqual([[{ horizon: 3, ...currentPeriod() }]]);
+    });
+
+    test("a second global run under the same job id reports its own horizon (code review F1)", async () => {
+        // The API gives every global run the job id `forecast-run-global` (run.queue.ts).
+        runMock.mockResolvedValue({ jobId: "forecast-run-global", state: "queued" });
+        getRunStatusMock.mockResolvedValue(completedStatus("forecast-run-global"));
+        const { onRunCompleted, rerenderOpen } = renderWithRunView({ horizon: 3 });
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(onRunCompleted).toHaveBeenCalledOnce());
+        // The dialog auto-closes after one second and clears the job.
+        await waitFor(() => expect(screen.getByRole("button", { name: /run forecast/i })).toBeTruthy(), { timeout: 3000 });
+        rerenderOpen(false, 5);
+        rerenderOpen(true, 5);
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(onRunCompleted).toHaveBeenCalledTimes(2));
+        expect(onRunCompleted.mock.calls).toEqual([[{ horizon: 3, ...currentPeriod() }], [{ horizon: 5, ...currentPeriod() }]]);
+    });
+
+    test("a cached completed status of an earlier global run is not the new run's result (code review F2)", async () => {
+        runMock.mockResolvedValue({ jobId: "forecast-run-global", state: "queued" });
+        getRunStatusMock.mockResolvedValue({ jobId: "forecast-run-global", state: "queued", progress: { processed_fg_count: 0, processed_record_count: 0 } });
+        const { qc, onRunCompleted } = renderWithRunView({ horizon: 3 });
+        qc.setQueryData(["forecast", "run", "forecast-run-global"], completedStatus("forecast-run-global"));
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText("Forecast menunggu antrean")).toBeTruthy());
+        expect(screen.queryByText(/4 FG berhasil diproses/i)).toBeNull();
+        expect(onRunCompleted).not.toHaveBeenCalled();
+    });
+
     test("Percentage hides model and submits group target without model_used", async () => {
         settingsMock.mockReturnValue({ data: { forecast_method: "PERCENTAGE", fg_forecast_active: true }, isPending: false, isError: false });
         runMock.mockResolvedValue({ jobId: "percentage", state: "queued" });

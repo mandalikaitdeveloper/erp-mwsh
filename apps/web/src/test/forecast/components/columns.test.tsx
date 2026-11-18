@@ -38,7 +38,7 @@ const ACTIF_COLUMN_IDS = [
 function OthersTable({ row }: { row: ResponseForecastDTO }) {
     const columns = getForecastOthersColumns({
         periods: [{ month: 1, year: 2026 }],
-        safetyWindowMonths: 4, salesHistoryView: 3,
+        salesHistoryView: 3,
         onEditBase: () => {}, onResetRow: () => {},
     });
     const table = useReactTable({ data: [row], columns: columns.filter((column) => column.id === "forecast-values"), getCoreRowModel: getCoreRowModel() });
@@ -393,6 +393,6 @@ describe("archived Forecast controls", () => {
     it("removes reset columns independently of captured row status", () => {
         const options = { readOnly: true, periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() };
         expect(getForecastColumns(options).some((column) => column.id === "actions")).toBe(false);
-        expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), safetyWindowMonths: 4, salesHistoryView: 3 }).some((column) => column.id === "actions")).toBe(false);
+        expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), salesHistoryView: 3 }).some((column) => column.id === "actions")).toBe(false);
     });
 });

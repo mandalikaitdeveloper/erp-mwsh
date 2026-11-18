@@ -74,6 +74,11 @@ describe("BI exchange-rate fetch timeout (S23, C04)", () => {
         }
         signals.push(signal);
         signal.addEventListener("abort", () => reject(signal.reason));
+        // The OS can pause the process between two signal creations: model it with a 3 ms pause.
+        const pauseUntil = Date.now() + 3;
+        while (Date.now() < pauseUntil) {
+          // busy wait
+        }
       })) as typeof fetch;
     try {
       await expect(fetchBiRates(50)).rejects.not.toThrow("fetch called without an abort signal");

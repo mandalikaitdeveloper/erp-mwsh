@@ -453,6 +453,7 @@ reply does not mean that a worker failed: check its status before you launch it 
   (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(purchase): T4 add cancel service`.
 - A claim needs fresh output from this session. A subagent report is not proof; check its
   commit and rerun its `Verification` when in doubt.
+- A diff-only gate never fails old code; run a full-repo scan before an audit relies on it (L164).
 
 ## 8. Failures
 

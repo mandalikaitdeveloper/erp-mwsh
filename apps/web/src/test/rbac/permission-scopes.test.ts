@@ -75,6 +75,25 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]).toMatchObject({ id: "sso", module: "sso", label: "SSO — Aplikasi", breadcrumb: ["SSO", "Aplikasi"] });
     });
 
+    test("places the four DRP keys in the DRP scope, none in Lainnya (AC25)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("drp:"));
+        expect(items.map((item) => item.key).sort()).toEqual([
+            "drp:activity-log:clean", "drp:activity-log:read", "drp:integration:manage", "drp:integration:read",
+        ]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({
+            id: "drp",
+            module: "drp",
+            label: "DRP",
+            breadcrumb: ["Aplikasi satelit", "DRP"],
+            description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login.",
+        });
+        expect(scopes[0]?.items).toHaveLength(4);
+        expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
+        expect(classifyPermission(permission("sso:drp:access")).id).toBe("sso");
+    });
+
     test("places the three Prodev keys in the Prodev scope, none in Lainnya (AC20)", () => {
         const items = getAllPermissions().filter((item) => item.key.startsWith("prodev:"));
         expect(items.map((item) => item.key).sort()).toEqual(["prodev:finish", "prodev:manage", "prodev:read"]);

@@ -10,7 +10,6 @@ import {
     formatForecastQty,
 } from "@/features/forecast/components/period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import { SafetyPercentagePopover } from "./safety-percentage-popover";
 import { ForecastProductLabel } from "@/features/forecast/components/forecast-product-label";
 import { SalesHistoryHeader, SalesHistoryValues } from "@/features/forecast/components/forecast-sales-history";
 import { ForecastPeriodsHeader } from "@/features/forecast/components/forecast-periods-header";
@@ -22,7 +21,6 @@ type Period = { month: number; year: number };
 
 export function getForecastOthersColumns({
     periods,
-    safetyWindowMonths,
     salesHistoryView,
     salesHistoryLabel,
     onSalesHistoryViewChange,
@@ -35,7 +33,6 @@ export function getForecastOthersColumns({
 }: {
     readOnly?: boolean;
     periods: Period[];
-    safetyWindowMonths: number | null;
     /** Display filter: how many Sales History months show. Never the calculation window. */
     salesHistoryView: number;
     salesHistoryLabel?: string;
@@ -106,36 +103,10 @@ export function getForecastOthersColumns({
                                         </span>
                                     </button>
                                 </Can>
-                                {(found?.safety_addition ?? 0) > 0 && (
-                                    <span
-                                        aria-label={`Forecast ${formatForecastPeriod(period.month, period.year)} sudah termasuk Safety Stock Toko ${formatForecastQty(row.original.safety_stock_outlet)} dan Gudang ${formatForecastQty(row.original.safety_stock_warehouse)}`}
-                                        className="flex flex-col items-center whitespace-nowrap text-[8px] font-semibold leading-[10px] tabular-nums text-info"
-                                    >
-                                        <span>+Toko {formatForecastQty(row.original.safety_stock_outlet)}</span>
-                                        <span>+Gudang {formatForecastQty(row.original.safety_stock_warehouse)}</span>
-                                    </span>
-                                )}
                             </div>
                         );
                     })}
                 </div>
-            ),
-        },
-        {
-            id: "safety_percentage",
-            meta: { label: "%Safety" },
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    %Safety
-                    <FormulaHint
-                                title="% Safety Stock — FG Others"
-                                formula={`SS = (Rata-rata pengeluaran FG ${safetyWindowMonths} bulan) × %Safety`}
-                                description={`Persentase per-FG. N = ${safetyWindowMonths} bulan, diatur di Pengaturan Forecast. Kosong (0%) berarti safety stock 0.`}
-                    />
-                </span>
-            ),
-            cell: ({ row }) => (
-                readOnly ? <span className="text-sm font-bold tabular-nums">{formatQty(row.original.safety_percentage)}%</span> : <SafetyPercentagePopover row={row.original} safetyWindowMonths={safetyWindowMonths ?? 0} />
             ),
         },
         {
@@ -149,31 +120,12 @@ export function getForecastOthersColumns({
             ),
         },
         {
-            id: "safety_stock",
-            meta: { label: "Safety Stock FC" },
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Safety Stock FC
-                    <FormulaHint
-                        title="Safety Stock FC (Others)"
-                        formula={`Safety Stock FC = rata-rata pengeluaran FG ${safetyWindowMonths} bulan sebelum periode × %Safety ÷ 100`}
-                        description={`${safetyWindowMonths} = Window Safety Stock (Pengaturan Forecast). Nilai disimpan saat Forecast Others diisi atau %Safety diubah. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1.`}
-                    />
-                </span>
-            ),
-            cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold tabular-nums text-success">
-                    {formatForecastQty(row.original.safety_stock)}
-                </span>
-            ),
-        },
-        {
             id: "total_demand",
             meta: { label: "Total Demand" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Total Demand
-                    <FormulaHint title="Total Demand" formula="Total Demand = Total Fc + Safety Stock FC" description="Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali." />
+                    <FormulaHint title="Total Demand" formula="Total Demand = Total Fc" description="Forecast Others diisi manual. Tidak ada Safety Stock, Toko, atau Gudang." />
                 </span>
             ),
             cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatForecastQty(row.original.total_demand)}</span>,

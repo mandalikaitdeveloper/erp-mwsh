@@ -194,6 +194,12 @@ const CATALOG = {
   sso: {
     drpAccess: { key: "sso:drp:access", description: "Masuk ke DRP lewat ERP" },
   },
+  drp: {
+    activityLogRead: { key: "drp:activity-log:read", description: "Lihat log aktivitas DRP" },
+    activityLogClean: { key: "drp:activity-log:clean", description: "Bersihkan log aktivitas DRP" },
+    integrationRead: { key: "drp:integration:read", description: "Lihat client & API key integrasi DRP" },
+    integrationManage: { key: "drp:integration:manage", description: "Kelola client & API key integrasi DRP" },
+  },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },
     create: { key: "user:create", description: "Tambah user baru" },
