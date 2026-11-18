@@ -8,7 +8,9 @@ import {
     overShippedItemSlugs,
     productionFormDefaults,
     productionFormSchema,
+    productionFieldForApiPath,
     productionFormToRequest,
+    shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
     shipmentFormToCreateRequest,
@@ -156,6 +158,46 @@ describe("shipment form validation", () => {
         expect(schema.safeParse(shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "2,5" }] })).success).toBe(true);
     });
 
+    it("accepts explicit decimals with up to two fractional digits", () => {
+        for (const quantity of ["5", "10", "2.5", "2,5", "0.25", "0,05", "1000000", " 7 "]) {
+            expect(schema.safeParse(shipmentValues({ items: [{ po_item_slug: "item-a", quantity }] })).success, quantity).toBe(true);
+        }
+    });
+
+    it("rejects hex, exponent, signed, thousands and spaced notation instead of converting it", () => {
+        for (const quantity of ["0x10", "1e3", "1E3", "+5", "1.000", "1,000", "1.000,50", "1 000", ".5", "5.", "Infinity", "٣"]) {
+            const result = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "item-a", quantity }] }));
+            expect(result.success, quantity).toBe(false);
+            expect(result.error?.issues[0]?.path, quantity).toEqual(["items", 0, "quantity"]);
+        }
+    });
+
+    it("explains an ambiguous format in Indonesian", () => {
+        const result = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "1.000" }] }));
+        expect(result.error?.issues[0]?.message).toBe("Format kuantitas tidak valid. Tulis angka dengan titik atau koma desimal, maksimal 2 digit.");
+    });
+
+    it("applies the shared allocation rules: blank and duplicate slugs and more than 100 items", () => {
+        const blank = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "  ", quantity: "5" }] }));
+        expect(blank.success).toBe(false);
+        expect(blank.error?.issues[0]?.path).toEqual(["items", 0, "po_item_slug"]);
+
+        const duplicate = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "a", quantity: "5" }, { po_item_slug: "a", quantity: "6" }] }));
+        expect(duplicate.success).toBe(false);
+        expect(duplicate.error?.issues[0]).toMatchObject({ path: ["items", 1, "po_item_slug"], message: "Item PO tidak boleh duplikat dalam satu pengiriman" });
+
+        const many = Array.from({ length: 101 }, (_unused, index) => ({ po_item_slug: `item-${index}`, quantity: "1" }));
+        const tooMany = schema.safeParse(shipmentValues({ items: many }));
+        expect(tooMany.success).toBe(false);
+        expect(tooMany.error?.issues[0]).toMatchObject({ path: ["items"], message: "Maksimal 100 item" });
+        expect(schema.safeParse(shipmentValues({ items: many.slice(0, 100) })).success).toBe(true);
+    });
+
+    it("counts only populated rows toward the item limit", () => {
+        const rows = Array.from({ length: 150 }, (_unused, index) => ({ po_item_slug: `item-${index}`, quantity: index < 3 ? "1" : "" }));
+        expect(schema.safeParse(shipmentValues({ items: rows })).success).toBe(true);
+    });
+
     it("rejects an arrival date before the confirmation date", () => {
         const result = schema.safeParse({ ...valid, shipped_on: "2026-11-10", arrived_on: "2026-11-01" });
         expect(result.error?.issues.some((issue) => issue.path[0] === "arrived_on")).toBe(true);
@@ -231,6 +273,46 @@ describe("shipment update request", () => {
     it("adds the typed reason to a changed request but never makes it a change on its own", () => {
         expect(shipmentFormToUpdateRequest({ ...same, reason: "Koreksi" }, original)).toBeNull();
         expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01", reason: "Koreksi" }, original)).toMatchObject({ reason: "Koreksi" });
+    });
+});
+
+describe("API error path mapping", () => {
+    const rows = [
+        { po_item_slug: "item-a", quantity: "" },
+        { po_item_slug: "item-b", quantity: "7" },
+        { po_item_slug: "item-c", quantity: "3" },
+    ];
+    const submitted = ["item-b", "item-c"];
+
+    it("maps an item error through the submitted slugs, not the position in the form", () => {
+        expect(shipmentFieldForApiPath(["items", 0, "quantity"], submitted, rows)).toBe("items.1.quantity");
+        expect(shipmentFieldForApiPath("items.1.quantity", submitted, rows)).toBe("items.2.quantity");
+    });
+
+    it("shows an error on a slug at the quantity of its row", () => {
+        expect(shipmentFieldForApiPath(["items", 1, "po_item_slug"], submitted, rows)).toBe("items.2.quantity");
+    });
+
+    it("maps a whole-list error to the item section and known fields to themselves", () => {
+        expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
+        for (const field of ["transport_method", "reference", "shipped_on", "eta_date", "arrived_on", "reason"] as const) {
+            expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
+        }
+    });
+
+    it("returns null for a path without a control so the caller shows a form message", () => {
+        expect(shipmentFieldForApiPath(["expected_revision"], submitted, rows)).toBeNull();
+        expect(shipmentFieldForApiPath(["idempotency_key"], submitted, rows)).toBeNull();
+        expect(shipmentFieldForApiPath(["items", 9, "quantity"], submitted, rows)).toBeNull();
+        expect(shipmentFieldForApiPath([], submitted, rows)).toBeNull();
+    });
+
+    it("maps production errors to their fields and the rest to null", () => {
+        expect(productionFieldForApiPath(["planned_finish_date"])).toBe("planned_finish_date");
+        expect(productionFieldForApiPath("blocker_note")).toBe("blocker_note");
+        expect(productionFieldForApiPath(["reason"])).toBe("reason");
+        expect(productionFieldForApiPath(["expected_revision"])).toBeNull();
+        expect(productionFieldForApiPath(["idempotency_key"])).toBeNull();
     });
 });
 

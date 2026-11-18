@@ -4,11 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Route as TrackingLayoutRoute } from "@/app/(application)/purchase/tracking/route";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import {
-    canReadTracking,
-    canWriteTracking,
-    requireTrackingAccess,
-} from "@/features/purchase/tracking/tracking-access";
+import { canReadTracking, requireTrackingAccess } from "@/features/purchase/tracking/tracking-access";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
 
@@ -60,14 +56,11 @@ describe("tracking read and write access (AC7, AC15, AC20)", () => {
 
     it("allows a super admin", () => {
         expect(canReadTracking([], true)).toBe(true);
-        expect(canWriteTracking([], true)).toBe(true);
     });
 
-    it("needs tracking write, tracking read and a category read to write", () => {
-        expect(canWriteTracking([TRACKING_WRITE], false)).toBe(false);
-        expect(canWriteTracking([TRACKING_WRITE, TRACKING_READ], false)).toBe(false);
-        expect(canWriteTracking([TRACKING_WRITE, PO_READ], false)).toBe(false);
-        expect(canWriteTracking([TRACKING_WRITE, TRACKING_READ, PO_READ], false)).toBe(true);
+    it("does not treat the write grant as read access", () => {
+        expect(canReadTracking([TRACKING_WRITE], false)).toBe(false);
+        expect(canReadTracking([TRACKING_WRITE, PO_READ], false)).toBe(false);
     });
 });
 

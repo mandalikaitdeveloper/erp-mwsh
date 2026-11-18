@@ -1,8 +1,10 @@
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatNumber } from "@/lib/utils";
+import { TRACKING_WRITE } from "../tracking-access";
 import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
 
@@ -26,12 +28,16 @@ function ProductionCell({ item }: { item: ResponsePurchaseTrackingItemDTO }) {
 
 export type TrackingItemsTableProps = {
     detail: ResponsePurchaseTrackingDetailDTO;
+    /** Tracking write grant and a writable PO state (`useTrackingWriteAccess`). */
+    writable: boolean;
     onEditProduction: (item: ResponsePurchaseTrackingItemDTO) => void;
 };
 
 /** PO items with server-computed quantities. Production stays visible when shipment data is unavailable. */
-export function TrackingItemsTable({ detail, onEditProduction }: TrackingItemsTableProps) {
-    const canEdit = detail.capabilities.can_write && detail.capabilities.mode !== "READ_ONLY";
+export function TrackingItemsTable({ detail, writable, onEditProduction }: TrackingItemsTableProps) {
+    // An active PO takes a first progress record. A completed PO only corrects a record that exists.
+    const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
+        writable && (detail.capabilities.mode === "EDIT" || (detail.capabilities.mode === "CORRECTION" && item.production !== null));
     return (
         <div className="flex flex-col gap-4">
             <Table>
@@ -59,10 +65,12 @@ export function TrackingItemsTable({ detail, onEditProduction }: TrackingItemsTa
                             <TableCell>
                                 <div className="flex items-start gap-2">
                                     <ProductionCell item={item} />
-                                    {canEdit && (
-                                        <Button type="button" variant="outline" size="icon" className="size-7 shrink-0" aria-label={`Ubah progres ${item.rm.name}`} onClick={() => onEditProduction(item)}>
-                                            <Pencil className="size-3.5" />
-                                        </Button>
+                                    {canEditItem(item) && (
+                                        <Can perm={TRACKING_WRITE}>
+                                            <Button type="button" variant="outline" size="icon" className="size-7 shrink-0" aria-label={`Ubah progres ${item.rm.name}`} onClick={() => onEditProduction(item)}>
+                                                <Pencil className="size-3.5" />
+                                            </Button>
+                                        </Can>
                                     )}
                                 </div>
                             </TableCell>

@@ -30,10 +30,18 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
     useRouter: () => ({ history: { back: goBack } }),
 }));
+const reloadSpy = vi.fn();
 vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ item, correction }: { item: { rm: { name: string } }; correction: boolean }) => (
-        <div role="dialog" aria-label="Progres Produksi">{item.rm.name}{correction ? " koreksi" : ""}</div>
+    TrackingProductionDialog: ({ item, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
+        <div role="dialog" aria-label="Progres Produksi">
+            {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
+            <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
+        </div>
     ),
+}));
+let writeGrant = true;
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
 }));
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
@@ -46,6 +54,8 @@ const shipments = (items: Record<string, unknown>[], totalCount = items.length) 
 beforeEach(() => {
     refetch.mockReset();
     goBack.mockReset();
+    reloadSpy.mockReset();
+    writeGrant = true;
     detailState = ok(parseDetail());
     shipmentsState = shipments([shipment()]);
     changesState = ok({ items: [], total: 0, page: 1, take: 10 });
@@ -131,18 +141,61 @@ describe("TrackingDetail items", () => {
     test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {
         const { unmount } = render(<TrackingDetail poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
-        expect(screen.getByRole("dialog", { name: "Progres Produksi" }).textContent).toBe("Bahan A");
+        expect(screen.getByRole("dialog", { name: "Progres Produksi" }).textContent).toContain("Bahan A");
         unmount();
         detailState = ok(parseDetail({ capabilities: { mode: "READ_ONLY", can_write: false } }));
         render(<TrackingDetail poSlug="po-a" />);
         expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
     });
 
-    test("asks for a correction reason when the PO is completed", () => {
+    test("passes the live completed-PO capability to the dialog", () => {
         detailState = ok(parseDetail({ capabilities: { mode: "CORRECTION", can_write: true } }));
         render(<TrackingDetail poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
-        expect(screen.getByRole("dialog").textContent).toBe("Bahan A koreksi");
+        expect(screen.getByRole("dialog").textContent).toContain("Bahan A koreksi");
+    });
+
+    test("a completed PO corrects stored progress only and offers no first record", () => {
+        detailState = ok(parseDetail({
+            capabilities: { mode: "CORRECTION", can_write: true },
+            items: [trackingItem(), trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, production: null })],
+        }));
+        render(<TrackingDetail poSlug="po-a" />);
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ubah progres Bahan B" })).toBeNull();
+    });
+
+    test("an active PO offers a first progress record for an item without one", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ production: null })] }));
+        render(<TrackingDetail poSlug="po-a" />);
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+    });
+
+    test("without the tracking write grant a reader of an ORDERED PO has no write control even if the API says writable", () => {
+        writeGrant = false;
+        render(<TrackingDetail poSlug="po-a" />);
+        expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getByRole("link", { name: /Lihat pengiriman/ })).toBeTruthy();
+        expect(screen.getByText("Hanya baca")).toBeTruthy();
+    });
+
+    test("the open dialog reloads through a detail refetch that rejects on failure and returns the fresh item", async () => {
+        refetch.mockResolvedValueOnce({ data: parseDetail({ items: [trackingItem({ production: { ...trackingItem().production, revision: 7 } })] }) });
+        render(<TrackingDetail poSlug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang item" }));
+        await expect(reloadSpy.mock.calls[0]?.[0]).resolves.toMatchObject({ slug: "item-a", production: { revision: 7 } });
+        expect(refetch.mock.calls).toEqual([[{ throwOnError: true }]]);
+    });
+
+    test("a failed refetch keeps the page and the open dialog while cached data exists", () => {
+        const view = render(<TrackingDetail poSlug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(500, "Gagal") };
+        view.rerender(<TrackingDetail poSlug="po-a" />);
+        expect(screen.getByRole("dialog", { name: "Progres Produksi" })).toBeTruthy();
+        expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
     });
 });
 

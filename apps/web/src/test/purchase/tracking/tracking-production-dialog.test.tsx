@@ -7,35 +7,49 @@ import { trackingItem } from "./fixtures";
 
 type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void };
 const mutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
-const refresh = vi.fn(() => Promise.resolve());
+let pending = false;
+let writeGrant = true;
 
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
-    useFormTrackingProduction: () => ({ mutate, isPending: false }),
-    useRefreshTracking: () => refresh,
+    useFormTrackingProduction: () => ({ mutate, isPending: pending }),
+}));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
 }));
 
-import { TrackingProductionDialog } from "@/features/purchase/tracking/components/tracking-production-dialog";
+import { TrackingProductionDialog, type TrackingProductionDialogProps } from "@/features/purchase/tracking/components/tracking-production-dialog";
 
+type Item = ReturnType<typeof item>;
 const item = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingItemSchema.parse(trackingItem(overrides));
+const EDIT = { mode: "EDIT", can_write: true } as const;
 const onOpenChange = vi.fn();
+const onReload = vi.fn<(slug: string) => Promise<Item | null>>();
+const STALE = new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" });
+const stale = () => mutate.mockImplementation((_variables, options) => options.onError?.(STALE));
 
-function renderDialog(options: { item?: ReturnType<typeof item>; correction?: boolean } = {}) {
-    return render(<TrackingProductionDialog open onOpenChange={onOpenChange} poSlug="po-a" item={options.item ?? item()} correction={options.correction ?? false} />);
+function props(overrides: Partial<TrackingProductionDialogProps> = {}): TrackingProductionDialogProps {
+    return { open: true, onOpenChange, poSlug: "po-a", item: item(), capabilities: EDIT, onReload, ...overrides };
 }
+const renderDialog = (overrides: Partial<TrackingProductionDialogProps> = {}) => render(<TrackingProductionDialog {...props(overrides)} />);
+const field = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+const STALE_TEXT = "Data sudah berubah. Muat ulang sebelum menyimpan lagi.";
 
 beforeEach(() => {
     mutate.mockReset();
-    refresh.mockClear();
     onOpenChange.mockReset();
+    onReload.mockReset();
+    pending = false;
+    writeGrant = true;
 });
 
-describe("TrackingProductionDialog", () => {
-    test("fills the saved production and sends the expected revision (AC18, AC41)", async () => {
+describe("saving", () => {
+    test("fills the saved production and sends the base revision (AC18, AC41)", async () => {
         renderDialog();
-        expect((screen.getByLabelText("Mulai (rencana)") as HTMLInputElement).value).toBe("2026-11-01");
-        fireEvent.change(screen.getByLabelText("Catatan kendala"), { target: { value: " Menunggu bahan " } });
-        fireEvent.change(screen.getByLabelText("Selesai (rencana)"), { target: { value: "2026-12-05" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        expect(field("Mulai (rencana)").value).toBe("2026-11-01");
+        fireEvent.change(field("Catatan kendala"), { target: { value: " Menunggu bahan " } });
+        fireEvent.change(field("Selesai (rencana)"), { target: { value: "2026-12-05" } });
+        save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toEqual({
             poSlug: "po-a",
@@ -54,26 +68,26 @@ describe("TrackingProductionDialog", () => {
 
     test("starts a first save at WAITING with revision 0 (AC21)", async () => {
         renderDialog({ item: item({ production: null }) });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 0, stage: "WAITING" } });
     });
 
     test("shows a field error for a finish date before its start and does not save", async () => {
         renderDialog();
-        fireEvent.change(screen.getByLabelText("Selesai (aktual)"), { target: { value: "2026-10-01" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        fireEvent.change(field("Selesai (aktual)"), { target: { value: "2026-10-01" } });
+        save();
         expect(await screen.findByText("Tanggal selesai tidak boleh sebelum tanggal mulai")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
     });
 
     test("requires a reason on a completed PO (AC29)", async () => {
-        renderDialog({ correction: true });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
+        save();
         expect(await screen.findByText("Alasan koreksi wajib diisi")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
         fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Tanggal salah" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { reason: "Tanggal salah" } });
     });
@@ -81,45 +95,158 @@ describe("TrackingProductionDialog", () => {
     test("closes after a successful save", async () => {
         mutate.mockImplementation((_variables, options) => options.onSuccess?.());
         renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        save();
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });
 
-    test("keeps the attempted input after a stale save until the user reloads", async () => {
-        mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" })));
+    test("retries a failed save with unchanged input as the identical command", async () => {
+        mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
         renderDialog();
-        fireEvent.change(screen.getByLabelText("Catatan kendala"), { target: { value: "Kendala baru" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        expect(await screen.findByText("Data sudah berubah. Muat ulang sebelum menyimpan lagi.")).toBeTruthy();
-        expect((screen.getByLabelText("Catatan kendala") as HTMLTextAreaElement).value).toBe("Kendala baru");
-        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
-        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala" } });
+        save();
+        await screen.findByRole("alert");
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+        expect(mutate.mock.calls[1]?.[0]).toEqual(mutate.mock.calls[0]?.[0]);
+    });
+});
+
+describe("API errors", () => {
+    const validation = (details: Array<{ path: Array<string | number>; message: string }>) =>
+        new ApiClientError(422, "Validasi gagal", { success: false, details });
+
+    test("shows a field error at its control", async () => {
+        mutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["planned_finish_date"], message: "Tanggal tidak sesuai kalender PO" }])));
+        renderDialog();
+        save();
+        expect(await screen.findByText("Tanggal tidak sesuai kalender PO")).toBeTruthy();
     });
 
-    test("starts from the newer revision after a reload", async () => {
-        mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" })));
-        const view = renderDialog();
-        fireEvent.change(screen.getByLabelText("Catatan kendala"), { target: { value: "Kendala baru" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        await screen.findByText("Data sudah berubah. Muat ulang sebelum menyimpan lagi.");
-        view.rerender(
-            <TrackingProductionDialog
-                open
-                onOpenChange={onOpenChange}
-                poSlug="po-a"
-                item={item({ production: { ...trackingItem().production, revision: 3, blocker_note: "Dari server" } })}
-                correction={false}
-            />,
-        );
-        await waitFor(() => expect((screen.getByLabelText("Catatan kendala") as HTMLTextAreaElement).value).toBe("Dari server"));
-        expect(screen.queryByText("Data sudah berubah. Muat ulang sebelum menyimpan lagi.")).toBeNull();
+    test("shows a path without a control as a form message instead of hiding it", async () => {
+        mutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["expected_revision"], message: "Revisi tidak valid" }])));
+        renderDialog();
+        save();
+        expect((await screen.findByRole("alert")).textContent).toBe("Revisi tidak valid");
     });
 
     test("shows another server error in the form", async () => {
         mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(409, "PO tidak dapat diubah", { success: false, code: "PO_NOT_EDITABLE" })));
         renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        save();
         expect((await screen.findByRole("alert")).textContent).toBe("PO tidak dapat diubah");
+    });
+});
+
+describe("stale save and explicit reload", () => {
+    test("keeps the draft and blocks Simpan after a stale save", async () => {
+        stale();
+        renderDialog();
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        save();
+        expect(await screen.findByText(STALE_TEXT)).toBeTruthy();
+        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("a background change of the item revision does not reset the draft or clear the conflict", async () => {
+        stale();
+        const view = renderDialog();
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        save();
+        await screen.findByText(STALE_TEXT);
+        view.rerender(<TrackingProductionDialog {...props({ item: item({ production: { ...trackingItem().production, revision: 9, blocker_note: "Dari server" } }) })} />);
+        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect(screen.getByText(STALE_TEXT)).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("a successful reload replaces the base and the form directly from the fetched item", async () => {
+        stale();
+        onReload.mockResolvedValueOnce(item({ production: { ...trackingItem().production, revision: 3, blocker_note: "Dari server" } }));
+        renderDialog();
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        save();
+        await screen.findByText(STALE_TEXT);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(field("Catatan kendala").value).toBe("Dari server"));
+        expect(onReload.mock.calls).toEqual([["item-a"]]);
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+
+        mutate.mockReset();
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 3, blocker_note: "Dari server" } });
+    });
+
+    test("a failed reload keeps the draft, the base revision and the retry action", async () => {
+        stale();
+        onReload.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+        renderDialog();
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        save();
+        await screen.findByText(STALE_TEXT);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        expect(await screen.findByText(/Data terbaru gagal dimuat/)).toBeTruthy();
+        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect(screen.getByText(STALE_TEXT)).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+
+        onReload.mockResolvedValueOnce(item({ production: { ...trackingItem().production, revision: 4, blocker_note: "Server 4" } }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(field("Catatan kendala").value).toBe("Server 4"));
+        expect(onReload).toHaveBeenCalledTimes(2);
+    });
+
+    test("tells the user when the item no longer exists after a reload", async () => {
+        stale();
+        onReload.mockResolvedValueOnce(null);
+        renderDialog();
+        save();
+        await screen.findByText(STALE_TEXT);
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        expect(await screen.findByText("Item PO tidak ditemukan lagi. Tutup form ini.")).toBeTruthy();
+    });
+});
+
+describe("pending save", () => {
+    test("locks the fields, Batal and every dismissal while the request runs", () => {
+        pending = true;
+        renderDialog();
+        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
+        expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("does not submit a second command while one is pending", async () => {
+        pending = true;
+        renderDialog();
+        fireEvent.submit(screen.getByRole("dialog").querySelector("form") as HTMLFormElement);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(mutate).not.toHaveBeenCalled();
+    });
+});
+
+describe("write access while the dialog is open", () => {
+    test("turns read-only when the PO becomes read-only: no Simpan, fields disabled, no save", async () => {
+        const view = renderDialog();
+        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        view.rerender(<TrackingProductionDialog {...props({ capabilities: { mode: "READ_ONLY", can_write: false } })} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
+        expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
+        fireEvent.submit(screen.getByRole("dialog").querySelector("form") as HTMLFormElement);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(mutate).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+    });
+
+    test("is read-only without the tracking write grant even when the API says writable", () => {
+        writeGrant = false;
+        renderDialog();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
     });
 });

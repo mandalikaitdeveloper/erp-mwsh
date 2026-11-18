@@ -5,6 +5,7 @@ import {
     PurchaseTrackingQuantitySchema,
     PurchaseTrackingTransportMethodSchema,
     RequestPurchaseTrackingProductionSchema,
+    RequestPurchaseTrackingShipmentCreateSchema,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
@@ -17,7 +18,10 @@ import {
 // `@erp/shared` stay the authority for bounds; this file reuses their field schemas and converts the values.
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
+type Allocation = { po_item_slug: string; quantity: number };
 const production = RequestPurchaseTrackingProductionSchema.shape;
+// The wire rules of the allocation list: slug present, no duplicate item, 1 to 100 entries.
+const ALLOCATIONS_SCHEMA = RequestPurchaseTrackingShipmentCreateSchema.shape.items;
 
 const FormDateSchema = z
     .string()
@@ -28,12 +32,16 @@ export const dateInputValue = (date: Date | null): string => (date === null ? ""
 const orNull = (value: string): string | null => (value === "" ? null : value);
 const trimmed = (value: string): string | null => value.trim() || null;
 
-/** Parses a quantity input. A decimal comma is accepted. Returns null for an empty or non-numeric value. */
+// Explicit decimals only: digits with an optional point or comma and one or two fractional digits. `Number()` would
+// read "0x10" as 16, "1e3" as 1000 and "1.000" as 1, so the text is checked before it is converted.
+const QUANTITY_FORMAT = /^\d+(?:[.,]\d{1,2})?$/;
+export const QUANTITY_FORMAT_MESSAGE = "Format kuantitas tidak valid. Tulis angka dengan titik atau koma desimal, maksimal 2 digit.";
+
+/** Parses a quantity input. Returns null for an empty value or any text that is not an explicit decimal. */
 function parseQuantity(text: string): number | null {
-    const normalized = text.trim().replace(",", ".");
-    if (normalized === "") return null;
-    const value = Number(normalized);
-    return Number.isNaN(value) ? null : value;
+    const trimmedText = text.trim();
+    if (!QUANTITY_FORMAT.test(trimmedText)) return null;
+    return Number(trimmedText.replace(",", "."));
 }
 
 /* ─── Production ────────────────────────────────────────────────────────── */
@@ -102,24 +110,45 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
             reason: FormReasonSchema,
         })
         .superRefine((value, ctx) => {
-            let filled = 0;
+            // Rows with a quantity text, and the allocations of those whose quantity is valid.
+            const populated: number[] = [];
+            const valid: Array<{ row: number; allocation: Allocation }> = [];
             value.items.forEach((entry, index) => {
                 if (entry.quantity.trim() === "") return;
-                filled += 1;
-                const parsed = PurchaseTrackingQuantitySchema.safeParse(parseQuantity(entry.quantity));
+                populated.push(index);
+                const quantity = parseQuantity(entry.quantity);
+                if (quantity === null) {
+                    ctx.addIssue({ code: "custom", path: ["items", index, "quantity"], message: QUANTITY_FORMAT_MESSAGE });
+                    return;
+                }
+                const parsed = PurchaseTrackingQuantitySchema.safeParse(quantity);
                 if (!parsed.success) {
                     ctx.addIssue({ code: "custom", path: ["items", index, "quantity"], message: parsed.error.issues[0]?.message ?? "Kuantitas tidak valid" });
+                    return;
                 }
+                valid.push({ row: index, allocation: { po_item_slug: entry.po_item_slug, quantity } });
             });
-            if (filled === 0) ctx.addIssue({ code: "custom", path: ["items"], message: "Isi kuantitas minimal satu item PO" });
+            if (populated.length === 0) ctx.addIssue({ code: "custom", path: ["items"], message: "Isi kuantitas minimal satu item PO" });
+            // The wire rules of the allocation list (slug present, no duplicate, at most 100) come from the shared schema.
+            const shared = ALLOCATIONS_SCHEMA.safeParse(valid.map((entry) => entry.allocation));
+            if (!shared.success) {
+                for (const issue of shared.error.issues) {
+                    const position = issue.path[0];
+                    const row = typeof position === "number" ? valid[position]?.row : undefined;
+                    const field = issue.path[1];
+                    ctx.addIssue({
+                        code: "custom",
+                        path: row === undefined ? ["items"] : ["items", row, field === "quantity" ? "quantity" : "po_item_slug"],
+                        message: issue.message,
+                    });
+                }
+            }
             if (value.shipped_on && value.arrived_on && value.arrived_on < value.shipped_on) {
                 ctx.addIssue({ code: "custom", path: ["arrived_on"], message: "Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman" });
             }
             if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Alasan wajib diisi" });
         });
 export type ShipmentFormValues = z.input<ReturnType<typeof shipmentFormSchema>>;
-
-type Allocation = { po_item_slug: string; quantity: number };
 
 export function shipmentFormDefaults(
     saved: ResponsePurchaseTrackingShipmentDTO | null,
@@ -215,4 +244,46 @@ export function overShippedItemSlugs(
         const shippedByOthers = cents(item.shipped_qty ?? 0) - cents(ownQuantity);
         return shippedByOthers + cents(entry.quantity) > cents(item.net_ordered_qty) ? [entry.po_item_slug] : [];
     });
+}
+
+/* ─── API error paths ───────────────────────────────────────────────────── */
+
+type ApiPath = string | ReadonlyArray<string | number>;
+
+function pathParts(path: ApiPath): Array<string | number> {
+    if (typeof path !== "string") return [...path];
+    return path.split(".").filter(Boolean).map((part) => (/^\d+$/.test(part) ? Number(part) : part));
+}
+
+const SHIPMENT_FIELDS: readonly string[] = ["transport_method", "reference", "shipped_on", "eta_date", "arrived_on", "reason"];
+const PRODUCTION_FIELDS: readonly string[] = [
+    "stage", "planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
+];
+
+/**
+ * Form field for an API error path of a shipment write. The request only holds the populated rows, so an item index is
+ * read through the submitted slugs, never as a position in the form. A path without a control returns null: show it as
+ * a form message.
+ */
+export function shipmentFieldForApiPath(
+    path: ApiPath,
+    submittedSlugs: readonly string[],
+    rows: ReadonlyArray<{ po_item_slug: string }>,
+): string | null {
+    const [head, position] = pathParts(path);
+    if (head === "items") {
+        if (position === undefined) return "items";
+        if (typeof position !== "number") return null;
+        const slug = submittedSlugs[position];
+        const row = slug === undefined ? -1 : rows.findIndex((entry) => entry.po_item_slug === slug);
+        return row === -1 ? null : `items.${row}.quantity`;
+    }
+    return typeof head === "string" && SHIPMENT_FIELDS.includes(head) && pathParts(path).length === 1 ? head : null;
+}
+
+/** Form field for an API error path of a production write, or null when the path has no control. */
+export function productionFieldForApiPath(path: ApiPath): string | null {
+    const parts = pathParts(path);
+    const [head] = parts;
+    return parts.length === 1 && typeof head === "string" && PRODUCTION_FIELDS.includes(head) ? head : null;
 }

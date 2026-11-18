@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
@@ -16,11 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { handleApiFormError } from "@/lib/utils/error";
 import { setNotificationAtom } from "@/shared/store";
-import { useFormTrackingShipment, useRefreshTracking, useTrackingDetail, useTrackingShipment } from "../use.tracking";
+import { useFormTrackingShipment, useTrackingDetail, useTrackingShipment } from "../use.tracking";
+import { useTrackingWriteAccess } from "../tracking-access";
+import { applyTrackingApiError } from "../tracking-form-errors";
 import {
     overShippedItemSlugs,
+    shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
     shipmentFormToCreateRequest,
@@ -29,7 +31,7 @@ import {
 } from "../tracking-form.schema";
 import { useTrackingBack } from "./tracking-detail";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
-import { TrackingStaleNotice } from "./tracking-stale-notice";
+import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
 const DATE_FIELDS = [
     ["shipped_on", "Tanggal Kirim"],
@@ -37,41 +39,46 @@ const DATE_FIELDS = [
     ["arrived_on", "Tanggal Tiba"],
 ] as const;
 
-type BodyProps = { poSlug: string; detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
+type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
-function TrackingShipmentFormBody({ poSlug, detail, shipment }: BodyProps) {
+type BodyProps = {
+    poSlug: string;
+    /** Live records. Capabilities and "Sisa Kirim" follow them; the form base does not. */
+    detail: ResponsePurchaseTrackingDetailDTO;
+    shipment: ResponsePurchaseTrackingShipmentDTO | null;
+    /** Refetches the detail and the shipment and returns the fresh records. Rejects when a refetch fails. */
+    onReload: () => Promise<Loaded>;
+};
+
+function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload }: BodyProps) {
     const back = useTrackingBack();
     const navigate = useNavigate();
     const { create, update } = useFormTrackingShipment();
-    const refresh = useRefreshTracking();
     const notify = useSetAtom(setNotificationAtom);
+    // The base of this edit: the shipment revision a save is sent against and the items the rows were built from.
+    // It changes only after a successful explicit reload, never because a background refetch brought newer data.
+    const [base, setBase] = useState<Loaded>({ detail, shipment });
     const [stale, setStale] = useState(false);
     const [reloading, setReloading] = useState(false);
+    const [reloadError, setReloadError] = useState<string | null>(null);
 
-    const { mode, can_write: canWrite } = detail.capabilities;
-    const isNew = shipment === null;
+    const writable = useTrackingWriteAccess(detail.capabilities);
+    const mode = detail.capabilities.mode;
+    const isNew = base.shipment === null;
     // A new shipment is added to an active PO only. A completed PO allows corrections of an existing shipment.
-    const readOnly = !canWrite || mode === "READ_ONLY" || (isNew && mode !== "EDIT");
+    const readOnly = !writable || (isNew && mode !== "EDIT");
     const correction = mode === "CORRECTION";
-    const revision = shipment?.revision ?? 0;
+    const saving = create.isPending || update.isPending;
+    const locked = saving || readOnly;
 
     const resolver: Resolver<ShipmentFormValues> = (values, context, options) => {
-        const requireReason = correction || overShippedItemSlugs(values, detail.items, shipment).length > 0;
+        const requireReason = correction || overShippedItemSlugs(values, detail.items, base.shipment).length > 0;
         return zodResolver(shipmentFormSchema({ requireReason }))(values, context, options);
     };
-    const form = useForm<ShipmentFormValues>({ resolver, defaultValues: shipmentFormDefaults(shipment, detail.items) });
-
-    const savedRef = useRef(shipment);
-    savedRef.current = shipment;
-    useEffect(() => {
-        form.reset(shipmentFormDefaults(savedRef.current, detail.items));
-        setStale(false);
-        // Only a new revision of the shipment starts the form again; a refetch of the same revision keeps the input.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [revision]);
+    const form = useForm<ShipmentFormValues>({ resolver, defaultValues: shipmentFormDefaults(base.shipment, base.detail.items) });
 
     const watched = form.watch();
-    const overShipped = overShippedItemSlugs(watched, detail.items, shipment);
+    const overShipped = overShippedItemSlugs(watched, detail.items, base.shipment);
     const reasonRequired = correction || overShipped.length > 0;
     // An error on the whole item list is stored under `root` when the rows register their own fields.
     const itemsErrors = form.formState.errors.items;
@@ -81,37 +88,46 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment }: BodyProps) {
         notify({ title: "Pelacakan PO", message });
         void navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug } });
     };
-    const fail = (error: ApiClientError) => {
+    const fail = (error: ApiClientError, submittedSlugs: readonly string[]) => {
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
             setStale(true);
             return;
         }
-        const handled = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root", { message }) });
-        if (!handled) form.setError("root", { message: error.message });
+        applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items")));
     };
 
     const submit = form.handleSubmit((values) => {
-        if (shipment === null) {
-            create.mutate({ poSlug, body: shipmentFormToCreateRequest(values) }, { onSuccess: () => done("Pengiriman ditambahkan."), onError: fail });
+        if (locked || stale) return;
+        if (base.shipment === null) {
+            const body = shipmentFormToCreateRequest(values);
+            create.mutate({ poSlug, body }, { onSuccess: () => done("Pengiriman ditambahkan."), onError: (error) => fail(error, body.items.map((entry) => entry.po_item_slug)) });
             return;
         }
-        const body = shipmentFormToUpdateRequest(values, shipment);
+        const body = shipmentFormToUpdateRequest(values, base.shipment);
         if (body === null) {
             form.setError("root", { message: "Minimal satu data pengiriman harus diubah" });
             return;
         }
-        update.mutate({ poSlug, shipmentSlug: shipment.slug, body }, { onSuccess: () => done("Pengiriman disimpan."), onError: fail });
+        const slug = base.shipment.slug;
+        update.mutate({ poSlug, shipmentSlug: slug, body }, { onSuccess: () => done("Pengiriman disimpan."), onError: (error) => fail(error, (body.items ?? []).map((entry) => entry.po_item_slug)) });
     });
 
+    // Explicit reload: the fresh records replace the base and the form only when every refetch succeeds. A failure keeps
+    // the draft, the base revision and the retry action.
     const reload = async () => {
         setReloading(true);
+        setReloadError(null);
         try {
-            await refresh();
+            const fresh = await onReload();
+            setBase(fresh);
+            form.reset(shipmentFormDefaults(fresh.shipment, fresh.detail.items));
+            setStale(false);
+        } catch {
+            setReloadError(TRACKING_RELOAD_FAILED_MESSAGE);
         } finally {
             setReloading(false);
         }
     };
-    const saving = create.isPending || update.isPending;
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -122,55 +138,64 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment }: BodyProps) {
                 </p>
             </div>
 
-            {stale && <TrackingStaleNotice reloading={reloading} onReload={() => void reload()} />}
+            {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
             <Form methods={form} onSubmit={submit} className="space-y-5">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <FormField control={form.control} name="transport_method" render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Metode <span className="text-destructive">*</span></FormLabel>
-                            <FormControl><Input {...field} maxLength={30} disabled={readOnly} placeholder="SEA, AIR, REGULER" /></FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )} />
-                    <FormField control={form.control} name="reference" render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Referensi</FormLabel>
-                            <FormControl><Input {...field} maxLength={100} disabled={readOnly} /></FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )} />
-                    {DATE_FIELDS.map(([name, label]) => (
-                        <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <FormField control={form.control} name="transport_method" render={({ field }) => (
                             <FormItem>
-                                <FormLabel>{label}</FormLabel>
-                                <FormControl><Input type="date" {...field} disabled={readOnly} /></FormControl>
+                                <FormLabel>Metode <span className="text-destructive">*</span></FormLabel>
+                                <FormControl><Input {...field} maxLength={30} placeholder="SEA, AIR, REGULER" /></FormControl>
                                 <FormMessage />
                             </FormItem>
                         )} />
-                    ))}
-                </div>
+                        <FormField control={form.control} name="reference" render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Referensi</FormLabel>
+                                <FormControl><Input {...field} maxLength={100} /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                        {DATE_FIELDS.map(([name, label]) => (
+                            <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>{label}</FormLabel>
+                                    <FormControl><Input type="date" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                        ))}
+                    </div>
 
-                <section aria-label="Item pengiriman" className="flex flex-col gap-2">
-                    <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                    <TrackingShipmentItems control={form.control} items={detail.items} overShipped={overShipped} disabled={readOnly} />
-                    {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
-                </section>
+                    <section aria-label="Item pengiriman" className="flex flex-col gap-2">
+                        <h2 className="text-sm font-bold text-foreground">Item PO</h2>
+                        <TrackingShipmentItems
+                            control={form.control}
+                            items={base.detail.items}
+                            liveItems={detail.items}
+                            rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
+                            overShipped={overShipped}
+                            disabled={locked}
+                        />
+                        {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
+                    </section>
 
-                <FormField control={form.control} name="reason" render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Alasan{reasonRequired && <span className="text-destructive"> *</span>}</FormLabel>
-                        <FormControl>
-                            <Textarea {...field} maxLength={500} disabled={readOnly} placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"} />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                    <FormField control={form.control} name="reason" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>Alasan{reasonRequired && <span className="text-destructive"> *</span>}</FormLabel>
+                            <FormControl>
+                                <Textarea {...field} maxLength={500} placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"} />
+                            </FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </fieldset>
 
                 {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
                 <div className="flex items-center justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={back}>Batal</Button>
+                    <Button type="button" variant="outline" disabled={saving} onClick={back}>Batal</Button>
                     {!readOnly && <Button type="submit" disabled={saving || reloading || stale}>{saving ? "Menyimpan..." : "Simpan"}</Button>}
                 </div>
             </Form>
@@ -180,7 +205,9 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment }: BodyProps) {
 
 const Loading = () => <div role="status" aria-label="Memuat pengiriman" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
 
-function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+type LoadErrorProps = { message: string; onRetry?: () => void };
+
+function LoadError({ message, onRetry }: LoadErrorProps) {
     return (
         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
@@ -192,14 +219,41 @@ function LoadError({ message, onRetry }: { message: string; onRetry?: () => void
     );
 }
 
+export type TrackingShipmentFormProps = { poSlug: string; shipmentSlug?: string };
+
+const isMissing = (error: unknown): boolean => error instanceof ApiClientError && (error.status === 404 || error.status === 403);
+
 /** Shipment page: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from the PO capabilities. */
-export function TrackingShipmentForm({ poSlug, shipmentSlug }: { poSlug: string; shipmentSlug?: string }) {
+export function TrackingShipmentForm({ poSlug, shipmentSlug }: TrackingShipmentFormProps) {
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
-    const missing = (error: unknown) => error instanceof ApiClientError && (error.status === 404 || error.status === 403);
 
-    if (detail.isError) return <LoadError message={missing(detail.error) ? "PO tidak ditemukan atau Anda tidak memiliki akses" : "Detail PO gagal dimuat"} onRetry={missing(detail.error) ? undefined : () => { void detail.refetch(); }} />;
-    if (shipmentSlug !== undefined && shipment.isError) return <LoadError message={missing(shipment.error) ? "Pengiriman tidak ditemukan" : "Pengiriman gagal dimuat"} onRetry={missing(shipment.error) ? undefined : () => { void shipment.refetch(); }} />;
-    if (detail.isPending || (shipmentSlug !== undefined && shipment.isPending)) return <Loading />;
-    return <TrackingShipmentFormBody poSlug={poSlug} detail={detail.data} shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)} />;
+    // A failed refetch keeps the cached record. The error screen replaces the form only when there is nothing to show.
+    if (detail.data === undefined && detail.isError) {
+        return <LoadError message={isMissing(detail.error) ? "PO tidak ditemukan atau Anda tidak memiliki akses" : "Detail PO gagal dimuat"} onRetry={isMissing(detail.error) ? undefined : () => { void detail.refetch(); }} />;
+    }
+    if (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError) {
+        return <LoadError message={isMissing(shipment.error) ? "Pengiriman tidak ditemukan" : "Pengiriman gagal dimuat"} onRetry={isMissing(shipment.error) ? undefined : () => { void shipment.refetch(); }} />;
+    }
+    if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <Loading />;
+
+    const reload = async (): Promise<Loaded> => {
+        const [freshDetail, freshShipment] = await Promise.all([
+            detail.refetch({ throwOnError: true }),
+            shipmentSlug === undefined ? Promise.resolve(null) : shipment.refetch({ throwOnError: true }),
+        ]);
+        if (freshDetail.data === undefined) throw new Error("Detail PO tidak tersedia");
+        if (freshShipment !== null && freshShipment.data === undefined) throw new Error("Pengiriman tidak tersedia");
+        return { detail: freshDetail.data, shipment: freshShipment === null ? null : (freshShipment.data ?? null) };
+    };
+
+    return (
+        <TrackingShipmentFormBody
+            key={`${poSlug}:${shipmentSlug ?? "new"}`}
+            poSlug={poSlug}
+            detail={detail.data}
+            shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
+            onReload={reload}
+        />
+    );
 }
