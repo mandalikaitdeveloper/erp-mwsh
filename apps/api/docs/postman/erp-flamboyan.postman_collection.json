@@ -4439,6 +4439,179 @@
               }
             }
           ]
+        },
+        {
+          "name": "Act-as",
+          "description": "Act-as session of the token's own account. Base path: /api/app/me/act-as. Module docs: docs/modules/act-as/.",
+          "item": [
+            {
+              "name": "Status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/act-as",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "act-as"
+                  ]
+                },
+                "description": "Self-service. can_start and the active session or null."
+              }
+            },
+            {
+              "name": "Targets",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/act-as/targets?search=&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "act-as",
+                    "targets"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "Eligible targets (BR4, BR5), paged. 403 ACT_AS_NOT_ELIGIBLE without a grant or a system Position."
+              }
+            },
+            {
+              "name": "Start session",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/act-as/session",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "act-as",
+                    "session"
+                  ]
+                },
+                "description": "Own token only. Returns tokens (accessToken, accessTokenExpiresIn), started_at, expires_at, target. Replaces an active session. 403 ACT_AS_NOT_ELIGIBLE, 403 ACT_AS_BLOCKED with an act-as token.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"target_account_id\": \"00000000-0000-4000-8000-000000000000\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Resume session",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/act-as/session/resume",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "act-as",
+                    "session",
+                    "resume"
+                  ]
+                },
+                "description": "Own token only. A new act-as token for the active session after a reload; same expires_at. 404 without a session.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}"
+                }
+              }
+            },
+            {
+              "name": "End session",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/me/act-as/session",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "me",
+                    "act-as",
+                    "session"
+                  ]
+                },
+                "description": "Own token or act-as token. ended true or false (no session). Safe to repeat."
+              }
+            }
+          ]
         }
       ]
     },
@@ -4806,6 +4979,114 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Act-as Grant - Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/users/:id/act-as-grant",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "users",
+                ":id",
+                "act-as-grant"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-4000-8000-000000000000"
+                }
+              ]
+            },
+            "description": "user:read and a system account (re-read in the database). 404 without a grant."
+          }
+        },
+        {
+          "name": "Act-as Grant - Set Divisions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/users/:id/act-as-grant",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "users",
+                ":id",
+                "act-as-grant"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-4000-8000-000000000000"
+                }
+              ]
+            },
+            "description": "user:update and a system account. Replaces the Division set (1\u2013100 ids). 409 ACT_AS_GRANTEE_SYSTEM, 409 DIVISION_HIDDEN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"division_ids\": [\"{{division_id}}\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Act-as Grant - Revoke",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/users/:id/act-as-grant",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "users",
+                ":id",
+                "act-as-grant"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "00000000-0000-4000-8000-000000000000"
+                }
+              ]
+            },
+            "description": "user:update and a system account. 404 without a grant."
+          }
         }
       ]
     },

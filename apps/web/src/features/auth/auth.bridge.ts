@@ -1,9 +1,10 @@
 // app/src/features/auth/auth.bridge.ts
-import { setAuthBridge } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
+import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { accessTokenAtom, clearSessionAtom, setTokensAtom } from "./auth.store";
+import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
 /**
@@ -14,7 +15,19 @@ export function registerAuthBridge(): void {
   if (registered) return;
   registered = true;
   setAuthBridge({
-    getToken: () => jotaiStore.get(accessTokenAtom),
+    getToken: () => jotaiStore.get(effectiveTokenAtom),
+    isActAs: () => jotaiStore.get(isActAsAtom),
+    // End only the session whose token got the 401; a newer session stays.
+    // The server session ends too. The DELETE carries the act-as token that got the 401, so the server ends
+    // only that session (another tab's newer session stays). Best effort, errors ignored, never retried.
+    // A late 401 of an older token than this tab's current one ends nothing and sends nothing.
+    onActAsEnded: (token) => {
+      if (!token || jotaiStore.get(actAsTokenAtom) !== token) return;
+      jotaiStore.set(endActAsAtom);
+      // Through the auth service (FA02), not the act-as service (FS1).
+      void authService.endActAsSession(token).catch(() => undefined);
+    },
+    onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
       const tokens = await dedupRefresh(() => authService.refresh());
       jotaiStore.set(setTokensAtom, tokens);

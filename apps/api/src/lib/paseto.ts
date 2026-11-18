@@ -11,6 +11,8 @@ export type AccessClaims = {
     email: string;
     // ERP session family (RefreshToken.family_id); binds an SSO session to this login. Missing on tokens issued before SSO.
     fid?: string;
+    // Act-as session (ADR 0007): the real actor. `sub`, `role`, and `email` then name the target.
+    act?: { sub: string; email: string; sid: string };
     type: "access";
 };
 export type RefreshClaims = {
@@ -28,13 +30,13 @@ function makeExp(ttlSeconds: number): string {
     return new Date(Date.now() + ttlSeconds * 1000).toISOString();
 }
 
+/** `expiresAt` replaces the default TTL: an act-as token ends with its session (BR9). */
 export async function encryptAccess(
     claims: Omit<AccessClaims, "type">,
+    options: { expiresAt?: Date } = {},
 ): Promise<string> {
-    return V3.encrypt(
-        { ...claims, type: "access", exp: makeExp(env.ACCESS_TOKEN_TTL_SEC) },
-        getKey(),
-    );
+    const exp = options.expiresAt ? options.expiresAt.toISOString() : makeExp(env.ACCESS_TOKEN_TTL_SEC);
+    return V3.encrypt({ ...claims, type: "access", exp }, getKey());
 }
 
 export async function encryptRefresh(
@@ -50,6 +52,18 @@ export async function decryptAccess(token: string): Promise<AccessClaims> {
     const payload = (await V3.decrypt(token, getKey())) as AccessClaims;
     if (payload.type !== "access") throw new Error("Not an access token");
     return payload;
+}
+
+/**
+ * The one case that may read a token past its `exp`: an act-as access token, so the caller can end
+ * its session (cleanup on the expiry path). A token that does not decrypt, is not an access token,
+ * has no `act` claim, or has not expired throws; the caller then answers as for any bad token.
+ */
+export async function decryptExpiredActAs(token: string): Promise<AccessClaims & { act: NonNullable<AccessClaims["act"]> }> {
+    const payload = (await V3.decrypt(token, getKey(), { ignoreExp: true })) as AccessClaims & { exp?: string };
+    if (payload.type !== "access" || !payload.act) throw new Error("Not an act-as access token");
+    if (!payload.exp || Date.parse(payload.exp) > Date.now()) throw new Error("Token has not expired");
+    return { ...payload, act: payload.act };
 }
 
 export async function decryptRefresh(token: string): Promise<RefreshClaims> {

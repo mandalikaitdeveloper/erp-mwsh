@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { validate } from "../../../../../lib/validator.js";
+import { forbidActAs } from "../../../../../middleware/act-as.js";
 import { requireAnyPerm } from "../../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -15,9 +16,9 @@ const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug
 const submitSchema = RequestPurchaseOrderSubmitSchema.required({ idempotency_key: true });
 const approveSchema = RequestPurchaseOrderApproveSchema.required({ idempotency_key: true });
 
-approvalRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", submitSchema, 400), submitHandler);
+approvalRoute.post("/:slug/submit", requireAnyPerm(...orderPermissions), forbidActAs, validate("param", slugSchema, 400), validate("json", submitSchema, 400), submitHandler);
 approvalRoute.get("/:slug/approval-preview", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), approvalPreviewHandler);
-approvalRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", approveSchema, 400), approveHandler);
-approvalRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
+approvalRoute.post("/:slug/approve", requireAnyPerm(...approvePermissions), forbidActAs, validate("param", slugSchema, 400), validate("json", approveSchema, 400), approveHandler);
+approvalRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), forbidActAs, validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
 
 export default approvalRoute;

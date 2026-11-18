@@ -5,6 +5,8 @@ export type RequestUser = {
     email: string;
     is_system: boolean;
     fid?: string;
+    // Set only in an act-as session: the real actor. The other fields then name the target.
+    act?: { id: string; email: string; sid: string };
 };
 
 export type ApiResponse<T> =

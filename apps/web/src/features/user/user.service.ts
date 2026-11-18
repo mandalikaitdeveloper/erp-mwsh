@@ -7,8 +7,9 @@ import type {
 } from "./user.schema";
 import { ResponseUserSchema } from "./user.schema";
 import type { RequestUserDTO } from "./user.schema";
+import { ResponseUserListItemSchema, type ResponseUserListItemDTO } from "@erp/shared/user/act-as-grant.schema";
 
-type ResponseUserListDTO = PaginatedResponse<ResponseUserDTO, QueryUserDTO>;
+type ResponseUserListDTO = PaginatedResponse<ResponseUserListItemDTO, QueryUserDTO>;
 
 const BASE = "/users";
 
@@ -28,7 +29,7 @@ export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListD
     const value = payload as Record<string, unknown>;
     return {
         ...(value as Omit<ResponseUserListDTO, "items">),
-        items: Array.isArray(value.items) ? value.items.map((item) => ResponseUserSchema.parse(item)) : [],
+        items: Array.isArray(value.items) ? value.items.map((item) => ResponseUserListItemSchema.parse(item)) : [],
     };
 };
 

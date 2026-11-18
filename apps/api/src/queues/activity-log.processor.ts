@@ -1,5 +1,5 @@
 import type { Job } from "bullmq";
-import { logActivityFor } from "../lib/activity-logger.js";
+import { auditIdentityFromJob, logActivityFor } from "../lib/activity-logger.js";
 import {
   pruneActivityLogs,
   wipeAllActivityLogs,
@@ -13,8 +13,8 @@ import {
 import { z } from "zod";
 
 const CleanJobPayloadSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1), actorEmail: z.string().email() }),
-  z.object({ mode: z.literal("all"), actorEmail: z.string().email() }),
+  z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1), actorEmail: z.string().email(), actAsActorEmail: z.string().email().optional() }),
+  z.object({ mode: z.literal("all"), actorEmail: z.string().email(), actAsActorEmail: z.string().email().optional() }),
 ]);
 
 type ActivityLogJob = Pick<Job<CleanJobData | Record<string, never>>, "id" | "name" | "data">;
@@ -46,7 +46,7 @@ export const activityLogProcessor = async (
       data.mode === "olderThan" ? { mode: "olderThan", days: data.days } : { mode: "all" },
     );
     const scope = data.mode === "olderThan" ? `lebih tua dari ${data.days} hari` : "semua";
-    await logActivityFor(data.actorEmail, "CLEAN", `Bersihkan ${deleted} log aktivitas (${scope})`);
+    await logActivityFor(auditIdentityFromJob(data), "CLEAN", `Bersihkan ${deleted} log aktivitas (${scope})`);
     return { deleted };
   } finally {
     clearInterval(renewInterval);

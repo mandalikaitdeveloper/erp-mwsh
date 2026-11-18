@@ -1,5 +1,6 @@
 // app/src/features/auth/auth.service.ts
-import { ApiClientError, type ApiEnvelope } from "@/lib/api";
+import { ApiClientError, apiFetch, type ApiEnvelope } from "@/lib/api";
+import type { ResponseActAsSessionEndDTO } from "@erp/shared/me/act-as/act-as.schema";
 import { backendOrigin, forwardedCookieHeader } from "@/lib/ssr";
 import type {
   ResponseLoginDTO,
@@ -64,3 +65,13 @@ export const logout = (input?: RequestRefreshDTO): Promise<ResponseLogoutDTO> =>
 
 export const me = (accessToken: string): Promise<ResponseMeDTO> =>
   authFetch<ResponseMeDTO>("/me", { method: "GET", accessToken });
+
+/**
+ * Ends the act-as session of `actAsToken` (its `sid` only; the server accepts an expired token). The token is the
+ * explicit Authorization header, so `apiFetch` never refreshes or retries this call. Used by the auth bridge on a 401.
+ */
+export const endActAsSession = (actAsToken: string): Promise<ResponseActAsSessionEndDTO> =>
+  apiFetch<ResponseActAsSessionEndDTO>("/me/act-as/session", {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${actAsToken}` },
+  });
