@@ -252,7 +252,12 @@ export const dayOrNull = (value: string | null | undefined): Date | null => (val
 const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
 /** Journal snapshot of a production record: calendar dates stay text so the journal never shifts a day. */
-export const productionSnapshot = (row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">): Record<string, string | number | null> => ({
+export const productionSnapshot = (
+    row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">,
+    poItemSlug: string,
+): Record<string, string | number | null> => ({
+    // The PO Item slug names the changed record in the read DTOs; older snapshots do not carry it.
+    po_item_slug: poItemSlug,
     stage: row.stage,
     planned_start_date: dayText(row.planned_start_date),
     planned_finish_date: dayText(row.planned_finish_date),
@@ -266,9 +271,11 @@ export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decima
 
 /** Journal snapshot of a shipment with its allocation set (D11: a correction keeps the previous set). */
 export const shipmentSnapshot = (
-    row: Pick<TrackingShipmentRow, "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
+    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
     allocations: readonly ShipmentAllocation[],
 ): Record<string, string | number | null | Array<{ po_item_slug: string; quantity: number }>> => ({
+    // The shipment slug names the changed record in the read DTOs; older snapshots do not carry it.
+    shipment_slug: row.slug,
     transport_method: row.transport_method,
     reference: row.reference,
     shipped_on: dayText(row.shipped_on),

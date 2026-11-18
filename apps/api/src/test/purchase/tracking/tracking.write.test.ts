@@ -348,13 +348,20 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(exact.shipment.revision).toBe(1);
     });
 
-    test("the confirmed quantity of one PO Item stays within the contract bound", async () => {
+    test("S3: the contract bound applies to one allocation; the computed total of several shipments is not capped", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 900_000_000 }], { shipped_on: "2026-01-02", reason: "Uji batas" }), WRITER);
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 200_000_000 }], { shipped_on: "2026-01-03", reason: "Uji batas" }), WRITER))
-            .rejects.toMatchObject(status(422));
-        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(1);
+        // 900,000,000 + 200,000,000 is above one billion in total, yet each allocation is valid and carries a reason.
+        const second = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 200_000_000 }], { shipped_on: "2026-01-03", reason: "Uji batas" }), WRITER);
+
+        expect(second.shipment.items[0]?.quantity).toBe(200_000_000);
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(2);
+        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
+        expect(detail.items[0]).toMatchObject({ shipped_qty: 1_100_000_000, excess_shipped_qty: 1_099_999_000, remaining_to_ship_qty: 0 });
+        // The reason rule still applies to the total, and the schema still bounds one allocation (route test, 422).
+        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1 }], { shipped_on: "2026-01-04" }), WRITER))
+            .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
     });
 
     test("AC2, AC34 and completed PO: only an active PO accepts a new shipment", async () => {
@@ -582,6 +589,80 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(result.shipment).toMatchObject({ eta_date: day("2026-02-01") });
         expect(result.shipment.items[0]?.quantity).toBe(900);
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]).toMatchObject({ net_ordered_qty: 600, shipped_qty: 900, excess_shipped_qty: 300 });
+    });
+
+    test("S2: removing an allocation or clearing the confirmation needs a reason while the remaining total still exceeds the net ordered quantity", async () => {
+        const po = await seedTrackingPo({ quantities: [1000, 50] });
+        const first = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 800 }] });
+        const second = await seedShipment(po, { shipped_on: day("2026-01-03"), items: [{ index: 0, qty: 800 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-04"), items: [{ index: 0, qty: 800 }] });
+        const otherItem = [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }];
+
+        // 2,400 confirmed against 1,000 net: removing one 800 allocation leaves 1,600, still above net.
+        await expect(trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+        await expect(trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+        expect(await changes(po.po_id)).toHaveLength(0);
+        expect((await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: first.id } })).map((row) => Number(row.quantity))).toEqual([800]);
+
+        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem, reason: "Pindah ke item lain" }), WRITER);
+        expect(removed.shipment.items.map((item) => item.po_item_slug)).toEqual([po.po_item_slugs[1]]);
+        const cleared = await trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null, reason: "Belum dikirim" }), WRITER);
+        expect(cleared.shipment.is_shipped).toBe(false);
+        expect((await changes(po.po_id)).map((row) => row.reason)).toEqual(["Pindah ke item lain", "Belum dikirim"]);
+    });
+
+    test("S2: removing an allocation needs no reason once the remaining total is within the net ordered quantity", async () => {
+        const po = await seedTrackingPo({ quantities: [1000, 50] });
+        const first = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 600 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-03"), items: [{ index: 0, qty: 400 }] });
+
+        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }] }), WRITER);
+
+        expect(removed.shipment.revision).toBe(2);
+    });
+
+    test("S4: the journal names the shipment and the PO Item, and older rows without those names stay readable", async () => {
+        const po = await seedTrackingPo({ quantities: [100, 100] });
+        await trackingService.setProduction(po.po_slug, po.po_item_slugs[1]!, production({ stage: "WAITING" }), WRITER);
+        const created = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER);
+        await trackingService.updateShipment(po.po_slug, created.shipment.slug, update(1, { eta_date: "2026-02-01" }), WRITER);
+        await prisma.purchaseTrackingChange.create({
+            data: {
+                po_id: po.po_id, target: "SHIPMENT", target_id: "older-row", operation: "UPDATE", idempotency_key: key(), request_hash: "e".repeat(64),
+                actor_id: "old", created_by: "old@test.local", before: { eta_date: null }, after: { eta_date: "2026-01-01" }, response: {},
+            },
+        });
+
+        const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
+        const byOperation = (operation: string) => page.items.find((item) => item.operation === operation && item.actor_email === WRITER.email);
+
+        expect(byOperation("SET")).toMatchObject({ after: expect.objectContaining({ po_item_slug: po.po_item_slugs[1] }) });
+        expect(byOperation("CREATE")).toMatchObject({ after: expect.objectContaining({ shipment_slug: created.shipment.slug }) });
+        const updated = page.items.find((item) => item.operation === "UPDATE" && item.actor_email === WRITER.email);
+        expect(updated).toMatchObject({
+            before: expect.objectContaining({ shipment_slug: created.shipment.slug }),
+            after: expect.objectContaining({ shipment_slug: created.shipment.slug }),
+        });
+        // The internal id stays the journal identity; the older row has no slug and is returned unchanged.
+        expect(page.items.find((item) => item.target_id === "older-row")).toMatchObject({ before: { eta_date: null }, after: { eta_date: "2026-01-01" } });
+        expect(updated?.target_id).toBe((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: created.shipment.slug } })).id);
+    });
+
+    test("S5: on a completed PO a missing or foreign shipment answers 404 before the correction reason is asked", async () => {
+        const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const own = await seedShipment(completed, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        const other = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const foreign = await seedShipment(other, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 10 }] });
+        const cancelled = await seedTrackingPo({ quantities: [100], status: "CANCELLED" });
+        const stopped = await seedShipment(cancelled, { items: [{ index: 0, qty: 1 }] });
+
+        await expect(trackingService.updateShipment(completed.po_slug, "missing", update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(404));
+        await expect(trackingService.updateShipment(completed.po_slug, foreign.slug, update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(404));
+        // The lifecycle check still comes first, and an owned shipment still needs the reason.
+        await expect(trackingService.updateShipment(cancelled.po_slug, "missing", update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        await expect(trackingService.updateShipment(cancelled.po_slug, stopped.slug, update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
+        await expect(trackingService.updateShipment(completed.po_slug, own.slug, update(1, { eta_date: "2026-02-01" }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+        expect((await trackingService.updateShipment(completed.po_slug, own.slug, update(1, { eta_date: "2026-02-01", reason: "Koreksi" }), WRITER)).shipment.revision).toBe(2);
     });
 
     test("an arrival before the shipping confirmation date answers 422 and keeps the shipment", async () => {

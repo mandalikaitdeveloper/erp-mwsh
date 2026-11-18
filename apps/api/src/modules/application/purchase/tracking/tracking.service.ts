@@ -304,8 +304,6 @@ export const listChanges = async (
 // one append-only change row together; the change row also stores the first result for replay (D03, D12–D14).
 // `purchase_orders.version` stays PO-owned and never changes here.
 
-const MAX_CONFIRMED_QTY = new Prisma.Decimal(1_000_000_000);
-
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean };
 
@@ -457,8 +455,8 @@ const runSetProduction = async (
                     target_id: row.id,
                     operation: "SET",
                     reason,
-                    before: existing ? productionSnapshot(existing) : null,
-                    after: productionSnapshot(row),
+                    before: existing ? productionSnapshot(existing, item.slug) : null,
+                    after: productionSnapshot(row, item.slug),
                 },
             };
         },
@@ -481,8 +479,10 @@ const resolveItems = async (tx: Prisma.TransactionClient, poId: string, slugs: r
 };
 
 /**
- * Confirmed quantity bounds (BR16). Only confirmed shipments count. A changed confirmed quantity above the net
- * ordered quantity needs a reason; the total of one PO Item never exceeds the contract bound.
+ * Confirmed quantity reason rule (BR16). Only confirmed shipments count. The command touches the union of the
+ * PO Items it confirmed before and confirms after (an absent allocation counts as zero). When the confirmed total
+ * of a touched item changes and the result still exceeds the net ordered quantity, a reason is required. The
+ * contract bounds one allocation (schema and table CHECK); the computed total is Decimal arithmetic with no cap.
  */
 const assertConfirmedQuantities = async (
     tx: Prisma.TransactionClient,
@@ -495,7 +495,7 @@ const assertConfirmedQuantities = async (
         reason: string | undefined;
     },
 ): Promise<void> => {
-    const ids = input.items.filter((item) => input.next.has(item.id)).map((item) => item.id);
+    const ids = input.items.filter((item) => input.next.has(item.id) || input.previous.has(item.id)).map((item) => item.id);
     if (ids.length === 0) return;
     const others = await tx.purchaseTrackingShipmentItem.groupBy({
         by: ["po_item_id"],
@@ -508,10 +508,9 @@ const assertConfirmedQuantities = async (
     });
     const otherSum = new Map(others.map((row) => [row.po_item_id, row._sum.quantity ?? new Prisma.Decimal(0)]));
     for (const item of input.items) {
-        const next = input.next.get(item.id);
-        if (!next) continue;
+        if (!ids.includes(item.id)) continue;
+        const next = input.next.get(item.id) ?? new Prisma.Decimal(0);
         const total = (otherSum.get(item.id) ?? new Prisma.Decimal(0)).plus(next);
-        if (total.greaterThan(MAX_CONFIRMED_QTY)) throw new ValidationError("Total kuantitas dikirim melebihi batas 1.000.000.000");
         const changed = !next.equals(input.previous.get(item.id) ?? 0);
         const net = item.ordered_qty.minus(item.cancelled_qty);
         if (changed && total.greaterThan(net) && !input.reason) {
@@ -613,12 +612,14 @@ const runUpdateShipment = async (
         }),
         parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
         run: async (tx, po, identity) => {
-            assertEditable(po, { allowCompleted: true, reason });
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
             const existing = await tx.purchaseTrackingShipment.findFirst({
                 where: { slug: shipmentSlug, po_id: po.id },
                 select: { id: true, ...shipmentSelect },
             });
             if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
+            // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
 
             const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
