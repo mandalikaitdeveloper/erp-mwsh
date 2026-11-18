@@ -33,9 +33,17 @@ const LOCAL_ONLY = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.localRead]
 
 const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_items, purchase_tracking_shipments, purchase_tracking_productions";
 
-const lockWaiters = async (): Promise<number> => {
+/**
+ * Backends of this database that the holder's pid blocks AND whose current statement reads the expected child table.
+ * An unrelated lock waiter of another test or request does not count (code review R2).
+ */
+const waitersBlockedByHolder = async (holderPid: number, childTable: string): Promise<number> => {
     const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND wait_event_type = 'Lock'
+          AND ${holderPid}::int = ANY(pg_blocking_pids(pid))
+          AND query LIKE ${`%${childTable}%`}`;
     return row?.waiting ?? 0;
 };
 
@@ -53,25 +61,27 @@ const lateCommit = (po: TrackingPoFixture, extra: string[] = []): string[] => [
 ];
 
 /**
- * Runs `read` while a second connection holds the tracking tables, waits until the read is blocked behind that lock,
- * then commits the late change and returns the read result. The holder never leaves a transaction open.
+ * Runs `read` while a second connection holds the tracking tables, waits until a backend blocked by that holder's pid
+ * is running the expected child query (`childTable` is the first child table the read touches), then commits the late
+ * change and returns the read result. The holder never leaves a transaction open.
  */
-const readAcrossLateCommit = async <T>(read: () => Promise<T>, statements: string[]): Promise<T> => {
+const readAcrossLateCommit = async <T>(read: () => Promise<T>, statements: string[], childTable: string): Promise<T> => {
     const holder = new Client({ connectionString: env.DATABASE_URL });
     await holder.connect();
     let started: Promise<T> | undefined;
     try {
         await holder.query("BEGIN");
+        const { rows: [self] } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
         await holder.query(`LOCK TABLE ${TRACKING_TABLES} IN ACCESS EXCLUSIVE MODE`);
         for (const statement of statements) await holder.query(statement);
         started = read();
-        // Observe the exact waiter: fail on timeout instead of committing blindly.
+        // Observe the exact waiter: blocked by this holder and on the expected child query. Fail on timeout.
         let observed = false;
         for (let attempt = 0; attempt < 250 && !observed; attempt += 1) {
-            observed = (await lockWaiters()) >= 1;
+            observed = (await waitersBlockedByHolder(self!.pid, childTable)) >= 1;
             if (!observed) await Bun.sleep(20);
         }
-        if (!observed) throw new Error("the read was never blocked behind the holder: the seam did not engage");
+        if (!observed) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
         await holder.query("COMMIT");
         return await started;
     } finally {
@@ -98,7 +108,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("detail ignores a status, category, shipment and journal commit that lands after the scoped parent read", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const detail = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po));
+        const detail = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items");
 
         expect(detail.status).toBe("ORDERED");
         expect(detail.category).toBe("LOCAL");
@@ -111,7 +121,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("the list keeps page rows, the filtered count and the totals on the snapshot", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po));
+        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items");
 
         expect(result.total).toBe(1);
         expect(result.items[0]).toMatchObject({ slug: po.po_slug, status: "ORDERED" });
@@ -121,7 +131,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("the shipment list keeps its rows and its count on the snapshot of the parent read", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const result = await readAcrossLateCommit(() => trackingService.listShipments(po.po_slug, { page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po));
+        const result = await readAcrossLateCommit(() => trackingService.listShipments(po.po_slug, { page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipments");
 
         expect(result.total).toBe(1);
         expect(result.items).toHaveLength(1);
@@ -132,7 +142,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
         const { po, shipment } = await seedLocalPoWithShipment();
         const late = lateCommit(po, [`UPDATE purchase_tracking_shipments SET arrived_on = '2026-01-09', revision = revision + 1 WHERE id = '${shipment.id}'`]);
 
-        const found = await readAcrossLateCommit(() => trackingService.getShipment(po.po_slug, shipment.slug, LOCAL_ONLY, NOW), late);
+        const found = await readAcrossLateCommit(() => trackingService.getShipment(po.po_slug, shipment.slug, LOCAL_ONLY, NOW), late, "purchase_tracking_shipments");
 
         expect(found).toMatchObject({ revision: 1, arrived_on: null });
     });
@@ -140,7 +150,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("the change list keeps its rows and its count on the snapshot", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const page = await readAcrossLateCommit(() => trackingService.listChanges(po.po_slug, { page: 1, take: 25 }, LOCAL_ONLY), lateCommit(po));
+        const page = await readAcrossLateCommit(() => trackingService.listChanges(po.po_slug, { page: 1, take: 25 }, LOCAL_ONLY), lateCommit(po), "purchase_tracking_changes");
 
         expect(page.total).toBe(1);
         expect(page.items.map((item) => item.actor_email)).toEqual(["first@test.local"]);

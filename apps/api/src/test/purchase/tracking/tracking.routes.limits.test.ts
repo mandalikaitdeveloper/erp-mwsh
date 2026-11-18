@@ -77,10 +77,14 @@ describe("byte bound before JSON parsing", () => {
         const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
         const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
 
+        const hugeBytes = Buffer.byteLength(huge);
+        expect(hugeBytes).toBeGreaterThan(MAX_BODY_BYTES);
+
         for (const write of WRITES) {
             const url = `http://localhost${BASE}${write.path(po, shipment.slug)}`;
-            const declared = await app.request(`${BASE}${write.path(po, shipment.slug)}`, { method: write.method, headers: headers(tokens.writer), body: huge });
-            // A streamed body carries no Content-Length header.
+            // One request carries the declared byte count: the header is present and equals the body size.
+            const declaredRequest = new Request(url, { method: write.method, headers: { ...headers(tokens.writer), "content-length": String(hugeBytes) }, body: huge });
+            // The other is streamed and declares nothing: the header is absent, so only the byte counter can stop it.
             const stream = new ReadableStream<Uint8Array>({
                 start(controller) {
                     const data = new TextEncoder().encode(huge);
@@ -88,7 +92,12 @@ describe("byte bound before JSON parsing", () => {
                     controller.close();
                 },
             });
-            const chunked = await app.request(new Request(url, { method: write.method, headers: headers(tokens.writer), body: stream, duplex: "half" } as RequestInit));
+            const streamedRequest = new Request(url, { method: write.method, headers: headers(tokens.writer), body: stream, duplex: "half" } as RequestInit);
+            expect([write.method, "declared header", Number(declaredRequest.headers.get("content-length"))]).toEqual([write.method, "declared header", hugeBytes]);
+            expect([write.method, "streamed header", streamedRequest.headers.get("content-length")]).toEqual([write.method, "streamed header", null]);
+
+            const declared = await app.request(declaredRequest);
+            const chunked = await app.request(streamedRequest);
 
             expect([write.method, "declared", declared.status]).toEqual([write.method, "declared", 413]);
             expect([write.method, "chunked", chunked.status]).toEqual([write.method, "chunked", 413]);
@@ -143,12 +152,20 @@ describe("request log omits tracking mutation bodies (S03)", () => {
             method: "POST", headers: headers(tokens.writer),
             body: JSON.stringify({ idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] }),
         });
-        // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401).
-        const invalid = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", headers: headers(tokens.writer), body: JSON.stringify({ reference: secret }) });
+        // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
+        // request declares its Content-Length, the condition under which the shared logger would re-read a small
+        // refused body, so the omission (not a missing header) is what keeps the secret out of the log.
+        const declared = (head: Record<string, string>, payload: unknown) => {
+            const text = JSON.stringify(payload);
+            return { headers: { ...head, "content-length": String(Buffer.byteLength(text)) }, body: text };
+        };
+        const invalid = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", ...declared(headers(tokens.writer), { reference: secret }) });
         const lifecycle = await app.request(`${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, {
-            method: "PUT", headers: headers(tokens.writer), body: JSON.stringify({ idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: secret, reason: secret }),
+            method: "PUT", ...declared(headers(tokens.writer), { idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: secret, reason: secret }),
         });
-        const anonymous = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ reference: secret }) });
+        const anonymous = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, {
+            method: "PATCH", ...declared({ "content-type": "application/json" }, { reference: secret }),
+        });
 
         expect([accepted.status, invalid.status, lifecycle.status, anonymous.status]).toEqual([201, 422, 409, 401]);
         expect(logged()).not.toContain(secret);
@@ -171,10 +188,14 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
     test("the application exposes exactly the eight documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
-        const tracking = [...new Set(app.routes
+        const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
-            .map((route) => `${route.method} ${route.path.replace("/api/app/purchase/tracking", "") || "/"}`)
-            .filter((entry) => !entry.startsWith("ALL ")))].sort();
+            .map((route) => `${route.method} ${route.path.replace("/api/app/purchase/tracking", "") || "/"}`);
+        // Only the expected middleware entries are excluded: none are registered under the tracking path itself (the
+        // authentication guards sit on the parent mount), so every `ALL` entry under it would be a surprise and fails.
+        const EXPECTED_MIDDLEWARE: string[] = [];
+        expect(entries.filter((entry) => entry.startsWith("ALL "))).toEqual(EXPECTED_MIDDLEWARE);
+        const tracking = [...new Set(entries.filter((entry) => !EXPECTED_MIDDLEWARE.includes(entry)))].sort();
 
         expect(tracking).toEqual([
             "GET /",

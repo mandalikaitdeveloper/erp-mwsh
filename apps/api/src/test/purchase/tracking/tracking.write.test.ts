@@ -447,32 +447,40 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER)).rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
     });
 
-    test("AB7: a write that waits on the PO lock sees a cancellation committed first and is rejected", async () => {
-        const po = await seedTrackingPo({ quantities: [100] });
+    type RaceOutcome = { ok: boolean; status?: number | undefined; code?: string | undefined };
+
+    /**
+     * Holds the PO lock like a cancellation (a second transaction: lock, report its backend pid, wait, cancel, commit),
+     * starts `startWrite`, observes a backend blocked by the holder's pid (fails on timeout), then releases the holder.
+     * Readiness rejects when the holder fails before it holds the lock, and the holder and the write are always
+     * awaited in `finally`, so no failure path leaves a transaction or a pending write behind.
+     */
+    const writeRacingCancellation = async (po: TrackingPoFixture, startWrite: () => Promise<unknown>, options: { failHolderFirst?: boolean } = {}) => {
         let release!: () => void;
         const gate = new Promise<void>((resolve) => { release = resolve; });
         let holderPid = 0;
         let taken!: () => void;
         const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
-        // The holder is the cancellation: it takes the PO lock, reports its backend pid, then cancels and commits.
-        const canceller = prisma.$transaction(async (tx) => {
+        const holder = prisma.$transaction(async (tx) => {
+            // Test hook for the failure path: the holder dies on a statement against a table that does not exist.
+            if (options.failHolderFirst) await tx.$queryRaw`SELECT 1 FROM purchase_tracking_holder_fault_table`;
             await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${po.po_id} FOR UPDATE`;
             const [self] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
             holderPid = self!.pid;
             taken();
             await gate;
             await tx.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED", version: { increment: 1 } } });
-        }, { timeout: 20_000 });
-        let write: Promise<{ ok: boolean; status?: number | undefined; code?: string | undefined }> | undefined;
+        }, { timeout: 20_000 }).then(() => ({ failed: false as const }), (error: unknown) => ({ failed: true as const, error }));
+        let write: Promise<RaceOutcome> | undefined;
         let blockedOnHolder = false;
 
         try {
-            await lockTaken;
-            write = trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER).then(
-                () => ({ ok: true }),
-                (error: { statusCode?: number; code?: string }) => ({ ok: false, status: error.statusCode, code: error.code }),
+            // A holder that fails before it holds the lock rejects readiness instead of hanging the test.
+            await Promise.race([lockTaken, holder.then((result) => { if (result.failed) throw result.error; })]);
+            write = startWrite().then(
+                (): RaceOutcome => ({ ok: true }),
+                (error: { statusCode?: number; code?: string }): RaceOutcome => ({ ok: false, status: error.statusCode, code: error.code }),
             );
-            // Observe the exact waiter: a backend that the holder's pid blocks. Fail on timeout, never proceed blindly.
             for (let attempt = 0; attempt < 250 && !blockedOnHolder; attempt += 1) {
                 const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
                     SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND ${holderPid}::int = ANY(pg_blocking_pids(pid))`;
@@ -481,16 +489,53 @@ describe("shipment create: POST /:poSlug/shipments", () => {
             }
         } finally {
             release();
-            await canceller.catch(() => undefined);
-            await write?.catch(() => undefined);
+            await holder;
+            await write;
         }
 
-        expect(blockedOnHolder).toBe(true);
-        expect(await write).toEqual({ ok: false, status: 409, code: "PO_NOT_EDITABLE" });
+        return { blockedOnHolder, holder: await holder, outcome: await write! };
+    };
+
+    test("AB7 (create): a write that waits on the PO lock sees a cancellation committed first and is rejected", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+
+        const race = await writeRacingCancellation(po, () => trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }]), WRITER));
+
+        expect(race).toEqual({ blockedOnHolder: true, holder: { failed: false }, outcome: { ok: false, status: 409, code: "PO_NOT_EDITABLE" } });
         expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
         expect(await prisma.purchaseTrackingShipmentItem.count({ where: { po_id: po.po_id } })).toBe(0);
         expect(await changes(po.po_id)).toHaveLength(0);
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).status).toBe("CANCELLED");
+    });
+
+    test("AB7 (shipment PATCH): the same race on an update leaves the revision, the allocation set and the journal unchanged", async () => {
+        const po = await seedTrackingPo({ quantities: [100, 50] });
+        const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 30 }] });
+
+        const race = await writeRacingCancellation(po, () => trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
+            eta_date: "2026-03-01", items: [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }],
+        }), WRITER));
+
+        expect(race).toEqual({ blockedOnHolder: true, holder: { failed: false }, outcome: { ok: false, status: 409, code: "PO_NOT_EDITABLE" } });
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+        expect(stored).toMatchObject({ revision: 1, eta_date: day("2026-01-20"), updated_by: "seed@test.local" });
+        expect(stored.items.map((row) => [row.po_item_id, Number(row.quantity)])).toEqual([[po.po_item_ids[0]!, 30]]);
+        expect(await changes(po.po_id)).toHaveLength(0);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).status).toBe("CANCELLED");
+    });
+
+    test("AB7 (holder failure): readiness rejects instead of hanging when the holder fails before it holds the lock, and no write starts", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        let writeStarted = false;
+        const startedAt = Date.now();
+
+        const failure = await writeRacingCancellation(po, async () => { writeStarted = true; }, { failHolderFirst: true }).then(() => null, (error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(Error);
+        expect(writeStarted).toBe(false);
+        // It rejected at once: far below the 5 s the observation loop would need, and the PO is untouched.
+        expect(Date.now() - startedAt).toBeLessThan(5_000);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).status).toBe("ORDERED");
     });
 
     test("AC14: an arrival never posts a receipt: received stays zero and the supplier obligation stays open", async () => {

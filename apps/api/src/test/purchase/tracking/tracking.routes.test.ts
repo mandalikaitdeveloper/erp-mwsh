@@ -449,9 +449,13 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
         const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
         const secrets = ["NOTE-RAHASIA-1", "REF-RAHASIA-2", "REASON-RAHASIA-3", "2026-01-20"];
+        // The baseline is the actor's latest activity id before any request; every later record of that actor counts,
+        // whatever it names, so an unexpected extra event cannot hide by missing a slug filter (code review R2).
+        const actor = "staff@test.local";
+        const baseline = (await prisma.loggingActivity.findFirst({ where: { email: actor }, orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
         const events = async () => (await prisma.loggingActivity.findMany({
-            where: { OR: [{ description: { contains: active.po_slug } }, { description: { contains: completed.po_slug } }] },
-            orderBy: { created_at: "asc" },
+            where: { email: actor, id: { gt: baseline } },
+            orderBy: { id: "asc" },
         })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
 
         const productionPayload = productionBody({ blocker_note: secrets[0], planned_finish_date: secrets[3] });
@@ -547,7 +551,8 @@ describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no 
         await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Catatan kendala internal" });
         await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-10"), reference: "REF-INTERNAL-1", items: [{ index: 0, qty: 600 }] });
         const asRaw = async (path: string) => {
-            const response = await app.request(`${PO_BASE}${path}`, { headers: auth(tokens.writer) });
+            // The PO-only token: ordinary Purchase read access without any tracking grant (AC15, AC17).
+            const response = await app.request(`${PO_BASE}${path}`, { headers: auth(tokens.poOnly) });
             expect([path, response.status]).toEqual([path, 200]);
             return response.json() as Promise<{ data: unknown }>;
         };

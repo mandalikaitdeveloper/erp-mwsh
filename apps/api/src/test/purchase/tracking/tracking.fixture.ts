@@ -39,9 +39,13 @@ export const TRACKING_SYSTEM: RequestUser = { id: "trk-system", role: "system", 
 
 export const day = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
-/** Removes only the rows of the POs seeded by `seedTrackingPo` since the last cleanup, children before parents. */
+/**
+ * Removes only the rows of the POs seeded by `seedTrackingPo` since the last successful cleanup, children before
+ * parents. The registry keeps its ids until every delete succeeded, so a failed cleanup is retried with the same ids.
+ * Shared rows such as the monthly receipt sequence are not touched: the global reset owns them.
+ */
 export const cleanupTracking = async (): Promise<void> => {
-    const batch = owned.splice(0);
+    const batch = [...owned];
     if (batch.length === 0) return;
     const poIds = batch.map((row) => row.po_id);
     const inPos = { in: poIds };
@@ -87,12 +91,9 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.supplier.deleteMany({ where: { id: { in: batch.map((row) => row.supplier_id) } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: batch.map((row) => row.warehouse_id) } } });
 
-    // A monthly receipt sequence row goes only when none of its receipts remain: it is then these tests' own.
-    const periods = new Set(receipts.map((row) => row.receipt_number.slice(4, 10)));
-    for (const period of periods) {
-        const remaining = await prisma.purchaseReceipt.count({ where: { receipt_number: { startsWith: `RCV-${period}-` } } });
-        if (remaining === 0) await prisma.purchaseDocumentSequence.deleteMany({ where: { document_type: "RECEIPT", period_key: period } });
-    }
+    // Every delete succeeded: forget exactly the ids of this batch (a PO seeded meanwhile stays registered).
+    const done = new Set(poIds);
+    for (let index = owned.length - 1; index >= 0; index -= 1) if (done.has(owned[index]!.po_id)) owned.splice(index, 1);
 };
 
 export type TrackingPoFixture = OrderedPoFixture & { category: TrackingCategory; supplier_slug: string; supplier_name: string };
