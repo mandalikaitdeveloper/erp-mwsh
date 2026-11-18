@@ -213,3 +213,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L183 | 2026-11-17 | frontend | Pin the clock with vi.setSystemTime in every test whose code reads the current time. | clock, fake-timers, setSystemTime, fixture, date, expires_at, flaky, vitest | active |
 | L184 | 2026-11-17 | security | Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard. | session, expiry, cleanup, guard, 401, act-as, audit, compare-and-delete | active |
 | L185 | 2026-11-17 | process | Give every fix dispatch the full check set of its track, verify-greps included, not only the tests. | fix-dispatch, worker-spec, verify-greps, FA02, orchestrator, track-checks | active |
+| L186 | 2026-11-18 | frontend | Before switching the token, remove the queries the new identity cannot call; a render-time gate is too late. | resetQueries, removeQueries, skipToken, token, identity, act-as, refetch, race | active |
