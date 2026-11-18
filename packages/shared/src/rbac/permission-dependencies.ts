@@ -164,6 +164,7 @@ export const PERMISSION_PREREQUISITES = {
   "drp:activity-log:clean": ["drp:activity-log:read"],
   "drp:integration:read": [],
   "drp:integration:manage": ["drp:integration:read"],
+  "drp:finished-goods:read": [],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],

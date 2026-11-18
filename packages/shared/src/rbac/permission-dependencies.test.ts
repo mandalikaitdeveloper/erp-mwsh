@@ -80,3 +80,10 @@ describe("drp satellite key dependencies (AC36)", () => {
         expect(permissionDependents("drp:integration:read")).toEqual(["drp:integration:manage"]);
     });
 });
+
+describe("drp finished goods read dependencies (T21)", () => {
+    test("needs no prerequisite and no key lists it as a prerequisite", () => {
+        expect(permissionPrerequisites("drp:finished-goods:read")).toEqual([]);
+        expect(permissionDependents("drp:finished-goods:read")).toEqual([]);
+    });
+});

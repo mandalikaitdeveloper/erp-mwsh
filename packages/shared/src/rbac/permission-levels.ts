@@ -188,6 +188,7 @@ export const PERMISSION_LEVELS = {
   "drp:activity-log:clean": "full",
   "drp:integration:read": "view",
   "drp:integration:manage": "full",
+  "drp:finished-goods:read": "view",
   "user:read": "view",
   "user:create": "manage",
   "user:update": "manage",
