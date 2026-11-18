@@ -34,7 +34,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 | T1 | docs | SA | discovery and UI requirements | `docs/modules/purchase/tracking/README.md`, `docs/modules/purchase/tracking/ui.md` | `feature-discovery`, `module-documentation` | BR1–BR30 | Ready recorded. Check AC1–AC42 against the module requirements. | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | BR1–BR30 | Match all ACs to rules and screens. Record `self-review SA`. | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Discovery commit `36236bf1a`, verified UI requirements and reviewed module design handed to ARC. | T2 |
-| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<timestamp>_purchase_order_tracking/migration.sql`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` | `backend-database`, `backend-module`, `backend-auth`, `backend-testing` | D03, D06, D11–D14, H06, S01, S05, S11, S17, S22 | Red shared schema tests for write bounds, dates and action data. Run `bun run --cwd packages/shared test src/purchase/tracking/`. Generate reviewable migration SQL. Verify schema constraints before and after migration on the isolated test database. Run isolated migration deploy/status, Prisma validate/generate, the migration suite, `bun run --cwd packages/shared gate`, `bun run check:parity` and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N1. | T5 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<timestamp>_purchase_order_tracking/migration.sql`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `packages/shared/src/rbac/permission-dependencies.ts`, `packages/shared/src/rbac/permission-levels.ts` | `backend-database`, `backend-module`, `backend-auth`, `backend-testing` | D03, D06, D11–D14, H06, S01, S05, S11, S17, S22 | Red shared schema tests for write bounds, dates and action data. Run `bun run --cwd packages/shared test src/purchase/tracking/`. Generate reviewable migration SQL. Verify schema constraints before and after migration on the isolated test database. Run isolated migration deploy/status, Prisma validate/generate, the migration suite, `bun run --cwd packages/shared gate`, `bun run check:parity` and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N1. | T5 |
 | T5 | contract | ARC | self-review | – | `feature-plan`, `module-documentation` | H06 | Match endpoint consumers, paths, owners and acceptance coverage. Record `self-review ARC`. | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record contract and fork SHA. Confirm per-track database names, Redis indexes and ports from O3 before hand-off. | T4 |
 | T7 | be | BE | schema, read service | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/purchase-tracking.test.ts`, `apps/api/src/test/purchase/tracking/tracking.read.test.ts` | `backend-dev-flow`, `backend-module`, `backend-auth`, `backend-testing` | D10–D13, H06, S05, S22, L144; BR1, BR3–BR8, BR12, BR18–BR19, BR25–BR26, BR28 | Add child-first tracking cleanup before any test writes tracking rows. Commit migration regression cases from N1. Run `bun run --cwd apps/api test:migration` and red then green `bun run --cwd apps/api test src/test/purchase/tracking/tracking.read.test.ts`. Cover AC1, AC4–AC7, AC9–AC10, AC14, AC20, AC25–AC27, AC31, AC36–AC37, AC39–AC40 and scoped counts. | T6 |
@@ -62,7 +62,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 
 | Track | Owner | Worktree / branch | May write |
 | --- | --- | --- | --- |
-| contract | Claude Sonnet | `feature/purchase-order-tracking` | `apps/api/prisma/`, `packages/shared/src/purchase/tracking/`, shared enum and permission registry |
+| contract | Claude Sonnet | `feature/purchase-order-tracking` | `apps/api/prisma/`, `packages/shared/src/purchase/tracking/`, shared enum, permission registry, permission dependencies and levels |
 | be | Claude Sonnet | `feature/purchase-order-tracking-be` | Tracking API folder, Purchase router, API tracking and migration tests, and shared `apps/api/src/test/setup.ts` cleanup |
 | fe | Claude Sonnet | `feature/purchase-order-tracking-fe` | Tracking feature, file routes and frontend tests, sidebar, permission scope mapping and generated route tree |
 | docs | Current Codex session | Feature branch after integration | Module docs, indexes, PRD, Postman and the plan ledger |
@@ -86,7 +86,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - QA report: `docs/qa/2026-11-18-purchase-order-tracking.md`; black box AC1–AC42, white box BR1–BR30 and abuse cases
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `a744a8d4430ada3a0085878f226d98684b9d4d1f`
+- Base commit: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0` (origin/main merged during T4)
 - Environment per track: allocated in O3. T6 confirms isolation before worker hand-off.
 
 | Track | Local development DB | Local test DB | Redis development / test | Ports |
