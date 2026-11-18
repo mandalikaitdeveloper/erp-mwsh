@@ -2,7 +2,7 @@
 
 Date: 2026-11-18 · Branch: `feature/forecast-sales-analytics` · Plan: [2026-11-16-forecast-sales-analytics](../plans/2026-11-16-forecast-sales-analytics.md)
 Modules: [forecast/sales-analytics](../modules/forecast/sales-analytics/README.md)
-Head commit: `546574db5` (code: `17a9fd2fc`, CODE branch r2 APPROVED) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Head commit: `0c37b60db` (QA r1), updated for QA r2 (code: `17a9fd2fc`, CODE branch r2 APPROVED) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off) · Sign-off: pending
 
 ## Environment
@@ -39,6 +39,12 @@ Result: PENDING (user black box sign-off) · Sign-off: pending
 | BB21 | ui.md | visual | `/forecast/sales-analytics`, tab Semua FG | floorplan: title, tabs, filter row, cards, toolbar (count, Kolom, Ekspor), table, footer, pagination | as expected; C, D not shown | PASS | `/tmp/forecast-sales-analytics/qa/sa-all.png` |
 | BB22 | ui.md | visual | click "Hampers" | URL `tab=hampers`; H, K only | as expected | PASS (see Q1) | `/tmp/forecast-sales-analytics/qa/sa-hampers.png` |
 | BB23 | ui.md | state | search `ZZZNOTHING` | "Tidak ada FG yang cocok", description, "Reset filter" | as expected; cards stay | PASS | `/tmp/forecast-sales-analytics/qa/sa-empty.png` |
+| BB24 | AC17 | permission | open `/forecast/sales-analytics` without a session | redirect to login with `next` | `/login?next=%2Fforecast%2Fsales-analytics…` | PASS | `/tmp/forecast-sales-analytics/qa/sa-nosession.png` |
+| BB25 | AC17 | permission | log in as staff-purchasing (no `forecast:read`), open the route | no data; access refused; no sidebar item | redirect to `/` with "Tidak punya akses"; no table; sidebar item absent | PASS | `/tmp/forecast-sales-analytics/qa/sa-forbidden.png` |
+| BB26 | ui.md | state | throttle the network (CDP latency 4 s), switch to Hampers | loading skeleton | full-page route skeleton (title, tabs, and filters hidden while loading) | PASS (see Q4) | `/tmp/forecast-sales-analytics/qa/sa-loading.png` |
+| BB27 | ui.md | state | list and summary answer 500; then click both "Muat ulang" | "Data Sales Analytics gagal dimuat. Silakan muat ulang." for cards and table, each with retry; data back after retry | two error alerts with "Muat ulang"; rows back after retry | PASS | `/tmp/forecast-sales-analytics/qa/sa-error.png` |
+| BB28 | ui.md | state | Hampers tab, no filter, list answers zero items | "Belum ada FG di kategori ini", no reset action | as expected; no "Reset filter" button | PASS | `/tmp/forecast-sales-analytics/qa/sa-empty-tab.png` |
+| BB29 | AC16 | main | `POST /report/print` ALL, tab all, Sep–Oct, search `QA SA` | 200; FG rows; periods; `total_row` with BR8 totals | 200; title "Sales Analytics Semua FG"; rows A, L, B, K (`total` 4); periods 2026-09, 2026-10; `total_row` TOTAL ALL FG, 37,117 (whole tab scope) | PASS | response excerpt |
 
 Browser console: one 401 on the first token refresh before login (expected session probe); no other error.
 
@@ -59,9 +65,9 @@ Browser console: one 401 on the first token refresh before login (expected sessi
 | WB9 | BR9 | `S:192` | total = Σ window months; month before excluded | `T` → "AC12: the total column sums the window months only" | PASS | |
 | WB10 | BR10 | `S:229` (`ROW_NUMBER() OVER (ORDER BY …)`) | whitelist sort, tie-break name, code | `T` → "AC13…", "equal totals fall back to name, then code"; routes AC14 | PASS | |
 | WB11 | BR11 | `S:291-298` (`GetPagination`, `skip >= count`) | paged; empty page past the data with the real total | `T` → "AC15…", "a page far past the data…", "the largest page the contract accepts…" | PASS | |
-| WB12 | BR12 | `sales-analytics.report.service.ts:97-110`, `:136`; controller `:31-41`; route `:15-20` | count cap 400; SELECTED membership 409; TOTAL ALL last; log per report; limiter | `sales-analytics.report.test.ts`; `sales-analytics.route-guard.test.ts` | PASS | 429 only in BB20 (limiter off under test) |
-| WB13 | BR13 | `sales-analytics.route.ts:19-23` | `requirePerm("forecast:read")` first on all five routes | `sales-analytics.routes.test.ts`, `sales-analytics.report.test.ts` (401/403) | PASS | |
-| WB14 | web BR7/BR8 display | `apps/web/src/features/forecast/sales-analytics/components/columns.tsx`, `total-cards.tsx` | "—" for null MoM; footer and cards from the summary | `apps/web/src/test/forecast/sales-analytics/components/sales-analytics-columns.test.tsx` | PASS | |
+| WB12 | BR12 | `sales-analytics.report.service.ts:97-110`, `:136`; controller `:31-41`; route `:15-20` | count cap 400; SELECTED membership 409; TOTAL ALL last; log per report; limiter | `sales-analytics.report.test.ts` → "more than 50,000 FG rows is 400 before any row is read", "AB4: SELECTED with a deleted, PENDING, out-of-tab, or unknown slug is 409", "BOM, CRLF, labels, FG rows, and TOTAL ALL as the last line (empty cell for a null MoM)", "default columns: fixed keys, then qty and MoM per period, then total; total_row follows the BR8 totals"; `sales-analytics.route-guard.test.ts` → "limitReports is a rateLimiter", "limitReports allows 30 requests per 60 seconds" | PASS | 429 only in BB20 (limiter off under test); activity log row in BB16 |
+| WB13 | BR13 | `sales-analytics.route.ts:19-23` | `requirePerm("forecast:read")` first on all five routes | `sales-analytics.routes.test.ts` → "list, summary, and channels return 401 without a token", "list, summary, and channels return 403 without forecast:read"; `sales-analytics.report.test.ts` → "both report routes return 401 without a token" and its 403 case | PASS | |
+| WB14 | web BR7/BR8 display | `apps/web/src/features/forecast/sales-analytics/components/columns.tsx`, `total-cards.tsx` | "—" for null MoM; footer and cards from the summary | `components/sales-analytics-columns.test.tsx` → "shows a dash with the basis-0 hint for a null MoM (AC9)", "fills the footer from the summary, not from the page rows (AC15)"; `components/sales-analytics-page.test.tsx` → "shows a total card per month from the summary, below the filter row (AC11)", "shows a load error for the totals and keeps the rows visible" | PASS | |
 
 ## Security review
 
@@ -78,7 +84,8 @@ CODE review (another model family): `agy:gemini-4-hydrogen-high`; be r2 APPROVED
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB22 | On the Hampers tab the screen keeps the labels "TOTAL ALL MOM FG" (cards) and "TOTAL ALL FG" (footer); the CSV of the same tab writes "TOTAL ALL HAMPERS" (`sales-analytics.report.service.ts:32`), and the legacy page used Hampers labels | FE | open — user decision at the end stop |
-| Q2 | low | BB21 | Print numbers the TOTAL ALL row like a data row (frontend security finding 4) | FE | accepted risk (module README → Accepted risks) |
+| Q2 | low | BB29 | Print numbers the TOTAL ALL row like a data row (frontend security finding 4) | FE | accepted risk (module README → Accepted risks) |
+| Q4 | low | BB26 | A tab change shows the full-page route skeleton: the title, the tabs, and the filter row disappear while the list loads; `ui.md` → States names a table and card skeleton | FE | open — user decision at the end stop |
 | Q3 | low | O7 baseline | Full API suite: 7 timeouts in 3 files outside this module under full-suite load; the three files alone pass (16/0) | – | open — reported; not caused by this change |
 
 ## Sign-off
