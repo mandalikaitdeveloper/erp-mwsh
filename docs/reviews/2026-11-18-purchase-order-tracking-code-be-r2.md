@@ -4,7 +4,7 @@ Reviewed head `100e7aec088763e149f1c0557f899bf726c31071` against `f402d9dc1`. Bu
 
 | Finding | Disposition |
 | --- | --- |
-| Routing: RPC responses lose DTO and status inference. | Fix in BE. Preserve typed success responses for the eight methods. Assert inferred DTOs and both create and replay statuses. Keep sibling routes and wire behavior intact. |
+| Routing: RPC responses lose DTO and status inference. | Superseded. The approved API design requires typed route registration through the existing RPC entry. R1 already covers all eight methods. H04 requires mapped DTOs. H05 requires the standard response helper and correct HTTP status. Keep the standard helper and runtime response checks. The frontend uses `apiFetch` and `@erp/shared`. |
 | Routing: body limit missing from API records. | Fix in ARC T18. Record 256 KiB and 413 on all three mutations. Record 201 creation and 200 replay. |
 | Logic: database can accept an invalid journal target and operation pair. | Defer database hardening. The three application write paths use valid pairs. The read guard reports invalid stored data through a generic integrity error. A database constraint needs a separate migration and existing-data check. Keep that work outside this locked contract. |
 | Tests: snapshot synchronization accepts unrelated lock waiters. | Fix in BE. Match the holder PID and expected child query before releasing the lock. |
