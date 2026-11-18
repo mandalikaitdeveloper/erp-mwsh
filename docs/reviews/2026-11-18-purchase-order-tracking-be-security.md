@@ -1,14 +1,14 @@
 # Security review: purchase order tracking (track be)
 
-Date: 2026-11-18 · Branch: `feature/purchase-order-tracking-be` · Reviewed: `git diff 317b3a7e0..cce01a194`
+Date: 2026-11-18 · Branch: `feature/purchase-order-tracking-be` · Reviewed: `git diff 317b3a7e0..b00d8cad7`
 Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md), task T10
 Module docs: [tracking README](../modules/purchase/tracking/README.md) (BR1–BR30, AC1–AC42, AB1–AB7)
 
 Scope: apps/api (modules/application/purchase/tracking, purchase.route.ts mount, tests under src/test/purchase/tracking and src/test/migration/purchase-tracking.test.ts, src/test/setup.ts)
 Skill: backend-security-review
-Findings: no 🔴 finding. One scanner finding, fixed: F0 (BSEC001 on all eight routes: the guards used shared constants, not a literal `requirePerm` call). Six 🟡 findings: F1 (search wildcards), F2 (unbounded open-shipment read), F3 (actor and email column widths), F4 (receipt reversal covered by a count correction, not a reversal row), F5 (shape of three contract readings), F6 (activity log carries URL slugs). Details below.
-Remediation: F0 fixed in `cce01a194` (each route names `requirePerm(PERMISSIONS.purchase.trackingRead)` and, on writes, `trackingWrite` inline; the route suite stays at 20 pass). The 🟡 findings carry a proposed fix for the continuation launch; none is applied.
-Re-review: track checks on `cce01a194` before this file. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` on `d0effffd2`: exit 0, 0 error, 1 warn (R007 in `forecast/settings/settings.service.ts:171`, outside this diff), arch 31 pass, 0 fail, `tsc` no output; the later commit changes only guard spelling in `tracking.route.ts`. `bun run --cwd apps/api test src/test/purchase/tracking/`: exit 0, 95 pass, 0 fail (read 33, write 42, routes 20). `bun run --cwd apps/api test:migration`: exit 0, 267 pass, 3 skip, 0 fail (tracking file 12 pass). `bun run check:security -- --base 732cf3aaf3b8db8b1825cd242435b81e2aa7edf0 --head HEAD` on `cce01a194`: first run exit 1 with 8 BSEC001 findings, after the fix exit 0, `security-quality: PASS (33 changed files, 1 security scope(s))`.
+Findings: no 🔴 finding. One scanner finding, fixed: F0 (BSEC001 on all eight routes: the guards used shared constants, not a literal `requirePerm` call). One coordinator finding, fixed: C1 (a first production record on a completed PO was accepted; BR20 allows correction of existing tracking only). Six 🟡 findings with dispositions: F1 kept, F2 fixed, F3 kept (verified), F4 pending QA, F5 confirmed by ARC, F6 kept (verified). Details below.
+Remediation: F0 fixed in `cce01a194` (each route names `requirePerm(PERMISSIONS.purchase.trackingRead)` and, on writes, `trackingWrite` inline). C1 fixed in `3ebc10b75` (RED: a RECEIVED PO with no production record answered `ValidationError REASON_REQUIRED` instead of 409; now `setProduction` answers 409 `PO_NOT_EDITABLE` before the reason and revision checks; correction with a reason, active creation and committed replay keep their tests). F2 fixed in `b00d8cad7` (RED: the service still called `purchaseTrackingShipment.findMany` for open shipments; now one `groupBy` per page returns the earliest open ETA and the count of open shipments without an ETA).
+Re-review: track checks on `b00d8cad7` before this file. `bun run --cwd apps/api test src/test/purchase/tracking/` (serial, no pipe): exit 0, 98 pass, 0 fail (read 34, write 44, routes 20). `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0, conventions 0 error and 1 warn (R007 in `forecast/settings/settings.service.ts:171`, outside this diff), arch 31 pass, 0 fail, `tsc` no output. `bun run check:parity`: exit 0, 0 error, 0 warn. Migration tests not rerun: the continuation changes no migration, schema or `setup.ts` (last run on `d0effffd2`: 267 pass, 3 skip, 0 fail). `bun run check:security -- --base 732cf3aaf3b8db8b1825cd242435b81e2aa7edf0 --head HEAD` on `b00d8cad7`: exit 0, `security-quality: PASS (33 changed files, 1 security scope(s))`; the earlier run on `cce01a194` printed the same line after the BSEC001 fix (its first run exit 1, 8 BSEC001 findings).
 Status: PASS
 
 `Status: PASS` follows the skill rule "PASS only when no 🔴 finding remains".
@@ -57,6 +57,20 @@ The diff adds no permission key (T4 registered them) and no change to `@erp/shar
 | AB7 | write → held PO lock, cancellation commits first |
 
 No rule lacks a test. AC16 is a frontend screen case and stays with the FE track.
+
+## Dispositions
+
+| ID | Disposition | Evidence |
+|---|---|---|
+| F1 | Kept. Bounded, category-scoped Purchase search; no semantics change. | Same behavior as the existing PO list. |
+| F2 | Fixed in `b00d8cad7`. | Read test "F2: open shipments reduce to one grouped result per PO" covers open, arrived, missing ETA, no-ETA-only, all-arrived and history POs; a structure assertion on `loadFacts` requires the `groupBy` and forbids `purchaseTrackingShipment.findMany`. Jakarta-day overdue math, earliest ETA and history behavior are unchanged (the older AC31, boundary and next-ETA tests still pass). |
+| F3 | Kept; verified. | `Account.email` is `VARCHAR(100)` (`schema.prisma:204`), the auth schema caps the email at 100 characters (`packages/shared/src/auth/auth.schema.ts:4`), and `actor_id` holds the account UUID (36 characters). The tracking columns match these widths. |
+| F4 | Pending QA. | The read test reopens coverage through a QC count correction. That is not proof of a posted receipt reversal. QA must cover a real posted receipt reversal for AB6 and AC39 (T20). |
+| F5 | Confirmed by ARC; documented here for O7 T18 (API docs). | Totals use net ordered quantity. `missing_eta` is active-only. A production or shipment record makes tracking available in history. PUT production replaces the record. An unknown or foreign child answers 404. A write to an untracked lifecycle state (draft, pending approval, cancelled) answers 409 `PO_NOT_EDITABLE`. |
+| F6 | Kept; verified. | The activity event holds the PO slug, the item or shipment slug and the production stage only. It is written after a successful write, so the slugs exist in the database; the shipment slug is `trk-` plus a server UUID. No notes, references, dates or reasons reach the event (route tests assert this). |
+| C1 | Fixed in `3ebc10b75`. | Write test "C1 (BR20)" and the route assertion on a RECEIVED PO. |
+
+Coverage still pending QA: a posted receipt reversal for AB6 and AC39 (F4); the black-box cases AC1–AC42 against the running application; AC16 (menu hidden) on the FE track.
 
 ## 🟡 Findings
 
