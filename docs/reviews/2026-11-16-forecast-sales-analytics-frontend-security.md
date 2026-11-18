@@ -7,13 +7,14 @@ Findings: 4 findings, none high or medium. Nothing fixed in this launch.
 2. LOW — all five endpoints, rule FS01 (verify after merge). The `be` track is not in this worktree. The three read routes and the two report routes (`/report/csv`, `/report/print`) must call `requirePerm(forecast:read)`, and both report routes must run `rateLimiter` 30 per minute (S15). This worktree checks the service paths and the keys against `api.md` only.
 3. LOW — `apps/web/src/features/forecast/sales-analytics/sales-analytics.service.ts` (`checked`), rule FT03 and FA02. The report request schema turns `channel_codes` from a comma string into an array. The service validates the body with the schema and sends the body as built, so the wire carries the string. A drift in the shared schema (for example a body schema that expects an array) fails only on the real API.
 4. INFO — `apps/web/src/features/forecast/sales-analytics/components/sales-analytics-print.ts`, rule FS03. The print builds HTML for up to 50,000 FG rows in the browser. Every value passes `escapeHtml` through `renderCanonicalPrintHtml` (tested with a `<script>` value). The backend cap (S18) bounds the size. The shared layout numbers the TOTAL ALL row like a data row.
-Remediation:
-1. Pick one: add a `grand_total` field to the summary response (contract change, owner ARC) and show it; or show "—" in the cell; or record the sum as accepted display behavior in `ui.md`. Proposed: the contract field, because the sum then comes from the same query as the cards (BR8).
-2. After the `be` merge, run the whole-branch CODE review against the real route files: `requirePerm(PERMISSIONS.forecast.read)` on all five routes, `rateLimiter` on both report POSTs, `bodyLimit` before `validate` on the report POSTs. Proposed: QA white box row for BR13 and AC18.
-3. After the `be` merge, run one black-box call per report endpoint with `channel_codes` set (QA, AC16). Proposed: add the case to the QA report. No code change now.
-4. No fix needed for the escaping. Proposed for the numbering: an optional `footerRows` option in `renderCanonicalPrintHtml` (single-writer file `src/lib/utils/print-report.ts`, owner ARC), as a separate change.
-Re-review: not run. This launch applies no fix. Checks done on the diff: grep of `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `window.location`, `import.meta.env`, `eval(`, `new Function` in the feature and the route file returned no hit; `verify-greps.ts --include-ui` printed "no hit (6a-6i, 2443 added line(s))"; the web gate (conventions, arch, tsc, 346 logic test files) passed; `test:ui` for the feature passed (20 tests).
-Status: OPEN
+Remediation: No code change in this launch. Dispositions by the orchestrator:
+1. Accepted as is. The footer grand total is display only. `ui.md` Elements names Σ `summary[].quantity` as the source. The orchestrator corrects the `ui.md` sentence in the records task.
+2. Accepted. The backend track has `requirePerm` and `rateLimiter`, plus a structure test (`b482b3ebd` on `feature/forecast-sales-analytics-be`). The orchestrator verifies after the merge (O7).
+3. Accepted. The report body keeps `channel_codes` as the comma string. The backend schema parses the input string. The integration check runs in O7.
+4. Accepted risk, low. The print numbers the TOTAL ALL row (up to 50,000 rows). A fix needs `apps/web/src/lib/utils/print-report.ts`, outside this track. QA records it.
+Other: the edit of `apps/web/src/test/layout/sidebar.permissions.test.ts` is outside the ownership list. The orchestrator accepts it as a required caller fix (L055).
+Re-review: track checks run on HEAD `2aa1cd2fa` with no code change. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0 (conventions 0 error, 2 warn outside the diff; arch 4 files, 10 tests passed; tsc clean; logic 346 files, 2775 tests passed). `bun run --cwd apps/web test:ui src/test/forecast/sales-analytics`: exit 0 (2 files, 20 tests passed). `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0, "no hit (6a-6i, 2438 added line(s))". `bun run check:parity`: exit 0 (enum-parity 0 error; module-parity 1 warn, orphan `features/forecast/sales-analytics`, no BE module in this worktree until the merge). No finding is high or medium.
+Status: PASS
 
 ## Frontend Security Review — forecast sales analytics
 
