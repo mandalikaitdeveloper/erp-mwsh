@@ -87,7 +87,13 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
 - Base commit: `a744a8d4430ada3a0085878f226d98684b9d4d1f`
-- Environment per track: `PENDING`. Orchestrator O3 assigns isolated database names, Redis indexes and local ports before the contract run. T6 confirms them before track hand-off.
+- Environment per track: allocated in O3. T6 confirms isolation before worker hand-off.
+
+| Track | Local development DB | Local test DB | Redis development / test | Ports |
+| --- | --- | --- | --- | --- |
+| contract | `flamboyan_pot_contract` | `flamboyan_pot_contract_test` | 10 / 11 | API 3310 |
+| be | `flamboyan_pot_be` | `flamboyan_pot_be_test` | 12 / 13 | API 3311 |
+| fe | n/a | n/a | n/a | Vite 3312 |
 
 ## Ledger
 
