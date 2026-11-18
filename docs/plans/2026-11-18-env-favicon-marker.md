@@ -50,6 +50,7 @@ Add `apps/web/public/favicon-staging.svg` (orange) and `favicon-development.svg`
 | verify | final | claude-code:claude-opus-5-5 | `d1db91b36` | Record → Verify | 0 | gate, `test:ui`, `build`, `check:security`, parity all green |
 | review | CODE r2 | codex:gpt-6.1-sol (high) | `676f0ee1d` | `codex exec -s read-only` on delta `1c2d4df6c..676f0ee1d` | 0 | APPROVED; F1–F7 checked; 2 low (F8, F9); `docs/reviews/2026-11-18-env-favicon-marker-code-branch-r2.md` |
 | review-fix | r2 F8, F9 | claude-code:claude-opus-5-5 | `676f0ee1d` → this commit | `bun run check:security -- --base 732cf3aaf --head HEAD`; `git diff --check` | 0 | Security evidence `Re-review` line updated; two plan sentences split |
+| review | CODE r3 | codex:gpt-6.1-sol (high) | `e3484266e` | `codex exec -s read-only` on delta `676f0ee1d..e3484266e` | 0 | APPROVED, zero findings; `docs/reviews/2026-11-18-env-favicon-marker-code-branch-r3.md` |
 
 ## Record
 
