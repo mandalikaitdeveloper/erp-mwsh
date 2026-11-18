@@ -168,3 +168,8 @@ mounts inside `forecast.route.ts`.
 | review-CODE-fe | r2 | agy 1.5.7:gemini-4-hydrogen-high | 2a9c36640 | delta | APPROVED, 0 high / 0 medium | [code-fe-r2](../reviews/2026-11-18-forecast-sales-analytics-code-fe-r2.md) |
 | task | O7 merge | claude:claude-opus-5-5 | ad97b4a7f → c5312a783 | `git merge --no-ff` be (68d92b036), fe (c5312a783) | 0 | no conflict |
 | task | T18 | claude:claude-opus-5-5 | c5312a783 → records commit | module docs `implemented`, ui.md toolbar and footer text, forecast README, PRD `implemented`, table-reports rows, Postman folder (5 requests) | 0 | `bun run --cwd apps/api postman:validate` ✓ |
+| task | O7 merge main | claude:claude-opus-5-5 | cbd844ba7 → 5d6424968 | `git merge --no-ff origin/main` (197 commits; user request) | 0 | one conflict `docs/prd/README.md` (adjacent Planning rows), kept both; no migration or dependency from main |
+| verify | O7 baseline backend | claude:claude-opus-5-5 | 5d6424968 | `backend-verify.ts` full | 1 | bun, prisma, migrate, conventions, arch, typecheck, shared ✅; test ❌ 5922 pass / 7 fail / 3 errors (60 s timeouts in `discontinue/material-report.service.test.ts`, `rm/rm-issuance-order.test.ts`, `rm/rm-planning.paired-stock.report.test.ts`; outside this change); the three files alone: 16 pass, 0 fail |
+| verify | O7 baseline backend (rest) | claude:claude-opus-5-5 | 5d6424968 | `backend-verify.ts --only parity,web,security,migration-test` | 0 | parity ✅, web ✅, security ✅ PASS, migration-test 255 pass |
+| verify | O7 baseline frontend | claude:claude-opus-5-5 | 5d6424968 | shared gate; web gate; test:ui; build; routeTree; verify-greps | 0 | shared 1389 pass; web logic 2789 pass; ui 1889 pass; build ✅; routeTree clean; greps no hit (2565 lines) |
+
