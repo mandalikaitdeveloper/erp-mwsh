@@ -21,6 +21,8 @@ Authorized readers enter from Purchase. Writers use the same detail page. Preser
 
 List report at `/purchase/tracking`. Use server-side pagination for both tabs, as approved at Ready. Keep the tab, category, status, search and paging in the URL. Use the PO number as the first column and detail link. Search by PO number. Apply the category and status filters to the current tab.
 
+Show `Perlu Tindak Lanjut` on Aktif. When the tab changes, clear a status filter that belongs to the previous tab and return to the first page.
+
 ```wireframe
 Pelacakan PO
 [Aktif] [Riwayat]
@@ -60,7 +62,7 @@ Each section has its own loading and retry state. A stale save shows `Data sudah
 
 ## Shipment page
 
-Object page at `/purchase/tracking/$poSlug/shipments/new` or `/purchase/tracking/$poSlug/shipments/$shipmentSlug`. This form has line items. Use one page layout for new, edit, correction and read-only modes. Use `Simpan` in the footer in writable modes. Use the PO Item data for the selection list. Show the correction reason as required on a completed PO and the over-shipment reason when the resulting quantity exceeds net ordered.
+Object page at `/purchase/tracking/$poSlug/shipments/new` or `/purchase/tracking/$poSlug/shipments/$shipmentSlug`. This form has line items. Use one layout for new, edit, correction and read-only modes. Use `Simpan` in the footer in writable modes. Use the PO Item data for selection. Require the correction reason on a completed PO. Require an over-shipment reason when a write adds or changes confirmed quantity and exceeds net ordered.
 
 ```wireframe
 Pengiriman · PO-001

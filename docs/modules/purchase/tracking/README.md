@@ -10,7 +10,7 @@ Purchasing follows supplier production, shipping and shortages in a separate wor
 
 The success signal is one ERP view that answers what is pending with the supplier, in transit, and physically received for each PO Item. Authorized Purchasing staff update the tracker. Access to tracking data requires explicit RBAC grants.
 
-The first release includes Import, Local and Fragrance POs. Use the same three production stages for all categories. ERP supports all three categories with separate permissions.
+The first release includes Import, Local and Fragrance POs. Use the same three production stages for all categories. Apply the PO category read grants to scope tracking access.
 
 One shipment can include several items from the same PO. Purchasing records the supplier's or carrier's ETA and the actual arrival date. ERP receipt coverage supplies the physical receipt quantity per PO Item.
 
@@ -209,7 +209,7 @@ QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the 
 | D11, S17 | Retain tracking records and append-only changes. Preserve the previous values when correcting a shipment allocation. |
 | D12–D14, S11 | Serialize tracking changes against the PO lifecycle. Reject stale revisions and replay a committed command once. |
 | H06 | Add a separate tracking API and shared contract. Preserve existing PO and QC wire formats. |
-| J02 | Apply tracking changes directly in the request transaction. |
+| D03 | Apply tracking changes directly in the request transaction. |
 
 ## Ready
 

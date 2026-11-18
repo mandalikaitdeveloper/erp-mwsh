@@ -7,13 +7,13 @@ Status: planned.
 ```mermaid
 stateDiagram-v2
   [*] --> Active: PO issued
-  Active --> Completed: PO becomes RECEIVED
+  Active --> Completed: coverage changes to RECEIVED
   Active --> Cancelled: PO becomes CANCELLED
-  Completed --> Active: PO reversal reopens receipt
+  Completed --> Active: coverage changes to an active status
   Completed --> Completed: Correct recorded data with reason
 ```
 
-Derive list placement and available actions from the current PO status. Keep a cancelled PO read-only. Existing PO workflows decide issuance, completion, cancellation and reopening. A historical PO can have no tracking rows.
+Derive list placement and actions from the current PO status. Keep a cancelled PO read-only. Purchase coverage updates status after receipt, reversal, amendment or cancellation. A historical PO can have no tracking rows.
 
 Purchasing can record production stage, planned and actual dates, and blockers on an active PO. Shipment tracking can start when Purchasing records a shipment. A shipping confirmation date starts shipped quantity counting. Actual arrival stops the open overdue flag. Recording either date leaves the receipt obligation under QC and Purchase coverage.
 
@@ -33,7 +33,12 @@ sequenceDiagram
   U->>T: Refresh PO detail and history
 ```
 
-Reuse the Purchase PO lock order before locking tracking records. Check category, PO status, child ownership, revision and quantity using the locked state. Commit the tracking update and the append-only change record together. Resolve a matching replay before applying the command again. Recheck authorization for any replay response.
+1. Check action grants. Acquire the Purchase PO lock in the existing order. Check category scope.
+2. Look up the command key under the locked PO and effective actor. Return the stored result for a matching hash. Reject a different hash.
+3. For a new command, check the current PO status, child ownership, expected revision and quantity.
+4. Commit the tracking update and one append-only change record together. Increment the tracking resource revision. Keep `purchase_orders.version` for PO-owned changes.
+
+Return a stored result only to an actor with current action and category grants. The replay returns the prior result and applies no write.
 
 Record an operational activity event after the first successful write. Use the existing act-as audit identity. Keep detailed production notes, shipment references and before and after values in restricted tracking history. Keep the operational event minimal.
 

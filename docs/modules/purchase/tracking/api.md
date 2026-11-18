@@ -4,23 +4,36 @@ Status: planned.
 
 Base path `/api/app/purchase/tracking`. Shared contract `packages/shared/src/purchase/tracking/`. Mount the tracking router under Purchase and expose typed routes through the existing RPC entry.
 
-| Method | Path | Purpose | Permission | Success | Consumer |
-| --- | --- | --- | --- | --- | --- |
-| GET | `/` | Find accessible active or historical PO rows. Return paged results and the filtered count. | Tracking read | 200 | [List report](ui.md#pelacakan-po) |
-| GET | `/:poSlug` | Read the PO, payment state, items, tracking availability, quantity summaries and capabilities. | Tracking read | 200 | [Detail](ui.md#po-tracking-detail), [shipment form](ui.md#shipment-page) |
-| GET | `/:poSlug/shipments` | Read the paged shipment summaries and item allocations. | Tracking read | 200 | [Shipments](ui.md#po-tracking-detail) |
-| GET | `/:poSlug/shipments/:shipmentSlug` | Read a shipment and its revision. | Tracking read | 200 | [Shipment form](ui.md#shipment-page) |
-| GET | `/:poSlug/changes` | Read the paged audit journal, including actor, before and after values, and reason. | Tracking read | 200 | [Change history](ui.md#po-tracking-detail) |
-| PUT | `/:poSlug/items/:poItemSlug/production` | Set the production progress for one PO Item. | Tracking write | 200 | [Production dialog](ui.md#po-tracking-detail) |
-| POST | `/:poSlug/shipments` | Add a shipment, with confirmation date if already shipped. | Tracking write | 201 | [New shipment](ui.md#shipment-page) |
-| PATCH | `/:poSlug/shipments/:shipmentSlug` | Update shipment facts or correct a completed PO's shipment. | Tracking write | 200 | [Existing shipment](ui.md#shipment-page) |
+| Method | Path | Purpose | Permission | Success | Errors | Consumer |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/` | Find accessible active or historical PO rows. Return paged results and the filtered count. | Tracking read | 200 | 400, 401, 403 | [List report](ui.md#pelacakan-po) |
+| GET | `/:poSlug` | Read the PO, payment state, items, tracking availability, quantity summaries and capabilities. | Tracking read | 200 | 400, 401, 403, 404 | [Detail](ui.md#po-tracking-detail), [shipment form](ui.md#shipment-page) |
+| GET | `/:poSlug/shipments` | Read the paged shipment summaries and item allocations. | Tracking read | 200 | 400, 401, 403, 404 | [Shipments](ui.md#po-tracking-detail) |
+| GET | `/:poSlug/shipments/:shipmentSlug` | Read a shipment and its revision. | Tracking read | 200 | 400, 401, 403, 404 | [Shipment form](ui.md#shipment-page) |
+| GET | `/:poSlug/changes` | Read the paged audit journal, including actor, before and after values, and reason. | Tracking read | 200 | 400, 401, 403, 404 | [Change history](ui.md#po-tracking-detail) |
+| PUT | `/:poSlug/items/:poItemSlug/production` | Set the production progress for one PO Item. | Tracking write | 200 | 400, 401, 403, 404, 409, 422 | [Production dialog](ui.md#po-tracking-detail) |
+| POST | `/:poSlug/shipments` | Add a shipment, with confirmation date if already shipped. | Tracking write | 201 | 400, 401, 403, 404, 409, 422 | [New shipment](ui.md#shipment-page) |
+| PATCH | `/:poSlug/shipments/:shipmentSlug` | Update shipment facts or correct a completed PO's shipment. | Tracking write | 200 | 400, 401, 403, 404, 409, 422 | [Existing shipment](ui.md#shipment-page) |
 
 ## Access and response boundaries
 
-- Register `purchase:tracking:read` and `purchase:tracking:write`. Writes also require tracking read. All requests require PO category read for each affected PO. Use the existing PO category resolver and system position policy.
-- Apply category scope before counting or paging list results. For reads and writes by identifier, return 404 for an inaccessible PO or a child outside that PO. Return 403 for missing action grants on an accessible resource.
+- Register `purchase:tracking:read` and `purchase:tracking:write`. Writes also require tracking read. Require at least one PO category read grant before looking up records. Follow the system position policy.
+- Use `supplierCategoryWhere` for list scope and `derivePurchaseOrderCategory` for the specific PO. Apply category scope before counting or paging.
+- Return 403 for missing route grants. Return 404 for a missing PO, a PO outside category scope or a child outside the PO. Reads of draft and pending approval POs also return 404.
 - Expose tracking via these endpoints. Preserve existing PO, QC and integration response shapes and access rules. Keep existing Purchase exports free of tracking data.
 - Reuse standard envelopes, resource slug formats, pagination and date validators. Bound query strings, notes, references and shipment item arrays in the shared contract.
+
+## List queries
+
+| Endpoint | Parameter | Values | Default |
+| --- | --- | --- | --- |
+| `GET /` | `tab` | `active`, `history` | `active` |
+| `GET /` | `category` | `IMPORT`, `LOCAL`, `FRAGRANCE` | All authorized categories |
+| `GET /` | `status` | Active accepts `ORDERED` and `PARTIALLY_RECEIVED`. History accepts `RECEIVED` and `CANCELLED`. An incompatible status returns 400. | All statuses in the tab |
+| `GET /` | `search` | Trimmed PO-number search, at most 100 characters | Empty |
+| All three lists | `page`, `take` | Page ≥ 1, take 1–100 | 1, 25 |
+
+Use fixed descending orders with a descending ID tie-break: PO date for the PO list, creation time for shipments, and event time for changes. A valid category filter outside the actor's scope produces an empty list.
 
 ## Mutation contract
 
