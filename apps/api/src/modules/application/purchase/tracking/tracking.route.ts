@@ -27,49 +27,56 @@ import {
 
 // Purchase Order Tracking (docs/modules/purchase/tracking/api.md). Every route needs the tracking read key; the
 // writes also need the tracking write key. The PO category scope is applied in the service per PO (BR6, S01, S05).
-// Query and param validation answer 400; a body answers 422.
+// Query and param validation answer 400; a body answers 422. Each route names its guard inline (BSEC001).
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-const read = requirePerm(PERMISSIONS.purchase.trackingRead);
-const write = requirePerm(PERMISSIONS.purchase.trackingWrite);
-
-trackingRoute.get("/", read, validate("query", QueryPurchaseTrackingSchema, 400), listHandler);
-trackingRoute.get("/:poSlug", read, validate("param", ParamPurchaseTrackingPoSchema, 400), detailHandler);
+trackingRoute.get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler);
+trackingRoute.get(
+    "/:poSlug",
+    requirePerm(PERMISSIONS.purchase.trackingRead),
+    validate("param", ParamPurchaseTrackingPoSchema, 400),
+    detailHandler,
+);
 trackingRoute.get(
     "/:poSlug/shipments",
-    read,
+    requirePerm(PERMISSIONS.purchase.trackingRead),
     validate("param", ParamPurchaseTrackingPoSchema, 400),
     validate("query", QueryPurchaseTrackingShipmentSchema, 400),
     listShipmentsHandler,
 );
-trackingRoute.get("/:poSlug/shipments/:shipmentSlug", read, validate("param", ParamPurchaseTrackingShipmentSchema, 400), shipmentHandler);
+trackingRoute.get(
+    "/:poSlug/shipments/:shipmentSlug",
+    requirePerm(PERMISSIONS.purchase.trackingRead),
+    validate("param", ParamPurchaseTrackingShipmentSchema, 400),
+    shipmentHandler,
+);
 trackingRoute.get(
     "/:poSlug/changes",
-    read,
+    requirePerm(PERMISSIONS.purchase.trackingRead),
     validate("param", ParamPurchaseTrackingPoSchema, 400),
     validate("query", QueryPurchaseTrackingChangeSchema, 400),
     listChangesHandler,
 );
 trackingRoute.put(
     "/:poSlug/items/:poItemSlug/production",
-    read,
-    write,
+    requirePerm(PERMISSIONS.purchase.trackingRead),
+    requirePerm(PERMISSIONS.purchase.trackingWrite),
     validate("param", ParamPurchaseTrackingProductionSchema, 400),
     validate("json", RequestPurchaseTrackingProductionSchema),
     setProductionHandler,
 );
 trackingRoute.post(
     "/:poSlug/shipments",
-    read,
-    write,
+    requirePerm(PERMISSIONS.purchase.trackingRead),
+    requirePerm(PERMISSIONS.purchase.trackingWrite),
     validate("param", ParamPurchaseTrackingPoSchema, 400),
     validate("json", RequestPurchaseTrackingShipmentCreateSchema),
     createShipmentHandler,
 );
 trackingRoute.patch(
     "/:poSlug/shipments/:shipmentSlug",
-    read,
-    write,
+    requirePerm(PERMISSIONS.purchase.trackingRead),
+    requirePerm(PERMISSIONS.purchase.trackingWrite),
     validate("param", ParamPurchaseTrackingShipmentSchema, 400),
     validate("json", RequestPurchaseTrackingShipmentUpdateSchema),
     updateShipmentHandler,
