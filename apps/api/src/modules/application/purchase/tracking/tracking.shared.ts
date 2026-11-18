@@ -337,17 +337,27 @@ export type TrackingChangeRow = {
 const asRecord = (value: Prisma.JsonValue | null): Record<string, unknown> | null =>
     value !== null && typeof value === "object" && !Array.isArray(value) ? { ...value } : null;
 
-const targetOf = (value: string): ResponsePurchaseTrackingChangeDTO["target"] =>
-    PURCHASE_TRACKING_CHANGE_TARGET.find((target) => target === value) ?? "SHIPMENT";
-const operationOf = (value: string): ResponsePurchaseTrackingChangeDTO["operation"] =>
-    PURCHASE_TRACKING_CHANGE_OPERATION.find((operation) => operation === value) ?? "UPDATE";
+// A stored event is an audit fact: the pair of target and operation must be one the service writes. A value outside
+// the pair fails as a plain Error (a logged, generic 500) instead of being shown as another event (D13, H04).
+const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], readonly ResponsePurchaseTrackingChangeDTO["operation"][]> = {
+    PRODUCTION: ["SET"],
+    SHIPMENT: ["CREATE", "UPDATE"],
+};
+
+const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {
+    const target = PURCHASE_TRACKING_CHANGE_TARGET.find((candidate) => candidate === row.target);
+    const operation = PURCHASE_TRACKING_CHANGE_OPERATION.find((candidate) => candidate === row.operation);
+    if (!target || !operation || !OPERATIONS_OF_TARGET[target].includes(operation)) {
+        throw new Error(`Invalid stored tracking change event (id ${row.id})`);
+    }
+    return { target, operation };
+};
 
 /** The journal row without its stored response and request hash, which stay internal. */
 export const toChange = (row: TrackingChangeRow): ResponsePurchaseTrackingChangeDTO => ({
     id: row.id,
-    target: targetOf(row.target),
+    ...eventOf(row),
     target_id: row.target_id,
-    operation: operationOf(row.operation),
     actor_email: row.created_by,
     act_as_target_email: row.act_as_target_email,
     reason: row.reason,

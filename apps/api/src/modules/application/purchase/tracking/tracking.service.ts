@@ -121,10 +121,20 @@ const toPoRow = (po: PoRecord): TrackingPoRow => {
     return { ...po, status: po.status };
 };
 
+type Db = Prisma.TransactionClient;
+
+/**
+ * One read-only RepeatableRead snapshot per tracking read (S05, BR6): the scoped parent, the page and its count, the
+ * children and the supplier coverage all come from the same committed state. A status, category or quantity change
+ * that commits mid-request cannot pair an old scope decision with newer data. Below the 60 s request timeout.
+ */
+const readSnapshot = <T>(read: (db: Db) => Promise<T>): Promise<T> =>
+    prisma.$transaction(read, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 30_000 });
+
 /** A tracked PO of a readable category. A draft, a PO outside the scope and a missing PO all answer 404. */
-const findScopedPo = async (poSlug: string, actor: Actor): Promise<PoRecord> => {
+const findScopedPo = async (db: Db, poSlug: string, actor: Actor): Promise<PoRecord> => {
     const categories = readableCategories(actor);
-    const po = await prisma.purchaseOrder.findFirst({
+    const po = await db.purchaseOrder.findFirst({
         where: { slug: poSlug, status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(categories) },
         select: poSelect,
     });
@@ -145,26 +155,26 @@ const mutableFacts = (): MutableFacts => ({
     hasShipments: false, shippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
 });
 
-const loadFacts = async (poIds: readonly string[]): Promise<Map<string, TrackingFacts>> => {
+const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, TrackingFacts>> => {
     const facts = new Map<string, MutableFacts>(poIds.map((id) => [id, mutableFacts()]));
     if (poIds.length === 0) return facts;
     const inPos = { in: [...poIds] };
     const [coverage, shipped, shipmentCounts, open, productions] = await Promise.all([
-        loadSupplierCoverage(prisma, poIds),
-        prisma.purchaseTrackingShipmentItem.groupBy({
+        loadSupplierCoverage(db, poIds),
+        db.purchaseTrackingShipmentItem.groupBy({
             by: ["po_id", "po_item_id"],
             where: { po_id: inPos, shipment: { shipped_on: { not: null } } },
             _sum: { quantity: true },
         }),
-        prisma.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } }),
+        db.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } }),
         // One grouped row per PO: the earliest ETA of the open shipments and how many have an ETA.
-        prisma.purchaseTrackingShipment.groupBy({
+        db.purchaseTrackingShipment.groupBy({
             by: ["po_id"],
             where: { po_id: inPos, arrived_on: null },
             _min: { eta_date: true },
             _count: { _all: true, eta_date: true },
         }),
-        prisma.purchaseTrackingProduction.findMany({ where: { po_id: inPos } }),
+        db.purchaseTrackingProduction.findMany({ where: { po_id: inPos } }),
     ]);
     for (const row of coverage) facts.get(row.po_id)?.coverage.set(row.po_item_id, row);
     for (const row of shipped) {
@@ -201,25 +211,29 @@ export const list = async (
         supplier: supplierCategoryWhere(scoped),
         ...(query.search && { po_number: { contains: query.search, mode: "insensitive" } }),
     };
-    const [rows, total] = await Promise.all([
-        prisma.purchaseOrder.findMany({ where, select: poSelect, orderBy: [{ po_date: "desc" }, { id: "desc" }], skip, take }),
-        prisma.purchaseOrder.count({ where }),
-    ]);
-    const facts = await loadFacts(rows.map((row) => row.id));
-    return {
-        items: rows.map((row) => buildRow(toPoRow(row), facts.get(row.id) ?? emptyFacts(), now)),
-        total,
-        page: query.page,
-        take,
-        query,
-    };
+    return readSnapshot(async (db) => {
+        const [rows, total] = await Promise.all([
+            db.purchaseOrder.findMany({ where, select: poSelect, orderBy: [{ po_date: "desc" }, { id: "desc" }], skip, take }),
+            db.purchaseOrder.count({ where }),
+        ]);
+        const facts = await loadFacts(db, rows.map((row) => row.id));
+        return {
+            items: rows.map((row) => buildRow(toPoRow(row), facts.get(row.id) ?? emptyFacts(), now)),
+            total,
+            page: query.page,
+            take,
+            query,
+        };
+    });
 };
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {
-    const po = await findScopedPo(poSlug, actor);
-    const facts = await loadFacts([po.id]);
-    return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const facts = await loadFacts(db, [po.id]);
+        return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
+    });
 };
 
 // ─── Shipments ───────────────────────────────────────────────────────────────
@@ -229,16 +243,18 @@ export const listShipments = async (
     actor: Actor,
     now: Date = new Date(),
 ): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
-    const po = await findScopedPo(poSlug, actor);
     const { skip, take } = GetPagination(query.page, query.take);
-    const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
-    const [rows, total] = await Promise.all([
-        prisma.purchaseTrackingShipment.findMany({
-            where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
-        }),
-        prisma.purchaseTrackingShipment.count({ where }),
-    ]);
-    return { items: rows.map((row) => toShipment(po.slug, po.status, row, now)), total, page: query.page, take };
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
+        const [rows, total] = await Promise.all([
+            db.purchaseTrackingShipment.findMany({
+                where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
+            }),
+            db.purchaseTrackingShipment.count({ where }),
+        ]);
+        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now)), total, page: query.page, take };
+    });
 };
 
 export const getShipment = async (
@@ -247,10 +263,12 @@ export const getShipment = async (
     actor: Actor,
     now: Date = new Date(),
 ): Promise<ResponsePurchaseTrackingShipmentDTO> => {
-    const po = await findScopedPo(poSlug, actor);
-    const row = await prisma.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
-    if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
-    return toShipment(po.slug, po.status, row, now);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
+        if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
+        return toShipment(po.slug, po.status, row, now);
+    });
 };
 
 // ─── Change journal ──────────────────────────────────────────────────────────
@@ -259,23 +277,25 @@ export const listChanges = async (
     query: QueryPurchaseTrackingChangeDTO,
     actor: Actor,
 ): Promise<ResponsePurchaseTrackingChangeListDTO> => {
-    const po = await findScopedPo(poSlug, actor);
     const { skip, take } = GetPagination(query.page, query.take);
-    const where: Prisma.PurchaseTrackingChangeWhereInput = { po_id: po.id };
-    const [rows, total] = await Promise.all([
-        prisma.purchaseTrackingChange.findMany({
-            where,
-            select: {
-                id: true, target: true, target_id: true, operation: true, created_by: true, act_as_target_email: true,
-                reason: true, before: true, after: true, created_at: true,
-            },
-            orderBy: [{ created_at: "desc" }, { id: "desc" }],
-            skip,
-            take,
-        }),
-        prisma.purchaseTrackingChange.count({ where }),
-    ]);
-    return { items: rows.map(toChange), total, page: query.page, take };
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const where: Prisma.PurchaseTrackingChangeWhereInput = { po_id: po.id };
+        const [rows, total] = await Promise.all([
+            db.purchaseTrackingChange.findMany({
+                where,
+                select: {
+                    id: true, target: true, target_id: true, operation: true, created_by: true, act_as_target_email: true,
+                    reason: true, before: true, after: true, created_at: true,
+                },
+                orderBy: [{ created_at: "desc" }, { id: "desc" }],
+                skip,
+                take,
+            }),
+            db.purchaseTrackingChange.count({ where }),
+        ]);
+        return { items: rows.map(toChange), total, page: query.page, take };
+    });
 };
 
 // ─── Write ───────────────────────────────────────────────────────────────────

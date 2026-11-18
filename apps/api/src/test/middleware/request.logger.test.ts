@@ -58,7 +58,7 @@ describe("requestLogger — request body (N6)", () => {
 describe("createRequestLogger — omitBody option", () => {
     const scoped = new Hono();
     scoped.use("*", createRequestLogger({ omitBody: [{ methods: ["POST", "PUT", "PATCH"], path: /^\/private\// }] }));
-    scoped.use("/private/guarded/*", (c) => c.json({ status: "error" }, 401));
+    scoped.use("/private/guarded/*", async (c) => c.json({ status: "error" }, 401));
     scoped.post("/private/valid", validate("json", z.object({ note: z.string() })), (c) => c.json({ status: "success" }, 200));
     scoped.put("/private/refused", (c) => c.json({ status: "error" }, 422));
     scoped.post("/public/valid", validate("json", z.object({ note: z.string() })), (c) => c.json({ status: "success" }, 200));
