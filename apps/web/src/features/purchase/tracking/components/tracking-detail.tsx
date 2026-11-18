@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
 import type {
@@ -46,12 +46,17 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
+    const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
     // Names for the item and shipment slugs of the journal. The shipment list page 1 shares its cache with the section.
     const firstShipments = useTrackingShipments(poSlug, { page: 1, take: 10 });
-    const changeLabels: TrackingChangeLabels = {
-        items: Object.fromEntries(detail.items.map((item) => [item.slug, { label: item.rm.code ? `${item.rm.name} (${item.rm.code})` : item.rm.name, unit: item.unit }])),
-        shipments: Object.fromEntries((firstShipments.data?.items ?? []).map((entry) => [entry.slug, entry.reference ?? entry.transport_method])),
-    };
+    const shipmentRows = firstShipments.data?.items;
+    const changeLabels = useMemo<TrackingChangeLabels>(
+        () => ({
+            items: Object.fromEntries(detail.items.map((item) => [item.slug, { label: item.rm.code ? `${item.rm.name} (${item.rm.code})` : item.rm.name, unit: item.unit }])),
+            shipments: Object.fromEntries((shipmentRows ?? []).map((entry) => [entry.slug, entry.reference ?? entry.transport_method])),
+        }),
+        [detail.items, shipmentRows],
+    );
 
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
         const fresh = await reload();
@@ -105,7 +110,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
 
             <section aria-label="Item PO" className="flex flex-col gap-3">
                 <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={(item, opener) => setEditing({ item, opener })} />
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </section>
 
             <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} dataAvailable={detail.shipment_data_available} />

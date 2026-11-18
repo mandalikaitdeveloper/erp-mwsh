@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
+import type { ResponsePurchaseTrackingChangeDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatWib } from "@/lib/utils";
 import { useTrackingChanges } from "../use.tracking";
 import { describeTrackingChange, type TrackingChangeLabels } from "../tracking-change";
+import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 
 const TAKE = 10;
@@ -20,6 +22,38 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     const [page, setPage] = useState(1);
     const query = useTrackingChanges(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
+
+    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingChangeDTO>[]>(
+        () => [
+            { id: "time", header: "Waktu", cell: ({ row }) => <span className="whitespace-nowrap text-xs tabular-nums">{formatWib(row.original.created_at)}</span> },
+            {
+                id: "actor",
+                header: "Pengguna",
+                cell: ({ row }) => (
+                    <div className="text-xs">
+                        {row.original.actor_email}
+                        {row.original.act_as_target_email && <span className="block text-muted-foreground">Act-as: {row.original.act_as_target_email}</span>}
+                    </div>
+                ),
+            },
+            {
+                id: "change",
+                header: "Perubahan",
+                cell: ({ row }) => {
+                    const description = describeTrackingChange(row.original, labels);
+                    return (
+                        <div className="text-xs">
+                            <span className="font-bold">{description.title}</span>
+                            {description.subject && <div className="text-muted-foreground">{description.subject}</div>}
+                            {description.lines.map((line) => <div key={line}>{line}</div>)}
+                        </div>
+                    );
+                },
+            },
+            { id: "reason", header: "Alasan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-xs">{row.original.reason ?? "—"}</span> },
+        ],
+        [labels],
+    );
 
     return (
         <section aria-label="Riwayat Perubahan" className="flex flex-col gap-3">
@@ -40,36 +74,7 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Belum ada perubahan tercatat</p>
             ) : (
                 <>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Waktu</TableHead>
-                                <TableHead>Pengguna</TableHead>
-                                <TableHead>Perubahan</TableHead>
-                                <TableHead>Alasan</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {query.data.items.map((change) => {
-                                const description = describeTrackingChange(change, labels);
-                                return (
-                                    <TableRow key={change.id}>
-                                        <TableCell className="whitespace-nowrap text-xs tabular-nums">{formatWib(change.created_at)}</TableCell>
-                                        <TableCell className="text-xs">
-                                            {change.actor_email}
-                                            {change.act_as_target_email && <span className="block text-muted-foreground">Act-as: {change.act_as_target_email}</span>}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            <span className="font-bold">{description.title}</span>
-                                            {description.subject && <div className="text-muted-foreground">{description.subject}</div>}
-                                            {description.lines.map((line) => <div key={line}>{line}</div>)}
-                                        </TableCell>
-                                        <TableCell className="whitespace-pre-wrap break-words text-xs">{change.reason ?? "—"}</TableCell>
-                                    </TableRow>
-                                );
-                            })}
-                        </TableBody>
-                    </Table>
+                    <TrackingDataTable tableId="purchase-tracking-changes" columns={columns} data={query.data.items} getRowId={(row) => row.id} />
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Perubahan sebelumnya" nextLabel="Perubahan berikutnya" />
                 </>
             )}

@@ -1,12 +1,17 @@
+import { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
 import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
+import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingIconButton } from "./tracking-icon-button";
+
+// Quantity columns align to the right, header and cells.
+const NUMERIC = { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } as const;
 
 // Quantities keep their fractions (two decimals, as the contract). A value the API reports as null stays "unavailable".
 const withUnit = (value: number, unit: string | null): string => `${formatQuantity(value)}${unit ? ` ${unit}` : ""}`;
@@ -39,62 +44,67 @@ export type TrackingItemsTableProps = {
 
 /** PO items with server-computed quantities. Production stays visible when shipment data is unavailable. */
 export function TrackingItemsTable({ detail, writable, onEditProduction }: TrackingItemsTableProps) {
-    // An active PO takes a first progress record. A completed PO only corrects a record that exists.
-    const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
-        writable && (detail.capabilities.mode === "EDIT" || (detail.capabilities.mode === "CORRECTION" && item.production !== null));
+    const mode = detail.capabilities.mode;
+    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingItemDTO>[]>(() => {
+        // An active PO takes a first progress record. A completed PO only corrects a record that exists.
+        const canEditItem = (item: ResponsePurchaseTrackingItemDTO): boolean =>
+            writable && (mode === "EDIT" || (mode === "CORRECTION" && item.production !== null));
+        return [
+            {
+                id: "item",
+                header: "Item PO",
+                cell: ({ row }) => (
+                    <div className="flex flex-col">
+                        <span className="text-sm font-bold">{row.original.rm.name}</span>
+                        {row.original.rm.code && <span className="font-mono text-[11px] text-muted-foreground">{row.original.rm.code}</span>}
+                    </div>
+                ),
+            },
+            {
+                id: "production",
+                header: "Produksi",
+                cell: ({ row }) => (
+                    <div className="flex items-start gap-2">
+                        <ProductionCell item={row.original} />
+                        {canEditItem(row.original) && (
+                            <Can perm={TRACKING_WRITE}>
+                                <TrackingIconButton label={`Ubah progres ${row.original.rm.name}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(row.original, event.currentTarget)}>
+                                    <Pencil className="size-3.5" />
+                                </TrackingIconButton>
+                            </Can>
+                        )}
+                    </div>
+                ),
+            },
+            {
+                id: "ordered",
+                header: "Dipesan",
+                meta: NUMERIC,
+                cell: ({ row }) => (
+                    <>
+                        {withUnit(row.original.net_ordered_qty, row.original.unit)}
+                        {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {withUnit(row.original.cancelled_qty, row.original.unit)}</span>}
+                    </>
+                ),
+            },
+            { id: "shipped", header: "Dikirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.shipped_qty, row.original.unit) },
+            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.remaining_to_ship_qty, row.original.unit) },
+            { id: "received", header: "Diterima", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.received_qty, row.original.unit) },
+            { id: "open", header: "Sisa Penerimaan", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.supplier_open_qty, row.original.unit) },
+            {
+                id: "excess",
+                header: "Selisih",
+                meta: NUMERIC,
+                cell: ({ row }) =>
+                    row.original.excess_shipped_qty !== null && row.original.excess_shipped_qty > 0
+                        ? <span className="font-bold text-warning">Lebih {withUnit(row.original.excess_shipped_qty, row.original.unit)}</span>
+                        : row.original.excess_shipped_qty === null ? UNAVAILABLE : "—",
+            },
+        ];
+    }, [writable, mode, onEditProduction]);
     return (
         <div className="flex flex-col gap-4">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Item PO</TableHead>
-                        <TableHead>Produksi</TableHead>
-                        <TableHead>Dipesan</TableHead>
-                        <TableHead>Dikirim</TableHead>
-                        <TableHead>Sisa Kirim</TableHead>
-                        <TableHead>Diterima</TableHead>
-                        <TableHead>Sisa Penerimaan</TableHead>
-                        <TableHead>Selisih</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {detail.items.map((item) => (
-                        <TableRow key={item.slug}>
-                            <TableCell>
-                                <div className="flex flex-col">
-                                    <span className="text-sm font-bold">{item.rm.name}</span>
-                                    {item.rm.code && <span className="font-mono text-[11px] text-muted-foreground">{item.rm.code}</span>}
-                                </div>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex items-start gap-2">
-                                    <ProductionCell item={item} />
-                                    {canEditItem(item) && (
-                                        <Can perm={TRACKING_WRITE}>
-                                            <TrackingIconButton label={`Ubah progres ${item.rm.name}`} className="size-7 shrink-0" onClick={(event) => onEditProduction(item, event.currentTarget)}>
-                                                <Pencil className="size-3.5" />
-                                            </TrackingIconButton>
-                                        </Can>
-                                    )}
-                                </div>
-                            </TableCell>
-                            <TableCell className="tabular-nums">
-                                {withUnit(item.net_ordered_qty, item.unit)}
-                                {item.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {withUnit(item.cancelled_qty, item.unit)}</span>}
-                            </TableCell>
-                            <TableCell className="tabular-nums">{optional(item.shipped_qty, item.unit)}</TableCell>
-                            <TableCell className="tabular-nums">{optional(item.remaining_to_ship_qty, item.unit)}</TableCell>
-                            <TableCell className="tabular-nums">{withUnit(item.received_qty, item.unit)}</TableCell>
-                            <TableCell className="tabular-nums">{withUnit(item.supplier_open_qty, item.unit)}</TableCell>
-                            <TableCell className="tabular-nums">
-                                {item.excess_shipped_qty !== null && item.excess_shipped_qty > 0
-                                    ? <span className="font-bold text-warning">Lebih {withUnit(item.excess_shipped_qty, item.unit)}</span>
-                                    : item.excess_shipped_qty === null ? UNAVAILABLE : "—"}
-                            </TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
+            <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
             {detail.totals.length > 0 && (
                 <dl aria-label="Total per satuan" className="grid gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
                     {detail.totals.map((total) => (

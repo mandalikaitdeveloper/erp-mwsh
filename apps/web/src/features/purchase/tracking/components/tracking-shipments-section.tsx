@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
+import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 
 const TAKE = 10;
@@ -45,6 +46,38 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
 
+    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingShipmentDTO>[]>(
+        () => [
+            { id: "method", header: "Metode", cell: ({ row }) => <span className="text-sm font-medium">{row.original.transport_method}</span> },
+            { id: "reference", header: "Referensi", cell: ({ row }) => <span className="text-sm">{row.original.reference ?? "—"}</span> },
+            {
+                id: "items",
+                header: "Item",
+                cell: ({ row }) => (
+                    <div className="text-xs">
+                        {row.original.items.map((entry) => <div key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</div>)}
+                    </div>
+                ),
+            },
+            { id: "shipped_on", header: "Tanggal Kirim", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.shipped_on)}</span> },
+            { id: "eta_date", header: "ETA", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.eta_date)}</span> },
+            { id: "arrived_on", header: "Tanggal Tiba", cell: ({ row }) => <span className="tabular-nums">{formatTrackingDate(row.original.arrived_on)}</span> },
+            { id: "status", header: "Status", cell: ({ row }) => <ShipmentStatus shipment={row.original} /> },
+            {
+                id: "action",
+                header: "Aksi",
+                cell: ({ row }) => (
+                    <Button asChild variant="outline" size="sm">
+                        <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: row.original.slug }} search={listSearch} aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${row.original.reference ?? row.original.transport_method}`}>
+                            {canWrite ? "Ubah" : "Lihat"}
+                        </Link>
+                    </Button>
+                ),
+            },
+        ],
+        [poSlug, listSearch, canWrite],
+    );
+
     return (
         <section aria-label="Pengiriman" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
@@ -66,42 +99,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                 </p>
             ) : (
                 <>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Metode</TableHead>
-                                <TableHead>Referensi</TableHead>
-                                <TableHead>Item</TableHead>
-                                <TableHead>Tanggal Kirim</TableHead>
-                                <TableHead>ETA</TableHead>
-                                <TableHead>Tanggal Tiba</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead><span className="sr-only">Aksi</span></TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {query.data.items.map((shipment) => (
-                                <TableRow key={shipment.slug}>
-                                    <TableCell className="text-sm font-medium">{shipment.transport_method}</TableCell>
-                                    <TableCell className="text-sm">{shipment.reference ?? "—"}</TableCell>
-                                    <TableCell className="text-xs">
-                                        {shipment.items.map((entry) => <div key={entry.po_item_slug}>{entry.rm_name} × {formatQuantity(entry.quantity)}{entry.unit ? ` ${entry.unit}` : ""}</div>)}
-                                    </TableCell>
-                                    <TableCell className="tabular-nums">{formatTrackingDate(shipment.shipped_on)}</TableCell>
-                                    <TableCell className="tabular-nums">{formatTrackingDate(shipment.eta_date)}</TableCell>
-                                    <TableCell className="tabular-nums">{formatTrackingDate(shipment.arrived_on)}</TableCell>
-                                    <TableCell><ShipmentStatus shipment={shipment} /></TableCell>
-                                    <TableCell>
-                                        <Button asChild variant="outline" size="sm">
-                                            <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: shipment.slug }} search={listSearch} aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${shipment.reference ?? shipment.transport_method}`}>
-                                                {canWrite ? "Ubah" : "Lihat"}
-                                            </Link>
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                    <TrackingDataTable tableId="purchase-tracking-shipments" columns={columns} data={query.data.items} getRowId={(row) => row.slug} />
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}

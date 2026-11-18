@@ -255,6 +255,18 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
     });
 });
 
+describe("TrackingDetail item table layout", () => {
+    test("aligns quantity headers and cells to the right and keeps text columns left", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        for (const name of ["Dipesan", "Dikirim", "Sisa Kirim", "Diterima", "Sisa Penerimaan", "Selisih"]) {
+            expect(items.getByRole("columnheader", { name: new RegExp(`^${name}`) }).className, name).toContain("text-right");
+        }
+        expect(items.getByRole("columnheader", { name: /^Item PO/ }).className).not.toContain("text-right");
+        expect(items.getByText("100 KG").closest("td")?.className).toContain("text-right");
+    });
+});
+
 describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", () => {
     test("keeps fractions in every item quantity instead of rounding them", () => {
         detailState = ok(parseDetail({

@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
+import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, PackageSearch, RefreshCw, RotateCcw } from "lucide-react";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingRowDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
@@ -11,13 +13,13 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PURCHASE_ORDER_CATEGORY_LABELS, purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
 import { formatNumber } from "@/lib/utils";
 import { useTrackingList, useTrackingTableState } from "../use.tracking";
+import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import {
     TRACKING_MISSING_ETA_LABEL,
@@ -67,6 +69,35 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
 
     const total = query.data?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / search.take));
+
+    const columns = useMemo<ColumnDef<ResponsePurchaseTrackingRowDTO>[]>(
+        () => [
+            {
+                id: "po_number",
+                header: "Nomor PO",
+                cell: ({ row }) => (
+                    <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: row.original.slug }} search={search}>
+                        {row.original.po_number ?? row.original.slug}
+                    </Link>
+                ),
+            },
+            { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.supplier.name}</span> },
+            { id: "category", header: "Kategori", cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[row.original.category]}</span> },
+            {
+                id: "status",
+                header: "Status PO",
+                cell: ({ row }) => (
+                    <div className="flex flex-col items-start gap-1">
+                        <PurchaseOrderStatusBadge status={row.original.status} />
+                        {!showFollowUp && !row.original.tracking_available && <span className="text-[11px] text-muted-foreground">{TRACKING_UNAVAILABLE_LABEL}</span>}
+                    </div>
+                ),
+            },
+            { id: "payment", header: "Status Pembayaran", cell: ({ row }) => <PurchaseOrderPaymentStatusBadge status={row.original.payment_status} /> },
+            ...(showFollowUp ? [{ id: "follow_up", header: "Perlu Tindak Lanjut", cell: ({ row }: { row: { original: ResponsePurchaseTrackingRowDTO } }) => <FollowUpCell row={row.original} /> }] : []),
+        ],
+        [search, showFollowUp],
+    );
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -140,39 +171,7 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Nomor PO</TableHead>
-                                        <TableHead>Supplier</TableHead>
-                                        <TableHead>Kategori</TableHead>
-                                        <TableHead>Status PO</TableHead>
-                                        <TableHead>Status Pembayaran</TableHead>
-                                        {showFollowUp && <TableHead>Perlu Tindak Lanjut</TableHead>}
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {query.data.items.map((item) => (
-                                        <TableRow key={item.slug}>
-                                            <TableCell>
-                                                <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/tracking/$poSlug" params={{ poSlug: item.slug }} search={search}>
-                                                    {item.po_number ?? item.slug}
-                                                </Link>
-                                            </TableCell>
-                                            <TableCell className="text-sm font-medium">{item.supplier.name}</TableCell>
-                                            <TableCell className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[item.category]}</TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-col items-start gap-1">
-                                                    <PurchaseOrderStatusBadge status={item.status} />
-                                                    {!showFollowUp && !item.tracking_available && <span className="text-[11px] text-muted-foreground">{TRACKING_UNAVAILABLE_LABEL}</span>}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell><PurchaseOrderPaymentStatusBadge status={item.payment_status} /></TableCell>
-                                            {showFollowUp && <TableCell><FollowUpCell row={item} /></TableCell>}
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            {query.data.items.length > 0 && <TrackingDataTable tableId="purchase-tracking-list" columns={columns} data={query.data.items} getRowId={(row) => row.slug} />}
                             {query.data.total === 0 && (
                                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">{emptyText(search)}</p>
                             )}
