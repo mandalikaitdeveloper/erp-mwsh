@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
+import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -148,7 +149,7 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
     test("a changed list filter or PO shows no rows of the previous request", async () => {
         listMock.mockResolvedValueOnce(page("active-po"));
-        const { result, rerender } = renderHook(({ query }) => useTrackingList(query), { wrapper, initialProps: { query: ACTIVE } });
+        const { result, rerender } = renderHook(({ query }) => useTrackingList(query), { wrapper, initialProps: { query: ACTIVE as QueryPurchaseTrackingDTO } });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("active-po"));
         listMock.mockImplementationOnce(() => new Promise(() => undefined));
         rerender({ query: { ...ACTIVE, tab: "history" as const } });
