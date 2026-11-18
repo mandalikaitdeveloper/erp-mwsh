@@ -138,6 +138,8 @@ export const PERMISSION_PREREQUISITES = {
   "purchase:po:local:document": ["purchase:po:local:read"],
   "purchase:po:local:candidate-approve": ["purchase:po:local:read"],
   "purchase:po:local:candidate-correction": ["purchase:po:local:read"],
+  "purchase:tracking:read": [],
+  "purchase:tracking:write": ["purchase:tracking:read"],
   "qc:incoming:read": [],
   "qc:incoming:create": ["qc:incoming:read"],
   "qc:incoming:receive": ["qc:incoming:read"],

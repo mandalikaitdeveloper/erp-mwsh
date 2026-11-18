@@ -162,6 +162,8 @@ export const PERMISSION_LEVELS = {
   "purchase:po:local:document": "manage",
   "purchase:po:local:candidate-approve": "full",
   "purchase:po:local:candidate-correction": "full",
+  "purchase:tracking:read": "view",
+  "purchase:tracking:write": "manage",
   "qc:incoming:read": "view",
   "qc:incoming:create": "manage",
   "qc:incoming:receive": "manage",

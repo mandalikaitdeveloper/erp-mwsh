@@ -1482,6 +1482,10 @@ model PurchaseOrder {
   qc_incomings             QCIncoming[]
   candidate_draft_requests PurchaseCandidateDraftRequest[]
   decision_requests        PurchaseOrderDecisionRequest[]
+  tracking_shipments       PurchaseTrackingShipment[]
+  tracking_productions     PurchaseTrackingProduction[]
+  tracking_shipment_items  PurchaseTrackingShipmentItem[]
+  tracking_changes         PurchaseTrackingChange[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -1587,6 +1591,8 @@ model PurchaseOrderItem {
 
   qc_incoming_items            QCIncomingItem[]
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
+  tracking_production          PurchaseTrackingProduction?
+  tracking_shipment_items      PurchaseTrackingShipmentItem[]
 
   @@unique([po_id, rm_id])
   @@unique([id, po_id], name: "purchase_order_items_id_po_id_key")
@@ -1725,6 +1731,119 @@ model PurchaseOrderChange {
   @@index([po_id, created_at])
   @@index([po_item_id, created_at])
   @@map("purchase_order_changes")
+}
+
+enum PurchaseTrackingProductionStage {
+  WAITING
+  IN_PRODUCTION
+  READY_TO_SHIP
+}
+
+/// Supplier production progress: one row per PO Item. `revision` is the tracking revision for
+/// optimistic locking; `purchase_orders.version` stays PO-owned. CHECK constraints live in the migration SQL.
+model PurchaseTrackingProduction {
+  id                  String                          @id @default(uuid())
+  po_id               String
+  po_item_id          String
+  stage               PurchaseTrackingProductionStage @default(WAITING)
+  planned_start_date  DateTime?                       @db.Date
+  planned_finish_date DateTime?                       @db.Date
+  actual_start_date   DateTime?                       @db.Date
+  actual_finish_date  DateTime?                       @db.Date
+  blocker_note        String?                         @db.VarChar(500)
+  revision            Int                             @default(1)
+  created_by          String                          @db.VarChar(100)
+  updated_by          String                          @db.VarChar(100)
+  created_at          DateTime                        @default(now())
+  updated_at          DateTime                        @updatedAt
+
+  po      PurchaseOrder     @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po_item PurchaseOrderItem @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict)
+
+  // One production record per PO Item. The composite unique below is required by Prisma for the
+  // one-to-one composite relation; it adds no rule beyond this one.
+  @@unique([po_item_id])
+  @@unique([po_item_id, po_id])
+  @@index([po_id])
+  @@map("purchase_tracking_productions")
+}
+
+/// One physical shipment of one PO. A confirmation date (`shipped_on`) marks it shipped.
+/// `transport_method` and `reference` are bounded descriptive text (SEA, AIR and REGULER are workbook
+/// examples, not an allowlist). CHECK constraints live in the migration SQL.
+model PurchaseTrackingShipment {
+  id               String    @id @default(uuid())
+  slug             String    @unique @db.VarChar(255)
+  po_id            String
+  transport_method String    @db.VarChar(30)
+  reference        String?   @db.VarChar(100)
+  shipped_on       DateTime? @db.Date
+  eta_date         DateTime? @db.Date
+  arrived_on       DateTime? @db.Date
+  revision         Int       @default(1)
+  created_by       String    @db.VarChar(100)
+  updated_by       String    @db.VarChar(100)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  po    PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  items PurchaseTrackingShipmentItem[]
+
+  // Target of the shipment item key: the shipment and its items stay in one PO.
+  @@unique([id, po_id])
+  // Scoped shipment list: newest first, ID tie-break.
+  @@index([po_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("purchase_tracking_shipments")
+}
+
+model PurchaseTrackingShipmentItem {
+  id          String   @id @default(uuid())
+  shipment_id String
+  po_id       String
+  po_item_id  String
+  quantity    Decimal  @db.Decimal(18, 2)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  po       PurchaseOrder            @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  shipment PurchaseTrackingShipment @relation(fields: [shipment_id, po_id], references: [id, po_id], onDelete: Restrict)
+  po_item  PurchaseOrderItem        @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict)
+
+  @@unique([shipment_id, po_item_id])
+  // Confirmed shipped quantity per PO Item.
+  @@index([po_item_id])
+  @@index([po_id])
+  @@map("purchase_tracking_shipment_items")
+}
+
+/// Append-only mutation journal and command replay result: one row per committed command.
+/// `actor_id` is the effective actor; `created_by` / `act_as_target_email` follow the act-as audit identity.
+/// `target_id` has no foreign key, so the journal outlives any allocation row replaced by a correction.
+/// The service never updates or deletes a row.
+model PurchaseTrackingChange {
+  id                  String   @id @default(uuid())
+  po_id               String
+  target              String   @db.VarChar(20)
+  target_id           String   @db.VarChar(36)
+  operation           String   @db.VarChar(20)
+  idempotency_key     String   @db.Uuid
+  request_hash        String   @db.VarChar(64)
+  actor_id            String   @db.VarChar(36)
+  created_by          String   @db.VarChar(100)
+  act_as_target_email String?  @db.VarChar(100)
+  reason              String?  @db.VarChar(500)
+  before              Json?
+  after               Json
+  response            Json
+  created_at          DateTime @default(now())
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  // Replay scope: one command key per PO and effective actor.
+  @@unique([po_id, actor_id, idempotency_key])
+  // Scoped change list: newest first, ID tie-break.
+  @@index([po_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("purchase_tracking_changes")
 }
 
 model PurchaseApproval {
