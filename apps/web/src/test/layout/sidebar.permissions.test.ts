@@ -124,7 +124,7 @@ describe("sidebar permission filtering", () => {
         }
         const ppic = groupNamed(SIDEBAR_GROUPS, "PPIC");
         expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
-        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Resep (BOM)"]);
+        expect(itemsOf(SIDEBAR_GROUPS, "Forecast FG")[0]?.items?.map((item) => item.title)).toEqual(["Forecast", "Forecast Others", "Sales Analytics", "Resep (BOM)"]);
         for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
             expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
         }
