@@ -659,7 +659,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: first.id } })).map((row) => Number(row.quantity))).toEqual([800]);
 
         const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem, reason: "Pindah ke item lain" }), WRITER);
-        expect(removed.shipment.items.map((item) => item.po_item_slug)).toEqual([po.po_item_slugs[1]]);
+        expect(removed.shipment.items.map((item) => item.po_item_slug)).toEqual([po.po_item_slugs[1]!]);
         const cleared = await trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null, reason: "Belum dikirim" }), WRITER);
         expect(cleared.shipment.is_shipped).toBe(false);
         expect((await changes(po.po_id)).map((row) => row.reason)).toEqual(["Pindah ke item lain", "Belum dikirim"]);
@@ -812,7 +812,7 @@ describe("rollback when the journal insert fails", () => {
         expect(error).toBeInstanceOf(Error);
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
         expect(stored).toMatchObject({ revision: 1, eta_date: day("2026-01-20"), updated_by: "seed@test.local" });
-        expect(stored.items.map((row) => [row.po_item_id, Number(row.quantity)])).toEqual([[po.po_item_ids[0], 30]]);
+        expect(stored.items.map((row) => [row.po_item_id, Number(row.quantity)])).toEqual([[po.po_item_ids[0]!, 30]]);
         expect(await changes(po.po_id)).toHaveLength(0);
     });
 

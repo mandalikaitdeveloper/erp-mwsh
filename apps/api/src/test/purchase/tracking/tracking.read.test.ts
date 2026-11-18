@@ -570,8 +570,8 @@ describe("shipments and changes", () => {
         const first = await trackingService.listChanges(po.po_slug, { page: 1, take: 2 }, TRACKING_READER);
         const second = await trackingService.listChanges(po.po_slug, { page: 2, take: 2 }, TRACKING_READER);
 
-        expect(first.items.map((item) => item.id)).toEqual([ids[2], ids[1]]);
-        expect(second.items.map((item) => item.id)).toEqual([ids[0], "00000000-0000-4000-8000-000000000009"]);
+        expect(first.items.map((item) => item.id)).toEqual([ids[2]!, ids[1]!]);
+        expect(second.items.map((item) => item.id)).toEqual([ids[0]!, "00000000-0000-4000-8000-000000000009"]);
         expect([first.total, second.total]).toEqual([4, 4]);
     });
 

@@ -153,7 +153,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         expect([accepted.status, invalid.status, lifecycle.status, anonymous.status]).toEqual([201, 422, 409, 401]);
         expect(logged()).not.toContain(secret);
         // The request metadata stays: the lifecycle refusal is logged with its path and status.
-        const lifecycleEntry = [...warn.mock.calls].map((call) => call[1] as Record<string, unknown>).find((meta) => meta.status === 409);
+        const lifecycleEntry = ([...warn.mock.calls] as unknown[][]).map((call) => call[1] as Record<string, unknown>).find((meta) => meta.status === 409);
         expect(lifecycleEntry).toMatchObject({ method: "PUT", path: `${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, status: 409 });
         expect(lifecycleEntry).not.toHaveProperty("body");
     });
