@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
+import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
@@ -45,6 +46,8 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
     const [page, setPage] = useState(1);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
+    // A terminal error hides the cached rows and their links; a temporary one keeps them.
+    const terminal = query.isError && isTerminalTrackingError(query.error);
 
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingShipmentDTO>[]>(
         () => [
@@ -81,12 +84,12 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
     return (
         <section aria-label="Pengiriman" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
-            {query.isError && query.data === undefined ? (
+            {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                     <div className="flex flex-col items-start gap-2">
-                        <p className="text-sm font-bold">Pengiriman gagal dimuat</p>
-                        <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>
+                        <p className="text-sm font-bold">{terminal ? "Pengiriman tidak tersedia: PO tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"}</p>
+                        {!terminal && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
                     </div>
                 </div>
             ) : query.data === undefined ? (

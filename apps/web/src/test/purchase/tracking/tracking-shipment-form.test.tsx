@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { detail, shipment, trackingItem } from "./fixtures";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: ReturnType<typeof vi.fn> };
-type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void };
+type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
 const createMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 const navigate = vi.fn();
@@ -19,19 +21,48 @@ let detailState: Query;
 let shipmentState: Query;
 let pending = false;
 let writeGrant = true;
+type BlockerOptions = { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean };
+let blockerOptions: BlockerOptions | null = null;
+let blockerStatus: "idle" | "blocked" = "idle";
+const proceed = vi.fn();
+const reset = vi.fn();
+
+// Like TanStack Query: when a request ends in success or error, `onSettled` runs after it.
+const settleLikeQuery = (mutate: typeof createMutate) => (variables: unknown, options: MutateOptions) => {
+    let finished = false;
+    mutate(variables, {
+        ...options,
+        onSuccess: () => { finished = true; options.onSuccess?.(); },
+        onError: (error) => { finished = true; options.onError?.(error); },
+    });
+    if (finished) options.onSettled?.();
+};
 
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
-    useFormTrackingShipment: () => ({ create: { mutate: createMutate, isPending: pending }, update: { mutate: updateMutate, isPending: pending } }),
+    useFormTrackingShipment: () => ({
+        create: { mutate: settleLikeQuery(createMutate), isPending: pending },
+        update: { mutate: settleLikeQuery(updateMutate), isPending: pending },
+    }),
 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => navigate,
+    useBlocker: (options: BlockerOptions) => {
+        blockerOptions = options;
+        return blockerStatus === "blocked" ? { status: "blocked", proceed, reset } : { status: "idle", proceed: undefined, reset: undefined };
+    },
+}));
 const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 const DETAIL_TARGET = { to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: LIST_SEARCH, replace: true };
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
-}));
+
+// The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
+// capability is writable in both cases, so only the right permission key opens the controls.
+const render = (ui: ReactElement) => {
+    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    return renderWithStore(ui);
+};
 
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
 
@@ -56,9 +87,11 @@ function setShipment(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-    for (const mock of [createMutate, updateMutate, navigate, detailRefetch, shipmentRefetch]) mock.mockReset();
+    for (const mock of [createMutate, updateMutate, navigate, detailRefetch, shipmentRefetch, proceed, reset]) mock.mockReset();
     pending = false;
     writeGrant = true;
+    blockerOptions = null;
+    blockerStatus = "idle";
     setDetail();
     shipmentState = idle();
 });
@@ -133,30 +166,59 @@ describe("new shipment", () => {
         await waitFor(() => expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]));
     });
 
-    test("cancel of an untouched form goes to the originating PO detail without asking", () => {
+    test("Batal goes to the originating PO detail; the navigation blocker decides about a changed draft", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]);
         expect(createMutate).not.toHaveBeenCalled();
     });
+});
 
-    test("cancel of a changed form asks before discarding and stays when the user keeps editing", async () => {
+describe("leaving with a changed draft", () => {
+    test("any navigation (browser Back, sidebar link, Batal) is blocked once the draft changed, and the tab close warns", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(false);
         fill(/Metode/, "SEA");
-        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-        expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
-        expect(navigate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole("button", { name: "Batal", hidden: false }));
-        expect(navigate).not.toHaveBeenCalled();
-        expect(input(/Metode/).value).toBe("SEA");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(true);
     });
 
-    test("confirming the discard goes to the originating PO detail", async () => {
+    test("asks to discard when the router blocked a navigation, and keeps the draft when the user stays", () => {
+        blockerStatus = "blocked";
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Buang perubahan?")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "Batal" }).at(-1) as HTMLElement);
+        expect(reset).toHaveBeenCalledTimes(1);
+        expect(proceed).not.toHaveBeenCalled();
+    });
+
+    test("confirming the discard lets the blocked navigation proceed, and then nothing blocks any more", async () => {
+        blockerStatus = "blocked";
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fill(/Metode/, "SEA");
-        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Buang perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Buang perubahan" }));
+        await waitFor(() => expect(proceed).toHaveBeenCalledTimes(1));
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+    });
+
+    test("a successful save leaves without a question", async () => {
+        createMutate.mockImplementation((_variables, options) => options.onSuccess?.());
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        save();
         await waitFor(() => expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]));
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(false);
+    });
+
+    test("a read-only form never blocks", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
     });
 });
 
@@ -310,10 +372,12 @@ describe("stale save and explicit reload", () => {
     });
 
     const staleSave = async () => {
-        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         fill("ETA", "2026-12-01");
         save();
         await screen.findByText(STALE_TEXT);
+        // The query hands the refetched records to the page; the test double does it with a rerender.
+        return { propagate: () => view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />) };
     };
 
     test("keeps the input and blocks Simpan until the user reloads", async () => {
@@ -336,9 +400,15 @@ describe("stale save and explicit reload", () => {
 
     test("a successful reload fetches both records and starts from them directly", async () => {
         detailRefetch.mockResolvedValueOnce({ data: parseDetail() });
-        shipmentRefetch.mockResolvedValueOnce({ data: parseShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" }) });
-        await staleSave();
+        // The refetch also updates the live record that the page receives, as the query does.
+        shipmentRefetch.mockImplementationOnce(async () => {
+            setShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" });
+            return { data: parseShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" }) };
+        });
+        const { propagate } = await staleSave();
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(shipmentRefetch).toHaveBeenCalledTimes(1));
+        propagate();
         await waitFor(() => expect(input("ETA").value).toBe("2026-12-15"));
         expect(detailRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
         expect(shipmentRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
@@ -354,7 +424,7 @@ describe("stale save and explicit reload", () => {
     test("a failed reload keeps the form, the draft and the retry action instead of an error screen", async () => {
         detailRefetch.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
         shipmentRefetch.mockResolvedValue({ data: parseShipment() });
-        await staleSave();
+        const { propagate } = await staleSave();
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
         expect(await screen.findByText(/Data terbaru gagal dimuat/)).toBeTruthy();
         expect(input("ETA").value).toBe("2026-12-01");
@@ -362,16 +432,67 @@ describe("stale save and explicit reload", () => {
         expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
 
         detailRefetch.mockResolvedValueOnce({ data: parseDetail() });
-        shipmentRefetch.mockResolvedValueOnce({ data: parseShipment({ revision: 2 }) });
+        shipmentRefetch.mockImplementationOnce(async () => {
+            setShipment({ revision: 2 });
+            return { data: parseShipment({ revision: 2 }) };
+        });
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(shipmentRefetch).toHaveBeenCalledTimes(2));
+        propagate();
         await waitFor(() => expect(screen.queryByText(STALE_TEXT)).toBeNull());
     });
 
     test("keeps the form when a background refetch fails while cached data exists", async () => {
-        await staleSave();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
         detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
         shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
+        expect(input("ETA").value).toBe("2026-12-01");
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+
+    test("a first submit after a background refetch (same revision, changed data) still sends the revision the form opened with", async () => {
+        updateMutate.mockReset();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        setDetail({ items: [trackingItem({ remaining_to_ship_qty: 55 })] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, eta_date: "2026-12-01" } });
+    });
+
+    test("a newer live revision is a conflict: notice, blocked Simpan, kept draft, and no over-shipment hint from mixed data", async () => {
+        updateMutate.mockReset();
+        setDetail({ items: [trackingItem({ shipped_qty: 40, net_ordered_qty: 100 })] });
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("Kuantitas Bahan A", "90");
+        // Another user changed the allocation: the live totals no longer match the baseline allocation of this draft.
+        setShipment({ revision: 2 });
+        setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
+        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(input("Kuantitas Bahan A").value).toBe("90");
+        fireEvent.submit(form() as HTMLFormElement);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("fields are locked while Muat ulang runs and editable again when the reload fails", async () => {
+        let rejectReload: (error: Error) => void = () => undefined;
+        detailRefetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReload = reject; }));
+        shipmentRefetch.mockResolvedValue({ data: parseShipment() });
+        await staleSave();
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(true));
+        expect(input(/Metode/).matches(":disabled")).toBe(true);
+        expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
+        rejectReload(new ApiClientError(500, "Gagal"));
+        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(false));
         expect(input("ETA").value).toBe("2026-12-01");
     });
 });
@@ -386,12 +507,41 @@ describe("pending save", () => {
         expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    test("does not start a second command while one is pending", async () => {
+    test("does not start a command while one is pending, even with valid data", async () => {
         pending = true;
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.submit(form() as HTMLFormElement);
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("two submits of valid data in one render send one create until it settles, so two payloads never make two shipments", async () => {
+        let options: MutateOptions = {};
+        createMutate.mockImplementation((_variables, received) => { options = received; });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        const formElement = form() as HTMLFormElement;
+        fireEvent.submit(formElement);
+        fill("Kuantitas Bahan A", "6");
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(createMutate).toHaveBeenCalledTimes(1);
+        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
+        options.onSettled?.();
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(2));
+    });
+
+    test("an invalid submit releases the guard", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        save();
+        await screen.findByText("Metode transportasi wajib diisi");
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
     });
 });
 
@@ -522,6 +672,61 @@ describe("legacy PO without shipment data", () => {
     });
 });
 
+describe("terminal errors hide cached content and write controls (BR6, BR12)", () => {
+    test.each([401, 403, 404])("a %s refetch of the PO hides the form, the draft and Simpan although the cache holds data", (status) => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(status, "Ditolak") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(document.querySelector("form")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("a 404 refetch of the shipment hides the form although the cache holds the shipment", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(404, "Hilang") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+
+    test("a temporary failure keeps the form, with Simpan", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(503, "Sibuk") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+});
+
+describe("read-only summary shows the latest records (BR28)", () => {
+    test("renders the latest shipment and the remaining quantity from the live detail by item slug", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 60 })] });
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const items = () => within(screen.getByRole("region", { name: "Item pengiriman" }));
+        expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
+        expect(items().getByText("60")).toBeTruthy();
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
+        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("30 Des 2026")).toBeTruthy();
+        expect(items().getByText("45")).toBeTruthy();
+        expect(items().getByText("12,5")).toBeTruthy();
+    });
+
+    test("an unavailable remaining quantity stays unavailable", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: null })] });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("Tidak tersedia")).toBeTruthy();
+    });
+});
+
 describe("load states", () => {
     test("shows a skeleton while loading", () => {
         detailState = { isPending: true, isError: false, refetch: detailRefetch };
@@ -532,7 +737,7 @@ describe("load states", () => {
     test("explains a missing shipment without a retry", () => {
         shipmentState = { isPending: false, isError: true, error: new ApiClientError(404, "Not found"), refetch: shipmentRefetch };
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="missing" listSearch={LIST_SEARCH} />);
-        expect(screen.getByText("Pengiriman tidak ditemukan")).toBeTruthy();
+        expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
 

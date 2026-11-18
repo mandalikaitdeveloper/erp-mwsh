@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
-import { TRACKING_REVALIDATE, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, loadTrackingRoute, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -13,10 +13,11 @@ function TrackingDetailPage() {
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
     // The list search of the visit travels with the PO, so "Kembali ke daftar" restores tab, filters and page.
     validateSearch: parseTrackingSearch,
-    loader: ({ context, params }) => {
+    loader: async ({ context, params }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
-        return context.queryClient.query({ ...trackingQueries.detail(scope, params.poSlug), ...TRACKING_REVALIDATE });
+        const options = trackingQueries.detail(scope, params.poSlug, () => trackingAuthScopeFromStore(context.store));
+        await loadTrackingRoute(context.queryClient, options.queryKey, () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }));
     },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,

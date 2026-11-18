@@ -31,6 +31,31 @@ export function parseTrackingSearch(search: unknown): QueryPurchaseTrackingDTO {
     return QueryPurchaseTrackingSchema.parse(picked);
 }
 
+/**
+ * The text of the `search` parameter as it is written in the URL. The router reads a bare `?search=1e3` as the number
+ * 1000, and a long number loses digits. Its own links write text as JSON (`"PO-1"` in quotes), which round-trips, so
+ * only a link written by hand carries bare text. Returns undefined when the URL has no `search` parameter.
+ */
+export function rawSearchText(searchStr: string): string | undefined {
+    const value = new URLSearchParams(searchStr).get("search");
+    if (value === null) return undefined;
+    try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed === "string") return parsed;
+    } catch {
+        // Not JSON: the value is bare text.
+    }
+    return value;
+}
+
+/** The parsed search with the user's own search text from the URL, validated by the shared schema. */
+export function withRawSearch(parsed: QueryPurchaseTrackingDTO, searchStr: string): QueryPurchaseTrackingDTO {
+    const raw = rawSearchText(searchStr);
+    if (raw === undefined) return parsed;
+    const result = shape.search.safeParse(raw);
+    return { ...parsed, search: result.success ? result.data : undefined };
+}
+
 /** Search after the user picks a tab: the status of the previous tab is cleared and the list returns to page 1. */
 export function trackingSearchForTab(current: QueryPurchaseTrackingDTO, tab: QueryPurchaseTrackingDTO["tab"]): QueryPurchaseTrackingDTO {
     return { ...current, tab, status: tab === current.tab ? current.status : undefined, page: 1 };

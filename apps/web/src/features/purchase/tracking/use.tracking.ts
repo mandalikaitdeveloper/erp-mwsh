@@ -1,5 +1,7 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
+import { useStore } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
@@ -14,42 +16,77 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchaseTrackingKeys, trackingQueries } from "./tracking.queries";
-import { useTrackingAuthScope } from "./tracking-scope";
-import { trackingSearchForTab } from "./tracking-search";
+import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
+import { trackingSearchForTab, withRawSearch } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 // Every read is keyed by the authorization scope of the current identity (tracking-scope.ts) and stays idle without a session.
 
-export const useTrackingList = (query: QueryPurchaseTrackingDTO) => useQuery(trackingQueries.list(useTrackingAuthScope(), query));
+/** The scope of the current identity and a reader of it. A request validates the reader when it is dispatched. */
+function useScope() {
+    const scope = useTrackingAuthScope();
+    const store = useStore();
+    const current = useCallback(() => trackingAuthScopeFromStore(store), [store]);
+    return { scope, current };
+}
 
-export const useTrackingDetail = (poSlug: string) => useQuery(trackingQueries.detail(useTrackingAuthScope(), poSlug));
+export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
+    const { scope, current } = useScope();
+    return useQuery(trackingQueries.list(scope, query, current));
+};
 
-export const useTrackingShipments = (poSlug: string, query: QueryPurchaseTrackingShipmentDTO) =>
-    useQuery(trackingQueries.shipments(useTrackingAuthScope(), poSlug, query));
+export const useTrackingDetail = (poSlug: string) => {
+    const { scope, current } = useScope();
+    return useQuery(trackingQueries.detail(scope, poSlug, current));
+};
+
+export const useTrackingShipments = (poSlug: string, query: QueryPurchaseTrackingShipmentDTO) => {
+    const { scope, current } = useScope();
+    return useQuery(trackingQueries.shipments(scope, poSlug, query, current));
+};
 
 /** Reads one shipment. Without a slug (new shipment mode) the query stays idle. */
-export const useTrackingShipment = (poSlug: string, shipmentSlug: string | undefined) =>
-    useQuery(trackingQueries.shipment(useTrackingAuthScope(), poSlug, shipmentSlug));
+export const useTrackingShipment = (poSlug: string, shipmentSlug: string | undefined) => {
+    const { scope, current } = useScope();
+    return useQuery(trackingQueries.shipment(scope, poSlug, shipmentSlug, current));
+};
 
-export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingChangeDTO) =>
-    useQuery(trackingQueries.changes(useTrackingAuthScope(), poSlug, query));
+export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingChangeDTO) => {
+    const { scope, current } = useScope();
+    return useQuery(trackingQueries.changes(scope, poSlug, query, current));
+};
+
+const listRoute = getRouteApi("/(application)/purchase/tracking/");
 
 /**
- * URL state of the list report (FD04). Every filter change returns to page 1, a tab change also clears the status of
- * the other tab, and the search input is debounced into the URL and follows it on back and forward navigation.
+ * URL state of the list report (FD04). It reads the validated search of the list route and writes it back. Every
+ * change is applied to the router's latest search, never to a copy captured in an earlier render, so a debounced
+ * search cannot undo a filter chosen after it started. Every filter change returns to page 1, a tab change also clears
+ * the status of the other tab, and the search input is debounced into the URL and follows it on back and forward.
  */
-export function useTrackingTableState(query: QueryPurchaseTrackingDTO, navigate: (next: QueryPurchaseTrackingDTO) => void) {
-    const patch = useCallback((next: Partial<QueryPurchaseTrackingDTO>) => navigate({ ...query, page: 1, ...next }), [query, navigate]);
+export function useTrackingTableState() {
+    const router = useRouter();
+    const parsed = listRoute.useSearch();
+    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+    const query = useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+    const navigate = listRoute.useNavigate();
+    const go = useCallback(
+        (update: (previous: QueryPurchaseTrackingDTO) => QueryPurchaseTrackingDTO) => {
+            void navigate({ search: (previous) => update(withRawSearch(previous, router.state.location.searchStr)) });
+        },
+        [navigate, router],
+    );
+    const patch = useCallback((next: Partial<QueryPurchaseTrackingDTO>) => go((previous) => ({ ...previous, page: 1, ...next })), [go]);
     const commitSearch = useCallback((value: string) => patch({ search: value.trim() || undefined }), [patch]);
     const input = useDebouncedUrlInput(query.search ?? "", commitSearch);
-    const setTab = useCallback((tab: QueryPurchaseTrackingDTO["tab"]) => navigate(trackingSearchForTab(query, tab)), [query, navigate]);
-    const setPage = useCallback((page: number) => navigate({ ...query, page }), [query, navigate]);
+    const setTab = useCallback((tab: QueryPurchaseTrackingDTO["tab"]) => go((previous) => trackingSearchForTab(previous, tab)), [go]);
+    const setPage = useCallback((page: number) => go((previous) => ({ ...previous, page })), [go]);
     const reset = useCallback(() => {
         input.setValue("");
-        navigate({ tab: query.tab, page: 1, take: query.take });
-    }, [input, query.tab, query.take, navigate]);
-    return { patch, setTab, setPage, reset, search: input.value, setSearch: input.setValue };
+        go((previous) => ({ tab: previous.tab, page: 1, take: previous.take }));
+    }, [input, go]);
+    return { query, patch, setTab, setPage, reset, search: input.value, setSearch: input.setValue };
 }
 
 /**

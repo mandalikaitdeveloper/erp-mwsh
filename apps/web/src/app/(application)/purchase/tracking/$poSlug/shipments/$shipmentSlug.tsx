@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
-import { TRACKING_REVALIDATE, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, loadTrackingRoute, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -12,12 +12,16 @@ function EditShipmentPage() {
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug")({
     validateSearch: parseTrackingSearch,
-    loader: ({ context, params }) => {
+    // Both records load in parallel. The loader returns nothing: the router keeps no copy of the PO or the shipment.
+    loader: async ({ context, params }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
-        return Promise.all([
-            context.queryClient.query({ ...trackingQueries.detail(scope, params.poSlug), ...TRACKING_REVALIDATE }),
-            context.queryClient.query({ ...trackingQueries.shipment(scope, params.poSlug, params.shipmentSlug), ...TRACKING_REVALIDATE }),
+        const current = () => trackingAuthScopeFromStore(context.store);
+        const detail = trackingQueries.detail(scope, params.poSlug, current);
+        const shipment = trackingQueries.shipment(scope, params.poSlug, params.shipmentSlug, current);
+        await Promise.all([
+            loadTrackingRoute(context.queryClient, detail.queryKey, () => context.queryClient.query({ ...detail, ...TRACKING_REVALIDATE })),
+            loadTrackingRoute(context.queryClient, shipment.queryKey, () => context.queryClient.query({ ...shipment, ...TRACKING_REVALIDATE })),
         ]);
     },
     pendingComponent: TrackingRoutePending,

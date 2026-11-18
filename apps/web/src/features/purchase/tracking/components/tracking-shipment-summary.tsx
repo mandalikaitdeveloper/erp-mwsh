@@ -1,12 +1,17 @@
-import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { ResponsePurchaseTrackingItemDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { formatTrackingDate } from "../tracking-format";
+import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
 
-export type TrackingShipmentSummaryProps = { shipment: ResponsePurchaseTrackingShipmentDTO | null };
+export type TrackingShipmentSummaryProps = {
+    /** The latest shipment record, not the one the page opened with. */
+    shipment: ResponsePurchaseTrackingShipmentDTO | null;
+    /** The latest PO items: "Sisa Kirim" is read from them by item slug. */
+    items: readonly ResponsePurchaseTrackingItemDTO[];
+};
 
 /** Read-only view of a shipment: the values as text, not disabled controls. */
-export function TrackingShipmentSummary({ shipment }: TrackingShipmentSummaryProps) {
+export function TrackingShipmentSummary({ shipment, items }: TrackingShipmentSummaryProps) {
     if (shipment === null) {
         return <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p>;
     }
@@ -32,16 +37,21 @@ export function TrackingShipmentSummary({ shipment }: TrackingShipmentSummaryPro
                             <TableHead>Item PO</TableHead>
                             <TableHead>Kuantitas</TableHead>
                             <TableHead>Satuan</TableHead>
+                            <TableHead>Sisa Kirim</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {shipment.items.map((entry) => (
-                            <TableRow key={entry.po_item_slug}>
-                                <TableCell className="text-sm font-bold">{entry.rm_name}</TableCell>
-                                <TableCell className="tabular-nums">{formatQuantity(entry.quantity)}</TableCell>
-                                <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
-                            </TableRow>
-                        ))}
+                        {shipment.items.map((entry) => {
+                            const remaining = items.find((item) => item.slug === entry.po_item_slug)?.remaining_to_ship_qty;
+                            return (
+                                <TableRow key={entry.po_item_slug}>
+                                    <TableCell className="text-sm font-bold">{entry.rm_name}</TableCell>
+                                    <TableCell className="tabular-nums">{formatQuantity(entry.quantity)}</TableCell>
+                                    <TableCell className="text-sm">{entry.unit ?? "—"}</TableCell>
+                                    <TableCell className="tabular-nums">{remaining === undefined || remaining === null ? UNAVAILABLE : formatQuantity(remaining)}</TableCell>
+                                </TableRow>
+                            );
+                        })}
                     </TableBody>
                 </Table>
             </section>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { screen, fireEvent, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import {
     ResponsePurchaseTrackingChangeSchema,
     ResponsePurchaseTrackingDetailSchema,
@@ -9,6 +9,7 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { change, detail, shipment, total, trackingItem } from "./fixtures";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: () => void };
 const refetch = vi.fn();
@@ -29,17 +30,21 @@ vi.mock("@tanstack/react-router", () => ({
 const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 const reloadSpy = vi.fn();
 vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
-    TrackingProductionDialog: ({ item, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
-        <div role="dialog" aria-label="Progres Produksi">
+    TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
+        <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
             {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
             <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
         </div>
     ),
 }));
 let writeGrant = true;
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
-}));
+
+// The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
+// capability is writable in both cases, so only the right permission key opens the controls.
+const render = (ui: ReactElement) => {
+    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    return renderWithStore(ui);
+};
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 
@@ -432,5 +437,38 @@ describe("TrackingDetail change history", () => {
     test("has its own empty and retry states", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText("Belum ada perubahan tercatat")).toBeTruthy();
+    });
+});
+
+describe("TrackingDetail access and refresh failures", () => {
+    test.each([401, 403, 404])("hides the cached PO, journal and controls after a terminal %i", (status) => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(status, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("alert").textContent).toContain("PO tidak ditemukan atau Anda tidak memiliki akses");
+        expect(screen.queryByRole("region", { name: "Item PO" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Riwayat Perubahan" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("keeps the cached PO with a retry notice after a temporary failure", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(500, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("status").textContent).toContain("Data terbaru gagal dimuat");
+        expect(screen.getByRole("region", { name: "Item PO" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalled();
+    });
+
+    test("an account without the tracking write grant sees no write control even when the API allows writing", () => {
+        writeGrant = false;
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("link", { name: /Ubah pengiriman/ })).toBeNull();
+    });
+
+    test("the heading is the focus fallback", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("heading", { level: 1 }).hasAttribute("data-tracking-focus-fallback")).toBe(true);
     });
 });

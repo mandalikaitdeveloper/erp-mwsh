@@ -19,6 +19,7 @@ import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/componen
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
 import { formatNumber } from "@/lib/utils";
 import { useTrackingList, useTrackingTableState } from "../use.tracking";
+import { isTerminalTrackingError } from "../tracking-errors";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import {
@@ -54,15 +55,13 @@ function emptyText(search: QueryPurchaseTrackingDTO): string {
     return search.tab === "active" ? "Belum ada PO aktif" : "Belum ada riwayat PO";
 }
 
-export type TrackingListProps = {
-    search: QueryPurchaseTrackingDTO;
-    onSearchChange: (next: QueryPurchaseTrackingDTO) => void;
-};
-
-/** List report of Pelacakan PO. The URL search is the only list state; every control reports the next search. */
-export function TrackingList({ search, onSearchChange }: TrackingListProps) {
+/** List report of Pelacakan PO. The URL search is the only list state; `useTrackingTableState` reads and writes it. */
+export function TrackingList() {
+    const table = useTrackingTableState();
+    const search = table.query;
     const query = useTrackingList(search);
-    const table = useTrackingTableState(search, onSearchChange);
+    // A 401, 403 or 404 hides the cached rows; a temporary failure keeps them and suppresses the count.
+    const terminal = query.isError && isTerminalTrackingError(query.error);
     const statuses = search.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
     const showFollowUp = search.tab === "active";
     const filtered = Boolean(search.search || search.category || search.status || table.search);
@@ -148,21 +147,23 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
             <Card className="gap-0 py-0 shadow-none">
                 <CardHeader className="flex flex-col gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                     <h2 className="text-sm font-bold text-foreground">Daftar PO</h2>
-                    {query.data && !query.isError && (
+                    {query.data && !query.isError && !terminal && (
                         <span className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground" aria-live="polite">
                             {formatNumber(total)} hasil
                         </span>
                     )}
                 </CardHeader>
                 <CardContent className="p-4">
-                    {query.isError && query.data === undefined ? (
+                    {terminal || (query.isError && query.data === undefined) ? (
                         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                             <div className="flex flex-col items-start gap-2">
-                                <p className="text-sm font-bold">Daftar PO gagal dimuat</p>
-                                <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch(); }}>
-                                    <RefreshCw className={`size-4 ${query.isFetching ? "animate-spin" : ""}`} />Coba lagi
-                                </Button>
+                                <p className="text-sm font-bold">{terminal ? "Daftar PO tidak tersedia: akses dicabut atau sesi berakhir" : "Daftar PO gagal dimuat"}</p>
+                                {!terminal && (
+                                    <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch(); }}>
+                                        <RefreshCw className={`size-4 ${query.isFetching ? "animate-spin" : ""}`} />Coba lagi
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     ) : query.data === undefined ? (
@@ -172,10 +173,10 @@ export function TrackingList({ search, onSearchChange }: TrackingListProps) {
                     ) : (
                         <div className="flex flex-col gap-3">
                             {query.data.items.length > 0 && <TrackingDataTable tableId="purchase-tracking-list" columns={columns} data={query.data.items} getRowId={(row) => row.slug} />}
-                            {query.data.total === 0 && (
+                            {query.data.total === 0 && search.page <= totalPages && (
                                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">{emptyText(search)}</p>
                             )}
-                            {query.data.items.length === 0 && query.data.total > 0 && (
+                            {query.data.items.length === 0 && search.page > totalPages && (
                                 <div className="flex flex-col items-start gap-2 rounded-md border border-border bg-muted/50 p-4">
                                     <p className="text-sm text-muted-foreground">Halaman {search.page} di luar rentang hasil. Hasil tersedia sampai halaman {totalPages}.</p>
                                     <Button variant="outline" size="sm" onClick={() => table.setPage(1)}>Ke halaman 1</Button>

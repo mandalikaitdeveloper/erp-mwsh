@@ -180,11 +180,12 @@ describe("shipment form validation", () => {
     it("applies the shared allocation rules: blank and duplicate slugs and more than 100 items", () => {
         const blank = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "  ", quantity: "5" }] }));
         expect(blank.success).toBe(false);
-        expect(blank.error?.issues[0]?.path).toEqual(["items", 0, "po_item_slug"]);
+        // A slug has no control, so its problem lands on the list.
+        expect(blank.error?.issues[0]?.path).toEqual(["items"]);
 
         const duplicate = schema.safeParse(shipmentValues({ items: [{ po_item_slug: "a", quantity: "5" }, { po_item_slug: "a", quantity: "6" }] }));
         expect(duplicate.success).toBe(false);
-        expect(duplicate.error?.issues[0]).toMatchObject({ path: ["items", 1, "po_item_slug"], message: "Item PO tidak boleh duplikat dalam satu pengiriman" });
+        expect(duplicate.error?.issues[0]).toMatchObject({ path: ["items"], message: "Item PO tidak boleh duplikat dalam satu pengiriman" });
 
         const many = Array.from({ length: 101 }, (_unused, index) => ({ po_item_slug: `item-${index}`, quantity: "1" }));
         const tooMany = schema.safeParse(shipmentValues({ items: many }));

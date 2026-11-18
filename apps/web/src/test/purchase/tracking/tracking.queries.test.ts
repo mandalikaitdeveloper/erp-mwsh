@@ -10,7 +10,8 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
 }));
 
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
-import { TRACKING_PO_STALE_MS, purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_PO_STALE_MS, loadTrackingRoute, purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { ApiClientError } from "@/lib/api";
 
 const listMock = vi.mocked(trackingService.list);
 const detailMock = vi.mocked(trackingService.detail);
@@ -118,5 +119,55 @@ describe("trackingQueries", () => {
         await qc.query(trackingQueries.detail(SCOPE, "po-a"));
         expect(listMock).toHaveBeenCalledTimes(2);
         expect(detailMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("scope guard", () => {
+    it("does not call the service when the identity changed before dispatch", async () => {
+        const qc = new QueryClient();
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", () => OTHER), retry: false })).rejects.toMatchObject({ status: 401 });
+        expect(detailMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects a response that arrives after the identity changed and caches nothing", async () => {
+        let scope = SCOPE;
+        detailMock.mockImplementation(async () => {
+            scope = OTHER;
+            return { slug: "po-a" } as never;
+        });
+        const qc = new QueryClient();
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", () => scope), retry: false })).rejects.toMatchObject({ status: 401 });
+        expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toBeUndefined();
+    });
+
+    it("accepts a response while the identity is unchanged", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" } as never);
+        const qc = new QueryClient();
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a", () => SCOPE), retry: false });
+        expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toEqual({ slug: "po-a" });
+    });
+});
+
+describe("loadTrackingRoute", () => {
+    const key = purchaseTrackingKeys.detail(SCOPE, "po-a");
+
+    it("resolves with nothing when the load succeeds", async () => {
+        await expect(loadTrackingRoute(new QueryClient(), key, async () => ({ slug: "po-a" }))).resolves.toBeUndefined();
+    });
+
+    it("keeps the page on a temporary failure while data is cached", async () => {
+        const qc = new QueryClient();
+        qc.setQueryData(key, { slug: "po-a" });
+        await expect(loadTrackingRoute(qc, key, async () => { throw new ApiClientError(500, "x"); })).resolves.toBeUndefined();
+    });
+
+    it("fails on a temporary failure when nothing is cached", async () => {
+        await expect(loadTrackingRoute(new QueryClient(), key, async () => { throw new ApiClientError(500, "x"); })).rejects.toMatchObject({ status: 500 });
+    });
+
+    it.each([401, 403, 404])("fails on a terminal %i even when data is cached", async (status) => {
+        const qc = new QueryClient();
+        qc.setQueryData(key, { slug: "po-a" });
+        await expect(loadTrackingRoute(qc, key, async () => { throw new ApiClientError(status, "x"); })).rejects.toMatchObject({ status });
     });
 });

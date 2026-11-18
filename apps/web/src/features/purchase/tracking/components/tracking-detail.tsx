@@ -9,7 +9,7 @@ import type {
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiClientError } from "@/lib/api";
+import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
@@ -39,9 +39,12 @@ type DetailBodyProps = {
     listSearch: QueryPurchaseTrackingDTO;
     /** Refetches the detail. Rejects when the refetch fails. */
     reload: () => Promise<ResponsePurchaseTrackingDetailDTO>;
+    /** A temporary failure of the last refetch: the cached detail stays, with a retry. */
+    refreshFailed: boolean;
+    onRetry: () => void;
 };
 
-function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
@@ -67,9 +70,17 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
         <div className="flex w-full flex-col gap-5">
             <BackToList listSearch={listSearch} />
 
+            {refreshFailed && (
+                <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+                    <span>Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.</span>
+                    <Button type="button" variant="outline" size="sm" onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>
+                </div>
+            )}
+
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">{detail.po_number ?? detail.slug} · Pelacakan PO</h1>
+                    {/* The stable place where focus lands when the control that opened a dialog is gone. */}
+                    <h1 tabIndex={-1} data-tracking-focus-fallback className="text-2xl font-bold tracking-tight text-foreground outline-none">{detail.po_number ?? detail.slug} · Pelacakan PO</h1>
                     {!writable && <p className="mt-1 text-sm text-muted-foreground">Hanya baca</p>}
                     {writable && mode === "CORRECTION" && <p className="mt-1 text-sm text-muted-foreground">PO sudah selesai. Perubahan membutuhkan alasan koreksi.</p>}
                 </div>
@@ -122,6 +133,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload }: DetailBodyPr
                     onOpenChange={(open) => { if (!open) setEditing(null); }}
                     poSlug={poSlug}
                     item={editing.item}
+                    liveItem={detail.items.find((candidate) => candidate.slug === editing.item.slug) ?? null}
                     capabilities={detail.capabilities}
                     onReload={reloadItem}
                     restoreFocusTo={editing.opener}
@@ -136,17 +148,18 @@ export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTra
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
     const query = useTrackingDetail(poSlug);
 
-    // A failed refetch keeps the cached detail on screen, so an open form is never replaced by an error screen.
-    if (query.data === undefined) {
-        if (!query.isError) return <div role="status" aria-label="Memuat detail PO" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
-        const missing = query.error instanceof ApiClientError && (query.error.status === 404 || query.error.status === 403);
+    // A 401, 403 or 404 ends access: the cached PO and every control leave the screen, whatever the cache still holds.
+    // A temporary failure keeps the cached detail and an open form, with a retry notice.
+    const terminal = query.isError && isTerminalTrackingError(query.error);
+    if (terminal || query.data === undefined) {
+        if (!terminal && !query.isError) return <div role="status" aria-label="Memuat detail PO" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
         return (
             <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                 <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                 <div className="flex flex-col items-start gap-2">
-                    <p className="text-sm font-bold">{missing ? "PO tidak ditemukan atau Anda tidak memiliki akses" : "Detail PO gagal dimuat"}</p>
+                    <p className="text-sm font-bold">{terminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"}</p>
                     <div className="flex gap-2">
-                        {!missing && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
+                        {!terminal && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
                         <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
                     </div>
                 </div>
@@ -160,5 +173,14 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
         return result.data;
     };
 
-    return <TrackingDetailBody poSlug={poSlug} detail={query.data} listSearch={listSearch} reload={reload} />;
+    return (
+        <TrackingDetailBody
+            poSlug={poSlug}
+            detail={query.data}
+            listSearch={listSearch}
+            reload={reload}
+            refreshFailed={query.isError}
+            onRetry={() => { void query.refetch(); }}
+        />
+    );
 }

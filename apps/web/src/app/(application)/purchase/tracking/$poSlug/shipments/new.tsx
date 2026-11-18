@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
-import { TRACKING_REVALIDATE, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, loadTrackingRoute, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -12,10 +12,11 @@ function NewShipmentPage() {
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/shipments/new")({
     validateSearch: parseTrackingSearch,
-    loader: ({ context, params }) => {
+    loader: async ({ context, params }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
-        return context.queryClient.query({ ...trackingQueries.detail(scope, params.poSlug), ...TRACKING_REVALIDATE });
+        const options = trackingQueries.detail(scope, params.poSlug, () => trackingAuthScopeFromStore(context.store));
+        await loadTrackingRoute(context.queryClient, options.queryKey, () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }));
     },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,

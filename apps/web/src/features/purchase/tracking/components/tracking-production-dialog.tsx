@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiErrorCode } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingProduction } from "../use.tracking";
-import { useTrackingWriteAccess } from "../tracking-access";
+import { Can } from "@/components/auth/can";
+import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import { formatTrackingDate } from "../tracking-format";
 import {
@@ -45,6 +46,8 @@ export type TrackingProductionDialogProps = {
     poSlug: string;
     /** The item as shown when the dialog opened. Its revision and saved values stay the base until a reload succeeds. */
     item: ResponsePurchaseTrackingItemDTO;
+    /** The same item in the latest detail, or null when it is gone. It decides whether this save is still allowed. */
+    liveItem: ResponsePurchaseTrackingItemDTO | null;
     /** Live capabilities of the PO: they can change while the dialog is open (completed, cancelled, grant removed). */
     capabilities: ResponsePurchaseTrackingDetailDTO["capabilities"];
     /** Refetches the detail and returns the fresh item. Rejects when the refetch fails. */
@@ -70,11 +73,15 @@ function SavedProduction({ item }: SavedProductionProps) {
     );
 }
 
-export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, capabilities, onReload, restoreFocusTo = null }: TrackingProductionDialogProps) {
+export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liveItem, capabilities, onReload, restoreFocusTo = null }: TrackingProductionDialogProps) {
     const save = useFormTrackingProduction();
     const notify = useSetAtom(setNotificationAtom);
-    const writable = useTrackingWriteAccess(capabilities);
+    const hasWriteAccess = useTrackingWriteAccess(capabilities);
     const correction = capabilities.mode === "CORRECTION";
+    // An active PO takes a first progress record. A completed PO only corrects a record that the latest detail holds,
+    // so a dialog opened for an item without progress turns read-only when the PO completes.
+    const writable = hasWriteAccess && (capabilities.mode === "EDIT" || (correction && liveItem?.production != null));
+    const submitting = useRef(false);
     // The base of this edit: the revision a save is sent against and the values the form started from.
     const [base, setBase] = useState(item);
     const [stale, setStale] = useState(false);
@@ -87,11 +94,15 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
         defaultValues: productionFormDefaults(base.production),
     });
 
-    const submit = form.handleSubmit((values) => {
-        if (!writable || locked || stale) return;
+    const send = (values: ProductionFormValues) => {
+        if (!writable || locked || stale) {
+            submitting.current = false;
+            return;
+        }
         save.mutate(
             { poSlug, poItemSlug: base.slug, body: productionFormToRequest(values, base.production?.revision ?? 0) },
             {
+                onSettled: () => { submitting.current = false; },
                 onSuccess: () => {
                     notify({ title: "Pelacakan PO", message: `Progres produksi ${base.rm.name} disimpan.` });
                     onOpenChange(false);
@@ -105,7 +116,15 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
                 },
             },
         );
-    });
+    };
+
+    // The guard is a ref, set before the asynchronous validation: two quick submits in one render cannot both pass.
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        if (submitting.current || locked || stale || !writable) return;
+        submitting.current = true;
+        void form.handleSubmit(send, () => { submitting.current = false; })(event);
+    };
 
     // Explicit reload: the fresh record replaces the base and the form only when the refetch succeeds. A failure keeps
     // the draft, the base revision and the retry action.
@@ -139,9 +158,12 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
             <DialogContent
                 className="max-h-[90vh] max-w-lg overflow-y-auto"
                 onCloseAutoFocus={(event) => {
-                    if (restoreFocusTo === null) return;
+                    // The opener can leave the page while the dialog is open (the PO turned read-only): focus then
+                    // goes to the stable heading of the detail instead of a node that is no longer there.
+                    const target = restoreFocusTo?.isConnected ? restoreFocusTo : document.querySelector<HTMLElement>("[data-tracking-focus-fallback]");
+                    if (target === null) return;
                     event.preventDefault();
-                    restoreFocusTo.focus();
+                    target.focus();
                 }}
             >
                 <DialogHeader className="flex flex-row items-center gap-3">
@@ -158,7 +180,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
                             PO ini tidak dapat diubah lagi atau Anda tidak memiliki izin tulis. Progres hanya dapat dilihat.
                         </p>
                         <SavedProduction item={base} />
-                        <div className="flex justify-end"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Tutup</Button></div>
+                        <div className="flex justify-end"><Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Tutup</Button></div>
                     </div>
                 ) : (
                     <>
@@ -217,8 +239,10 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, cap
                             {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
                             <div className="flex items-center justify-end gap-2">
-                                <Button type="button" variant="outline" disabled={locked} onClick={() => onOpenChange(false)}>Batal</Button>
-                                <Button type="submit" variant="success" disabled={locked || reloading || stale}>{locked ? "Menyimpan..." : "Simpan"}</Button>
+                                <Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Batal</Button>
+                                <Can perm={TRACKING_WRITE}>
+                                    <Button type="submit" variant="success" disabled={locked || reloading || stale}>{locked ? "Menyimpan..." : "Simpan"}</Button>
+                                </Can>
                             </div>
                         </Form>
                     </>

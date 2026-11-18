@@ -50,6 +50,9 @@ export function useTrackingScopeCleanup(): void {
     const queryClient = useQueryClient();
     const scope = useTrackingAuthScope();
     useEffect(() => {
-        queryClient.removeQueries({ queryKey: [ROOT], predicate: (query) => query.queryKey[1] !== scope });
+        const otherScope = (query: { queryKey: readonly unknown[] }) => query.queryKey[1] !== scope;
+        // Cancel first: an in-flight request of the earlier identity stops, then its rows leave the cache.
+        void queryClient.cancelQueries({ queryKey: [ROOT], predicate: otherScope });
+        queryClient.removeQueries({ queryKey: [ROOT], predicate: otherScope });
     }, [queryClient, scope]);
 }

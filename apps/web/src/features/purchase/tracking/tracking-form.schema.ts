@@ -136,9 +136,11 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
                     const position = issue.path[0];
                     const row = typeof position === "number" ? valid[position]?.row : undefined;
                     const field = issue.path[1];
+                    // A quantity problem belongs to its row. A slug problem (blank, duplicate) has no control: the user
+                    // never types a slug, so the list-level message explains why the save stopped.
                     ctx.addIssue({
                         code: "custom",
-                        path: row === undefined ? ["items"] : ["items", row, field === "quantity" ? "quantity" : "po_item_slug"],
+                        path: row !== undefined && field === "quantity" ? ["items", row, "quantity"] : ["items"],
                         message: issue.message,
                     });
                 }

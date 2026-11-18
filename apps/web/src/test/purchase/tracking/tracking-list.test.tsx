@@ -4,12 +4,17 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ResponsePurchaseTrackingRowSchema } from "@erp/shared/purchase/tracking/tracking.schema";
+import { ApiClientError } from "@/lib/api";
 import { row } from "./fixtures";
 
 const refetch = vi.fn();
-let state: { data?: unknown; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
+let state: { data?: unknown; error?: unknown; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
 
-// Only the query is faked; the URL-state hook (debounced search, page reset) is the real one.
+// The router is a double: the route API serves the URL search and a navigation runs its updater against it, so the
+// URL-state hook (debounced search, page reset) is the real one. `navigated` records the resulting search.
+const router = vi.hoisted(() => ({ search: {} as Record<string, unknown>, navigated: null as unknown }));
+
+// Only the query is faked.
 vi.mock("@/features/purchase/tracking/use.tracking", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/purchase/tracking/use.tracking")>()),
     useTrackingList: () => state,
@@ -18,7 +23,19 @@ vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to, params, search }: { children: ReactNode; to?: string; params?: { poSlug?: string }; search?: unknown }) => (
         <a href="#" data-to={to} data-slug={params?.poSlug} data-search={JSON.stringify(search)}>{children}</a>
     ),
+    getRouteApi: () => ({
+        useSearch: () => router.search,
+        useNavigate: () => (options: { search: (previous: Record<string, unknown>) => Record<string, unknown> }) => {
+            const next = options.search(router.search);
+            router.navigated = next;
+            onSearchChange(next);
+            return Promise.resolve();
+        },
+    }),
+    useRouter: () => ({ state: { location: { searchStr: "" } } }),
+    useRouterState: ({ select }: { select: (value: { location: { searchStr: string } }) => unknown }) => select({ location: { searchStr: "" } }),
 }));
+let onSearchChange: (search: unknown) => void = () => undefined;
 
 import { TrackingList } from "@/features/purchase/tracking/components/tracking-list";
 
@@ -29,12 +46,16 @@ const page = (items: ReturnType<typeof parse>[], total = items.length, query: Pa
 const ACTIVE: QueryPurchaseTrackingDTO = { tab: "active", page: 1, take: 25 };
 const HISTORY: QueryPurchaseTrackingDTO = { tab: "history", page: 1, take: 25 };
 
-function renderList(search: QueryPurchaseTrackingDTO, onSearchChange = vi.fn()) {
-    render(<TrackingList search={search} onSearchChange={onSearchChange} />);
-    return onSearchChange;
+function renderList(search: QueryPurchaseTrackingDTO) {
+    const spy = vi.fn();
+    onSearchChange = spy;
+    router.search = { ...search };
+    render(<TrackingList />);
+    return spy;
 }
 
 beforeEach(() => {
+    onSearchChange = () => undefined;
     refetch.mockReset();
     state = { data: page([parse()]), isPending: false, isError: false, isFetching: false, refetch };
 });
@@ -117,9 +138,11 @@ describe("TrackingList URL state", () => {
     });
 
     test("the search input follows the URL when the user navigates back or forward", () => {
-        const view = render(<TrackingList search={{ ...ACTIVE, search: "lama" }} onSearchChange={vi.fn()} />);
+        router.search = { ...ACTIVE, search: "lama" };
+        const view = render(<TrackingList />);
         expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("lama");
-        view.rerender(<TrackingList search={{ ...ACTIVE, search: "baru" }} onSearchChange={vi.fn()} />);
+        router.search = { ...ACTIVE, search: "baru" };
+        view.rerender(<TrackingList />);
         expect((screen.getByLabelText("Cari nomor PO") as HTMLInputElement).value).toBe("baru");
     });
 
@@ -182,13 +205,24 @@ describe("TrackingList paging", () => {
     });
 
     test("keeps the rows when a background refetch fails and only shows the error when there is nothing to show", () => {
-        state = { ...state, isError: true };
-        const view = render(<TrackingList search={ACTIVE} onSearchChange={vi.fn()} />);
+        state = { ...state, isError: true, error: new ApiClientError(500, "x", null) };
+        router.search = { ...ACTIVE };
+        const view = render(<TrackingList />);
         expect(screen.getByRole("link", { name: "PO-202611-0001" })).toBeTruthy();
         expect(screen.queryByText("Daftar PO gagal dimuat")).toBeNull();
+        expect(screen.queryByText(/hasil$/)).toBeNull();
         state = { ...state, data: undefined, isPending: false };
-        view.rerender(<TrackingList search={ACTIVE} onSearchChange={vi.fn()} />);
+        view.rerender(<TrackingList />);
         expect(screen.getByText("Daftar PO gagal dimuat")).toBeTruthy();
+    });
+
+    test.each([401, 403, 404])("hides the cached rows and the count after a terminal %i", (status) => {
+        state = { ...state, isError: true, error: new ApiClientError(status, "x", null) };
+        renderList(ACTIVE);
+        expect(screen.queryByRole("link", { name: "PO-202611-0001" })).toBeNull();
+        expect(screen.queryByText(/hasil$/)).toBeNull();
+        expect(screen.getByRole("alert").textContent).toContain("Daftar PO tidak tersedia");
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
 
     test("shows the result count", () => {

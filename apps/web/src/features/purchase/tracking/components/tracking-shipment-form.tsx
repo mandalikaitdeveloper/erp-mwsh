@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useRef, useState, type FormEvent } from "react";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -17,10 +17,12 @@ import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingShipment, useTrackingDetail, useTrackingShipment } from "../use.tracking";
-import { useTrackingWriteAccess } from "../tracking-access";
+import { Can } from "@/components/auth/can";
+import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
+import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
     overShippedItemSlugs,
@@ -56,8 +58,10 @@ type BodyProps = {
 
 function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload }: BodyProps) {
     const navigate = useNavigate();
-    const [confirmLeave, setConfirmLeave] = useState(false);
     const { create, update } = useFormTrackingShipment();
+    const submitting = useRef(false);
+    // Set when the user chose to leave: after a successful save, or through the discard confirmation.
+    const allowLeave = useRef(false);
     const notify = useSetAtom(setNotificationAtom);
     // The base of this edit: the shipment revision a save is sent against and the items the rows were built from.
     // It changes only after a successful explicit reload, never because a background refetch brought newer data.
@@ -73,10 +77,16 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     const readOnly = !writable || (isNew && mode !== "EDIT");
     const correction = mode === "CORRECTION";
     const saving = create.isPending || update.isPending;
-    const locked = saving || readOnly;
+    // The live shipment moved to a newer revision than the one this draft was built on (another user saved). That is a
+    // conflict: the draft stays, Simpan is blocked, and only an explicit reload recalculates against the new data.
+    const liveConflict = base.shipment !== null && shipment !== null && shipment.revision !== base.shipment.revision;
+    const isStale = stale || liveConflict;
+    const locked = saving || readOnly || reloading;
 
     const resolver: Resolver<ShipmentFormValues> = (values, context, options) => {
-        const requireReason = correction || overShippedItemSlugs(values, detail.items, base.shipment).length > 0;
+        // The over-shipment hint mixes live PO totals with the allocation of the base revision. During a conflict the
+        // two disagree, so the hint stays off until the reload.
+        const requireReason = correction || (!isStale && overShippedItemSlugs(values, detail.items, base.shipment).length > 0);
         return zodResolver(shipmentFormSchema({ requireReason }))(values, context, options);
     };
     const form = useForm<ShipmentFormValues>({ resolver, defaultValues: shipmentFormDefaults(base.shipment, base.detail.items) });
@@ -84,8 +94,17 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     // Read during render: the form only tracks a flag that is read here.
     const isDirty = form.formState.isDirty;
     const watched = form.watch();
-    const overShipped = overShippedItemSlugs(watched, detail.items, base.shipment);
+    const overShipped = isStale ? [] : overShippedItemSlugs(watched, detail.items, base.shipment);
     const reasonRequired = correction || overShipped.length > 0;
+
+    // Leaving with a changed draft (Batal, the browser Back button, a sidebar link, closing the tab) asks first.
+    const dirtyRef = useRef(false);
+    dirtyRef.current = isDirty && !readOnly;
+    const blocker = useBlocker({
+        shouldBlockFn: () => dirtyRef.current && !allowLeave.current,
+        enableBeforeUnload: () => dirtyRef.current && !allowLeave.current,
+        withResolver: true,
+    });
     // An error on the whole item list is stored under `root` when the rows register their own fields.
     const itemsErrors = form.formState.errors.items;
     const itemsError = itemsErrors?.message ?? itemsErrors?.root?.message;
@@ -94,11 +113,8 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     const goToDetail = () => { void navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug }, search: listSearch, replace: true }); };
     const done = (message: string) => {
         notify({ title: "Pelacakan PO", message });
+        allowLeave.current = true;
         goToDetail();
-    };
-    const cancel = () => {
-        if (isDirty && !readOnly) setConfirmLeave(true);
-        else goToDetail();
     };
     const fail = (error: ApiClientError, submittedSlugs: readonly string[]) => {
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
@@ -108,21 +124,36 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
         applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items")));
     };
 
-    const submit = form.handleSubmit((values) => {
-        if (locked || stale) return;
+    const send = (values: ShipmentFormValues) => {
+        if (locked || isStale) {
+            submitting.current = false;
+            return;
+        }
+        // The guard is released when the request settles, not when validation ends.
+        const settle = { onSettled: () => { submitting.current = false; } };
         if (base.shipment === null) {
             const body = shipmentFormToCreateRequest(values);
-            create.mutate({ poSlug, body }, { onSuccess: () => done("Pengiriman ditambahkan."), onError: (error) => fail(error, body.items.map((entry) => entry.po_item_slug)) });
+            create.mutate({ poSlug, body }, { ...settle, onSuccess: () => done("Pengiriman ditambahkan."), onError: (error) => fail(error, body.items.map((entry) => entry.po_item_slug)) });
             return;
         }
         const body = shipmentFormToUpdateRequest(values, base.shipment);
         if (body === null) {
             form.setError("root", { message: "Minimal satu data pengiriman harus diubah" });
+            submitting.current = false;
             return;
         }
         const slug = base.shipment.slug;
-        update.mutate({ poSlug, shipmentSlug: slug, body }, { onSuccess: () => done("Pengiriman disimpan."), onError: (error) => fail(error, (body.items ?? []).map((entry) => entry.po_item_slug)) });
-    });
+        update.mutate({ poSlug, shipmentSlug: slug, body }, { ...settle, onSuccess: () => done("Pengiriman disimpan."), onError: (error) => fail(error, (body.items ?? []).map((entry) => entry.po_item_slug)) });
+    };
+
+    // The guard is a ref, set before the asynchronous validation: two quick submits in one render cannot both pass, and
+    // a create cannot be sent twice with two different payloads (two keys, two shipments).
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        if (submitting.current || locked || isStale) return;
+        submitting.current = true;
+        void form.handleSubmit(send, () => { submitting.current = false; })(event);
+    };
 
     // Explicit reload: the fresh records replace the base and the form only when every refetch succeeds. A failure keeps
     // the draft, the base revision and the retry action.
@@ -150,11 +181,11 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                 </p>
             </div>
 
-            {stale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
+            {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
             {readOnly ? (
                 <div className="flex flex-col gap-5">
-                    <TrackingShipmentSummary shipment={base.shipment} />
+                    <TrackingShipmentSummary shipment={shipment} items={detail.items} />
                     <div className="flex justify-end"><Button type="button" variant="outline" onClick={goToDetail}>Kembali</Button></div>
                 </div>
             ) : (
@@ -204,20 +235,22 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
                     <div className="flex items-center justify-end gap-2">
-                        <Button type="button" variant="outline" disabled={saving} onClick={cancel}>Batal</Button>
-                        <Button type="submit" variant="success" disabled={saving || reloading || stale}>{saving ? "Menyimpan..." : "Simpan"}</Button>
+                        <Button type="button" variant="outline" disabled={saving} onClick={goToDetail}>Batal</Button>
+                        <Can perm={TRACKING_WRITE}>
+                            <Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button>
+                        </Can>
                     </div>
                 </Form>
             )}
 
             <ConfirmDialog
-                open={confirmLeave}
-                onOpenChange={setConfirmLeave}
+                open={blocker.status === "blocked"}
+                onOpenChange={(open) => { if (!open && !allowLeave.current) blocker.reset?.(); }}
                 title="Buang perubahan?"
                 description="Isian yang belum disimpan akan hilang."
                 confirmLabel="Buang perubahan"
                 variant="destructive"
-                onConfirm={goToDetail}
+                onConfirm={() => { allowLeave.current = true; blocker.proceed?.(); }}
             />
         </div>
     );
@@ -241,19 +274,21 @@ function LoadError({ message, onRetry }: LoadErrorProps) {
 
 export type TrackingShipmentFormProps = { poSlug: string; shipmentSlug?: string; listSearch: QueryPurchaseTrackingDTO };
 
-const isMissing = (error: unknown): boolean => error instanceof ApiClientError && (error.status === 404 || error.status === 403);
-
 /** Shipment page: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from the PO capabilities. */
 export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: TrackingShipmentFormProps) {
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
 
-    // A failed refetch keeps the cached record. The error screen replaces the form only when there is nothing to show.
-    if (detail.data === undefined && detail.isError) {
-        return <LoadError message={isMissing(detail.error) ? "PO tidak ditemukan atau Anda tidak memiliki akses" : "Detail PO gagal dimuat"} onRetry={isMissing(detail.error) ? undefined : () => { void detail.refetch(); }} />;
+    // A 401, 403 or 404 ends access: the form, its draft and every write control leave the screen, whatever the cache
+    // still holds. A temporary failure keeps the cached records and the open form; the error screen replaces the form
+    // only when there is nothing to show.
+    const detailTerminal = detail.isError && isTerminalTrackingError(detail.error);
+    if (detailTerminal || (detail.data === undefined && detail.isError)) {
+        return <LoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} onRetry={detailTerminal ? undefined : () => { void detail.refetch(); }} />;
     }
-    if (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError) {
-        return <LoadError message={isMissing(shipment.error) ? "Pengiriman tidak ditemukan" : "Pengiriman gagal dimuat"} onRetry={isMissing(shipment.error) ? undefined : () => { void shipment.refetch(); }} />;
+    const shipmentTerminal = shipmentSlug !== undefined && shipment.isError && isTerminalTrackingError(shipment.error);
+    if (shipmentTerminal || (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError)) {
+        return <LoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch(); }} />;
     }
     if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <Loading />;
 

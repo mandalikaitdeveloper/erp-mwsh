@@ -1,22 +1,31 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { ResponsePurchaseTrackingItemSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { trackingItem } from "./fixtures";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
-type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void };
+type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
 const mutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 let pending = false;
 let writeGrant = true;
 
+// Like TanStack Query: when a request ends in success or error, `onSettled` runs after it.
+const settleLikeQuery = (variables: unknown, options: MutateOptions) => {
+    let finished = false;
+    mutate(variables, {
+        ...options,
+        onSuccess: () => { finished = true; options.onSuccess?.(); },
+        onError: (error) => { finished = true; options.onError?.(error); },
+    });
+    if (finished) options.onSettled?.();
+};
+
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
-    useFormTrackingProduction: () => ({ mutate, isPending: pending }),
+    useFormTrackingProduction: () => ({ mutate: settleLikeQuery, isPending: pending }),
 }));
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ perms: [], isSuperAdmin: false, has: () => writeGrant, hasAny: () => writeGrant, hasAll: () => writeGrant }),
-}));
 
 import { TrackingProductionDialog, type TrackingProductionDialogProps } from "@/features/purchase/tracking/components/tracking-production-dialog";
 
@@ -29,9 +38,15 @@ const STALE = new ApiClientError(409, "Stale", { success: false, code: "STALE_VE
 const stale = () => mutate.mockImplementation((_variables, options) => options.onError?.(STALE));
 
 function props(overrides: Partial<TrackingProductionDialogProps> = {}): TrackingProductionDialogProps {
-    return { open: true, onOpenChange, poSlug: "po-a", item: item(), capabilities: EDIT, onReload, ...overrides };
+    const base = overrides.item ?? item();
+    return { open: true, onOpenChange, poSlug: "po-a", item: base, liveItem: base, capabilities: EDIT, onReload, ...overrides };
 }
-const renderDialog = (overrides: Partial<TrackingProductionDialogProps> = {}) => render(<TrackingProductionDialog {...props(overrides)} />);
+// The permission store is the real one. `writeGrant` decides whether the signed-in account holds tracking write; the
+// API capability stays writable in both cases, so only the right permission key opens the controls.
+const renderDialog = (overrides: Partial<TrackingProductionDialogProps> = {}) => {
+    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    return render(<TrackingProductionDialog {...props(overrides)} />);
+};
 const field = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 const STALE_TEXT = "Data sudah berubah. Muat ulang sebelum menyimpan lagi.";
@@ -286,9 +301,118 @@ describe("form layout and controls", () => {
     test("returns focus to the button that opened the dialog when it closes", async () => {
         const opener = document.createElement("button");
         document.body.appendChild(opener);
+        signInWith(WRITER_PERMISSIONS);
         const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />);
         view.rerender(<TrackingProductionDialog {...props({ restoreFocusTo: opener, open: false })} />);
         await waitFor(() => expect(document.activeElement).toBe(opener));
         opener.remove();
+    });
+
+    test("focuses the stable heading of the detail when the opener left the page (capability changed)", async () => {
+        const opener = document.createElement("button");
+        const heading = document.createElement("h1");
+        heading.tabIndex = -1;
+        heading.setAttribute("data-tracking-focus-fallback", "");
+        document.body.append(opener, heading);
+        signInWith(WRITER_PERMISSIONS);
+        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />);
+        opener.remove();
+        view.rerender(<TrackingProductionDialog {...props({ restoreFocusTo: opener, open: false })} />);
+        await waitFor(() => expect(document.activeElement).toBe(heading));
+        heading.remove();
+    });
+});
+
+describe("eligibility of the latest item", () => {
+    test("a dialog opened for an item without progress turns read-only when the PO completes (AC8, BR20)", async () => {
+        const first = item({ production: null });
+        const view = renderDialog({ item: first, liveItem: first });
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        view.rerender(<TrackingProductionDialog {...props({ item: first, liveItem: first, capabilities: { mode: "CORRECTION", can_write: true } })} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
+        expect(screen.getByText("Belum ada progres produksi.")).toBeTruthy();
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
+    test("a completed PO keeps the form for an item whose latest detail holds progress, with the opening revision", async () => {
+        const first = item({ production: null });
+        const live = item();
+        const view = renderDialog({ item: first, liveItem: first });
+        view.rerender(<TrackingProductionDialog {...props({ item: first, liveItem: live, capabilities: { mode: "CORRECTION", can_write: true } })} />);
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Koreksi" } });
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 0 } });
+    });
+
+    test("a completed PO whose item is gone from the latest detail is read-only", () => {
+        const first = item();
+        const view = renderDialog({ item: first, liveItem: first });
+        view.rerender(<TrackingProductionDialog {...props({ item: first, liveItem: null, capabilities: { mode: "CORRECTION", can_write: true } })} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+});
+
+describe("closing and double submit", () => {
+    test("Tutup of the read-only view is disabled while a save is pending and does not close", () => {
+        pending = true;
+        renderDialog({ capabilities: { mode: "READ_ONLY", can_write: false } });
+        const close = screen.getByRole("button", { name: "Tutup" }) as HTMLButtonElement;
+        expect(close.disabled).toBe(true);
+        fireEvent.click(close);
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("Tutup of the read-only view closes when nothing is pending", () => {
+        renderDialog({ capabilities: { mode: "READ_ONLY", can_write: false } });
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("two submits in one render send one command until the first settles", async () => {
+        let options: { onSettled?: () => void } = {};
+        mutate.mockImplementation((_variables, received) => { options = received as { onSettled?: () => void }; });
+        renderDialog();
+        const formElement = screen.getByRole("dialog").querySelector("form") as HTMLFormElement;
+        fireEvent.submit(formElement);
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(mutate).toHaveBeenCalledTimes(1);
+        options.onSettled?.();
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+    });
+
+    test("an invalid submit releases the guard so the user can correct and send again", async () => {
+        renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
+        save();
+        await screen.findByText("Alasan koreksi wajib diisi");
+        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Koreksi" } });
+        save();
+        await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("permission keys (real store)", () => {
+    test("an account with tracking read and a category read but no write grant gets no Simpan although the API says writable", () => {
+        signInWith(READER_PERMISSIONS);
+        render(<TrackingProductionDialog {...props()} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
+    });
+
+    test("only the tracking write grant opens the form: the same account with it gets Simpan", () => {
+        signInWith(WRITER_PERMISSIONS);
+        render(<TrackingProductionDialog {...props()} />);
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+
+    test("a system account without explicit grants may write", () => {
+        signInWith([], { is_system: true });
+        render(<TrackingProductionDialog {...props()} />);
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 });

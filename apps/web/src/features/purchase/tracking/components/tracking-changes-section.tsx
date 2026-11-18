@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatWib } from "@/lib/utils";
 import { useTrackingChanges } from "../use.tracking";
+import { isTerminalTrackingError } from "../tracking-errors";
 import { describeTrackingChange, type TrackingChangeLabels } from "../tracking-change";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
@@ -22,6 +23,8 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     const [page, setPage] = useState(1);
     const query = useTrackingChanges(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
+    // A terminal error hides the cached journal; a temporary one keeps it.
+    const terminal = query.isError && isTerminalTrackingError(query.error);
 
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingChangeDTO>[]>(
         () => [
@@ -58,12 +61,12 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     return (
         <section aria-label="Riwayat Perubahan" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Riwayat Perubahan</h2>
-            {query.isError && query.data === undefined ? (
+            {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                     <div className="flex flex-col items-start gap-2">
-                        <p className="text-sm font-bold">Riwayat perubahan gagal dimuat</p>
-                        <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>
+                        <p className="text-sm font-bold">{terminal ? "Riwayat perubahan tidak tersedia: PO tidak ditemukan atau akses dicabut" : "Riwayat perubahan gagal dimuat"}</p>
+                        {!terminal && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
                     </div>
                 </div>
             ) : query.data === undefined ? (
