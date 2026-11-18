@@ -1,6 +1,8 @@
 # Purchase Order Tracking
 
-Status: ready. Design pending.
+Status: planned. Design review pending.
+
+Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
 ## Problem and impact
 
@@ -98,50 +100,50 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 
 ## Acceptance criteria
 
-| ID | Rule | Given / when / then |
-| --- | --- | --- |
-| AC1 | BR1 | Given an issued PO Item in each category, when Purchasing opens tracking, then it shows the supplier, item and ordered quantity. |
-| AC2 | BR1 | Given a draft PO, when an operator tries to record a shipment, then ERP rejects the operation. |
-| AC3 | BR2 | Given 1,000 ordered, when shipments of 600 and 400 are confirmed, then ERP shows both and 1,000 shipped. |
-| AC4 | BR3 | Given 1,000 shipped and no posted receipt, when tracking opens, then it shows 1,000 shipped and zero received. |
-| AC5 | BR4 | Given 1,000 ordered and 903 posted, when no cancellation or other shortage settlement exists, then supplier coverage shows 97 open. |
-| AC6 | BR5 | Given an open shipment without an ETA, when tracking evaluates it, then it flags the missing date and shows no overdue duration. |
-| AC7 | BR6 | Given tracking read and local PO read grants, when the operator requests an import PO tracking record, then ERP denies access. |
-| AC8 | BR11 | Given a reader without the tracking write grant, when they submit an ETA change, then ERP denies the write. |
-| AC9 | BR7 | Given a PO changes to partially paid, when the operator reloads tracking, then tracking shows the PO payment state. |
-| AC10 | BR8 | Given 12 pieces and 2 litres remain unshipped, when a user checks the totals, then ERP shows both amounts with their units. |
-| AC11 | BR9 | Given one shipment contains two items from the same PO, when Purchasing saves it, then both items share that shipment. |
-| AC12 | BR9 | Given a shipment for one PO, when Purchasing adds an item from another PO, then ERP rejects the change. |
-| AC13 | BR10 | Given a shipment has arrived, when Purchasing records the actual date, then tracking shows that date. |
-| AC14 | BR4 | Given shipment arrival and no posted receipt, when tracking opens, then the PO Item still shows zero received. |
-| AC15 | BR6 | Given a user has PO read only, when they request tracker data directly, then ERP denies access. |
-| AC16 | BR12 | Given a user has PO read only, when they open Purchase, then tracking navigation and tracking data stay hidden. |
-| AC17 | BR12 | Given a user lacks tracking access, when they request PO data, lists, totals or exports, then the responses omit tracking data. |
-| AC18 | BR13 | Given an active ERP PO, when authorized Purchasing staff enter progress, then the tracker shows it for that PO. |
-| AC19 | BR11 | Given authorized Purchasing staff with the required tracking grants, when they record a valid ETA, then tracking shows the new date. |
-| AC20 | BR6 | Given a user has both tracking read and matching PO category grants, when they open the tracker, then ERP shows authorized rows. |
-| AC21 | BR14 | Given an item in each PO category, when Purchasing updates production, then ERP offers the same three production stages. |
-| AC22 | BR15 | Given ready stock and no production update, when Purchasing confirms shipment, then tracking shows it as shipped. |
-| AC23 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped with a reason, then tracking shows 1,025 shipped. |
-| AC24 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped without a reason, then ERP rejects the update. |
-| AC25 | BR17 | Given 1,000 net ordered and 1,025 shipped, when tracking opens, then the excess shipped quantity is 25. |
-| AC26 | BR18 | Given a fully shipped PO awaits physical receipt, when the tracker opens, then the active list includes that PO. |
-| AC27 | BR19 | Given a tracked PO completes or is cancelled, when an authorized user opens history, then the tracker shows its recorded progress. |
-| AC28 | BR20 | Given a completed PO has an incorrect arrival date, when Purchasing enters the correct date and reason, then tracking shows the correction. |
-| AC29 | BR20 | Given a completed PO, when Purchasing corrects a tracking entry without a reason, then ERP rejects the update. |
-| AC30 | BR21 | Given Purchasing has corrected an actual arrival date, when an authorized user opens history, then they see both values, the actor and reason. |
-| AC31 | BR5 | Given ETA 10 January and actual arrival missing, when the list opens on 12 January, then it shows two days overdue. |
-| AC32 | BR22 | Given the supplier confirms 10 January, when Purchasing enters the ETA, then tracking shows 10 January. |
-| AC33 | BR22 | Given the carrier has provided no ETA, when Purchasing records the transport method, then ETA stays empty. |
-| AC34 | BR23 | Given a PO is cancelled, when Purchasing submits a shipment or arrival change, then ERP rejects it. |
-| AC35 | BR24 | Given an authorized user opens tracking, when they look for export, then the tracker offers no export action. |
-| AC36 | BR25 | Given a PO completed before rollout, when an authorized user opens history, then the PO appears. |
-| AC37 | BR26 | Given a historical PO without tracking entries, when its detail opens, then shipment data is marked unavailable. |
-| AC38 | BR27 | Given a PO has shipments and corrections, when the PO is cancelled, then its recorded history remains available. |
-| AC39 | BR18 | Given a receipt reversal returns a PO to an active status, when the worklist reloads, then the PO appears as active. |
-| AC40 | BR28 | Given 1,000 net ordered and 600 shipped, when tracking opens, then it shows 400 remaining to ship. |
-| AC41 | BR29 | Given a supplier reports a delay, when Purchasing records a revised production date and blocker, then the item shows both. |
-| AC42 | BR30 | Given a carrier confirms a shipment, when Purchasing records the transport method, confirmation date and reference, then the shipment shows those values. |
+| ID | Rule | Given / when / then | Screen |
+| --- | --- | --- | --- |
+| AC1 | BR1 | Given an issued PO Item in each category, when Purchasing opens tracking, then it shows the supplier, item and ordered quantity. | [List](ui.md#pelacakan-po) |
+| AC2 | BR1 | Given a draft PO, when an operator tries to record a shipment, then ERP rejects the operation. | [Shipment](ui.md#shipment-page) |
+| AC3 | BR2 | Given 1,000 ordered, when shipments of 600 and 400 are confirmed, then ERP shows both and 1,000 shipped. | [Shipment](ui.md#shipment-page) |
+| AC4 | BR3 | Given 1,000 shipped and no posted receipt, when tracking opens, then it shows 1,000 shipped and zero received. | [PO detail](ui.md#po-tracking-detail) |
+| AC5 | BR4 | Given 1,000 ordered and 903 posted, when no cancellation or other shortage settlement exists, then supplier coverage shows 97 open. | [PO detail](ui.md#po-tracking-detail) |
+| AC6 | BR5 | Given an open shipment without an ETA, when tracking evaluates it, then it flags the missing date and shows no overdue duration. | [PO detail](ui.md#po-tracking-detail) |
+| AC7 | BR6 | Given tracking read and local PO read grants, when the operator requests an import PO tracking record, then ERP denies access. | [List](ui.md#pelacakan-po) |
+| AC8 | BR11 | Given a reader without the tracking write grant, when they submit an ETA change, then ERP denies the write. | [Shipment](ui.md#shipment-page) |
+| AC9 | BR7 | Given a PO changes to partially paid, when the operator reloads tracking, then tracking shows the PO payment state. | [List](ui.md#pelacakan-po) |
+| AC10 | BR8 | Given 12 pieces and 2 litres remain unshipped, when a user checks the totals, then ERP shows both amounts with their units. | [PO detail](ui.md#po-tracking-detail) |
+| AC11 | BR9 | Given one shipment contains two items from the same PO, when Purchasing saves it, then both items share that shipment. | [Shipment](ui.md#shipment-page) |
+| AC12 | BR9 | Given a shipment for one PO, when Purchasing adds an item from another PO, then ERP rejects the change. | [Shipment](ui.md#shipment-page) |
+| AC13 | BR10 | Given a shipment has arrived, when Purchasing records the actual date, then tracking shows that date. | [Shipment](ui.md#shipment-page) |
+| AC14 | BR4 | Given shipment arrival and no posted receipt, when tracking opens, then the PO Item still shows zero received. | [PO detail](ui.md#po-tracking-detail) |
+| AC15 | BR6 | Given a user has PO read only, when they request tracker data directly, then ERP denies access. | [List](ui.md#pelacakan-po) |
+| AC16 | BR12 | Given a user has PO read only, when they open Purchase, then tracking navigation and tracking data stay hidden. | [List](ui.md#pelacakan-po) |
+| AC17 | BR12 | Given a user lacks tracking access, when they request PO data, lists, totals or exports, then the responses omit tracking data. | [List](ui.md#pelacakan-po) |
+| AC18 | BR13 | Given an active ERP PO, when authorized Purchasing staff enter progress, then the tracker shows it for that PO. | [PO detail](ui.md#po-tracking-detail) |
+| AC19 | BR11 | Given authorized Purchasing staff with the required tracking grants, when they record a valid ETA, then tracking shows the new date. | [Shipment](ui.md#shipment-page) |
+| AC20 | BR6 | Given a user has both tracking read and matching PO category grants, when they open the tracker, then ERP shows authorized rows. | [List](ui.md#pelacakan-po) |
+| AC21 | BR14 | Given an item in each PO category, when Purchasing updates production, then ERP offers the same three production stages. | [PO detail](ui.md#po-tracking-detail) |
+| AC22 | BR15 | Given ready stock and no production update, when Purchasing confirms shipment, then tracking shows it as shipped. | [Shipment](ui.md#shipment-page) |
+| AC23 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped with a reason, then tracking shows 1,025 shipped. | [PO detail](ui.md#po-tracking-detail) |
+| AC24 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped without a reason, then ERP rejects the update. | [Shipment](ui.md#shipment-page) |
+| AC25 | BR17 | Given 1,000 net ordered and 1,025 shipped, when tracking opens, then the excess shipped quantity is 25. | [PO detail](ui.md#po-tracking-detail) |
+| AC26 | BR18 | Given a fully shipped PO awaits physical receipt, when the tracker opens, then the active list includes that PO. | [List](ui.md#pelacakan-po) |
+| AC27 | BR19 | Given a tracked PO completes or is cancelled, when an authorized user opens history, then the tracker shows its recorded progress. | [List](ui.md#pelacakan-po) |
+| AC28 | BR20 | Given a completed PO has an incorrect arrival date, when Purchasing enters the correct date and reason, then tracking shows the correction. | [Shipment](ui.md#shipment-page) |
+| AC29 | BR20 | Given a completed PO, when Purchasing corrects a tracking entry without a reason, then ERP rejects the update. | [Shipment](ui.md#shipment-page) |
+| AC30 | BR21 | Given Purchasing has corrected an actual arrival date, when an authorized user opens history, then they see both values, the actor and reason. | [PO detail](ui.md#po-tracking-detail) |
+| AC31 | BR5 | Given ETA 10 January and actual arrival missing, when the list opens on 12 January, then it shows two days overdue. | [PO detail](ui.md#po-tracking-detail) |
+| AC32 | BR22 | Given the supplier confirms 10 January, when Purchasing enters the ETA, then tracking shows 10 January. | [Shipment](ui.md#shipment-page) |
+| AC33 | BR22 | Given the carrier has provided no ETA, when Purchasing records the transport method, then ETA stays empty. | [Shipment](ui.md#shipment-page) |
+| AC34 | BR23 | Given a PO is cancelled, when Purchasing submits a shipment or arrival change, then ERP rejects it. | [Shipment](ui.md#shipment-page) |
+| AC35 | BR24 | Given an authorized user opens tracking, when they look for export, then the tracker offers no export action. | [List](ui.md#pelacakan-po) |
+| AC36 | BR25 | Given a PO completed before rollout, when an authorized user opens history, then the PO appears. | [List](ui.md#pelacakan-po) |
+| AC37 | BR26 | Given a historical PO without tracking entries, when its detail opens, then shipment data is marked unavailable. | [PO detail](ui.md#po-tracking-detail) |
+| AC38 | BR27 | Given a PO has shipments and corrections, when the PO is cancelled, then its recorded history remains available. | [PO detail](ui.md#po-tracking-detail) |
+| AC39 | BR18 | Given a receipt reversal returns a PO to an active status, when the worklist reloads, then the PO appears as active. | [List](ui.md#pelacakan-po) |
+| AC40 | BR28 | Given 1,000 net ordered and 600 shipped, when tracking opens, then it shows 400 remaining to ship. | [PO detail](ui.md#po-tracking-detail) |
+| AC41 | BR29 | Given a supplier reports a delay, when Purchasing records a revised production date and blocker, then the item shows both. | [PO detail](ui.md#po-tracking-detail) |
+| AC42 | BR30 | Given a carrier confirms a shipment, when Purchasing records the transport method, confirmation date and reference, then the shipment shows those values. | [Shipment](ui.md#shipment-page) |
 
 QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the Full tier QA report rule in `docs/qa/README.md:7`.
 
@@ -196,6 +198,18 @@ QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the 
 - Q12 → Keep cancelled PO tracking read-only in the first release. Retain its history.
 - Q13 → Defer CSV export in the first release.
 - Q14 → Include old completed and cancelled POs. Mark unavailable tracking data.
+- Design → Use one paged list report with Active and History tabs and one detail per PO. Use a page for a shipment edit with line items.
+
+## SOP decisions
+
+| Rule | Decision |
+| --- | --- |
+| S01, S05 | Combine tracking grants with the existing PO category scope. Apply scope before counts, totals and child lookups. |
+| D10, FD04 | Use server-side pagination for both list tabs and paged detail collections. |
+| D11, S17 | Retain tracking records and append-only changes. Preserve the previous values when correcting a shipment allocation. |
+| D12–D14, S11 | Serialize tracking changes against the PO lifecycle. Reject stale revisions and replay a committed command once. |
+| H06 | Add a separate tracking API and shared contract. Preserve existing PO and QC wire formats. |
+| J02 | Apply tracking changes directly in the request transaction. |
 
 ## Ready
 
