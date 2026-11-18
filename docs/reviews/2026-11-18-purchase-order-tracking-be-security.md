@@ -106,7 +106,7 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r2.md` at coord
 
 | Finding | Result | Commit |
 |---|---|---|
-| RPC responses lose the DTO and status | Fixed with the smallest scoped change: a `reply` wrapper in `tracking.controller.ts` still writes through `sendSuccess` and restates the envelope as a `TypedResponse` with the success data (`JSONParsed` DTO) and the literal status. `sendSuccess`, the other controllers and every wire byte are unchanged. Compile-only assertions in `tracking.rpc.types.test.ts` check the inferred DTO of each of the eight routes, 201 and 200 for shipment create, and `never` for statuses a route does not return. | `cf09e7238` |
+| RPC responses lose the DTO and status | Superseded by the coordinator decision at `6e9d01f4f`: the approved design only needs typed registration of the eight routes through the existing `AppType`; FE uses `apiFetch` with `@erp/shared`, and H04/H05 are met by mapped DTOs through `sendSuccess` with the right HTTP status. The first fix (`cf09e7238`, a `reply` wrapper with DTO and status assertions) was reversed by a new commit `f82da5c14`. The R1 route assertions return (all eight methods through `AppType`); response shapes and the 201 create and 200 replay statuses stay covered at runtime by the route tests (`tracking.routes.test.ts`: DTO parsing of every success body, 201 once and 200 on an identical retry for create, 200 for production and update replays). | `cf09e7238` (reversed), `f82da5c14` |
 | Body limit missing from API records | ARC T18; not changed here. | n/a |
 | Database accepts an invalid journal target and operation pair | Deferred as dispositioned: it needs its own migration and an existing-data check, outside the locked contract. The read guard reports invalid stored data as a generic integrity error (unchanged, tested). | n/a |
 | Snapshot waiter accepts unrelated lock waiters | Fixed: the seam matches a backend blocked by the holder's pid (`pg_blocking_pids`) whose current statement reads the expected child table (`purchase_tracking_shipment_items` for detail and list, `purchase_tracking_shipments` for the shipment reads, `purchase_tracking_changes` for the journal) before it commits. | `d96670b04` |
@@ -126,13 +126,12 @@ Every run names its source commit. The test-store lease is `flamboyan_pot_be_tes
 
 | Check | Source | Result |
 |---|---|---|
-| `bun run --cwd apps/api typecheck` | `cf09e7238` code and assertions (the later test edits came after it started) | exit 0, no output; it took over 21 minutes under host load |
-| `tracking.read.snapshot.test.ts` | `d96670b04` | exit 0, 7 pass, 0 fail |
-| `tracking.write.test.ts` | `d96670b04` | exit 0, 54 pass, 0 fail |
-| `tracking.routes.limits.test.ts` | `d96670b04` | exit 0, 9 pass, 0 fail |
-| `tracking.routes.test.ts` | `d96670b04` | exit 0, 25 pass, 0 fail |
-| `tracking.read.test.ts`, `tracking.rpc.types.test.ts`, `request.logger.test.ts` | `d96670b04` | exit 0, 45 pass, 0 fail |
-| Full API gate (conventions, arch, typecheck) and a standalone `tsc` on the final head | queued until the coordinator confirms the FE gate slot | pending (see the closing report for the result) |
+| `bun run --cwd apps/api typecheck` (superseded) | the typed `reply` code and assertions of `cf09e7238` (reversed later); the test edits of `d96670b04` came after it started | exit 0, no output, over 21 minutes under host load; not evidence for the corrected source |
+| Focused suites before the RPC correction | `d96670b04` | snapshot 7, write 54, limits 9, routes 25, read plus rpc-types plus logger 45: all exit 0, 0 fail (superseded by the runs below) |
+| `tracking.routes.test.ts` | `f82da5c14` (corrected source) | exit 0, 25 pass, 0 fail |
+| `tracking.write.test.ts` | `f82da5c14` | exit 0, 54 pass, 0 fail |
+| `tracking.read.snapshot.test.ts`, `tracking.routes.limits.test.ts`, `tracking.read.test.ts`, `tracking.rpc.types.test.ts`, `request.logger.test.ts` | `f82da5c14` | exit 0, 61 pass, 0 fail |
+| Full API gate (conventions, arch, typecheck) | queued until the coordinator confirms the FE gate slot; one final gate includes `tsc`, so no standalone `tsc` | pending (see the closing report for the result) |
 
 Remaining scope after this round: the API gate on the final head, strict parity after integration, ARC T18, and the QA items already listed above (black-box AB6 and AC39 with a posted reversal, the AB3 amendment workflow, exports and the integration PO API).
 
