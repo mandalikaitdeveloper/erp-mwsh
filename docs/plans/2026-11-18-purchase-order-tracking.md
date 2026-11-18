@@ -1,0 +1,97 @@
+# Plan: Purchase Order Tracking
+
+Date: 2026-11-18 · Branch: `feature/purchase-order-tracking` · Tier: Full
+
+Module: [Purchase Order Tracking](../modules/purchase/tracking/README.md)
+
+## Change brief
+
+- Add supplier production progress and split shipments for issued Import, Local and Fragrance POs.
+- Show PO Item quantities, manual ETA, actual arrival and QC supplier coverage. Preserve missing tracking data on historical POs.
+- Protect tracking data and commands with separate grants and the existing PO category scope. Preserve prior PO and QC responses.
+- Keep completed PO corrections auditable. Keep cancelled PO history read-only.
+- Use manual entry for active records at rollout. Keep workbook migration, sync and export outside this release.
+- Design: [UI](../modules/purchase/tracking/ui.md), [API](../modules/purchase/tracking/api.md), [data](../modules/purchase/tracking/data.md) and [flow](../modules/purchase/tracking/flow.md).
+
+Design review: [APPROVED on `e72ffaca3`](../reviews/2026-11-18-purchase-order-tracking-design-r2.md).
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+| --- | --- | --- | --- | --- |
+| SA | Solo session | T1–T3 | Ready and requirements self-review are recorded | ARC |
+| ARC | Solo session | T4–T6, T18–T19 | Contract is locked. After integration, records and Postman match shipped scope | BE, FE, then QA |
+| BE | Solo session, Claude Sonnet executor | T7–T11 | Backend tests, typecheck and review pass at the track SHA | ARC |
+| FE | Solo session, Claude Sonnet executor | T12–T17 | Frontend tests, typecheck and review pass at the track SHA | ARC |
+| QA | Solo session, user signs black box | T20–T23 | QA report, final gates and sign-off are recorded | User |
+
+Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolated PostgreSQL and Redis slots for the contract and backend tracks. A single controller owns each test-store slot.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| T1 | docs | SA | discovery and UI requirements | `docs/modules/purchase/tracking/README.md`, `docs/modules/purchase/tracking/ui.md` | `feature-discovery`, `module-documentation` | BR1–BR30 | Ready recorded. Check AC1–AC42 against the module requirements. | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | BR1–BR30 | Match all ACs to rules and screens. Record `self-review SA`. | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Discovery commit `36236bf1a`, verified UI requirements and reviewed module design handed to ARC. | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<timestamp>_purchase_order_tracking/migration.sql`, `packages/shared/src/purchase/tracking/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` | `backend-database`, `backend-module`, `backend-auth`, `backend-testing` | D03, D06, D11–D14, H06, S01, S05, S11, S17, S22 | Red shared schema tests for write bounds, dates and action data. Run `bun run --cwd packages/shared test src/purchase/tracking/`. Generate reviewable migration SQL. Verify isolated dev and test migration deploy/status, Prisma validate/generate, migration suite, shared gate and parity. See N1. | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan`, `module-documentation` | H06 | Match endpoint consumers, paths, owners and acceptance coverage. Record `self-review ARC`. | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record contract and fork SHA. Hand contract to BE and FE executors. | T4 |
+| T7 | be | BE | schema, read service | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/purchase/tracking/tracking.read.test.ts` | `backend-dev-flow`, `backend-module`, `backend-auth`, `backend-testing` | D10, H06, S05, S22; BR1, BR3–BR8, BR12, BR18–BR19, BR25–BR26, BR28 | Red then green `bun run --cwd apps/api test src/test/purchase/tracking/tracking.read.test.ts`. Cover AC1, AC4–AC7, AC9–AC10, AC14, AC20, AC25–AC27, AC31, AC36–AC37, AC39–AC40 and scoped counts. | T6 |
+| T8 | be | BE | write service | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/test/purchase/tracking/tracking.write.test.ts`, `apps/api/src/test/migration/purchase-tracking.test.ts` | `backend-dev-flow`, `backend-database`, `backend-auth`, `backend-testing` | D03, D11–D14, S05, S11–S12, S17; BR2, BR9–BR11, BR13–BR17, BR20–BR23, BR27, BR29–BR30 | Red then green `bun run --cwd apps/api test src/test/purchase/tracking/tracking.write.test.ts`. Run `bun run --cwd apps/api test:migration` on the isolated slot. Verify AC2–AC3, AC11–AC13, AC18–AC19, AC21–AC24, AC28–AC30, AC32–AC34, AC38, AC41–AC42 and AB1–AB3/AB6–AB7. Replay after a tracking revision increment or PO cancellation. Verify the PO version remains unchanged. | T7 |
+| T9 | be | BE | controller, routes | `apps/api/src/modules/application/purchase/tracking/`, `apps/api/src/modules/application/purchase/purchase.route.ts`, `apps/api/src/test/purchase/tracking/tracking.routes.test.ts` | `backend-dev-flow`, `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H06, S01–S03, S05, S22; BR6, BR11–BR12, BR24 | Red then green `bun run --cwd apps/api test src/test/purchase/tracking/tracking.routes.test.ts`. Cover AC7–AC8, AC15, AC17, AC20, AC34–AC35 and AB4–AB5, plus 401, 403 and applicable errors. Check incompatible tab status and fixed paging order. | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review`, `backend-testing` | S01, S05, S11, S17 | Affected tests and `bun run --cwd apps/api typecheck` pass. Record checkpoint and `self-review BE`. | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Approved backend track SHA merged locally. Give evidence and SHA to ARC. | T10 |
+| T12 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `tracking.queries.test.ts`, `use.tracking.test.tsx` | `frontend-dev-flow`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD04; BR6, BR11, BR22 | Red then green `bun run --cwd apps/web test:logic src/test/purchase/tracking/`. Verify canonical contract, mutations, query scope, pagination and invalidation. | T6 |
+| T13 | fe | FE | routes and permissions | `apps/web/src/app/(application)/purchase/tracking/`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/purchase/tracking/tracking-access.test.ts`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `frontend-route`, `frontend-auth`, `frontend-testing` | FS01, FU06; BR6, BR11–BR12 | Red then green logic cases for allowed and denied roles, menu and URL guards. Run `bun run --cwd apps/web test:logic src/test/purchase/tracking/ src/test/rbac/permission-scopes.test.ts`. Cover AC7–AC8, AC15–AC16, AC20. | T12 |
+| T14 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/`, `apps/web/src/test/purchase/tracking/tracking-list.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F02, DS-G02, FD04; BR18–BR19, BR24–BR26 | Run `bun run --cwd apps/web test:ui src/test/purchase/tracking/tracking-list.test.tsx`. Verify active and history scope, no export action, historical labels and load states. Hide the follow-up column on History. Cover AC16, AC26–AC27, AC35–AC37, AC39. | T13 |
+| T15 | fe | FE | forms and detail | `apps/web/src/features/purchase/tracking/components/`, `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `apps/web/src/test/purchase/tracking/` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-F03–F04, DS-M01, FA02; BR2–BR5, BR8–BR11, BR14–BR17, BR20–BR23, BR27–BR30 | Red then green logic for form conversion and reasons. Run `bun run --cwd apps/web test:logic src/test/purchase/tracking/` and `bun run --cwd apps/web test:ui src/test/purchase/tracking/`. Cover detail amounts, shipment edit, historical correction, stale input and read-only lifecycle actions. Show unavailable shipment data without hiding recorded production. | T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review`, `frontend-testing` | FS01, FD04, FA02 | Affected checks and `bun run --cwd apps/web typecheck`. Run warning-only parity before integration and strict parity on the integrated branch. Record `self-review FE`. | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Approved frontend track SHA merged locally. Give evidence and SHA to ARC. | T16 |
+| T18 | docs | ARC | records | `docs/modules/purchase/tracking/`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Check links, status, all eight endpoints and authorization in Postman. Run `bun run --cwd apps/api postman:validate`. | T11, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Record merged track SHAs and records commit. Hand to QA. | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-11-18-purchase-order-tracking.md` | `frontend-testing`, `backend-testing` | AC1–AC42 | Include one row per AC. Use the canonical browser flow after the user authorizes UAT. Record user black-box sign-off. | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-11-18-purchase-order-tracking.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR30, AB1–AB7 | Trace each rule and abuse case to source lines and tests. Record strict parity, review evidence and branch CODE verdict. | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Record `self-review QA`, result and finding dispositions. | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-11-18-purchase-order-tracking.md` | none (hand-off) | – | Record QA sign-off and run final verification via branch-finish. Stop before push. | T22 |
+
+- N1. Use the two-phase migration process from orchestrator O4. Apply to the isolated development and test databases. Record the contract commit after shared and migration checks. Keep route creation in BE.
+- N2. Reuse the Purchase category resolver, coverage read path and lock order. Check root PO state before writing any tracking child. Build FE against shared DTOs. Use the existing sidebar `allOf` and category any-of rule for visibility.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write |
+| --- | --- | --- | --- |
+| contract | Claude Sonnet | `feature/purchase-order-tracking` | `apps/api/prisma/`, `packages/shared/src/purchase/tracking/`, shared enum and permission registry |
+| be | Claude Sonnet | `feature/purchase-order-tracking-be` | Tracking API folder, Purchase router, API tracking and migration tests |
+| fe | Claude Sonnet | `feature/purchase-order-tracking-fe` | Tracking feature, file routes and frontend tests, sidebar, permission scope mapping and generated route tree |
+| docs | Current Codex session | Feature branch after integration | Module docs, indexes, PRD, Postman and the plan ledger |
+| qa | Solo session | Feature branch after records | Branch QA report, review records and QA ledger rows |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`; independent reviews use the read-only CLI transport
+- Orchestrator: current Codex session
+- Doc author: current Codex session
+- Doc reviewer: Claude Code `opus`, effort `high`
+- Main executor: Claude Code `sonnet`
+- Parallel executors: `be = Claude Code sonnet; fe = Claude Code sonnet`
+- Code reviewer: Codex CLI `gpt-6.2-sol`, effort `high`
+- Review cap: five rounds per stage
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
+- QA report: `docs/qa/2026-11-18-purchase-order-tracking.md`; black box AC1–AC42, white box BR1–BR30 and abuse cases
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` for isolated databases, Redis indexes and local ports
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| self-review SA | T2 | Codex | `36236bf1a` → `b04ba1d11` | Module scope and traceability check | 0 | 30 rules and 42 cases linked to screens. Matching endpoint consumers. |
+| self-review ARC | T5 | Codex | `e72ffaca3` → plan commit | Plan checklist | 0 | Contract first, single-writer paths, scoped tests and full QA traceability. |
