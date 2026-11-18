@@ -9,11 +9,11 @@ cases; it copies no Zod fields. Error envelope: `apps/api/docs/ERROR_HANDLING.md
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/sales-analytics` | Paged FG rows of the tab: months with qty and MoM, total; `periods` of the window (BR1–BR7, BR9–BR11). Consumer: `ui.md` table | `forecast:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/forecast/sales-analytics/summary` | Monthly totals of the tab with MoM (BR8). No search, sort, or page. Consumer: `ui.md` cards and footer | `forecast:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/forecast/sales-analytics/channels` | Every issuance channel: code, name, active flag (BR6, D1). Consumer: `ui.md` channel filter | `forecast:read` | 200 | 401, 403 | planned |
-| POST | `/api/app/forecast/sales-analytics/report/csv` | CSV of the tab, scope `ALL` or `SELECTED` by `fg_slug` (BR12). Consumer: Export, CSV Terpilih | `forecast:read` | 200 `text/csv` | 400, 401, 403, 409, 413, 422, 429 | planned |
-| POST | `/api/app/forecast/sales-analytics/report/print` | Table report JSON for print, same scope (BR12). Consumer: Print | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422, 429 | planned |
+| GET | `/api/app/forecast/sales-analytics` | Paged FG rows of the tab: months with qty and MoM, total; `periods` of the window (BR1–BR7, BR9–BR11). Consumer: `ui.md` table | `forecast:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/sales-analytics/summary` | Monthly totals of the tab with MoM (BR8). No search, sort, or page. Consumer: `ui.md` cards and footer | `forecast:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/sales-analytics/channels` | Every issuance channel: code, name, active flag (BR6, D1). Consumer: `ui.md` channel filter | `forecast:read` | 200 | 401, 403 | implemented |
+| POST | `/api/app/forecast/sales-analytics/report/csv` | CSV of the tab, scope `ALL` or `SELECTED` by `fg_slug` (BR12). Consumer: Export, CSV Terpilih | `forecast:read` | 200 `text/csv` | 400, 401, 403, 409, 413, 422, 429 | implemented |
+| POST | `/api/app/forecast/sales-analytics/report/print` | Table report JSON for print, same scope (BR12). Consumer: Print | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422, 429 | implemented |
 
 All query validation uses the default status 422 of `validate(...)` (`apps/api/src/lib/validator.ts:10`).
 The report POSTs keep the 16 MiB body limit (`docs/modules/table-reports.md`).
@@ -61,12 +61,12 @@ report POSTs run behind `rateLimiter` 30 per minute per account (S15).
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `VALIDATION_ERROR` | Range over 24 months, start after end, end after the latest closed period, partial period, `take` > 100, `sort_by` or column outside the whitelist, unknown key | planned |
-| 422 | `VALIDATION_ERROR` | `channel_codes` names a code that does not exist (service check) | planned |
-| 400 | `BAD_REQUEST` | Report FG rows over 50,000 (`assertReportSize`, `apps/api/src/lib/table-report.ts:4-6`), or a period column outside the resolved window | planned |
-| 429 | `RATE_LIMIT_EXCEEDED` | More than 30 reports per minute per account (`apps/api/src/middleware/rate.limit.ts:163`; the limiter is off under `NODE_ENV=test`, `:110`) | planned |
-| 409 | `CONFLICT` | A `SELECTED` slug is outside the current tab scope or filter (`assertSelectedMembership`, `table-report.ts:10-15`) | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | Report body over 16 MiB | planned |
+| 422 | `VALIDATION_ERROR` | Range over 24 months, start after end, end after the latest closed period, partial period, `take` > 100, `sort_by` or column outside the whitelist, unknown key | implemented |
+| 422 | `VALIDATION_ERROR` | `channel_codes` names a code that does not exist (service check) | implemented |
+| 400 | `BAD_REQUEST` | Report FG rows over 50,000 (`assertReportSize`, `apps/api/src/lib/table-report.ts:4-6`), or a period column outside the resolved window | implemented |
+| 429 | `RATE_LIMIT_EXCEEDED` | More than 30 reports per minute per account (`apps/api/src/middleware/rate.limit.ts:163`; the limiter is off under `NODE_ENV=test`, `:110`) | implemented |
+| 409 | `CONFLICT` | A `SELECTED` slug is outside the current tab scope or filter (`assertSelectedMembership`, `table-report.ts:10-15`) | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | Report body over 16 MiB | implemented |
 
 ## Contract changes
 

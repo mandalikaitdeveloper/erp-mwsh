@@ -20,6 +20,7 @@ Each row exposes exactly two POST endpoints: append `/report/csv` or `/report/pr
 | Forecast Others | `/forecast/others` | `forecast:read` | same | Others `fg_slug` | `ForecastOthersReport` |
 | Forecast RM / recommendations | `/forecast/rm` | `forecast:rm:read` | same | `rm_slug` | `ForecastRmReport` |
 | FG recipe table | `/forecast/recipe` | `forecast:recipe:read` | same | `fg_slug` | `FGRecipeTableReport` |
+| Sales Analytics | `/forecast/sales-analytics` | `forecast:read` | same | `fg_slug` (in the tab scope) | `SalesAnalyticsReport` |
 
 CSV only, added later ([plan](../plans/2026-11-11-forecast-discontinue.md)): the Discontinue material view at `/forecast/discontinue/materials/report/csv`, permission `forecast:rm:read`, SELECTED identity `rm_slug`, prefix `DiscontinueMaterialReport`. It has no `/report/print` endpoint. The ALL query holds the period, the search, and the sort, without paging.
 
@@ -90,6 +91,7 @@ Canonical sources, imported through `@erp/shared/<path>`:
 | FG/RM issuance | `inventory/issuance/fg/issuance.schema`, `inventory/issuance/rm/issuance.schema` | Normal: start/end year/month, product slug, channel_code, search and sort. Rekap: required year/month, product slug, search and sort. Static product/total/lock fields; dynamic `period_YEAR_MONTH` and `channel_CODE` keys are checked against returned periods/channels. |
 | Forecast FG/Others | `forecast/forecast.schema` | search/status/sort, anchor period/horizon, is_others, PURE/DISPLAY. Existing macro columns expand into `sales-history:Y:M` / `forecast-values:Y:M`; safety ratio macros preserve their display projection. |
 | Forecast RM | `forecast/rm/rm-forecast.schema` | search/status/sort, period/horizon, group/visibility/po_months/export_mode/is_others. Static planning keys plus sales-history/forecast-values/open_po_monthly period macros. Dataset selection is independent of export_mode. |
+| Sales Analytics | `forecast/sales-analytics/sales-analytics.schema` | tab, start/end year/month (JSON numbers, ≤ 24 months), `channel_codes` (comma string), search, sort. Static FG keys plus `qty_YYYY_MM` and `mom_YYYY_MM` period keys checked against the resolved window (400 outside it). The TOTAL ALL row is the last CSV line and `total_row` in print, outside `rows`. 30 reports per minute per account ([module docs](forecast/sales-analytics/README.md)). |
 | Recipe | `forecast/recipe/recipe.schema` | search/recipe_state/sort and period/horizon. `FG_RECIPE_TABLE_REPORT_COLUMN_KEYS` contains FG identity/description/item_count/date and optional ingredient columns. Ingredient projection expands each FG into its recipe-item rows; selection still uses FG slug. |
 
 Request period limits, allowed sort values and exact column enums live in these schemas. Do not derive column names from arbitrary table labels. Dynamic period keys must reference the report's declared periods; invalid/unavailable columns fail instead of returning silently empty cells. Recipe report retains the legacy `ResponseFGRecipeReport` row export by naming the new table contract `FGRecipeTableReport`.

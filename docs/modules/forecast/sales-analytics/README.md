@@ -1,6 +1,6 @@
 # Sales Analytics
 
-Status: planned (`docs/plans/2026-11-16-forecast-sales-analytics.md`)
+Status: implemented ([plan](../../../plans/2026-11-16-forecast-sales-analytics.md); branch `feature/forecast-sales-analytics`)
 Owner modules: backend `apps/api/src/modules/application/forecast/sales-analytics/`, contract `packages/shared/src/forecast/sales-analytics/`, frontend `apps/web/src/features/forecast/sales-analytics/`
 Base path: `/api/app/forecast/sales-analytics`
 Plans: [2026-11-16-forecast-sales-analytics](../../../plans/2026-11-16-forecast-sales-analytics.md)
@@ -84,7 +84,7 @@ belongs to `inventory`.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Forecast planner (PPIC) | Read Sales Analytics, CSV, print | `forecast:read` (existing, `packages/shared/src/rbac/permissions.ts:78`) | all FG; no warehouse or outlet scope | planned |
+| Forecast planner (PPIC) | Read Sales Analytics, CSV, print | `forecast:read` (existing, `packages/shared/src/rbac/permissions.ts:78`) | all FG; no warehouse or outlet scope | implemented |
 
 No new permission key (Q4). No organization isolation is assumed (S09).
 
@@ -107,19 +107,19 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The quantity of an FG in a month is Σ `fg_issuances.qty` of that FG and month over the channels in scope (BR6). | legacy `issuance.service.ts:177-191`; `schema.prisma:1866` | service | planned |
-| BR2 | Tab "Semua FG" holds every FG with `deleted_at IS NULL`, `is_others = false`, and a status other than `PENDING`. | user Q1 | service | planned |
-| BR3 | Tab "Hampers" holds every FG whose category slug starts with `hampers-`, `deleted_at IS NULL`, and a status other than `PENDING`, whatever `is_others` is. A hampers FG with `is_others = false` also shows in "Semua FG". | user Q5; `settings.bootstrap.engine.ts:56` | service | planned |
-| BR4 | Without a period, the window is 7 months that end at the latest closed period (Asia/Jakarta month − 1). | user Q2; `issuance-period.shared.ts:16-25` | service | planned |
-| BR5 | A period ends at the latest closed period or earlier, starts at or before its end, and has at most 24 months. Other ranges get 422. | user Q2; `issuance-period.shared.ts:7-13` | contract, service | planned |
-| BR6 | Without a channel filter, every channel counts, also inactive ones. With one or more channels, only those channels count, in the table and in the totals. An unknown channel code gets 422. | user Q3; legacy type filter `issuance.service.ts:168-191` | service | planned |
-| BR7 | Row MoM % = (qty m − qty m−1) ÷ qty m−1 × 100, one decimal. qty m−1 = 0 → MoM null, shown "—". The month before the first period feeds the first MoM. Trend: UP when the difference > 0, DOWN when < 0, else STABLE. | legacy `:664-672`; `fg-safety-stock` BR15; Practice | service; web shows | planned |
-| BR8 | The monthly total of a month is Σ qty of every FG in the tab scope. Search, sort, and page do not change it; period and channels do. Its MoM follows BR7. | legacy `:204-206, :337-366`; user Q3 | service | planned |
-| BR9 | The total column of an FG is Σ qty over the period months; the month before the period does not count. | legacy `:296-300` | service | planned |
-| BR10 | Default sort: total qty descending, then FG name ascending, then code. The user can sort by name, code, or total, ascending or descending. | user Q6 | contract whitelist, service | planned |
-| BR11 | The table is paged (list mode `paged`). The footer and the cards show BR8 totals, not the page sum. | user Q7 | web, service | planned |
-| BR12 | CSV and print follow `docs/modules/table-reports.md`: the FG rows of the tab, filters, and sort (ALL or SELECTED), at most 50,000 FG rows; month qty and MoM columns and the total. The TOTAL ALL row (BR8 totals) comes after the FG rows: the last CSV line, and `total_row` in the print response, outside `rows`. Each report writes one activity log row. An account gets at most 30 reports per minute. | user Q8; `table-reports.md:42-53`; S02, S15, S18; review F1, F6 | service, controller, route | planned |
-| BR13 | Only an actor with `forecast:read` reads the list, the summary, the channel options, and the reports. | user Q4 | route `requirePerm` | planned |
+| BR1 | The quantity of an FG in a month is Σ `fg_issuances.qty` of that FG and month over the channels in scope (BR6). | legacy `issuance.service.ts:177-191`; `schema.prisma:1866` | service | implemented |
+| BR2 | Tab "Semua FG" holds every FG with `deleted_at IS NULL`, `is_others = false`, and a status other than `PENDING`. | user Q1 | service | implemented |
+| BR3 | Tab "Hampers" holds every FG whose category slug starts with `hampers-`, `deleted_at IS NULL`, and a status other than `PENDING`, whatever `is_others` is. A hampers FG with `is_others = false` also shows in "Semua FG". | user Q5; `settings.bootstrap.engine.ts:56` | service | implemented |
+| BR4 | Without a period, the window is 7 months that end at the latest closed period (Asia/Jakarta month − 1). | user Q2; `issuance-period.shared.ts:16-25` | service | implemented |
+| BR5 | A period ends at the latest closed period or earlier, starts at or before its end, and has at most 24 months. Other ranges get 422. | user Q2; `issuance-period.shared.ts:7-13` | contract, service | implemented |
+| BR6 | Without a channel filter, every channel counts, also inactive ones. With one or more channels, only those channels count, in the table and in the totals. An unknown channel code gets 422. | user Q3; legacy type filter `issuance.service.ts:168-191` | service | implemented |
+| BR7 | Row MoM % = (qty m − qty m−1) ÷ qty m−1 × 100, one decimal. qty m−1 = 0 → MoM null, shown "—". The month before the first period feeds the first MoM. Trend: UP when the difference > 0, DOWN when < 0, else STABLE. | legacy `:664-672`; `fg-safety-stock` BR15; Practice | service; web shows | implemented |
+| BR8 | The monthly total of a month is Σ qty of every FG in the tab scope. Search, sort, and page do not change it; period and channels do. Its MoM follows BR7. | legacy `:204-206, :337-366`; user Q3 | service | implemented |
+| BR9 | The total column of an FG is Σ qty over the period months; the month before the period does not count. | legacy `:296-300` | service | implemented |
+| BR10 | Default sort: total qty descending, then FG name ascending, then code. The user can sort by name, code, or total, ascending or descending. | user Q6 | contract whitelist, service | implemented |
+| BR11 | The table is paged (list mode `paged`). The footer and the cards show BR8 totals, not the page sum. | user Q7 | web, service | implemented |
+| BR12 | CSV and print follow `docs/modules/table-reports.md`: the FG rows of the tab, filters, and sort (ALL or SELECTED), at most 50,000 FG rows; month qty and MoM columns and the total. The TOTAL ALL row (BR8 totals) comes after the FG rows: the last CSV line, and `total_row` in the print response, outside `rows`. Each report writes one activity log row. An account gets at most 30 reports per minute. | user Q8; `table-reports.md:42-53`; S02, S15, S18; review F1, F6 | service, controller, route | implemented |
+| BR13 | Only an actor with `forecast:read` reads the list, the summary, the channel options, and the reports. | user Q4 | route `requirePerm` | implemented |
 
 ## Acceptance criteria
 
@@ -127,24 +127,24 @@ Today in the examples: 2026-11-16 (latest closed period 2026-10).
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given FG A with 100 on channel X and 50 on channel Y in 2026-09, when the period is 2026-09 only, then FG A shows 150. | `/forecast/sales-analytics` | planned |
-| AC2 | BR2 | Given FG A ACTIVE, FG B DISCONTINUE, FG C PENDING, FG D `is_others = true`, FG E deleted, when "Semua FG" is read, then only A and B show. | same | planned |
-| AC3 | BR3 | Given FG H in category `hampers-lebaran` with `is_others = true` and FG K in `parfum`, when "Hampers" is read, then only H shows; "Semua FG" does not show H. | same | planned |
-| AC4 | BR4 | Given today 2026-11-16 and no period, when the list is read, then the months are 2026-04 to 2026-10 (7 columns). | same | planned |
-| AC5 | BR5 | Given a period 2026-10 to 2026-11, when the list is read, then 422 (2026-11 is not closed). | `-` | planned |
-| AC6 | BR5 | Given a period 2024-01 to 2026-01 (25 months), when the list is read, then 422; 2024-02 to 2026-01 (24 months) gets 200. | `-` | planned |
-| AC7 | BR6 | Given FG A with 100 on X and 50 on Y in 2026-09 and FG B with 30 on Y, when the channel filter is X, then A shows 100, B shows 0, and the 2026-09 total is 100. | same | planned |
-| AC8 | BR6 | Given channel code `NOPE` does not exist, when the filter names it, then 422. | `-` | planned |
-| AC9 | BR7 | Given FG A with 0 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then Sep MoM "—" (trend UP) and Oct MoM −5,0% (DOWN). | same | planned |
-| AC10 | BR7 | Given FG A with 200 (Aug) and 200 (Sep), when the period is Sep only, then Sep MoM 0,0% (STABLE). | same | planned |
-| AC11 | BR8 | Given FG A 100 and FG B 200 in Oct, and 100 total in Sep, when the user searches the name of A, then the Oct card shows 300, +200,0% (UP), previous 100. | same | planned |
-| AC12 | BR9 | Given FG A with 50 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then the total is 780. | same | planned |
-| AC13 | BR10 | Given FG A total 780 and FG B total 900, when no sort is set, then B is above A; with sort name ascending, A is above B when A's name sorts first. | same | planned |
-| AC14 | BR10 | Given `sort_by=price`, when the list is read, then 422. | `-` | planned |
-| AC15 | BR11 | Given 30 FG in scope and page size 25, when page 2 is read, then 5 rows show and the footer totals equal the totals of page 1. | same | planned |
-| AC16 | BR12 | Given the "Hampers" tab with channel X, when the user downloads CSV (ALL), then the CSV has every hampers row of channel X, the month and MoM columns, the total, and a last TOTAL ALL line equal to the cards; one activity log row exists. | same | planned |
+| AC1 | BR1 | Given FG A with 100 on channel X and 50 on channel Y in 2026-09, when the period is 2026-09 only, then FG A shows 150. | `/forecast/sales-analytics` | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC2 | BR2 | Given FG A ACTIVE, FG B DISCONTINUE, FG C PENDING, FG D `is_others = true`, FG E deleted, when "Semua FG" is read, then only A and B show. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC3 | BR3 | Given FG H in category `hampers-lebaran` with `is_others = true` and FG K in `parfum`, when "Hampers" is read, then only H shows; "Semua FG" does not show H. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC4 | BR4 | Given today 2026-11-16 and no period, when the list is read, then the months are 2026-04 to 2026-10 (7 columns). | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC5 | BR5 | Given a period 2026-10 to 2026-11, when the list is read, then 422 (2026-11 is not closed). | `-` | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.routes.test.ts` |
+| AC6 | BR5 | Given a period 2024-01 to 2026-01 (25 months), when the list is read, then 422; 2024-02 to 2026-01 (24 months) gets 200. | `-` | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.routes.test.ts` |
+| AC7 | BR6 | Given FG A with 100 on X and 50 on Y in 2026-09 and FG B with 30 on Y, when the channel filter is X, then A shows 100, B shows 0, and the 2026-09 total is 100. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC8 | BR6 | Given channel code `NOPE` does not exist, when the filter names it, then 422. | `-` | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.routes.test.ts` |
+| AC9 | BR7 | Given FG A with 0 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then Sep MoM "—" (trend UP) and Oct MoM −5,0% (DOWN). | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`; web `sales-analytics-columns.test.tsx` ("—") |
+| AC10 | BR7 | Given FG A with 200 (Aug) and 200 (Sep), when the period is Sep only, then Sep MoM 0,0% (STABLE). | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC11 | BR8 | Given FG A 100 and FG B 200 in Oct, and 100 total in Sep, when the user searches the name of A, then the Oct card shows 300, +200,0% (UP), previous 100. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`; `apps/web/src/test/forecast/sales-analytics/components/sales-analytics-page.test.tsx` |
+| AC12 | BR9 | Given FG A with 50 (Aug), 400 (Sep), 380 (Oct), when the period is Sep–Oct, then the total is 780. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC13 | BR10 | Given FG A total 780 and FG B total 900, when no sort is set, then B is above A; with sort name ascending, A is above B when A's name sorts first. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts` |
+| AC14 | BR10 | Given `sort_by=price`, when the list is read, then 422. | `-` | `sales-analytics.routes.test.ts` |
+| AC15 | BR11 | Given 30 FG in scope and page size 25, when page 2 is read, then 5 rows show and the footer totals equal the totals of page 1. | same | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`; `apps/web/src/test/forecast/sales-analytics/components/sales-analytics-page.test.tsx` |
+| AC16 | BR12 | Given the "Hampers" tab with channel X, when the user downloads CSV (ALL), then the CSV has every hampers row of channel X, the month and MoM columns, the total, and a last TOTAL ALL line equal to the cards; one activity log row exists. | same | `sales-analytics.report.test.ts` |
 | AC18 | BR12 | Given an account sent 30 reports in the current minute, when it sends the 31st, then 429 `RATE_LIMIT_EXCEEDED`. | `-` | QA black box (the limiter is off under `NODE_ENV=test`, `apps/api/src/middleware/rate.limit.ts:110`) |
-| AC17 | BR13 | Given a token without `forecast:read`, when the list, summary, channels, CSV, or print is requested, then 403; without a token, 401. | `-` | planned |
+| AC17 | BR13 | Given a token without `forecast:read`, when the list, summary, channels, CSV, or print is requested, then 403; without a token, 401. | `-` | `sales-analytics.routes.test.ts`, `sales-analytics.report.test.ts` |
 
 QA scope: black box AC1–AC18, white box BR1–BR13 (`docs/qa/README.md`; solo mode may sign at the end stop).
 
@@ -154,11 +154,11 @@ Exports and a read of issuance data apply.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Read without permission | A token without `forecast:read` calls the list, summary, channels, or a report | 403 `FORBIDDEN`; no token: 401 | S01 | planned | planned |
-| AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 `BAD_REQUEST` report cap | S18 | planned | planned |
-| AB3 | Sort or column injection | `sort_by` or a report column outside the whitelist | 422 `VALIDATION_ERROR` | S06 | planned | planned |
-| AB5 | Export flood | A script sends reports in a loop | 429 after 30 reports per minute per account | S15 | planned | planned |
-| AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 409 `CONFLICT` membership error (`apps/api/src/lib/table-report.ts:10-15`); the FG never appears | S09, `table-reports.md` | planned | planned |
+| AB1 | Read without permission | A token without `forecast:read` calls the list, summary, channels, or a report | 403 `FORBIDDEN`; no token: 401 | S01 | `sales-analytics.routes.test.ts`, `sales-analytics.report.test.ts` | implemented |
+| AB2 | Oversized range or page | A range over 24 months, a page size over the cap, or a report over 50,000 rows | 422 `VALIDATION_ERROR` (range, page) or 400 `BAD_REQUEST` report cap | S18 | `apps/api/src/test/forecast/sales-analytics/sales-analytics.service.test.ts`, `sales-analytics.routes.test.ts`, `sales-analytics.report.test.ts` | implemented |
+| AB3 | Sort or column injection | `sort_by` or a report column outside the whitelist | 422 `VALIDATION_ERROR` | S06 | `sales-analytics.routes.test.ts`, `sales-analytics.report.test.ts` | implemented |
+| AB5 | Export flood | A script sends reports in a loop | 429 after 30 reports per minute per account | S15 | QA black box (AC18); `sales-analytics.route-guard.test.ts` asserts the limiter | implemented |
+| AB4 | Hidden FG through SELECTED | A SELECTED report names a slug of a deleted, `PENDING`, or out-of-tab FG | 409 `CONFLICT` membership error (`apps/api/src/lib/table-report.ts:10-15`); the FG never appears | S09, `table-reports.md` | `sales-analytics.report.test.ts` | implemented |
 
 ## SOP decisions
 
@@ -217,6 +217,12 @@ Exports and a read of issuance data apply.
 ## Ready
 
 Ready: 2026-11-16, user — the Definition of Ready holds (`feature-discovery` step 7). `ui.md` written 2026-11-16 (`feature-design`); solo mode, so no SA hand-off note. Next: ARC (plan).
+
+## Accepted risks (2026-11-18)
+
+- Print numbers the TOTAL ALL row like a data row; a fix needs `apps/web/src/lib/utils/print-report.ts` (frontend security finding 4, low). QA records it.
+- The CSV BOM is a raw U+FEFF character in `sales-analytics.report.service.ts`; bytes are correct (CODE be r2 F1, low).
+- Report row fan-out at the 50,000-FG cap is not measured (backend security F2a); the cap and the rate limit bound it.
 
 ## Open questions
 

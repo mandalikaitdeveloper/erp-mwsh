@@ -17,13 +17,13 @@ flowchart LR
 ```
 
 Entry point: the planner opens the sidebar item "Sales Analytics" in PPIC → Forecast FG, after
-"Forecast Others" (`apps/web/src/components/layout/sidebar.config.ts:155-178`; ASSUMPTION in README). Status: planned.
+"Forecast Others" (`apps/web/src/components/layout/sidebar.config.ts:155-178`; ASSUMPTION in README). Status: implemented.
 
 ## Screens
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/sales-analytics` (`app/(application)/forecast/sales-analytics.tsx`) | List report of FG issuance per month with MoM; tabs "Semua FG" and "Hampers" | `forecast:read` (route guard) | CSV, print, selected CSV (`forecast:read`) | planned |
+| `/forecast/sales-analytics` (`app/(application)/forecast/sales-analytics.tsx`) | List report of FG issuance per month with MoM; tabs "Semua FG" and "Hampers" | `forecast:read` (route guard) | CSV, print, selected CSV (`forecast:read`) | implemented |
 
 ## Elements
 
@@ -38,7 +38,7 @@ Sidebar @sidebar | Sales Analytics @primary
 Kategori [ Semua FG @primary | Hampers ]
 Cari nama/kode | Dari Bulan | Sampai Bulan | Channel (multi) | Reset filter
 TOTAL ALL MoM FG: Card Mei 2026 "12.400 qty ▲ Naik 400 qty (+3,3%)" | Card Jun 2026 | ... (one per month)
-Toolbar: "128 FG" | "3 dipilih" CSV Terpilih | ... | Kolom | Export hasil filter | Print hasil filter
+Toolbar: "128 FG" | "3 dipilih" | ... | Kolom | Ekspor ▾ (Export hasil filter, Print hasil filter; Baris Terpilih: CSV Terpilih)
 Table @table: [ ] | Produk (kode, nama, kategori, ukuran) | Mei 26 (qty, MoM) | ... | Total Qty
 Footer @table: TOTAL ALL FG | per month total + MoM | grand total
 < 1 2 3 > · 25 per halaman @muted
@@ -46,8 +46,9 @@ Footer @table: TOTAL ALL FG | per month total + MoM | grand total
 
 Order: title, tabs, filter row, total cards, table toolbar, table (DS-F02: the cards sit below
 the filter row that controls them). The table toolbar holds the result count on the left, the
-selection count with "CSV Terpilih" next to it, and column settings, Export, and Print on the
-right (DS-B02). The labels "Export hasil filter" and "Print hasil filter" name the filtered
+selection count, and column settings and the "Ekspor" popover on the right (DS-B02). The popover
+holds the filtered scope and, while rows are selected, the "Baris Terpilih" group with "CSV
+Terpilih" (`apps/web/src/components/ui/table/list-report-toolbar.tsx` → `selectedReports`). The labels "Export hasil filter" and "Print hasil filter" name the filtered
 scope; "CSV Terpilih" names the selected scope.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -64,10 +65,11 @@ scope; "CSV Terpilih" names the selected scope.
 | Footer row | summary per month and Σ `summary[].quantity` | – (from the summary query) | `forecast:read` | AC11, AC15 |
 | Toolbar result count, pagination | `total`, `page`, `take` | → list `?page&take` | `forecast:read` | AC15 |
 | Export hasil filter, Print hasil filter (table toolbar, right) | – | `POST /api/app/forecast/sales-analytics/report/csv` and `POST .../report/print`, scope `ALL` | `forecast:read` | AC16, AC18 |
-| Row checkbox + selection count + CSV Terpilih (table toolbar) | selected count | `POST /api/app/forecast/sales-analytics/report/csv`, scope `SELECTED` with `selected_ids` = `fg_slug` | `forecast:read` | AC16 |
+| Row checkbox + selection count; CSV Terpilih in the Ekspor popover group "Baris Terpilih" | selected count | `POST /api/app/forecast/sales-analytics/report/csv`, scope `SELECTED` with `selected_ids` = `fg_slug` | `forecast:read` | AC16 |
 
 Row label: `fg_name` + `category_name` + size. Size shows `fg_size` + `unit_name`. A null
-`category_name` is left out; a null `fg_size` shows "—"; a null `unit_name` shows the size only. The frontend computes no quantity, MoM, or total; it formats only (BR7, BR8).
+`category_name` is left out; a null `fg_size` shows "—"; a null `unit_name` shows the size only. The frontend computes no quantity or MoM, and no total except the footer grand total: Σ of the
+server `summary[].quantity` values, display only (frontend security finding 1). It formats only (BR7, BR8).
 
 ## Permission matrix
 
