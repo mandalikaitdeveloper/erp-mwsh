@@ -8,6 +8,7 @@ import {
   ResponseSalesAnalyticsListSchema,
   ResponseSalesAnalyticsReportSchema,
   ResponseSalesAnalyticsSummarySchema,
+  SALES_ANALYTICS_MAX_CHANNEL_CODES,
   SALES_ANALYTICS_REPORT_COLUMN_KEYS,
   SALES_ANALYTICS_SORT_KEYS,
   SALES_ANALYTICS_TABS,
@@ -134,6 +135,25 @@ describe("list query", () => {
     const codes = (count: number) => Array.from({ length: count }, (_, i) => `C${i}`).join(",");
     expect(ok(QuerySalesAnalyticsSchema, { channel_codes: codes(100) })).toBe(true);
     expect(ok(QuerySalesAnalyticsSchema, { channel_codes: codes(101) })).toBe(false);
+  });
+
+  test("channel_codes caps the raw string length before it is split (S22)", () => {
+    const cap = SALES_ANALYTICS_MAX_CHANNEL_CODES * 41;
+    // 100 unique valid codes; the spaces after the first code pad the string to an exact length.
+    const padded = (length: number) => {
+      const rest = Array.from({ length: 99 }, (_, i) => `C${i + 1}`).join(",");
+      return `C0${" ".repeat(length - 2 - 1 - rest.length)},${rest}`;
+    };
+    expect(padded(cap)).toHaveLength(cap);
+    expect(ok(QuerySalesAnalyticsSchema, { channel_codes: padded(cap) })).toBe(true);
+    expect(ok(QuerySalesAnalyticsSchema, { channel_codes: padded(cap + 1) })).toBe(false);
+    expect(ok(QuerySalesAnalyticsSchema, { channel_codes: ",".repeat(10_000) })).toBe(false);
+    // 100 codes of 40 characters separated by commas (4,099 characters) stay valid.
+    const longCodes = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, "0").padEnd(40, "X")).join(",");
+    expect(longCodes).toHaveLength(4099);
+    expect(ok(QuerySalesAnalyticsSchema, { channel_codes: longCodes })).toBe(true);
+    expect(ok(QuerySalesAnalyticsSummarySchema, { channel_codes: padded(cap + 1) })).toBe(false);
+    expect(ok(QuerySalesAnalyticsReportSchema, { channel_codes: padded(cap + 1) })).toBe(false);
   });
 
   test("validation messages are Indonesian", () => {

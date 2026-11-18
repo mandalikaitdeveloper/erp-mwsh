@@ -27,6 +27,8 @@ const channelCodes = z
   .string("Kode channel harus berupa teks")
   .trim()
   .min(1, "Kode channel wajib diisi")
+  // 100 codes x 40 characters + 99 commas fit; the cap stops the split of a huge JSON body string (S22).
+  .max(SALES_ANALYTICS_MAX_CHANNEL_CODES * 41, "Daftar kode channel terlalu panjang")
   .transform((value) => value.split(",").map((code) => code.trim()))
   .pipe(
     z
