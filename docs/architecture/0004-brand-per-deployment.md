@@ -34,6 +34,15 @@ the letter mark with the neutral ERP icon (`apps/web/public/favicon.svg`), which
 favicon and the app icon. `VITE_BRAND_INITIAL` and `brand.initial` had no reader left and were
 removed. Remove the variable from each deployment `.env`; a leftover value has no effect.
 
+## Update 2026-11-18
+
+Production keeps `favicon.ico` and `favicon.svg` without markers. Non-production environments read
+build-time `VITE_APP_ENV` (`production | staging | development`) through
+`apps/web/src/lib/app-env.ts` (`resolveAppEnv`, `appEnv`). Staging shows `favicon-staging.svg`,
+the `[STAGING] ` tab title prefix, and a `Staging` badge in the topbar (`EnvironmentBadge`). Local
+`vite dev` shows `favicon-development.svg`, `[DEV] `, and a `Dev` badge. Non-production builds omit
+`favicon.ico` in `apps/web/src/app/__root.tsx` so browsers cannot pick the blue icon.
+
 ## Consequences
 
 - A brand change needs a new build and deploy of `apps/web`. No admin screen changes it.
@@ -48,5 +57,5 @@ removed. Remove the variable from each deployment `.env`; a leftover value has n
 - A brand must change without a rebuild: move the source of `brand` to an API read. Callers
   stay the same.
 - The logo and the favicon join the brand. Until then, every deployment uses the neutral ERP
-  mark (2026-11-05 update).
+  mark (2026-11-05 update), tinted per environment in non-production builds (2026-11-18 update).
 - Print documents need company details (address, tax ID).
