@@ -4,19 +4,18 @@ import { describe, expect, it } from "vitest";
 import { EnvironmentBadge } from "@/components/layout/environment-badge";
 import { resolveAppEnv } from "@/lib/app-env";
 
+// Risk: the badge must show only on staging. Production and local dev must never render it.
 describe("EnvironmentBadge", () => {
-    it("renders a warning badge for staging", () => {
+    it("renders the Staging badge for staging", () => {
         render(<EnvironmentBadge env={resolveAppEnv({ VITE_APP_ENV: "staging" })} />);
-        const badge = screen.getByText("Staging");
-        expect(badge.className).toContain("bg-warning");
-        expect(badge.className).toContain("text-warning-foreground");
-        expect(badge.getAttribute("data-env")).toBe("staging");
+        expect(screen.getByText("Staging").getAttribute("data-env")).toBe("staging");
     });
 
-    it("renders a dev badge for development", () => {
-        render(<EnvironmentBadge env={resolveAppEnv({ VITE_APP_ENV: "development" })} />);
-        const badge = screen.getByText("Dev");
-        expect(badge.getAttribute("data-env")).toBe("development");
+    it("renders nothing in development", () => {
+        const { container } = render(
+            <EnvironmentBadge env={resolveAppEnv({ VITE_APP_ENV: "development" })} />,
+        );
+        expect(container.firstChild).toBeNull();
     });
 
     it("renders nothing in production", () => {

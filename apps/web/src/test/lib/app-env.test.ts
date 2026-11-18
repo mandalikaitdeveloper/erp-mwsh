@@ -12,11 +12,11 @@ describe("resolveAppEnv", () => {
         });
     });
 
-    it("resolves development with badge, title prefix, and development favicon", () => {
+    it("resolves development with title prefix and development favicon, without a badge", () => {
         expect(resolveAppEnv({ VITE_APP_ENV: "development", DEV: true })).toEqual({
             name: "development",
             isProduction: false,
-            badgeLabel: "Dev",
+            badgeLabel: null,
             titlePrefix: "[DEV] ",
             faviconSvg: "/favicon-development.svg",
         });

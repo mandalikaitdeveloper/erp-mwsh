@@ -34,7 +34,7 @@ const APP_ENV_MAP: Record<AppEnvName, AppEnv> = {
     development: Object.freeze({
         name: "development",
         isProduction: false,
-        badgeLabel: "Dev",
+        badgeLabel: null,
         titlePrefix: "[DEV] ",
         faviconSvg: "/favicon-development.svg",
     }),
