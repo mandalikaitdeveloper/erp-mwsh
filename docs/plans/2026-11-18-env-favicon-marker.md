@@ -30,7 +30,7 @@ Add `apps/web/public/favicon-staging.svg` (orange) and `favicon-development.svg`
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: agy:gemini-4-hydrogen-high (updated from agy:claude-sonnet-5-5-high per user choice 2026-11-18)
-- Code reviewer: none (Fast tier, flow §2.0). User request 2026-11-18: CODE r1 by `claude-code:claude-opus-5-5`, then CODE r2 by `codex:gpt-6.2-sol` (effort high) on the fix delta
+- Code reviewer: none (Fast tier, flow §2.0). User request 2026-11-18: CODE r1 by `claude-code:claude-opus-5-5`, then CODE r2 by `codex:gpt-6.1-sol` (effort high) on the fix delta (`gpt-6.2-sol` was refused: `model_not_found` for a ChatGPT account)
 - Review cap: 0 (Fast); 2 rounds on user request
 - Finish: stop before push
 - Team mode: solo
