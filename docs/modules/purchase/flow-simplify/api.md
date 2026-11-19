@@ -17,7 +17,7 @@ Status: implemented. Paths are relative to `/api/app`. See [screen elements](ui.
 | PUT /purchase/po/{slug} | Existing draft replacement and version check. | Category PO write | Edit wizard | Reuse |
 | GET /purchase/po/settings | Keep the existing strict response. Resolve the effective policy on the server. | Any category PO read | Navigation | Implemented |
 | GET /purchase/po/settings/approval-policy | Return the saved or inherited mode and its revision. The inherited revision identifies the effective mode. | Any category PO read or `system:settings:manage` | PO detail and Pengaturan System | Implemented |
-| PUT /purchase/po/settings/approval-policy | Set the mode with the last observed revision and a nonblank reason. Return committed mode and revision. | `system:settings:manage` | Pengaturan System | Implemented |
+| PUT /purchase/po/settings/approval-policy | Set the mode with the last observed revision and a nonblank reason. Return committed mode and revision. | `system:settings:manage` and a normal session | Pengaturan System | Implemented |
 | POST /purchase/po/{slug}/submit | Existing PO version and idempotency. Accept an approval policy revision. Reject a stale revision before any new effect. | Category order plus category publish in direct mode | PO detail | Implemented |
 | GET /purchase/po/{slug}/approval-preview | Existing approval preview. | Category approve | PO detail | Reuse |
 | POST /purchase/po/{slug}/approve | Existing approval action and scope checks. | Category approve and eligible hierarchy | PO detail | Reuse |

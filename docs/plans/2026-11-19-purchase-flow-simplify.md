@@ -146,3 +146,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | T24 | Codex coordinator | `cdfe39c1d` → `992f56444` | Merge approved BE and FE branches locally; verify both approved tips are ancestors | PASS | BE merge `5013fbd5a`, FE merge `992f56444`. |
 | task | T17 | Codex coordinator | `992f56444` → `4cd7dbfbe` | Sync module docs, PRD and Postman. Run `postman:validate` and diff check. | PASS | The collection parsed locally. |
 | hand-off ARC | T18 | Codex coordinator | `4cd7dbfbe` | Run integration gates on the approved tracks and records | READY | O7 baseline. |
+| O7 baseline | Backend integration suite | Codex coordinator | `aa9618739` | Full backend verify | FAIL | The exact Act As guard inventory omitted the new, guarded approval policy write. Preserve the guard and update its expected route set. |
+| launch | Backend integration correction | Claude Sonnet Medium | `bc57b1dfa` | Orca follow-up for the Act As route test | READY | Dispatch `ctx_cc225f0e089d`. The BE worker uses its isolated test resources. |
