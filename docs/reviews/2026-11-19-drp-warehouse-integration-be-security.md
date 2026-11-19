@@ -6,7 +6,7 @@ Reviewed range: `79c87c4f7..04ab6dc71` (contract `435e66ca6`, T7 `04ab6dc71`)
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE review gate is another model family and belongs to the coordinator)
 Findings: F1 (low), F2 (low), F3 (low), F4 (information), F5 (information), F6 (information). No high or medium finding. Dispositions are in Remediation.
 Remediation: dispositions of the orchestrator, applied in the continuation launch. F1 (low) accepted and fixed: the sentence "Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods" is in the Gudang section of `docs/integration/README.md` and in the `search` description of `integration-openapi.ts`; `openapi.v1.json` is regenerated (commit `051245873`). F2 (low) accepted risk, no code change: ERP admins set `address`; DRP caps the body and returns 502 without a crash. F3 (low) deferred: the table is small; no index change in this branch. F4 to F6 (information): no change. F4 matches BR10, so the detail lists supplied outlets by design.
-Re-review: after the fixes. `bun run --cwd apps/api integration:openapi` exit 0 and `bun run --cwd apps/api test src/test/integration/openapi.test.ts` gave 16 pass, 0 fail (the committed `openapi.v1.json` matches the generator). The final track checks are listed under "Continuation checks" below. State of the checks on commit `04ab6dc71` before the fixes: `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` gave 58 pass, 0 fail across 2 files (slot `flamboyan_wh_be_test`, Redis db 9, serial). The new route file alone failed before the production code existed (module not found, 0 pass, 1 fail, 1 error: RED) and gave 42 pass after it. `bun run --cwd apps/api integration:openapi` exit 0, and the committed `openapi.v1.json` matches the generator (test in `openapi.test.ts`). `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/web typecheck:heap`, and `bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass). `bun run check:security -- --base 79c87c4f7 --head HEAD` run before this file was committed: 0 BSEC findings and one evidence error (this file did not exist yet). The coordinator reruns the scan after this commit. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
+Re-review: after the fixes. `bun run --cwd apps/api integration:openapi` exit 0 and `bun run --cwd apps/api test src/test/integration/openapi.test.ts` gave 16 pass, 0 fail (the committed `openapi.v1.json` matches the generator). Final track checks on the continuation commits, all exit 0: `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` 58 pass, 0 fail; `bun run --cwd apps/api gate` 0 conventions errors, 1 existing warning R007, 31 arch tests pass, `tsc --noEmit` clean; `bun run check:security -- --base 79c87c4f7 --head HEAD` printed `security-quality: PASS (33 changed files, 2 security scope(s))`. Details are under "Continuation checks" below. State of the checks on commit `04ab6dc71` before the fixes: `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` gave 58 pass, 0 fail across 2 files (slot `flamboyan_wh_be_test`, Redis db 9, serial). The new route file alone failed before the production code existed (module not found, 0 pass, 1 fail, 1 error: RED) and gave 42 pass after it. `bun run --cwd apps/api integration:openapi` exit 0, and the committed `openapi.v1.json` matches the generator (test in `openapi.test.ts`). `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/web typecheck:heap`, and `bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass). `bun run check:security -- --base 79c87c4f7 --head HEAD` run before this file was committed: 0 BSEC findings and one evidence error (this file did not exist yet). The coordinator reruns the scan after this commit. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
 Status: PASS
 
 ## Findings
@@ -56,7 +56,16 @@ No finding is open. Status is PASS.
 
 ## Continuation checks
 
-Filled after the final track checks. See the `Re-review:` line.
+| Command | Result |
+|---|---|
+| `bun run --cwd apps/web test:logic src/test/integration-client` | 9 files, 61 tests pass |
+| `bun run --cwd apps/web test:ui src/test/integration-client` | 7 files, 32 tests pass |
+| `bun run --cwd apps/web typecheck:heap` | exit 0 |
+| `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` | 58 pass, 0 fail |
+| `bun run --cwd apps/api gate` | exit 0 (0 errors, 1 existing warning R007) |
+| `bun run check:security -- --base 79c87c4f7 --head HEAD` | `security-quality: PASS (33 changed files, 2 security scope(s))` |
+
+The first scan of this launch failed with `Evidence is missing frontend-security-review`. The `Scope:` line of this file named a `apps/web` path, so the scan expected the frontend skill in this file. The line now points to the frontend evidence file instead. The rerun passed.
 
 ## Review of the requested areas
 
