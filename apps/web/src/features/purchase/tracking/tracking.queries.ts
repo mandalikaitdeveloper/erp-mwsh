@@ -1,4 +1,4 @@
-import { hashKey, queryOptions, skipToken, type QueryClient, type QueryFunctionContext, type QueryKey } from "@tanstack/react-query";
+import { hashKey, queryOptions, skipToken, type QueryClient, type Query, type QueryFunctionContext } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import { isTerminalTrackingError } from "./tracking-errors";
 import type {
@@ -240,16 +240,19 @@ const watchedClients = new WeakSet<QueryClient>();
 const committedEpochs = new WeakMap<object, number>();
 
 /**
- * Aborting a fetch makes Query restore the state from before that fetch, and that state is marked valid again: an
- * invalidation that arrived during the fetch (a denial) is lost. A restored answer that was not accepted in the current list
- * epoch can still show a held row, so it is marked invalid again before the hold is evaluated.
+ * Cancelling a fetch with `revert` makes Query restore the state from before that fetch (a `setState` event of the cache),
+ * and that state is marked valid again: an invalidation that arrived during the fetch (a denial) is lost. It happens at the
+ * moment of the cancel, also while the request still waits for the API. A restored worklist answer that was not accepted in
+ * the current list epoch can still show a held row, so it is marked invalid again at once, before any release reads it.
+ * Only the worklist pages carry a list epoch; the other reads are not touched.
  */
-function invalidateRestoredSnapshot(client: QueryClient, scope: string, queryKey: QueryKey): void {
+function invalidateRestoredSnapshot(client: QueryClient, query: Query): void {
+    const scope = query.queryKey[1];
+    if (typeof scope !== "string" || query.queryKey[2] !== "list") return;
     const lists = accessOf(client, scope, trackingListSubject);
     if (!lists.held?.length) return;
-    const query = client.getQueryCache().find({ queryKey, exact: true });
-    const data = query?.state.data;
-    if (!query || query.state.isInvalidated || typeof data !== "object" || data === null) return;
+    const data = query.state.data;
+    if (query.state.isInvalidated || typeof data !== "object" || data === null) return;
     if (committedEpochs.get(data) !== lists.epoch) query.invalidate();
 }
 
@@ -289,6 +292,10 @@ function watchCommits(client: QueryClient): void {
             }
             return;
         }
+        if (event.type === "updated" && event.action.type === "setState" && event.query.queryKey[0] === purchaseTrackingKeys.all[0]) {
+            invalidateRestoredSnapshot(client, event.query);
+            return;
+        }
         if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
         // Only the tracking reads (not the access markers, not other modules of the same client).
         const kind = event.query.queryKey[2];
@@ -303,7 +310,7 @@ function watchCommits(client: QueryClient): void {
             return;
         }
         accepted.delete(read);
-        if (typeof committed === "object" && committed !== null) committedEpochs.set(committed, read.epoch);
+        if (read.subject.kind === "list" && typeof committed === "object" && committed !== null) committedEpochs.set(committed, read.epoch);
         if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) {
             // The answer passed the checks before newer evidence against access arrived and was committed after it. Query now
             // holds data from before that evidence, marked as fresh. Mark it invalid at once, so the cache still tells that
@@ -392,7 +399,6 @@ function inScope<T>(
         signal.addEventListener("abort", () => {
             setTimeout(() => {
                 pending.delete(record);
-                invalidateRestoredSnapshot(context.client, scope, context.queryKey);
                 reevaluateHold(context.client, scope);
             }, 0);
         }, { once: true });

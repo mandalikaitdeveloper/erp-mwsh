@@ -686,6 +686,80 @@ describe("access denial", () => {
             await refetchA;
         });
 
+        describe("an abort before the API answered (the restore happens at the cancel, before any abort listener exists)", () => {
+            const run = async (seedSlug: string) => {
+                const qc = new QueryClient();
+                const pageA = { ...ACTIVE, page: 1 };
+                const pageB = { ...ACTIVE, page: 2 };
+                const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+                const held = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+                listMock.mockResolvedValueOnce({ items: [{ slug: seedSlug }], total: 40, page: 1, take: 25, query: pageA } as never);
+                await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+                listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
+                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+                // The replacement fetch of A still awaits the API: nothing was accepted, no abort listener exists.
+                let answerA: (value: unknown) => void = () => undefined;
+                listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerA = resolve as (value: unknown) => void; }));
+                const refetchA = qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh }).catch(() => undefined);
+                await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+                expect(pendingAcceptedReads(qc)).toBe(0);
+                shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+                await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+                expect(held()).toEqual(["po-a"]);
+                // The cancel restores the pre-denial snapshot as valid; the cache listener marks it invalid in the same call.
+                await qc.cancelQueries({ queryKey: keyA });
+                return { qc, pageB, keyA, held, answerA, refetchA };
+            };
+
+            it("keeps the hold over a restored snapshot that shows the slug, so B cannot release it and the 503 of A's revalidation leaves the row hidden", async () => {
+                const { qc, pageB, pageA, keyA, held, answerA, refetchA } = await run("po-a").then((r) => ({ ...r, pageA: { ...ACTIVE, page: 1 } }));
+                expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+                expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
+                listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
+                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+                expect(held()).toEqual(["po-a"]);
+                const unavailable = new ApiClientError(503, "x");
+                listMock.mockRejectedValueOnce(unavailable);
+                await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toBe(unavailable);
+                expect(held()).toEqual(["po-a"]);
+                expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+                answerA({ items: [], total: 0, page: 1, take: 25, query: pageA });
+                await refetchA;
+            });
+
+            it("still releases when the restored snapshot does not show the slug", async () => {
+                const { qc, pageB, keyA, held, answerA, refetchA } = await run("po-x");
+                expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
+                listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
+                await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+                expect(held()).toEqual([]);
+                answerA({ items: [], total: 0, page: 1, take: 25, query: { ...ACTIVE, page: 1 } });
+                await refetchA;
+            });
+        });
+
+        it("cancelling an unrelated PO detail during a hold neither invalidates nor refetches it", async () => {
+            const qc = new QueryClient();
+            const keyDetail = purchaseTrackingKeys.detail(SCOPE, "po-q");
+            detailMock.mockResolvedValueOnce({ slug: "po-q" } as never);
+            await qc.query({ ...trackingQueries.detail(SCOPE, "po-q", never), retry: false });
+            let answerDetail: (value: unknown) => void = () => undefined;
+            detailMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerDetail = resolve as (value: unknown) => void; }));
+            const refetchDetail = qc.query({ ...trackingQueries.detail(SCOPE, "po-q", never), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(detailMock).toHaveBeenCalledTimes(2));
+            shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+            await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+            expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
+
+            await qc.cancelQueries({ queryKey: keyDetail });
+            expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
+            expect(qc.getQueryData(keyDetail)).toEqual({ slug: "po-q" });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(detailMock).toHaveBeenCalledTimes(2);
+            answerDetail({ slug: "po-q" });
+            await refetchDetail;
+        });
+
         it("two older candidates: the first one to abort does not release; the last one does", async () => {
             const qc = new QueryClient();
             const pageA = { ...ACTIVE, page: 1 };
