@@ -97,6 +97,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 - Review cap: `5 per stage` (user choice)
 - Finish: `stop before push`
 - GitHub tracking: `no`
+- Browser QA: approved by the user for the local app with test data.
 - Team mode: `solo`
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-19-purchase-flow-simplify.md` (27 Purchase examples and 16 Purchase rules; seven QC examples as boundary evidence)
