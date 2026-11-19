@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useSetAtom } from "jotai";
+import { AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Form } from "@/components/ui/form/main";
+import { SelectForm } from "@/components/ui/form/select";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { usePageTitle } from "@/components/providers/page-title";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import type { ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
+import { isApprovalPolicyConflict } from "../../po-approval-policy";
+import { useFormPurchaseApprovalPolicy, usePurchaseApprovalPolicy } from "../../use.po";
+import {
+    APPROVAL_MODE_OPTIONS,
+    ApprovalPolicyFormSchema,
+    approvalModeLabel,
+    approvalModeValue,
+    toApprovalPolicyRequest,
+    type ApprovalPolicyFormValues,
+} from "../approval-policy-form.schema";
+
+const MODE_OPTIONS = APPROVAL_MODE_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
+
+/** Pengaturan System: the saved "Persetujuan PO" mode, and a form that changes it with a required reason. */
+export function ApprovalPolicyPage() {
+    usePageTitle("Pengaturan System");
+    const { policy, isLoading, isError, isFetching, refetch } = usePurchaseApprovalPolicy(true);
+
+    return (
+        <div className="flex w-full max-w-3xl flex-col gap-5">
+            <div className="space-y-1">
+                <h1 className="text-2xl font-bold tracking-tight text-primary">Pengaturan System</h1>
+                <p className="text-sm text-muted-foreground">Atur kebijakan yang berlaku untuk seluruh sistem.</p>
+            </div>
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6">
+                    <CardTitle className="text-base font-bold">Persetujuan PO</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4 border-t border-border p-4 md:p-6">
+                    {isLoading && <Skeleton className="h-40 w-full" />}
+                    {isError && policy === undefined && (
+                        <div role="alert" className="flex flex-col items-start gap-3">
+                            <p className="text-sm font-semibold">Gagal memuat pengaturan persetujuan PO</p>
+                            <Button variant="outline" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
+                        </div>
+                    )}
+                    {policy !== undefined && <ApprovalPolicyForm policy={policy} refreshing={isFetching} />}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+function ApprovalPolicyForm({ policy, refreshing }: { policy: ResponsePurchaseApprovalPolicyDTO; refreshing: boolean }) {
+    const update = useFormPurchaseApprovalPolicy();
+    const setError = useSetAtom(errorAtom);
+    const setNotification = useSetAtom(notificationAtom);
+    const [conflict, setConflict] = useState(false);
+    // Defaults are read once: a refetch after a conflict must not replace the proposal under review.
+    const form = useForm<ApprovalPolicyFormValues>({
+        resolver: zodResolver(ApprovalPolicyFormSchema),
+        defaultValues: { mode: approvalModeValue(policy.po_approval_enabled), reason: "" },
+    });
+    const mode = useWatch({ control: form.control, name: "mode" });
+    const unchanged = mode === approvalModeValue(policy.po_approval_enabled);
+
+    const onSubmit = async (values: ApprovalPolicyFormValues) => {
+        setConflict(false);
+        try {
+            const saved = await update.mutateAsync(toApprovalPolicyRequest(values, policy.revision));
+            setNotification({ title: "Pengaturan System", message: `Persetujuan PO ${approvalModeLabel(saved.po_approval_enabled).toLowerCase()}` });
+            form.reset({ mode: approvalModeValue(saved.po_approval_enabled), reason: "" });
+        } catch (error) {
+            if (isApprovalPolicyConflict(error) || (error instanceof ApiClientError && error.status === 409)) {
+                setConflict(true);
+                return;
+            }
+            const handled = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => setError({ message }) });
+            if (!handled) setError({ message: error instanceof Error && error.message ? error.message : "Gagal menyimpan pengaturan" });
+        }
+    };
+
+    return (
+        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            <p className="text-sm font-semibold text-foreground">Mode saat ini: {approvalModeLabel(policy.po_approval_enabled)}</p>
+            {conflict && (
+                <Alert variant="destructive" className="py-2.5">
+                    <AlertCircle className="size-4" aria-hidden />
+                    <AlertDescription className="text-xs">
+                        Pengaturan sudah diubah pengguna lain. Mode tersimpan sekarang: {approvalModeLabel(policy.po_approval_enabled)}.
+                        Tinjau pilihan dan alasan Anda, lalu tekan Terapkan lagi.
+                    </AlertDescription>
+                </Alert>
+            )}
+            <div className="max-w-xs">
+                <SelectForm name="mode" control={form.control} label="Mode persetujuan PO" options={MODE_OPTIONS} error={form.formState.errors.mode} required />
+            </div>
+            <TextareaForm
+                name="reason"
+                control={form.control}
+                label="Alasan perubahan"
+                placeholder="Jelaskan alasan perubahan ini"
+                maxLength={500}
+                error={form.formState.errors.reason}
+                required
+            />
+            {unchanged && <p className="text-xs text-muted-foreground">Pilih mode yang berbeda dari mode saat ini untuk menerapkan perubahan.</p>}
+            <div className="flex justify-end">
+                <Button type="submit" disabled={unchanged || update.isPending || refreshing}>
+                    {update.isPending ? "Menerapkan..." : "Terapkan"}
+                </Button>
+            </div>
+        </Form>
+    );
+}

@@ -27,6 +27,7 @@ import { Route as applicationProdevIndexRouteImport } from './app/(application)/
 import { Route as applicationProdevIdRouteImport } from './app/(application)/prodev/$id'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
+import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationForecastRecipeIndexRouteImport } from './app/(application)/forecast/recipe/index'
@@ -186,6 +187,12 @@ const applicationSuppliersIndexRoute =
   applicationSuppliersIndexRouteImport.update({
     id: '/suppliers/',
     path: '/suppliers/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSystemSettingsIndexRoute =
+  applicationSystemSettingsIndexRouteImport.update({
+    id: '/system-settings/',
+    path: '/system-settings/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
@@ -571,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/prodev/': typeof applicationProdevIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/suppliers/': typeof applicationSuppliersIndexRoute
+  '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -650,6 +658,7 @@ export interface FileRoutesByTo {
   '/prodev': typeof applicationProdevIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/suppliers': typeof applicationSuppliersIndexRoute
+  '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -732,6 +741,7 @@ export interface FileRoutesById {
   '/(application)/prodev/': typeof applicationProdevIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
+  '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -814,6 +824,7 @@ export interface FileRouteTypes {
     | '/prodev/'
     | '/settings/'
     | '/suppliers/'
+    | '/system-settings/'
     | '/user/'
     | '/warehouse/'
     | '/forecast/recipe/import'
@@ -893,6 +904,7 @@ export interface FileRouteTypes {
     | '/prodev'
     | '/settings'
     | '/suppliers'
+    | '/system-settings'
     | '/user'
     | '/warehouse'
     | '/forecast/recipe/import'
@@ -974,6 +986,7 @@ export interface FileRouteTypes {
     | '/(application)/prodev/'
     | '/(application)/settings/'
     | '/(application)/suppliers/'
+    | '/(application)/system-settings/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/forecast/recipe/import'
@@ -1168,6 +1181,13 @@ declare module '@tanstack/react-router' {
       path: '/suppliers'
       fullPath: '/suppliers/'
       preLoaderRoute: typeof applicationSuppliersIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/system-settings/': {
+      id: '/(application)/system-settings/'
+      path: '/system-settings'
+      fullPath: '/system-settings/'
+      preLoaderRoute: typeof applicationSystemSettingsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/user/': {
@@ -1636,6 +1656,7 @@ interface applicationRouteRouteChildren {
   applicationProdevIndexRoute: typeof applicationProdevIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
+  applicationSystemSettingsIndexRoute: typeof applicationSystemSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationMeSsoAuthorizeRoute: typeof applicationMeSsoAuthorizeRoute
@@ -1714,6 +1735,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationProdevIndexRoute: applicationProdevIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
+  applicationSystemSettingsIndexRoute: applicationSystemSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationMeSsoAuthorizeRoute: applicationMeSsoAuthorizeRoute,

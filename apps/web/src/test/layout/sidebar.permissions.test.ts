@@ -108,7 +108,7 @@ describe("sidebar permission filtering", () => {
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
-            Administrasi: ["Manajemen User", "Struktur Organisasi", "Integrasi API", "Log Aktivitas"],
+            Administrasi: ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Integrasi API", "Log Aktivitas"],
         };
         for (const [label, titles] of Object.entries(topLevel)) {
             expect(groupNamed(SIDEBAR_GROUPS, label)?.items.map((item) => item.title), label).toEqual(titles);
@@ -687,5 +687,21 @@ describe("outlet stock menu", () => {
     it("links Stok Outlet to /outlet/stock", () => {
         const [item] = itemsOf(SIDEBAR_GROUPS, "Stok Outlet");
         expect(item?.url).toBe("/outlet/stock");
+    });
+});
+
+describe("Pengaturan System menu (BR16)", () => {
+    it("sits in Administrasi and needs only the settings permission", () => {
+        const admin = groupNamed(SIDEBAR_GROUPS, "Administrasi");
+        const entry = admin?.items.find((item) => item.title === "Pengaturan System");
+        expect(entry).toEqual(expect.objectContaining({ url: "/system-settings", perm: PERMISSIONS.system.settingsManage }));
+    });
+
+    it("is hidden from purchasing and approval roles and shown to the settings manager", () => {
+        const purchasing = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove, PERMISSIONS.purchase.localOrder])));
+        expect(purchasing.has("Pengaturan System")).toBe(false);
+        const manager = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.system.settingsManage])));
+        expect(manager.has("Pengaturan System")).toBe(true);
+        expect(manager.has("Pesanan Pembelian")).toBe(false);
     });
 });

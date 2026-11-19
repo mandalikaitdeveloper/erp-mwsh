@@ -17,6 +17,7 @@ import {
   Upload,
   RadioTower,
   ShieldCheck,
+  SlidersHorizontal,
   PlugZap,
   CheckCircle2,
   type LucideIcon,
@@ -557,6 +558,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/settings",
         icon: ShieldCheck,
         perm: SYSTEM_ADMIN_PERMS,
+      },
+      {
+        title: "Pengaturan System",
+        url: "/system-settings",
+        keywords: ["pengaturan", "system", "approval"],
+        icon: SlidersHorizontal,
+        perm: PERMISSIONS.system.settingsManage,
       },
       {
         title: "Integrasi API",
