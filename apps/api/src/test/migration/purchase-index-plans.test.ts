@@ -136,6 +136,9 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
     await Bun.file(new URL("../../modules/application/purchase/internal/purchase-order.shared.ts", import.meta.url)).text());
   const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryFilter", "supplierCategoryWhere"]
     .map((name) => `const ${shared.getVariableDeclarationOrThrow(name).getText()};`)
+    // The list status scope (T9) lives in po.service.ts beside the builder; inject the real declarations, not copies.
+    .concat(["DRAFT_LIST_STATUSES", "OPEN_LIST_STATUSES", "listStatusFilter", "listStatusSql"]
+      .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`))
     // The list filter moved to a function declaration in d510ebea.
     .concat(file.getFunctionOrThrow("buildPurchaseOrderListWhere").getText()).join("\n");
   // Baseline oracle: original Prisma OR, with the SAME current filter/order
@@ -145,7 +148,8 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
       { po_number: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
       { items: { some: { rm_code_snapshot: { contains: query.search, mode: 'insensitive' } } } },
-      { items: { some: { rm_name_snapshot: { contains: query.search, mode: 'insensitive' } } } }
+      { items: { some: { rm_name_snapshot: { contains: query.search, mode: 'insensitive' } } } },
+      { supplier: { is: { name: { contains: query.search, mode: 'insensitive' } } } }
     ];` : statement.getText()).join("\n");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(`${helpers}
     return async (query, actor) => { ${queryStatements}
