@@ -3,14 +3,15 @@
 Date: 2026-11-19 · Branch: `feature/purchase-flow-simplify`
 Plan: [Purchase flow](../plans/2026-11-19-purchase-flow-simplify.md)
 Modules: [Purchase flow requirements](../modules/purchase/flow-simplify/README.md)
-Application code retested: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
+Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 source: `4ed5c687d`
+Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
-Result: FAIL · Sign-off: pending
+Result: PENDING · Sign-off: pending
 
-Q1 is fixed and passed native browser retests for manual create and edit. Two new medium mobile layout findings block the QA gate.
-Q2 hides anchor target headings beneath the sticky detail header. Q3 expands the wizard document beyond the 390px viewport.
-T19–T21 produced this report. T22, independent Gemini QA review, user sign-off, push, and PR remain with the coordinator.
+Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
+Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
+T19–T21 produced this report and the T25 retest below. Independent QA evidence review, user sign-off, and branch closure remain with the coordinator.
 Initial task: `task_94ab69e39d56` · Dispatch: `ctx_c9497062d984`.
 Retest task: `task_5a5c844bf6ec` · Dispatch: `ctx_18f5bd83aa01`.
 
@@ -116,8 +117,8 @@ Screenshot names below are relative to `/tmp/purchase-flow-execute/browser/`.
 | BB34 | AC34 | B/H/I validation | Save changed mode without reason; send whitespace reason. | Refuse write, no history. | Browser native required alert; local API 400 and unchanged revision. No-history assertion exists in I. | PASS | H1; E11 |
 | BB35 | AC19 / UI DS-F05 | B retest | On manual create and new-draft edit, click Lanjut once at Biaya dan Termin. Then save separately. | Summary without write; explicit save persists. | Summary appeared; writes empty; draft count/version unchanged until save. POST 201 and PUT 200 followed separate save clicks. | PASS, fixed | Q1 retest evidence below |
 | BB36 | AC1 / UI | B CSS | Inspect wizard fields at Material and direct summary URL. Navigate back. | One visible step; hidden controls remain hidden; values persist. | Original WO reference verified. Retest back retained quantity 13; hidden sections computed display none. | PASS | `qa-summary-direct.png`; retest metrics |
-| BB37 | Layout DS-F06 | B mobile anchors | At 390px, click Baris PO on issued and draft details. | Target heading below sticky header. | Target top ≈216px; header bottom 253px or 280.5px. Section heading hidden. | FAIL | Q2; mobile anchor screenshots/metrics |
-| BB38 | Layout DS-L05 | B mobile wizard | Open summary at requested 390 × 844. Inspect document width and screenshot. | No page-level horizontal overflow. | Document clientWidth 390, scrollWidth 469. Browser visual viewport expanded and scaled down. | FAIL | Q3; `retest-wizard-mobile-fresh.png` |
+| BB37 | Layout DS-F06 | B mobile anchors | At 390px, click Baris PO on issued and draft details. | Target heading below sticky header. | T25: every available target heading clears the header on draft and issued details. Exact rects appear below. | PASS, fixed | Q2; `t25-{draft,issued}-*.{json,png}` |
+| BB38 | Layout DS-L05 | B mobile wizard | Open summary at requested 390 × 844. Inspect document width and screenshot. | No page-level horizontal overflow. | T25: document clientWidth/scrollWidth 390/390; visual scale 1; stepper scroll stays inside its nav. | PASS, fixed | Q3; `t25-wizard-*.{json,png}` |
 
 ## White box
 
@@ -157,8 +158,8 @@ Every BR and abuse case has a row. Q1 overrides the passing mocked summary test 
 | WB29 | AC19 / UI DS-F05 | `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx:30` | Distinct keyed Next/Save controls and explicit save intent | E29; E37; E38; native browser retest | PASS, fixed | Q1 no longer reproduces. |
 | WB30 | BR18 / D14 | `apps/api/src/modules/application/purchase/internal/purchase-approval-policy.shared.ts:15` | Exclusive writer/shared submit ordering | E24; E25; E26 | PASS | Transaction-scoped advisory locks release on commit/rollback; no manual finally needed. |
 | WB31 | BR20 / S22 | `apps/api/src/modules/application/purchase/po/po.service.ts:438` | Selective supplier lookup then bound supplier-ID union | E27 | PASS | Real normal-planner measurements; no repeated migration run. |
-| WB32 | Layout DS-F06 | `apps/web/src/features/purchase/po/components/po-detail-header.tsx:60` | Fixed scroll-mt-40 versus variable mobile header height | No matching browser-CSS test; B geometry and screenshots | FAIL | Q2, both draft and issued PO. |
-| WB33 | Layout DS-L05 | `apps/web/src/components/ui/stepper.tsx:49` | Absolute completed-step labels inside unpositioned scroll container | No matching browser-overflow test; B document geometry | FAIL | Q3; wrapper at po-wizard-chrome.tsx:11. |
+| WB32 | Layout DS-F06 | `apps/web/src/features/purchase/po/components/po-detail-header.tsx:60` | Measured header height supplies the section scroll margin | B target-heading geometry and screenshots after T25 | PASS, fixed | Q2, every available draft and issued anchor. |
+| WB33 | Layout DS-L05 | `apps/web/src/components/ui/stepper.tsx:49` | Purchase wizard positions the completed-step labels within its wrapper | B fresh navigation, document geometry, and internal stepper scroll | PASS, fixed | Q3; Purchase wrapper at po-wizard-chrome.tsx:12. |
 
 ## Exact test evidence catalog
 
@@ -214,7 +215,7 @@ Frontend catalog entries belong to the passing final F suites. Those suites use 
 | FE | `docs/reviews/2026-11-19-purchase-flow-simplify-fe-security.md` | 0 | PASS |
 
 QA found Q1 after the earlier reviews. Round 4 and the current native browser evidence close Q1.
-Q2 and Q3 were found during the layout retest. The security and CODE verdicts do not close these browser findings.
+Q2 and Q3 were found during the earlier layout retest. The T25 browser evidence below closes both findings.
 Policy reasons stay in policy history. Operational logs omit reason text. Actor identity and revision are server-set.
 The strict PUT body requires a trimmed reason of 1–500 characters. CAS conflicts do not write history.
 Submit replay occurs before policy revision validation. A different revision under the same key conflicts.
@@ -224,17 +225,19 @@ QC services, routes, receipt, count, and decision behavior remain unchanged. The
 
 CODE reviewer: AGY / Gemini Hydrogen High, different family from builder Claude Sonnet Medium.
 Round 1 requested changes. Round 2 approved `54e6a7d0f`; round 3 approved `bf21a05d3` and closed O7-F11.
-Round 4 approved `a658bf7a0` for Q1 and layout corrections; current merge is `a9c9f7bb1`.
+Round 4 approved `a658bf7a0` for Q1 and layout corrections; its merge was `a9c9f7bb1`.
 Records: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r{1,2,3,4}.md`.
-The round-4 low note requested a mobile anchor-clearance check. Q2 records its observed failure.
+The round-4 low note requested a mobile anchor-clearance check. Q2 retains the historical failure.
+Round 5 approved T25 source `4ed5c687d`; integrated merge `830b35304` is retested below.
+Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r5.md`. Browser evidence closes its requested geometry checks.
 
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | medium | BB35 / WB29 | Charges-step Lanjut saved before explicit summary review. | FE | fixed in `a658bf7a0`; native retest PASS |
-| Q2 | medium | BB37 / WB32 | Mobile section-anchor targets land beneath the sticky PO detail header. | FE | open |
-| Q3 | medium | BB38 / WB33 | Wizard summary expands the mobile document to 469px at requested width 390px. | FE | open |
+| Q2 | medium | BB37 / WB32 | Mobile section-anchor targets land beneath the sticky PO detail header. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
+| Q3 | medium | BB38 / WB33 | Wizard summary expands the mobile document to 469px at requested width 390px. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
 
 ### Q1 original reproduction and impact — historical failure
 
@@ -299,7 +302,7 @@ Initial session synthetic state, retained as history:
 - The original tabs were later unavailable in the retest tab inventory. Current retained page IDs are listed below.
 - Screenshots and scratch evidence remain under `/tmp/purchase-flow-execute/browser/`.
 
-## Native Q1 retest and layout verification — 2026-11-19
+## Earlier native Q1 retest and layout verification — historical checkpoint
 
 Retest application: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9`; FE `a658bf7a0`.
 Task `task_5a5c844bf6ec`; dispatch `ctx_18f5bd83aa01`. Fresh browser tab IDs are used below.
@@ -362,7 +365,7 @@ The initial `retest-detail-mobile-scroll` and `retest-detail-desktop-wheel` atte
 Their metrics showed unchanged main scrollTop or a reset viewport. The matrix uses subsequent wheel checks with confirmed geometry.
 Orca's general scroll command did not scroll the nested main. Native mouse wheel events over main did; measured scrollTop proves this.
 
-### Q2: mobile section anchor hides its heading
+### Q2: mobile section anchor hides its heading — historical failure
 
 1. Open the issued PO `po-57ebd7d4-014` at 390 × 844.
 2. Click Baris PO in the sticky section navigation.
@@ -376,7 +379,7 @@ Source: `po-detail-header.tsx:60` uses fixed `scroll-mt-40` (160px), while the m
 This is a navigation defect on the requested narrow layout. FE owns it; no source fix was made.
 Evidence: `retest-issued-mobile-anchor.{json,png}` and `retest-mobile-anchor-lines.{json,png}`.
 
-### Q3: mobile wizard expands the document
+### Q3: mobile wizard expands the document — historical failure
 
 1. Open `/purchase/po/po-2be8b520-b90/edit?step=summary`.
 2. Set the Orca viewport to width 390, height 844, scale 1, mobile enabled.
@@ -411,19 +414,112 @@ Evidence: `retest-wizard-mobile-fresh.{json,png}` and `retest-wizard-mobile.{jso
 - The manager login replaced the shared refresh cookie. Per-tab in-memory sessions were checked through their visible actor and authorized actions.
 - Coordinator services and test data remain running. The coordinator remains the only plan-ledger writer.
 
+## Integrated T25 browser retest — 2026-11-19
+
+Application HEAD: `830b3530408342762bd13a5185861995aec3b2d9`. Source fix: `4ed5c687d`, Gemini O7 round 5 APPROVED.
+Task: `task_140bc868c0be`. Dispatch: `ctx_e7fd724e084e`. QA: Codex, solo mode, all positions.
+Only this report changed in the repository. No source, plan, API, shared contract, or synthetic business data changed.
+The earlier failure sections remain historical evidence. This section records the current disposition.
+
+### Environment and observation scope
+
+- Local synthetic web `http://127.0.0.1:3331` and API `http://127.0.0.1:3330` remained coordinator-owned.
+- Browser: Orca embedded Chromium. New pinned page: `481c8a8b-3453-4fc4-9650-02cab18b7aa8`.
+- Existing retest tabs were absent. The restored cookie initially authenticated the synthetic approver.
+- QA used native logout and buyer login before testing. Password entry used stdin; no credential appears in evidence.
+- Auth logout/login calls changed session state only. These are separate from the zero business API writes reported below.
+- Desktop viewport: actual 1368 × 900 CSS pixels, device scale 1, mobile disabled.
+- Mobile viewport: actual 390 × 844 CSS pixels, device scale 1, mobile enabled after every navigation.
+- Browser actions used native anchor clicks and mouse-wheel input. No DOM style or layout override was applied.
+- Each page was armed with the passive fetch monitor before the tested actions. It recorded method, path, and status only.
+- Every `t25-*.json` records `writes: []` for non-GET `/api/app/` requests during the armed observation.
+- Navigation/bootstrap preceded each monitor. Therefore the monitor does not claim complete network capture across document reloads.
+- No save, publish, approval, policy, arrival, stock, count, or QC action was submitted.
+- Prior integrated suites and Q1 explicit-save evidence remain unchanged. No build, test suite, migration, or seed ran here.
+- Evidence files are under `/tmp/purchase-flow-execute/browser/`. Each screenshot prefix below has matching JSON and PNG.
+
+### Desktop screenshot case: PASS
+
+The issued detail was opened fresh at 1368 × 900. Native wheel input scrolled the main container to 650px.
+Main rect: x256, top56, width1112, height844, bottom900. Main clientWidth/scrollWidth: 1101/1101.
+Header rect: x256, top56, width1101, height141, bottom197. Header.top equals main.top at 56px.
+The facts rect moved to top−433, bottom−267.34. No facts appeared above the sticky header in the inspected screenshot.
+The PO title, DIPESAN/BELUM DIBAYAR badges, Catat Kedatangan action, and section navigation remained visible.
+Document clientWidth/scrollWidth: 1368/1368. Exactly one h1 remained.
+Evidence: `t25-issued-desktop-before.json` and `t25-issued-desktop-scroll.{json,png}`.
+
+### Q2: every available mobile section anchor — PASS
+
+Each row represents a native click on the named section link at actual 390 × 844.
+Main rect stayed top56, bottom844, width390. Document clientWidth/scrollWidth stayed 390/390.
+Heading rects measure the visible card title inside each target section, rather than the section wrapper alone.
+All measured heading tops exceed header.bottom. Every target heading remains within the viewport.
+
+| Detail / visible target heading | Main scrollTop | Header top–bottom | Section top | Heading top–bottom | Clearance | Evidence prefix |
+|---|---:|---:|---:|---:|---:|---|
+| Draft / Baris PO | 307 | 56.00–264.50 | 281.48 | 302.48–322.48 | 37.98 | `t25-draft-lines` |
+| Draft / Rincian Akuntansi | 784 | 56.00–264.50 | 281.36 | 302.36–322.36 | 37.86 | `t25-draft-charges` |
+| Draft / Riwayat | 857 | 56.00–264.50 | 730.36 | 751.36–771.36 | 486.86 | `t25-draft-history` |
+| Issued / Baris PO | 308 | 56.00–237.00 | 252.98 | 273.98–293.98 | 36.98 | `t25-issued-lines` |
+| Issued / QC Incoming dan Sisa Supplier | 654 | 56.00–237.00 | 252.53 | 273.53–293.53 | 36.53 | `t25-issued-receiving` |
+| Issued / Rincian Akuntansi | 995 | 56.00–237.00 | 252.53 | 273.53–293.53 | 36.53 | `t25-issued-charges` |
+| Issued / Riwayat Persetujuan | 1422 | 56.00–237.00 | 347.53 | 368.53–388.53 | 131.53 | `t25-issued-approval` |
+| Issued / Riwayat | 1422 | 56.00–237.00 | 568.53 | 589.53–609.53 | 352.53 | `t25-issued-history` |
+
+The draft exposes Baris PO, Biaya dan Termin, and Riwayat. It exposes no Penerimaan or Persetujuan navigation link.
+The issued detail exposes all five links. Short remaining content limits scrolling for the final anchors; their headings remain visible.
+Draft header height is 208.5px; issued height is 181px. Computed section scroll margins are 225px and 197px respectively.
+Title, status, and available actions stayed visible. Draft actions remained Terbitkan PO and Ubah Draf; neither was submitted.
+
+### Q3: fresh mobile wizard summary — PASS
+
+Fresh URL: `/purchase/po/po-2be8b520-b90/edit?step=summary`. Actual viewport: 390 × 844.
+Document clientWidth/scrollWidth stayed 390/390 before and after horizontal and vertical wheel input.
+Visual viewport remained 390 × 844 at scale 1. Exactly one h1 remained in all three observations.
+Stepper nav rect: x16–374, top172–248. Its clientWidth/scrollWidth: 358/601.
+Horizontal wheel input moved nav.scrollLeft from 0 to 243 while document width and main.scrollTop remained unchanged.
+The horizontal overflow remained inside the nav. The page did not expand or zoom out.
+Vertical wheel input then moved main.scrollTop from 0 to 213. Footer rect remained x0–390, top763–828.
+Kembali rect: x16–109.38, top776–816. Simpan Draf rect: x253.31–374, top776–816.
+Both controls remained enabled and inside the viewport. Native Kembali was exercised in the Q1 no-save check below.
+Simpan Draf was not clicked. The development-tools launcher overlaps its far-right edge; its left and center remain exposed.
+Evidence: `t25-wizard-fresh`, `t25-wizard-stepper-scroll`, and `t25-wizard-main-scroll`, each with JSON and PNG.
+
+### Q1 quick no-save check and retained fixture
+
+At 390 × 844, QA opened the saved draft summary, clicked Kembali, then clicked Lanjut once.
+Charges returned to Ringkasan without saving. Other wizard steps computed display none; the summary showed supplier, material, and charges.
+The armed monitor recorded no business API write. The draft stayed DRAF, version 2, with quantity 13 and total Rp27.300.
+Evidence: `t25-q1-charges.json`, `t25-q1-summary.{json,png}`, and `t25-q1.log`.
+This supplements the earlier Q1 PASS. It does not repeat manual creation or explicit-save testing.
+
+| Synthetic PO | Prior retained status/version | Final browser status/version | Result | Evidence |
+|---|---|---|---|---|
+| `po-2be8b520-b90` | DRAFT v2 | DRAF v2, quantity 13 | unchanged | `t25-draft-mobile-before.json`; `t25-final-draft.json` |
+| `po-57ebd7d4-014` | ORDERED v3 | DIPESAN v3 | unchanged | `t25-issued-desktop-before.json`; `t25-final-issued.json` |
+| `po-cad1e30f-04c` | PENDING_APPROVAL v6 | MENUNGGU PERSETUJUAN v6 | unchanged | prior `retest-final-state.log`; `t25-final-pending.json` |
+
+Final states were read from rendered status badges and the Fakta utama version field. QA opened no direct database connection.
+The pending baseline comes from prior retained evidence; its final status/version matches that evidence.
+Screenshots were inspected for desktop scroll, both mobile Baris PO targets, and fresh/scrolled wizard summary.
+All anchor metrics and screenshots were retained. The browser tab remains on the draft detail as the synthetic buyer.
+The first scratch driver stopped while formatting an empty draft approval section. No application action failed.
+QA corrected only the scratch formatter, then resumed the draft checks. The trace remains in `t25-results.log`.
+The scratch scripts and evidence remain outside the repository. Services and synthetic purchasing records remain preserved.
+
 ## Self-review and hand-off
 
-- [x] AC1–AC34 have an acceptance evidence row; individual browser and numeric limitations remain explicit.
-- [x] BR1–BR22 and AB1–AB6 have a white-box row.
-- [x] BB35/WB29 now record corroborated Q1 PASS; historical failure remains for traceability.
-- [x] Desktop and requested 390px layout evidence includes measured widths, h1 count, footer, scroll, and anchor checks.
-- [x] Q2 and Q3 include severity, reproduction, expected/actual behavior, source location, screenshots, and FE ownership.
-- [x] Evidence distinguishes native browser, local HTTP, real integrated suites, and mocked frontend suites.
-- [x] No password, token, cookie, reset link, or unrelated account screenshot appears in retained evidence.
-- [ ] Every BB/WB and layout check passes: BB37/WB32 and BB38/WB33 fail.
-- [ ] No high or medium finding is open: Q2 and Q3 remain medium.
+- [x] AC1–AC34 retain acceptance evidence; original numeric and browser limitations remain explicit.
+- [x] BR1–BR22 and AB1–AB6 retain white-box evidence.
+- [x] Q1 remains PASS; the additional no-save check leaves the draft unchanged.
+- [x] T25 desktop geometry confirms header.top equals main.top at 56px after actual scrolling.
+- [x] Every available draft and issued mobile anchor clears the sticky header.
+- [x] Fresh mobile wizard document width stays 390px; stepper scroll remains internal; footer controls remain usable.
+- [x] Q2 and Q3 are closed by integrated browser evidence. No high or medium finding remains open.
+- [x] No business API write was observed during armed checks. All three retained PO status/version pairs remain unchanged.
+- [x] Evidence distinguishes historical failures, current browser checks, integrated suites, and mocked frontend suites.
 - [ ] User black-box sign-off received.
 
-QA self-review: Codex, 2026-11-19. Result remains FAIL. Q1 is fixed; the requested mobile layout checks found new defects.
-Hand off to the coordinator for FE correction and independent Gemini QA evidence review. T22/O8 and user sign-off remain pending.
-Lessons: no source correction made; record Q2/Q3 in the coordinator's follow-up. Do not sign on the user's behalf.
+QA self-review: Codex, 2026-11-19. Result: PENDING for user black-box sign-off.
+T19–T21 browser retesting passes on `830b35304`. Q1, Q2, and Q3 have no remaining observed failure.
+Independent QA evidence review and branch closure remain with the coordinator. Do not sign on the user's behalf.
