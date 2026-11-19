@@ -6,9 +6,9 @@ Status: planned. Paths are relative to `/api/app`. See [screen elements](ui.md#e
 
 | Method and resource | Contract and purpose | Permission | Consumer | Status |
 |---|---|---|---|---|
-| GET /purchase/po | Existing list DTO and filters. Query exact PENDING_APPROVAL within the draft scope. | Category PO read | Main PO list | Reuse |
+| GET /purchase/po | Keep the list response. Add explicit all-status scope and supplier-name search. “Draf & WO” requests exact DRAFT. The pending region requests exact PENDING_APPROVAL. | Category PO read | Main PO list | Planned behavior |
 | GET /purchase/po/{slug} | Existing detail DTO, completeness and QC coverage. | Category PO read | Detail and draft wizard | Reuse |
-| GET /purchase/po/candidates/ready | New paged query. Category, period, material search and pagination. Return existing candidate DTO rows in the standard page envelope. | Category PO read | WO list | Planned |
+| GET /purchase/po/candidates/ready | New paged query. Optional category, period, and material search. Scope before counting or paging. Return candidate data and category in the standard page envelope. | Category PO read | WO section in Draf & WO | Planned |
 | GET /purchase/po/candidates/{bucket}/{rm_slug}/suppliers | Existing comparison and merge information. | Category PO read | Supplier selection | Reuse |
 | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Existing WO allocation and idempotency. Return the persisted draft. | Category PO write | WO draft entry | Reuse |
 | POST /purchase/po | Existing draft create and idempotency. | Category PO write | Manual wizard | Reuse |
@@ -33,3 +33,4 @@ The wizard reuses lookup calls from the current editor for suppliers, materials,
 - Return a distinct 409 for stale or missing policy revision after the runtime change. Preserve the draft and refetch the policy. Keep existing permissions, completeness checks, and version errors.
 - Enable runtime writes only after all serving API instances read the policy and the updated web client sends its revision. Older web tabs must reload after a policy conflict.
 - Keep the existing candidate endpoints and payloads for Forecast, approvals, and print. The ready-only view filters approved, eligible WOs before counting and paging. Order by material name, stable material identifier, then WO ID.
+- The all-status scope is opt-in. Requests with omitted scope keep their prior results. Supplier search must use a bounded indexed query and the existing category scope.

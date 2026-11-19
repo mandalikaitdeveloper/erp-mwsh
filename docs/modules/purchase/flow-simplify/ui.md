@@ -6,11 +6,12 @@ Status: planned. See [requirements](README.md) and [API](api.md).
 
 ```mermaid
 flowchart LR
-  List["Purchasing / approver: Pesanan Pembelian"] -->|Buat PO dari WO| WO["WO Siap Dibeli"]
+  List["Purchasing / approver: Pesanan Pembelian"] -->|Draf & WO opens by default| WO["WO Siap Dibeli / Draf PO"]
   List -->|Buat PO Manual| Draft["Formulir Draf PO"]
   WO -->|Tambahkan WO ke Draf| Draft
   Draft -->|Buat Draf / Simpan Draf| Detail["Detail PO"]
   List -->|Buka PO| Detail
+  WO -->|Buka Draf| Detail
   Detail -->|Ubah Draf| Draft
   Detail -->|Ajukan / Terbitkan| Decision["Tinjau tindakan"]
   Decision -->|Selesai| Detail
@@ -25,31 +26,34 @@ Paths below omit the `/api/app` prefix. Read category permissions before showing
 
 ### Pesanan Pembelian
 
-List report at the current `/purchase/po` entry. One Purchasing menu links to the list. Legacy category links carry category, status, and applicable filters into the main list.
+List report at `/purchase/po`. One Purchasing menu opens “Draf & WO” by default. Legacy category links carry category, status, and applicable filters into the main list.
 
 ```wireframe
 Pesanan Pembelian | Buat PO @primary
-Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan
-Kategori | Cari PO atau Supplier | Filter
-Nomor PO / Draf · Supplier · Status · Sisa Pengiriman @table
+Draf & WO | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
+Kategori WO dan Draf | Ke Draf PO
+WO Siap Dibeli · Periode · Cari Material @table
+Draf PO · Cari Draf @table
 ```
 
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
 | Category, status, search | Query and active filters. Open record by its identifier. | GET /purchase/po | Category PO read | AC25, AC26 |
 | Buat PO | Two choices with equal emphasis: “Buat PO dari WO” and “Buat PO Manual”. | Local navigation | Category draft capability | AC19 |
+| Draf & WO | Show WO Siap Dibeli above Draf PO in one view. Apply the same category to both lists. | GET /purchase/po; GET /purchase/po/candidates/ready | Category PO read | AC29, AC30 |
+| Page shortcuts | “Buat PO dari WO” focuses the WO section. “Ke Draf PO” focuses the draft section. | Local navigation | Category PO read; draft capability to start creation | AC19, AC29 |
 | Menunggu Persetujuan | Apply PENDING_APPROVAL; retain category and expose matching links. | GET /purchase/po | Category PO read | AC17, AC25, AC26 |
 | Approval PO navigation | Apply the saved mode. Hide the dedicated entry while disabled. | GET /purchase/po/settings | Category PO read; approval permission for the enabled menu | AC18 |
 
-The main list keeps infinite loading. Keep the per-item view for lifecycle states that already support it. Keep the active category and filters in URL search state. Preserve existing draft history access. Distinguish a fresh category, no filter results, and request failure. Show a local skeleton on initial load, and a retry at the failed region. Keep existing rows while the next page loads.
+The document list keeps infinite loading. Keep the per-item view for supported lifecycle states. Use one category filter and keep each section's search in the URL. “Semua kategori” uses the viewer's permitted categories. Preserve draft history access. Each section keeps its own loading, empty, and retry states.
 
 ### WO Siap Dibeli
 
-List report opened from “Buat PO dari WO.” Use page-based loading. Keep category, period, query, and page in URL search state. Reset the page when category, period, or query changes.
+Paged section inside the “Draf & WO” list report. Show it on first entry. Keep the shared category, WO period, search, and page in URL search state. Reset the page when its filters change.
 
 ```wireframe
 WO Siap Dibeli
-Kategori | Periode | Cari material
+Periode WO | Cari material WO
 Kode Material · Sumber WO · Disetujui · Dialokasikan · Sisa @table
 Sebelumnya | Halaman 1 | Berikutnya
 ```

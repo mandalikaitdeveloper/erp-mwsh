@@ -131,8 +131,10 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 | AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | Pesanan Pembelian | QA black box |
 | AC27 | BR21 | Given a draft's selected destination warehouse becomes inactive, when it blocks publication, then the form identifies the warehouse and retains the draft values. | Formulir Draf PO | QA black box |
 | AC28 | BR22 | Given approval is enabled, when an authorized user disables it, then the audit entry records the actor and the transition from enabled to disabled. | Pengaturan System | QA black box |
+| AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then “Draf & WO” shows both groups. | Pesanan Pembelian | QA black box |
+| AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer selects Lokal, then both groups show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
 
-QA scope: report required. Cover the 21 Purchase examples and 16 Purchase rules. Use deferred QC examples to verify only the existing boundary.
+QA scope: cover the 23 Purchase examples and 16 Purchase rules. Use deferred QC examples to check the existing boundary.
 
 ## SOP decisions
 
@@ -162,7 +164,7 @@ QA scope: report required. Cover the 21 Purchase examples and 16 Purchase rules.
 | C1 Problem and outcome | Clear | User answers Q2 and Q10. Walk through both entry paths, issuance, delivery note, and policy control. |
 | C2 Actors, permissions, scope | Clear | Q5 and Q6 confirm operations. Q11 grants write authority through RBAC. The registry and services enforce category access. |
 | C3 Scope and non-goals | Clear | User deferred QC Incoming changes. Include Purchase and the global PO approval control. |
-| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC28. QC boundary cases are identified separately. |
+| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC30. QC boundary cases are identified separately. |
 | C5 Data, lifecycle, delete strategy | Clear | Keep the draft deletion audit and posted records. The policy is updated in place. See `deleted-draft.service.ts:114` and Q12. |
 | C6 States and transitions | Clear | Q7, Q8, and Q12 cover direct publish, pending decisions, and re-enable behavior. Keep current PO states. |
 | C7 UX flow and list mode | Clear | Q9 and Q13 define the entry paths and pending filter. Keep the current document list mode, with loading, retry, and empty states. |
@@ -195,6 +197,7 @@ QA scope: report required. Cover the 21 Purchase examples and 16 Purchase rules.
 - Q15: Draft structure → A wizard with a read-only summary.
 - Q16: PO list loading → Infinite loading.
 - Q17: Ready WO loading → Page-based loading.
+- Mockup follow-up → Show ready WOs and draft POs together on the default “Draf & WO” tab.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 
 ## Ready
