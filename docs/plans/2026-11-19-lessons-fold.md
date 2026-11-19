@@ -7,7 +7,7 @@ Modules: `-`
 
 - Goal: `lessons.ts check` warns at 16 active lessons; the fold threshold is 15.
 - Expected result: each active lesson on main is folded into the skill line where the mistake happens, kept, or retired. `check` passes without the fold warning.
-- Non-goals: L194–L197 of `feature/purchase-flow-simplify`. Their branch is still open (issue #364).
+- Non-goals: none left. L194–L197 joined after PR #355 merged (issue #364; user choice 2026-11-19).
 
 ## Design
 
@@ -18,6 +18,7 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L178–
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | skills | owner files from the fold table, `docs/lessons/README.md`, `docs/lessons/L178…L193` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `bun test ./.agents/skills/lessons-learned/scripts/lessons.test.ts` passes | – |
+| T3 | docs | ARC | skills | `review-lessons.md`, `frontend-design`, `frontend-forms`, `frontend-api-client`, `docs/lessons/README.md`, `docs/lessons/L194…L197` | `lessons-learned` | `lessons.ts check` passes with 0 active; `lessons.test.ts` passes | T1 |
 | T2 | docs | ARC | review | `docs/reviews/2026-11-19-lessons-fold-r1.md` | `.agents/prompt-review.md` (stage DESIGN, workflow docs) | Reviewer verdict `APPROVED` | T1 |
 
 ## Execution Context
@@ -46,3 +47,5 @@ Lessons: none — this job folds L178–L193; F1 was a one-edit scope fix.
 | review-DESIGN | r1 | Codex `gpt-6-luna` high | `dcc468b8b` | read-only review | REVISE | F1 medium accepted. [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
 | fix | F1 | Claude Code (Claude Opus) | `dcc468b8b` → `8d247ec71` | `lessons.ts check`; `git diff --check` | 0 | Identity switch line scoped to act-as. No lesson: one-edit scope fix. |
 | review-DESIGN | r2 | Codex `gpt-6-luna` high | `8d247ec71` | read-only delta review | APPROVED | [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
+| merge | origin/main | Claude Code (Claude Opus) | `3fd6bb1e2` → `527a6e2f6` | `lessons.ts merge-check`; `lessons.ts check` | 0 | Index conflict after PR #355: kept L178–L193 folded and main's L194–L197 rows. Changed lines equal the r2-approved diff. |
+| task | T3 | Claude Code (Claude Opus) | `527a6e2f6` → next | `lessons.ts check`; `bun test lessons.test.ts`; `git diff --check` | 0 | User approved the L194–L197 fold table. `lessons: ok (197 lessons: 0 active, 195 folded, 2 retired)`; 29 pass. |
