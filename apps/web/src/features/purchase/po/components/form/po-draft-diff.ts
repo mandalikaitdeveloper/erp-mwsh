@@ -38,7 +38,19 @@ const LINE_FIELDS: readonly (readonly [keyof Line, string, (value: unknown) => s
 
 const allocations = (line: Line): string => text(line.allocations.map((a) => `WO #${a.work_order_id}: ${a.allocated_qty}`).join(", "));
 const chargeText = (charge: Charge | undefined): string =>
-    charge === undefined ? "-" : [charge.label || "-", charge.charge_type, text(charge.charge_type === "PERCENT" ? charge.percent_value : charge.fixed_amount), charge.category_slug].join(" · ");
+    charge === undefined ? "-" : [charge.label || "-", charge.charge_type, text(charge.treatment), text(charge.charge_type === "PERCENT" ? charge.percent_value : charge.fixed_amount), charge.category_slug].join(" · ");
+/** Everything entered on a line, for a line that exists on one side only. */
+const lineSummary = (line: Line): string => [
+    `Qty ${text(line.ordered_qty)}`,
+    `Harga ${text(line.unit_price)}`,
+    ...(text(line.manual_qty) !== "-" && Number(line.manual_qty) !== 0 ? [`Qty manual ${line.manual_qty}`] : []),
+    ...(text(line.manual_reason) !== "-" ? [`Alasan qty: ${line.manual_reason}`] : []),
+    ...(text(line.override_reason) !== "-" ? [`Alasan harga: ${line.override_reason}`] : []),
+    ...(text(line.expected_delivery_date) !== "-" ? [`Kirim ${line.expected_delivery_date}`] : []),
+    ...(text(line.notes) !== "-" ? [`Catatan: ${line.notes}`] : []),
+    ...(line.sync_master_price ? ["Sinkron harga master"] : []),
+    ...(line.allocations.length > 0 ? [allocations(line)] : []),
+].join(" · ");
 const termText = (term: Term | undefined): string => (term === undefined ? "-" : `${text(term.percent_of_total)}% · ${text(term.due_date)}`);
 
 /** Lines key by material and occurrence, so a repeated material still compares line to line. Lines without a material are always new. */
@@ -80,14 +92,14 @@ export function diffDraftValues(mine: PurchaseOrderFormValues, saved: PurchaseOr
     for (const [key, line] of a.keyed) {
         const before = b.keyed.get(key);
         const name = `${rmName(line.rm_slug)}${suffix(key)}`;
-        if (before === undefined) { rows.push({ label: `Material ditambahkan · ${name}`, mine: text(line.ordered_qty), saved: "-" }); continue; }
+        if (before === undefined) { rows.push({ label: `Material ditambahkan · ${name}`, mine: lineSummary(line), saved: "-" }); continue; }
         for (const [field, label, format] of LINE_FIELDS) push(`${label} · ${name}`, format(line[field]), format(before[field]));
         push(`Alokasi WO · ${name}`, allocations(line), allocations(before));
     }
     for (const [key, line] of b.keyed) {
-        if (!a.keyed.has(key)) rows.push({ label: `Material dihapus · ${rmName(line.rm_slug)}${suffix(key)}`, mine: "-", saved: text(line.ordered_qty) });
+        if (!a.keyed.has(key)) rows.push({ label: `Material dihapus · ${rmName(line.rm_slug)}${suffix(key)}`, mine: "-", saved: lineSummary(line) });
     }
-    a.unkeyed.forEach((line, index) => rows.push({ label: `Baris baru ${index + 1} ditambahkan`, mine: text(line.ordered_qty), saved: "-" }));
+    a.unkeyed.forEach((line, index) => rows.push({ label: `Baris baru ${index + 1} ditambahkan`, mine: lineSummary(line), saved: "-" }));
 
     const charges = [mine.charges ?? [], saved.charges ?? []] as const;
     for (let i = 0; i < Math.max(charges[0].length, charges[1].length); i++) push(`Biaya ${i + 1}`, chargeText(charges[0][i]), chargeText(charges[1][i]));

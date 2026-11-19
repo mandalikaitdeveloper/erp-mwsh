@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
-import { Route as SystemSettingsRoute } from "@/app/(application)/system-settings/index";
+import { Route as SystemSettingsRoute } from "@/app/(application)/system-settings";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";

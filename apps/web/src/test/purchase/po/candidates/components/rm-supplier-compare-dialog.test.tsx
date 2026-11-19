@@ -234,6 +234,56 @@ describe("RmSupplierCompareDialog", () => {
         expect(addCalls()).toHaveLength(1);
     });
 
+    test("a failed refresh keeps Tambah ke PO blocked, offers a retry, and recovers when the retry works", async () => {
+        const { ApiClientError } = await import("@/lib/api");
+        let supplierCalls = 0;
+        const quote = (price: number) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
+                supplierCalls += 1;
+                if (supplierCalls === 1) return Promise.resolve(quote(1000));
+                if (supplierCalls === 2) return Promise.reject(new ApiClientError(500, "Gagal"));
+                return Promise.resolve(quote(1200));
+            }
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
+        // The refetch failed: the old quote is not offered for confirmation, and the existing retry reloads it.
+        const retry = await screen.findByRole("button", { name: "Coba lagi" });
+        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+        fireEvent.click(retry);
+        await waitFor(() => expect((screen.getByRole("button", { name: /tambah ke po supplier a/i }) as HTMLButtonElement).disabled).toBe(false));
+        expect(addCalls()).toHaveLength(1);
+    });
+
+    test("a failed WO row refresh also blocks it, and its retry is the page's refresh", async () => {
+        const { ApiClientError } = await import("@/lib/api");
+        const onRefresh = vi.fn();
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        const ui = (failed: boolean) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed={failed} onRefresh={onRefresh} open onOpenChange={() => {}} />;
+        const view = render(ui(false), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
+        await screen.findByText(/Data WO atau harga supplier berubah/);
+        view.rerender(ui(true));
+        expect((screen.getByRole("button", { name: /tambah ke po supplier a/i }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    test("without a conflict, a failed background refresh does not block a confirmation", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshFailed open onOpenChange={() => {}} />, { wrapper });
+        expect((await screen.findByRole("button", { name: /tambah ke po/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshing open onOpenChange={() => {}} />, { wrapper });

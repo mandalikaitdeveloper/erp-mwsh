@@ -87,6 +87,23 @@ describe("WO Siap Dibeli rows (AC1, AC29)", () => {
     });
 });
 
+describe("default period is the ERP business month (Asia/Jakarta)", () => {
+    test.each([
+        ["2026-11-30T18:30:00.000Z", /Desember 2026/i],
+        ["2026-11-19T03:00:00.000Z", /November 2026/i],
+        ["2026-12-31T16:59:00.000Z", /Desember 2026/i],
+    ])("at %s the period field shows %s", (instant, label) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(instant));
+        try {
+            renderSection();
+            expect(screen.getByRole("button", { name: label })).toBeDefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe("WO paging on the server", () => {
     test("pager moves one page at a time, bounded by the total", () => {
         readyState = { data: page([wo()], { total: 60, page: 2 }), isLoading: false, isError: false };

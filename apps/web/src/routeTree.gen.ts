@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './app/__root'
 import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
+import { Route as applicationSystemSettingsRouteImport } from './app/(application)/system-settings'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationForecastIndexRouteImport } from './app/(application)/forecast/index'
@@ -27,7 +28,6 @@ import { Route as applicationProdevIndexRouteImport } from './app/(application)/
 import { Route as applicationProdevIdRouteImport } from './app/(application)/prodev/$id'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
-import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationForecastRecipeIndexRouteImport } from './app/(application)/forecast/recipe/index'
@@ -101,6 +101,12 @@ const applicationIndexRoute = applicationIndexRouteImport.update({
   path: '/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationSystemSettingsRoute =
+  applicationSystemSettingsRouteImport.update({
+    id: '/system-settings',
+    path: '/system-settings',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const authLoginRoute = authLoginRouteImport.update({
   id: '/(auth)/login',
   path: '/login',
@@ -189,12 +195,6 @@ const applicationSuppliersIndexRoute =
   applicationSuppliersIndexRouteImport.update({
     id: '/suppliers/',
     path: '/suppliers/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationSystemSettingsIndexRoute =
-  applicationSystemSettingsIndexRouteImport.update({
-    id: '/system-settings/',
-    path: '/system-settings/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
@@ -575,6 +575,7 @@ const applicationInventoryRmStockSummaryIndexRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/system-settings': typeof applicationSystemSettingsRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
@@ -592,7 +593,6 @@ export interface FileRoutesByFullPath {
   '/prodev/': typeof applicationProdevIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/suppliers/': typeof applicationSuppliersIndexRoute
-  '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -658,6 +658,7 @@ export interface FileRoutesByFullPath {
   '/inventory/rm/stock/summary/': typeof applicationInventoryRmStockSummaryIndexRoute
 }
 export interface FileRoutesByTo {
+  '/system-settings': typeof applicationSystemSettingsRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
@@ -674,7 +675,6 @@ export interface FileRoutesByTo {
   '/prodev': typeof applicationProdevIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/suppliers': typeof applicationSuppliersIndexRoute
-  '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -742,6 +742,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(application)': typeof applicationRouteRouteWithChildren
+  '/(application)/system-settings': typeof applicationSystemSettingsRoute
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
@@ -759,7 +760,6 @@ export interface FileRoutesById {
   '/(application)/prodev/': typeof applicationProdevIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
-  '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/forecast/recipe/import': typeof applicationForecastRecipeImportRoute
@@ -827,6 +827,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/system-settings'
     | '/login'
     | '/'
     | '/forecast/discontinue'
@@ -844,7 +845,6 @@ export interface FileRouteTypes {
     | '/prodev/'
     | '/settings/'
     | '/suppliers/'
-    | '/system-settings/'
     | '/user/'
     | '/warehouse/'
     | '/forecast/recipe/import'
@@ -910,6 +910,7 @@ export interface FileRouteTypes {
     | '/inventory/rm/stock/summary/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/system-settings'
     | '/login'
     | '/'
     | '/forecast/discontinue'
@@ -926,7 +927,6 @@ export interface FileRouteTypes {
     | '/prodev'
     | '/settings'
     | '/suppliers'
-    | '/system-settings'
     | '/user'
     | '/warehouse'
     | '/forecast/recipe/import'
@@ -993,6 +993,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/(application)'
+    | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/forecast/discontinue'
@@ -1010,7 +1011,6 @@ export interface FileRouteTypes {
     | '/(application)/prodev/'
     | '/(application)/settings/'
     | '/(application)/suppliers/'
-    | '/(application)/system-settings/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/forecast/recipe/import'
@@ -1095,6 +1095,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof applicationIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/system-settings': {
+      id: '/(application)/system-settings'
+      path: '/system-settings'
+      fullPath: '/system-settings'
+      preLoaderRoute: typeof applicationSystemSettingsRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(auth)/login': {
@@ -1207,13 +1214,6 @@ declare module '@tanstack/react-router' {
       path: '/suppliers'
       fullPath: '/suppliers/'
       preLoaderRoute: typeof applicationSuppliersIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/system-settings/': {
-      id: '/(application)/system-settings/'
-      path: '/system-settings'
-      fullPath: '/system-settings/'
-      preLoaderRoute: typeof applicationSystemSettingsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/user/': {
@@ -1680,6 +1680,7 @@ const applicationForecastRecipeRouteWithChildren =
   )
 
 interface applicationRouteRouteChildren {
+  applicationSystemSettingsRoute: typeof applicationSystemSettingsRoute
   applicationIndexRoute: typeof applicationIndexRoute
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
@@ -1696,7 +1697,6 @@ interface applicationRouteRouteChildren {
   applicationProdevIndexRoute: typeof applicationProdevIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
-  applicationSystemSettingsIndexRoute: typeof applicationSystemSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationMeSsoAuthorizeRoute: typeof applicationMeSsoAuthorizeRoute
@@ -1760,6 +1760,7 @@ interface applicationRouteRouteChildren {
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
+  applicationSystemSettingsRoute: applicationSystemSettingsRoute,
   applicationIndexRoute: applicationIndexRoute,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
@@ -1777,7 +1778,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationProdevIndexRoute: applicationProdevIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
-  applicationSystemSettingsIndexRoute: applicationSystemSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationMeSsoAuthorizeRoute: applicationMeSsoAuthorizeRoute,

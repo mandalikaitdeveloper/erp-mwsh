@@ -8,6 +8,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { formatQuantity } from "@/lib/utils";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { readyWorkOrderQuery } from "../../po-list-tabs";
@@ -41,10 +42,11 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
     );
     const { value: text, setValue: setText } = useDebouncedUrlInput(search.wo_search ?? "", commitSearch);
 
-    const now = new Date();
+    // The default is the ERP business month (Asia/Jakarta), the same month the API picks when the URL has none.
+    const [businessYear, businessMonth] = currentPeriodMonth().split("-").map(Number) as [number, number];
     const period = search.wo_month !== undefined && search.wo_year !== undefined
         ? { month: Number(search.wo_month), year: Number(search.wo_year) }
-        : { month: now.getMonth() + 1, year: now.getFullYear() };
+        : { month: businessMonth, year: businessYear };
     const rows = data?.items ?? [];
     const selected = choice === null ? null : rows.find((row) => row.work_order_id === choice.workOrderId && row.rm_slug === choice.rmSlug) ?? null;
     // A row that is not in a settled list is no longer eligible: no confirmation may use it.
@@ -163,6 +165,8 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                 month={selected?.month}
                 year={selected?.year}
                 refreshing={isFetching}
+                refreshFailed={isError && data !== undefined}
+                onRefresh={() => void refetch()}
                 open={selected !== null}
                 onOpenChange={(open) => { if (!open) setChoice(null); }}
                 onAdded={(po) => { setChoice(null); onDraftReady(po); }}
