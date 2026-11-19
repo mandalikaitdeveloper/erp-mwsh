@@ -110,7 +110,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 - Contract SHA: `bb46653a0c70f3df181e50a57f59dd91e844bf74`
 - Fork SHA: `bb46653a0c70f3df181e50a57f59dd91e844bf74`
 - Environment per track:
-  - Contract: `flamboyan_purchase_flow_contract` (Redis 10), `flamboyan_purchase_flow_contract_test` (Redis 11), API port 3300.
+  - Contract: `flamboyan_purchase_flow_contract` (Redis 10), `flamboyan_purchase_flow_contract_test` (Redis 11; Redis 14 from T29, because the DRP repo tests also flush Redis 11), API port 3300.
   - BE: `flamboyan_purchase_flow_be` (Redis 12), `flamboyan_purchase_flow_be_test` (Redis 14), API port 3301.
   - FE: Vitest; isolated API is not needed for the track tests.
 
@@ -204,3 +204,9 @@ DESIGN review is APPROVED at `af8066f7f`.
 | review-CODE branch | O7 r7 / T27, T28 | Codex `gpt-6-luna` | `a8d52d7cb` | Read-only delta review | APPROVED | One low note accepted. [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r7.md). |
 | verify | Web gate after T28 | Claude Code (Claude Opus) | `a8d52d7cb` | Web gate, `test:ui`, strict parity | PASS | Logic 3,002 of 3,002; UI 2,097 of 2,097; parity 0 error. |
 | verify | API suite rerun | Claude Code (Claude Opus) | `a8d52d7cb` (no `apps/api` or `packages/shared` change since `7eaf3c710`) | Full serial API suite | FAIL | 6,286 pass, 1 fail: `sso-session.queue.test.ts:462` got `timeoutMs` 4999, not 5000 (`deadline - Date.now()`, main `fda091832`). Passes 3 of 3 alone. The first run's SSO 429 failure did not repeat. Both are main-owned clock flakes; see L183. |
+| decision | T29, black box | User | `ddc5ced2c` | End-stop answers | READY | Fix the two SSO flakes on this branch. Black-box sign-off: `ya`. |
+| task | T29 | Claude Sonnet (subagent) | `4b09f82d8` → `cde991453` | RED `timeoutMs` 4994 with a 5 ms resolver, GREEN 126 pass 5 of 5 runs; API gate | PASS | Clock pinned in `sso-session.queue.test.ts`. The 429 test change had no proven cause. |
+| fix | T29 root cause | Claude Code (Claude Opus) | `cde991453` → `60a79f409` | DRP `spirula-be` tests FLUSHDB Redis 11, overlapping this suite | PASS | Restored the 20-request 429 test. Gitignored `apps/api/.env.test` moved to `REDIS_DB=14`. Index 13 holds a live queue; not used. No new lesson: L031. |
+| review-CODE branch | O7 r8 / T29 | Codex `gpt-6-luna` | `60a79f409` | Read-only delta review | APPROVED | No finding. [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r8.md). |
+| verify | Final API gate and suite | Claude Code (Claude Opus) | `60a79f409` | API gate; full serial API suite on Redis 14 | PASS | 6,287 pass, 0 fail. Web gate at `a8d52d7cb` stays valid: later commits change only API tests and docs. |
+| qa | Black-box sign-off | User | `a8d52d7cb` | User check of the local app | PASS | [QA report](../qa/2026-11-19-purchase-flow-simplify.md) Result: PASS. |

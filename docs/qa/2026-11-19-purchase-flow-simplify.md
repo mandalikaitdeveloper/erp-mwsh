@@ -7,7 +7,7 @@ Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 sou
 Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
-Result: PENDING · Sign-off: pending
+Result: PASS · Sign-off: Mikael (user black box), 2026-11-19, on application code `a8d52d7cb`
 
 Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
 Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
@@ -561,8 +561,8 @@ Coordinator rerun at `a8d52d7cb`: web logic 3,002 of 3,002 and UI 2,097 of 2,097
 - [x] Q4 is closed by T26 screenshots. Q5 is closed by T27 browser measurements.
 - [x] No business API write was observed during armed checks. All three retained PO status/version pairs remain unchanged.
 - [x] Evidence distinguishes historical failures, current browser checks, integrated suites, and mocked frontend suites.
-- [ ] User black-box sign-off received.
+- [x] User black-box sign-off received: Mikael answered `ya` at the end stop, 2026-11-19, after T27 and T28.
 
-QA self-review: Codex, 2026-11-19. Result: PENDING for user black-box sign-off.
+QA self-review: Codex, 2026-11-19; T26–T28 checks by Claude Code. Result: PASS after the user black-box sign-off.
 T19–T21 browser retesting passes on `830b35304`. Q1, Q2, and Q3 have no remaining observed failure.
 Independent QA evidence review and branch closure remain with the coordinator. Do not sign on the user's behalf.
