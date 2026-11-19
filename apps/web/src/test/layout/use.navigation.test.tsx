@@ -9,14 +9,14 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ fgActive: undefined as boolean | undefined, approvalEnabled: false, pending: null as number | null }));
+const state = vi.hoisted(() => ({ fgActive: undefined as boolean | undefined, approvalEnabled: false, approvalReady: true, pending: null as number | null }));
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), purchase: vi.fn(), pending: vi.fn() }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: (enabled: boolean) => {
     mocks.settings(enabled);
     return { data: state.fgActive === undefined ? undefined : { fg_forecast_active: state.fgActive } };
 } }));
 vi.mock("@/features/purchase/po/use.po", () => ({
-    usePurchaseSettings: (enabled: boolean) => { mocks.purchase(enabled); return { poApprovalEnabled: state.approvalEnabled }; },
+    usePurchaseSettings: (enabled: boolean) => { mocks.purchase(enabled); return { poApprovalEnabled: state.approvalEnabled, isReady: state.approvalReady }; },
     usePendingApprovalCount: (enabled: boolean) => { mocks.pending(enabled); return { count: state.pending }; },
 }));
 
@@ -36,7 +36,7 @@ function leaves(items: SidebarItemConfig[]): SidebarItemConfig[] {
     return items.flatMap(item => item.items ? leaves(item.items) : item.url ? [item] : []);
 }
 
-beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.pending = null; });
+beforeEach(() => { vi.clearAllMocks(); state.fgActive = undefined; state.approvalEnabled = false; state.approvalReady = true; state.pending = null; });
 
 describe("shared navigation visibility", () => {
     it("keeps own-account links and gates existing setting queries", () => {
@@ -76,19 +76,23 @@ describe("shared navigation visibility", () => {
         expect(groups()).toContain("ALL");
     });
 
-    it("hides the approval inbox only after a successful zero count when disabled", () => {
+    it("shows the approval inbox only after the read confirms approval is active (BR14)", () => {
         const { result, rerender } = setup(user([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove]));
         const inbox = () => result.current.sidebarGroups.flatMap(group => leaves(group.items)).find(item => item.url === "/purchase/po/approvals");
-        expect(inbox()).toBeDefined();
-        state.pending = 0;
-        rerender();
         expect(inbox()).toBeUndefined();
         state.pending = 2;
         rerender();
+        expect(inbox()).toBeUndefined();
+        state.approvalEnabled = true;
+        state.approvalReady = false;
+        rerender();
+        expect(inbox()).toBeUndefined();
+        state.approvalReady = true;
+        rerender();
         expect(inbox()?.badge).toBe(2);
         state.pending = 0;
-        state.approvalEnabled = true;
         rerender();
         expect(inbox()).toBeDefined();
+        expect(inbox()?.badge).toBeUndefined();
     });
 });

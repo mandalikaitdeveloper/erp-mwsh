@@ -71,7 +71,7 @@ type Plan = z.infer<typeof PlanNode>;
 const Explain = z.array(z.object({ Plan: PlanNode, "Planning Time": z.number(), "Execution Time": z.number() }));
 function nodes(plan: Plan): Plan[] { return [plan, ...(plan.Plans ?? []).flatMap(nodes)]; }
 
-async function explain(label: string, sql: string, values: (string | number | boolean | null)[] = []) {
+async function explain(label: string, sql: string, values: (string | number | boolean | null | number[])[] = []) {
   const result = await db.query<{ "QUERY PLAN": unknown }>(
     `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`, values,
   );
@@ -136,6 +136,9 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
     await Bun.file(new URL("../../modules/application/purchase/internal/purchase-order.shared.ts", import.meta.url)).text());
   const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryFilter", "supplierCategoryWhere"]
     .map((name) => `const ${shared.getVariableDeclarationOrThrow(name).getText()};`)
+    // The list status scope (T9) lives in po.service.ts beside the builder; inject the real declarations, not copies.
+    .concat(["DRAFT_LIST_STATUSES", "OPEN_LIST_STATUSES", "listStatusFilter", "listStatusSql"]
+      .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`))
     // The list filter moved to a function declaration in d510ebea.
     .concat(file.getFunctionOrThrow("buildPurchaseOrderListWhere").getText()).join("\n");
   // Baseline oracle: original Prisma OR, with the SAME current filter/order
@@ -145,7 +148,8 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
       { po_number: { contains: query.search, mode: 'insensitive' } },
       { slug: { contains: query.search, mode: 'insensitive' } },
       { items: { some: { rm_code_snapshot: { contains: query.search, mode: 'insensitive' } } } },
-      { items: { some: { rm_name_snapshot: { contains: query.search, mode: 'insensitive' } } } }
+      { items: { some: { rm_name_snapshot: { contains: query.search, mode: 'insensitive' } } } },
+      { supplier: { is: { name: { contains: query.search, mode: 'insensitive' } } } }
     ];` : statement.getText()).join("\n");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(`${helpers}
     return async (query, actor) => { ${queryStatements}
@@ -378,11 +382,14 @@ describe("Purchase hardening: measured normal-planner access", () => {
     expect(result).toEqual(baseline);
     expect(captured.length).toBeGreaterThan(0);
     const plans: Plan[] = [];
+    let searchPlan: Plan | undefined;
     for (const event of captured.filter((event) => /SELECT|WITH/.test(event.query))) {
       console.log("ACTUAL PRISMA SQL", event.query, "PARAMS", event.params);
       const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).parse(JSON.parse(event.params));
       const plan = await explain("actual Prisma PO list", publicEnums(event.query), params);
       plans.push(plan);
+      // The supplier-name lookup runs first (T9); the id search is the statement with the matched_ids CTE.
+      if (event.query.includes("matched_ids")) searchPlan = plan;
     }
     for (const plan of plans) {
       expect(nodes(plan).filter((node) => node["Node Type"] === "Seq Scan"
@@ -390,12 +397,66 @@ describe("Purchase hardening: measured normal-planner access", () => {
       expect(nodes(plan).filter((node) => node["Relation Name"] !== "suppliers"
         && (node["Rows Removed by Filter"] ?? 0) >= 10_000)).toEqual([]);
     }
-    const searchPlan = plans[0];
     if (!searchPlan) throw new Error("Missing search plan");
     for (const index of ["purchase_orders_po_number_trgm_idx", "purchase_orders_slug_trgm_idx",
       "purchase_order_items_rm_code_snapshot_trgm_idx", "purchase_order_items_rm_name_snapshot_trgm_idx"]) {
       expect(uses(searchPlan, index)).toBe(true);
     }
+  });
+
+  // T9 supplier-name search: selective match, deduplication with another branch, category scope, and a broad sanity case.
+  test("actual PO list supplier-name search: selective plan, no duplicates, scoped, equal to the Prisma oracle", async () => {
+    await db.query("SAVEPOINT po_supplier_search");
+    try {
+      await db.query(`
+        UPDATE suppliers SET name='Zephyrquux Trading' WHERE id=1;
+        UPDATE purchase_orders SET po_number='PO-zephyrquux-5000' WHERE id='po-5000';
+      `);
+      const searchPlanOf = async (query: QueryPurchaseOrderDTO) => {
+        captured.length = 0;
+        const result = await actualPoList(query);
+        let found: Plan | undefined;
+        for (const event of captured.filter((event) => event.query.includes("matched_ids"))) {
+          // The supplier ids arrive as one int[] parameter.
+          const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.number())])).parse(JSON.parse(event.params));
+          found = await explain("supplier-name id search", publicEnums(event.query), params);
+        }
+        return { result, plan: found };
+      };
+      // Mid-size match: supplier 1 owns 200 of 20,000 POs (1%). Correct and deduplicated; the planner may scan, so the plan is reported only.
+      const mid = await searchPlanOf({ search: "zephyrquux", take: 500 });
+      expect(mid.result.total).toBe(200);
+      expect(new Set(mid.result.rows.map((row) => row.id)).size).toBe(200);
+      expect(mid.result).toEqual(await actualPoList({ search: "zephyrquux", take: 500 }, true));
+      console.log("MID SUPPLIER SEARCH (200 of 20000 POs) execution_ms", mid.plan?.["Actual Total Time"], "shared_hit", mid.plan?.["Shared Hit Blocks"]);
+      // Selective match: supplier 1 keeps 4 POs, and po-5000 also matches by po_number, so it must count once.
+      await db.query(`
+        UPDATE purchase_orders SET supplier_id=2 WHERE supplier_id=1 AND id NOT IN ('po-5000','po-100','po-200','po-300');
+        ANALYZE purchase_orders;
+      `);
+      const selective = await searchPlanOf({ search: "zephyrquux", take: 500 });
+      expect(selective.result.total).toBe(4);
+      expect(selective.result.rows).toHaveLength(4);
+      expect(new Set(selective.result.rows.map((row) => row.id)).size).toBe(4);
+      expect(selective.result).toEqual(await actualPoList({ search: "zephyrquux", take: 500 }, true));
+      if (!selective.plan) throw new Error("Missing supplier-name id search plan");
+      expect(nodes(selective.plan).filter((node) => node["Node Type"] === "Seq Scan"
+        && node["Relation Name"] === "purchase_orders" && node["Actual Loops"] > 0)).toEqual([]);
+      expect(uses(selective.plan, "purchase_orders_supplier_id_po_date_idx")).toBe(true);
+      console.log("SELECTIVE SUPPLIER SEARCH (4 POs) execution_ms", selective.plan["Actual Total Time"], "shared_hit", selective.plan["Shared Hit Blocks"]);
+      // Paging and ordering over the supplier match equal the oracle.
+      for (const query of [{ search: "zephyrquux", page: 2, take: 3 }, { search: "ZEPHYR", sort_by: "po_date" as const, sort_order: "asc" as const, take: 50 }]) {
+        expect(await actualPoList(query)).toEqual(await actualPoList(query, true));
+      }
+      // Category scope: supplier 1 turns IMPORT; LOCAL then finds none, IMPORT finds all 4.
+      await db.query("UPDATE suppliers SET source='IMPORT' WHERE id=1");
+      expect((await actualPoList({ search: "zephyrquux", category: "LOCAL" })).total).toBe(0);
+      expect((await actualPoList({ search: "zephyrquux", category: "IMPORT", take: 500 })).total).toBe(4);
+      // Broad sanity: a match on every supplier name is the wide case. Equal to the oracle; its plan is reported, not asserted.
+      const broad = await searchPlanOf({ search: "Supplier", take: 25 });
+      expect(broad.result.total).toBe((await actualPoList({ search: "Supplier", take: 25 }, true)).total);
+      console.log("BROAD SUPPLIER SEARCH total", broad.result.total, "execution_ms", broad.plan?.["Actual Total Time"], "shared_hit", broad.plan?.["Shared Hit Blocks"]);
+    } finally { await db.query("ROLLBACK TO SAVEPOINT po_supplier_search"); }
   });
 
   test("actual PO list is equivalent to original Prisma OR for filters, paging and wildcards", async () => {

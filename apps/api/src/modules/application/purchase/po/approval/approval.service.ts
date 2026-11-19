@@ -2,7 +2,6 @@ import { prisma } from "../../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { env } from "../../../../../config/env.js";
 import { decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
@@ -16,6 +15,7 @@ import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
 import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
+import { assertPolicyRevision, readEffectiveApprovalPolicy, takeSharedPolicyLock } from "../../internal/purchase-approval-policy.shared.js";
 import { findMasterRate, isApprovalRateStale, jakartaDay, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
 
 // D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
@@ -119,11 +119,16 @@ export const submitPurchaseOrder = async (
 ): Promise<DecisionResult> => {
     const expectedVersion = Number(body.expected_version);
     return prisma.$transaction(async (tx) => {
+        // D12, D14: the policy lock comes before the PO lock. A policy write in flight blocks the read below.
+        await takeSharedPolicyLock(tx);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key });
+        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision });
         const replay = await findDecisionReplay(tx, key);
         if (replay) return { data: replay, replayed: true };
+        // BR18, BR19: read the mode after the lock. A stale or missing revision stops before any new effect.
+        const policy = await readEffectiveApprovalPolicy(tx);
+        assertPolicyRevision(policy, body.expected_policy_revision);
         if (po.status !== "DRAFT") throw invalidStatus("Hanya draft yang dapat dipublikasikan");
         if (po.version !== expectedVersion) {
             stalePurchaseOrder();
@@ -132,7 +137,7 @@ export const submitPurchaseOrder = async (
         // Hotfix 2026-11-04 (user decision): the closed-month PO date rule is temporarily off.
         // Call assertPoDateIsNotInClosedMonth(po.po_date) here to restore it.
         // BR16: with the PO approval off, submit publishes and needs the publish key too.
-        const publishNow = !env.PURCHASE_PO_APPROVAL_ENABLED;
+        const publishNow = !policy.po_approval_enabled;
         if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
 
         const items = await lockPurchaseOrderItems(tx, po.id);

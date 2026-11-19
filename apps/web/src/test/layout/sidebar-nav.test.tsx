@@ -5,9 +5,9 @@ import type { AnchorHTMLAttributes } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, pending: 0 as number | null }));
+const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, approvalReady: true, pending: 0 as number | null }));
 vi.mock("@/features/purchase/po/use.po", () => ({
-    usePurchaseSettings: () => ({ poApprovalEnabled: state.approvalEnabled, isReady: true, isLoading: false, isError: false, refetch: vi.fn() }),
+    usePurchaseSettings: () => ({ poApprovalEnabled: state.approvalEnabled, isReady: state.approvalReady, isLoading: false, isError: false, refetch: vi.fn() }),
     usePendingApprovalCount: (enabled: boolean) => ({ count: enabled && state.pending !== null ? state.pending : null, status: state.pending === null ? "pending" : "success" }),
 }));
 vi.mock("@/features/me/sso/use.sso", () => ({ useSsoApps: () => ({ apps: [], isLoading: false, isError: false }), useActionSso: vi.fn() }));
@@ -23,7 +23,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
 afterEach(cleanup);
-beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; state.fgActive = false; state.approvalEnabled = true; state.pending = 0; });
+beforeEach(() => { state.location = { pathname: "/", search: {} }; state.permissions = [PERMISSIONS.inventory.fgStockRead]; state.fgActive = false; state.approvalEnabled = true; state.approvalReady = true; state.pending = 0; });
 
 describe("collapsed sidebar navigation", () => {
     it("removes master but keeps recommendations when FG activates", () => {
@@ -91,55 +91,54 @@ describe("collapsed sidebar navigation", () => {
 
 describe("purchase navigation after the old category routes redirect to /purchase/po", () => {
     it.each([
-        [{ category: "IMPORT", status: "DRAFT" }, "/purchase/draft/import"],
-        [{ category: "IMPORT" }, "/purchase/draft/import"],
-        [{ category: "FRAGRANCE", status: "PENDING_APPROVAL" }, "/purchase/draft/fragrance"],
-        [{ category: "IMPORT", status: "ORDERED" }, "/purchase/po/import"],
-        [{ category: "LOCAL", status: "CANCELLED" }, "/purchase/po/local"],
-    ] as const)("marks only the item for %o active", (search, href) => {
+        [{ category: "IMPORT", status: "DRAFT" }],
+        [{ category: "IMPORT" }],
+        [{ category: "FRAGRANCE", status: "PENDING_APPROVAL" }],
+        [{ category: "IMPORT", status: "ORDERED" }],
+        [{ category: "LOCAL", status: "CANCELLED" }],
+    ] as const)("marks the one Pesanan Pembelian item active for %o", (search) => {
         state.location = { pathname: "/purchase/po", search };
         state.permissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead];
         render(<SidebarNav />);
         const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
-        expect(current.map((link) => link.getAttribute("href"))).toEqual([href]);
+        expect(current.map((link) => link.getAttribute("href"))).toEqual(["/purchase/po"]);
     });
 });
 
-describe("approval inbox visibility (AC21)", () => {
+describe("approval inbox visibility (AC18, BR14)", () => {
     const approver = () => { state.permissions = [PERMISSIONS.purchase.localApprove, PERMISSIONS.purchase.localRead]; };
-    it("shows the inbox while the approval flag is on, even with nothing pending", () => {
+    it("shows the inbox once the read confirms approval is active, even with nothing pending", () => {
         approver();
         render(<SidebarNav />);
         expect(screen.getByRole("link", { name: /Approval PO/ })).toBeTruthy();
     });
-    it("hides the inbox when the flag is off and nothing is pending", () => {
-        approver();
-        state.approvalEnabled = false;
-        render(<SidebarNav />);
-        expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
-    });
-    it("keeps the inbox while the pending count loads or failed: hidden only after a successful zero (s2-F5)", () => {
-        approver();
-        state.approvalEnabled = false;
-        state.pending = null;
-        render(<SidebarNav />);
-        expect(screen.getByRole("link", { name: /Approval PO/ })).toBeTruthy();
-    });
-    it("shows the inbox with the pending count when the flag is off and POs are pending", () => {
+    it("hides the inbox when approval is off, even with pending POs (AC18)", () => {
         approver();
         state.approvalEnabled = false;
         state.pending = 3;
         render(<SidebarNav />);
+        expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
+    });
+    it("hides the inbox until the mode read is confirmed, and keeps the pending filter reachable through the list", () => {
+        approver();
+        state.approvalReady = false;
+        render(<SidebarNav />);
+        expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
+        expect(screen.getByRole("link", { name: "Pesanan Pembelian" }).getAttribute("href")).toBe("/purchase/po");
+    });
+    it("shows the pending count when approval is active and POs wait", () => {
+        approver();
+        state.pending = 3;
+        render(<SidebarNav />);
         expect(screen.getByRole("link", { name: /Approval PO/ }).textContent).toContain("3");
     });
-    it("follows the pending count as it changes", () => {
+    it("follows the confirmed mode as it changes", () => {
         approver();
-        state.approvalEnabled = false;
         const view = render(<SidebarNav />);
-        expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
-        state.pending = 1;
-        view.rerender(<SidebarNav />);
         expect(screen.getByRole("link", { name: /Approval PO/ })).toBeTruthy();
+        state.approvalEnabled = false;
+        view.rerender(<SidebarNav />);
+        expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
     });
     it("never shows the inbox to a user without an approve key", () => {
         state.permissions = [PERMISSIONS.purchase.localRead];

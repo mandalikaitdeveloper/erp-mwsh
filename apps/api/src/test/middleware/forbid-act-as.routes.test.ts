@@ -46,9 +46,10 @@ const BR8_ROUTES = [
     "DELETE /api/app/me/signature",
     "POST /api/app/me/sso/authorize",
 ];
+// Global Purchase approval policy change (purchase-flow-simplify T7): a sensitive write that an act-as session never makes.
+const SETTINGS_ROUTES = ["PUT /api/app/purchase/po/settings/approval-policy"];
 
-
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES];
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
@@ -177,7 +178,7 @@ describe("an act-as token (BR7, BR8)", () => {
 
     test("an unauthorized call still answers 403 FORBIDDEN first (N4)", async () => {
         const token = await actAsToken("tono"); // holds no key
-        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover"]) {
+        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES]) {
             const res = await call(route, token);
             expect(res.status).toBe(403);
             expect(((await res.json()) as { code: string }).code).toBe("FORBIDDEN");

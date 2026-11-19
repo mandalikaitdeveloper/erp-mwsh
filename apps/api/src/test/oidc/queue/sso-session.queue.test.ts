@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import { Queue, UnrecoverableError } from "bullmq";
 import prisma from "../../../config/prisma.js";
@@ -456,7 +456,13 @@ describe("outbound address check before a delivery (S21 exception, b5-F3 and b5-
         env.OIDC_BACKCHANNEL_ALLOWED_HOSTS = "LocalHost";
         const session = await pending(drp);
 
-        expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40"), post: okPost })).toEqual({ status: "sent" });
+        // Pin the clock: the service reads Date.now() for the deadline and again for each attempt. A tick between them gives 4999.
+        setSystemTime(new Date());
+        try {
+            expect(await processBackchannelLogoutJob(deliveryJob(session.sid), { resolve: resolveTo("10.20.30.40"), post: okPost })).toEqual({ status: "sent" });
+        } finally {
+            setSystemTime();
+        }
 
         expect(posts.length).toBe(1);
         expect(posts[0]).toMatchObject({ uri: drp.logoutUri, address: "10.20.30.40", timeoutMs: 5000 });

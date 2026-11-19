@@ -1245,3 +1245,115 @@ describe("purchase PO lines route", () => {
         expect(PurchaseOrderLineEnvelopeSchema.parse(await response.json()).data).toMatchObject({ items: [], total: 0 });
     });
 });
+
+// T9: explicit list scopes, exact draft and pending filters, supplier-name search, and category scope
+// (BR20, D10, S05). AC25, AC26, AC29, AC30, AB4. Rows are inserted directly; each case names the status it needs.
+describe("purchase PO list scopes and search (T9)", () => {
+    const LIST_RUN = Date.now().toString(36).slice(-6);
+    const LP = `pls${LIST_RUN}`;
+    const LIST_ACTOR = "po-list-scope@test.local";
+    const listPath = (query = "") => `/api/app/purchase/po?take=100&search=${LP}${query}`;
+    let localReadToken = "";
+    let allReadToken = "";
+    type Status = "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
+    const statuses: Status[] = ["DRAFT", "PENDING_APPROVAL", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"];
+
+    async function listCleanup(): Promise<void> {
+        await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: LP } } });
+        await prisma.supplier.deleteMany({ where: { code: { startsWith: LP.toUpperCase() } } });
+    }
+    const seedSupplier = (suffix: string, category: "LOCAL" | "IMPORT", name: string) =>
+        prisma.supplier.create({ data: { code: `${LP.toUpperCase()}${suffix}`, slug: `${LP}-sup-${suffix.toLowerCase()}`, name, source: category, currency: "IDR" } });
+    const seedPo = (slug: string, supplierId: number, status: Status) =>
+        prisma.purchaseOrder.create({
+            data: {
+                slug, supplier_id: supplierId, source: "MANUAL", status, currency: "IDR", exchange_rate: 1, po_date: new Date(), total_amount: 0,
+                total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: LIST_ACTOR, updated_by: LIST_ACTOR,
+            },
+        });
+    async function slugs(tokenValue: string, query = ""): Promise<{ slugs: string[]; total: number }> {
+        const response = await app.request(listPath(query), { headers: auth(tokenValue) });
+        expect(response.status).toBe(200);
+        const body = PurchaseOrderListEnvelopeSchema.parse(await response.json());
+        return { slugs: body.data.items.map((item) => item.slug).sort(), total: body.data.total };
+    }
+
+    beforeAll(async () => {
+        localReadToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: LIST_ACTOR });
+        allReadToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read"], is_system: false, email: LIST_ACTOR });
+    });
+    beforeEach(async () => {
+        await listCleanup();
+        const local = await seedSupplier("L", "LOCAL", `Pemasok Lokal ${LP}`);
+        for (const status of statuses) await seedPo(`${LP}-l-${status.toLowerCase().replace("_", "-")}`, local.id, status);
+        const imported = await seedSupplier("I", "IMPORT", `Pemasok Impor ${LP}`);
+        await seedPo(`${LP}-i-pending`, imported.id, "PENDING_APPROVAL");
+        await seedPo(`${LP}-i-ordered`, imported.id, "ORDERED");
+    });
+    afterEach(listCleanup);
+
+    test("keeps the legacy default: neither draft nor pending without a scope", async () => {
+        const { slugs: found } = await slugs(allReadToken);
+
+        expect(found).toEqual([`${LP}-i-ordered`, `${LP}-l-cancelled`, `${LP}-l-ordered`, `${LP}-l-partially-received`, `${LP}-l-received`].sort());
+    });
+
+    test("scope=draft keeps draft and pending together; scope=lifecycle equals the default", async () => {
+        expect((await slugs(allReadToken, "&scope=draft")).slugs).toEqual([`${LP}-i-pending`, `${LP}-l-draft`, `${LP}-l-pending-approval`].sort());
+        expect((await slugs(allReadToken, "&scope=lifecycle")).slugs).toEqual((await slugs(allReadToken)).slugs);
+    });
+
+    // AC25: the exact filters return only their own status.
+    test("status=DRAFT and status=PENDING_APPROVAL are exact", async () => {
+        expect((await slugs(localReadToken, "&status=DRAFT")).slugs).toEqual([`${LP}-l-draft`]);
+        expect((await slugs(localReadToken, "&status=PENDING_APPROVAL")).slugs).toEqual([`${LP}-l-pending-approval`]);
+    });
+
+    test("scope=open returns ORDERED and PARTIALLY_RECEIVED only", async () => {
+        expect((await slugs(allReadToken, "&scope=open")).slugs).toEqual([`${LP}-i-ordered`, `${LP}-l-ordered`, `${LP}-l-partially-received`].sort());
+    });
+
+    test("scope=all returns every status of the authorized categories", async () => {
+        const all = await slugs(allReadToken, "&scope=all");
+
+        expect(all.total).toBe(8);
+        expect(all.slugs).toHaveLength(8);
+        const local = await slugs(localReadToken, "&scope=all");
+        expect(local.total).toBe(6);
+        expect(local.slugs.every((slug) => slug.startsWith(`${LP}-l-`))).toBe(true);
+    });
+
+    test("an explicit status wins over a scope", async () => {
+        expect((await slugs(allReadToken, "&scope=open&status=CANCELLED")).slugs).toEqual([`${LP}-l-cancelled`]);
+        expect((await slugs(allReadToken, "&scope=all&status=RECEIVED")).slugs).toEqual([`${LP}-l-received`]);
+    });
+
+    // AC26: a pending PO outside the viewer's category stays absent, in rows and in the count.
+    test("the pending filter hides a PO outside the viewer's category scope", async () => {
+        const local = await slugs(localReadToken, "&status=PENDING_APPROVAL");
+        expect(local).toEqual({ slugs: [`${LP}-l-pending-approval`], total: 1 });
+        const both = await slugs(allReadToken, "&status=PENDING_APPROVAL");
+        expect(both.slugs).toEqual([`${LP}-i-pending`, `${LP}-l-pending-approval`].sort());
+        expect(both.total).toBe(2);
+    });
+
+    test("search matches the supplier name inside the category scope", async () => {
+        const byName = await app.request(`/api/app/purchase/po?take=100&scope=all&search=${encodeURIComponent(`Pemasok Impor ${LP}`)}`, { headers: auth(allReadToken) });
+        const found = PurchaseOrderListEnvelopeSchema.parse(await byName.json());
+        expect(found.data.items.map((item) => item.slug).sort()).toEqual([`${LP}-i-ordered`, `${LP}-i-pending`]);
+        expect(found.data.total).toBe(2);
+
+        const hidden = await app.request(`/api/app/purchase/po?take=100&scope=all&search=${encodeURIComponent(`Pemasok Impor ${LP}`)}`, { headers: auth(localReadToken) });
+        expect(PurchaseOrderListEnvelopeSchema.parse(await hidden.json()).data).toMatchObject({ items: [], total: 0 });
+    });
+
+    test("a supplier-name search that matches no PO returns an empty page", async () => {
+        const response = await app.request("/api/app/purchase/po?scope=all&search=zzz-no-such-supplier", { headers: auth(allReadToken) });
+
+        expect(PurchaseOrderListEnvelopeSchema.parse(await response.json()).data).toMatchObject({ items: [], total: 0 });
+    });
+
+    test("400 for an unknown scope", async () => {
+        expect((await app.request(listPath("&scope=everything"), { headers: auth(allReadToken) })).status).toBe(400);
+    });
+});

@@ -90,30 +90,30 @@ export function PurchaseOrderListTable({
             header: "Item",
             cell: ({ row }) => hasAll(purchaseCapabilityPermissions(row.original.category, "read"))
                 ? <PurchaseOrderItemsDialog po={row.original} />
-                : <span className="text-sm font-bold text-foreground">{row.original.item_count}</span>,
+                : <span className="block text-right text-sm font-bold tabular-nums text-foreground">{row.original.item_count}</span>,
         },
         {
             id: "ordered_qty",
             header: "Qty Pesan",
-            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.ordered_qty}</span>,
+            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{row.original.ordered_qty}</span>,
         },
         {
             id: "net_received_qty",
             header: "Diterima",
-            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.net_received_qty}</span>,
+            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{row.original.net_received_qty}</span>,
         },
         {
             id: "open_qty",
             header: "Open",
-            cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{row.original.open_qty}</span>,
+            cell: ({ row }) => <span className="block text-right font-mono text-sm font-bold tabular-nums text-info">{row.original.open_qty}</span>,
         },
         {
             id: "qc",
             header: "Sedang Diperiksa / Belum Dikirim",
             cell: ({ row }) => row.original.qc ? (
-                <div className="flex flex-col">
-                    <span className="font-mono text-sm font-bold text-foreground">{row.original.qc.in_qc_qty}</span>
-                    <span className="font-mono text-[10px] text-info">Sisa {row.original.qc.supplier_open_qty}</span>
+                <div className="flex flex-col text-right">
+                    <span className="font-mono text-sm font-bold tabular-nums text-foreground">{row.original.qc.in_qc_qty}</span>
+                    <span className="font-mono text-[10px] tabular-nums text-info">Sisa {row.original.qc.supplier_open_qty}</span>
                 </div>
             ) : <span className="text-xs text-muted-foreground">—</span>,
         },
@@ -121,8 +121,8 @@ export function PurchaseOrderListTable({
             id: "total_amount",
             header: "Total",
             cell: ({ row }) => (
-                <div>
-                    <span className="font-mono text-sm font-bold text-foreground">
+                <div className="text-right">
+                    <span className="font-mono text-sm font-bold tabular-nums text-foreground">
                         {formatCurrencyAmount(row.original.total_amount, row.original.currency)}
                     </span>
                     {row.original.currency !== "IDR" && (

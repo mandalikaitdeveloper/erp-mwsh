@@ -11,7 +11,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { RequestQCIncomingSchema, validateQCIncomingRequest } from "@erp/shared/qc/incoming/incoming.schema";
+import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCreate, useQCWarehouseOptions } from "../use.incoming";
 import { arrivalRoom, buildArrivalItems, type ArrivalRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows, todayInJakarta } from "../../qc-form";
@@ -43,10 +43,12 @@ const initialValues = (items: PoItem[]): Values => ({
 });
 
 // Catat Kedatangan from PO Open. Creating an Incoming adds no stock and no PO receipt (QC-01).
-export function IncomingCreateDialog({ open, onOpenChange, po }: {
+export function IncomingCreateDialog({ open, onOpenChange, po, onCreated }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   po: ResponsePurchaseOrderDTO;
+  /** The caller's own success notice (Purchase shows one); the QC navigation below stays as it is. */
+  onCreated?: (incoming: ResponseQCIncomingDTO) => void;
 }) {
   const navigate = useNavigate();
   const { has } = usePermissions();
@@ -92,6 +94,7 @@ export function IncomingCreateDialog({ open, onOpenChange, po }: {
       const incoming = await create.mutateAsync(body);
       if (!isCurrent()) return;
       onOpenChange(false);
+      onCreated?.(incoming);
       if (has(PERMISSIONS.qc.incomingRead)) void navigate({ to: "/qc/incoming/$slug", params: { slug: incoming.slug } });
     } catch (error) {
       if (isCurrent()) showQCApiError(error, form.setError, mapPath);
