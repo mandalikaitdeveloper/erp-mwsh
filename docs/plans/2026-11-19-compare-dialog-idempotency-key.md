@@ -58,6 +58,7 @@ its hand-off.
 | review r1 | T1 | codex:gpt-6-luna medium | dff7c7b0b | `codex exec -s read-only` (prompt-review CODE) | 0 | REVISE, F1 medium accepted: test 1 passed without the `onSuccess` reset (`docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r1.md`) |
 | fix F1 | T1 | claude:sonnet | dff7c7b0b → de14f69ad | mutation per reset + `test:ui <test file>` + web gate | 0 | without the `onSuccess` reset test 1 fails (line 672); without the `open` reset test 2 fails (line 698); 37 passed; gate exit 0, logic 2998 passed |
 | review r2 | T1 | codex:gpt-6-luna medium | a30d44d2e | `codex exec -s read-only` (prompt-review CODE, delta) | 0 | APPROVED, no findings (`docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r2.md`) |
+| finish verify | – | claude:opus | 75eae77b4 | frontend-verify full gate (`check`, `test:logic`, `test:ui`, route tree, greps, `check:security`, `check-parity --strict`, `check:bun`) | 0 | conventions 0 error 3 warn (untouched files); arch 10 passed; tsc clean; logic 2998 passed; ui 2101 passed; greps no hit (54 lines); security PASS (0 scopes); parity 0 error; Bun 1.3.14; no env files present (L065) |
 
 ## Record
 
