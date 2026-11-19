@@ -7,7 +7,7 @@ Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 sou
 Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
-Result: PASS · Sign-off: Mikael (user black box), 2026-11-19, on application code `a8d52d7cb`; full live E2E on `6f70f2ce9` and T30 rechecks on `c9c9901bc`
+Result: PASS · Sign-off: Mikael (user black box), 2026-11-19, on `a8d52d7cb`, renewed on `c9c9901bc` after T30; full live E2E on `6f70f2ce9`
 
 Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
 Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
@@ -608,6 +608,8 @@ QC-only AC5–AC8, AC13, AC15, AC16 were out of scope. Full report: `/tmp/purcha
 | Back to the rejected warehouse restores the error (R3-F2) | `c9c9901bc` | PASS | `t30r3-*` |
 
 No save or publish ran in the coordinator rechecks.
+
+User black-box sign-off renewed on `c9c9901bc`: Mikael answered `ya` after T30, 2026-11-19.
 
 ## Self-review and hand-off
 
