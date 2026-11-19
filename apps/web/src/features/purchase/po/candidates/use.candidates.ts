@@ -24,6 +24,7 @@ import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
+    QueryPurchaseReadyWorkOrderDTO,
     RequestPurchaseRmCandidateApproveDTO,
     RequestPurchaseRmCandidateBulkApproveDTO,
     ResponsePurchaseRmCandidateBulkApproveDTO,
@@ -36,6 +37,11 @@ import type {
     ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+
+/** One page of approved WOs with remaining quantity. Its key carries the WO page, so it never refetches the drafts. */
+export function useReadyWorkOrders(query: QueryPurchaseReadyWorkOrderDTO) {
+    return useQuery(candidatesQueries.ready(query));
+}
 
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, rmSlug: string | null) {

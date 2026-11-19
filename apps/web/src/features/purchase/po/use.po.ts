@@ -21,6 +21,8 @@ import {
 } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
+import type { RequestPurchaseApprovalPolicyDTO, ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
+import { isApprovalPolicyConflict } from "./po-approval-policy";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
@@ -40,6 +42,10 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
     ]);
 };
+
+/** Read the policy again, also when no screen observes it now: a stale revision must never be sent twice. */
+const refreshApprovalPolicy = (queryClient: ReturnType<typeof useQueryClient>): Promise<unknown> =>
+    queryClient.fetchQuery(poQueries.approvalPolicy()).catch(() => undefined);
 
 /**
  * One idempotency key per dialog open for submit and approve (FS10, AC18). `keyFor(payloadId)` returns the same key
@@ -78,6 +84,22 @@ export function usePurchaseSettings(enabled: boolean) {
         isReady: query.data !== undefined,
         isLoading: query.isLoading,
         isError: query.isError,
+        refetch: query.refetch,
+    };
+}
+
+/**
+ * Saved approval policy with its revision. The revision goes back with a submit or a settings write.
+ * `policy` stays `undefined` while loading and after an error: an unknown mode is never guessed.
+ */
+export function usePurchaseApprovalPolicy(enabled: boolean) {
+    const query = useQuery({ ...poQueries.approvalPolicy(), enabled });
+    return {
+        policy: query.data,
+        isReady: query.data !== undefined,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        isFetching: query.isFetching,
         refetch: query.refetch,
     };
 }
@@ -467,6 +489,25 @@ export function useFormPurchaseOrder() {
     return { create, replace, updateFinancials, remove };
 }
 
+/**
+ * Apply the PO approval mode (Pengaturan System). A saved change replaces the cached policy and refreshes everything
+ * that reads the mode. A stale revision refetches only the policy: the form keeps its proposed mode and reason,
+ * and no list or setting cache treats the rejected write as saved.
+ */
+export function useFormPurchaseApprovalPolicy() {
+    const queryClient = useQueryClient();
+    return useMutation<ResponsePurchaseApprovalPolicyDTO, ApiClientError, RequestPurchaseApprovalPolicyDTO>({
+        mutationFn: (body) => poService.updateApprovalPolicy(body),
+        onSuccess: async (policy) => {
+            queryClient.setQueryData(purchasePoKeys.approvalPolicy(), policy);
+            await queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+        },
+        onError: (error) => {
+            if (error.status === 409) void refreshApprovalPolicy(queryClient);
+        },
+    });
+}
+
 /** Lifecycle actions: submit, approve, correction, amend, cancel. */
 export function useActionPurchaseOrder() {
     const queryClient = useQueryClient();
@@ -483,6 +524,11 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.submitPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
+            if (isApprovalPolicyConflict(error)) {
+                // The mode changed after the buyer opened the action: read the new mode and the draft, then ask again (BR19).
+                void refreshApprovalPolicy(queryClient);
+                void queryClient.invalidateQueries({ queryKey: purchasePoKeys.settings() });
+            }
             if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
