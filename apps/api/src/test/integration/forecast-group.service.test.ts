@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { FG_STATUS } from "@erp/shared/enums";
 import {
     INTEGRATION_FORECAST_GROUP_MEMBERS_MAX, ResponseIntegrationForecastGroupPageSchema,
     type QueryIntegrationForecastGroupPageDTO,
@@ -108,6 +109,17 @@ describe("members and counts (BR6, BR9)", () => {
         expect(betaSection.member_count).toBe(2);
         expect(betaSection.members.map((m) => [m.code, m.status])).toEqual([[`${P}-mem-1`, "ACTIVE"], [`${P}-mem-2`, "DISCONTINUE"]]);
         expect(result.items.find((item) => item.id === empty.id)).toMatchObject({ member_count: 0, members: [] });
+    });
+
+    test("sends every FG status value and the page parses with the shared response schema", async () => {
+        await cleanupForecastGroupFixtures();
+        const group = await createGroup(`${P} stat Alpha`);
+        await createFgs(FG_STATUS.map((status, i) => ({ code: `${P}-stat-${i}`, groupId: group.id, status, role: i % 2 === 0 ? "VIAL" : null })));
+
+        const result = await forecastGroupService.page(query(P), NOW);
+
+        expect(ResponseIntegrationForecastGroupPageSchema.safeParse(result).success).toBe(true);
+        expect(result.items[0]!.members.map((m) => m.status).sort()).toEqual([...FG_STATUS].sort());
     });
 
     test("orders members MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, then no role, then code (AC13)", async () => {
