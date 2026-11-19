@@ -12,7 +12,7 @@ import type { PermissionKey } from "@/shared/permissions";
 
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 const permissionMock = vi.hoisted(() => ({ has: vi.fn<(perm: PermissionKey) => boolean>(() => true) }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => permissionMock }));
 const apiFetchMock = vi.mocked(apiFetch);
