@@ -6,8 +6,10 @@ type PoWizardStepperProps = { step: PurchaseOrderWizardStep };
 
 /** The shared Stepper over the four wizard steps; the current step comes from the wizard state. */
 export function PoWizardStepper({ step }: PoWizardStepperProps) {
+    // `relative` makes this scroll area the containing block of the Stepper's sr-only labels (position: absolute). Without it they
+    // sit against the page and widen the document on a narrow screen (QA Q3).
     return (
-        <nav aria-label="Langkah draf PO" className="overflow-x-auto border-b border-border pb-3">
+        <nav aria-label="Langkah draf PO" className="relative overflow-x-auto border-b border-border pb-3">
             <Stepper steps={WIZARD_STEPS} current={WIZARD_STEPS.findIndex((item) => item.id === step)} className="min-w-max justify-start gap-6" />
         </nav>
     );

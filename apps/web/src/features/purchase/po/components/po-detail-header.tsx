@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+
+const HEADER_HEIGHT_VAR = "--po-detail-header-h";
 
 export type PoDetailSectionLink = { id: string; label: string };
 
@@ -22,8 +24,23 @@ type PoDetailHeaderProps = {
  * and the section anchors below. It sticks to the top of the scrolling content, so title, status and actions stay in view.
  */
 export function PoDetailHeader({ po, listRoute, actions, sections = [] }: PoDetailHeaderProps) {
+    const ref = useRef<HTMLElement>(null);
+    // The anchors clear the whole header, whatever height it wraps to: publish that height to the page root (the sections read it).
+    useLayoutEffect(() => {
+        const header = ref.current;
+        const root = header?.parentElement;
+        if (!header || !root) return;
+        const publish = () => root.style.setProperty(HEADER_HEIGHT_VAR, `${header.offsetHeight}px`);
+        publish();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(publish);
+        observer.observe(header);
+        return () => observer.disconnect();
+    }, []);
     return (
-        <header className="sticky top-0 z-20 -mx-4 -mt-4 flex flex-col gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:-mt-6 md:px-6">
+        // The shell's main pads its scroll area by p-4 / md:p-6, and a sticky inset is measured inside that padding: the negative
+        // top inset cancels it, so the header sticks to the top edge of main instead of floating below it with content above.
+        <header ref={ref} className="sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-3 border-b border-border bg-background px-4 py-3 md:-top-6 md:-mx-6 md:-mt-6 md:px-6">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="flex min-w-0 flex-col gap-1">
                     <Link to={listRoute} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
@@ -57,5 +74,14 @@ type PoDetailSectionProps = { id: string; label: string; children: ReactNode };
 
 /** A named section the anchors point at. An empty one takes no space. */
 export function PoDetailSection({ id, label, children }: PoDetailSectionProps) {
-    return <section id={id} aria-label={label} className="flex scroll-mt-40 flex-col gap-5 empty:hidden">{children}</section>;
+    return (
+        <section
+            id={id}
+            aria-label={label}
+            className="flex flex-col gap-5 empty:hidden"
+            style={{ scrollMarginTop: `calc(var(${HEADER_HEIGHT_VAR}, 10rem) + 1rem)` }}
+        >
+            {children}
+        </section>
+    );
 }
