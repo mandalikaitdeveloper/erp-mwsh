@@ -150,6 +150,16 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r3.md` at coord
 | Readiness fault assertion accepts any error | Fixed: the error must name the injected relation (`purchase_tracking_holder_fault_table`) and no write starts. |
 | Evidence overstates DTO assertions and closure of ARC work | Fixed: the DTO wording above says representative checks; ARC T18 stays pending. |
 
+## CODE round 4 (BE) dispositions
+
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r4.md` at coordinator commit `575c52cee`. Reviewed head `e0b57325ae8dd7cf23914c255fb7feb62f911600`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
+
+| Finding | Result |
+|---|---|
+| Snapshot waiter identity remains unproven | Fixed in test code only (`738336811`). **Constraint:** the service reads through the shared Prisma pool, so a reader cannot be tagged per call from test code; a per-call `application_name` or SQL comment needs a production change, and mocking the Prisma module would leak across suites that share the test process. The reader is therefore identified by exclusion under the exclusive test-store lease (one runner per database and Redis index, serial tests): (1) before the read starts, no backend of the database other than the holder and the monitor connection is working (all others are `idle`), else the test fails as not quiescent; (2) exactly one backend is blocked by the holder's pid, runs the expected child query, and began its transaction and statement after the holder began, else the test fails as ambiguous or as not the expected read; (3) no other backend is working beside it; (4) after the holder commits, the same pid is no longer blocked and the read returns its snapshot result. Two negative tests prove it fails closed: two concurrent readers fail as ambiguous, and a bystander transaction fails as not quiescent. The real database locks, snapshot and assertions are unchanged. |
+| Security scan output lacks an accessible record tied to its full base and head | Fixed: see the scan record below; every scan names the full base, the full head, the clean worktree state and the printed output. |
+| Tests and typecheck ran before the final commit | Fixed: the snapshot suite and a standalone `tsc` were run on the committed clean source `738336811` (see the R4 verification record). The only change after that commit is this evidence file. |
+
 ### Scan record
 
 Base for every scan: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0`, command `bun run check:security -- --base 732cf3aaf3b8db8b1825cd242435b81e2aa7edf0 --head HEAD`, run in the BE worktree after the evidence commit with `git status --short` empty. Recorded outputs are the printed line `security-quality: PASS (40 changed files, 1 security scope(s))`.
@@ -158,7 +168,17 @@ Base for every scan: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0`, command `bun ru
 |---|---|---|
 | `1a3cb4ec60d736cc47fc429154f9aeba18f415d9` | clean | PASS (40 changed files, 1 security scope(s)) |
 | `cde5b8707f69769682b143aa455e195b926ffbae` | clean | PASS (40 changed files, 1 security scope(s)) |
-| the R3 head in the closing report | clean | PASS, see the closing report |
+| `e0b57325ae8dd7cf23914c255fb7feb62f911600` (R3 head) | clean | PASS (40 changed files, 1 security scope(s)) |
+| `7383368118e30956625e0f169cbbabd1d85b2bc8` (R4 source head) | clean (`git status --short` empty) | PASS (40 changed files, 1 security scope(s)), exit 0 |
+| the R4 evidence head, named in the closing report | clean | PASS, see the closing report |
+
+### Verification record (R4)
+
+| Check | Source | Result |
+|---|---|---|
+| `bun run --cwd apps/api test src/test/purchase/tracking/tracking.read.snapshot.test.ts` | `7383368118e30956625e0f169cbbabd1d85b2bc8`, committed, worktree clean, load 3.2 | exit 0, 9 pass, 0 fail (7 snapshot and journal tests plus 2 fail-closed identification tests) |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | same | exit 0, no output |
+| Full API gate | not repeated by instruction | the coordinator observed exit 0 on `cde5b8707`; the R4 change is one test file |
 
 ### Verification record (R3)
 
