@@ -2,7 +2,7 @@
 
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `157a5a79b` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Head commit: `f6f8fa86f` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -130,7 +130,7 @@ CODE review (another model family), BE track: `codex:gpt-6.2-sol`, round 7, verd
 
 CODE review, FE track: rounds r1 to r7 have records; r8 to r19 are recorded in the FE security evidence. Round 20 (Codex CLI `gpt-6-luna` high, fix-only) verdict APPROVED, record [`code-fe-r20`](../reviews/2026-11-18-purchase-order-tracking-code-fe-r20.md).
 
-CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8ef0`, verdict APPROVED, record [`code-branch-r1`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md). Round 2 on `157a5a79b` (sidebar import fix) verdict APPROVED, record [`code-branch-r2`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r2.md).
+CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8ef0`, verdict APPROVED, record [`code-branch-r1`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md). Round 2 on `157a5a79b` (sidebar import fix) verdict APPROVED, record [`code-branch-r2`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r2.md). Round 3 on `f6f8fa86f` (Q4 fix) verdict APPROVED, record [`code-branch-r3`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r3.md).
 
 ## Findings
 
@@ -139,7 +139,7 @@ CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8e
 | Q1 | medium | Security review (fe) | The independent review of the R19 test fix is pending. The R6 fixes (findings 19 to 21) have author verification only. A solo sign-off needs these gates closed or accepted by the user | FE | fixed: R19 fix approved in FE r20; the R6 fixes were reviewed in FE r7 (`087ecf9cd..3f65659b0`) and later rounds |
 | Q2 | medium | Security review (fe), CODE review | No FE CODE review after r7 (REVISE) is recorded, and the integrated branch review (branch r1) has not run | FE, QA | fixed: FE r20 and branch r1 APPROVED at `6052f8ef0` |
 | Q3 | low | WB33 (AB3) | The AB3 test lowers the ordered quantity with a direct database update, not through the real PO amendment flow. The code path (net and excess computed on read) is proven, but the integration with the amendment service is not. Cover it in black box or add a test | BE | open |
-| Q4 | low | Security review (fe) | Accepted risk: a direct URL `?search=1e3` becomes a number in router parsing. Ordinary PO numbers work | FE | open, needs acceptance by the user |
+| Q4 | low | Security review (fe) | Accepted risk: a direct URL `?search=1e3` becomes a number in router parsing. Ordinary PO numbers work | FE | fixed in `11e036b8e` (user chose fix; branch r3 APPROVED) |
 | Q5 | low | Environment | Gate result for the final commit is pending. No WB row is final until the gate and the test suites are green | QA | open |
 
 ## Sign-off
