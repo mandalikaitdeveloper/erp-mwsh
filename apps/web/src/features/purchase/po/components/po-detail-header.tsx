@@ -38,8 +38,7 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [] }: PoDeta
         return () => observer.disconnect();
     }, []);
     return (
-        // The shell's main pads its scroll area by p-4 / md:p-6, and a sticky inset is measured inside that padding: the negative
-        // top inset cancels it, so the header sticks to the top edge of main instead of floating below it with content above.
+        // Match the sticky inset to the shell's responsive main padding so the PO header aligns with the scrollport.
         <header ref={ref} className="sticky -top-4 z-20 -mx-4 -mt-4 flex flex-col gap-3 border-b border-border bg-background px-4 py-3 md:-top-6 md:-mx-6 md:-mt-6 md:px-6">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="flex min-w-0 flex-col gap-1">
