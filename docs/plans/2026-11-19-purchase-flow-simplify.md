@@ -73,14 +73,14 @@ QC receiving, counting, and quality decision screens are deferred.
 ## Execution Context
 
 - Execution mode: `PENDING`
-- Transport: `inline`
-- Orchestrator: `none`
+- Transport: `orca` for workers, `cli` for read-only reviews
+- Orchestrator: `Codex` (this session)
 - Doc author: `Codex`
-- Doc reviewer: `PENDING`
-- Main executor (contract): `PENDING`
-- BE executor: `PENDING`
-- FE executor: `PENDING`
-- Code reviewer: `PENDING`
+- Doc reviewer: `agy:gemini-4-hydrogen-high`, effort `high`
+- Main executor (contract): `codex:gpt-6.2-sol`
+- BE executor: `claude:sonnet`, effort `medium`
+- FE executor: `claude:sonnet`, effort `medium`
+- Code reviewer: `agy:gemini-4-hydrogen-high`, effort `high`
 - Review cap: `PENDING`
 - Finish: `PENDING`
 - GitHub tracking: `PENDING`
