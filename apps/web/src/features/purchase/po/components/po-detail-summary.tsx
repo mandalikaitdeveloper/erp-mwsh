@@ -19,115 +19,74 @@ const SOURCE_PRESENTATION: Record<
   },
 };
 
-export function PurchaseOrderDetailSummary({
-  po,
-}: {
-  po: ResponsePurchaseOrderDTO;
-}) {
-  return (
-    <>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="rounded-md border border-border bg-muted/40 p-3">
-          <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            Total PO
-          </dt>
-          <dd className="font-mono text-2xl font-bold tabular-nums text-foreground">
-            {formatCurrencyAmount(po.total_amount, po.currency)}
-          </dd>
-        </div>
-        {po.currency !== "IDR" && (
-          <div className="rounded-md border border-border bg-muted/40 p-3">
-            <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-              Total IDR
-            </dt>
-            <dd className="font-mono text-2xl font-bold tabular-nums text-foreground">
-              {formatIdr(po.total_amount_idr)}
-            </dd>
-            <dd className={po.rate_locked ? "text-[10px] font-bold text-success" : "text-[10px] font-bold text-warning"}>
-              {po.rate_locked
-                ? `Kurs dikunci${po.exchange_rate_date ? ` · ${new Date(po.exchange_rate_date).toLocaleDateString("id-ID")}` : ""}`
-                : "Kurs kesepakatan · dikunci saat approve"}
-            </dd>
-          </div>
-        )}
-        <div className="rounded-md border border-info/25 bg-info/10 p-3">
-          <dt className="text-[10px] font-black uppercase tracking-widest text-info">
-            Open Qty
-          </dt>
-          <dd className="font-mono text-2xl font-bold tabular-nums text-info">
-            {po.open_qty.toLocaleString("id-ID")}
-          </dd>
-        </div>
-        <div className="rounded-md border border-border bg-muted/40 p-3">
-          <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            Item
-          </dt>
-          <dd className="font-mono text-2xl font-bold tabular-nums text-foreground">
-            {po.item_count.toLocaleString("id-ID")}
-          </dd>
-        </div>
-      </dl>
+type FactProps = { label: string; children: React.ReactNode };
 
-      <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Tanggal PO
-          </dt>
-          <dd className="font-mono">
-            {new Date(po.po_date).toLocaleDateString("id-ID")}
-          </dd>
-        </div>
-        {po.expected_delivery_date && (
-          <div>
-            <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-              Perkiraan Pengiriman
-            </dt>
-            <dd className="font-mono">
-              {new Date(po.expected_delivery_date).toLocaleDateString("id-ID")}
-            </dd>
+function Fact({ label, children }: FactProps) {
+  return (
+    <div>
+      <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt>
+      <dd className="font-mono">{children}</dd>
+    </div>
+  );
+}
+
+const day = (value: Date | string) => new Date(value).toLocaleDateString("id-ID");
+
+/**
+ * Key facts of the object page (DS-F03), in three labelled groups of at most five facts each:
+ * the main figures, the document facts, and the source and version.
+ */
+export function PurchaseOrderDetailSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
+  return (
+    <section aria-label="Fakta utama" className="flex flex-col gap-4">
+      <div role="group" aria-label="Angka utama">
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-md border border-border bg-muted/40 p-3">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total PO</dt>
+            <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{formatCurrencyAmount(po.total_amount, po.currency)}</dd>
           </div>
-        )}
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Currency
-          </dt>
-          <dd className="font-mono">{CURRENCY_SYMBOL[po.currency]}</dd>
-        </div>
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Kurs ke IDR
-          </dt>
-          <dd className="font-mono">
-            {po.currency === "IDR" ? "1" : formatIdr(po.exchange_rate)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Tanggal Kurs
-          </dt>
-          <dd className="font-mono">
-            {po.exchange_rate_date
-              ? new Date(po.exchange_rate_date).toLocaleDateString("id-ID")
-              : "-"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Sumber
-          </dt>
-          <dd className="font-mono">
+          {po.currency !== "IDR" && (
+            <div className="rounded-md border border-border bg-muted/40 p-3">
+              <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total IDR</dt>
+              <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{formatIdr(po.total_amount_idr)}</dd>
+              <dd className={po.rate_locked ? "text-[10px] font-bold text-success" : "text-[10px] font-bold text-warning"}>
+                {po.rate_locked
+                  ? `Kurs dikunci${po.exchange_rate_date ? ` · ${day(po.exchange_rate_date)}` : ""}`
+                  : "Kurs kesepakatan · dikunci saat approve"}
+              </dd>
+            </div>
+          )}
+          <div className="rounded-md border border-info/25 bg-info/10 p-3">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-info">Open Qty</dt>
+            <dd className="font-mono text-xl font-bold tabular-nums text-info md:text-2xl">{po.open_qty.toLocaleString("id-ID")}</dd>
+          </div>
+          <div className="rounded-md border border-border bg-muted/40 p-3">
+            <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Item</dt>
+            <dd className="font-mono text-xl font-bold tabular-nums text-foreground md:text-2xl">{po.item_count.toLocaleString("id-ID")}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div role="group" aria-label="Dokumen">
+        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
+          <Fact label="Tanggal PO">{day(po.po_date)}</Fact>
+          {po.expected_delivery_date && <Fact label="Perkiraan Pengiriman">{day(po.expected_delivery_date)}</Fact>}
+          <Fact label="Currency">{CURRENCY_SYMBOL[po.currency]}</Fact>
+          <Fact label="Kurs ke IDR">{po.currency === "IDR" ? "1" : formatIdr(po.exchange_rate)}</Fact>
+          <Fact label="Tanggal Kurs">{po.exchange_rate_date ? day(po.exchange_rate_date) : "-"}</Fact>
+        </dl>
+      </div>
+
+      <div role="group" aria-label="Sumber dan versi">
+        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
+          <Fact label="Sumber">
             <span className={`inline-flex rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${SOURCE_PRESENTATION[po.source]?.className ?? "border-border bg-muted text-muted-foreground"}`}>
               {SOURCE_PRESENTATION[po.source]?.label ?? po.source}
             </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-            Versi
-          </dt>
-          <dd className="font-mono">{po.version}</dd>
-        </div>
-      </dl>
-    </>
+          </Fact>
+          <Fact label="Versi">{po.version}</Fact>
+        </dl>
+      </div>
+    </section>
   );
 }

@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
@@ -38,14 +38,15 @@ export function ApprovalPolicyPage() {
     const { policy, isLoading, isError, isFetching, refetch } = usePurchaseApprovalPolicy(true);
 
     return (
-        <div className="flex w-full max-w-3xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div className="space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight text-primary">Pengaturan System</h1>
                 <p className="text-sm text-muted-foreground">Atur kebijakan yang berlaku untuk seluruh sistem.</p>
             </div>
+            <section aria-labelledby="persetujuan-po-title">
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
-                    <CardTitle className="text-base font-bold">Persetujuan PO</CardTitle>
+                    <h2 id="persetujuan-po-title" className="text-base font-bold">Persetujuan PO</h2>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 border-t border-border p-4 md:p-6">
                     {isLoading && <Skeleton className="h-40 w-full" />}
@@ -58,6 +59,7 @@ export function ApprovalPolicyPage() {
                     {policy !== undefined && <ApprovalPolicyForm policy={policy} refreshing={isFetching} onRetry={() => void refetch()} />}
                 </CardContent>
             </Card>
+            </section>
         </div>
     );
 }
@@ -101,7 +103,7 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
     };
 
     return (
-        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex w-full max-w-xl flex-col gap-4">
             <p className="text-sm font-semibold text-foreground">
                 {stale ? "Mode saat ini belum dimuat ulang" : `Mode saat ini: ${approvalModeLabel(policy.po_approval_enabled)}`}
             </p>
@@ -140,11 +142,11 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
                 required
             />
             {unchanged && <p className="text-xs text-muted-foreground">Pilih mode yang berbeda dari mode saat ini untuk menerapkan perubahan.</p>}
-            <div className="flex justify-end">
+            <footer className="flex justify-end border-t border-border pt-4">
                 <Button type="submit" disabled={unchanged || update.isPending || refreshing || stale}>
                     {update.isPending ? "Menerapkan..." : "Terapkan"}
                 </Button>
-            </div>
+            </footer>
         </Form>
     );
 }

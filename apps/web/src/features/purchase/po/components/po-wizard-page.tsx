@@ -95,7 +95,7 @@ function WizardBody({ initial, category, step }: WizardBodyProps) {
     };
 
     return (
-        <div className="flex w-full max-w-5xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div className="space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight text-primary">Draf PO</h1>
                 <p className="text-sm text-muted-foreground">{fromWo ? "Dari WO" : "Manual"}</p>
