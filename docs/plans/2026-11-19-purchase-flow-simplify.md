@@ -58,15 +58,15 @@ QC receiving, counting, and quality decision screens are deferred.
 - N1. Deploy the policy storage without changing the effective mode. Keep the existing PO settings response strict. Include a supplier-name search index if the final query needs one.
 - N2. Acquire the policy lock before the PO lock. Check replay before rejecting a missing or stale policy revision. Require a revision for new submits after the first runtime mode change. Gate runtime writes until rollout is complete.
 - N3. Keep draft and WO queries independent. “Semua kategori” queries only the viewer's authorized categories. Map “Semua” to the new explicit PO scope. Keep the existing API default.
-- N4. Merge approval code and UI before release. Use separate BE and FE verification evidence in this inline run.
+- N4. Use separate BE and FE worktrees after contract lock. Integrate both tracks before release.
 
 ## Ownership
 
 | Track | Position | Branch | May write |
 |---|---|---|---|
 | contract | ARC | Main feature branch | Prisma schema, migrations and migration test named in T4, shared Purchase contracts, permission registry and its tests |
-| be | BE | Main feature branch | Purchase API and its tests. No QC source changes. |
-| fe | FE | Main feature branch | Purchase feature, Purchase and system settings routes, web layout, RBAC permission scopes, generated route tree, and web tests |
+| be | BE | `feature/purchase-flow-simplify-be` from the contract SHA | Purchase API and its tests. No QC source changes. |
+| fe | FE | `feature/purchase-flow-simplify-fe` from the contract SHA | Purchase feature, Purchase and system settings routes, web layout, RBAC permission scopes, generated route tree, and web tests |
 | docs | ARC | Main feature branch | Module docs, PRD row, Postman, and ledger |
 | qa | QA | Main feature branch | QA report and review evidence |
 
@@ -81,9 +81,9 @@ QC receiving, counting, and quality decision screens are deferred.
 - BE executor: `claude:sonnet`, effort `medium`
 - FE executor: `claude:sonnet`, effort `medium`
 - Code reviewer: `agy:gemini-4-hydrogen-high`, effort `high`
-- Review cap: `PENDING`
-- Finish: `PENDING`
-- GitHub tracking: `PENDING`
+- Review cap: `5 per stage` (user choice)
+- Finish: `stop before push`
+- GitHub tracking: `no`
 - Team mode: `solo`
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-19-purchase-flow-simplify.md` (23 Purchase examples and 16 Purchase rules; seven QC examples as boundary evidence)
@@ -97,3 +97,4 @@ QC receiving, counting, and quality decision screens are deferred.
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | Codex | `1ac156333` → `8e8a7fb38` | Review mockup and requirements | PASS | [Ready note](../modules/purchase/flow-simplify/README.md#ready) |
 | self-review ARC | T5 | Codex | `8e8a7fb38` → plan draft | Review contract, screen consumers, and task links | PASS | This plan |
+| reviewer probe | – | AGY 1.5.9 / Gemini Hydrogen High | `4322e9558` (detached scratch) | Plan mode and sandbox with file-write and shell-write probes | PASS | Both permissions auto-denied; the scratch worktree stayed clean. |
