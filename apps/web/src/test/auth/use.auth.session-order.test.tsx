@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -23,7 +23,19 @@ import * as actAsService from "@/features/me/act-as/act-as.service";
 import { ApiClientError } from "@/lib/api";
 import { useActionAuth, useFormAuth } from "@/features/auth/use.auth";
 import * as authService from "@/features/auth/auth.service";
-import { accessTokenAtom, actAsGenerationAtom, beginActAsAtom, clearSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
+import {
+  accessTokenAtom,
+  actAsGenerationAtom,
+  actAsOwnUserAtom,
+  actAsSessionAtom,
+  actAsTokenAtom,
+  beginActAsAtom,
+  clearSessionAtom,
+  currentUserAtom,
+  effectiveTokenAtom,
+  isActAsAtom,
+} from "@/features/auth/auth.store";
 import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
 import { enqueueCookieRequest } from "@/features/auth/auth.refresh-lock";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -47,17 +59,17 @@ afterEach(() => {
   navigateMock.mockClear();
 });
 
-function setup() {
+function setup(mutationCache?: MutationCache) {
   const store = createStore();
   store.set(accessTokenAtom, "OWN-TOKEN");
   store.set(currentUserAtom, USER);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const qc = new QueryClient({ ...(mutationCache ? { mutationCache } : {}), defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>
       <JotaiProvider store={store}>{children}</JotaiProvider>
     </QueryClientProvider>
   );
-  return { store, wrapper };
+  return { store, wrapper, qc };
 }
 
 function held<T>() {
@@ -123,9 +135,12 @@ describe("cookie-changing auth requests from the real hooks", () => {
 
   it("a refresh action whose session was replaced applies nothing, starts no refresh for the new session and does not clear or redirect it", async () => {
     const { store, wrapper } = setup();
-    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise(() => undefined));
     const resolvers: Array<(value: ReturnType<typeof tokens>) => void> = [];
-    refresh.mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+    // Only the first call is held. A regression that retries for the new session gets an immediate answer, so the call
+    // count reports it and the shared cookie queue cannot stay blocked for the next tests.
+    const refresh = vi.spyOn(authService, "refresh")
+      .mockImplementationOnce(() => new Promise((done) => { resolvers.push(done); }))
+      .mockResolvedValue(tokens("RETRY-FOR-THE-NEW-SESSION"));
     const action = renderHook(() => hooks.useActionAuth(), { wrapper });
     act(() => { action.result.current.refresh.mutate(); });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -143,7 +158,9 @@ describe("cookie-changing auth requests from the real hooks", () => {
   it("a rejection that arrives after the session was replaced is stale: it neither clears nor redirects the new session", async () => {
     const { store, wrapper } = setup();
     const calls: Array<{ reject: (error: unknown) => void }> = [];
-    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((_resolve, reject) => { calls.push({ reject }); }));
+    const refresh = vi.spyOn(authService, "refresh")
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { calls.push({ reject }); }))
+      .mockResolvedValue(tokens("RETRY-FOR-THE-NEW-SESSION"));
     const action = renderHook(() => hooks.useActionAuth(), { wrapper });
     act(() => { action.result.current.refresh.mutate(); });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -170,6 +187,86 @@ describe("cookie-changing auth requests from the real hooks", () => {
     await act(async () => { await action.result.current.refresh.mutateAsync().catch(() => undefined); });
     expect(store.get(accessTokenAtom)).toBeNull();
     expect(navigateMock).toHaveBeenCalledWith({ to: "/login" });
+  });
+
+  it("a logout callback that is held until the new login has finished does not send the new session to the login page", async () => {
+    // The mutation cache holds every settled callback of the logout until the test releases it, after the login.
+    const gate = held<void>();
+    const mutationCache = new MutationCache({
+      onSettled: async (_data, _error, _variables, _context, mutation) => {
+        if (mutation.options.mutationKey?.[0] === "auth.logout") await gate.promise;
+      },
+    });
+    const { store, wrapper } = setup(mutationCache);
+    const order: string[] = [];
+    vi.spyOn(authService, "logout").mockImplementation(async () => { order.push("logout"); return { ok: true } as never; });
+    vi.spyOn(authService, "login").mockImplementation(async () => { order.push("login"); return LOGIN as never; });
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
+
+    act(() => { action.result.current.logout.mutate(); });
+    act(() => { form.result.current.login.mutate(CREDENTIALS); });
+    // Both requests run, in order, while the callback of the logout is still held.
+    await waitFor(() => expect(order).toEqual(["logout", "login"]));
+    await waitFor(() => expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN"));
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    // The old logout callback runs now: it finds a signed-in tab and must not redirect it.
+    gate.resolve();
+    await waitFor(() => expect(action.result.current.logout.isSuccess).toBe(true));
+    await waitFor(() => expect(form.result.current.login.isSuccess).toBe(true));
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store.get(currentUserAtom)?.id).toBe("u1");
+    expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN");
+  });
+
+  it("a refresh action captures its session when it is called, not when Query runs it: a session change while the mutation waits stales it", async () => {
+    // Query awaits the mutation cache's onMutate before it runs the mutation function; hold it by hand.
+    const gate = held<void>();
+    const mutationCache = new MutationCache({
+      onMutate: async (_variables, mutation) => {
+        if (mutation.options.mutationKey?.[0] === "auth.refresh") await gate.promise;
+      },
+    });
+    const { store, wrapper } = setup(mutationCache);
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(tokens("MUST-NOT-BE-REQUESTED"));
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    act(() => { action.result.current.refresh.mutate(); });
+
+    // The session is replaced while the mutation is paused.
+    store.set(clearSessionAtom);
+    store.set(accessTokenAtom, "NEW-ACCOUNT");
+    store.set(currentUserAtom, { ...USER, id: "u2" });
+    gate.resolve();
+
+    await waitFor(() => expect(action.result.current.refresh.isError).toBe(true));
+    // No refresh is requested for the new session, nothing is applied, and nothing is cleared or redirected.
+    expect(refresh).not.toHaveBeenCalled();
+    expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT");
+    expect(store.get(currentUserAtom)?.id).toBe("u2");
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("a login after an act-as session leaves no act-as state: the effective token is the new account's, act-as is off, the target is gone", async () => {
+    const { store, wrapper, qc } = setup();
+    store.set(beginActAsAtom, {
+      user: { ...USER, id: "target" },
+      token: "ACT-TOKEN",
+      session: { target: { id: "target", email: "t@example.test", name: "T" }, started_at: new Date(), expires_at: new Date() },
+    });
+    qc.setQueryData([ACT_AS_KEY, "status"], { session: "of the target" });
+    expect(store.get(effectiveTokenAtom)).toBe("ACT-TOKEN");
+    vi.spyOn(authService, "login").mockResolvedValue({ ...LOGIN, user: { ...USER, id: "b" } } as never);
+    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
+    await act(async () => { await form.result.current.login.mutateAsync(CREDENTIALS); });
+
+    expect(store.get(effectiveTokenAtom)).toBe("LOGIN-TOKEN");
+    expect(store.get(isActAsAtom)).toBe(false);
+    expect(store.get(actAsTokenAtom)).toBeNull();
+    expect(store.get(actAsSessionAtom)).toBeNull();
+    expect(store.get(actAsOwnUserAtom)).toBeNull();
+    expect(store.get(currentUserAtom)?.id).toBe("b");
+    expect(qc.getQueryData([ACT_AS_KEY, "status"])).toBeUndefined();
   });
 
   it("a refresh action of the live session still applies its tokens", async () => {
