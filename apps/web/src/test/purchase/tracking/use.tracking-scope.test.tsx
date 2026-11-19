@@ -117,15 +117,26 @@ describe("tracking scope watch (the session changes outside any tracking screen)
         return { store, queryClient, stop };
     }
 
-    it("removes the rows and markers of the outgoing scope on a new login, with no tracking layout mounted", () => {
+    it("removes the rows and markers of the outgoing scope on a new login and keeps those of the incoming scope, with no tracking layout mounted", () => {
         const { store, queryClient, stop } = setup();
         const scopeA = trackingAuthScopeFromStore(store as never);
+        // The incoming scope is known before the transition; its cache is seeded before the transition too.
+        const scopeB = trackingAuthScope({ user: user({ id: "b" }), actAsActive: false, generation: 0 });
+        expect(scopeB).not.toBe(scopeA);
+        const po = trackingPoSubject("po-a");
         queryClient.setQueryData(purchaseTrackingKeys.list(scopeA, query), { items: [{ slug: "po-a" }] });
-        queryClient.setQueryData(trackingDeniedKey(scopeA, trackingPoSubject("po-a")), { denied: true, suspect: false, epoch: 1 });
+        queryClient.setQueryData(trackingDeniedKey(scopeA, po), { denied: true, suspect: false, epoch: 1 });
+        queryClient.setQueryData(purchaseTrackingKeys.list(scopeB, query), { items: [{ slug: "po-of-b" }] });
+        queryClient.setQueryData(trackingDeniedKey(scopeB, po), { denied: false, suspect: true, epoch: 2 });
 
         store.set(currentUserAtom, user({ id: "b" }));
+        expect(trackingAuthScopeFromStore(store as never)).toBe(scopeB);
+        // The outgoing scope is gone, rows and marker.
         expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
-        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, trackingPoSubject("po-a")))).toBeUndefined();
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, po))).toBeUndefined();
+        // The incoming scope remains, rows and marker.
+        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeB, query))).toEqual({ items: [{ slug: "po-of-b" }] });
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeB, po))).toEqual({ denied: false, suspect: true, epoch: 2 });
         stop();
     });
 

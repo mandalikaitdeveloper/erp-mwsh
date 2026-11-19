@@ -88,7 +88,9 @@ function markDenied(context: QueryFunctionContext, scope: string, subject: Subje
     if (subject.kind !== "po") return;
     // Every denial reaches the worklist, also when the PO was already denied: a list read that started after the first
     // denial but before this one must be dropped too, so the list epoch moves each time.
-    reachLists(client, scope, state.denied ? "keep" : "reset", subject.poSlug);
+    // A first denial resets the pages; a repeated one invalidates them, so a page that was loaded in between (the PO may
+    // have been listed again after its marker was cleared) cannot pass for fresh and release the hold.
+    reachLists(client, scope, state.denied ? "invalidate" : "reset", subject.poSlug);
     if (state.denied) return;
     const own = hashKey(context.queryKey);
     void client.resetQueries({
@@ -119,7 +121,7 @@ function writeAccess(client: QueryClient, scope: string, subject: Subject, state
  * worklist hides its row until a fresh authorized read confirms access. A first denial resets the pages, a suspicion only
  * revalidates them, and a repeated denial only moves the epoch.
  */
-function reachLists(client: QueryClient, scope: string, how: "reset" | "invalidate" | "keep", poSlug: string): void {
+function reachLists(client: QueryClient, scope: string, how: "reset" | "invalidate", poSlug: string): void {
     const lists = accessOf(client, scope, trackingListSubject);
     const held = lists.held?.includes(poSlug) ? lists.held : [...(lists.held ?? []), poSlug];
     writeAccess(client, scope, trackingListSubject, { ...lists, epoch: lists.epoch + 1, held });

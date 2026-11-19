@@ -148,7 +148,8 @@ export function TrackingList() {
             <Card className="gap-0 py-0 shadow-none">
                 <CardHeader className="flex flex-col gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
                     <h2 className="text-sm font-bold text-foreground">Daftar PO</h2>
-                    {query.data && !query.isError && !terminal && (
+                    {/* No count while the cached answer is unconfirmed; the pager below still uses the server total. */}
+                    {query.data && !query.isError && !terminal && !query.uncertain && (
                         <span className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground" aria-live="polite">
                             {formatNumber(total)} hasil
                         </span>

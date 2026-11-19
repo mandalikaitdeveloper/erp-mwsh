@@ -158,13 +158,16 @@ describe("the worklist rows of a PO with uncertain access", () => {
         shipmentMock.mockRejectedValue(new ApiClientError(404, "x"));
         await act(async () => { await ship.result.current.refetch(); });
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-b"]));
-        // The server total stays: it counts the whole worklist, and the pager must still reach the next page.
+        // The server total stays: it counts the whole worklist, and the pager must still reach the next page. The screen
+        // is told that the answer is unconfirmed, so it can hide the count.
         expect(list.result.current.data?.total).toBe(2);
+        expect(list.result.current.uncertain).toBe(true);
 
         // A fresh list read that started after the evidence confirms what the server shows (no other page is cached).
         await act(async () => { resolveList(rows("po-a", "po-b")); });
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
         expect(list.result.current.data?.total).toBe(2);
+        expect(list.result.current.uncertain).toBe(false);
     });
 });
 

@@ -81,11 +81,14 @@ export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const result = useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
     const marker = useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
     const held = trackingHeldPos(marker.data);
+    // `uncertain`: while any hold is active the screen must not show a result count (the cached answer is not confirmed),
+    // but the pager keeps the server total, so the next page stays reachable.
+    const uncertain = held.length > 0;
     const data = result.data;
-    if (data === undefined || held.length === 0) return result;
+    if (data === undefined || !uncertain) return { ...result, uncertain };
     const items = data.items.filter((row) => !held.includes(row.slug));
-    if (items.length === data.items.length) return result;
-    return { ...result, data: { ...data, items } };
+    if (items.length === data.items.length) return { ...result, uncertain };
+    return { ...result, data: { ...data, items }, uncertain };
 };
 
 export const useTrackingDetail = (poSlug: string) => {

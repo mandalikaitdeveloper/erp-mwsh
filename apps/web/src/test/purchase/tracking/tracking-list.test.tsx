@@ -8,7 +8,7 @@ import { ApiClientError } from "@/lib/api";
 import { row } from "./fixtures";
 
 const refetch = vi.fn();
-let state: { data?: unknown; error?: unknown; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
+let state: { data?: unknown; error?: unknown; uncertain?: boolean; isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => void };
 
 // The router is a double: the route API serves the URL search and a navigation runs its updater against it, so the
 // URL-state hook (debounced search, page reset) is the real one. `navigated` records the resulting search.
@@ -198,6 +198,22 @@ describe("TrackingList paging", () => {
         expect(screen.queryByText("Belum ada PO aktif")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Ke halaman 1" }));
         expect(onChange).toHaveBeenCalledWith({ ...ACTIVE, page: 1 });
+    });
+
+    test("hides the result count while the answer is unconfirmed, but the next page stays reachable from the server total", () => {
+        state = { ...state, data: page([parse()], 60, { page: 1 }), uncertain: true };
+        const onChange = renderList(ACTIVE);
+        expect(screen.queryByText(/hasil$/)).toBeNull();
+        const next = screen.getByRole("button", { name: "Halaman berikutnya" }) as HTMLButtonElement;
+        expect(next.disabled).toBe(false);
+        fireEvent.click(next);
+        expect(onChange).toHaveBeenLastCalledWith({ ...ACTIVE, page: 2 });
+    });
+
+    test("shows the count again once the answer is confirmed", () => {
+        state = { ...state, data: page([parse()], 60, { page: 1 }), uncertain: false };
+        renderList(ACTIVE);
+        expect(screen.getByText(/60 hasil/)).toBeTruthy();
     });
 
     test("formats a large result count with the shared number format", () => {
