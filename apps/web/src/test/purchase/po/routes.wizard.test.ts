@@ -63,6 +63,40 @@ describe("manual draft route /purchase/po/new", () => {
     });
 });
 
+describe("route guards during auth bootstrap and across permissions (B)", () => {
+    const emptyContext = { context: { store: createStore() } };
+    const denied = (run: () => unknown) => {
+        try {
+            run();
+            expect.fail("Expected 403");
+        } catch (error) {
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 403 });
+        }
+    };
+
+    it("does not decide before the user is loaded, for /new with and without a category, and for /edit", () => {
+        expect(() => NewRoute.options.beforeLoad?.({ ...emptyContext, search: { category: "LOCAL" } } as never)).not.toThrow();
+        expect(() => NewRoute.options.beforeLoad?.({ ...emptyContext, search: {} } as never)).not.toThrow();
+        expect(() => EditRoute.options.beforeLoad?.(emptyContext as never)).not.toThrow();
+    });
+
+    it.each([
+        ["supplier:read", PERMISSIONS.supplier.read],
+        ["warehouse:read", PERMISSIONS.warehouse.read],
+        ["inventory:rm:read", PERMISSIONS.inventory.rmRead],
+        ["master:charge_category:read", PERMISSIONS.master.chargeCategoryRead],
+    ])("refuses a writer who lacks the lookup permission %s", (_, missing) => {
+        denied(() => NewRoute.options.beforeLoad?.({ ...context(LOCAL_DRAFT.filter((key) => key !== missing)), search: { category: "LOCAL" } } as never));
+    });
+
+    it("refuses a user whose draft capability belongs to another category", () => {
+        const importDraft = [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead];
+        denied(() => NewRoute.options.beforeLoad?.({ ...context(importDraft), search: { category: "LOCAL" } } as never));
+        expect(() => NewRoute.options.beforeLoad?.({ ...context(importDraft), search: { category: "IMPORT" } } as never)).not.toThrow();
+    });
+});
+
 describe("draft edit route /purchase/po/$slug/edit", () => {
     it("reads an optional step", () => {
         expect(validate(EditRoute, { step: "charges" })).toEqual({ step: "charges" });

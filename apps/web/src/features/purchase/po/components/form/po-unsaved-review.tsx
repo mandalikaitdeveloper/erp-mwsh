@@ -17,8 +17,8 @@ export function PoUnsavedReview({ differences, onKeepMine, onDiscard }: PoUnsave
         <section aria-label="Perubahan Anda yang belum tersimpan" className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 text-xs">
             <p className="font-semibold text-foreground">Perubahan Anda yang belum tersimpan</p>
             <ul className="flex flex-col gap-2">
-                {differences.map((row) => (
-                    <li key={row.label} className="grid gap-0.5">
+                {differences.map((row, index) => (
+                    <li key={`${row.label}:${index}`} className="grid gap-0.5">
                         <span className="font-bold">{row.label}</span>
                         <span className="text-muted-foreground">Anda: {row.mine}</span>
                         <span className="text-muted-foreground">Tersimpan: {row.saved}</span>

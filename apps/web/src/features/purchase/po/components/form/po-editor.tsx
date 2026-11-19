@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
-import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
@@ -17,7 +16,6 @@ import { formatCurrencyAmount } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
-import { poQueries } from "../../po.queries";
 import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
 import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
@@ -42,7 +40,7 @@ import { PoWizardFooter, PoWizardStepper } from "./po-wizard-chrome";
 import { PoWizardSummaryStep } from "./po-wizard-summary-step";
 import { RmLabelsContext, toLabelMap } from "./po-rm-labels";
 import { PoUnsavedReview } from "./po-unsaved-review";
-import { diffDraftValues, type DraftDifference } from "./po-draft-diff";
+import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
@@ -73,14 +71,10 @@ export function PurchaseOrderEditor({
     const { create, replace } = useFormPurchaseOrder();
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
-    const queryClient = useQueryClient();
     const [conflict, setConflict] = useState(false);
-    const [reloading, setReloading] = useState(false);
     // Gate keys without a field of their own (vat, charges, unknown). The messages shown are these minus the keys the
     // current choices already answer, derived at render so a switch clears its own message (whole-branch w6b F1).
     const [incompleteKeys, setIncompleteKeys] = useState<string[]>([]);
-    const reloadRequest = useRef(0);
-    const [unsaved, setUnsaved] = useState<{ mine: PurchaseOrderFormValues; differences: DraftDifference[] } | null>(null);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
@@ -106,10 +100,10 @@ export function PurchaseOrderEditor({
     const showStep = (id: PurchaseOrderWizardStep) => !inWizard || wizard.step === id;
     const { isDirty } = form.formState;
     useEffect(() => { wizard?.onDirtyChange?.(isDirty); }, [isDirty, wizard?.onDirtyChange]);
-    // The step that owns the first field with an error, so a failed check never leaves the buyer on a clean step.
-    const openStepOfFirstError = () => {
-        const first = Object.keys(form.formState.errors)[0];
-        if (first !== undefined) wizard?.onStepChange(wizardStepForPath(first));
+    // The step that owns the first field with an error, from the path the failing check itself reports. `form.formState.errors`
+    // is a render snapshot and is stale inside a submit callback, so it is never read here.
+    const openStepOfPath = (path: string | undefined) => {
+        if (path !== undefined) wizard?.onStepChange(wizardStepForPath(path));
     };
     const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
     const fgWarehouseQuery = useWarehouseQuery({ type: "FINISH_GOODS", stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" });
@@ -129,6 +123,11 @@ export function PurchaseOrderEditor({
     const supplierOptions = selectedSupplier && !supplierMasterOptions.some((option) => option.value === selectedSupplier.slug)
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
+    const { reloading, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
+        form, slug: initial?.slug, rmLabels,
+        labels: () => ({ supplier: toLabelMap(supplierOptions), warehouse: toLabelMap(warehouseOptions) }),
+        onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
+    });
     const items = form.watch("items");
     // form.watch() returns the same array mutated in place, so a memo keyed on it never refreshes.
     // The editor already re-renders on every change; snapshot the rows each render instead.
@@ -166,11 +165,15 @@ export function PurchaseOrderEditor({
         if (blockSubmitWhileTransitioning()) return;
         const parsed = PurchaseOrderFormSchema.safeParse(values);
         if (!parsed.success) {
+            let firstPath: string | undefined;
             for (const issue of parsed.error.issues) {
                 const path = purchaseOrderFormPath(issue.path.map(String));
-                if (path) form.setError(path, { type: "validation", message: issue.message });
+                if (path) {
+                    firstPath ??= path;
+                    form.setError(path, { type: "validation", message: issue.message });
+                }
             }
-            openStepOfFirstError();
+            openStepOfPath(firstPath);
             return;
         }
         let payload;
@@ -210,11 +213,16 @@ export function PurchaseOrderEditor({
                 wizard?.onStepChange("charges");
                 return;
             }
-            const handled = handleApiFormError(error, form.setError, {
+            let firstServerPath: string | undefined;
+            const setServerError: typeof form.setError = (name, issue) => {
+                firstServerPath ??= name;
+                form.setError(name, issue);
+            };
+            const handled = handleApiFormError(error, setServerError, {
                 onUnmappedIssue: (message) => setError({ message }),
                 mapPath: purchaseOrderFormPath,
             });
-            if (handled) openStepOfFirstError();
+            if (handled) openStepOfPath(firstServerPath);
             else {
                 const message = error instanceof Error && error.message
                     ? error.message
@@ -223,10 +231,6 @@ export function PurchaseOrderEditor({
             }
         }
     };
-
-    useEffect(() => () => {
-        reloadRequest.current += 1;
-    }, []);
 
     // Gate keys name an item by slug, never by index: the detail, the gate, and the form can order items differently (AC35).
     const markIncomplete = useCallback((keys: readonly string[]) => {
@@ -258,30 +262,11 @@ export function PurchaseOrderEditor({
         }
     }, [section]);
 
-    const reloadAfterConflict = async () => {
-        if (!initial) return;
-        const request = ++reloadRequest.current;
-        setReloading(true);
-        try {
-            const fresh = await queryClient.fetchQuery(poQueries.detail(initial.slug));
-            if (request !== reloadRequest.current) return;
-            const mine = form.getValues();
-            const saved = buildDefaultValues(fresh);
-            const differences = diffDraftValues(mine, saved, { supplier: toLabelMap(supplierOptions), warehouse: toLabelMap(warehouseOptions), rm: Object.fromEntries(rmLabels) });
-            form.reset(saved);
-            setUnsaved(differences.length > 0 ? { mine, differences } : null);
-            setKnownVersion(fresh.version);
-            setConflict(false);
-        } finally {
-            if (request === reloadRequest.current) setReloading(false);
-        }
-    };
-
     const goNext = async () => {
         if (!wizard || wizard.step === "summary") return;
         if (await form.trigger([...WIZARD_STEP_FIELDS[wizard.step]])) wizard.onStepChange(nextWizardStep(wizard.step));
     };
-    const submitForm = form.handleSubmit(onSubmit, () => openStepOfFirstError());
+    const submitForm = form.handleSubmit(onSubmit, (errors) => openStepOfPath(Object.keys(errors)[0]));
     // Enter in a field moves to the next step; only the summary saves.
     const onFormSubmit = (event: React.FormEvent) => {
         if (wizard && wizard.step !== "summary") {
@@ -316,7 +301,7 @@ export function PurchaseOrderEditor({
                             </div>
                         </div>
 
-                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} />}
+                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}
                         </div>
 
                         <div id="po-editor-items" data-wizard-step="material" hidden={!showStep("material")} className="flex flex-col gap-3">

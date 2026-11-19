@@ -281,4 +281,44 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const region = screen.getByRole("region", { name: "Ringkasan Supplier dan Tujuan" });
         expect(region.textContent).toContain("Gudang Lama");
     });
+
+    test("a client validation error found at Ringkasan opens the step that owns the field and shows the message", async () => {
+        render(<Harness initial={draft({ currency: "USD", exchange_rate: 16000, exchange_rate_date: null, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A", currency: "USD" } })} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("supplier"));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+        expect((await screen.findAllByText("Tanggal kurs wajib diisi untuk supplier non-IDR")).length).toBeGreaterThan(0);
+    });
+
+    test("a mapped server 400 on a line field opens the Material step, keeps the values, and shows the server message", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Tidak valid", { success: false, details: [{ path: ["items", 0, "unit_price"], message: "Harga dari server tidak valid" }] }));
+        render(<Harness initial={draft()} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("material"));
+        expect((await screen.findAllByText("Harga dari server tidak valid")).length).toBeGreaterThan(0);
+        expect((screen.getAllByLabelText(/harga satuan/i)[0] as HTMLInputElement).value).toBe("1250");
+    });
+
+    test("a mapped server 422 on a header field opens the Supplier step", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { success: false, details: [{ path: ["po_date"], message: "Tanggal PO tidak valid" }] }));
+        render(<Harness initial={draft()} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("supplier"));
+        expect((await screen.findAllByText("Tanggal PO tidak valid")).length).toBeGreaterThan(0);
+    });
+
+    test("a stale reload names a material that only the saved version has", async () => {
+        const fresh = draft({ version: 2 });
+        const twoLines = buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-b", name: "RM B Baru", qty: 4, price: 900 }] });
+        detailMock.mockResolvedValue({ ...fresh, items: twoLines.items });
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
+        expect(review.textContent).toContain("Material dihapus · RM B Baru");
+        expect(review.textContent).not.toContain("rm-b");
+    });
 });

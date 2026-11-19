@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder } from "../fixtures";
 
@@ -18,12 +18,21 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/purchase/po/use.po", () => ({ usePurchaseOrderDetail: () => ({ ...detailState, refetch: refetchMock }) }));
 vi.mock("@/features/purchase/po/use.po-unsaved-guard", () => ({ useUnsavedChangesGuard: () => guard }));
-vi.mock("@/features/purchase/po/po-capability-guard", () => ({ PurchaseOrderCapabilityGuard: ({ children }: { children: ReactNode }) => <>{children}</> }));
+const guardCalls: { category: string; capability: string }[] = [];
+vi.mock("@/features/purchase/po/po-capability-guard", () => ({
+    PurchaseOrderCapabilityGuard: ({ children, category, capability }: { children: ReactNode; category: string; capability: string }) => {
+        guardCalls.push({ category, capability });
+        return <>{children}</>;
+    },
+}));
 vi.mock("@/features/purchase/po/components/form/po-editor", () => ({
     PurchaseOrderEditor: (props: typeof editorProps) => {
         editorProps = props;
+        const [typed, setTyped] = useState("");
         return (
             <div>
+                <output aria-label="typed">{typed}</output>
+                <button onClick={() => setTyped("x")}>type</button>
                 <output aria-label="step">{props.wizard.step}</output>
                 <button onClick={props.wizard.onLeave}>leave</button>
                 <button onClick={() => props.wizard.onDirtyChange?.(true)}>make dirty</button>
@@ -40,6 +49,7 @@ const draft = (over: Partial<ResponsePurchaseOrderDTO> = {}) => ({ ...buildPurch
 beforeEach(() => {
     for (const mock of [navigateMock, refetchMock, guard.proceed, guard.stay, guard.allowLeave]) mock.mockReset();
     guard.blocked = false;
+    guardCalls.length = 0;
     detailState = { data: draft(), isLoading: false, isError: false };
 });
 afterEach(cleanup);
@@ -165,5 +175,59 @@ describe("saving and leaving", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tinggalkan" }));
         expect(guard.proceed).toHaveBeenCalledTimes(1);
         expect(guard.stay).not.toHaveBeenCalled();
+    });
+});
+
+describe("capability guard gets the category of the resource (B)", () => {
+    test("a saved draft is guarded with its own stored category, for the draft capability", () => {
+        detailState = { data: draft({ category: "IMPORT" }), isLoading: false, isError: false };
+        render(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(guardCalls).toContainEqual({ category: "IMPORT", capability: "draft" });
+        expect(guardCalls.every((call) => call.category === "IMPORT")).toBe(true);
+    });
+
+    test("manual entry is guarded with its chosen category before the editor mounts", () => {
+        render(<PurchaseOrderWizardPage category="FRAGRANCE" />);
+        expect(guardCalls).toContainEqual({ category: "FRAGRANCE", capability: "draft" });
+        expect(editorProps.category).toBe("FRAGRANCE");
+    });
+});
+
+describe("old values never cross a resource change (C)", () => {
+    test("another draft starts clean: typed values, step and dirty state do not carry over", () => {
+        const view = render(<PurchaseOrderWizardPage slug="po-a" step="charges" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        fireEvent.click(screen.getByRole("button", { name: "make dirty" }));
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+        detailState = { data: draft({ slug: "po-b" }), isLoading: false, isError: false };
+        view.rerender(<PurchaseOrderWizardPage slug="po-b" />);
+        expect(screen.getByLabelText("typed").textContent).toBe("");
+        expect(screen.getByLabelText("step").textContent).toBe("supplier");
+        expect(editorProps.initial?.slug).toBe("po-b");
+        fireEvent.click(screen.getByRole("button", { name: "leave" }));
+        expect(screen.queryByText("Tinggalkan formulir?")).toBeNull();
+    });
+
+    test("another manual category starts clean", () => {
+        const view = render(<PurchaseOrderWizardPage category="LOCAL" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        view.rerender(<PurchaseOrderWizardPage category="IMPORT" />);
+        expect(screen.getByLabelText("typed").textContent).toBe("");
+        expect(editorProps.category).toBe("IMPORT");
+    });
+
+    test("an explicit step change in the URL moves the step and keeps what was typed", () => {
+        const view = render(<PurchaseOrderWizardPage slug="po-a" step="supplier" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        view.rerender(<PurchaseOrderWizardPage slug="po-a" step="material" />);
+        expect(screen.getByLabelText("step").textContent).toBe("material");
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+    });
+
+    test("the dirty warning still guards a leave on the same resource", () => {
+        render(<PurchaseOrderWizardPage slug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "make dirty" }));
+        fireEvent.click(screen.getByRole("button", { name: "leave" }));
+        expect(screen.getByText("Tinggalkan formulir?")).toBeDefined();
     });
 });
