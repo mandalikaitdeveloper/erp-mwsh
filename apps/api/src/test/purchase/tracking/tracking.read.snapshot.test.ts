@@ -34,23 +34,33 @@ const LOCAL_ONLY = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.localRead]
 const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_items, purchase_tracking_shipments, purchase_tracking_productions";
 
 /**
- * Backends of this database that (a) the holder's pid blocks, (b) run the expected child query, and (c) began their
- * transaction and statement after the holder's transaction started. A reader of the same child table that was already
- * running before the holder, or a leftover of another test, cannot match (code review R2 and R3). The caller requires
- * exactly one match, so two possible readers fail the test as ambiguous instead of passing on the wrong one.
+ * How the actual reader is identified (code review R2 to R4).
+ *
+ * The service reads through the shared Prisma pool, so a reader cannot be tagged per call from test code: a per-call
+ * `application_name` or SQL comment needs a production change, and mocking the Prisma module would leak across suites
+ * that share this process. The reader is therefore identified by exclusion, under the exclusive test-store lease
+ * (one runner per database and Redis index, tests run serially):
+ *
+ *   1. before the read starts, no backend of this database other than the holder and this monitor connection is in
+ *      a statement or a transaction (every other backend is `idle`), so nothing else can be the reader;
+ *   2. while the read runs, exactly one backend is blocked by the holder's pid, it runs the expected child query, and
+ *      its transaction and statement began after the holder's transaction started;
+ *   3. no other backend is working at that moment, so that backend is the one backend the read can be using;
+ *   4. after the holder commits, the same pid leaves the blocked state and the read returns its snapshot result.
+ *
+ * Any extra working backend, a second blocked backend or a quiescence failure fails the test as ambiguous.
  */
-const waitersBlockedByHolder = async (holderPid: number, holderStartedAt: Date, childTable: string): Promise<number> => {
-    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
-        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database()
-          AND pid <> ${holderPid}::int
-          AND wait_event_type = 'Lock'
-          AND ${holderPid}::int = ANY(pg_blocking_pids(pid))
-          AND query LIKE ${`%${childTable}%`}
-          AND xact_start >= ${holderStartedAt}::timestamptz
-          AND query_start >= ${holderStartedAt}::timestamptz`;
-    return row?.waiting ?? 0;
-};
+type Backend = { pid: number; state: string | null; wait_event_type: string | null; blocked_by_holder: boolean; query: string; xact_start: Date | null; query_start: Date | null };
+
+/** Every backend of this database except the monitor's own connection (the query runs on it) and the holder. */
+const otherBackends = async (holderPid: number): Promise<Backend[]> =>
+    prisma.$queryRaw<Backend[]>`
+        SELECT pid, state, wait_event_type, ${holderPid}::int = ANY(pg_blocking_pids(pid)) AS blocked_by_holder,
+               query, xact_start, query_start
+        FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> ${holderPid}::int AND backend_type = 'client backend'`;
+
+const working = (backends: Backend[]): Backend[] => backends.filter((backend) => backend.state !== "idle");
 
 /** The statements of the late commit: PO cancelled, supplier moved to import, a new confirmed shipment and a journal row. */
 const lateCommit = (po: TrackingPoFixture, extra: string[] = []): string[] => [
@@ -76,22 +86,46 @@ const readAcrossLateCommit = async <T>(read: () => Promise<T>, statements: strin
     let started: Promise<T> | undefined;
     try {
         await holder.query("BEGIN");
-        // `now()` is the holder transaction's start: a matching reader must have started after it.
+        // `now()` is the holder transaction's start: the reader must have started after it.
         const { rows: [self] } = await holder.query<{ pid: number; started_at: Date }>("SELECT pg_backend_pid() AS pid, now() AS started_at");
+        const holderPid = self!.pid;
         await holder.query(`LOCK TABLE ${TRACKING_TABLES} IN ACCESS EXCLUSIVE MODE`);
         for (const statement of statements) await holder.query(statement);
+
+        // 1. Quiescence: nothing but the holder may be working before the read starts.
+        const busy = working(await otherBackends(holderPid));
+        if (busy.length > 0) throw new Error(`the database is not quiescent before the read: ${busy.map((backend) => `${backend.pid}:${backend.state}`).join(", ")}`);
+
         started = read();
-        // Observe the exact waiter: blocked by this holder, on the expected child query, started after the holder.
-        // Exactly one match is required; fail on timeout or on an ambiguous second reader.
-        let matches = 0;
-        for (let attempt = 0; attempt < 250 && matches === 0; attempt += 1) {
-            matches = await waitersBlockedByHolder(self!.pid, self!.started_at, childTable);
-            if (matches === 0) await Bun.sleep(20);
+
+        // 2 and 3. Exactly one backend is blocked by the holder on the expected child query, started after the
+        // holder, and nothing else is working: that backend is the reader. Fail on timeout or on ambiguity.
+        let readerPid: number | undefined;
+        for (let attempt = 0; attempt < 250 && readerPid === undefined; attempt += 1) {
+            const backends = await otherBackends(holderPid);
+            const blocked = backends.filter((backend) => backend.blocked_by_holder);
+            if (blocked.length > 1) throw new Error(`${blocked.length} backends are blocked by the holder: the reader is ambiguous`);
+            const [candidate] = blocked;
+            if (candidate) {
+                const reading = candidate.wait_event_type === "Lock" && candidate.query.includes(childTable)
+                    && candidate.xact_start !== null && candidate.xact_start >= self!.started_at
+                    && candidate.query_start !== null && candidate.query_start >= self!.started_at;
+                if (!reading) throw new Error(`backend ${candidate.pid} is blocked by the holder but is not the expected ${childTable} read: ${candidate.query}`);
+                const others = working(backends).filter((backend) => backend.pid !== candidate.pid);
+                if (others.length > 0) throw new Error(`another backend is working beside the reader ${candidate.pid}: ${others.map((backend) => `${backend.pid}:${backend.state}`).join(", ")}`);
+                readerPid = candidate.pid;
+            } else {
+                await Bun.sleep(20);
+            }
         }
-        if (matches === 0) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
-        if (matches > 1) throw new Error(`${matches} backends blocked by the holder were reading ${childTable}: the waiter is ambiguous`);
+        if (readerPid === undefined) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
+
         await holder.query("COMMIT");
-        return await started;
+        const result = await started;
+        // 4. The same backend resumed: it is no longer waiting on a lock held by the holder (which has ended).
+        const resumed = (await otherBackends(holderPid)).find((backend) => backend.pid === readerPid);
+        if (resumed?.blocked_by_holder) throw new Error(`reader ${readerPid} is still blocked after the holder committed`);
+        return result;
     } finally {
         // On any failure the holder rolls back, so the blocked read is released before cleanup; both are awaited.
         await holder.query("ROLLBACK").catch(() => undefined);
@@ -162,6 +196,39 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
 
         expect(page.total).toBe(1);
         expect(page.items.map((item) => item.actor_email)).toEqual(["first@test.local"]);
+    });
+});
+
+describe("reader identification fails closed (code review R4)", () => {
+    test("two readers blocked by the holder are reported as ambiguous instead of passing on either", async () => {
+        const { po } = await seedLocalPoWithShipment();
+
+        const failure = await readAcrossLateCommit(
+            () => Promise.all([trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(po.po_slug, LOCAL_ONLY, NOW)]),
+            lateCommit(po),
+            "purchase_tracking_shipment_items",
+        ).then(() => null, (error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(Error);
+        expect(String((failure as Error).message)).toMatch(/ambiguous|beside the reader/);
+    });
+
+    test("a backend that is already working before the read starts is reported as not quiescent", async () => {
+        const { po } = await seedLocalPoWithShipment();
+        // A second connection stays in a transaction, which is a non-idle backend of this database.
+        const bystander = new Client({ connectionString: env.DATABASE_URL });
+        await bystander.connect();
+        await bystander.query("BEGIN");
+        try {
+            const failure = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items")
+                .then(() => null, (error: unknown) => error);
+
+            expect(failure).toBeInstanceOf(Error);
+            expect(String((failure as Error).message)).toContain("not quiescent");
+        } finally {
+            await bystander.query("ROLLBACK").catch(() => undefined);
+            await bystander.end();
+        }
     });
 });
 
