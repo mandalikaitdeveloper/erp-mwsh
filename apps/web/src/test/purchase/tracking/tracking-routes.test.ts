@@ -190,6 +190,23 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.status).toBe("success");
     });
 
+    it("after a PO denial the worklist route does not fall back to its cached pages when the list read fails temporarily", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
+        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        expect((await visit("/purchase/tracking/po-a", allowed(), queryClient)).leaf?.status).toBe("error");
+
+        // The page that listed the PO left the cache with the denial, so the loader has nothing to fall back to.
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        const { leaf, store } = await visit("/purchase/tracking", allowed(), queryClient);
+        expect(leaf?.status).toBe("error");
+        const lists = queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, trackingAuthScopeFromStore(store), "list"] });
+        expect(lists.every((query) => query.state.data === undefined)).toBe(true);
+    });
+
     it("a shipment 404 on the shipment route is the route error, and the cached PO stays withheld when the PO read fails temporarily", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
@@ -213,6 +230,9 @@ describe("route identity and loader behavior", () => {
         detailMock.mockRejectedValueOnce(new ApiClientError(status, "x"));
         const { leaf } = await visit("/purchase/tracking/po-a", allowed(), queryClient);
         expect(leaf?.status).toBe("error");
+        // The route reports the error the server gave, not another one.
+        expect(leaf?.error).toBeInstanceOf(ApiClientError);
+        expect(leaf?.error).toMatchObject({ status });
     });
 });
 

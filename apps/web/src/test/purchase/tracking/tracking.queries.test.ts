@@ -16,6 +16,7 @@ import {
     isTrackingWithheld,
     loadTrackingRoute,
     purchaseTrackingKeys,
+    trackingDeniedKey,
     trackingListSubject,
     trackingPoSubject,
     trackingQueries,
@@ -306,6 +307,66 @@ describe("access denial", () => {
         expect(await queued).not.toBe("resolved");
         expect(isTrackingDenied(qc, SCOPE, PO)).toBe(true);
         expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toBeUndefined();
+    });
+
+    it("the access marker outlives Query's garbage collection while the scope is live", async () => {
+        // Every query without an observer is collected after 5 ms here; the marker must not be.
+        const qc = new QueryClient({ defaultOptions: { queries: { gcTime: 5 } } });
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(qc.getQueryCache().find({ queryKey: trackingDeniedKey(SCOPE, PO) })).toBeDefined();
+        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+    });
+
+    it("a PO denial removes the cached worklist pages of the scope and keeps the markers of the list consistent", async () => {
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE } as never);
+        const qc = new QueryClient();
+        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false });
+        await qc.query({ ...trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }, never), retry: false });
+        const otherScope = purchaseTrackingKeys.list(OTHER, ACTIVE);
+        qc.setQueryData(otherScope, { items: [], total: 0 });
+
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false })).rejects.toMatchObject({ status: 404 });
+
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, { ...ACTIVE, page: 2 }))).toBeUndefined();
+        // Another scope is untouched, and the list itself is not denied by a PO denial.
+        expect(qc.getQueryData(otherScope)).toEqual({ items: [], total: 0 });
+        expect(isTrackingDenied(qc, SCOPE, trackingListSubject)).toBe(false);
+    });
+
+    it("drops a worklist read that started before a PO denial, so it cannot repopulate the pages", async () => {
+        const qc = new QueryClient();
+        let resolveList: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveList = (value) => resolve(value as never); }));
+        const inFlight = qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        detailMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false })).rejects.toMatchObject({ status: 403 });
+
+        resolveList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE });
+        expect(await inFlight).not.toBe("resolved");
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
+
+        // A list read that starts after the denial is accepted.
+        listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), ...fresh });
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toMatchObject({ total: 0 });
+    });
+
+    it("an ambiguous shipment 404 invalidates the cached worklist pages instead of removing them", async () => {
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE } as never);
+        const qc = new QueryClient();
+        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false });
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        const state = qc.getQueryState(purchaseTrackingKeys.list(SCOPE, ACTIVE));
+        expect(state?.data).toBeDefined();
+        expect(state?.isInvalidated).toBe(true);
     });
 
     it("a list denial is separate from a PO denial", async () => {

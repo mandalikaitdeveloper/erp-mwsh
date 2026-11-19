@@ -472,19 +472,31 @@ describe("TrackingDetail access and refresh failures", () => {
         expect(refetch).toHaveBeenCalledTimes(1);
     });
 
-    test("each section retries its own read: a pending retry in one section never disables or triggers the other", () => {
-        const shipmentsRefetch = vi.fn();
-        const changesRefetch = vi.fn();
-        shipmentsState = { ...shipmentsState, isError: true, isFetching: true, error: new ApiClientError(503, "x", null), refetch: shipmentsRefetch };
-        changesState = { ...changesState, isError: true, isFetching: false, error: new ApiClientError(503, "x", null), refetch: changesRefetch };
+    test.each([
+        ["Pengiriman", "Riwayat Perubahan"],
+        ["Riwayat Perubahan", "Pengiriman"],
+    ])("each section retries its own read: a pending retry in %s never disables or triggers %s, and both keep their rows", (pending, idle) => {
+        const refetches: Record<string, ReturnType<typeof vi.fn<(options?: unknown) => void>>> = {
+            "Pengiriman": vi.fn<(options?: unknown) => void>(),
+            "Riwayat Perubahan": vi.fn<(options?: unknown) => void>(),
+        };
+        shipmentsState = shipments([shipment({ slug: "ship-a", reference: "BL-001" })]);
+        changesState = ok({ items: [ResponsePurchaseTrackingChangeSchema.parse(change())], total: 1, page: 1, take: 10 });
+        const fail = (state: Query, name: string, fetching: boolean): Query => ({ ...state, isError: true, isFetching: fetching, error: new ApiClientError(503, "x", null), refetch: refetches[name]! });
+        shipmentsState = fail(shipmentsState, "Pengiriman", pending === "Pengiriman");
+        changesState = fail(changesState, "Riwayat Perubahan", pending === "Riwayat Perubahan");
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const shipmentsButton = within(screen.getByRole("region", { name: "Pengiriman" })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
-        const changesButton = within(screen.getByRole("region", { name: "Riwayat Perubahan" })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
-        expect(shipmentsButton.disabled).toBe(true);
-        expect(changesButton.disabled).toBe(false);
-        fireEvent.click(changesButton);
-        expect(changesRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
-        expect(shipmentsRefetch).not.toHaveBeenCalled();
+
+        const buttonOf = (name: string) => within(screen.getByRole("region", { name })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(buttonOf(pending).disabled).toBe(true);
+        expect(buttonOf(idle).disabled).toBe(false);
+        // The retained rows stay visible while the retry notice is shown.
+        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("BL-001")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Riwayat Perubahan" })).getByText("Progres produksi diatur")).toBeTruthy();
+
+        fireEvent.click(buttonOf(idle));
+        expect(refetches[idle]!.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(refetches[pending]).not.toHaveBeenCalled();
         expect(refetch).not.toHaveBeenCalled();
     });
 

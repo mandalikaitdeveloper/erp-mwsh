@@ -11,7 +11,7 @@ import {
     currentUserAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { purchaseTrackingKeys, trackingDeniedKey, trackingPoSubject } from "@/features/purchase/tracking/tracking.queries";
 import {
     trackingAuthScope,
     trackingAuthScopeFromStore,
@@ -140,6 +140,24 @@ describe("tracking cache cleanup", () => {
         expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
         expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toBeUndefined();
         expect(queryClient.getQueryData(["purchase-po", "list"])).toEqual({ keep: true });
+    });
+
+    it("removes the access marker of an earlier scope with its rows, and keeps the marker of the live scope", () => {
+        const { store, queryClient, wrapper } = setup();
+        const scopeA = trackingAuthScopeFromStore(store);
+        const po = trackingPoSubject("po-a");
+        queryClient.setQueryData(trackingDeniedKey(scopeA, po), { denied: true, suspect: false, epoch: 1 });
+        renderHook(() => useTrackingScopeCleanup(), { wrapper });
+        // The marker of the live scope stays as long as the scope is live.
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, po))).toEqual({ denied: true, suspect: false, epoch: 1 });
+
+        let scopeB = "";
+        act(() => {
+            store.set(currentUserAtom, user({ id: "b" }));
+            scopeB = trackingAuthScopeFromStore(store);
+        });
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, po))).toBeUndefined();
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeB, po))).toBeUndefined();
     });
 
     it("never deletes a query that the new identity adds before the cleanup effect has run", () => {

@@ -46,7 +46,7 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
     subject: Parameters<typeof trackingDeniedKey>[1],
     withholdOnSuspect = false,
 ): T {
-    const marker = useQuery<{ denied: boolean; suspect: boolean; epoch: number }>({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
+    const marker = useQuery<{ denied: boolean; suspect: boolean; epoch: number }>({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
     if (marker.data?.denied !== true) {
         if (!(withholdOnSuspect && marker.data?.suspect === true)) return query;
         return {
