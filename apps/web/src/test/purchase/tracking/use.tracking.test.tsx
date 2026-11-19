@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, type QueryFunctionContext } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -168,6 +168,54 @@ describe("the worklist rows of a PO with uncertain access", () => {
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
         expect(list.result.current.data?.total).toBe(2);
         expect(list.result.current.uncertain).toBe(false);
+    });
+});
+
+describe("the worklist observer after a stale commit (exact order)", () => {
+    test("A is accepted, the PO is denied, B succeeds first, A commits its old row, then the observer of A revalidates and fails with a 503: the row stays hidden", async () => {
+        const scope = trackingAuthScopeFromStore(store);
+        const current = () => trackingAuthScopeFromStore(store);
+        const pageA: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 1 };
+        const pageB: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 2 };
+        const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
+        listMock.mockResolvedValueOnce(rows(1, "po-x"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        listMock.mockResolvedValueOnce(rows(2, "po-y"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+
+        // A is accepted (its answer lists po-a) and its commit waits.
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        const optionsA = trackingQueries.list(scope, pageA, current);
+        const gatedA = {
+            ...optionsA,
+            queryFn: async (context: QueryFunctionContext) => {
+                const result = await (optionsA.queryFn as (context: QueryFunctionContext) => Promise<never>)(context);
+                await gate;
+                return result;
+            },
+        };
+        listMock.mockResolvedValueOnce(rows(1, "po-a"));
+        const refetchA = queryClient.query({ ...gatedA, staleTime: 0, retry: false });
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+
+        // The PO is denied (ambiguous shipment 404), then B succeeds first.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await queryClient.query({ ...trackingQueries.shipment(scope, "po-a", "ship-x", current), retry: false }).catch(() => undefined);
+        listMock.mockResolvedValueOnce(rows(2, "po-z"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), staleTime: 0, retry: false });
+
+        // A commits its old row after both.
+        release();
+        await refetchA.catch(() => undefined);
+        expect(queryClient.getQueryData<{ items: { slug: string }[] }>(purchaseTrackingKeys.list(scope, pageA))?.items.map((row) => row.slug)).toEqual(["po-a"]);
+
+        // The observer of A mounts, revalidates and fails: it must not show the old row.
+        listMock.mockRejectedValue(new ApiClientError(503, "x"));
+        const { result } = renderHook(() => useTrackingList(pageA), { wrapper });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
+        expect(result.current.uncertain).toBe(true);
     });
 });
 

@@ -250,7 +250,7 @@ describe("cookie-changing auth requests from the real hooks", () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
-  it("the refresh action keeps no bearer credential in the mutation cache, in its variables or its state", async () => {
+  it("the refresh action's mutation variables and mutation key contain no bearer credential (the mutation's resulting data still holds the refreshed tokens)", async () => {
     const { store, wrapper, qc } = setup();
     store.set(beginActAsAtom, {
       user: { ...USER, id: "target" },

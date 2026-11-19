@@ -160,7 +160,12 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): vo
     if (!lists.held?.length) return;
     const stale = new Set<string>();
     for (const query of client.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })) {
-        if (hashKey(query.queryKey) === ownHash || !query.state.isInvalidated) continue;
+        if (hashKey(query.queryKey) === ownHash) continue;
+        // Another page is still being fetched: it may be a fetch that was accepted before the decision and commits its old
+        // answer later. While any such fetch is pending, nothing is released; its own commit (or the next list commit after it)
+        // decides.
+        if (query.state.fetchStatus === "fetching") return;
+        if (!query.state.isInvalidated) continue;
         const data = query.state.data as { items?: readonly { slug: string }[] } | undefined;
         for (const row of data?.items ?? []) stale.add(row.slug);
     }

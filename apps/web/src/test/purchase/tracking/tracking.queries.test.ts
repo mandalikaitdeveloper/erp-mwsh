@@ -575,6 +575,46 @@ describe("access denial", () => {
         expect(heldNow()).toEqual([]);
     });
 
+    it("exact order: A is accepted, the PO is denied, B succeeds first, A commits its old row, A's revalidation fails: the row stays hidden and B's success released nothing", async () => {
+        const qc = new QueryClient();
+        const pageA = { ...ACTIVE, page: 1 };
+        const pageB = { ...ACTIVE, page: 2 };
+        const keyA = purchaseTrackingKeys.list(SCOPE, pageA);
+        const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+
+        // 1. A starts and is accepted (its answer lists po-a); its commit waits.
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
+        const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh });
+        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+
+        // 2. The PO is denied (ambiguous shipment 404).
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(heldNow()).toEqual(["po-a"]);
+
+        // 3. B succeeds first, while A is still pending: nothing may be released, because A can still commit an old row.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-z" }], total: 40, page: 2, take: 25, query: pageB } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+        expect(heldNow()).toEqual(["po-a"]);
+
+        // 4. A commits its old row.
+        release();
+        await refetchA.catch(() => undefined);
+        expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+
+        // 5. A's revalidation fails: the old row is still cached and still hidden.
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+    });
+
     it("no record of an accepted read is left when its fetch is aborted after the write, when its query is removed, or after a normal commit", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
@@ -586,49 +626,75 @@ describe("access denial", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         expect(pendingAcceptedReads(qc)).toBe(0);
 
-        // Removed from the cache while its commit is pending.
-        let release: () => void = () => undefined;
-        const gate = new Promise<void>((resolve) => { release = resolve; });
-        const pending = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
-        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
-        qc.removeQueries({ queryKey: key });
-        expect(pendingAcceptedReads(qc)).toBe(0);
-        release();
-        await pending;
-        expect(pendingAcceptedReads(qc)).toBe(0);
-
         // A normal commit consumes its record.
         await qc.query({ ...trackingQueries.list(SCOPE, page, never), ...fresh });
         expect(pendingAcceptedReads(qc)).toBe(0);
+        expect(key).toBeDefined();
     });
 
-    it("an abort of an earlier fetch never removes the record of its replacement", async () => {
+    it("a record is removed by the query's removed event alone, with no abort signal firing", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
         const key = purchaseTrackingKeys.list(SCOPE, page);
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page } as never);
+        // The abort cleanup is never installed: no abort listener is registered, so only the removed event can clean up.
+        const registered: string[] = [];
+        const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string) => { registered.push(type); });
 
-        // Fetch 1 is accepted and waits for its commit.
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        const pending = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
+        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+        expect(registered).toContain("abort");
+
+        // Removing the query takes the record with it (the signal's abort handler does not exist here).
+        qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: key })!);
+        expect(pendingAcceptedReads(qc)).toBe(0);
+        release();
+        await pending;
+        expect(pendingAcceptedReads(qc)).toBe(0);
+        addListener.mockRestore();
+    });
+
+    it("an old fetch's abort cleanup that runs after its replacement installed a record for the same key leaves that record alone", async () => {
+        const qc = new QueryClient();
+        const page = { ...ACTIVE, page: 1 };
+        const key = purchaseTrackingKeys.list(SCOPE, page);
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page } as never);
+        // Capture the abort cleanups instead of registering them, so the test decides when each one runs.
+        const cleanups: Array<() => void> = [];
+        const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string, listener: unknown) => {
+            if (type === "abort" && typeof listener === "function") cleanups.push(listener as () => void);
+        });
+
+        // Fetch 1 is accepted and waits for its commit; its cleanup is captured.
         let release1: () => void = () => undefined;
         const gate1 = new Promise<void>((resolve) => { release1 = resolve; });
         const first = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate1), ...fresh }).catch(() => undefined);
         await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+        expect(cleanups).toHaveLength(1);
 
-        // Fetch 1 is cancelled (its abort removes its own record) and fetch 2 replaces it and is accepted too.
-        await qc.cancelQueries({ queryKey: key });
-        expect(pendingAcceptedReads(qc)).toBe(0);
+        // Fetch 2 replaces it (Query cancels fetch 1 and starts again) and installs its own record for the same key.
         let release2: () => void = () => undefined;
         const gate2 = new Promise<void>((resolve) => { release2 = resolve; });
+        await qc.cancelQueries({ queryKey: key });
         const second = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate2), ...fresh }).catch(() => undefined);
-        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
-        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+        await vi.waitFor(() => expect(cleanups).toHaveLength(2));
+        expect(pendingAcceptedReads(qc)).toBe(1);
 
-        // The late end of fetch 1 leaves fetch 2's record alone.
+        // The old cleanup runs now, after the replacement's record exists: it must not remove it.
+        cleanups[0]!();
+        expect(pendingAcceptedReads(qc)).toBe(1);
+
         release1();
         await first;
         expect(pendingAcceptedReads(qc)).toBe(1);
+        // The replacement's own cleanup removes its own record.
+        cleanups[1]!();
+        expect(pendingAcceptedReads(qc)).toBe(0);
         release2();
         await second;
+        addListener.mockRestore();
         expect(pendingAcceptedReads(qc)).toBe(0);
         expect(qc.getQueryData(key)).toBeDefined();
     });
