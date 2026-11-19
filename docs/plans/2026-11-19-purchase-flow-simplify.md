@@ -172,3 +172,4 @@ DESIGN review is APPROVED at `af8066f7f`.
 | hand-off SA | T3 | Codex SA | `8e8a7fb38` | Hand requirements and UI to ARC | PASS | Design and plan review completed before contract work. |
 | O7 baseline | Final frontend verification | Codex coordinator | `88f2cb71c` | Web gate, full UI, production build, route tree, greps, strict parity, security | PASS | 2,917 logic and 2,058 UI tests passed. Security 150 files, 2 scopes. API and shared source match the earlier full integrated gate. |
 | hand-off ARC | T18 | Codex coordinator | `88f2cb71c` | Hand verified code, specs, and evidence to QA | PASS | O7 CODE rounds 2 and 3 approved the final code deltas. |
+| launch | T19–T21 | Codex QA | `505b6bd21` | Orca local browser QA and acceptance evidence | READY | Dispatch `ctx_c9497062d984`, task `task_94ab69e39d56`. Synthetic QA data only. |
