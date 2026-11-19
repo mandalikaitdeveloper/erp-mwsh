@@ -153,7 +153,9 @@ const quantitiesOf = (po: TrackingPoRow, item: TrackingItemRow, facts: TrackingF
     const base = { net, received: positive(coverage?.supplier_received_qty ?? ZERO), open: coverage?.open_qty ?? net };
     if (!shipmentDataAvailable(po, facts)) return { ...base, shipped: null, remaining: null, excess: null };
     const shipped = facts.shippedByItem.get(item.id) ?? ZERO;
-    return { ...base, shipped, remaining: positive(net.minus(shipped)), excess: positive(shipped.minus(net)) };
+    // BR17: cancellation zeroes the net quantity, so a cancelled PO shows no excess shipped quantity.
+    const excess = po.status === "CANCELLED" ? ZERO : positive(shipped.minus(net));
+    return { ...base, shipped, remaining: positive(net.minus(shipped)), excess };
 };
 
 const nullableQty = (value: Prisma.Decimal | null): number | null => (value ? toQty(value) : null);

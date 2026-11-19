@@ -26,7 +26,7 @@ import {
 } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.read.test.ts
-// Covers AC1, AC4–AC7, AC9–AC10, AC14, AC20, AC25–AC27, AC31, AC36–AC37, AC39–AC40 and scoped counts (T7).
+// Covers AC1, AC4–AC7, AC9–AC10, AC14, AC20, AC25–AC27, AC31, AC36–AC37, AC39–AC40, AC43 and scoped counts (T7).
 const NOW = new Date("2026-01-12T05:00:00.000Z"); // 12 January 12:00 in Asia/Jakarta
 
 beforeEach(cleanupTracking);
@@ -255,6 +255,23 @@ describe("list: quantities, receipt coverage and payment", () => {
 
         expect(found?.totals[0]).toMatchObject({ shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25 });
         expect(found?.follow_up).toEqual(["EXCESS_SHIPPED"]);
+    });
+
+    test("AC43: a cancelled PO shows no excess shipped quantity", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-05"), items: [{ index: 0, qty: 1000 }] });
+        // Cancellation sets the cancelled quantity so the net ordered quantity is 0.
+        await prisma.purchaseOrderItem.updateMany({ where: { po_id: po.po_id }, data: { cancelled_qty: 1000 } });
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
+
+        const detail = await trackingService.detail(po.po_slug, TRACKING_READER, NOW);
+        const found = await row(po.po_slug, listQuery({ tab: "history" }));
+
+        expect(detail.items[0]).toMatchObject({ net_ordered_qty: 0, shipped_qty: 1000, remaining_to_ship_qty: 0, excess_shipped_qty: 0 });
+        expect(detail.totals[0]).toMatchObject({ shipped_qty: 1000, excess_shipped_qty: 0 });
+        expect(found?.totals[0]).toMatchObject({ shipped_qty: 1000, excess_shipped_qty: 0 });
+        expect(detail.follow_up).not.toContain("EXCESS_SHIPPED");
+        expect(found?.follow_up).not.toContain("EXCESS_SHIPPED");
     });
 
     test("AC10: totals group by unit after scope", async () => {
