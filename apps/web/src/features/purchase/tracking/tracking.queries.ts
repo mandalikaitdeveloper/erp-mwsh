@@ -1,4 +1,4 @@
-import { hashKey, queryOptions, skipToken, type QueryClient, type QueryFunctionContext } from "@tanstack/react-query";
+import { hashKey, queryOptions, skipToken, type QueryClient, type QueryFunctionContext, type QueryKey } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import { isTerminalTrackingError } from "./tracking-errors";
 import type {
@@ -236,6 +236,22 @@ function markAuthorized(client: QueryClient, scope: string, subject: Subject, co
 type AcceptedRead = { hash: string; scope: string; subject: Subject; epoch: number; confirmsPo: boolean; result: unknown };
 const acceptedReads = new WeakMap<QueryClient, Set<AcceptedRead>>();
 const watchedClients = new WeakSet<QueryClient>();
+/** The list epoch in which a committed answer was accepted, by the identity of the answer (see `invalidateRestoredSnapshot`). */
+const committedEpochs = new WeakMap<object, number>();
+
+/**
+ * Aborting a fetch makes Query restore the state from before that fetch, and that state is marked valid again: an
+ * invalidation that arrived during the fetch (a denial) is lost. A restored answer that was not accepted in the current list
+ * epoch can still show a held row, so it is marked invalid again before the hold is evaluated.
+ */
+function invalidateRestoredSnapshot(client: QueryClient, scope: string, queryKey: QueryKey): void {
+    const lists = accessOf(client, scope, trackingListSubject);
+    if (!lists.held?.length) return;
+    const query = client.getQueryCache().find({ queryKey, exact: true });
+    const data = query?.state.data;
+    if (!query || query.state.isInvalidated || typeof data !== "object" || data === null) return;
+    if (committedEpochs.get(data) !== lists.epoch) query.invalidate();
+}
 
 /**
  * Every accepted read that may still commit, one record per fetch (not per query): a replacement fetch of the same query does
@@ -287,6 +303,7 @@ function watchCommits(client: QueryClient): void {
             return;
         }
         accepted.delete(read);
+        if (typeof committed === "object" && committed !== null) committedEpochs.set(committed, read.epoch);
         if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) {
             // The answer passed the checks before newer evidence against access arrived and was committed after it. Query now
             // holds data from before that evidence, marked as fresh. Mark it invalid at once, so the cache still tells that
@@ -375,6 +392,7 @@ function inScope<T>(
         signal.addEventListener("abort", () => {
             setTimeout(() => {
                 pending.delete(record);
+                invalidateRestoredSnapshot(context.client, scope, context.queryKey);
                 reevaluateHold(context.client, scope);
             }, 0);
         }, { once: true });

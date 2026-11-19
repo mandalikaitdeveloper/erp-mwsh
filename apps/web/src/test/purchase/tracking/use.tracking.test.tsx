@@ -309,7 +309,7 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const heldNow = () => queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held;
         listMock.mockResolvedValueOnce(rows(1, "po-x"));
         await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
-        listMock.mockResolvedValueOnce(rows(2, "po-y"));
+        listMock.mockResolvedValueOnce(rows(2, "po-a", "po-y"));
         await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
 
         // A is accepted before the denial (its answer lacks po-a) and its commit waits.
@@ -328,27 +328,40 @@ describe("the worklist observer after a stale commit (exact order)", () => {
         const refetchA = queryClient.query({ ...gatedA, staleTime: 0, retry: false });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
 
-        // The PO is denied (ambiguous shipment 404) and held; B succeeds and lists po-a: the older A still blocks the release.
+        // The PO is denied (ambiguous shipment 404) and held while the older A is pending.
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
         await queryClient.query({ ...trackingQueries.shipment(scope, "po-a", "ship-x", current), retry: false }).catch(() => undefined);
         expect(heldNow()).toEqual(["po-a"]);
-        listMock.mockResolvedValueOnce(rows(2, "po-a"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), staleTime: 0, retry: false });
-        expect(heldNow()).toEqual(["po-a"]);
 
-        // The last older candidate commits without the slug: the confirmation of B is applied at that commit.
-        release();
-        await refetchA.catch(() => undefined);
-        expect(heldNow()).toEqual([]);
-
-        // The worklist of B shows the authorized row, and a failing revalidation of A does not hide it again.
+        // The screen of B mounts while the hold is active: its invalidated cache still lists po-a, which is hidden. Its
+        // revalidation is held back so that the answer can be given later.
+        let answerB: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { answerB = resolve; }));
         const { result } = renderHook(() => useTrackingList(pageB), { wrapper });
-        expect(result.current.data?.items.map((row) => row.slug)).toContain("po-a");
-        expect(result.current.uncertain).toBe(false);
-        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), staleTime: 0, retry: false }).catch(() => undefined);
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
+        expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-y"]);
+        expect(result.current.uncertain).toBe(true);
+
+        // B answers with po-a (authorized): the older A still blocks the release, so the row stays hidden.
+        await act(async () => { answerB(rows(2, "po-a", "po-y")); });
+        await waitFor(() => expect(queryClient.getQueryState(purchaseTrackingKeys.list(scope, pageB))?.isInvalidated).toBe(false));
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-y"]);
+
+        // The last older candidate commits without the slug: the same hook shows the row.
+        release();
+        await refetchA;
+        await waitFor(() => expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-y"]));
         expect(heldNow()).toEqual([]);
-        expect(result.current.data?.items.map((row) => row.slug)).toContain("po-a");
+        expect(result.current.uncertain).toBe(false);
+
+        // A revalidation of A fails with this exact 503: the row stays visible and the error is not swallowed.
+        const unavailable = new ApiClientError(503, "x");
+        listMock.mockRejectedValueOnce(unavailable);
+        await expect(queryClient.query({ ...trackingQueries.list(scope, pageA, current), staleTime: 0, retry: false })).rejects.toBe(unavailable);
+        expect(heldNow()).toEqual([]);
+        expect(result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-y"]);
+        expect(listMock).toHaveBeenCalledTimes(5);
     });
 
     test("a fresh list fetch that fails does not keep every held PO hidden: B's successful answer confirms the slug it lists while no stale candidate holds it", async () => {
