@@ -126,7 +126,7 @@ with a copy button (DS-M: a dialog may show a value the user must copy once).
 
 ### Hak Akses editor — scope "DRP" (rbac, implemented)
 
-Owned by `docs/modules/rbac/ui.md` (row "scope DRP"). The five `drp:` keys show in their own
+Owned by `docs/modules/rbac/ui.md` (row "scope DRP"). The six `drp:` keys show in their own
 scope, not in "Lainnya". Data: `GET /api/app/rbac/permissions` (existing). Save: the existing role
 update (`system:role:manage`). AC25.
 

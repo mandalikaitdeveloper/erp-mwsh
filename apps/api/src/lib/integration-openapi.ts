@@ -4,7 +4,12 @@ import {
     INTEGRATION_FG_PAGE_MAX_TAKE, ResponseIntegrationFGFilterOptionsSchema, ResponseIntegrationFGPageRowSchema,
     ResponseIntegrationFGSchema,
 } from "@erp/shared/integration/catalog/fg/fg.schema";
-import { FG_STATUS, GENDER } from "@erp/shared/enums";
+import { FG_STATUS, GENDER, WAREHOUSE_TYPE } from "@erp/shared/enums";
+import {
+    INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, ResponseIntegrationWarehouseDetailSchema,
+    ResponseIntegrationWarehouseOutletSchema, ResponseIntegrationWarehousePageRowSchema,
+} from "@erp/shared/integration/warehouse/warehouse.schema";
+import { WAREHOUSE_SORT_KEYS } from "@erp/shared/warehouse/warehouse.schema";
 import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog/outlet/outlet.schema";
 import {
     ResponseIntegrationOutletStockItemSchema, ResponseIntegrationOutletStockOutletSchema,
@@ -134,6 +139,34 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         open_qty: "Qty sisa: ordered dikurangi cancelled, received, dan missing, minimal 0. Nilai sama dengan qty sisa di detail PO ERP.",
         expected_delivery_date: "Tanggal kirim rencana baris. Null bila tidak diisi.",
     },
+    IntegrationWarehousePageRow: {
+        slug: "ID stabil gudang. Pakai sebagai kunci baris. Nilai tidak berubah bila nama berubah.",
+        name: "Nama gudang.",
+        type: "Tipe gudang. Satu gudang punya satu tipe atau lebih: FINISH_GOODS, RAW_MATERIAL, atau keduanya.",
+        address: "Alamat gudang. Null bila alamat tidak ada.",
+        latitude: "Koordinat lintang. Null bila koordinat tidak ada.",
+        longitude: "Koordinat bujur. Null bila koordinat tidak ada.",
+        updated_at: "Waktu perubahan terakhir gudang.",
+    },
+    IntegrationWarehouse: {
+        slug: "ID stabil gudang. Nilai tidak berubah bila nama berubah.",
+        name: "Nama gudang.",
+        type: "Tipe gudang. Satu gudang punya satu tipe atau lebih: FINISH_GOODS, RAW_MATERIAL, atau keduanya.",
+        stock_role: "Peran stok gudang di ERP.",
+        address: "Alamat gudang. Null bila alamat tidak ada.",
+        latitude: "Koordinat lintang. Null bila koordinat tidak ada.",
+        longitude: "Koordinat bujur. Null bila koordinat tidak ada.",
+        created_at: "Waktu ERP membuat gudang.",
+        updated_at: "Waktu perubahan terakhir gudang.",
+        outlets: "Outlet aktif yang disuplai gudang ini, urut nama outlet. Maksimal 500.",
+    },
+    IntegrationWarehouseOutlet: {
+        slug: "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah.",
+        code: "Code outlet saat ini.",
+        name: "Nama outlet.",
+        type: "Tipe outlet.",
+        priority: "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya.",
+    },
     IntegrationStockDocumentResult: {
         document_id: "document_id dari request.",
         status: "applied: ERP menerapkan dokumen sekarang. replayed: ERP sudah menerapkan dokumen ini sebelumnya.",
@@ -150,6 +183,12 @@ const withItemsRef = (schema: JsonSchema, item: string): JsonSchema => {
 const purchaseOrderItemSchema = (): JsonSchema => {
     const items = (toSchema(ResponseIntegrationPurchaseOrderSchema).properties as Record<string, JsonSchema>).items as JsonSchema;
     return items.items as JsonSchema;
+};
+
+// The supplied outlets become their own component, like the PO lines.
+const withOutletsRef = (schema: JsonSchema): JsonSchema => {
+    const properties = schema.properties as Record<string, JsonSchema>;
+    return { ...schema, properties: { ...properties, outlets: { ...properties.outlets, items: ref("IntegrationWarehouseOutlet") } } };
 };
 
 const withFieldDescriptions = (name: string, schema: JsonSchema): JsonSchema => {
@@ -263,6 +302,61 @@ const fgFilterOptionsOperation = {
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
+        "429": ERROR_429,
+    },
+};
+
+const WAREHOUSE_PAGE_PARAMETERS = [
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "take", in: "query", required: false, description: "Jumlah gudang per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, default: 25 } },
+    { name: "search", in: "query", required: false, description: "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
+    { name: "type", in: "query", required: false, description: "Tipe gudang. Gudang dengan dua tipe muncul di kedua tipe.", schema: { type: "string", enum: [...WAREHOUSE_TYPE] } },
+    { name: "sortBy", in: "query", required: false, description: "Kolom urut. Gudang dengan nilai sama diurut slug naik.", schema: { type: "string", enum: [...WAREHOUSE_SORT_KEYS], default: "updated_at" } },
+    { name: "sortOrder", in: "query", required: false, description: "Arah urut.", schema: { type: "string", enum: ["asc", "desc"], default: "desc" } },
+];
+
+const warehousePageData = {
+    type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
+    description: "Satu halaman gudang aktif. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+    properties: {
+        items: { type: "array", maxItems: INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, items: ref("IntegrationWarehousePageRow") },
+        total: { type: "integer", minimum: 0, maximum: 2147483647, description: "Jumlah semua gudang yang cocok dengan filter, di semua halaman." },
+        page: { type: "integer", minimum: 1, maximum: 2147483647, description: "Nomor halaman dari request." },
+        take: { type: "integer", minimum: 1, maximum: INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, description: "Jumlah gudang per halaman dari request." },
+    },
+};
+
+const listWarehousesOperation = {
+    operationId: "listWarehouses",
+    summary: "Halaman gudang dengan filter",
+    description: "Halaman gudang aktif untuk tampilan daftar. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:warehouse:read.",
+    tags: ["warehouse"],
+    parameters: WAREHOUSE_PAGE_PARAMETERS,
+    responses: {
+        "200": successResponse(warehousePageData),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details."),
+        "429": ERROR_429,
+    },
+};
+
+const getWarehouseOperation = {
+    operationId: "getWarehouse",
+    summary: "Detail gudang",
+    description: "Satu gudang aktif menurut slug, dengan outlet aktif yang disuplai. Endpoint ini butuh scope integration:warehouse:read.",
+    tags: ["warehouse"],
+    parameters: [
+        { name: "slug", in: "path", required: true, description: "Slug gudang dari daftar gudang. Huruf kecil, angka, dan tanda hubung, 1–255 karakter.", schema: { type: "string", pattern: "^[a-z0-9-]{1,255}$" } },
+    ],
+    responses: {
+        "200": successResponse(ref("IntegrationWarehouse")),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "404": errorResponse("NOT_FOUND. Slug tidak ada, atau ERP sudah menghapus gudang itu."),
+        "422": errorResponse("VALIDATION_ERROR. Slug tidak sesuai format. Lihat details."),
         "429": ERROR_429,
     },
 };
@@ -395,6 +489,8 @@ export const buildIntegrationOpenApi = () => ({
         "/purchase-orders": { get: listPurchaseOrdersOperation },
         "/purchase-orders/{po_number}": { get: getPurchaseOrderOperation },
         "/stock-documents": { post: stockDocumentOperation },
+        "/warehouses": { get: listWarehousesOperation },
+        "/warehouses/{slug}": { get: getWarehouseOperation },
     },
     components: {
         securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "erp_<prefix>_<secret>" } },
@@ -409,6 +505,9 @@ export const buildIntegrationOpenApi = () => ({
             IntegrationStockDocumentResult: withFieldDescriptions("IntegrationStockDocumentResult", toSchema(ResponseIntegrationStockDocumentSchema)),
             IntegrationPurchaseOrder: withFieldDescriptions("IntegrationPurchaseOrder", withItemsRef(toSchema(ResponseIntegrationPurchaseOrderSchema), "IntegrationPurchaseOrderItem")),
             IntegrationPurchaseOrderItem: withFieldDescriptions("IntegrationPurchaseOrderItem", purchaseOrderItemSchema()),
+            IntegrationWarehousePageRow: withFieldDescriptions("IntegrationWarehousePageRow", toSchema(ResponseIntegrationWarehousePageRowSchema)),
+            IntegrationWarehouse: withFieldDescriptions("IntegrationWarehouse", withOutletsRef(toSchema(ResponseIntegrationWarehouseDetailSchema))),
+            IntegrationWarehouseOutlet: withFieldDescriptions("IntegrationWarehouseOutlet", toSchema(ResponseIntegrationWarehouseOutletSchema)),
             Error: {
                 type: "object",
                 required: ["success", "error", "message", "code", "requestId"],

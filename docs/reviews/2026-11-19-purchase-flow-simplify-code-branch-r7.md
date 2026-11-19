@@ -34,4 +34,4 @@
 
 ## Candidate lessons
 
-- L194: after an OpenAPI or permission key change, run the web logic and UI suites before merge.
+- L193 (from main): run the integration-client web tests whenever `docs/integration/openapi.v1.json` changes. This branch's twin was dropped at the main merge.

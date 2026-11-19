@@ -32,4 +32,4 @@
 
 ## Candidate lessons
 
-- L193: redirect every reviewer run to its output file before you record the verdict.
+- L194: redirect every reviewer run to its output file before you record the verdict.
