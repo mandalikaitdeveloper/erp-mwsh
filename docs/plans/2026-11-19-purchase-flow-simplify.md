@@ -135,3 +135,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | hand-off BE | T11 | Codex coordinator | `bc57b1dfa` | Accept settled backend track with independent CODE review | PASS | Eligible for integration after FE hand-off. |
 | task | T12–T15 | Claude Sonnet Medium | `bb46653a0` → `b2244fdcc` | Web gate and affected UI tests | PASS | RED logs retained locally. Logic: 2,879 tests. UI: 589 tests. Includes Draf & WO, the wizard, and Pengaturan System. |
 | self-review FE | T16 | Claude Sonnet Medium | `b2244fdcc` → `f9649d603` | Web gate, security scan, and parity | PASS | Parity reported an orphan system-settings warning. Check the backend policy and ready-WO routes after integration. Orca accepted dispatch `ctx_d9cf73e30405` with task `task_d2daba5064dc`. |
+| review-CODE FE | r1 | AGY / Gemini Hydrogen High | `f9649d603` | Read-only FE patch and canonical verify greps | CHANGES REQUESTED | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r1.md). |
+| launch | FE correction | Claude Sonnet Medium | `f9649d603` | Orca follow-up for O6 fixes | READY | Task `task_2fe5e3c4bef9`, dispatch `ctx_9a3a2e8fa32c`. |
