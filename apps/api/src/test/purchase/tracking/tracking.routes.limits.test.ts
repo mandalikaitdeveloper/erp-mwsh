@@ -169,10 +169,20 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 
         expect([accepted.status, invalid.status, lifecycle.status, anonymous.status]).toEqual([201, 422, 409, 401]);
         expect(logged()).not.toContain(secret);
-        // The request metadata stays: the lifecycle refusal is logged with its path and status.
-        const lifecycleEntry = ([...warn.mock.calls] as unknown[][]).map((call) => call[1] as Record<string, unknown>).find((meta) => meta.status === 409);
-        expect(lifecycleEntry).toMatchObject({ method: "PUT", path: `${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, status: 409 });
-        expect(lifecycleEntry).not.toHaveProperty("body");
+        // The request metadata stays for EACH rejection (method, path and status all match one logged entry), and each
+        // of those entries omits the body.
+        const entries = ([...warn.mock.calls] as unknown[][]).map((call) => call[1] as Record<string, unknown>);
+        const expected = [
+            { method: "POST", path: `${BASE}/${po.po_slug}/shipments`, status: 422 },
+            { method: "PUT", path: `${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, status: 409 },
+            { method: "PATCH", path: `${BASE}/${po.po_slug}/shipments/${shipment.slug}`, status: 401 },
+        ];
+        for (const want of expected) {
+            const found = entries.filter((meta) => meta.method === want.method && meta.path === want.path && meta.status === want.status);
+            expect([want.method, want.path, want.status, found.length]).toEqual([want.method, want.path, want.status, 1]);
+            expect(found[0]).toMatchObject(want);
+            expect(found[0]).not.toHaveProperty("body");
+        }
     });
 
     test("other Purchase routes keep their default request logging", async () => {

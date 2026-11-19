@@ -34,16 +34,21 @@ const LOCAL_ONLY = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.localRead]
 const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_items, purchase_tracking_shipments, purchase_tracking_productions";
 
 /**
- * Backends of this database that the holder's pid blocks AND whose current statement reads the expected child table.
- * An unrelated lock waiter of another test or request does not count (code review R2).
+ * Backends of this database that (a) the holder's pid blocks, (b) run the expected child query, and (c) began their
+ * transaction and statement after the holder's transaction started. A reader of the same child table that was already
+ * running before the holder, or a leftover of another test, cannot match (code review R2 and R3). The caller requires
+ * exactly one match, so two possible readers fail the test as ambiguous instead of passing on the wrong one.
  */
-const waitersBlockedByHolder = async (holderPid: number, childTable: string): Promise<number> => {
+const waitersBlockedByHolder = async (holderPid: number, holderStartedAt: Date, childTable: string): Promise<number> => {
     const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
         SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
         WHERE datname = current_database()
+          AND pid <> ${holderPid}::int
           AND wait_event_type = 'Lock'
           AND ${holderPid}::int = ANY(pg_blocking_pids(pid))
-          AND query LIKE ${`%${childTable}%`}`;
+          AND query LIKE ${`%${childTable}%`}
+          AND xact_start >= ${holderStartedAt}::timestamptz
+          AND query_start >= ${holderStartedAt}::timestamptz`;
     return row?.waiting ?? 0;
 };
 
@@ -71,17 +76,20 @@ const readAcrossLateCommit = async <T>(read: () => Promise<T>, statements: strin
     let started: Promise<T> | undefined;
     try {
         await holder.query("BEGIN");
-        const { rows: [self] } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        // `now()` is the holder transaction's start: a matching reader must have started after it.
+        const { rows: [self] } = await holder.query<{ pid: number; started_at: Date }>("SELECT pg_backend_pid() AS pid, now() AS started_at");
         await holder.query(`LOCK TABLE ${TRACKING_TABLES} IN ACCESS EXCLUSIVE MODE`);
         for (const statement of statements) await holder.query(statement);
         started = read();
-        // Observe the exact waiter: blocked by this holder and on the expected child query. Fail on timeout.
-        let observed = false;
-        for (let attempt = 0; attempt < 250 && !observed; attempt += 1) {
-            observed = (await waitersBlockedByHolder(self!.pid, childTable)) >= 1;
-            if (!observed) await Bun.sleep(20);
+        // Observe the exact waiter: blocked by this holder, on the expected child query, started after the holder.
+        // Exactly one match is required; fail on timeout or on an ambiguous second reader.
+        let matches = 0;
+        for (let attempt = 0; attempt < 250 && matches === 0; attempt += 1) {
+            matches = await waitersBlockedByHolder(self!.pid, self!.started_at, childTable);
+            if (matches === 0) await Bun.sleep(20);
         }
-        if (!observed) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
+        if (matches === 0) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
+        if (matches > 1) throw new Error(`${matches} backends blocked by the holder were reading ${childTable}: the waiter is ambiguous`);
         await holder.query("COMMIT");
         return await started;
     } finally {

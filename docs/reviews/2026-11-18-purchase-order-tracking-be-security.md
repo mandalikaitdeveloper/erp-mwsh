@@ -106,15 +106,15 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r2.md` at coord
 
 | Finding | Result | Commit |
 |---|---|---|
-| RPC responses lose the DTO and status | Superseded by the coordinator decision at `6e9d01f4f`: the approved design only needs typed registration of the eight routes through the existing `AppType`; FE uses `apiFetch` with `@erp/shared`, and H04/H05 are met by mapped DTOs through `sendSuccess` with the right HTTP status. The first fix (`cf09e7238`, a `reply` wrapper with DTO and status assertions) was reversed by a new commit `f82da5c14`. The R1 route assertions return (all eight methods through `AppType`); response shapes and the 201 create and 200 replay statuses stay covered at runtime by the route tests (`tracking.routes.test.ts`: DTO parsing of every success body, 201 once and 200 on an identical retry for create, 200 for production and update replays). | `cf09e7238` (reversed), `f82da5c14` |
+| RPC responses lose the DTO and status | Superseded by the coordinator decision at `6e9d01f4f`: the approved design only needs typed registration of the eight routes through the existing `AppType`; FE uses `apiFetch` with `@erp/shared`, and H04/H05 are met by mapped DTOs through `sendSuccess` with the right HTTP status. The first fix (`cf09e7238`, a `reply` wrapper with DTO and status assertions) was reversed by a new commit `f82da5c14`. The R1 route assertions return (all eight methods through `AppType`); response shapes and the 201 create and 200 replay statuses stay covered at runtime by the route tests. The DTO checks are representative, not exhaustive: the AC20 test parses the list, detail, shipment list, shipment and change list bodies with their shared schemas, and the write tests parse the saved production and shipment; there is no per-route compile-time DTO assertion. Create answers 201 once and 200 on an identical retry, and the production and update replays answer 200. | `cf09e7238` (reversed), `f82da5c14` |
 | Body limit missing from API records | ARC T18; not changed here. | n/a |
 | Database accepts an invalid journal target and operation pair | Deferred as dispositioned: it needs its own migration and an existing-data check, outside the locked contract. The read guard reports invalid stored data as a generic integrity error (unchanged, tested). | n/a |
 | Snapshot waiter accepts unrelated lock waiters | Fixed: the seam matches a backend blocked by the holder's pid (`pg_blocking_pids`) whose current statement reads the expected child table (`purchase_tracking_shipment_items` for detail and list, `purchase_tracking_shipments` for the shipment reads, `purchase_tracking_changes` for the journal) before it commits. | `d96670b04` |
 | Declared and streamed body paths not distinguished | Fixed: the oversized-body test builds both `Request` objects, asserts the declared header equals the byte count (above 256 KiB) on one and the absence of the header on the streamed one, then asserts 413 for each on all three mutations. | `d96670b04` |
 | AB7 uses create; readiness can hang | Fixed: AB7 now runs for create and for shipment PATCH (revision, allocation set and journal unchanged after the denial); readiness races the holder and rejects when the holder fails before it holds the lock (tested, no write starts, well under the 5 s loop); the holder and the write are awaited in `finally`. | `d96670b04` |
 | Raw PO-only checks omit lines and use a tracking writer | Fixed: list, detail and `/po/lines` raw responses use the PO-only token with the seeded rows present. | `d96670b04` |
-| Activity assertions can miss unexpected records | Fixed: the test captures the actor's latest activity id first and inspects every later record of that actor, whatever it names. | `d96670b04` |
-| Cleanup removes shared sequences and loses retry state | Fixed: the receipt-sequence cleanup is removed (the global reset owns it) and registry ids are forgotten only after every delete succeeded. | `d96670b04` |
+| Activity assertions can miss unexpected records | Fixed in two steps: the test first inspected every later record of the actor after the actor's own baseline (`d96670b04`); round 3 widened it to the global baseline (see the R3 table). | `d96670b04` |
+| Cleanup removes shared sequences and loses retry state | Fixed in two steps: the receipt-sequence cleanup was removed (the global reset owns it) and registry ids were forgotten only after the deletes succeeded (`d96670b04`); round 3 made the whole cleanup one transaction (see the R3 table). | `d96670b04` |
 | Rejection logger cases can miss the body path | Fixed: the refused and unauthenticated requests declare `Content-Length`, the condition under which the shared logger would re-read a small body, and the metadata stays without the body. | `d96670b04` |
 | Inventory ignores all `ALL` registrations | Fixed: `ALL` entries under the tracking path must equal the explicit expected list (empty: the guards sit on the parent mount), and only those are excluded. | `d96670b04` |
 | Evidence lacks the scanned commit and worktree status | Fixed: see "Verification record (R2)" below. | this file |
@@ -131,9 +131,46 @@ Every run names its source commit. The test-store lease is `flamboyan_pot_be_tes
 | `tracking.routes.test.ts` | `f82da5c14` (corrected source) | exit 0, 25 pass, 0 fail |
 | `tracking.write.test.ts` | `f82da5c14` | exit 0, 54 pass, 0 fail |
 | `tracking.read.snapshot.test.ts`, `tracking.routes.limits.test.ts`, `tracking.read.test.ts`, `tracking.rpc.types.test.ts`, `request.logger.test.ts` | `f82da5c14` | exit 0, 61 pass, 0 fail |
-| Full API gate (conventions, arch, typecheck) | queued until the coordinator confirms the FE gate slot; one final gate includes `tsc`, so no standalone `tsc` | pending (see the closing report for the result) |
+| Full API gate (conventions, arch, typecheck), worker attempts on `cde5b8707` | three attempts by this worker, none passed: killed by Claude Code under memory pressure during `check:conventions` (load about 160); exit 1 with arch timeout in AC28 (138.8 s against 60 s) while another full API suite ran; exit 1 with arch timeouts in N1 (136.2 s against 120 s) and AC28 (77.6 s against 60 s) while a full FE vitest ran. `tsc` never ran in those attempts. | not a pass; recorded as failed host-contention attempts |
+| Full API gate, coordinator observation (recorded in the R3 disposition record) | `cde5b8707` | exit 0, 31 architecture passes, clean `tsc`; the worker did not observe this run |
 
-Remaining scope after this round: the API gate on the final head, strict parity after integration, ARC T18, and the QA items already listed above (black-box AB6 and AC39 with a posted reversal, the AB3 amendment workflow, exports and the integration PO API).
+Remaining scope after the R2 round: strict parity after integration, ARC T18, and the QA items already listed above (black-box AB6 and AC39 with a posted reversal, the AB3 amendment workflow, exports and the integration PO API).
+
+## CODE round 3 (BE) dispositions
+
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r3.md` at coordinator commit `091bcf954`. Reviewed head `cde5b8707`. Findings are test and evidence only: production code, the shared contract, the database and the architecture gate are unchanged.
+
+| Finding | Result |
+|---|---|
+| Snapshot waiter can match another reader of the child table | Fixed: the waiter must be blocked by the holder's pid, run the expected child query, and have begun its transaction and its statement after the holder's transaction started (`now()` read inside the holder). Exactly one match is required: no match fails as an engaged-seam failure, more than one fails as ambiguous. The real database snapshot check is unchanged. |
+| Partial fixture cleanup can lose ids needed for retry | Fixed: `cleanupTracking` runs as one transaction, so the ids it derives from the database (incomings, QC warehouses, receipts, stock movements) are never lost by a half-finished attempt; registry ids stay until the transaction committed; shared sequences are untouched. The atomicity rests on the transaction itself and is not covered by a dedicated failure-injection test. |
+| Activity filtering misses extra events under the wrong actor | Fixed: the baseline is the latest activity id of any actor, and every later record counts when it belongs to the actor or names a fixture PO slug; the expected list is the actor's three events. |
+| Scan evidence omits the full base, head and worktree state | Fixed: see "Scan record" below. |
+| Logger test does not require metadata for each rejection | Fixed: the three expected method, path and status combinations (POST 422, PUT 409, PATCH 401) must each match exactly one logged entry, and each entry omits the body. |
+| Readiness fault assertion accepts any error | Fixed: the error must name the injected relation (`purchase_tracking_holder_fault_table`) and no write starts. |
+| Evidence overstates DTO assertions and closure of ARC work | Fixed: the DTO wording above says representative checks; ARC T18 stays pending. |
+
+### Scan record
+
+Base for every scan: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0`, command `bun run check:security -- --base 732cf3aaf3b8db8b1825cd242435b81e2aa7edf0 --head HEAD`, run in the BE worktree after the evidence commit with `git status --short` empty. Recorded outputs are the printed line `security-quality: PASS (40 changed files, 1 security scope(s))`.
+
+| Head | Worktree | Output |
+|---|---|---|
+| `1a3cb4ec60d736cc47fc429154f9aeba18f415d9` | clean | PASS (40 changed files, 1 security scope(s)) |
+| `cde5b8707f69769682b143aa455e195b926ffbae` | clean | PASS (40 changed files, 1 security scope(s)) |
+| the R3 head in the closing report | clean | PASS, see the closing report |
+
+### Verification record (R3)
+
+| Check | Source | Result |
+|---|---|---|
+| `tracking.read.snapshot.test.ts` | R3 test edits before the R3 commit (the closing report names the head) | exit 0, 7 pass, 0 fail |
+| `tracking.write.test.ts` | same | exit 0, 54 pass, 0 fail |
+| `tracking.routes.limits.test.ts` | same | exit 0, 9 pass, 0 fail |
+| `tracking.routes.test.ts` | same | exit 0, 25 pass, 0 fail |
+| `tracking.read.test.ts`, `tracking.rpc.types.test.ts`, `request.logger.test.ts` | same | exit 0, 45 pass, 0 fail |
+| `bun run --cwd apps/api typecheck` (standalone, quiet host, load 4.4) | same | exit 0, no output |
+| Full API gate | not rerun in R3 by instruction | the coordinator observed exit 0 on `cde5b8707` |
 
 Reference for the logger and body-limit tests: the 413 body path is refused before the request logger can read it (existing rule: a 413 is never re-read), and tracking paths omit the body in every case.
 

@@ -449,12 +449,16 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const completed = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
         const done = await seedShipment(completed, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
         const secrets = ["NOTE-RAHASIA-1", "REF-RAHASIA-2", "REASON-RAHASIA-3", "2026-01-20"];
-        // The baseline is the actor's latest activity id before any request; every later record of that actor counts,
-        // whatever it names, so an unexpected extra event cannot hide by missing a slug filter (code review R2).
+        // The baseline is the latest activity id of ANY actor before the first request. Every later record counts when
+        // it belongs to the actor OR names one of the fixture POs, so an extra event written under the wrong actor
+        // cannot hide from the check (code review R2 and R3). The expected list below holds the actor's three events.
         const actor = "staff@test.local";
-        const baseline = (await prisma.loggingActivity.findFirst({ where: { email: actor }, orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
+        const baseline = (await prisma.loggingActivity.findFirst({ orderBy: { id: "desc" }, select: { id: true } }))?.id ?? 0;
         const events = async () => (await prisma.loggingActivity.findMany({
-            where: { email: actor, id: { gt: baseline } },
+            where: {
+                id: { gt: baseline },
+                OR: [{ email: actor }, { description: { contains: active.po_slug } }, { description: { contains: completed.po_slug } }],
+            },
             orderBy: { id: "asc" },
         })).map((row) => ({ email: row.email, activity: row.activity, description: row.description }));
 

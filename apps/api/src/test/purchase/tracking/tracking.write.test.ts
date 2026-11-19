@@ -531,7 +531,9 @@ describe("shipment create: POST /:poSlug/shipments", () => {
 
         const failure = await writeRacingCancellation(po, async () => { writeStarted = true; }, { failHolderFirst: true }).then(() => null, (error: unknown) => error);
 
+        // The injected fault itself reaches the caller (not any error): the missing relation named by the hook.
         expect(failure).toBeInstanceOf(Error);
+        expect(String((failure as Error).message)).toContain("purchase_tracking_holder_fault_table");
         expect(writeStarted).toBe(false);
         // It rejected at once: far below the 5 s the observation loop would need, and the PO is untouched.
         expect(Date.now() - startedAt).toBeLessThan(5_000);

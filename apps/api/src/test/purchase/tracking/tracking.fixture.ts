@@ -41,7 +41,9 @@ export const day = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
 /**
  * Removes only the rows of the POs seeded by `seedTrackingPo` since the last successful cleanup, children before
- * parents. The registry keeps its ids until every delete succeeded, so a failed cleanup is retried with the same ids.
+ * parents. The cleanup is ONE transaction: it either removes everything or nothing, so the ids it derives from the
+ * database (incomings, QC warehouses, receipts, stock movements) are never lost by a half-finished attempt. The
+ * registry keeps its ids until the transaction committed, so a failed cleanup is retried from the same state.
  * Shared rows such as the monthly receipt sequence are not touched: the global reset owns them.
  */
 export const cleanupTracking = async (): Promise<void> => {
@@ -49,6 +51,10 @@ export const cleanupTracking = async (): Promise<void> => {
     if (batch.length === 0) return;
     const poIds = batch.map((row) => row.po_id);
     const inPos = { in: poIds };
+
+    await prisma.$transaction(async (tx) => {
+    // Inside the transaction every statement below runs on `tx`: the name shadows the module client on purpose.
+    const prisma = tx;
 
     // Activity events of the tracking routes name the PO slug; they are written for the staff test account.
     await prisma.loggingActivity.deleteMany({ where: { OR: batch.map((row) => ({ description: { contains: row.po_slug } })) } });
@@ -90,8 +96,9 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.rawMaterial.deleteMany({ where: { id: { in: batch.flatMap((row) => row.rm_ids) } } });
     await prisma.supplier.deleteMany({ where: { id: { in: batch.map((row) => row.supplier_id) } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: batch.map((row) => row.warehouse_id) } } });
+    }, { timeout: 60_000 });
 
-    // Every delete succeeded: forget exactly the ids of this batch (a PO seeded meanwhile stays registered).
+    // The transaction committed: forget exactly the ids of this batch (a PO seeded meanwhile stays registered).
     const done = new Set(poIds);
     for (let index = owned.length - 1; index >= 0; index -= 1) if (done.has(owned[index]!.po_id)) owned.splice(index, 1);
 };
