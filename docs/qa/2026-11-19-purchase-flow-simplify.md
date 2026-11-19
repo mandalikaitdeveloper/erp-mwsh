@@ -3,7 +3,7 @@
 Date: 2026-11-19 · Branch: `feature/purchase-flow-simplify`
 Plan: [Purchase flow](../plans/2026-11-19-purchase-flow-simplify.md)
 Modules: [Purchase flow requirements](../modules/purchase/flow-simplify/README.md)
-Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 source: `4ed5c687d`
+Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 source: `4ed5c687d` · T26 footer source: `6fd85366e`
 Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
@@ -11,6 +11,7 @@ Result: PENDING · Sign-off: pending
 
 Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
 Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
+T26 closes Q4: the wizard footer stays inside the form width. Q5 (low) stays open; see Findings.
 T19–T21 produced this report and the T25 retest below. Independent QA evidence review, user sign-off, and branch closure remain with the coordinator.
 Initial task: `task_94ab69e39d56` · Dispatch: `ctx_c9497062d984`.
 Retest task: `task_5a5c844bf6ec` · Dispatch: `ctx_18f5bd83aa01`.
@@ -230,6 +231,7 @@ Records: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r{1,2,3,4}.
 The round-4 low note requested a mobile anchor-clearance check. Q2 retains the historical failure.
 Round 5 approved T25 source `4ed5c687d`; integrated merge `830b35304` is retested below.
 Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r5.md`. Browser evidence closes its requested geometry checks.
+Round 6 approved T26 at `69cdb9700` with two low notes. Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r6.md`.
 
 ## Findings
 
@@ -238,6 +240,8 @@ Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r5.md`. Brow
 | Q1 | medium | BB35 / WB29 | Charges-step Lanjut saved before explicit summary review. | FE | fixed in `a658bf7a0`; native retest PASS |
 | Q2 | medium | BB37 / WB32 | Mobile section-anchor targets land beneath the sticky PO detail header. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
 | Q3 | medium | BB38 / WB33 | Wizard summary expands the mobile document to 469px at requested width 390px. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
+| Q4 | medium | BB38 / report after T25 (reporter not recorded) | The wizard footer used negative side margins, so its right edge and the Lanjut button were clipped. | FE | fixed by T26 in `6fd85366e`; screenshot retest PASS |
+| Q5 | low | T26 screenshot | Sticky footer stops at the scroll container padding. Form content shows in the 16px (mobile) or 24px (desktop) strip below it. Existed before T26. | FE | open; fix candidate `-bottom-4 md:-bottom-6` on the footer |
 
 ### Q1 original reproduction and impact — historical failure
 
@@ -507,6 +511,21 @@ The first scratch driver stopped while formatting an empty draft approval sectio
 QA corrected only the scratch formatter, then resumed the draft checks. The trace remains in `t25-results.log`.
 The scratch scripts and evidence remain outside the repository. Services and synthetic purchasing records remain preserved.
 
+## T26 wizard footer check — 2026-11-19
+
+Source: `6fd85366e` removes `-mx-4 md:-mx-6` and the matching side padding from the footer. It adds `w-full min-w-0`.
+Browser: local synthetic app, Chromium. Codex took the screenshots; Claude Code inspected them for this record.
+No geometry JSON was saved for T26. The result below comes from the screenshots only.
+
+| Viewport | Step | Observation | Result | Evidence |
+|---|---|---|---|---|
+| 1368 × 900 | Material | Footer spans the form card. Kembali and Lanjut are fully inside the viewport. | PASS | `t26-wizard-footer-desktop.png` |
+| 390 × 844 | Supplier dan Tujuan | Footer spans the form card. Kembali and Lanjut are fully inside the viewport. | PASS | `t26-wizard-footer-mobile.png` |
+
+The development-tools launcher overlaps the right corner of Lanjut on desktop. It exists only in the dev build.
+Both screenshots show a strip below the footer where form content scrolls (Q5, low).
+No save action ran in this check.
+
 ## Self-review and hand-off
 
 - [x] AC1–AC34 retain acceptance evidence; original numeric and browser limitations remain explicit.
@@ -516,6 +535,7 @@ The scratch scripts and evidence remain outside the repository. Services and syn
 - [x] Every available draft and issued mobile anchor clears the sticky header.
 - [x] Fresh mobile wizard document width stays 390px; stepper scroll remains internal; footer controls remain usable.
 - [x] Q2 and Q3 are closed by integrated browser evidence. No high or medium finding remains open.
+- [x] Q4 is closed by T26 screenshots. Q5 is low and open.
 - [x] No business API write was observed during armed checks. All three retained PO status/version pairs remain unchanged.
 - [x] Evidence distinguishes historical failures, current browser checks, integrated suites, and mocked frontend suites.
 - [ ] User black-box sign-off received.

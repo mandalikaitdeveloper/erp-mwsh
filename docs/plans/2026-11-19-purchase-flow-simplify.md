@@ -55,6 +55,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 | T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | QA report maps requirements, findings, and gate results. | T19, T20 |
 | T22 | qa | QA | hand-off | `docs/qa/2026-11-19-purchase-flow-simplify.md` | none (hand-off) | – | Record sign-off and reach the end stop after final verification. | T21 |
 | T25 | fe | FE | QA layout correction | `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx`, `apps/web/src/components/ui/stepper.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F06, DS-L05 | Fix the header's top inset and mobile anchor clearance. Prevent the wizard stepper from expanding a 390px viewport. FE runs affected tests and typecheck; QA retests the real browser layout. | T21 |
+| T26 | fe | FE | QA footer correction | `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx` | `frontend-ui` | DS-F06, DS-L05 | Keep the wizard footer inside the form width so Lanjut is not clipped on the right. QA checks desktop and 390px screenshots. | T25 |
 
 ### Contract and rollout notes
 
@@ -88,13 +89,13 @@ DESIGN review is APPROVED at `af8066f7f`.
 
 - Execution mode: `1` (start bundle approved by the user)
 - Transport: `orca` for workers, `cli` for read-only reviews
-- Orchestrator: `Codex` (this session)
+- Orchestrator: `Codex` (this session); from the finish phase `Claude Code` (Claude Opus), after the Codex hand-off
 - Doc author: `Codex`
 - Doc reviewer: `agy:gemini-4-hydrogen-high`, effort `high`
 - Main executor (contract): `codex:gpt-6.2-sol`
 - BE executor: `claude:sonnet`, effort `medium`
 - FE executor: `claude:sonnet`, effort `medium`
-- Code reviewer: `agy:gemini-4-hydrogen-high`, effort `high`
+- Code reviewer: `agy:gemini-4-hydrogen-high`, effort `high`, through round 6; from the finish phase `codex:gpt-6-luna`, effort `medium` (user choice, 2026-11-19)
 - Review cap: `5 per stage` (user choice)
 - Finish: `stop before push`
 - GitHub tracking: `no`
@@ -187,3 +188,9 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | T25 | Claude Sonnet Medium | `a658bf7a0` → `4ed5c687d` | Correct sticky header inset, mobile anchor clearance, and stepper overflow | PASS | FE gate: 2,917 logic and 2,073 UI tests; strict parity and security passed. Coordinator retest: 52 PO detail UI tests passed on `4ed5c687d`. |
 | merge | O7b T25 FE correction | Codex coordinator | `4ed5c687d` → `830b35304` | Merge the approved FE delta | PASS | Four FE files merged after O7 r5 approval. |
 | launch | T19–T21 T25 retest | Codex QA | `830b35304` | Retest PO header geometry, mobile anchors, and wizard overflow | READY | Task `task_140bc868c0be`, dispatch `ctx_e7fd724e084e`. The prior attempt closed during interruption. |
+| task | T19–T21 T25 retest | Codex QA | `830b35304` → `5d0a6d458` | Native retest of PO header geometry, mobile anchors, and wizard overflow | PASS | Q2 and Q3 closed. [QA report](../qa/2026-11-19-purchase-flow-simplify.md). |
+| task | T26 | Codex coordinator | `5d0a6d458` → `6fd85366e` | Footer width; desktop 1368 × 900 and mobile 390 × 844 screenshots | PASS | Q4 closed. Integrated scan `security-quality: PASS (158 changed files, 2 security scope(s))`, recorded in `69cdb9700`. |
+| review-CODE branch | O7 r6 / T26 | AGY / Gemini Hydrogen High | `69cdb9700` | Read-only footer width delta | APPROVED | Two low notes; footer padding accepted, record sync fixed. Output file missing; record from the hand-off. [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r6.md). Lesson: L193. |
+| merge | origin/main | Codex coordinator | `69cdb9700` → `7eaf3c710` | Merge `79c87c4f7` without conflict | PASS | Branch patch-id before and after the merge is identical (`16b609eb`). Migration order holds: `20261119041503` sorts after main's `20261118080000`. |
+| hand-off | Finish | Codex → Claude Code (Claude Opus) | `7eaf3c710` | Records, final gates, and branch-finish | READY | User stopped Codex during the backend suite. `.env.test` matches the original. Roster from here: Sonnet executors, `codex:gpt-6-luna` reviewer. |
+| verify | Final gates | Claude Code (Claude Opus) | `7eaf3c710` | Bun pin, Prisma validate, test migrate status, API gate, shared gate, web gate, web UI, web build, strict parity, Postman, security, lessons, API suite, migration suite, arch with `ARCH_ONLY=1` | FAIL | Branch-owned checks pass. Web logic: 5 of 3,002 tests fail. Web UI: 2 of 2,097 tests fail. The same 7 tests fail on `origin/main` `79c87c4f7` (from `03bf46caf` and PR #354). API: 6,286 pass, 1 fail; SSO 429 window test passes 3 of 3 alone (main-owned file, no lesson: not a branch incident). Migrations 265 pass, 3 skips. Security PASS (158 files, 2 scopes). |
