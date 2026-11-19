@@ -58,6 +58,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 | T26 | fe | FE | QA footer correction | `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx` | `frontend-ui` | DS-F06, DS-L05 | Keep the wizard footer inside the form width so Lanjut is not clipped on the right. QA checks desktop and 390px screenshots. | T25 |
 | T27 | fe | FE | QA Q5 footer gap | `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx` | `frontend-ui` | DS-F06, DS-L05 | Stick the wizard footer to the scroll container edge with `-bottom-4 md:-bottom-6`. Screenshots at 1368 × 900 and 390 × 844 show no content below the footer. | T26 |
 | T28 | fe | FE | Main-inherited web test failures (user decision 2026-11-19: fix on this branch) | `apps/web/src/features/integration-client/integration-docs.content.ts`, `apps/web/src/test/integration-client/integration-docs*.test.ts*`, `apps/web/src/test/rbac/permission-scope-panel.test.tsx` | `frontend-testing` | FQ, FT | Cover the two FG integration endpoints from `03bf46caf` and the fifth DRP key from PR #354. The 7 failing web tests pass; the full web gate and UI suite are green. | – |
+| T29 | be | BE | Main-inherited SSO clock flakes (user decision 2026-11-19: fix on this branch) | `apps/api/src/test/me/sso/sso.route.test.ts`, `apps/api/src/test/oidc/queue/sso-session.queue.test.ts` | `bug-fix`, `backend-testing` | T02, L183 | Find the root cause of each flake. Make both tests deterministic without weakening them. The full API suite passes on the final commit. | – |
 
 ### Contract and rollout notes
 
