@@ -142,17 +142,33 @@ function markSuspect(context: QueryFunctionContext, scope: string, subject: Subj
 }
 
 /**
+ * A fresh list read releases a held PO only when no other cached page can still show it. The pages that were invalidated
+ * by the decision and not refreshed since (`isInvalidated` with data) may still contain the row, and one of them could be
+ * shown again if its own revalidation fails; the hold stays for the slugs those pages contain. A page that was removed
+ * (a denial resets the pages) has no data and holds nothing back. The page that is being read now is the fresh answer.
+ */
+function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): void {
+    const lists = accessOf(client, scope, trackingListSubject);
+    if (!lists.held?.length) return;
+    const stale = new Set<string>();
+    for (const query of client.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })) {
+        if (hashKey(query.queryKey) === ownHash || !query.state.isInvalidated) continue;
+        const data = query.state.data as { items?: readonly { slug: string }[] } | undefined;
+        for (const row of data?.items ?? []) stale.add(row.slug);
+    }
+    const held = lists.held.filter((slug) => stale.has(slug));
+    if (held.length !== lists.held.length) writeAccess(client, scope, trackingListSubject, { ...lists, held });
+}
+
+/**
  * A read that started after the last evidence succeeded. Any PO read ends a denial; only the PO detail ends a suspicion and
  * releases the PO from the worklist hold. A fresh list read ends the hold of every PO: the server decided what it shows.
  */
 function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject, confirmsPo: boolean): void {
     const state = accessOf(context.client, scope, subject);
-    let held = state.held;
-    if (subject.kind === "list") held = [];
-    const next: AccessState = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect, held };
-    if (next.denied !== state.denied || next.suspect !== state.suspect || (held?.length ?? 0) !== (state.held?.length ?? 0)) {
-        writeAccess(context.client, scope, subject, next);
-    }
+    const next: AccessState = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect };
+    if (next.denied !== state.denied || next.suspect !== state.suspect) writeAccess(context.client, scope, subject, next);
+    if (subject.kind === "list") releaseHeldPos(context.client, scope, hashKey(context.queryKey));
     if (subject.kind === "po" && confirmsPo) {
         const lists = accessOf(context.client, scope, trackingListSubject);
         if (lists.held?.includes(subject.poSlug)) {

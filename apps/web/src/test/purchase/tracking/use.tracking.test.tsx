@@ -143,7 +143,7 @@ describe("PO access denial across reads", () => {
 describe("the worklist rows of a PO with uncertain access", () => {
     const rows = (...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: slugs.length, page: 1, take: 25, query: ACTIVE });
 
-    test("hides the PO row and the count while access is uncertain, and shows it again after a fresh authorized read", async () => {
+    test("hides the PO row (not the server total) while access is uncertain, and shows it again after a fresh authorized read", async () => {
         listMock.mockResolvedValue(rows("po-a", "po-b"));
         detailMock.mockResolvedValue({ slug: "po-a" });
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
@@ -158,9 +158,10 @@ describe("the worklist rows of a PO with uncertain access", () => {
         shipmentMock.mockRejectedValue(new ApiClientError(404, "x"));
         await act(async () => { await ship.result.current.refetch(); });
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-b"]));
-        expect(list.result.current.data?.total).toBe(1);
+        // The server total stays: it counts the whole worklist, and the pager must still reach the next page.
+        expect(list.result.current.data?.total).toBe(2);
 
-        // A fresh list read that started after the evidence confirms what the server shows.
+        // A fresh list read that started after the evidence confirms what the server shows (no other page is cached).
         await act(async () => { resolveList(rows("po-a", "po-b")); });
         await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
         expect(list.result.current.data?.total).toBe(2);

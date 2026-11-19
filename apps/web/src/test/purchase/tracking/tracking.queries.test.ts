@@ -401,6 +401,38 @@ describe("access denial", () => {
         expect(state()?.held).toEqual([]);
     });
 
+    it("a fresh filtered list does not release a held PO while another cached page that was not refreshed can still show it", async () => {
+        const qc = new QueryClient();
+        const page1 = { ...ACTIVE, page: 1 };
+        const page2 = { ...ACTIVE, page: 2 };
+        const state = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject));
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }, { slug: "po-b" }], total: 40, page: 1, take: 25, query: page1 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false });
+        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+
+        // The PO becomes uncertain: both cached pages are invalidated but keep their rows.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(state()?.held).toEqual(["po-a"]);
+        expect(qc.getQueryState(purchaseTrackingKeys.list(SCOPE, page2))?.isInvalidated).toBe(true);
+
+        // Page 1 is refreshed with a filter that no longer lists the PO. Page 2 still holds the stale row.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-b" }], total: 1, page: 1, take: 25, query: page1 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page1, never), ...fresh });
+        expect(state()?.held).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+
+        // Page 2's revalidation fails: the hold stays and its cached row cannot come back.
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        expect(state()?.held).toEqual(["po-a"]);
+
+        // Once page 2 is refreshed too, nothing can show the row any more, and the hold ends.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        expect(state()?.held).toEqual([]);
+    });
+
     it("registers no client-wide query default for the access markers", async () => {
         const qc = new QueryClient();
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));

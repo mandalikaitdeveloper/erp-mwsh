@@ -17,6 +17,7 @@ import {
     trackingAuthScopeFromStore,
     useTrackingAuthScope,
     useTrackingScopeCleanup,
+    watchTrackingScope,
 } from "@/features/purchase/tracking/tracking-scope";
 
 const user = (overrides: Partial<AuthUser> = {}): AuthUser => ({
@@ -102,6 +103,67 @@ describe("trackingAuthScopeFromStore", () => {
 
         store.set(currentUserAtom, null);
         expect(trackingAuthScopeFromStore(store)).toBe("");
+    });
+});
+
+describe("tracking scope watch (the session changes outside any tracking screen)", () => {
+    const query = { tab: "active" as const, page: 1, take: 25 };
+
+    function setup() {
+        const store = createStore();
+        store.set(currentUserAtom, user({ id: "a" }));
+        const queryClient = new QueryClient();
+        const stop = watchTrackingScope(queryClient, store as never);
+        return { store, queryClient, stop };
+    }
+
+    it("removes the rows and markers of the outgoing scope on a new login, with no tracking layout mounted", () => {
+        const { store, queryClient, stop } = setup();
+        const scopeA = trackingAuthScopeFromStore(store as never);
+        queryClient.setQueryData(purchaseTrackingKeys.list(scopeA, query), { items: [{ slug: "po-a" }] });
+        queryClient.setQueryData(trackingDeniedKey(scopeA, trackingPoSubject("po-a")), { denied: true, suspect: false, epoch: 1 });
+
+        store.set(currentUserAtom, user({ id: "b" }));
+        expect(queryClient.getQueryData(purchaseTrackingKeys.list(scopeA, query))).toBeUndefined();
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, trackingPoSubject("po-a")))).toBeUndefined();
+        stop();
+    });
+
+    it("clears everything on sign-out, and every act-as transition clears the outgoing scope but keeps the incoming one", () => {
+        const { store, queryClient, stop } = setup();
+        const scopeA = trackingAuthScopeFromStore(store as never);
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"), { slug: "po-a" });
+
+        // Act-as starts: the scope changes (act-as flag); the incoming scope's own rows are kept.
+        store.set(actAsTokenAtom, "ACT-AS");
+        const scopeActAs = trackingAuthScopeFromStore(store as never);
+        expect(scopeActAs).not.toBe(scopeA);
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toBeUndefined();
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scopeActAs, "po-b"), { slug: "po-b" });
+
+        // The generation moves (act-as ends or a logout): the acted-as rows leave.
+        store.set(actAsGenerationAtom, 1);
+        store.set(actAsTokenAtom, null);
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeActAs, "po-b"))).toBeUndefined();
+
+        // Sign-out: scope "" removes every tracking query.
+        const scopeNow = trackingAuthScopeFromStore(store as never);
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scopeNow, "po-c"), { slug: "po-c" });
+        store.set(currentUserAtom, null);
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeNow, "po-c"))).toBeUndefined();
+        stop();
+    });
+
+    it("does nothing when the scope does not change, and stops after unsubscribing", () => {
+        const { store, queryClient, stop } = setup();
+        const scopeA = trackingAuthScopeFromStore(store as never);
+        queryClient.setQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"), { slug: "po-a" });
+        // A new object for the same account and grants: same scope.
+        store.set(currentUserAtom, user({ id: "a" }));
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toEqual({ slug: "po-a" });
+        stop();
+        store.set(currentUserAtom, user({ id: "b" }));
+        expect(queryClient.getQueryData(purchaseTrackingKeys.detail(scopeA, "po-a"))).toEqual({ slug: "po-a" });
     });
 });
 

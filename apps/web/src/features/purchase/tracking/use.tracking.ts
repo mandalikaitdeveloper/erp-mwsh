@@ -72,7 +72,9 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
 
 /**
  * The worklist hides the rows of POs whose access is uncertain or denied (`held` of the list marker) until a fresh
- * authorized read confirms access: a fresh list read, or a fresh PO detail read of that PO. The count shrinks with them.
+ * authorized read confirms access: a fresh PO detail read of that PO, or fresh list reads once no other cached page can
+ * still show the row. The server total stays as it is: it counts the whole worklist, and the pager must still reach the
+ * next page; a hidden row only means that this page shows one row less.
  */
 export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const { scope, current } = useScope();
@@ -83,7 +85,7 @@ export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     if (data === undefined || held.length === 0) return result;
     const items = data.items.filter((row) => !held.includes(row.slug));
     if (items.length === data.items.length) return result;
-    return { ...result, data: { ...data, items, total: Math.max(0, data.total - (data.items.length - items.length)) } };
+    return { ...result, data: { ...data, items } };
 };
 
 export const useTrackingDetail = (poSlug: string) => {

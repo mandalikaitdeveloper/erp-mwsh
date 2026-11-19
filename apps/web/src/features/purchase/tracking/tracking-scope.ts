@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { actAsGenerationAtom, actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -50,9 +50,31 @@ export function useTrackingScopeCleanup(): void {
     const queryClient = useQueryClient();
     const scope = useTrackingAuthScope();
     useEffect(() => {
-        const otherScope = (query: { queryKey: readonly unknown[] }) => query.queryKey[1] !== scope;
-        // Cancel first: an in-flight request of the earlier identity stops, then its rows leave the cache.
-        void queryClient.cancelQueries({ queryKey: [ROOT], predicate: otherScope });
-        queryClient.removeQueries({ queryKey: [ROOT], predicate: otherScope });
+        clearOutgoingTrackingScopes(queryClient, scope);
     }, [queryClient, scope]);
+}
+
+/** Removes every tracking query (rows and access markers) that does not belong to `scope`; the incoming scope stays. */
+export function clearOutgoingTrackingScopes(queryClient: QueryClient, scope: string): void {
+    const otherScope = (query: { queryKey: readonly unknown[] }) => query.queryKey[1] !== scope;
+    // Cancel first: an in-flight request of the earlier identity stops, then its rows leave the cache.
+    void queryClient.cancelQueries({ queryKey: [ROOT], predicate: otherScope });
+    queryClient.removeQueries({ queryKey: [ROOT], predicate: otherScope });
+}
+
+/**
+ * Clears the outgoing tracking scope whenever the session identity changes, wherever the user is in the app. The layout
+ * hook above only runs while a tracking screen is mounted; a sign-out, a new login or an act-as change on any other
+ * screen would otherwise leave the rows and markers of the old identity in the cache indefinitely. Returns the unsubscribe.
+ */
+export function watchTrackingScope(queryClient: QueryClient, store: typeof jotaiStore): () => void {
+    let last = trackingAuthScopeFromStore(store);
+    const check = () => {
+        const scope = trackingAuthScopeFromStore(store);
+        if (scope === last) return;
+        last = scope;
+        clearOutgoingTrackingScopes(queryClient, scope);
+    };
+    const unsubscribes = [currentUserAtom, actAsTokenAtom, actAsGenerationAtom].map((atom) => store.sub(atom, check));
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
 }
