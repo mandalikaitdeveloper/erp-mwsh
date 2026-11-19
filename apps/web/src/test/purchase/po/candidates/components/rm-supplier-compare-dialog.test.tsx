@@ -284,6 +284,67 @@ describe("RmSupplierCompareDialog", () => {
         expect((await screen.findByRole("button", { name: /tambah ke po/i }) as HTMLButtonElement).disabled).toBe(false);
     });
 
+    test("a newer quantity or version of the same WO keeps the typed rate, clamps a quantity above the new remainder, and a different WO starts clean (G)", async () => {
+        mockCompareData([{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true }]);
+        const ui = (over: { qty: number; version: number; wo?: number }) => (
+            <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={over.qty} remainingQty={over.qty} workOrderId={over.wo ?? 7} workOrderVersion={over.version} month={11} year={2026} open onOpenChange={() => {}} />
+        );
+        const view = render(ui({ qty: 10, version: 1 }), { wrapper });
+        const rate = () => screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }) as HTMLInputElement;
+        await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
+        fireEvent.change(rate(), { target: { value: "15900" } });
+        fireEvent.change(screen.getByLabelText("Qty"), { target: { value: "8" } });
+        view.rerender(ui({ qty: 6, version: 2 }));
+        expect(rate().value).toBe("15900");
+        expect((screen.getByLabelText("Qty") as HTMLInputElement).value).toBe("6");
+        view.rerender(ui({ qty: 20, version: 3 }));
+        expect(rate().value).toBe("15900");
+        expect((screen.getByLabelText("Qty") as HTMLInputElement).value).toBe("6");
+        view.rerender(ui({ qty: 20, version: 1, wo: 8 }));
+        await waitFor(() => expect(rate().value).not.toBe("15900"));
+        expect((screen.getByLabelText("Qty") as HTMLInputElement).value).toBe("20");
+    });
+
+    test("after a conflict, a changed confirmation uses the new version and a new key, and the same payload keeps its key (D)", async () => {
+        const { ApiClientError } = await import("@/lib/api");
+        let attempts = 0;
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+                attempts += 1;
+                if (attempts === 1) return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+                if (attempts === 2) return Promise.reject(new ApiClientError(500, "Gagal"));
+                return Promise.resolve(fullDraftPoFixture);
+            }
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        const ui = (version: number, qty: number) => <RmSupplierCompareDialog rmSlug="rm-a" defaultQty={qty} remainingQty={qty} workOrderId={7} workOrderVersion={version} month={11} year={2026} open onOpenChange={() => {}} />;
+        const view = render(ui(1, 10), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
+        await waitFor(() => expect(addCalls()).toHaveLength(1));
+        await screen.findByText(/Data WO atau harga supplier berubah/);
+        view.rerender(ui(2, 10));
+        await waitFor(() => expect((screen.getByRole("button", { name: /tambah ke po supplier a/i }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po supplier a/i }));
+        await waitFor(() => expect(addCalls()).toHaveLength(2));
+        // The same payload after an unknown response replays with its own key.
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po supplier a/i }));
+        await waitFor(() => expect(addCalls()).toHaveLength(3));
+        const sent = addCalls().map(([, options]) => (options as { json: { idempotency_key: string; expected_work_order_version: number; qty: number } }).json);
+        expect(sent[0]).toMatchObject({ expected_work_order_version: 1, qty: 10 });
+        expect(sent[1]).toMatchObject({ expected_work_order_version: 2, qty: 10 });
+        expect(sent[1]?.idempotency_key).not.toBe(sent[0]?.idempotency_key);
+        expect(sent[2]?.idempotency_key).toBe(sent[1]?.idempotency_key);
+    });
+
+    test("a reader without the draft capability still compares suppliers, but cannot add (G)", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} canDraft={false} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByText("Supplier A")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+    });
+
     test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshing open onOpenChange={() => {}} />, { wrapper });

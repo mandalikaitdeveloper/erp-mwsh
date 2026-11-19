@@ -56,3 +56,17 @@ describe("purchaseOrderFeedQuery", () => {
         expect(purchaseOrderFeedQuery({ po_year: 2026 })).not.toHaveProperty("po_year");
     });
 });
+
+describe("single period keys and the legacy lifecycle scope (D)", () => {
+    test("a lone WO month or year never reaches the ready WO query", async () => {
+        const { readyWorkOrderQuery } = await import("@/features/purchase/po/po-list-tabs");
+        expect(readyWorkOrderQuery({ wo_month: 11 })).toEqual({ page: 1, take: 25 });
+        expect(readyWorkOrderQuery({ wo_year: 2026 })).toEqual({ page: 1, take: 25 });
+        expect(readyWorkOrderQuery({ wo_month: 11, wo_year: 2026 })).toMatchObject({ month: 11, year: 2026 });
+    });
+
+    test("the old lifecycle scope queries the open scope, like a legacy ORDERED link", () => {
+        expect(purchaseOrderFeedQuery({ scope: "lifecycle" })).toMatchObject({ scope: "open" });
+        expect(purchaseOrderFeedQuery({ scope: "lifecycle" })).not.toHaveProperty("status");
+    });
+});

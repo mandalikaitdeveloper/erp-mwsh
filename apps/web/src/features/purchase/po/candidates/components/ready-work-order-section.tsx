@@ -11,6 +11,7 @@ import { formatQuantity } from "@/lib/utils";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { poPermission } from "../../po-permissions";
 import { readyWorkOrderQuery } from "../../po-list-tabs";
 import type { PurchaseOrderListSearchDTO } from "../../po-list.schema";
 import { candidateSourceLabel } from "../candidates.source";
@@ -30,7 +31,7 @@ type ReadyWorkOrderSectionProps = {
 };
 
 export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWorkOrderSectionProps) {
-    const { hasAll } = usePermissions();
+    const { has, hasAll } = usePermissions();
     const query = readyWorkOrderQuery(search);
     const { data, isLoading, isError, isFetching, refetch } = useReadyWorkOrders(query);
     // The choice is the row's identity, not a copy: after an allocation conflict the dialog follows the refreshed row.
@@ -56,6 +57,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
             setGone(true);
         }
     }, [choice, selected, data, isFetching]);
+    const settled = !isLoading && !isError;
     const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / data.take));
     const page = data?.page ?? query.page ?? 1;
 
@@ -98,13 +100,16 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
                 </div>
             )}
-            {!isLoading && !isError && rows.length === 0 && (
+            {settled && rows.length === 0 && (
                 <p className="py-10 text-center text-sm text-muted-foreground">
-                    {search.wo_search ? "Tidak ada WO yang cocok dengan pencarian" : "Belum ada WO siap dibeli pada periode ini"}
+                    {data !== undefined && data.total > 0
+                        ? "Tidak ada WO pada halaman ini"
+                        : search.wo_search ? "Tidak ada WO yang cocok dengan pencarian" : "Belum ada WO siap dibeli pada periode ini"}
                 </p>
             )}
-            {!isLoading && !isError && rows.length > 0 && (
+            {settled && (rows.length > 0 || page > 1) && (
                 <>
+                    {rows.length > 0 && (
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -119,8 +124,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                         </TableHeader>
                         <TableBody>
                             {rows.map((row) => {
-                                const canDraft = hasAll(purchaseCapabilityPermissions(row.category, "draft"));
-                                const unit = row.uom ? ` ${row.uom}` : "";
+                                                                const unit = row.uom ? ` ${row.uom}` : "";
                                 return (
                                     <TableRow key={`${row.work_order_id}:${row.rm_slug}`}>
                                         <TableCell>
@@ -133,7 +137,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                                         <TableCell className="text-right">{formatQuantity(row.allocated_qty)}{unit}</TableCell>
                                         <TableCell className="text-right font-bold">{formatQuantity(row.remaining_qty)}{unit}</TableCell>
                                         <TableCell className="text-right">
-                                            {canDraft && (
+                                            {has(poPermission(row.category, "read")) && (
                                                 <Button size="sm" variant="outline" onClick={() => { setGone(false); setChoice({ workOrderId: row.work_order_id, rmSlug: row.rm_slug }); }}>Pilih supplier</Button>
                                             )}
                                         </TableCell>
@@ -142,8 +146,9 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                             })}
                         </TableBody>
                     </Table>
+                    )}
                     <div className="flex items-center justify-between gap-3">
-                        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPatch({ wo_page: page - 1 })}>Sebelumnya</Button>
+                        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPatch({ wo_page: Math.min(page - 1, pageCount) })}>Sebelumnya</Button>
                         <p aria-live="polite" className="text-xs text-muted-foreground">Halaman {page} dari {pageCount}</p>
                         <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => onPatch({ wo_page: page + 1 })}>Berikutnya</Button>
                     </div>
@@ -159,6 +164,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                 workOrderStatus="APPROVED"
                 workOrderQuantity={selected?.approved_qty}
                 remainingQty={selected?.remaining_qty}
+                canDraft={selected !== null && hasAll(purchaseCapabilityPermissions(selected.category, "draft"))}
                 canCorrect={false}
                 sourceLabel={selected ? candidateSourceLabel(selected.work_order_source) : null}
                 uom={selected?.uom}

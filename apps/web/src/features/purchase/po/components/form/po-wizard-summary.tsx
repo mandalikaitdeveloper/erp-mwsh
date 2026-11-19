@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { formatCurrencyAmount, formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { formatCurrencyAmount, formatExchangeRate, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { formatBusinessDate } from "@/features/qc/components/qc-ui";
 import { incompleteKeyMessage } from "../../po-incomplete";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
@@ -73,6 +73,8 @@ export function PoWizardSummary({ supplierLabel, warehouseLabel, values, rmLabel
                     <div><dt className="text-xs text-muted-foreground">Tanggal PO</dt><dd>{date(values.po_date)}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">Perkiraan Pengiriman</dt><dd>{date(values.expected_delivery_date)}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">Mata Uang</dt><dd>{currency}</dd></div>
+                    {currency !== "IDR" && values.exchange_rate && <div><dt className="text-xs text-muted-foreground">Kurs</dt><dd>1 {currency} = Rp{formatExchangeRate(Number(values.exchange_rate))}</dd></div>}
+                    {currency !== "IDR" && values.exchange_rate_date && <div><dt className="text-xs text-muted-foreground">Tanggal Kurs</dt><dd>{date(values.exchange_rate_date)}</dd></div>}
                 </dl>
             </Section>
             <Section step="material" onEdit={onEditStep}>

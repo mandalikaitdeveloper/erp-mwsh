@@ -47,3 +47,26 @@ Findings: none. Open after merge: the policy and ready-WO routes against the rea
 - Rendering and errors: the review rows render entered values as text. No new `dangerouslySetInnerHTML`, token storage, redirect, env value, or dependency.
 
 Findings: none.
+
+## Correction round 3 (O7 integrated CODE r1)
+
+Production changed, so the checklist was run again on these changes:
+
+- Authorization (FS01): `/purchase/po/new` now renders behind `PurchaseOrderAuthReadyGuard`, and the wizard page wraps a manual draft in `PurchaseOrderCapabilityGuard` with the draft capability of its category, as the edit page already did with the stored category. Protected lookup queries do not mount before authorization. Route guard tests cover an unloaded session, a missing lookup permission, and a draft capability of another category. The backend stays the authority.
+- Client trust (FS09, FS10): a stale-revision conflict keeps the rejected revision unconfirmable (submit dialog and settings form) until a different revision loads; a failed or unchanged reload shows a failure with a retry and does not name the cached mode as current. The write action stays off meanwhile. The WO allocation keeps one key per payload; a changed confirmation after a conflict gets a new key (tested).
+- Read-only comparison: a reader of a category may open the supplier comparison; adding to a draft needs the draft capability of that category (`canDraft`), checked in the dialog.
+- State: the wizard body is keyed by its draft or category, so old values, step, and dirty state do not cross a resource change. No data is stored in the browser.
+- Errors (FS06): step routing uses the paths the failing check reports; messages shown are the actual client or server messages.
+- Tokens, redirects, env, rendering, dependencies: unchanged.
+
+Findings: none. Not changed after review, with reasons: the strict search schema (a bad `step` is a URL error, not a security issue), and the duplicate policy GET after a successful PUT (low, no risk).
+
+## Correction round 4 (draft data preservation)
+
+Scope is the same Purchase wizard files; no new route, permission, request, storage, or dependency.
+
+- The wizard page keeps the editor mounted with cached data of the same draft when only a background refresh failed. The status guard (only drafts) and the category draft capability guard still run on that cached data; with no data the full-page error stays.
+- An explicit conflict reload now reads fresh (`staleTime: 0`), catches a failure, keeps the conflict and the typed edits, and shows a local failure with a retry. No error object or stack is rendered.
+- Client trust (FS09, FS10): unchanged. The save stays blocked while the conflict stands; the version sent is the one loaded by a successful reload.
+
+Findings: none.

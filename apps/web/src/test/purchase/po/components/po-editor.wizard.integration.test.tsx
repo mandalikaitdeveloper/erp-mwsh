@@ -281,4 +281,101 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const region = screen.getByRole("region", { name: "Ringkasan Supplier dan Tujuan" });
         expect(region.textContent).toContain("Gudang Lama");
     });
+
+    test("a client validation error found at Ringkasan opens the step that owns the field and shows the message", async () => {
+        render(<Harness initial={draft({ currency: "USD", exchange_rate: 16000, exchange_rate_date: null, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A", currency: "USD" } })} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("supplier"));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+        expect((await screen.findAllByText("Tanggal kurs wajib diisi untuk supplier non-IDR")).length).toBeGreaterThan(0);
+    });
+
+    test("a mapped server 400 on a line field opens the Material step, keeps the values, and shows the server message", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Tidak valid", { success: false, details: [{ path: ["items", 0, "unit_price"], message: "Harga dari server tidak valid" }] }));
+        render(<Harness initial={draft()} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("material"));
+        expect((await screen.findAllByText("Harga dari server tidak valid")).length).toBeGreaterThan(0);
+        expect((screen.getAllByLabelText(/harga satuan/i)[0] as HTMLInputElement).value).toBe("1250");
+    });
+
+    test("a mapped server 422 on a header field opens the Supplier step", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { success: false, details: [{ path: ["po_date"], message: "Tanggal PO tidak valid" }] }));
+        render(<Harness initial={draft()} start="summary" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(stepChange).toHaveBeenCalledWith("supplier"));
+        expect((await screen.findAllByText("Tanggal PO tidak valid")).length).toBeGreaterThan(0);
+    });
+
+    test("a stale reload names a material that only the saved version has", async () => {
+        const fresh = draft({ version: 2 });
+        const twoLines = buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-b", name: "RM B Baru", qty: 4, price: 900 }] });
+        detailMock.mockResolvedValue({ ...fresh, items: twoLines.items });
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
+        expect(review.textContent).toContain("Material dihapus · RM B Baru");
+        expect(review.textContent).not.toContain("rm-b");
+    });
+
+    test("a manual draft walks the four steps and saves through createDraft with the entered payload and one key (D)", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-manual" });
+        render(<Harness start="supplier" />, { wrapper });
+        // Step 1: supplier (the lookup also proves the supplier master loads for this category).
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+        fireEvent.click(await screen.findByRole("combobox", { name: /^supplier$/i }));
+        fireEvent.click(await screen.findByRole("option", { name: /Supplier A/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("material"));
+        // Step 2: one material with its master price, and a quantity.
+        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("charges"));
+        // Step 3 and the summary.
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
+        const summary = await screen.findByRole("region", { name: "Ringkasan Material" });
+        expect(summary.textContent).toContain("RM-A - RM A");
+        fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const body = createDraftMock.mock.calls[0]?.[0] as { supplier_slug: string; items: { rm_slug: string; ordered_qty: number; unit_price: number }[]; idempotency_key: string };
+        expect(body.supplier_slug).toBe("sup-a");
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]).toMatchObject({ rm_slug: "rm-a", ordered_qty: 10, unit_price: 1250 });
+        expect(body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        await waitFor(() => expect(saved).toHaveBeenCalledWith({ slug: "po-manual" }));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("a failed explicit reload keeps the edits and the conflict, says so locally, and recovers with the fresh version and a review", async () => {
+        const reloadFailure = new ApiClientError(500, "Gagal memuat");
+        detailMock.mockRejectedValueOnce(reloadFailure);
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        expect(await screen.findByText(/Gagal memuat ulang data/)).toBeDefined();
+        // The conflict stays: the save is still blocked, and nothing was reset.
+        expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.queryByRole("region", { name: "Perubahan Anda yang belum tersimpan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        await waitFor(() => expect((screen.getByLabelText("Catatan") as HTMLTextAreaElement).value).toBe("Catatan saya"));
+        // The retry reads again (not a cached answer) and recovers.
+        detailMock.mockResolvedValue(draft({ version: 2, notes: "Dari pengguna lain" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
+        expect(review.textContent).toContain("Anda: Catatan saya");
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(/Gagal memuat ulang data/)).toBeNull();
+    });
 });

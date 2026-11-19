@@ -151,6 +151,69 @@ describe("one category filter for both groups (AC30)", () => {
     });
 });
 
+describe("filters that reset the WO page (D)", () => {
+    test("changing the category from WO page 3 sends wo_page as an explicit reset, in the same patch", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ wo_page: 3 });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
+        expect(patchSearchMock).toHaveBeenCalledTimes(1);
+        const patch = patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>;
+        expect(Object.keys(patch).sort()).toEqual(["category", "wo_page"]);
+        expect(patch.category).toBe("LOCAL");
+        expect(patch.wo_page).toBeUndefined();
+        cleanup();
+        patchSearchMock.mockReset();
+        renderList({ category: "LOCAL", wo_page: 3 });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Semua kategori" }));
+        expect(Object.keys(patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>).sort()).toEqual(["category", "wo_page"]);
+    });
+
+    test("changing the tab also resets the WO page", () => {
+        renderList({ wo_page: 3 });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Menunggu Persetujuan" }));
+        expect(Object.keys(patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>)).toContain("wo_page");
+    });
+});
+
+describe("Buat PO needs every lookup the draft form reads (D)", () => {
+    test.each([
+        ["supplier:read", PERMISSIONS.supplier.read],
+        ["warehouse:read", PERMISSIONS.warehouse.read],
+        ["inventory:rm:read", PERMISSIONS.inventory.rmRead],
+        ["master:charge_category:read", PERMISSIONS.master.chargeCategoryRead],
+        ["purchase:po:local:write", PERMISSIONS.purchase.localWrite],
+    ])("without %s there is no Buat PO and no Pilih supplier mutation", (_, missing) => {
+        heldPermissions.delete(missing);
+        renderList({});
+        expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
+    });
+
+    test("with all of them there is", () => {
+        renderList({});
+        expect(screen.getByRole("button", { name: "Buat PO" })).toBeDefined();
+    });
+});
+
+describe("per-item view rows and count (D)", () => {
+    test("shows the loaded materials and the feed count", () => {
+        lineRows = [{
+            po: { slug: "po-a", po_number: "PO-A", category: "LOCAL", status: "ORDERED", currency: "IDR", po_date: new Date("2026-08-11T00:00:00.000Z"), supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" } },
+            line: {
+                slug: "line-a", rm: { slug: "bergamot", code: "RM-A", name: "Bergamot", uom: "KG" },
+                ordered_qty: 10, net_received_qty: 4, missing_qty: 0, cancelled_qty: 0, open_qty: 6,
+                unit_price: 1000, unit_price_idr: 1000, line_total: 10000, line_total_idr: 10000,
+                expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+            },
+            continues_from_previous: false, continues_on_next: false,
+        }] as unknown as ResponsePurchaseOrderLineDTO[];
+        renderList({ scope: "open" });
+        fireEvent.click(screen.getByRole("button", { name: "Per Item" }));
+        expect(screen.getByRole("cell", { name: /Bergamot/ })).toBeDefined();
+        const count = screen.getByText((_, element) => element?.textContent === "Menampilkan 1 dari 1", { selector: "p" });
+        expect(count.getAttribute("aria-live")).toBe("polite");
+    });
+});
+
 describe("tabs and legacy links (AC25, AC26)", () => {
     test.each([
         ["Menunggu Persetujuan", { status: "PENDING_APPROVAL", scope: undefined }],

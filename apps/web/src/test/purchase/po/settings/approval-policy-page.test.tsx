@@ -161,11 +161,69 @@ describe("Pengaturan System page", () => {
         expect(screen.getByText("Revisi tidak valid")).toBeDefined();
     });
 
+    test("the real PUT validation status 400 maps to the mode control as well (FF06)", async () => {
+        mutateMock.mockRejectedValue(new ApiClientError(400, "Tidak valid", { success: false, details: [{ path: ["po_approval_enabled"], message: "Mode tidak valid" }] }));
+        renderPage();
+        choose("Nonaktif");
+        fireEvent.change(reason(), { target: { value: "Tim kecil" } });
+        fireEvent.click(apply());
+        expect(await screen.findByText("Mode tidak valid")).toBeDefined();
+        expect(mode().value).toBe("DISABLED");
+        expect(reason().value).toBe("Tim kecil");
+    });
+
     test("while the change is applied, Terapkan shows progress and cannot be pressed again", () => {
         pending = true;
         renderPage();
         choose("Nonaktif");
         const busy = screen.getByRole("button", { name: "Menerapkan..." }) as HTMLButtonElement;
         expect(busy.disabled).toBe(true);
+    });
+
+    describe("the reload after a stale revision fails (F)", () => {
+        async function conflictThenFailedReload() {
+            mutateMock.mockRejectedValueOnce(STALE);
+            const view = renderPage();
+            choose("Nonaktif");
+            fireEvent.change(reason(), { target: { value: "Tim kecil" } });
+            fireEvent.click(apply());
+            await screen.findByRole("alert");
+            policyState = { ...policyState, isError: true };
+            view.rerender(<Provider store={store}><ApprovalPolicyPage /></Provider>);
+            return view;
+        }
+
+        test("keeps Terapkan off, names the failure with a retry, and does not call the cached mode current", async () => {
+            await conflictThenFailedReload();
+            expect(screen.getByText(/Gagal memuat pengaturan terbaru/)).toBeDefined();
+            expect(screen.queryByText(/Mode tersimpan sekarang/)).toBeNull();
+            expect(screen.queryByText(/^Mode saat ini:/)).toBeNull();
+            expect(apply().disabled).toBe(true);
+            expect(mode().value).toBe("DISABLED");
+            expect(reason().value).toBe("Tim kecil");
+            expect(mutateMock).toHaveBeenCalledTimes(1);
+        });
+
+        test("a retry that fails again changes nothing; a different revision unlocks the write and names its mode", async () => {
+            const view = await conflictThenFailedReload();
+            fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+            expect(refetchMock).toHaveBeenCalledTimes(1);
+            view.rerender(<Provider store={store}><ApprovalPolicyPage /></Provider>);
+            expect(apply().disabled).toBe(true);
+            policyState = { policy: { po_approval_enabled: true, revision: "persisted:4" }, isReady: true, isLoading: false, isError: false, isFetching: false };
+            view.rerender(<Provider store={store}><ApprovalPolicyPage /></Provider>);
+            expect(screen.getByText(/Mode tersimpan sekarang: Aktif/)).toBeDefined();
+            expect(apply().disabled).toBe(false);
+            expect(reason().value).toBe("Tim kecil");
+        });
+
+        test("while the reload is running, the write is off and the cached mode is not named", async () => {
+            const view = await conflictThenFailedReload();
+            policyState = { ...policyState, isError: false, isFetching: true };
+            view.rerender(<Provider store={store}><ApprovalPolicyPage /></Provider>);
+            expect(screen.getByText(/Memuat pengaturan terbaru/)).toBeDefined();
+            expect(screen.queryByText(/Mode tersimpan sekarang/)).toBeNull();
+            expect(apply().disabled).toBe(true);
+        });
     });
 });

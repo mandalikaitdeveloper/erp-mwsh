@@ -56,6 +56,14 @@ describe("PoWizardSummary (read-only)", () => {
         expect(within(screen.getByRole("list", { name: "Yang perlu diperbaiki" })).queryByText("Gudang tujuan wajib dipilih")).toBeNull();
     });
 
+    test("shows the agreed rate and its date for a foreign currency, and no rate for IDR", () => {
+        const { rerender } = render(<PoWizardSummary {...baseProps} values={{ ...values, currency: "USD", exchange_rate: "16000", exchange_rate_date: "2026-11-01" } as PurchaseOrderFormValues} />);
+        expect(screen.getByText("1 USD = Rp16.000")).toBeDefined();
+        expect(screen.getByText("01 Nov 2026")).toBeDefined();
+        rerender(<PoWizardSummary {...baseProps} values={values} />);
+        expect(screen.queryByText(/Kurs/)).toBeNull();
+    });
+
     test("shows the WO reference of a line", () => {
         render(<PoWizardSummary {...baseProps} />);
         expect(screen.getByText(/WO #7/)).toBeDefined();

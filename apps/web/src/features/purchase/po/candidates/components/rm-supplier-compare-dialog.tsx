@@ -69,6 +69,7 @@ export type RmSupplierCompareDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
+    canDraft?: boolean; // the draft capability of the category; when set it replaces the `createPerm` check (reading alone may compare)
     refreshing?: boolean; // the caller is reloading the WO row; the old confirmation cannot be sent meanwhile
     refreshFailed?: boolean; // the reload of the WO row failed; the caller still holds the old row
     onRefresh?: () => void; // reload the WO row (the retry after a failed refresh)
@@ -93,12 +94,12 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open, onOpenChange, onAdded, refreshing = false, refreshFailed = false, onRefresh,
+    open, onOpenChange, onAdded, canDraft, refreshing = false, refreshFailed = false, onRefresh,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
-    const canCreate = has(createPerm);
+    const canCreate = canDraft ?? has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
     const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
@@ -124,10 +125,9 @@ export function RmSupplierCompareDialog({
     });
     const rateSnapshot = rateQuery.data, isRateLoading = rateQuery.isLoading;
 
-    useEffect(() => {
-        setQty(defaultQty);
-        setTypedRates({});
-    }, [rmSlug, defaultQty]);
+    // Another RM or WO starts clean; a newer quantity or version of the same row keeps typed rates and only clamps the quantity.
+    useEffect(() => { setQty(defaultQty); setTypedRates({}); }, [rmSlug, workOrderId]);
+    useEffect(() => { setQty((current) => Math.min(current, defaultQty)); }, [defaultQty]);
     useEffect(() => { if (open) setOpenedAt(new Date()); else setConflicted(false); }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];

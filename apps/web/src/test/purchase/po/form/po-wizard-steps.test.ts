@@ -65,4 +65,11 @@ describe("serverGapsStillOpen: the last saved gaps that the current form still h
     test("a key the form cannot answer by itself stays until the server answers", () => {
         expect(serverGapsStillOpen(["items[poi-1].manual_reason", "something_new"], form({}))).toEqual(["items[poi-1].manual_reason", "something_new"]);
     });
+
+    test("items and the rate drop out once the form answers them", () => {
+        const line = { rm_slug: "kertas", ordered_qty: "1", manual_qty: "0", unit_price: "1", sync_master_price: false, allocations: [] };
+        expect(serverGapsStillOpen(["items", "exchange_rate"], form({ items: [line], currency: "USD", exchange_rate: "16000" } as Partial<PurchaseOrderFormValues>))).toEqual([]);
+        expect(serverGapsStillOpen(["items", "exchange_rate"], form({ items: [{ ...line, rm_slug: "" }], currency: "USD" } as Partial<PurchaseOrderFormValues>))).toEqual(["items", "exchange_rate"]);
+        expect(serverGapsStillOpen(["exchange_rate"], form({ currency: "IDR" } as Partial<PurchaseOrderFormValues>))).toEqual([]);
+    });
 });

@@ -140,6 +140,47 @@ describe("a mode change after the buyer opened the action (BR19)", () => {
     });
 });
 
+describe("the policy reload after a stale revision fails (F)", () => {
+    const reloadFailure = new ApiClientError(500, "Gagal memuat");
+
+    test("the rejected revision stays unconfirmable with a clear failure, and a retry that fails keeps it so, until a different revision loads", async () => {
+        policyMock.mockResolvedValueOnce(ENABLED_3).mockRejectedValue(reloadFailure);
+        submitMock.mockRejectedValueOnce(STALE);
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        const alert = await screen.findByText(/Pengaturan terbaru belum berhasil dimuat/);
+        expect(alert).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
+        expect(screen.queryByText(/Aksi sekarang/)).toBeNull();
+        expect(submitMock).toHaveBeenCalledTimes(1);
+
+        // The retry fails again: still no confirmation, and the rejected revision was not cleared by the click.
+        const calls = policyMock.mock.calls.length;
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        await waitFor(() => expect(policyMock.mock.calls.length).toBeGreaterThan(calls));
+        expect(await screen.findByText(/Pengaturan terbaru belum berhasil dimuat/)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(submitMock).toHaveBeenCalledTimes(1);
+
+        // A different revision loads: only now can the buyer confirm the new action, by hand.
+        policyMock.mockResolvedValue(DISABLED_4);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(await screen.findByRole("button", { name: "Terbitkan PO" })).toBeDefined();
+        expect(screen.getByText(/Aksi sekarang: Terbitkan PO/)).toBeDefined();
+        expect(submitMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a reload that returns the same rejected revision is not a confirmation either", async () => {
+        policyMock.mockResolvedValue(ENABLED_3);
+        submitMock.mockRejectedValueOnce(STALE);
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        expect(await screen.findByText(/Pengaturan terbaru belum berhasil dimuat/)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+    });
+});
+
 describe("the key survives an unknown response", () => {
     test("a retry of the same confirmation reuses its key and revision", async () => {
         policyMock.mockResolvedValue(ENABLED_3);

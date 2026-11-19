@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,10 +23,15 @@ export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderW
     usePageTitle("Draf PO");
     const detail = usePurchaseOrderDetail(slug ?? null);
     if (slug === undefined) {
-        return category === undefined ? null : <WizardBody category={category} step={step} />;
+        return category === undefined ? null : (
+            <PurchaseOrderCapabilityGuard category={category} capability="draft">
+                <WizardBody key={`new:${category}`} category={category} step={step} />
+            </PurchaseOrderCapabilityGuard>
+        );
     }
     if (detail.isLoading) return <p className="text-sm text-muted-foreground">Memuat draf PO...</p>;
-    if (detail.isError || !detail.data) {
+    // Cached data of this draft stays usable when only a background refresh failed: unmounting would drop the typed inputs.
+    if (!detail.data) {
         return (
             <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-destructive">Gagal memuat PO.</p>
@@ -46,9 +51,17 @@ export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderW
         );
     }
     return (
-        <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
-            <WizardBody initial={po} category={po.category} step={step} />
-        </PurchaseOrderCapabilityGuard>
+        <>
+            {detail.isError && (
+                <p role="status" className="flex flex-wrap items-center gap-3 text-xs text-warning">
+                    Data terbaru gagal dimuat. Formulir memakai data tersimpan terakhir dan isian Anda tetap ada.
+                    <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>Coba lagi</Button>
+                </p>
+            )}
+            <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
+                <WizardBody key={po.slug} initial={po} category={po.category} step={step} />
+            </PurchaseOrderCapabilityGuard>
+        </>
     );
 }
 
@@ -60,6 +73,14 @@ function WizardBody({ initial, category, step }: WizardBodyProps) {
         const firstGap = initial?.completeness_missing?.[0];
         return step !== undefined ? wizardStepFromSearch(step) : firstGap !== undefined ? wizardStepForIncompleteKey(firstGap) : "supplier";
     });
+    // The body is keyed by its resource, so another draft or category starts clean. An explicit step change in the URL moves
+    // the step on the same resource and keeps the typed values.
+    const lastStep = useRef(step);
+    useEffect(() => {
+        if (step === lastStep.current) return;
+        lastStep.current = step;
+        if (step !== undefined) setCurrent(wizardStepFromSearch(step));
+    }, [step]);
     const [dirty, setDirty] = useState(false);
     const [leaveAsked, setLeaveAsked] = useState(false);
     const guard = useUnsavedChangesGuard(dirty);
