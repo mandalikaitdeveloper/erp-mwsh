@@ -16,8 +16,8 @@ const UNGROUPED_KEY = "ungrouped";
 type SectionKeyRow = { id: string | null; name: string | null };
 type MemberRow = ResponseIntegrationForecastGroupMemberDTO & { member_total: number };
 type SectionMembers = { member_count: number; members: ResponseIntegrationForecastGroupMemberDTO[] };
-// A group row from the LATERAL read: the member columns are null for a group without members.
-type GroupMemberRow = { group_id: string; member_total: number } & { [K in keyof ResponseIntegrationForecastGroupMemberDTO]: ResponseIntegrationForecastGroupMemberDTO[K] | null };
+// A row of the LATERAL read: one member plus the live member count of its group.
+type GroupMemberRow = ResponseIntegrationForecastGroupMemberDTO & { group_id: string; member_total: number };
 
 // % _ and \ match as plain text (N6). PostgreSQL ILIKE uses backslash as the default escape.
 const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, "\\$&")}%`;
@@ -68,7 +68,7 @@ const roleOrder = (column: Prisma.Sql): Prisma.Sql =>
     Prisma.sql`CASE ${column}::text WHEN 'MAIN_BOTTLE' THEN 0 WHEN 'VIAL' THEN 1 WHEN 'ATOMIZER' THEN 2 WHEN 'SINGLE' THEN 3 ELSE 4 END`;
 
 // One RepeatableRead snapshot with a 5 s statement budget (S22). Queries: the count, the page of
-// section keys, the members of the groups on the page (LATERAL, 500 per group), and the UNGROUPED
+// section keys, the members of the groups on the page (LATERAL, 500 per group, one scan for count and members), and the UNGROUPED
 // members when that section is on the page (N4). The row reads are skipped when the offset is past the total.
 export const page = async (
     query: QueryIntegrationForecastGroupPageDTO,
@@ -114,30 +114,24 @@ export const page = async (
         const bySection = new Map<string, SectionMembers>();
 
         if (groupIds.length > 0) {
-            // Per group: the live member count, and the first 500 members in role then code order (BR9, BR14).
+            // Per group, one scan: the first 500 members in role then code order (BR9, BR14) and the live member count.
+            // COUNT(*) OVER () runs before ORDER BY and LIMIT, so it counts every live member. A group without members returns no row.
             const rows = await tx.$queryRaw<GroupMemberRow[]>`
-                SELECT k.group_id, c.member_total, m.slug, m.code, m.name, m.role, m.status
+                SELECT k.group_id, m.member_total, m.slug, m.code, m.name, m.role, m.status
                 FROM unnest(${groupIds}::text[]) AS k(group_id)
                 CROSS JOIN LATERAL (
-                    SELECT COUNT(*)::int AS member_total
-                    FROM finish_good_forecast_params cp
-                    JOIN finish_goods cf ON cf.id = cp.fg_id
-                    WHERE cp.forecast_group_id = k.group_id AND cf.deleted_at IS NULL
-                ) c
-                LEFT JOIN LATERAL (
-                    SELECT f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
+                    SELECT (COUNT(*) OVER ())::int AS member_total, f.slug, f.code, f.name,
+                        fp.forecast_role::text AS role, f.status::text AS status
                     FROM finish_good_forecast_params fp
                     JOIN finish_goods f ON f.id = fp.fg_id
                     WHERE fp.forecast_group_id = k.group_id AND f.deleted_at IS NULL
                     ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
                     LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
-                ) m ON TRUE`;
+                ) m`;
             for (const row of rows) {
                 const section = bySection.get(row.group_id) ?? { member_count: row.member_total, members: [] };
                 bySection.set(row.group_id, section);
-                if (row.slug !== null && row.code !== null && row.name !== null && row.status !== null) {
-                    section.members.push({ slug: row.slug, code: row.code, name: row.name, role: row.role, status: row.status });
-                }
+                section.members.push({ slug: row.slug, code: row.code, name: row.name, role: row.role, status: row.status });
             }
         }
         if (keys.some((key) => key.id === null)) {
