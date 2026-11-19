@@ -11,6 +11,8 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         // The purchase order endpoints have their own test in integration-docs.panel.test.tsx (plan N4).
         expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
             ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
+            ["GET", "/catalog/finished-goods/page", "listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow"],
+            ["GET", "/catalog/finished-goods/filter-options", "listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions"],
             ["GET", "/catalog/outlets", "listCatalogOutlets", "catalog", "IntegrationOutlet"],
             ["GET", "/outlets/{code}/stock", "getOutletStock", "outlet-stock", "IntegrationOutletStockItem"],
         ]);
@@ -87,7 +89,7 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
 
         expect(detail).toMatchObject({ method: "GET", path: "/purchase-orders/{po_number}", tag: "purchase-order", itemSchema: "IntegrationFG", response: "object", envelopeFields: [] });
         expect(detail?.params).toEqual([{ name: "po_number", in: "path", type: "string", required: true, description: undefined, constraints: "min 1 karakter · maks 20 karakter" }]);
-        expect(parsed.endpoints.filter((e) => e.operationId !== "getPurchaseOrder").every((e) => e.response === "page")).toBe(true);
+        expect(parsed.endpoints.filter((e) => !["getPurchaseOrder", "listCatalogFinishedGoodsFilterOptions"].includes(e.operationId)).every((e) => e.response === "page")).toBe(true);
     });
 
     test("a GET whose 200 data is neither a page nor an object reference is rejected", () => {
@@ -144,9 +146,12 @@ describe("readable docs copy stays in sync with the OpenAPI document", () => {
     test("identical catalog parameter lists are shown once; differing lists are not merged", async () => {
         const { sharedParamsOf } = await import("@/features/integration-client/integration-docs.openapi");
         const catalog = integrationApiDoc.endpoints.filter((e) => e.tag === "catalog");
-        expect(sharedParamsOf(catalog)?.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
+        // The page and filter-options reads have their own parameters, so the whole catalog tag is not merged.
+        expect(sharedParamsOf(catalog)).toBeNull();
+        const feeds = catalog.filter((e) => ["listCatalogFinishedGoods", "listCatalogOutlets"].includes(e.operationId));
+        expect(sharedParamsOf(feeds)?.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
         expect(sharedParamsOf(integrationApiDoc.endpoints)).toBeNull();
-        const [fg, outlet] = catalog;
+        const [fg, outlet] = feeds;
         expect(sharedParamsOf([fg!, { ...outlet!, params: outlet!.params.slice(1) }])).toBeNull();
     });
 

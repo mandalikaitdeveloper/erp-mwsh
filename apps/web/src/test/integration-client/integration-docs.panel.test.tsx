@@ -26,6 +26,8 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
     test("the document lists every GET endpoint, the two purchase order endpoints included", () => {
         expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
             ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
+            ["listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow", "page"],
+            ["listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions", "object"],
             ["listCatalogOutlets", "catalog", "IntegrationOutlet", "page"],
             ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
             ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],

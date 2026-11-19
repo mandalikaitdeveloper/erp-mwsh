@@ -3,6 +3,8 @@
 
 export const ENDPOINT_PURPOSE: Record<string, string> = {
     listCatalogFinishedGoods: "Daftar produk jadi (finished goods): kode, nama, kategori, ukuran, status.",
+    listCatalogFinishedGoodsPage: "Daftar produk jadi per halaman dengan total dan filter: untuk layar dengan nomor halaman, bukan untuk sinkronisasi.",
+    listCatalogFinishedGoodsFilterOptions: "Pilihan filter untuk daftar produk jadi per halaman: kategori, ukuran, status, dan gender.",
     listCatalogOutlets: "Daftar outlet/toko: kode, nama, tipe, alamat, koordinat.",
     getOutletStock: "Stok finished goods saat ini di satu outlet. Isi fg_codes untuk cek produk tertentu.",
     postStockDocument: "Kirim satu dokumen stok FG di outlet: penjualan, refund, transfer, penerimaan, opname, atau saldo awal.",
@@ -16,6 +18,11 @@ export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
     updated_since: { use: "Ambil record yang berubah sejak waktu ini saja (incremental sync).", example: "updated_since=2026-10-01T00:00:00Z" },
     codes: { use: "Ambil kode tertentu saja, dipisah koma.", example: "codes=FG-001,FG-002" },
     search: { use: "Cari berdasarkan kode atau nama.", example: "search=tuberose" },
+    page: { use: "Nomor halaman, mulai dari 1. Halaman di luar data memberi items kosong dengan total yang sama.", example: "page=2" },
+    category_slug: { use: "Saring produk menurut slug kategori dari filter-options.", example: "category_slug=eau-de-parfum" },
+    size: { use: "Saring produk menurut ukuran dalam angka, dari filter-options.", example: "size=100" },
+    status: { use: "Saring produk menurut status. Tanpa nilai ini semua status ikut.", example: "status=ACTIVE" },
+    gender: { use: "Saring produk menurut target gender: WOMEN, MEN, atau UNISEX.", example: "gender=UNISEX" },
     code: { use: "Code outlet di path URL. URL-encode karakter khusus.", example: "/outlets/KMG/stock" },
     fg_codes: { use: "Cek produk tertentu, dipisah koma. Semua produk yang diminta muncul, termasuk qty 0. Jangan kirim bersama take atau cursor.", example: "fg_codes=FG-001,FG-002" },
     po_number: { use: "Nomor PO di path URL. URL-encode karakter khusus.", example: "/purchase-orders/PO-202611-0142" },
