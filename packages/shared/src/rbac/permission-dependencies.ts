@@ -4,6 +4,7 @@
 import type { PermissionKey } from "./permissions.js";
 
 export const PERMISSION_PREREQUISITES = {
+  "system:settings:manage": [],
   "system:division:manage": [],
   "system:position:manage": [],
   "system:role:manage": [],

@@ -1,5 +1,6 @@
 const CATALOG = {
   system: {
+    settingsManage: { key: "system:settings:manage", description: "Kelola pengaturan sistem" },
     divisionManage: { key: "system:division:manage", description: "Kelola divisi" },
     positionManage: { key: "system:position:manage", description: "Kelola posisi & urutan rank" },
     roleManage: { key: "system:role:manage", description: "Kelola jabatan & hak akses" },

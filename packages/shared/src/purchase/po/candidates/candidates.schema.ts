@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
-import { PurchaseOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
+import { PurchaseOrderCategory, PurchaseOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
@@ -39,6 +39,37 @@ export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedU
   z.object({ kind: z.literal("DISCONTINUE") }),
 ]);
 export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
+
+const ReadyWorkOrderPageSchema = z.number().int().min(1).max(10_000);
+const ReadyWorkOrderTakeSchema = z.number().int().min(1).max(100);
+
+export const QueryPurchaseReadyWorkOrderSchema = QueryPurchaseRmCandidateSchema.extend({
+  category: z.enum(PurchaseOrderCategory).optional(),
+  search: z.string().trim().max(100).optional(),
+  page: zQueryNumber.pipe(ReadyWorkOrderPageSchema).default(1),
+  take: zQueryNumber.pipe(ReadyWorkOrderTakeSchema).default(25),
+}).strict();
+export type QueryPurchaseReadyWorkOrderDTO = z.infer<typeof QueryPurchaseReadyWorkOrderSchema>;
+
+export const ResponsePurchaseReadyWorkOrderSchema = ResponsePurchaseRmCandidateSchema.extend({
+  category: z.enum(PurchaseOrderCategory),
+  work_order_id: z.number().int().positive(),
+  work_order_version: z.number().int().positive(),
+  work_order_source: ResponsePurchaseRmCandidateWorkOrderSourceSchema,
+  allocated_qty: z.number().nonnegative(),
+  remaining_qty: z.number().positive(),
+});
+export type ResponsePurchaseReadyWorkOrderDTO = z.infer<typeof ResponsePurchaseReadyWorkOrderSchema>;
+
+export const ResponsePurchaseReadyWorkOrderListSchema = z.object({
+  items: z.array(ResponsePurchaseReadyWorkOrderSchema),
+  total: z.number().int().nonnegative(),
+  page: ReadyWorkOrderPageSchema,
+  take: ReadyWorkOrderTakeSchema,
+  query: QueryPurchaseReadyWorkOrderSchema,
+});
+export type ResponsePurchaseReadyWorkOrderListDTO = z.infer<typeof ResponsePurchaseReadyWorkOrderListSchema>;
+
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),

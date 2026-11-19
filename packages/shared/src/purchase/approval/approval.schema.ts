@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
+import { PurchaseApprovalPolicyRevisionSchema } from "../po/settings.schema.js";
 import {
   PurchaseApprovalCorrectionFieldEnumSchema,
   PurchaseApprovalCorrectionOutcomeEnumSchema,
@@ -17,6 +18,7 @@ const DecisionIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
 export const RequestPurchaseOrderSubmitSchema = z.object({
   expected_version: z.number().int().positive(),
   idempotency_key: DecisionIdempotencyKeySchema,
+  expected_policy_revision: PurchaseApprovalPolicyRevisionSchema.optional(),
 }).strict();
 export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderSubmitSchema>;
 

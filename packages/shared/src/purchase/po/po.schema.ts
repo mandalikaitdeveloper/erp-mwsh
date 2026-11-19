@@ -266,7 +266,7 @@ export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderD
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
-  scope: z.enum(["draft", "lifecycle"]).optional(),
+  scope: z.enum(["draft", "lifecycle", "open", "all"]).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255).optional(),

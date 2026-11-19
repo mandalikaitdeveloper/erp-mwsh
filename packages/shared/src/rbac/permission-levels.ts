@@ -28,6 +28,7 @@ export const PERMISSION_LEVEL_OVERRIDES: Partial<Record<PermissionKey, { level: 
 };
 
 export const PERMISSION_LEVELS = {
+  "system:settings:manage": "full",
   "system:division:manage": "full",
   "system:position:manage": "full",
   "system:role:manage": "full",

@@ -726,6 +726,7 @@ model Supplier {
   purchase_orders PurchaseOrder[]
 
   @@index([name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "suppliers_name_trgm_idx")
   @@index([country])
   @@index([updated_at])
   @@index([created_at])
@@ -1428,6 +1429,37 @@ model SupplierMaterial {
   @@index([raw_material_id])
   @@index([supplier_id])
   @@map("supplier_materials")
+}
+
+// The singleton row exists only after a successful change to the inherited mode.
+model PurchaseOrderApprovalPolicy {
+  id                  Int      @id @default(1)
+  po_approval_enabled Boolean
+  revision            Int      @default(1)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  changes PurchaseOrderApprovalPolicyChange[]
+
+  @@map("purchase_order_approval_policies")
+}
+
+// Append one row per committed revision in the same transaction as the policy change.
+model PurchaseOrderApprovalPolicyChange {
+  id             String   @id @default(uuid())
+  policy_id      Int
+  revision       Int
+  before_enabled Boolean
+  after_enabled  Boolean
+  actor_id       String   @db.VarChar(36)
+  actor_email    String   @db.VarChar(100)
+  reason         String   @db.VarChar(500)
+  created_at     DateTime @default(now())
+
+  policy PurchaseOrderApprovalPolicy @relation(fields: [policy_id], references: [id], onDelete: Restrict)
+
+  @@unique([policy_id, revision], map: "purchase_order_approval_policy_changes_policy_id_revision_key")
+  @@map("purchase_order_approval_policy_changes")
 }
 
 model PurchaseOrder {

@@ -9,6 +9,18 @@ import {
 } from "./approval.schema.js";
 
 describe("Purchase approval shared contract", () => {
+  test("accepts an optional policy revision in the strict submit request", () => {
+    const body = { expected_version: 2, idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" };
+    expect(RequestPurchaseOrderSubmitSchema.parse(body)).toEqual(body);
+    for (const revision of ["inherited:enabled", "inherited:disabled", "persisted:1"]) {
+      const withRevision = { ...body, expected_policy_revision: revision };
+      expect(RequestPurchaseOrderSubmitSchema.parse(withRevision)).toEqual(withRevision);
+    }
+    for (const invalid of [{ expected_policy_revision: 1 }, { expected_policy_revision: null }, { revision: "persisted:1" }]) {
+      expect(RequestPurchaseOrderSubmitSchema.safeParse({ ...body, ...invalid }).success).toBe(false);
+    }
+  });
+
   test("requires a correction reason", () => {
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({ expected_version: 2, reason: "" }).success).toBe(false);
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({

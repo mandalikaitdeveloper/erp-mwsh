@@ -6,16 +6,53 @@ import {
   ResponsePurchaseRmCandidateBulkApproveSchema,
   ParamPurchaseRmCandidateSchema,
   QueryPurchaseRmCandidateSchema,
+  QueryPurchaseReadyWorkOrderSchema,
   RequestPurchaseRmCandidateApproveSchema,
   RequestPurchaseRmCandidateCorrectionSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
   ResponsePurchaseRmCandidateBucketSchema,
   ResponsePurchaseRmCandidateSchema,
+  ResponsePurchaseReadyWorkOrderListSchema,
   ResponsePurchaseRmCandidateWorkOrderSourceSchema,
   ResponsePurchaseRmSupplierCompareSchema,
 } from "./candidates.schema.js";
 
 const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+
+describe("ready Work Order page contract", () => {
+  test("defaults pagination and leaves the category and business period unresolved", () => {
+    expect(QueryPurchaseReadyWorkOrderSchema.parse({})).toEqual({ page: 1, take: 25 });
+    expect(QueryPurchaseReadyWorkOrderSchema.parse({
+      category: "LOCAL", month: "12", year: "2100", search: "  flour  ", page: "10000", take: "100",
+    })).toEqual({ category: "LOCAL", month: 12, year: 2100, search: "flour", page: 10000, take: 100 });
+    expect(QueryPurchaseRmCandidateSchema.parse({})).toEqual({});
+  });
+
+  test.each([
+    { page: "0" }, { page: "1.5" }, { page: "10001" }, { take: "0" }, { take: "101" },
+    { month: "13" }, { year: "1999" }, { category: "GENERAL" }, { search: "x".repeat(101) },
+  ])("rejects out-of-bound query values %p", (query) => {
+    expect(QueryPurchaseReadyWorkOrderSchema.safeParse(query).success).toBe(false);
+  });
+
+  test("returns a page with an approved row, category, and quantity breakdown", () => {
+    const item = {
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 9, year: 2026,
+      category: "LOCAL" as const, work_order_id: 1, work_order_version: 1,
+      work_order_source: { kind: "GENERAL" as const }, approved_qty: 10, allocated_qty: 4, remaining_qty: 6,
+    };
+    const response = {
+      items: [item], total: 1, page: 1, take: 25, query: { month: 9, year: 2026, page: 1, take: 25 },
+    };
+    expect(ResponsePurchaseReadyWorkOrderListSchema.parse(response)).toEqual(response);
+    expect(ResponsePurchaseReadyWorkOrderListSchema.safeParse({ ...response, items: [], total: 0 }).success).toBe(true);
+    for (const invalid of [{ category: undefined }, { category: "GENERAL" }, { remaining_qty: 0 }, { allocated_qty: -1 }]) {
+      expect(ResponsePurchaseReadyWorkOrderListSchema.safeParse({
+        ...response, items: [{ ...item, ...invalid }],
+      }).success).toBe(false);
+    }
+  });
+});
 
 describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {

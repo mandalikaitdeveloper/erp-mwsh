@@ -2,6 +2,18 @@ import { test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
 import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } from "./purchase-capabilities.ts";
 import { permissionPrerequisites } from "./permission-dependencies.ts";
+import { permissionLevel } from "./permission-levels.ts";
+
+test("registers system settings management as an assignable permission", () => {
+  expect(PERMISSIONS.system.settingsManage).toBe("system:settings:manage");
+  expect(isValidPermissionKey("system:settings:manage")).toBe(true);
+  expect(getAllPermissionKeys()).toContain("system:settings:manage");
+  expect(getAllPermissions()).toContainEqual(expect.objectContaining({
+    key: "system:settings:manage", module: "system",
+  }));
+  expect(permissionPrerequisites(PERMISSIONS.system.settingsManage)).toEqual([]);
+  expect(permissionLevel(PERMISSIONS.system.settingsManage)).toBe("full");
+});
 
 test("wo-single-approval: amend and publish keys per category; order no longer covers amend (BR7, BR16)", () => {
   const all = getAllPermissions();
