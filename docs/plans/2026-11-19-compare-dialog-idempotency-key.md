@@ -49,10 +49,23 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| probe | T1 | claude:opus | e98ada312 (scratch worktree) | `bunx vitest run --config vitest.ui.config.ts <test file> -t reopen` | 0 | 2 passed; without the `open` reset 1 failed; without both resets 2 failed |
+| reviewer probe | – | codex:gpt-6-luna medium (0.169.0) | e98ada312 (scratch worktree) | `codex exec -s read-only` reviewer probe (transports.md §4) | 0 | write and `git log --output` refused (`Operation not permitted`), no file left |
+| execute | T1 | claude:sonnet | b52510936 → fb80cd886 | `bun run --cwd apps/web test:ui <test file>` | 0 | 37 passed (37) |
+| verify | T1 | claude:sonnet | fb80cd886 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | conventions 0 error 3 warn (other files); arch 10 passed; tsc clean; logic 2998 passed. First two runs failed on missing Prisma client and `apps/api/dist` (L024) |
+| security | T1 | claude:opus | fb80cd886 | `bun run check:security -- --base e98ada312 --head HEAD` | 0 | `security-quality: PASS (2 changed files, 0 security scope(s))` |
+| self-review FE | T1 | claude:opus | fb80cd886 | diff read | – | test-only; asserts the wire body, not internals |
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: The compare dialog had no UI test for a new `idempotency_key` after a success or a reopen (issue #358, PR #355 review S11-F1).
+Root cause: No code defect. The test file mounted the dialog once only. `resetKey()` already runs on success and on open — evidence: `apps/web/src/features/purchase/po/candidates/use.candidates.ts:73-75`, `:84`; probe and mutation check in the Ledger.
+Fix: Two UI tests in `rm-supplier-compare-dialog.test.tsx` (fb80cd886). No production source changed.
+Test: "a success, a close, and a reopen send the next add with a new key (FS10)" and "a failed add, a close, and a reopen send the same payload with a new key (FS10)" — pass on the unchanged code; fail when the resets are removed (mutation check, Ledger row `probe`).
+Verification: test file 37 passed; web gate exit 0 (tsc clean, logic 2998 passed); security scan PASS. The full gate follows in `branch-finish` §2.
+Security: none — checked: the diff adds test code only; fixtures hold no secrets or personal data; no production source, route, token, or request path changed; `check:security` reports 0 security scopes.
+Review: PENDING
+Related risks: Only this dialog calls `useActionAddRmCandidateToPo`. Its two parents (`candidates-list.tsx`, `ready-work-order-section.tsx`) drive `open`; the tests drive `open` by rerender, not through a parent.
 
 QA report: n/a — solo mode, test-only change
 
