@@ -118,7 +118,8 @@ export function PurchaseOrderEditor({
     ), [warehouseQuery.data, fgWarehouseQuery.data, allPaired]);
     const warehouseOptions = withInactiveDestination(
         activeWarehouseOptions,
-        form.watch("destination_warehouse_slug") ?? "",
+        // The saved warehouse stays listed after another one is picked, so the buyer can go back to it.
+        initial?.destination_warehouse?.slug ?? form.watch("destination_warehouse_slug") ?? "",
         initial?.destination_warehouse,
         !warehouseQuery.isLoading && !warehouseQuery.isError && !fgWarehouseQuery.isLoading && !fgWarehouseQuery.isError,
     );
@@ -252,7 +253,9 @@ export function PurchaseOrderEditor({
         // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
         setIncompleteKeys([...new Set(withoutField)]);
     }, [form]);
-    useClearWarehouseError(form);
+    const rejectedWarehouse = initial?.destination_warehouse && (initial.completeness_missing ?? []).includes("destination_warehouse")
+        ? { slug: initial.destination_warehouse.slug, message: incompleteKeyMessage("destination_warehouse", { destinationWarehouseChosen: true }) } : null;
+    useClearWarehouseError(form, rejectedWarehouse);
     const missingKey = (initial?.completeness_missing ?? []).join("|");
     useEffect(() => {
         // The messages follow the server list: a reload that brings a complete PO empties it and clears them (w6b F1).

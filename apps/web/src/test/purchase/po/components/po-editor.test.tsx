@@ -725,6 +725,25 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByRole("combobox", { name: /^gudang tujuan$/i }).getAttribute("aria-invalid")).not.toBe("true");
     });
 
+    test("R3-F2: going back to the rejected warehouse brings the server error back", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: { slug: "qa-gudang-temp", name: "QA Gudang Temp" },
+            completeness_missing: ["destination_warehouse"],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        const field = () => screen.getByRole("combobox", { name: /^gudang tujuan$/i });
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
+        fireEvent.click(field());
+        fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).not.toBe("true"));
+        fireEvent.click(field());
+        fireEvent.click(await screen.findByRole("option", { name: /QA Gudang Temp/i }));
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
+        expect(screen.getByText(/Gudang tujuan tidak tersedia/)).toBeDefined();
+    });
+
     test("R2-F2: an active FG warehouse excluded by the pairing rule is not called inactive", async () => {
         const initial = {
             ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),

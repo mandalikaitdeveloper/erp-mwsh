@@ -69,7 +69,9 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     // After a stale-revision conflict the rejected revision stays unconfirmable until a different revision loads. A failed or
     // unchanged reload leaves the old revision in the cache, so it is never labelled as the current mode.
     const waitingForNewRevision = rejectedRevision !== null && (current === undefined || current.revision === rejectedRevision);
-    const policyReloadFailed = (waitingForNewRevision || (policyQuery.isError && current !== undefined)) && !policyQuery.isFetching;
+    // An errored query keeps the action hidden during its retry too: the cached revision stays unconfirmable until a refetch succeeds.
+    const policyErrored = policyQuery.isError && current !== undefined;
+    const policyReloadFailed = (waitingForNewRevision && !policyQuery.isFetching) || policyErrored;
 
     const submit = () => {
         if (confirmed === null) return;
@@ -176,7 +178,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         Batal
                     </Button>
                     {(policyLoadFailed || policyReloadFailed) && (
-                        <Button size="sm" onClick={() => void policyQuery.refetch()}>Coba lagi</Button>
+                        <Button size="sm" disabled={policyQuery.isFetching} onClick={() => void policyQuery.refetch()}>{policyQuery.isFetching ? "Memuat ulang..." : "Coba lagi"}</Button>
                     )}
                     {!blockedByPublishKey && !policyLoadFailed && !policyReloadFailed && (
                         <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>

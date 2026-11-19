@@ -242,3 +242,22 @@ describe("a failed policy refetch after a revision was confirmed (R2-F1)", () =>
         expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
 });
+
+describe("a retry of a failed policy refetch (R3-F1)", () => {
+    test("keeps the action hidden while the retry is pending and restores it after success", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        policyMock.mockResolvedValueOnce(ENABLED_3);
+        detailMock.mockResolvedValue(po());
+        render(<SubmitDialog open onOpenChange={vi.fn()} po={po()} />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+        expect(await screen.findByRole("button", { name: "Ajukan approval" })).toBeDefined();
+        policyMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL" }));
+        await client.refetchQueries({ queryKey: poQueries.approvalPolicy().queryKey });
+        let release!: (value: typeof ENABLED_3) => void;
+        policyMock.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+        fireEvent.click(await screen.findByRole("button", { name: "Coba lagi" }));
+        expect(await screen.findByRole("button", { name: "Memuat ulang..." })).toHaveProperty("disabled", true);
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        release(ENABLED_3);
+        expect(await screen.findByRole("button", { name: "Ajukan approval" })).toHaveProperty("disabled", false);
+    });
+});
