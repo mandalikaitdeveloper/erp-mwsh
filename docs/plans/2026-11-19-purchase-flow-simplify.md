@@ -178,3 +178,4 @@ DESIGN review is APPROVED at `af8066f7f`.
 | hand-off | Q1 | Codex coordinator | `d8319efdc` | Send confirmed browser defect to the FE owner | READY | Message `msg_fa09e3ca81b0` to layout dispatch `ctx_efcc111ac2de`. Retest with native browser events after the correction. |
 | task | O7 layout and Q1 correction | Claude Sonnet Medium | `37e618ea5` → `a658bf7a0` | Web gate, full UI, greps, strict parity, and track security | PASS | 2,917 logic and 2,073 UI pass. Code correction for native Chrome submit remains subject to QA retest. |
 | review-CODE branch | O7 r4 | AGY / Gemini Hydrogen High | `a658bf7a0` | Layout and wizard save gate delta | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r4.md). |
+| launch | Q1 and layout retest | Codex QA | `a9c9f7bb1` | Real-browser wizard save and desktop/mobile layout | READY | Dispatch `ctx_18f5bd83aa01`, task `task_5a5c844bf6ec`. |
