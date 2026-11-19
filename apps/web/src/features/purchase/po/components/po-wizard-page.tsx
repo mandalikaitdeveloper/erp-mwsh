@@ -7,6 +7,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderCapabilityGuard } from "../po-capability-guard";
 import type { PurchaseOrderCategory } from "../po-permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import { usePurchaseOrderDetail } from "../use.po";
 import { useUnsavedChangesGuard } from "../use.po-unsaved-guard";
 import { PurchaseOrderEditor } from "./form/po-editor";
@@ -16,7 +17,9 @@ import { wizardStepForIncompleteKey, wizardStepFromSearch, type PurchaseOrderWiz
  * Page of the draft wizard, for both entries: a saved draft (a WO allocation or an edit) by `slug`, or a manual draft
  * in `category`. A WO allocation is saved as a draft before this page opens, so the wizard always starts from a persisted version.
  */
-export function PurchaseOrderWizardPage({ slug, category, step }: { slug?: string; category?: PurchaseOrderCategory; step?: string }) {
+type PurchaseOrderWizardPageProps = { slug?: string; category?: PurchaseOrderCategory; step?: string };
+
+export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderWizardPageProps) {
     usePageTitle("Draf PO");
     const detail = usePurchaseOrderDetail(slug ?? null);
     if (slug === undefined) {
@@ -49,7 +52,9 @@ export function PurchaseOrderWizardPage({ slug, category, step }: { slug?: strin
     );
 }
 
-function WizardBody({ initial, category, step }: { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; step?: string | undefined }) {
+type WizardBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; step?: string | undefined };
+
+function WizardBody({ initial, category, step }: WizardBodyProps) {
     const navigate = useNavigate();
     const [current, setCurrent] = useState<PurchaseOrderWizardStep>(() => {
         const firstGap = initial?.completeness_missing?.[0];
@@ -73,6 +78,7 @@ function WizardBody({ initial, category, step }: { initial?: ResponsePurchaseOrd
             <div className="space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight text-primary">Draf PO</h1>
                 <p className="text-sm text-muted-foreground">{fromWo ? "Dari WO" : "Manual"}</p>
+                <p className="text-sm font-semibold text-foreground">Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</p>
             </div>
             <PurchaseOrderEditor
                 initial={initial}

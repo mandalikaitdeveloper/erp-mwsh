@@ -71,6 +71,12 @@ describe("draft edit route /purchase/po/$slug/edit", () => {
 
     it("needs a PO read, and the page checks the draft capability of the real category", () => {
         expect(EditRoute.options.beforeLoad?.(context([PERMISSIONS.purchase.localRead]) as never)).toBe(true);
-        expect(() => EditRoute.options.beforeLoad?.(context([PERMISSIONS.supplier.read]) as never)).toThrow();
+        try {
+            EditRoute.options.beforeLoad?.(context([PERMISSIONS.supplier.read]) as never);
+            expect.fail("Expected 403");
+        } catch (error) {
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 403 });
+        }
     });
 });

@@ -198,6 +198,18 @@ describe("tabs and legacy links (AC25, AC26)", () => {
     });
 });
 
+describe("per-item empty state", () => {
+    test("names the status in Indonesian, not as an enum value", () => {
+        renderList({ status: "RECEIVED" });
+        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+        expect(screen.getByText("Belum ada item PO berstatus Diterima")).toBeDefined();
+        cleanup();
+        renderList({ status: "PARTIALLY_RECEIVED" });
+        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+        expect(screen.getByText("Belum ada item PO berstatus Sebagian Diterima")).toBeDefined();
+    });
+});
+
 describe("per-item view", () => {
     test("exists for Terbuka, Selesai and Dibatalkan only, and its feed carries no page or take", () => {
         renderList({ scope: "open" });
@@ -307,6 +319,36 @@ describe("opening the wizard (AC1, AC19)", () => {
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
         await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "LOCAL" } }));
+    });
+
+    test("with several draft categories and Semua kategori, the buyer picks the category before the wizard opens", async () => {
+        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite]) heldPermissions.add(permission);
+        renderList({});
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        expect(await screen.findByRole("dialog", { name: "Pilih kategori PO" })).toBeDefined();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Impor" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "IMPORT" } });
+    });
+
+    test("a filter on a category the user may only read does not pick another one silently", async () => {
+        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite]) heldPermissions.add(permission);
+        renderList({ category: "IMPORT" });
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        expect(await screen.findByRole("dialog", { name: "Pilih kategori PO" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Impor" })).toBeNull();
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    test("the one draft category is used without a question when there is only one", async () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({});
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "LOCAL" } }));
+        expect(screen.queryByRole("dialog", { name: "Pilih kategori PO" })).toBeNull();
     });
 
     test("Buat PO Manual uses the selected category when the user can draft in it", async () => {

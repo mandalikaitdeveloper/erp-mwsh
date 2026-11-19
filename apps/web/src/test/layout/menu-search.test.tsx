@@ -230,10 +230,19 @@ describe("menu search dialog", () => {
     it("supports ArrowDown, ArrowUp, and Enter without navigating before selection", async () => {
         render(<SearchFixture />);
         const { input } = await openSearch();
-        search(input, "pesanan pembelian");
-        await waitFor(() => expect(screen.getByRole("option", { name: "Pesanan Pembelian Purchasing" }).getAttribute("aria-selected")).toBe("true"));
+        // "po" matches Pesanan Pembelian and Jenis Biaya PO: two options, so both arrow keys have somewhere to go.
+        search(input, "po");
+        await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThanOrEqual(2));
+        const options = () => screen.getAllByRole("option");
+        const selected = () => options().map((option) => option.getAttribute("aria-selected"));
+        expect(selected()[0]).toBe("true");
+        expect(options()[1]?.textContent).toContain("Pesanan Pembelian");
         fireEvent.keyDown(input, { key: "ArrowDown" });
+        expect(selected()[1]).toBe("true");
+        expect(selected()[0]).toBe("false");
         fireEvent.keyDown(input, { key: "ArrowUp" });
+        expect(selected()[0]).toBe("true");
+        fireEvent.keyDown(input, { key: "ArrowDown" });
         expect(mocks.navigate).not.toHaveBeenCalled();
         fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/purchase/po", search: undefined });

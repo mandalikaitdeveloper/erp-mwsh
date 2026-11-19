@@ -35,6 +35,11 @@ describe("Pengaturan System route guard (BR16, S05)", () => {
         }
     });
 
+    it("does not redirect before the user is loaded (session bootstrap, FQ04)", () => {
+        const store = createStore();
+        expect(() => SystemSettingsRoute.options.beforeLoad?.({ context: { store } } as never)).not.toThrow();
+    });
+
     it("keeps the super admin bypass", () => {
         expect(() => SystemSettingsRoute.options.beforeLoad?.(context(user([], { is_system: true })))).not.toThrow();
     });

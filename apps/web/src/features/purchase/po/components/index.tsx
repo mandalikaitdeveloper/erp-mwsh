@@ -11,6 +11,7 @@ import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type 
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
+import { PoManualCategoryDialog } from "./po-manual-category-dialog";
 import { ReadyWorkOrderSection } from "../candidates/components/ready-work-order-section";
 import {
     DropdownMenu,
@@ -115,9 +116,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
     const itemView = lineStatus !== null && viewMode === "item";
-    const manualCategory = (category !== undefined && draftCategories.some((option) => option.value === category)
-        ? category
-        : draftCategories[0]?.value);
+    // A concrete filter the user can draft in decides the category. Otherwise the buyer names it; with only one choice there is nothing to ask.
+    const filterDraftCategory = category !== undefined && draftCategories.some((option) => option.value === category) ? category : undefined;
+    const [pickingCategory, setPickingCategory] = useState(false);
 
     // Focus a section of the Draf & WO tab. From another tab, return to it first and focus once it is shown.
     const [pendingFocus, setPendingFocus] = useState<string | null>(null);
@@ -144,8 +145,13 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
     // A WO is saved as a draft before this point, so the wizard always opens a persisted draft with its current version.
     const openDraft = (po: ResponsePurchaseOrderDTO) => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug } });
+    const openManual = (target: PurchaseOrderCategory) => void navigate({ to: "/purchase/po/new", search: { category: target } });
     const createManual = () => {
-        if (manualCategory !== undefined) void navigate({ to: "/purchase/po/new", search: { category: manualCategory } });
+        // No filter and one choice: nothing to ask. A filter the user cannot draft in never decides the category.
+        const only = category === undefined && draftCategories.length === 1 ? draftCategories[0]?.value : undefined;
+        const target = filterDraftCategory ?? only;
+        if (target !== undefined) openManual(target);
+        else setPickingCategory(true);
     };
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
 
@@ -233,6 +239,12 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                 </Card>
             )}
 
+            <PoManualCategoryDialog
+                open={pickingCategory}
+                onOpenChange={setPickingCategory}
+                categories={draftCategories}
+                onPick={(picked) => { setPickingCategory(false); openManual(picked); }}
+            />
         </div>
     );
 }

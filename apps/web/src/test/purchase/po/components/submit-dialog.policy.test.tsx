@@ -118,6 +118,16 @@ describe("a mode change after the buyer opened the action (BR19)", () => {
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
         expect(submitMock).toHaveBeenCalledTimes(1);
+        // The mode notice must not ask for a confirmation that this buyer cannot give.
+        expect(screen.queryByText(/Konfirmasi lagi untuk melanjutkan/)).toBeNull();
+    });
+
+    test("a buyer who can confirm the refreshed action is asked to confirm it", async () => {
+        policyMock.mockResolvedValueOnce(ENABLED_3).mockResolvedValue(DISABLED_4);
+        submitMock.mockRejectedValueOnce(STALE);
+        renderDialog();
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
+        expect(await screen.findByText(/Konfirmasi lagi untuk melanjutkan/)).toBeDefined();
     });
 
     test("an ordinary version conflict is not a mode change: no mode notice", async () => {

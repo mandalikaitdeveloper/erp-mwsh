@@ -26,6 +26,13 @@ import {
     type ApprovalPolicyFormValues,
 } from "../approval-policy-form.schema";
 
+// The wire field `po_approval_enabled` is the form control `mode`.
+// A path with no control of its own (such as the revision) shows in the form message, not on a hidden field.
+const policyFieldPath = (path: string | Array<string | number>): "mode" | "reason" | "root.server" => {
+    const field = Array.isArray(path) ? path.join(".") : path;
+    return field === "po_approval_enabled" ? "mode" : field === "reason" ? "reason" : "root.server";
+};
+
 const MODE_OPTIONS = APPROVAL_MODE_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
 
 /** Pengaturan System: the saved "Persetujuan PO" mode, and a form that changes it with a required reason. */
@@ -58,7 +65,9 @@ export function ApprovalPolicyPage() {
     );
 }
 
-function ApprovalPolicyForm({ policy, refreshing }: { policy: ResponsePurchaseApprovalPolicyDTO; refreshing: boolean }) {
+type ApprovalPolicyFormProps = { policy: ResponsePurchaseApprovalPolicyDTO; refreshing: boolean };
+
+function ApprovalPolicyForm({ policy, refreshing }: ApprovalPolicyFormProps) {
     const update = useFormPurchaseApprovalPolicy();
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
@@ -82,7 +91,7 @@ function ApprovalPolicyForm({ policy, refreshing }: { policy: ResponsePurchaseAp
                 setConflict(true);
                 return;
             }
-            const handled = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => setError({ message }) });
+            const handled = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => setError({ message }), mapPath: policyFieldPath });
             if (!handled) setError({ message: error instanceof Error && error.message ? error.message : "Gagal menyimpan pengaturan" });
         }
     };
@@ -90,6 +99,12 @@ function ApprovalPolicyForm({ policy, refreshing }: { policy: ResponsePurchaseAp
     return (
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <p className="text-sm font-semibold text-foreground">Mode saat ini: {approvalModeLabel(policy.po_approval_enabled)}</p>
+            {form.formState.errors.root?.server?.message && (
+                <Alert variant="destructive" className="py-2.5">
+                    <AlertCircle className="size-4" aria-hidden />
+                    <AlertDescription className="text-xs">{form.formState.errors.root.server.message}</AlertDescription>
+                </Alert>
+            )}
             {conflict && (
                 <Alert variant="destructive" className="py-2.5">
                     <AlertCircle className="size-4" aria-hidden />

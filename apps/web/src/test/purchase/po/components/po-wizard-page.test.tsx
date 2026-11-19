@@ -84,6 +84,13 @@ describe("manual entry", () => {
         expect(editorProps.initial).toBeUndefined();
         expect(editorProps.category).toBe("LOCAL");
         expect(screen.getByText("Manual")).toBeDefined();
+        expect(screen.getByText("Kategori: Lokal")).toBeDefined();
+    });
+
+    test("names the category of a saved draft too", () => {
+        detailState = { data: draft({ category: "IMPORT" }), isLoading: false, isError: false };
+        render(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(screen.getByText("Kategori: Impor")).toBeDefined();
     });
 });
 

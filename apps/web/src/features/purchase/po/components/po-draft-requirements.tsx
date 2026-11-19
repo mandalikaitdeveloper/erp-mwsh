@@ -7,7 +7,9 @@ import { wizardStepForIncompleteKey } from "./form/po-wizard-steps";
  * What a draft still lacks before it can be published (BR21), from the server's `completeness_missing`.
  * Each gap links to the wizard step that owns it, when the viewer may edit the draft. UX only: the server gate decides at submit.
  */
-export function PoDraftRequirements({ po, canEdit }: { po: ResponsePurchaseOrderDTO; canEdit: boolean }) {
+type PoDraftRequirementsProps = { po: ResponsePurchaseOrderDTO; canEdit: boolean };
+
+export function PoDraftRequirements({ po, canEdit }: PoDraftRequirementsProps) {
     const missing = [...new Set(po.completeness_missing ?? [])];
     if (po.status !== "DRAFT" || missing.length === 0) return null;
     return (

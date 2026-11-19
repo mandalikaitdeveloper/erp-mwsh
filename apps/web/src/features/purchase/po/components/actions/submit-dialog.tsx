@@ -123,7 +123,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     <Alert role="status" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">
-                            Pengaturan persetujuan PO berubah. Aksi sekarang: {actionLabel}. Konfirmasi lagi untuk melanjutkan.
+                            Pengaturan persetujuan PO berubah. Aksi sekarang: {actionLabel}.{blockedByPublishKey ? "" : " Konfirmasi lagi untuk melanjutkan."}
                         </AlertDescription>
                     </Alert>
                 )}

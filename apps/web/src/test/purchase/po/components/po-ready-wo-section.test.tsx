@@ -109,8 +109,8 @@ describe("WO paging on the server", () => {
     });
 
     test("a new period resets the page", () => {
-        renderSection({ wo_page: 3 });
-        fireEvent.click(screen.getByRole("button", { name: /November|Pilih bulan|Oktober/i }));
+        renderSection({ wo_page: 3, wo_month: 11, wo_year: 2026 });
+        fireEvent.click(screen.getByRole("button", { name: /November 2026/i }));
         fireEvent.click(screen.getByRole("button", { name: /^Mei$|^Mei / }));
         expect(patch).toHaveBeenCalledWith(expect.objectContaining({ wo_month: 5, wo_page: undefined }));
     });

@@ -22,11 +22,13 @@ const CATEGORY_LABELS = { FRAGRANCE: "Fragrance", IMPORT: "Impor", LOCAL: "Lokal
  * "WO Siap Dibeli": approved WOs with remaining quantity, paged on the server. Category, period, search and page
  * come from the URL. Choosing a supplier saves the allocation as a draft first, then hands that draft to the page.
  */
-export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
+type ReadyWorkOrderSectionProps = {
     search: PurchaseOrderListSearchDTO;
     onPatch: (patch: Partial<PurchaseOrderListSearchDTO>) => void;
     onDraftReady: (po: ResponsePurchaseOrderDTO) => void;
-}) {
+};
+
+export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWorkOrderSectionProps) {
     const { hasAll } = usePermissions();
     const query = readyWorkOrderQuery(search);
     const { data, isLoading, isError, isFetching, refetch } = useReadyWorkOrders(query);

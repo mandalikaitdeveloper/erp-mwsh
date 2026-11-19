@@ -31,6 +31,7 @@ import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
 import { formatPoNumberLabel } from "../po-number-label";
+import { useArrivalSavedNotice } from "../use.po-arrival-notice";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
@@ -109,6 +110,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
+  const notifyArrivalSaved = useArrivalSavedNotice();
 
   // The server-derived category is a UX hint only; the backend rechecks the
   // Supplier's current classification when each mutation arrives.
@@ -312,7 +314,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         unpayTarget={unpayTarget}
         onUnpayTargetChange={setUnpayTarget}
       />
-      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} />
+      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} onCreated={notifyArrivalSaved} />
       {reversalTarget && (
         <ReversalDialog
           open

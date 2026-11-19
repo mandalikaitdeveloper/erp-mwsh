@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { toPurchaseOrderLineQuery, usePurchaseOrderInfinite, usePurchaseOrderLinesInfinite } from "../use.po";
 import { PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
@@ -17,13 +18,12 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
 
 const noop = () => undefined;
 
-export function PurchaseOrderInfiniteDocumentList({
-    query,
-    emptyTitle,
-}: {
+type PurchaseOrderInfiniteDocumentListProps = {
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
     emptyTitle: string;
-}) {
+};
+
+export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: PurchaseOrderInfiniteDocumentListProps) {
 
     const {
         data,
@@ -80,13 +80,12 @@ export function PurchaseOrderInfiniteDocumentList({
     );
 }
 
-export function PurchaseOrderInfiniteLineList({
-    status,
-    query,
-}: {
+type PurchaseOrderInfiniteLineListProps = {
     status: PurchaseOrderLineStatus;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
-}) {
+};
+
+export function PurchaseOrderInfiniteLineList({ status, query }: PurchaseOrderInfiniteLineListProps) {
     const lineQuery = withoutPaging(toPurchaseOrderLineQuery(query, status));
 
     const {
@@ -107,7 +106,7 @@ export function PurchaseOrderInfiniteLineList({
     if (rows.length === 0) {
         return (
             <PurchaseOrderEmptyState
-                title={`Belum ada item PO berstatus ${status}`}
+                title={`Belum ada item PO berstatus ${purchaseOrderStatusLabel(status)}`}
                 hint="Sesuaikan filter atau pencarian."
             />
         );
