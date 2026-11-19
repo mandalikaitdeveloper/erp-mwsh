@@ -114,3 +114,4 @@ DESIGN review is APPROVED at `af8066f7f`.
 | review-DESIGN | r1 | AGY / Gemini Hydrogen High | `4322e9558` | Read-only bundled DESIGN review | REVISE, 2 high and 5 medium | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-design-r1.md) |
 | review-DESIGN | r2 | AGY / Gemini Hydrogen High | `af8066f7f` | Read-only DESIGN delta review | APPROVED, no open high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-design-r2.md) |
 | review-PLAN | r1 | AGY / Gemini Hydrogen High | `e41a7b6c4` | Read-only bundled PLAN review | REVISE, 2 high and 1 medium | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-plan-r1.md) |
+| review-PLAN | r2 | AGY / Gemini Hydrogen High | `a38876d85` | Read-only PLAN delta review | APPROVED, no open high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-plan-r2.md) |
