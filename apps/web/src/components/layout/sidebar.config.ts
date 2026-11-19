@@ -41,7 +41,6 @@ import {
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { TRACKING_REQUIRED_ALL } from "@/features/purchase/tracking/tracking-access";
-import { purchaseOrderActiveOn } from "@/features/purchase/po/po-navigation";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
 
