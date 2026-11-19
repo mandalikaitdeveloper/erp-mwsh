@@ -150,6 +150,25 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r3.md` at coord
 | Readiness fault assertion accepts any error | Fixed: the error must name the injected relation (`purchase_tracking_holder_fault_table`) and no write starts. |
 | Evidence overstates DTO assertions and closure of ARC work | Fixed: the DTO wording above says representative checks; ARC T18 stays pending. |
 
+## CODE round 5 (BE) dispositions
+
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r5.md` at coordinator commit `1852e9274`. Reviewed head `901fb84db`'s parent line `e0b57325a`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
+
+| Finding | Result |
+|---|---|
+| Reader identity still depends on the timing of other sessions | Fixed in test code only. The test installs a test-local wrapper around the real `prisma.$transaction` (`Object.defineProperty`, not a module mock). The wrapper counts reader transactions at call time and runs `SELECT pg_backend_pid()` inside the exact reader callback, so the pid comes from the reader itself. The holder lock, the RepeatableRead isolation, the real queries and the assertions are unchanged: the reader must be blocked by the holder's pid, wait on a `Lock` event and run the expected child query. The wrapper is restored in `finally`. **Constraint found:** the Prisma client is a composite proxy and its own-property descriptor has no value, so restore puts the captured original function back. Restoring from the descriptor left `$transaction` undefined (two failed attempts, `01570cc0e` and `901fb84db`, fixed in `f0f1328a2`). |
+| Multi-reader negative case can pass without both readers reaching the lock | Fixed. The negative control is deterministic: a read that opens two transactions fails before any waiting with the exact message `expected exactly one reader transaction, the read started 2`. The count is taken synchronously at call time. The test awaits every started read before the fixture cleanup runs. A second test proves the wrapper is restored (identity and a working transaction) after a successful read and after a failed identification. |
+| Final clean-head scan output needs a traceable report | Fixed. The report is saved outside the scanned commit: `/tmp/purchase-tracking/be-r5/scan.txt` (full base, full head, command, `git status --short`, output, exit). The closing report names it. |
+| Several changed suites have only pre-commit evidence | Fixed. All affected suites ran in one serial invocation on the committed clean source `b51d168ef9cf33de14c231673fcb1c898c486973`: exit 0, 142 pass, 0 fail, 791 expect() calls, 7 files (`/tmp/purchase-tracking/be-r5/suites.txt`). Standalone typecheck on the same source: exit 0 (`/tmp/purchase-tracking/be-r5/typecheck.txt`). |
+
+### Verification record (R5)
+
+| Check | Source | Result |
+|---|---|---|
+| `NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'` on `tracking.read.snapshot`, `tracking.write`, `tracking.routes.limits`, `tracking.routes`, `tracking.read`, `tracking.rpc.types` and `middleware/request.logger` tests | `b51d168ef9cf33de14c231673fcb1c898c486973`, committed, worktree clean | exit 0, 142 pass, 0 fail, 791 expect() calls, 13.86 s |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` | same | exit 0, no output |
+| Full API gate | not repeated by instruction | the R5 change is one test file |
+
 ## CODE round 4 (BE) dispositions
 
 Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r4.md` at coordinator commit `575c52cee`. Reviewed head `e0b57325ae8dd7cf23914c255fb7feb62f911600`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
