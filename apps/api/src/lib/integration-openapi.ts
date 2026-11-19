@@ -4,7 +4,11 @@ import {
     INTEGRATION_FG_PAGE_MAX_TAKE, ResponseIntegrationFGFilterOptionsSchema, ResponseIntegrationFGPageRowSchema,
     ResponseIntegrationFGSchema,
 } from "@erp/shared/integration/catalog/fg/fg.schema";
-import { FG_STATUS, GENDER, WAREHOUSE_TYPE } from "@erp/shared/enums";
+import { FG_STATUS, GENDER, OUTLET_TYPE, WAREHOUSE_TYPE } from "@erp/shared/enums";
+import {
+    INTEGRATION_OUTLET_PAGE_MAX_TAKE, INTEGRATION_OUTLET_SORT_KEYS, ResponseIntegrationOutletDetailSchema,
+    ResponseIntegrationOutletPageRowSchema, ResponseIntegrationOutletSupplierSchema,
+} from "@erp/shared/integration/outlet/outlet.schema";
 import {
     INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, ResponseIntegrationWarehouseDetailSchema,
     ResponseIntegrationWarehouseOutletSchema, ResponseIntegrationWarehousePageRowSchema,
@@ -167,6 +171,33 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         type: "Tipe outlet.",
         priority: "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya.",
     },
+    IntegrationOutletPageRow: {
+        slug: "ID stabil outlet. Pakai sebagai kunci baris. Nilai tidak berubah bila nama atau code berubah.",
+        code: "Code outlet saat ini. Pakai code ini di path detail outlet.",
+        name: "Nama outlet.",
+        type: "Tipe outlet: RETAIL, ONLINE, atau POPUP.",
+        phone: "Nomor telepon outlet. Null bila nomor tidak ada.",
+        updated_at: "Waktu perubahan terakhir outlet.",
+        suppliers: "Gudang aktif yang menyuplai outlet ini, urut priority naik, lalu nama gudang, lalu slug gudang. Maksimal 100.",
+    },
+    IntegrationOutletDetail: {
+        slug: "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah.",
+        code: "Code outlet saat ini.",
+        name: "Nama outlet.",
+        type: "Tipe outlet: RETAIL, ONLINE, atau POPUP.",
+        phone: "Nomor telepon outlet. Null bila nomor tidak ada.",
+        address: "Alamat outlet. Null bila alamat tidak ada.",
+        latitude: "Koordinat lintang. Null bila koordinat tidak ada.",
+        longitude: "Koordinat bujur. Null bila koordinat tidak ada.",
+        created_at: "Waktu ERP membuat outlet.",
+        updated_at: "Waktu perubahan terakhir outlet.",
+        suppliers: "Gudang aktif yang menyuplai outlet ini, urut priority naik, lalu nama gudang, lalu slug gudang. Maksimal 100.",
+    },
+    IntegrationOutletSupplier: {
+        slug: "ID stabil gudang. Nilai tidak berubah bila nama berubah.",
+        name: "Nama gudang.",
+        priority: "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya.",
+    },
     IntegrationStockDocumentResult: {
         document_id: "document_id dari request.",
         status: "applied: ERP menerapkan dokumen sekarang. replayed: ERP sudah menerapkan dokumen ini sebelumnya.",
@@ -189,6 +220,12 @@ const purchaseOrderItemSchema = (): JsonSchema => {
 const withOutletsRef = (schema: JsonSchema): JsonSchema => {
     const properties = schema.properties as Record<string, JsonSchema>;
     return { ...schema, properties: { ...properties, outlets: { ...properties.outlets, items: ref("IntegrationWarehouseOutlet") } } };
+};
+
+// The suppliers become their own component, like the supplied outlets.
+const withSuppliersRef = (schema: JsonSchema): JsonSchema => {
+    const properties = schema.properties as Record<string, JsonSchema>;
+    return { ...schema, properties: { ...properties, suppliers: { ...properties.suppliers, items: ref("IntegrationOutletSupplier") } } };
 };
 
 const withFieldDescriptions = (name: string, schema: JsonSchema): JsonSchema => {
@@ -361,6 +398,61 @@ const getWarehouseOperation = {
     },
 };
 
+const OUTLET_PAGE_PARAMETERS = [
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "take", in: "query", required: false, description: "Jumlah outlet per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_OUTLET_PAGE_MAX_TAKE, default: 25 } },
+    { name: "search", in: "query", required: false, description: "Cari teks di name atau code. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
+    { name: "type", in: "query", required: false, description: "Tipe outlet. Nilai harus sama persis.", schema: { type: "string", enum: [...OUTLET_TYPE] } },
+    { name: "sortBy", in: "query", required: false, description: "Kolom urut. Outlet dengan nilai sama diurut slug naik.", schema: { type: "string", enum: [...INTEGRATION_OUTLET_SORT_KEYS], default: "updated_at" } },
+    { name: "sortOrder", in: "query", required: false, description: "Arah urut.", schema: { type: "string", enum: ["asc", "desc"], default: "desc" } },
+];
+
+const outletPageData = {
+    type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
+    description: "Satu halaman outlet aktif. Outlet yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+    properties: {
+        items: { type: "array", maxItems: INTEGRATION_OUTLET_PAGE_MAX_TAKE, items: ref("IntegrationOutletPageRow") },
+        total: { type: "integer", minimum: 0, maximum: 2147483647, description: "Jumlah semua outlet yang cocok dengan filter, di semua halaman." },
+        page: { type: "integer", minimum: 1, maximum: 2147483647, description: "Nomor halaman dari request." },
+        take: { type: "integer", minimum: 1, maximum: INTEGRATION_OUTLET_PAGE_MAX_TAKE, description: "Jumlah outlet per halaman dari request." },
+    },
+};
+
+const listOutletsOperation = {
+    operationId: "listOutlets",
+    summary: "Halaman outlet dengan filter",
+    description: "Halaman outlet aktif untuk tampilan daftar, dengan gudang aktif yang menyuplai tiap outlet. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:outlet:read.",
+    tags: ["outlet"],
+    parameters: OUTLET_PAGE_PARAMETERS,
+    responses: {
+        "200": successResponse(outletPageData),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details."),
+        "429": ERROR_429,
+    },
+};
+
+const getOutletOperation = {
+    operationId: "getOutlet",
+    summary: "Detail outlet",
+    description: "Satu outlet aktif menurut code, dengan gudang aktif yang menyuplai. Endpoint ini butuh scope integration:outlet:read.",
+    tags: ["outlet"],
+    parameters: [
+        { name: "code", in: "path", required: true, description: "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
+    ],
+    responses: {
+        "200": successResponse(ref("IntegrationOutletDetail")),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "404": errorResponse("NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu."),
+        "422": errorResponse("VALIDATION_ERROR. Code kosong atau lebih dari 50 karakter. Lihat details."),
+        "429": ERROR_429,
+    },
+};
+
 const OUTLET_STOCK_PARAMETERS = [
     { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
     { name: "fg_codes", in: "query", required: false, description: "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.", schema: { type: "string", maxLength: 1900 } },
@@ -485,6 +577,8 @@ export const buildIntegrationOpenApi = () => ({
         "/catalog/finished-goods/page": { get: fgPageOperation },
         "/catalog/finished-goods/filter-options": { get: fgFilterOptionsOperation },
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
+        "/outlets": { get: listOutletsOperation },
+        "/outlets/{code}": { get: getOutletOperation },
         "/outlets/{code}/stock": { get: outletStockOperation },
         "/purchase-orders": { get: listPurchaseOrdersOperation },
         "/purchase-orders/{po_number}": { get: getPurchaseOrderOperation },
@@ -499,6 +593,9 @@ export const buildIntegrationOpenApi = () => ({
             IntegrationFGPageRow: withFieldDescriptions("IntegrationFGPageRow", toSchema(ResponseIntegrationFGPageRowSchema)),
             IntegrationFGFilterOptions: withFieldDescriptions("IntegrationFGFilterOptions", toSchema(ResponseIntegrationFGFilterOptionsSchema)),
             IntegrationOutlet: withFieldDescriptions("IntegrationOutlet", toSchema(ResponseIntegrationOutletSchema)),
+            IntegrationOutletPageRow: withFieldDescriptions("IntegrationOutletPageRow", withSuppliersRef(toSchema(ResponseIntegrationOutletPageRowSchema))),
+            IntegrationOutletDetail: withFieldDescriptions("IntegrationOutletDetail", withSuppliersRef(toSchema(ResponseIntegrationOutletDetailSchema))),
+            IntegrationOutletSupplier: withFieldDescriptions("IntegrationOutletSupplier", toSchema(ResponseIntegrationOutletSupplierSchema)),
             IntegrationOutletStockOutlet: withFieldDescriptions("IntegrationOutletStockOutlet", toSchema(ResponseIntegrationOutletStockOutletSchema)),
             IntegrationOutletStockItem: withFieldDescriptions("IntegrationOutletStockItem", toSchema(ResponseIntegrationOutletStockItemSchema)),
             IntegrationStockDocument: withFieldDescriptions("IntegrationStockDocument", toSchema(RequestIntegrationStockDocumentSchema, "input")),

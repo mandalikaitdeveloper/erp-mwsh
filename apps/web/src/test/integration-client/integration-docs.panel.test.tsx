@@ -25,12 +25,14 @@ const headingOf = (path: string) => {
 };
 
 describe("integration docs panel with the generated OpenAPI document (plan N4, AC6)", () => {
-    test("the document lists every GET endpoint, the purchase order and warehouse endpoints included", () => {
+    test("the document lists every GET endpoint, the purchase order, warehouse, and outlet endpoints included", () => {
         expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
             ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
             ["listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow", "page"],
             ["listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions", "object"],
             ["listCatalogOutlets", "catalog", "IntegrationOutlet", "page"],
+            ["listOutlets", "outlet", "IntegrationOutletPageRow", "page"],
+            ["getOutlet", "outlet", "IntegrationOutletDetail", "object"],
             ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
             ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],
             ["getPurchaseOrder", "purchase-order", "IntegrationPurchaseOrder", "object"],
@@ -73,6 +75,21 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
         expect(headingOf("/warehouses").queryByText(NO_ACCESS)).toBeNull();
         expect(headingOf("/warehouses/{slug}").queryByText(NO_ACCESS)).toBeNull();
         expect(headingOf("/catalog/outlets").getByText(NO_ACCESS)).toBeTruthy();
+    });
+
+    test("both outlet endpoints show the outlet scope label, and only that scope clears the warning", () => {
+        renderEndpoints(["integration:catalog:read"]);
+        for (const path of ["/outlets", "/outlets/{code}"]) {
+            expect(headingOf(path).getByText("Outlet (baca)")).toBeTruthy();
+            expect(headingOf(path).getByText(NO_ACCESS)).toBeTruthy();
+        }
+    });
+
+    test("a client with integration:outlet:read sees no warning on the outlet endpoints", () => {
+        renderEndpoints(["integration:outlet:read"]);
+        expect(headingOf("/outlets").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/outlets/{code}").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/outlets/{code}/stock").getByText(NO_ACCESS)).toBeTruthy();
     });
 
     test("the outlet read scope has an Indonesian label, and the cURL sample names its list and detail reads", () => {
