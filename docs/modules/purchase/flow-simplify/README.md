@@ -1,0 +1,188 @@
+# Purchase — Work Order, Draft, and Issued PO
+
+Status: ready. Design pending.
+Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).
+
+## Problem and impact
+
+Purchasing staff need to follow material requirements from Work Order (WO) to draft and issued Purchase Order (PO). The user reported friction across navigation, forms, and hand-offs. All Purchase forms need review. No specific high-friction field is confirmed.
+
+The success signal is a walkthrough of drafting from an approved WO, drafting manually, issuing a complete PO, and recording a delivery note. A buyer can identify the next task and see supplier remainder alongside QC progress. A user with the settings permission can change PO approval in “Pengaturan System.” The receiving team uses native QC Incoming after the Purchase hand-off.
+
+## Codebase findings
+
+- Exists: six category entries split between Draft and Purchase Order. QC Incoming has a separate sidebar group (`apps/web/src/components/layout/sidebar.config.ts:269-372`).
+- Exists: the draft list includes the approved WO needs card; the candidate routes separate WO approval from adding a WO to a draft (`apps/web/src/features/purchase/po/components/index.tsx:183`, `apps/api/src/modules/application/purchase/po/candidates/candidates.route.ts:43-66`).
+- Exists: WO sources GENERAL, PRODEV, and DISCONTINUE share the allocation model. Candidate conversion checks WO approval and matches drafts by supplier and currency (`apps/api/prisma/schema.prisma:30-58,906,1690`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:492-545`).
+- Exists: PO list, per-item list, draft create, and approval use the shared PO contract. Submit and approve share the completeness gate. The approval setting defaults to true; the deployment value is unverified (`apps/api/src/modules/application/purchase/po/po.route.ts:84-101`, `apps/api/src/modules/application/purchase/po/approval/approval.service.ts:24-42`, `apps/api/src/config/env.ts:92`, [approval rules](../wo-single-approval/README.md#business-rules)).
+- Exists: authorized approvers can decide legacy pending POs when approval is off. The sidebar hides the inbox after its pending-count query returns zero. It keeps the inbox visible during loading and failure (`apps/web/src/components/layout/sidebar.config.ts:785-801`, `apps/web/src/components/layout/use.navigation.ts:14-27`, [WO approval BR4 and BR9](../wo-single-approval/README.md#business-rules)).
+- Exists: the current PO settings endpoint is read-only. It exposes the environment flag. Submission reads the same flag inside its transaction (`apps/api/src/modules/application/purchase/po/settings/settings.route.ts:9-12`, `apps/api/src/modules/application/purchase/po/settings/settings.service.ts:6`, `apps/api/src/modules/application/purchase/po/approval/approval.service.ts:114-136`).
+- Exists: the existing `/settings` route opens the organizational structure page. Forecast has its own settings page, authorized update endpoint, and activity logging (`apps/web/src/app/(application)/settings/index.tsx:1-9`, `apps/web/src/components/layout/sidebar.config.ts:599-620`, `apps/api/src/modules/application/forecast/settings/settings.route.ts:39-44`, `apps/api/src/modules/application/forecast/settings/settings.controller.ts:42-46`).
+- Reuse: the PO list contract already includes a `PENDING_APPROVAL` status filter. The document list uses an infinite query and shows loading, error, and empty states (`packages/shared/src/purchase/po/po.schema.ts:268-269`, `apps/web/src/features/purchase/po/components/index.tsx:239-268`).
+- Not found: a general administration settings page or a runtime PO approval writer. The proposed page needs a controlled update path beyond the current read-only endpoint.
+- Exists: the PO action “Terima Barang” opens “Catat Kedatangan.” The arrival form asks for the delivery note (SJ), QC warehouse, and shipment quantities. “Terima Fisik” is a later action (`apps/web/src/features/purchase/po/components/po-detail-actions.tsx:149`, `apps/web/src/features/purchase/po/components/po-detail.tsx:311`, `apps/web/src/features/qc/incoming/components/incoming-create-dialog.tsx:104-138`, `apps/web/src/features/qc/incoming/components/incoming-detail.tsx:134-151`).
+- Reuse: PO detail already shows active arrivals, received quantities, count corrections, QC stock, and supplier remainder. It links to Incoming for users with read access (`apps/web/src/features/qc/incoming/components/po-qc-coverage.tsx:20-81`).
+- Reuse: server validation identifies missing PO fields. The PO editor has supplier-based defaults. The list can retain category and state through route search (`apps/api/src/modules/application/purchase/po/approval/completeness.utils.ts:39-66`, `apps/web/src/features/purchase/po/components/form/po-editor.tsx:96-105`, `apps/web/src/features/purchase/po/use.po.ts:307`).
+- Exists: an unset destination warehouse is optional at publication. A selected invalid warehouse still blocks publication. Supplied payment terms must still match the supplier payable (`apps/api/src/modules/application/purchase/po/approval/completeness.utils.ts:35-66`).
+- Reuse: physical receipt prefills the delivery note quantity. Count offers a delivery note match for eligible single-lot items. The user confirmed that counting takes place after receipt (`apps/web/src/features/qc/incoming/components/incoming-receive-dialog.tsx:43,103-126`, `apps/web/src/features/qc/incoming/components/incoming-count-dialog.tsx:72-78,112-135`, [QC rules](../../../../apps/api/docs/application/qc/incoming/README.md)).
+- Affected: native QC Incoming writes the receipt and HOLD stock, then handles count corrections and quality decisions. PO, receipt, Incoming, lot, count, and decision are separate records (`apps/api/prisma/schema.prisma:1433,1777,2416,2491,2541,2570`, [Purchase receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19)).
+- Affected: the integration API exposes open PO data to a separate QC application. The user confirmed native ERP QC Incoming for this redesign ([PO integration](../../integration/purchase-order/README.md#purpose)).
+- Exists: Purchasing can create a manual PO without WO allocation. The current purchase flow permits parallel manual POs for additional or urgent buying ([Purchase draft flow](../../../App/purchase/business-flow.md#41-membuat-draft)).
+- Not found: a confirmed deployment value for the PO approval flag or a count of pending approvals. Discovery uses the documented transition behavior.
+- Practice: SAP describes a worklist as a collection of records the user must process ([SAP Fiori Worklist Template](https://ui5.sap.com/1.38.65/docs/guide/a77f2d29299247f8a3e30226507b1765.html)).
+- Practice: W3C groups related inputs and identifies required fields with labels and instructions ([WAI Multi-page Forms](https://www.w3.org/WAI/tutorials/forms/multi-page/), [WCAG Labels or Instructions](https://www.w3.org/WAI/WCAG21/Understanding/labels-or-instructions)).
+- Practice: receipt registration, physical posting, and quality checks can be separate; a PO can have partial deliveries ([Dynamics 365 Product receipt](https://learn.microsoft.com/en-us/dynamics365/supply-chain/procurement/product-receipt-against-purchase-orders), [Quality associations](https://learn.microsoft.com/en-us/dynamics365/supply-chain/inventory/quality-associations)).
+- Practice: approved or released planning requirements can become actual POs. This supports handing off an approved quantity to purchasing. ERP still needs a commercial decision about supplier, price, and terms ([Dynamics 365 Firm planned orders](https://learn.microsoft.com/en-us/dynamics365/supply-chain/master-planning/planning-optimization/planned-order-firming)).
+- Practice: purchasing approval can use configured conditions. Supplier confirmation is a distinct event. ERP uses ORDERED when it issues the PO. The benchmark is not a request to add supplier-confirmation state ([Dynamics 365 Approve and confirm purchase orders](https://learn.microsoft.com/en-us/dynamics365/supply-chain/procurement/purchase-order-approval-confirmation), `apps/api/src/modules/application/purchase/po/approval/approval.service.ts:72-85`).
+- Practice: inspection receiving separates receipt, inspection, and putaway. SAP can post into inspection stock and record a later decision for all or part of a lot ([Oracle Inventory User's Guide, Receipt Routing](https://docs.oracle.com/cd/E79783_06/current/acrobat/122invug.pdf), [SAP Quality Inspections During Goods Receipt](https://help.sap.com/docs/SAP_S4HANA_CLOUD/87f9b54f9c4f4e75aff0061860a6589a/4e68ee6fa3174cce917154141ef9729a.html)).
+- Practice: validate transaction order on the server ([OWASP Transaction Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html)).
+- Practice: Article 11 of Indonesia's Company Documents Law specifies retention for defined accounting records. No retention change is proposed ([Law No. 8 of 1997](https://peraturan.bpk.go.id/Home/Download/34482/UU%20Nomor%208%20Tahun%201997.pdf)).
+- Practice: validated URL search state supports restoring filters after navigation ([TanStack Router Search Params](https://tanstack.com/router/latest/docs/guide/search-params)).
+- Recommendation: align each action name with its effect. Make the WO origin and each arrival traceable. Preserve separate purchasing and QC state.
+- Recommendation: record PO approval as one deployment-wide policy. Apply the mode to new submissions and preserve pending PO decisions. Keep historical approval routes behind their existing authority.
+
+## Actors and permissions
+
+Functions below describe the agreed hand-off and its current ERP capabilities. Deployment role assignments must match the permission registry.
+
+| Actor | Can | Permission and scope |
+|---|---|---|
+| WO approver | Approve a WO | `purchase:po:<category>:candidate-approve` by category and candidate scope |
+| Purchasing staff | Read POs and maintain drafts | `purchase:po:<category>:read` or `:write` for the relevant action and category |
+| Purchasing publisher | Issue a complete PO | Category `:order` and `:publish` for direct publish |
+| PO approver | Decide a pending PO | Category `:approve` with the approval hierarchy |
+| User with the system settings permission | Set whether new PO submissions require approval | An assignable permission in the RBAC registry. ARC defines its key. |
+| Purchasing arrival recorder | Record a delivery note against an open PO | `qc:incoming:create` plus category `:receive` |
+| Receiving staff | Open QC Incoming and post physical receipt | `qc:incoming:read` and `:receive` plus category PO read and receive access |
+| QC count staff | Verify the received quantity after receipt | `qc:incoming:count` plus category PO `:receive` |
+| QC decision staff | Record the disposition of counted lots | `qc:incoming:decide` plus category PO `:read` |
+
+Sources: `packages/shared/src/rbac/permissions.ts:129-178`, `apps/api/src/modules/application/qc/incoming/incoming.route.ts:75-117`, `apps/api/src/modules/application/qc/incoming/incoming.service.ts:575,768,962,1392`.
+
+## Scope
+
+- Confirmed scope: WO ready for buying, draft from WO, manual draft, PO issuance, PO follow-up, and the Purchase-side delivery note action. Both draft entry paths have equal prominence.
+- Confirmed approval transition: with approval disabled, hide the dedicated approval menu even if pending POs exist. Eligible approvers decide those POs from the detail page.
+- Settings scope: a dedicated “Pengaturan System” page with an enable or disable control for PO approval. Protect writes with an assignable RBAC permission.
+- Form outcomes: carry source data into the draft, group financial fields, and show missing requirements before publication. Check manual and WO drafts in each PO category.
+- Deferred scope: native QC Incoming worklist, receipt, count, and decision forms. Keep the agreed QC hand-off as reference for the later discovery.
+- Proposed exclusions: supplier claims and payment policy redesign. Keep current Purchase financial checks as the baseline for improving form usability.
+
+## Business rules
+
+These rows record existing controls and target requirements. BR5–BR8, BR11, and BR12 describe the deferred QC workflow. Use them as boundary references for Purchase.
+
+| ID | Rule | Source |
+|---|---|---|
+| BR1 | A PO allocation requires an approved WO. | [WO approval BR1](../wo-single-approval/README.md#business-rules) |
+| BR2 | A draft selected for WO conversion must match the supplier and the RM–supplier link currency. | `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:514-545` |
+| BR3 | Submit and approve enforce the same PO completeness checks. | `apps/api/src/modules/application/purchase/po/approval/approval.service.ts:24-42` |
+| BR4 | Recording an arrival reserves delivery capacity without posting a receipt. | [Purchase receiving flow, step 1](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| BR5 | Physical receipt posts the received quantity to QC HOLD and updates PO coverage. | [Purchase receiving flow, step 2](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| BR6 | A verified count changes supplier coverage by the signed quantity difference. | [Purchase receiving flow, step 3](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| BR7 | A QC decision requires a counted lot. | `apps/api/src/modules/application/qc/incoming/incoming.service.ts:1396-1403` |
+| BR8 | A quality decision changes the QC stock condition without changing supplier coverage. | [Purchase receiving flow, step 4](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| BR9 | A direct publish and a publish after approval both enforce the configured approval path. | [WO approval BR3, BR4, BR16](../wo-single-approval/README.md#business-rules) |
+| BR10 | Purchasing records the delivery note against the issued PO. | User answer Q5 |
+| BR11 | Receiving staff post physical receipt from the arrival in QC Incoming. | User answer Q5 |
+| BR12 | QC records a separate count after physical receipt. | User answer Q6 |
+| BR13 | With approval off, an eligible approver can decide an existing pending PO from its detail. | User answer Q8. [WO approval BR4](../wo-single-approval/README.md#business-rules) |
+| BR14 | With approval off, hide the dedicated approval menu regardless of the pending count. | User answer Q8. This changes existing sidebar BR9. |
+| BR15 | Purchasing can start a draft equally easily from an approved WO or through manual entry. | User answer Q9 |
+| BR16 | A user with the system settings write permission can enable or disable PO approval in “Pengaturan System.” | User answers Q8 and Q11 |
+| BR17 | Changing the approval mode preserves the status of an existing pending PO. | User answer Q12. [WO approval BR4](../wo-single-approval/README.md#business-rules) |
+| BR18 | A new submission uses the approval mode saved at submission. | User answer Q12 |
+| BR19 | A buyer must confirm again when the current approval mode changes the action previously shown for the draft. | User answer Q12 |
+| BR20 | The main PO list offers “Menunggu Persetujuan” to find pending POs within the viewer's category scope. | User answer Q13, existing PO list permission |
+| BR21 | The draft identifies unmet publication requirements and preserves entered values when publication fails. | User usability request, existing completeness gate, W3C Labels or Instructions |
+| BR22 | A successful approval mode change records the actor and the old and new values. | Existing settings audit practice, `apps/api/src/modules/application/forecast/settings/settings.controller.ts:42-46` and `settings.service.ts:189-215` |
+
+## Acceptance criteria
+
+Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero receipts and zero cancellations. AC5–AC8, AC13, AC15, and AC16 are QC boundary examples for the later discovery.
+
+| ID | Rule | Given / when / then | Evidence |
+|---|---|---|---|
+| AC1 | BR1 | Given an approved WO with 100 open units, when a buyer allocates 100, then the draft retains the WO reference. | QA black box |
+| AC2 | BR1 | Given an unapproved WO, when a buyer requests allocation, then the system rejects the allocation. | QA black box |
+| AC3 | BR2 | Given two drafts for one supplier in IDR and USD, when the buyer adds a USD-linked RM, then only the USD draft is eligible for merge. | QA black box |
+| AC4 | BR4 | Given the 100-unit PO, when an arrival for 60 is recorded, then the PO shows 60 in active arrival and 100 supplier remainder. | QA black box |
+| AC5 | BR5 | Given that arrival, when the receiver posts 60 units, then the PO shows 40 supplier remainder and QC shows 60 HOLD. | QA black box |
+| AC6 | BR6 | Given 60 units in HOLD, when the verified count is 58, then the count correction is −2 and supplier remainder becomes 42. | QA black box |
+| AC7 | BR7 | Given an uncounted lot, when a user requests a decision, then the system rejects the decision. | QA black box |
+| AC8 | BR8 | Given the counted 58 units, when QC marks 55 GOOD and 3 REJECT, then supplier remainder stays 42. | QA black box |
+| AC9 | BR3 | Given an inactive supplier, when a buyer submits the draft, then the system reports the supplier and leaves the PO in draft. | QA black box |
+| AC10 | BR9 | Given a complete draft with approval enabled, when a buyer submits it, then it waits for an eligible approver. | QA black box |
+| AC11 | BR9 | Given a complete draft with approval disabled and the submitter holds publish permission, when submitted, then the PO is issued. | QA black box |
+| AC12 | BR9 | Given approval disabled and a submitter without publish permission, when submitted, then the PO stays in draft. | QA black box |
+| AC13 | BR5 | Given 42 supplier units remain, when the receiver posts the second shipment of 42, then supplier remainder is 0 and the new lot holds 42 for QC. | QA black box |
+| AC14 | BR10 | Given an issued PO and an authorized buyer, when Purchasing saves the delivery note, then it is linked to that PO. | QA black box |
+| AC15 | BR11 | Given a saved arrival, when an authorized receiver opens QC Incoming, then they can receive it using the recorded delivery note. | QA black box |
+| AC16 | BR12 | Given a receipt into HOLD, when QC opens the lot, then QC can record the verified count as a separate task. | QA black box |
+| AC17 | BR13 | Given approval off and a pending PO, when an eligible approver opens its detail, then the approval actions are available. | QA black box |
+| AC18 | BR14 | Given approval off and one pending PO, when an approver opens the sidebar, then the dedicated approval menu is hidden. | QA black box |
+| AC19 | BR15 | Given a buyer with both capabilities, when they start a purchase, then both draft entry paths are immediately available. | QA black box |
+| AC20 | BR16 | Given a user with settings write permission, when they disable PO approval and reload “Pengaturan System,” then approval shows as disabled. | QA black box |
+| AC21 | BR16 | Given a buyer without settings write access, when they request a policy change, then the server refuses it and preserves the mode. | QA black box |
+| AC22 | BR17 | Given a pending PO, when a permitted user changes the mode, then the pending PO keeps its status. | QA black box |
+| AC23 | BR18 | Given approval is newly enabled, when a buyer submits a complete draft under the new mode, then the PO becomes pending approval. | QA black box |
+| AC24 | BR19 | Given a buyer saw “Ajukan” and approval becomes disabled, when they confirm the old action, then the PO stays in draft. The view reloads policy and asks for confirmation of “Terbitkan.” | QA black box |
+| AC25 | BR20 | Given one pending PO and one draft in the user's category, when they filter by “Menunggu Persetujuan,” then only the pending PO appears and opens from its row. | QA black box |
+| AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | QA black box |
+| AC27 | BR21 | Given a draft's selected destination warehouse becomes inactive, when it blocks publication, then the form identifies the warehouse and retains the draft values. | QA black box |
+| AC28 | BR22 | Given approval is enabled, when an authorized user disables it, then the audit entry records the actor and the transition from enabled to disabled. | QA black box |
+
+## Abuse cases
+
+| ID | Case | Expected result | Evidence |
+|---|---|---|---|
+| AB1 | Replay the same physical receipt request | One receipt and one stock posting. A conflicting payload for the same key returns 409. | [Receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| AB2 | Attempt receipt or decision out of sequence | The service refuses an invalid transition. | `apps/api/src/modules/application/qc/incoming/incoming.service.ts:772,1396-1403` |
+| AB3 | Submit a stale PO or Incoming version | The operation returns a conflict. The user can reload current data. | [Receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| AB4 | Follow a link to a PO or Incoming in a disallowed category | The API enforces category scope on direct access. | `apps/api/src/modules/application/qc/incoming/incoming.service.ts:545-548` |
+| AB5 | Buyer requests a write to the global approval setting | The API refuses the request without settings write authority. | BR16, AC21 |
+| AB6 | The approval mode changes after the buyer opens the draft | The old confirmation has no publication effect. The buyer reviews the current action before confirming again. | BR19, AC24 |
+
+## Coverage
+
+| Category | Status | Evidence or gap |
+|---|---|---|
+| C1 Problem and outcome | Clear | User answers Q2 and Q10. Walk through both entry paths, issuance, delivery note, and policy control. |
+| C2 Actors, permissions, scope | Clear | Q5 and Q6 confirm operations. Q11 grants write authority through RBAC. The registry and services enforce category access. |
+| C3 Scope and non-goals | Clear | User deferred QC Incoming changes. Include Purchase and the global PO approval control. |
+| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC28. QC boundary cases are identified separately. |
+| C5 Data, lifecycle, delete strategy | Clear | Keep the draft deletion audit and posted records. The policy is updated in place. See `deleted-draft.service.ts:114` and Q12. |
+| C6 States and transitions | Clear | Q7, Q8, and Q12 cover direct publish, pending decisions, and re-enable behavior. Keep current PO states. |
+| C7 UX flow and list mode | Clear | Q9 and Q13 define the entry paths and pending filter. Keep the current document list mode, with loading, retry, and empty states. |
+| C8 Edge, failure, abuse | Clear | AB1–AB6 cover replay, wrong order, stale versions, category access, unauthorized writes, and policy changes. |
+| C9 Integrations and background work | N/A | No change to integration contracts or background jobs is requested. Keep native QC hand-off and read-only PO integration as boundary checks. |
+| C10 Non-functional, privacy, compliance | Clear | Keep existing PO input limits and financial checks. Audit policy changes. Retain the current document retention policy. |
+| C11 Module and contract impact | Clear | Purchase settings need an authorized write contract in addition to the existing read. Purchase navigation and RBAC are affected. |
+| C12 Terminology | Clear | “Pengaturan System” and “Menunggu Persetujuan” are user choices. Existing WO, PO, and arrival terms apply. |
+| C13 Completion signal | Clear | QA can walk through both draft paths, publish, record arrival, find pending POs, and change the approval mode. |
+
+## Clarifications
+
+### Session 2026-11-18
+
+- Run shape → Inline. The user requested SA and ARC for the current phase.
+- Q1: Which QC application does staff use in daily work? → Native ERP QC Incoming.
+- Q2: Which stage should the review prioritize? → All stages cause friction. Keep the end-to-end scope.
+- Q3: How far may the process change? → Review business practice first. The user has not approved a policy change.
+- Q4: Who records arrival and who confirms physical receipt? → Different operators. The job assignments remain open.
+- Q5: Which jobs record arrivals, receive goods, count lots, and decide quality? → Purchasing records the arrival. Receiving staff open QC Incoming directly. QC counts and decides quality.
+- Q6: When does the receiving team know the actual quantity by lot? → After physical receipt. Keep a separate QC count.
+- Q7: What commercial approval policy applies after WO approval? → Purchasing issues directly. Defer or hide PO approval for now. Confirm existing pending records in Q8.
+- Q8: Should authorized approvers retain access to existing pending POs? → Hide the menu from the start of disabled mode. Keep decision actions in eligible PO details. Add a global settings page to enable or disable PO approval.
+- Q9: Should WO and manual PO have equal prominence? → Yes.
+- Q10: Which form inputs cause the most friction? → No field singled out. Review all Purchase forms. Discuss QC Incoming separately after Purchase.
+- Q11: Who may change the deployment-wide approval mode? → A user with an RBAC permission. Use the page name “Pengaturan System.”
+- Q12: Should a mode change apply to new submissions with explicit confirmation if the action changes? → Yes. Preserve pending POs and require confirmation of the refreshed action.
+- Q13: Where should approvers find existing pending POs? → Use “Menunggu Persetujuan” in the main PO list.
+- Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
+
+## Ready
+
+Ready: 2026-11-19, user.
+
+Next: SA. Document screen flow, elements, and permissions. ARC then designs data, API, and transaction flows.
