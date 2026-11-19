@@ -42,10 +42,11 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L178–
 
 QA report: n/a — skill and docs only; no product behavior changes.
 
-Lessons: none — this job folds L178–L193; F1 was a one-edit scope fix.
+Lessons: none — this job folds L178–L197; F1 was a one-edit scope fix.
 | task | T1 | Claude Sonnet (subagent) | `d8c5f310f` → `dcc468b8b` | `lessons.ts check`; `bun test lessons.test.ts`; `git diff --check` | 0 | `lessons: ok (193 lessons: 0 active, 191 folded, 2 retired)`; 29 pass, 0 fail. L187 sample now uses `﻿` (raw count 0). |
 | review-DESIGN | r1 | Codex `gpt-6-luna` high | `dcc468b8b` | read-only review | REVISE | F1 medium accepted. [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
 | fix | F1 | Claude Code (Claude Opus) | `dcc468b8b` → `8d247ec71` | `lessons.ts check`; `git diff --check` | 0 | Identity switch line scoped to act-as. No lesson: one-edit scope fix. |
 | review-DESIGN | r2 | Codex `gpt-6-luna` high | `8d247ec71` | read-only delta review | APPROVED | [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
 | merge | origin/main | Claude Code (Claude Opus) | `3fd6bb1e2` → `527a6e2f6` | `lessons.ts merge-check`; `lessons.ts check` | 0 | Index conflict after PR #355: kept L178–L193 folded and main's L194–L197 rows. Changed lines equal the r2-approved diff. |
 | task | T3 | Claude Code (Claude Opus) | `527a6e2f6` → next | `lessons.ts check`; `bun test lessons.test.ts`; `git diff --check` | 0 | User approved the L194–L197 fold table. `lessons: ok (197 lessons: 0 active, 195 folded, 2 retired)`; 29 pass. |
+| review-DESIGN | r3 | Codex `gpt-6-luna` high | `7836245d9` | read-only delta review | APPROVED | [Review](../reviews/2026-11-19-lessons-fold-r1.md). |

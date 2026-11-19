@@ -1,4 +1,4 @@
-# Lessons fold review, rounds 1–2
+# Lessons fold review, rounds 1–3
 
 - Stage: DESIGN (workflow docs: skills and docs)
 - Reviewer: Codex CLI, `gpt-6-luna`, effort `high`, read-only sandbox (`codex exec -s read-only`); user choice 2026-11-19
@@ -21,3 +21,8 @@ Verdict: **`APPROVED`**. F1 is fixed; the sentence keeps both L186 conditions an
 ## Candidate lessons
 
 - None. F1 was a one-edit scope fix.
+
+## Round 3 — `7836245d9`
+
+Scope: the L194–L197 fold added after PR #355 merged (user choice; issue #364), on top of the main merge `527a6e2f6`, which kept the r2-approved lines unchanged.
+Verdict: **`APPROVED`**. The four lines keep their conditions, sit in the owner sections, and stay within 20 words; each index row points to an owner file that cites its id. No finding.
