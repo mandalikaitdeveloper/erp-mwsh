@@ -79,11 +79,11 @@ describe("trackingQueries", () => {
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" } as never);
         changesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
         const qc = new QueryClient();
-        await qc.fetchQuery(trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }));
-        await qc.fetchQuery(trackingQueries.detail(SCOPE, "po-a"));
-        await qc.fetchQuery(trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }));
-        await qc.fetchQuery(trackingQueries.shipment(SCOPE, "po-a", "ship-a"));
-        await qc.fetchQuery(trackingQueries.changes(SCOPE, "po-a", { page: 1, take: 25 }));
+        await qc.query({ ...trackingQueries.list(SCOPE, { ...ACTIVE, page: 2 }), staleTime: "static" });
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a"), staleTime: "static" });
+        await qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }), staleTime: "static" });
+        await qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-a"), staleTime: "static" });
+        await qc.query({ ...trackingQueries.changes(SCOPE, "po-a", { page: 1, take: 25 }), staleTime: "static" });
         expect(listMock.mock.calls).toEqual([[{ ...ACTIVE, page: 2 }]]);
         expect(detailMock.mock.calls).toEqual([["po-a"]]);
         expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }]]);

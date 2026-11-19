@@ -87,7 +87,7 @@ async function runBootstrap(store: Store, queryClient: QueryClient): Promise<Boo
   const replaced = (): Bootstrapped => decide(store.get(effectiveTokenAtom) ? "ready" : "login");
   if (store.get(effectiveTokenAtom) !== token) return replaced();
   try {
-    const me = await queryClient.ensureQueryData(authQueries.me(token));
+    const me = await queryClient.query({ ...authQueries.me(token), staleTime: "static" });
     if (!session.isCurrent()) return replaced();
     // Hydrate the store: currentUserAtom is otherwise only set at login, so on a reload it stays null and every
     // permission-gated surface would be hidden from authorized users.
