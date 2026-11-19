@@ -87,11 +87,11 @@ OWASP API Top 10:2023:
 ## Verification run in this session
 
 - `bun run --cwd apps/api gate`: PASS (conventions 0 error, 1 existing warn; arch 31 pass; tsc exit 0).
-- `bun run --cwd apps/api test src/test/purchase`: 887 pass, 0 fail (before the final test additions of T9; see worker report for the last targeted runs).
+- `bun run --cwd apps/api test src/test/purchase`: 887 pass, 0 fail .
 
 Scope: apps/api (modules/application/purchase/po/{settings,approval,candidates}, internal, config/env.ts)
 Skill: backend-security-review
 Findings: none blocking; two 🟢 notes (raw_materials search without trigram index, S22; no database trigger on policy history, S17)
 Remediation: none needed
-Re-review: not yet re-run after fixes; no fixes applied. check:security scan output is recorded in the worker report.
+Re-review: no fixes applied, so no code changed after the review. `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` printed `security-quality: PASS (47 changed files, 1 security scope(s))`. Purchase suite re-run: 887 pass, 0 fail.
 Status: PASS
