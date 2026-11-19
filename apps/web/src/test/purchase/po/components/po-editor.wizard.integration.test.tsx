@@ -378,4 +378,28 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(detailMock).toHaveBeenCalledTimes(2);
         expect(screen.queryByText(/Gagal memuat ulang data/)).toBeNull();
     });
+
+    test("QA Q1: the click on Lanjut at Biaya dan Termin cannot save; only a click on Simpan Draf does", async () => {
+        replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
+        const { container } = render(<Harness initial={draft()} start="charges" />, { wrapper });
+        const next = screen.getByRole("button", { name: "Lanjut" });
+        fireEvent.click(next);
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
+        // Chrome runs the click's default action after the re-render. The old Lanjut node is gone, so it has nothing to submit...
+        expect(next.isConnected).toBe(false);
+        // ...and even a stray submit event of the form (the old bug) is refused without a click on Simpan Draf.
+        fireEvent.submit(container.querySelector("form")!);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+    });
+
+    test("QA Q1: for a manual draft too, Lanjut never creates", async () => {
+        const { container } = render(<Harness start="charges" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.submit(container.querySelector("form")!);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(createDraftMock).not.toHaveBeenCalled();
+    });
 });

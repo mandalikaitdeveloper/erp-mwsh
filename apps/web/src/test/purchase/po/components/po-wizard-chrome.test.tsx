@@ -31,6 +31,29 @@ describe("PoWizardFooter", () => {
         expect((screen.getByRole("button", { name: "Lanjut" }) as HTMLButtonElement).type).toBe("button");
     });
 
+    test("Lanjut and Buat Draf are different elements, so one click cannot be both (QA Q1)", () => {
+        const view = render(<PoWizardFooter step="charges" {...props} />);
+        const next = screen.getByRole("button", { name: "Lanjut" });
+        view.rerender(<PoWizardFooter step="summary" {...props} />);
+        const save = screen.getByRole("button", { name: "Buat Draf" });
+        // The Lanjut node a click was dispatched on is gone: its default action has nothing to submit.
+        expect(next.isConnected).toBe(false);
+        expect(save).not.toBe(next);
+        expect((save as HTMLButtonElement).type).toBe("submit");
+        // And back: the Save node is gone, not turned into a Lanjut.
+        view.rerender(<PoWizardFooter step="charges" {...props} />);
+        expect(save.isConnected).toBe(false);
+    });
+
+    test("only a click on the Save button signals the save intent", () => {
+        const onSaveIntent = vi.fn();
+        render(<PoWizardFooter step="summary" {...props} onSaveIntent={onSaveIntent} />);
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        expect(onSaveIntent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
+        expect(onSaveIntent).toHaveBeenCalledTimes(1);
+    });
+
     test("the footer stays in view while the page scrolls, and holds only the finishing actions (DS-B02)", () => {
         const { container } = render(<PoWizardFooter step="summary" {...props} />);
         const footer = container.querySelector("footer")!;

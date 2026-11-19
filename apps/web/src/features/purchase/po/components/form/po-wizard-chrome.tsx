@@ -22,16 +22,20 @@ type PoWizardFooterProps = {
     pending: boolean;
     /** True while a stale-version notice waits for a reload. */
     blocked?: boolean;
+    /** A click on the Save button, the only intent that may submit. */
+    onSaveIntent?: () => void;
 };
 
-export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false }: PoWizardFooterProps) {
+export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false, onSaveIntent }: PoWizardFooterProps) {
     return (
         <footer className="sticky bottom-0 z-10 -mx-4 -mb-4 flex items-center justify-between gap-2 border-t border-border bg-background px-4 py-3 md:-mx-6 md:-mb-6 md:px-6">
             <Button type="button" variant="outline" onClick={onBack}>Kembali</Button>
+            {/* Two keyed elements, never one button that changes its type: the browser runs a click's default action after the
+                re-render, so a Lanjut node that turned into the submit button would submit on the same click (QA Q1). */}
             {step === "summary" ? (
-                <Button type="submit" disabled={pending || blocked}>{pending ? "Menyimpan..." : saveLabel}</Button>
+                <Button key="wizard-save" type="submit" disabled={pending || blocked} onClick={onSaveIntent}>{pending ? "Menyimpan..." : saveLabel}</Button>
             ) : (
-                <Button type="button" onClick={onNext}>Lanjut</Button>
+                <Button key="wizard-next" type="button" onClick={onNext}>Lanjut</Button>
             )}
         </footer>
     );
