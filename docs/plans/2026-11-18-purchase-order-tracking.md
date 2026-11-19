@@ -78,6 +78,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - Main executor: Claude Code `sonnet`
 - Parallel executors: `be = Claude Code sonnet; fe = Claude Code sonnet`
 - Code reviewer: Codex CLI `gpt-6.2-sol`, effort `high`
+- Roster update (2026-11-19, user): fix workers `be = Claude Code sonnet; fe = Claude Code sonnet`; code reviewer from FE r20 and branch r1: Codex CLI `gpt-6-luna`, effort `high`
 - Review cap: five rounds per stage
 - Finish: stop before push
 - GitHub tracking: no
@@ -142,3 +143,13 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 | fix BE and FE | r6 | Claude Sonnet `ctx_a638953e908e`, `ctx_ca76b1d60f01` | `1df4627bc`, `087ecf9cd` | Apply accepted fixes | – | BE owns test and evidence edits. FE owns the access cache and refresh fixes. Keep heavy verification serial. |
 | review-CODE BE | r7 | Codex CLI gpt-6.2-sol high | `1df4627bc` → `bdb47366` | Two fix-only delta slices | APPROVED | No high or medium finding remains. [BE R7 review](../reviews/2026-11-18-purchase-order-tracking-code-be-r7.md). |
 | integrate BE | O7 | Codex | `bdb47366` → `1f2150858` | Local no-fast-forward merge | 0 | Approved backend track merged into the feature branch. |
+| integrate main | O7 | Codex | `a24f71b6d` → `2c0624b95` | Merge `origin/main` | 0 | Conflicts resolved in the sidebar, route tree, lessons and PRD. |
+| integrate FE | O7 | Codex | `435aaff10` → `7710eff79` | Local no-fast-forward merge of the FE track | 0 | FE track at R19 test fix. No FE CODE approval record exists; the R19 fix review is open (Q1, Q2). |
+| records ARC | T18 | Codex | `7710eff79` → `f6a4fb933` | `bun run --cwd apps/api postman:validate` | 0 | Module docs, PRD and eight Postman requests. Previous-session report: API gate 6403 pass, strict parity clean, security PASS, migration 267 pass and 3 skips. Not observed in this session. |
+| fix FE | O7 | Codex | `f6a4fb933` → `cd69b5a8b` | Web UI suite, build, verify-greps | 0 | `c8e7b2902` keeps api exports in the PO candidate mock. `cd69b5a8b` replaces a deprecated query API in auth bootstrap. Previous-session report: 2103 UI pass. Coordinator code edits; reviewed in branch r1. |
+| integrate main | O7 | Codex | `cd69b5a8b` → `14b665aa0` | Merge `origin/main` `e98ada312` | 0 | Includes migration `20261119041503`. Post-merge API gate result was not captured; no claim. |
+| integrate main | O7 | Claude Opus | `14b665aa0` → `f118efde8` | Merge `origin/main` `56efb12d4` (PR #366) | 0 | Clean merge; tests and docs only. |
+| verify | O7 | Claude Opus | `f118efde8` | Full BE and FE gate script | stopped | Started before the last review round and without a runner row (flow §6.4, L033). Stopped after `check:bun` and 31 arch passes. No result counts. No lesson: L033 covers it. |
+| fix contract | L138 | Claude Sonnet | `f118efde8` → `6052f8ef0` | `git mv`, `_prisma_migrations` UPDATE on `flamboyan_pot_contract` and `_test`, `prisma validate`, `migrate status` ×2, `bun test --serial src/test/migration/purchase-tracking.test.ts` | 0 | Migration renamed to `20261119160000_purchase_order_tracking`, now last. Both DBs up to date. 12 pass. No lesson: L138 covers it; its guard is a manual `branch-finish` §1 item. |
+| review-CODE FE and branch | r20 and r1 | Codex CLI gpt-6-luna high | `435aaff10`, `14b665aa0` → `6052f8ef0` | Two read-only slices on pinned diffs in `/tmp/purchase-tracking/branch-r1/` | APPROVED, 0 open | Roster changed by the user: workers Claude Sonnet, reviewer Codex luna. First launch exited 1: Codex refused a non-git cwd without `--skip-git-repo-check`. No lesson: one-step slip. [FE r20](../reviews/2026-11-18-purchase-order-tracking-code-fe-r20.md), [branch r1](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md). |
+| verify | O7 final | Claude Opus | records commit on `6052f8ef0` | Full gate: `check:bun`, API gate, shared gate, strict parity, web gate, web UI, web build, migration suite, API suite, `check:security` (serial) | – | Runner owns `flamboyan_pot_contract_test` and Redis DB 11 until it exits. No other runner on this pair. |
