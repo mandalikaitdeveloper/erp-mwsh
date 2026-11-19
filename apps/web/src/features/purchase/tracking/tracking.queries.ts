@@ -214,16 +214,31 @@ function watchCommits(client: QueryClient): void {
     if (watchedClients.has(client)) return;
     watchedClients.add(client);
     client.getQueryCache().subscribe((event) => {
+        // A query that leaves the cache (a scope change, a reset) takes its pending record with it.
+        if (event.type === "removed") {
+            acceptedOf(client).delete(event.query.queryHash);
+            return;
+        }
         if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
         const hash = event.query.queryHash;
         const accepted = acceptedOf(client);
         const read = accepted.get(hash);
         if (!read) return;
         accepted.delete(hash);
-        if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) return;
+        if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) {
+            // The answer passed the checks before newer evidence against access arrived and was committed after it. Query now
+            // holds data from before that evidence, marked as fresh. Mark it invalid at once, so the cache still tells that
+            // it can show a row whose access is in doubt: a success of another page then cannot release the hold over it,
+            // and its own failed revalidation cannot bring the row back.
+            event.query.invalidate();
+            return;
+        }
         markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash);
     });
 }
+
+/** Test support: how many accepted reads still wait for their commit (a leak check). */
+export const pendingAcceptedReads = (client: QueryClient): number => acceptedOf(client).size;
 
 /**
  * Runs a request only while the effective identity still equals the scope of its key. A session can change (act-as
@@ -273,7 +288,12 @@ function inScope<T>(
         if (signal.aborted) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         // The answer is accepted; what it earns is released when Query commits it (see `watchCommits`), not here.
-        acceptedOf(context.client).set(hash, { scope, subject, epoch: startedIn, confirmsPo: access.confirmsPo === true || subject.kind === "list" });
+        const pending = acceptedOf(context.client);
+        const record: AcceptedRead = { scope, subject, epoch: startedIn, confirmsPo: access.confirmsPo === true || subject.kind === "list" };
+        pending.set(hash, record);
+        // The record belongs to this fetch. If the fetch is aborted after this point it never commits, so the record goes; it
+        // only removes itself (the identity check), never the record of a replacement fetch of the same query.
+        signal.addEventListener("abort", () => { if (pending.get(hash) === record) pending.delete(hash); }, { once: true });
         return result;
     };
 }
