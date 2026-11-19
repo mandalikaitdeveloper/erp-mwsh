@@ -152,7 +152,7 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r3.md` at coord
 
 ## CODE round 5 (BE) dispositions
 
-Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r5.md` at coordinator commit `1852e9274`. Reviewed head `901fb84db`'s parent line `e0b57325a`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r5.md` at coordinator commit `1852e9274`. Reviewed head `e0b57325ae8dd7cf23914c255fb7feb62f911600`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
 
 | Finding | Result |
 |---|---|
