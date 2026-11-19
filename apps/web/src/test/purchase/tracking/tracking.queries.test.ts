@@ -753,7 +753,8 @@ describe("access denial", () => {
             try {
                 let release: () => void = () => undefined;
                 const gate = new Promise<void>((resolve) => { release = resolve; });
-                detailMock.mockResolvedValueOnce({ slug: "po-q" } as never);
+                // The held response differs from the cached snapshot, so a commit that should not happen is visible.
+                detailMock.mockResolvedValueOnce({ slug: "po-q", po_number: "HELD-RESPONSE" } as never);
                 const refetchDetail = qc.query({ ...committedLater(trackingQueries.detail(SCOPE, "po-q", never), gate), ...fresh }).catch(() => undefined);
                 await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
                 expect(detailMock).toHaveBeenCalledTimes(2);
@@ -762,7 +763,10 @@ describe("access denial", () => {
                 expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
 
                 // The cancel restores the snapshot; neither the restore nor the abort cleanup invalidates a PO detail.
+                expect(qc.getQueryState(keyDetail)?.fetchStatus).toBe("fetching");
                 const cancelling = qc.cancelQueries({ queryKey: keyDetail });
+                // The cancel took effect in the same turn: the fetch is over and the snapshot is restored.
+                expect(qc.getQueryState(keyDetail)?.fetchStatus).toBe("idle");
                 expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
                 await cancelling;
                 await new Promise((resolve) => setTimeout(resolve, 20));
@@ -775,6 +779,9 @@ describe("access denial", () => {
                 await new Promise((resolve) => setTimeout(resolve, 20));
                 expect(detailMock).toHaveBeenCalledTimes(2);
                 expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
+                // The cancelled fetch did not commit: the initial snapshot is still cached.
+                expect(qc.getQueryData(keyDetail)).toEqual({ slug: "po-q" });
+                expect(qc.getQueryState(keyDetail)?.fetchStatus).toBe("idle");
             } finally {
                 unsubscribe();
             }
