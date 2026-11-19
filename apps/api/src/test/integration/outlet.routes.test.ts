@@ -323,7 +323,7 @@ describe("GET /outlets/:code", () => {
         expect((await request("/ITOL-404")).status).toBe(404);
     });
 
-    for (const code of ["x".repeat(51), "%20"]) {
+    for (const code of ["x".repeat(51), "%20", "A%00B", "%20ITOL-001%20", "ITOL%20001", "A%09B", "A%0AB"]) {
         test(`an invalid code "${code.slice(0, 20)}" is 422 VALIDATION_ERROR`, async () => {
             const res = await request(`/${code}`);
             expect(res.status).toBe(422);

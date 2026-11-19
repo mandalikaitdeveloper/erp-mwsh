@@ -138,11 +138,17 @@ describe("QueryIntegrationOutletPageSchema", () => {
 });
 
 describe("ParamIntegrationOutletSchema", () => {
-  test("accepts an outlet code and trims it", () => {
-    const dto: ParamIntegrationOutletDTO = ParamIntegrationOutletSchema.parse({ code: " OUT001 " });
-    expect(dto.code).toBe("OUT001");
+  test("accepts an outlet code as it is, without trimming", () => {
+    const dto: ParamIntegrationOutletDTO = ParamIntegrationOutletSchema.parse({ code: "OUT-001" });
+    expect(dto.code).toBe("OUT-001");
     expect(ParamIntegrationOutletSchema.safeParse({ code: "A" }).success).toBe(true);
     expect(ParamIntegrationOutletSchema.safeParse({ code: "A".repeat(50) }).success).toBe(true);
+  });
+
+  test("rejects whitespace and control characters (BR9 exact match)", () => {
+    for (const code of ["A\u0000B", "A\tB", "A\nB", "A B", " OUT-001", "OUT-001 ", " OUT-001 ", "A\u007fB"]) {
+      expect(ParamIntegrationOutletSchema.safeParse({ code }).success).toBe(false);
+    }
   });
 
   test("rejects an empty, blank, or too long code and a missing or extra key", () => {

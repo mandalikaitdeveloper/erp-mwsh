@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { OUTLET_TYPE } from "../../enums.js";
-import { integrationOutletCode } from "../catalog/catalog.schema.js";
 
 // Read-only outlet reads for integration clients (DRP). No id, updated_by, or deleted_at on the wire.
 // The key of an outlet is its code (L048). `created_at` is not a sort key.
@@ -36,8 +35,12 @@ export const QueryIntegrationOutletPageSchema = z.strictObject({
 });
 export type QueryIntegrationOutletPageDTO = z.infer<typeof QueryIntegrationOutletPageSchema>;
 
+// The detail code is an exact key (BR9): no trim, no whitespace, no control character (NUL would reach Postgres as a 500).
 export const ParamIntegrationOutletSchema = z.object({
-  code: integrationOutletCode("Kode outlet"),
+  code: z.string({ message: "Kode outlet wajib berupa teks" })
+    .min(1, "Kode outlet wajib diisi")
+    .max(50, "Kode outlet maksimal 50 karakter")
+    .regex(/^[^\s\u0000-\u001f\u007f]+$/, "Kode outlet tidak boleh berisi spasi atau karakter kontrol"),
 }).strict();
 export type ParamIntegrationOutletDTO = z.infer<typeof ParamIntegrationOutletSchema>;
 
