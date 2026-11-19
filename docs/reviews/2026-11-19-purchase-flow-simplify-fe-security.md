@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po, apps/web/src/app/(application)/system-settings.tsx, apps/web/src/components/layout, apps/web/src/features/rbac/permission/permission-scopes.ts
 Findings: none
 Remediation: not needed
-Re-review: track-only evidence plus integrated evidence. Track: correction rounds after the O6 FE review (see the "Correction round" sections below), with the track scan `security-quality: PASS (113 changed files, 1 security scope(s))` at 823e42856. Integrated: the coordinator observed `security-quality: PASS (142 changed files, 2 security scope(s))` at merged commit 9f66bdbdf401eb7836a11c8de882176baad8c570, base a744a8d4430ada3a0085878f226d98684b9d4d1f. The FE worker did not run the integration scan.
+Re-review: track-only evidence plus integrated evidence. Track: correction rounds after the O6 FE review (see the "Correction round" sections below), with the track scan `security-quality: PASS (113 changed files, 1 security scope(s))` at 823e42856. Integrated: the coordinator observed `security-quality: PASS (144 changed files, 2 security scope(s))` at merged O7 commit ed5ce43c8663f201dae2741755faf888f9fe2f6f, base a744a8d4430ada3a0085878f226d98684b9d4d1f (this replaces the earlier 142-file observation at 9f66bdbdf401). The FE worker did not run the integration scan.
 Status: PASS
 
 ## Checklist
