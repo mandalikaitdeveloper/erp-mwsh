@@ -137,3 +137,6 @@ DESIGN review is APPROVED at `af8066f7f`.
 | self-review FE | T16 | Claude Sonnet Medium | `b2244fdcc` → `f9649d603` | Web gate, security scan, and parity | PASS | Parity reported an orphan system-settings warning. Check the backend policy and ready-WO routes after integration. Orca accepted dispatch `ctx_d9cf73e30405` with task `task_d2daba5064dc`. |
 | review-CODE FE | r1 | AGY / Gemini Hydrogen High | `f9649d603` | Read-only FE patch and canonical verify greps | CHANGES REQUESTED | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r1.md). |
 | launch | FE correction | Claude Sonnet Medium | `f9649d603` | Orca follow-up for O6 fixes | READY | Task `task_2fe5e3c4bef9`, dispatch `ctx_9a3a2e8fa32c`. |
+| task | O6 FE correction | Claude Sonnet Medium | `f9649d603` → `592dad1c4` | Web gate, full UI, canonical greps, security scan | PASS | Logic: 2,904 tests. UI: 2,014 tests. Security: 112 files. |
+| review-CODE FE | r2 | AGY / Gemini Hydrogen High | `592dad1c4` | Read-only correction delta | CHANGES REQUESTED | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r2.md). |
+| launch | FE delta correction | Claude Sonnet Medium | `592dad1c4` | Orca follow-up for remaining review and strict parity | READY | Task `task_c79616f893d7`, dispatch `ctx_39163f4a6d83`. |
