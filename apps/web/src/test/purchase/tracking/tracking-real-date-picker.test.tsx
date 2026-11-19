@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// These tests keep the real shared DatePickerForm (no stub): clearing a date must reach the API as `null`.
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import {
+    ResponsePurchaseTrackingDetailSchema,
+    ResponsePurchaseTrackingItemSchema,
+    ResponsePurchaseTrackingShipmentSchema,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import { detail, shipment, trackingItem } from "./fixtures";
+import { WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
+
+type MutateOptions = { onSuccess?: () => void; onError?: (error: unknown) => void; onSettled?: () => void };
+const productionMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
+const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
+let detailState: { data?: unknown; isPending: boolean; isError: boolean; refetch: () => void };
+let shipmentState: { data?: unknown; isPending: boolean; isError: boolean; refetch: () => void };
+
+vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
+    useTrackingDetail: () => detailState,
+    useTrackingShipment: () => shipmentState,
+    useFormTrackingShipment: () => ({
+        create: { mutate: vi.fn(), isPending: false },
+        update: { mutate: updateMutate, isPending: false },
+    }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => vi.fn(),
+    useBlocker: () => ({ status: "idle", proceed: undefined, reset: undefined }),
+}));
+
+import { TrackingProductionDialog } from "@/features/purchase/tracking/components/tracking-production-dialog";
+import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
+
+const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
+const refetch = vi.fn();
+
+beforeEach(() => {
+    productionMutate.mockReset();
+    updateMutate.mockReset();
+    signInWith(WRITER_PERMISSIONS);
+    detailState = { data: ResponsePurchaseTrackingDetailSchema.parse(detail()), isPending: false, isError: false, refetch };
+    shipmentState = { data: ResponsePurchaseTrackingShipmentSchema.parse(shipment()), isPending: false, isError: false, refetch };
+});
+
+describe("real DatePickerForm", () => {
+    test("clearing a production date sends null", async () => {
+        const item = ResponsePurchaseTrackingItemSchema.parse(trackingItem());
+        render(
+            <TrackingProductionDialog
+                open
+                onOpenChange={vi.fn()}
+                poSlug="po-a"
+                item={item}
+                liveItem={item}
+                capabilities={{ mode: "EDIT", can_write: true }}
+                onReload={vi.fn()}
+            />,
+        );
+        const dialog = screen.getByRole("dialog");
+        const start = within(dialog).getByText("Mulai (aktual)").closest("div") as HTMLElement;
+        fireEvent.click(within(start).getByRole("button", { name: "Hapus tanggal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(productionMutate).toHaveBeenCalledTimes(1));
+        expect(productionMutate.mock.calls[0]?.[0]).toMatchObject({ body: { actual_start_date: null } });
+    });
+
+    test("clearing the ETA of a shipment sends null", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const eta = screen.getByText("ETA").closest("div") as HTMLElement;
+        fireEvent.click(within(eta).getByRole("button", { name: "Hapus tanggal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: null } });
+    });
+});

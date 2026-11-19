@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob, STALE_IDENTITY_MESSAGE } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { jotaiStore } from "@/lib/store";
 import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import * as authService from "@/features/auth/auth.service";
 import {
   accessTokenAtom,
+  actAsGenerationAtom,
   actAsSessionAtom,
   actAsTokenAtom,
   beginActAsAtom,
   clearSessionAtom,
   endActAsAtom,
   currentUserAtom,
+  setSessionAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
@@ -137,6 +139,320 @@ describe("apiFetch with the own token (no regression)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(authHeader(fetchMock, 0)).toBe("Bearer OWN-TOKEN");
     expect(authHeader(fetchMock, 1)).toBe("Bearer OWN-TOKEN-2");
+  });
+});
+
+describe("apiFetch with the opt-in identity guard", () => {
+  it("keeps the standard refresh and retry while the identity is current", async () => {
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue({
+      accessToken: "OWN-TOKEN-2",
+      refreshToken: "r",
+      accessTokenExpiresIn: 60,
+      refreshTokenExpiresIn: 600,
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { message: "expired" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { ok: 1 } }));
+    await expect(apiFetch("/ping", { isCurrent: () => true })).resolves.toEqual({ ok: 1 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[0]?.[1] as Record<string, unknown>).isCurrent).toBeUndefined();
+  });
+
+  it("does not refresh, replay or end the session on a 401 after the identity changed", async () => {
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => false })).rejects.toMatchObject({ status: 401 });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
+  });
+
+  it("does not replay with the new token when the identity changes during the refresh", async () => {
+    let current = true;
+    vi.spyOn(authService, "refresh").mockImplementation(async () => {
+      current = false;
+      return { accessToken: "NEW", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => current })).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not end an act-as session for a 401 of a request that belongs to another identity", async () => {
+    startActAs();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => false })).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+});
+
+describe("the auth bridge applies refreshed tokens only to the session that asked", () => {
+  const TOKENS = { accessToken: "REFRESHED", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+
+  function pendingRefresh() {
+    let resolve: (value: typeof TOKENS) => void = () => undefined;
+    vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolve = done; }));
+    return { finish: () => resolve(TOKENS) };
+  }
+
+  it("applies the tokens when the session is unchanged (standard refresh)", async () => {
+    const refresh = pendingRefresh();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { message: "expired" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { ok: 1 } }));
+    const request = apiFetch<{ ok: number }>("/ping");
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    refresh.finish();
+    await expect(request).resolves.toEqual({ ok: 1 });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("REFRESHED");
+  });
+
+  it("a session that was cleared while the refresh ran: the request fails with a 401 and nothing is applied", async () => {
+    const refresh = pendingRefresh();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const request = apiFetch("/ping").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    jotaiStore.set(clearSessionAtom);
+    refresh.finish();
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(accessTokenAtom)).toBeNull();
+  });
+
+  it("a request of a new session waits for the previous refresh, then gets its own: exact token lifecycle, request headers and calls", async () => {
+    const resolvers: Array<(tokens: typeof TOKENS) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const header = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      return header === "Bearer SESSION-B-REFRESHED" ? jsonResponse(200, { status: "success", data: { ok: "B" } }) : jsonResponse(401, { message: "expired" });
+    });
+
+    // Session A asks for a refresh; then the user signs out and a second session signs in.
+    const first = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    jotaiStore.set(clearSessionAtom);
+    jotaiStore.set(accessTokenAtom, "SESSION-B");
+    jotaiStore.set(currentUserAtom, OWN_USER);
+    const second = apiFetch<{ ok: string }>("/b").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    // Refresh requests are serialized across sessions: B has not sent its own yet.
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // A's refresh answers: its tokens are not applied, its request fails, the live session B is untouched.
+    resolvers[0]?.({ ...TOKENS, accessToken: "PREVIOUS-SESSION" });
+    expect(await first).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("SESSION-B");
+
+    // Now B's refresh runs, and its valid tokens are applied and used for the replay.
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[1]?.({ ...TOKENS, accessToken: "SESSION-B-REFRESHED" });
+    expect(await second).toEqual({ ok: "B" });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("SESSION-B-REFRESHED");
+
+    const headers = fetchMock.mock.calls.map(([url, init]) => [new URL(String(url), "http://_").pathname, (init?.headers as Record<string, string>).Authorization]);
+    expect(headers).toEqual([
+      ["/api/app/a", "Bearer OWN-TOKEN"],
+      ["/api/app/b", "Bearer SESSION-B"],
+      ["/api/app/b", "Bearer SESSION-B-REFRESHED"],
+    ]);
+  });
+
+  it("an act-as session that started while the refresh ran: the request fails with a 401, nothing is applied and the active session stays", async () => {
+    const refresh = pendingRefresh();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const request = apiFetch("/ping").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    startActAs();
+    refresh.finish();
+    const error = await request;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    // One request only: no replay with the act-as token, no session ended.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+});
+
+describe("every bearer request is checked against the session that sent it", () => {
+  const NEW_USER: AuthUser = { ...OWN_USER, id: "new", email: "new@example.test" };
+  const NEW_TOKENS = { accessToken: "NEW-ACCOUNT-TOKEN", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+
+  /** One fetch the test answers by hand. */
+  function heldFetch() {
+    const answers: Array<(response: Response) => void> = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((done) => { answers.push(done); }));
+    return { answers, fetchMock };
+  }
+
+  it("a new login moves the session generation", () => {
+    const before = jotaiStore.get(actAsGenerationAtom);
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    expect(jotaiStore.get(actAsGenerationAtom)).toBe(before + 1);
+  });
+
+  it("a success that arrives after a new login is dropped, not delivered to the caller, and the new session is untouched", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(200, { status: "success", data: { secret: "of the old account" } }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+  });
+
+  it("a 401 that arrives after a new login neither refreshes, nor replays as the new account, nor ends the new session", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(401, { message: "expired" }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+  });
+
+  it("a stale write is never repeated: one POST, no retry as another account", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/orders", { method: "POST", json: { qty: 1 } }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(clearSessionAtom);
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(401, { message: "expired" }));
+    expect(await request).toMatchObject({ status: 401 });
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "POST")).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a request of a session that logged out is dropped when its answer arrives, whatever the answer", async () => {
+    const { answers } = heldFetch();
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(clearSessionAtom);
+    answers[0]?.(jsonResponse(403, { message: "Account is not active" }));
+    // The inactive-account handler of an old session must not run: the answer is stale before it is handled.
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+  });
+
+  it("an act-as session that starts while an own request runs drops that answer and keeps the act-as session", async () => {
+    const { answers } = heldFetch();
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    startActAs();
+    answers[0]?.(jsonResponse(200, { status: "success", data: {} }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+
+  /** A response whose headers have arrived but whose body the test releases by hand. */
+  function slowBody(status: number) {
+    let finish: (body: unknown) => void = () => undefined;
+    let markStarted: () => void = () => undefined;
+    const body = new Promise<unknown>((done) => { finish = done; });
+    // `started` resolves when the transport begins to read the body (json() or blob() is called), so a test can change the
+    // session during the read, not before it starts.
+    const started = new Promise<void>((done) => { markStarted = done; });
+    const response = {
+      status,
+      ok: status >= 200 && status < 300,
+      json: () => { markStarted(); return body; },
+      blob: () => { markStarted(); return body.then(() => new Blob(["x"])); },
+    } as unknown as Response;
+    return { response, finish, started };
+  }
+
+  it("a JSON body that finishes after a new login is dropped before it is delivered", async () => {
+    const { response, finish, started } = slowBody(200);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    // The session changes while the body is being read, not before the read starts.
+    await started;
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ status: "success", data: { secret: "of the old account" } });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+  });
+
+  it("an account-inactive error body that finishes after a new login does not clear or redirect the new session", async () => {
+    const { response, finish, started } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    // The session changes while the body is being read, not before the read starts.
+    await started;
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(assign).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+    vi.unstubAllGlobals();
+  });
+
+  it("the same inactive-account answer of the live session still clears it and redirects", async () => {
+    const { response, finish, started } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    // The session changes while the body is being read, not before the read starts.
+    await started;
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 403 });
+    expect(assign).toHaveBeenCalledWith("/login?notice=inactive");
+    vi.unstubAllGlobals();
+  });
+
+  it("a blob body that finishes after the session was replaced is dropped", async () => {
+    const { response, finish, started } = slowBody(200);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const request = apiFetchBlob("/export.csv").then(() => "delivered", (error: unknown) => error);
+    // The session changes while the body is being read, not before the read starts.
+    await started;
+    jotaiStore.set(clearSessionAtom);
+    finish("csv");
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+  });
+
+  it("a blob error body that finishes after the session was replaced does not run the error handlers", async () => {
+    const { response, finish, started } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetchBlob("/export.csv").catch((error: unknown) => error);
+    // The session changes while the body is being read, not before the read starts.
+    await started;
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(assign).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("a current login keeps working after a stale request: its own 401 refreshes once and replays with the refreshed token", async () => {
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    vi.spyOn(authService, "refresh").mockResolvedValue({ ...NEW_TOKENS, accessToken: "NEW-ACCOUNT-REFRESHED" });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const header = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      return header === "Bearer NEW-ACCOUNT-REFRESHED" ? jsonResponse(200, { status: "success", data: { ok: "new" } }) : jsonResponse(401, { message: "expired" });
+    });
+    await expect(apiFetch("/b")).resolves.toEqual({ ok: "new" });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-REFRESHED");
+    expect(fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string>).Authorization)).toEqual([
+      "Bearer NEW-ACCOUNT-TOKEN",
+      "Bearer NEW-ACCOUNT-REFRESHED",
+    ]);
   });
 });
 

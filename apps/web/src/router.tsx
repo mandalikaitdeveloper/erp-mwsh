@@ -4,6 +4,7 @@ import { MakeQueryClient } from './lib/query'
 import { routeTree } from './routeTree.gen'
 import { jotaiStore } from './lib/store'
 import { registerAuthBridge } from './features/auth/auth.bridge'
+import { watchTrackingScope } from './features/purchase/tracking/tracking-scope'
 import { RouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
 
@@ -44,6 +45,10 @@ export function getRouter() {
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })
+
+  // Browser only: the tracking cache of an identity leaves with it, also when the identity changes outside a tracking
+  // screen. The server has no per-user store (one process, many requests), so nothing is watched there.
+  if (typeof window !== 'undefined') watchTrackingScope(queryClient, jotaiStore)
 
   return router
 }

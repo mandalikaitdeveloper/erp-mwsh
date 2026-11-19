@@ -54,7 +54,16 @@ export const isSuperAdminAtom = atom((get) => {
 /** Set full session after /api/auth/login. */
 export const setSessionAtom = atom(
   null,
-  (_get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+  (get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+    // A new login starts a new session: the generation moves, so a request or refresh of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
+    // The act-as state of the previous session ends with it, in the same update that installs the new session: otherwise
+    // the effective token (`actAsToken ?? accessToken`) would stay the act-as token of the old session after the login.
+    set(actAsTokenAtom, null);
+    set(actAsSessionAtom, null);
+    set(actAsOwnUserAtom, null);
+    set(actAsResumeDoneAtom, false);
+    set(actAsCanStartAtom, null);
     set(currentUserAtom, payload.user);
     set(accessTokenAtom, payload.tokens.accessToken);
     set(accessTokenExpiresAtAtom, Date.now() + payload.tokens.accessTokenExpiresIn * 1000);
@@ -71,6 +80,9 @@ export const setTokensAtom = atom(null, (_get, set, tokens: AuthTokens) => {
 export const beginActAsAtom = atom(
   null,
   (get, set, payload: { user: AuthUser; token: string; session: ActAsSessionState }) => {
+    // Starting an act-as session is a change of session identity (login, logout and act-as end move it too): the generation
+    // moves, so a request, a refresh or a decision of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     set(actAsOwnUserAtom, get(actAsOwnUserAtom) ?? get(currentUserAtom));
     set(actAsTokenAtom, payload.token);
     set(actAsSessionAtom, payload.session);

@@ -15,7 +15,8 @@ describe("dedupRefresh (server bypass)", () => {
   it("invokes run() for every call instead of sharing one in-flight promise", async () => {
     const run = vi.fn(async () => tokens);
 
-    await Promise.all([dedupRefresh(run), dedupRefresh(run)]);
+    const session = { key: "0|", isCurrent: () => true };
+    await Promise.all([dedupRefresh(run, session), dedupRefresh(run, session)]);
 
     expect(run).toHaveBeenCalledTimes(2);
   });

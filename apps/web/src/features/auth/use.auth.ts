@@ -4,14 +4,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { dedupRefresh } from "./auth.refresh-lock";
+import { dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { currentRefreshSessionKey, refreshSessionOf } from "./auth.refresh-session";
 import {
+  actAsTokenAtom,
   clearSessionAtom,
   currentUserAtom,
   effectiveTokenAtom,
@@ -37,21 +39,29 @@ export const useAuth = () => {
 /** WRITE — login. */
 export const useFormAuth = () => {
   const qc = useQueryClient();
-  const setSession = useSetAtom(setSessionAtom);
+  const store = useStore();
 
   const login = useMutation<ResponseLoginDTO, ApiClientError, RequestLoginDTO>({
     mutationKey: ["auth.login"],
-    mutationFn: (input) => authService.login(input),
-    onSuccess: (data) => {
-      setSession({
-        user: data.user,
-        tokens: {
-          accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
-          accessTokenExpiresIn: data.accessTokenExpiresIn,
-          refreshTokenExpiresIn: data.refreshTokenExpiresIn,
-        },
-      });
+    // Login changes the refresh cookie: it runs in the order of the tab, after any refresh or logout queued before it.
+    // The new session is installed inside its queue entry, before the entry is released: the server has already swapped
+    // the cookie, so no later entry (an automatic logout bound to the previous session) may run in the gap before the
+    // session of this login exists in the store.
+    mutationFn: (input) =>
+      enqueueCookieRequest(async () => {
+        const data = await authService.login(input);
+        store.set(setSessionAtom, {
+          user: data.user,
+          tokens: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+            accessTokenExpiresIn: data.accessTokenExpiresIn,
+            refreshTokenExpiresIn: data.refreshTokenExpiresIn,
+          },
+        });
+        return data;
+      }),
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
       // Drop any prior user's personal caches so a new login never sees stale data.
       qc.removeQueries({ queryKey: ["me"] });
@@ -67,44 +77,78 @@ export const useFormAuth = () => {
 /** ACTION — refresh + logout. */
 export const useActionAuth = () => {
   const qc = useQueryClient();
-  const setTokens = useSetAtom(setTokensAtom);
   const clearSession = useSetAtom(clearSessionAtom);
   const navigate = useNavigate();
   const store = useStore();
   const { end: endActAs } = useActionActAs();
 
-  const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
+  const refreshMutation = useMutation<ResponseRefreshDTO, ApiClientError, { sessionKey: string }>({
     mutationKey: ["auth.refresh"],
-    mutationFn: () => dedupRefresh(() => authService.refresh()),
-    onSuccess: (data) => {
-      setTokens(data);
+    // Bound to the session that called it, not to whichever session is live later. The session identity is captured when
+    // `mutate` is called and travels as the mutation variable: Query may wait (`onMutate`, a paused offline mutation) before
+    // it runs this function, and the session can change in that gap. The variable is the plain generation number of the
+    // session, never a token: the mutation cache keeps variables after the mutation, and must not keep a bearer credential.
+    // The tokens are applied only to that session, in the same step as the last check of it. If it was replaced meanwhile,
+    // the action ends with a stale error and touches nothing: it never starts a refresh for the new session and never clears
+    // it. A failure clears the session only when it belongs to the caller's session still, and never for a rate limit (429),
+    // which says nothing about it.
+    mutationFn: async ({ sessionKey }) => {
+      const session = refreshSessionOf(store, sessionKey);
+      try {
+        const tokens = await dedupRefresh(() => authService.refresh(), session);
+        if (!session.isCurrent()) throw new StaleRefreshSessionError();
+        store.set(setTokensAtom, tokens);
+        return tokens;
+      } catch (error) {
+        const rateLimited = error instanceof ApiClientError && error.status === 429;
+        if (!(error instanceof StaleRefreshSessionError) && !rateLimited && session.isCurrent()) {
+          clearSession();
+          void navigate({ to: "/login" });
+        }
+        throw error;
+      }
+    },
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
     },
-    onError: () => {
-      clearSession();
-      void navigate({ to: "/login" });
-    },
   });
+  // The caller keeps the same `mutate()` and `mutateAsync()`; the session is captured here, at the call.
+  const refresh = {
+    ...refreshMutation,
+    mutate: () => refreshMutation.mutate({ sessionKey: currentRefreshSessionKey(store) }),
+    mutateAsync: () => refreshMutation.mutateAsync({ sessionKey: currentRefreshSessionKey(store) }),
+  };
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({
     mutationKey: ["auth.logout"],
-    mutationFn: async () => {
-      // Logout during act-as ends the server session first, with the own token (best effort).
-      if (store.get(isActAsAtom)) {
-        store.set(endActAsAtom);
-        await endActAs.mutateAsync().catch(() => undefined);
-      }
-      return authService.logout();
-    },
+    // The whole logout, including the act-as end that comes first, is one entry of the cookie queue, taken before the
+    // first await. A login or refresh made around it runs strictly before or after it, so a logout never revokes the
+    // cookie of a login that came later, and the local session is cleared inside the entry, before the next one starts.
+    mutationFn: () =>
+      enqueueCookieRequest(async () => {
+        try {
+          // Logout during act-as ends the server session first (best effort). The act-as token is captured before it is
+          // released and sent as the explicit Authorization of the DELETE: the transport never refreshes such a call, so it
+          // cannot wait for a refresh that sits behind this very queue entry (an expired own token would deadlock it).
+          if (store.get(isActAsAtom)) {
+            const actAsToken = store.get(actAsTokenAtom) ?? undefined;
+            store.set(endActAsAtom);
+            await endActAs.mutateAsync(actAsToken).catch(() => undefined);
+          }
+          return await authService.logout();
+        } finally {
+          clearSession();
+          qc.removeQueries({ queryKey: ["auth.me"] });
+          // Personal caches are user-scoped only by login/logout — clear them here too.
+          qc.removeQueries({ queryKey: ["me"] });
+          qc.removeQueries({ queryKey: ["me.address"] });
+          qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+          qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
+        }
+      }),
     onSettled: () => {
-      clearSession();
-      qc.removeQueries({ queryKey: ["auth.me"] });
-      // Personal caches are user-scoped only by login/logout — clear them here too.
-      qc.removeQueries({ queryKey: ["me"] });
-      qc.removeQueries({ queryKey: ["me.address"] });
-      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
-      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
-      void navigate({ to: "/login" });
+      // Only a tab that is still signed out goes to the login page; a login that was queued after the logout stays.
+      if (!store.get(isAuthenticatedAtom)) void navigate({ to: "/login" });
     },
   });
 
