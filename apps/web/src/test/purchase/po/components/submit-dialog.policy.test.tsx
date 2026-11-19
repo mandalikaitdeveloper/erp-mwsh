@@ -29,6 +29,7 @@ vi.mock("jotai", async () => {
 });
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
+import { poQueries } from "@/features/purchase/po/po.queries";
 import { buildPurchaseOrder } from "../fixtures";
 
 const STALE = new ApiClientError(409, "Kebijakan berubah", { success: false, code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
@@ -193,5 +194,35 @@ describe("the key survives an unknown response", () => {
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
         expect(keyOf(1)).toBe(keyOf(0));
         expect(revisionOf(1)).toBe(revisionOf(0));
+    });
+});
+
+describe("a failed policy refetch with an old revision in the cache (S14-F1)", () => {
+    test("holds the confirmation, shows the retry, and enables the action after a successful retry", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        client.setQueryData(poQueries.approvalPolicy().queryKey, ENABLED_3);
+        policyMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL" })).mockResolvedValue(ENABLED_5);
+        detailMock.mockResolvedValue(po());
+        render(<SubmitDialog open onOpenChange={vi.fn()} po={po()} />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+        fireEvent.click(await screen.findByRole("button", { name: "Coba lagi" }));
+        // The failed refetch never confirmed the cached revision.
+        expect(submitMock).not.toHaveBeenCalled();
+        expect(await screen.findByRole("button", { name: "Ajukan approval" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+        submitMock.mockResolvedValue(po());
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        expect(revisionOf(0)).toBe("persisted:5");
+    });
+
+    test("no confirm button is offered while the refetch has failed", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        client.setQueryData(poQueries.approvalPolicy().queryKey, ENABLED_3);
+        policyMock.mockRejectedValue(new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL" }));
+        detailMock.mockResolvedValue(po());
+        render(<SubmitDialog open onOpenChange={vi.fn()} po={po()} />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+        expect(await screen.findByRole("button", { name: "Coba lagi" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 });

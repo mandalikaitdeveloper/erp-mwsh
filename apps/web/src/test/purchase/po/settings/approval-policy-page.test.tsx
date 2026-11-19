@@ -91,6 +91,15 @@ describe("Pengaturan System page", () => {
         expect(mutateMock).not.toHaveBeenCalled();
     });
 
+    test("an empty reason shows the Indonesian message, not the native bubble (AC34)", async () => {
+        const { container } = renderPage();
+        expect(container.querySelector("form")?.noValidate).toBe(true);
+        choose("Nonaktif");
+        fireEvent.click(apply());
+        expect(await screen.findByText("Alasan perubahan wajib diisi")).toBeDefined();
+        expect(mutateMock).not.toHaveBeenCalled();
+    });
+
     test("applies the new mode with the observed revision and the trimmed reason (AC20, AC28)", async () => {
         mutateMock.mockResolvedValue({ po_approval_enabled: false, revision: "persisted:1" });
         renderPage();

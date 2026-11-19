@@ -49,11 +49,12 @@ export function SubmitDialog({ open, onOpenChange, po }: {
         setServerMissing(null);
     }, [open, po.slug, po.version]);
     useEffect(() => {
-        if (!open || confirmed !== null || current === undefined || policyQuery.isFetching) return;
+        // A failed refetch leaves an old revision in the cache; the buyer must not confirm it.
+        if (!open || confirmed !== null || current === undefined || policyQuery.isFetching || policyQuery.isError) return;
         if (rejectedRevision !== null && current.revision === rejectedRevision) return;
         setConfirmed({ enabled: current.po_approval_enabled, revision: current.revision });
         setRejectedRevision(null);
-    }, [open, confirmed, current, policyQuery.isFetching, rejectedRevision]);
+    }, [open, confirmed, current, policyQuery.isFetching, policyQuery.isError, rejectedRevision]);
 
     const policyReady = confirmed !== null;
     const publishing = confirmed !== null && !confirmed.enabled;
@@ -68,7 +69,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     // After a stale-revision conflict the rejected revision stays unconfirmable until a different revision loads. A failed or
     // unchanged reload leaves the old revision in the cache, so it is never labelled as the current mode.
     const waitingForNewRevision = rejectedRevision !== null && (current === undefined || current.revision === rejectedRevision);
-    const policyReloadFailed = waitingForNewRevision && !policyQuery.isFetching;
+    const policyReloadFailed = (waitingForNewRevision || (policyQuery.isError && current !== undefined && confirmed === null)) && !policyQuery.isFetching;
 
     const submit = () => {
         if (confirmed === null) return;
@@ -144,7 +145,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     </ul>
                     {missing.length > 0 && (
                         <ul className="mt-1 flex flex-col gap-0.5 border-t border-border pt-2 text-[11px] text-destructive">
-                            {[...new Set(missing.map(incompleteKeyMessage))].map((message) => <li key={message}>{message}</li>)}
+                            {[...new Set(missing.map((key) => incompleteKeyMessage(key)))].map((message) => <li key={message}>{message}</li>)}
                         </ul>
                     )}
                 </section>

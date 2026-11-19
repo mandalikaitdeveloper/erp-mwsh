@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatCurrencyAmount, formatExchangeRate, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import { formatBusinessDate } from "@/features/qc/components/qc-ui";
+import { CHARGE_TREATMENT_LABELS } from "@/features/master/charge-category/charge-category.labels";
 import { incompleteKeyMessage } from "../../po-incomplete";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { WIZARD_STEPS, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
@@ -92,7 +93,14 @@ export function PoWizardSummary({ supplierLabel, warehouseLabel, values, rmLabel
             </Section>
             <Section step="charges" onEdit={onEditStep}>
                 <ul className="flex flex-col gap-1 text-sm">
-                    {(values.charges ?? []).map((charge, index) => <li key={`${charge.label}:${index}`}>{charge.label || "Biaya"}: {charge.charge_type === "PERCENT" ? `${charge.percent_value}%` : formatCurrencyAmount(Number(charge.fixed_amount), currency)}</li>)}
+                    {values.no_additional_charges === true && <li>Tanpa biaya tambahan</li>}
+                    {values.vat_exempt === true && <li>Non-PPN</li>}
+                    {(values.charges ?? []).map((charge, index) => (
+                        <li key={`${charge.label}:${index}`}>
+                            {charge.label || "Biaya"}: {charge.charge_type === "PERCENT" ? `${charge.percent_value}%` : formatCurrencyAmount(Number(charge.fixed_amount), currency)}
+                            {charge.treatment && ` · ${CHARGE_TREATMENT_LABELS[charge.treatment].label}`}
+                        </li>
+                    ))}
                     {(values.payment_terms ?? []).map((term, index) => <li key={`term:${index}`}>Termin {term.percent_of_total}% · jatuh tempo {date(term.due_date)}</li>)}
                 </ul>
                 {values.notes && <p className="text-sm">{values.notes}</p>}

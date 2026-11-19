@@ -103,7 +103,7 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
     };
 
     return (
-        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex w-full max-w-xl flex-col gap-4">
+        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex w-full max-w-xl flex-col gap-4">
             <p className="text-sm font-semibold text-foreground">
                 {stale ? "Mode saat ini belum dimuat ulang" : `Mode saat ini: ${approvalModeLabel(policy.po_approval_enabled)}`}
             </p>

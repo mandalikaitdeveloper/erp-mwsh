@@ -23,3 +23,19 @@ export const destinationWarehouseOptions = (
         .map((warehouse) => ({ value: warehouse.slug, label: `FG · ${warehouse.name}` }));
     return [...rm, ...fg];
 };
+
+export const INACTIVE_WAREHOUSE_SUFFIX = " (tidak aktif)";
+
+/**
+ * AC27: a saved destination that left the active list (for example a soft-deleted warehouse) stays visible and
+ * chosen, marked "(tidak aktif)", so the buyer sees what the draft holds. The name comes from the PO detail, else the slug.
+ */
+export const withInactiveDestination = (
+    options: readonly DestinationOption[],
+    slug: string,
+    saved: WarehouseRef | null | undefined,
+    listReady: boolean,
+): DestinationOption[] => {
+    if (!listReady || slug === "" || options.some((option) => option.value === slug)) return [...options];
+    return [{ value: slug, label: `${saved?.slug === slug ? saved.name : slug}${INACTIVE_WAREHOUSE_SUFFIX}` }, ...options];
+};

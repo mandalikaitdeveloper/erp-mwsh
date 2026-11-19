@@ -64,6 +64,17 @@ describe("PoWizardSummary (read-only)", () => {
         expect(screen.queryByText(/Kurs/)).toBeNull();
     });
 
+    test("shows the treatment of each charge and the two charge flags when set", () => {
+        const withTreatment = { ...values, charges: [{ ...values.charges![0]!, treatment: "INPUT_VAT" }] } as PurchaseOrderFormValues;
+        const { rerender } = render(<PoWizardSummary {...baseProps} values={withTreatment} />);
+        expect(screen.getByText(/Ongkir: Rp500 · PPN masukan/)).toBeDefined();
+        expect(screen.queryByText("Non-PPN")).toBeNull();
+        expect(screen.queryByText("Tanpa biaya tambahan")).toBeNull();
+        rerender(<PoWizardSummary {...baseProps} values={{ ...values, charges: [], no_additional_charges: true, vat_exempt: true } as PurchaseOrderFormValues} />);
+        expect(screen.getByText("Tanpa biaya tambahan")).toBeDefined();
+        expect(screen.getByText("Non-PPN")).toBeDefined();
+    });
+
     test("shows the WO reference of a line", () => {
         render(<PoWizardSummary {...baseProps} />);
         expect(screen.getByText(/WO #7/)).toBeDefined();

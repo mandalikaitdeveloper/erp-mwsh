@@ -4,27 +4,18 @@ import { useDebounce } from "@/shared/hooks";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseSupplierReadPermission } from "@erp/shared/rbac/purchase-capabilities";
-import { usePurchaseOrderSupplierOptions } from "../../use.po-supplier-options";
+import { usePurchaseOrderSupplierOptions, type PurchaseOrderSupplierOption } from "../../use.po-supplier-options";
 import type { PurchaseOrderCategory } from "../../po-permissions";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { supplierCurrencyDefaults } from "./po-editor-defaults";
 import { useNegotiatedRate } from "./use-negotiated-rate";
-
-type SupplierOption = {
-    slug: string;
-    code: string | null;
-    name: string;
-    currency: NonNullable<PurchaseOrderFormValues["currency"]>;
-    is_fragrance: boolean;
-    source: "LOCAL" | "IMPORT";
-};
 
 export function useSupplierCurrencySync(
     form: UseFormReturn<PurchaseOrderFormValues>,
     category?: PurchaseOrderCategory,
 ) {
     const [supplierSearch, setSupplierSearch] = useState("");
-    const [selectedSupplierOption, setSelectedSupplierOption] = useState<SupplierOption>();
+    const [selectedSupplierOption, setSelectedSupplierOption] = useState<PurchaseOrderSupplierOption>();
     const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
     const permissions = usePermissions();
     const canReadSupplierMaster = category === undefined

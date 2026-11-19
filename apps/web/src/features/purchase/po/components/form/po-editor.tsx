@@ -18,7 +18,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { useFormPurchaseOrder } from "../../use.po";
 import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
-import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
+import { destinationWarehouseOptions, linesAllPaired, withInactiveDestination } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
@@ -110,11 +110,17 @@ export function PurchaseOrderEditor({
     // README handover-to-fg BR1: FG warehouses only when every line is a paired RM. A primitive flag keeps the
     // options stable while a user types in a line (the items array changes on every keystroke).
     const allPaired = linesAllPaired((form.watch("items") ?? []).map((line) => ({ rm_slug: line.rm_slug, paired_fg: line.paired_fg ?? null })));
-    const warehouseOptions = useMemo(() => destinationWarehouseOptions(
+    const activeWarehouseOptions = useMemo(() => destinationWarehouseOptions(
         warehouseQuery.data.filter((warehouse) => warehouse.stock_role !== "QC_INCOMING"),
         fgWarehouseQuery.data.filter((warehouse) => !warehouse.type.includes("RAW_MATERIAL")),
         allPaired,
     ), [warehouseQuery.data, fgWarehouseQuery.data, allPaired]);
+    const warehouseOptions = withInactiveDestination(
+        activeWarehouseOptions,
+        form.watch("destination_warehouse_slug") ?? "",
+        initial?.destination_warehouse,
+        !warehouseQuery.isLoading && !warehouseQuery.isError && !fgWarehouseQuery.isLoading && !fgWarehouseQuery.isError,
+    );
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -139,7 +145,7 @@ export function PurchaseOrderEditor({
     const watchedVatExempt = useWatch({ control: form.control, name: "vat_exempt" }) === true;
     const incompleteNotes = [...new Set(incompleteKeys
         .filter((key) => !answeredByChoice(key, { noAdditionalCharges: watchedNoCharges, vatExempt: watchedVatExempt }, watchedCharges))
-        .map(incompleteKeyMessage))];
+        .map((key) => incompleteKeyMessage(key)))];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const rateText = useWatch({ control: form.control, name: "exchange_rate" });
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
@@ -239,7 +245,7 @@ export function PurchaseOrderEditor({
         for (const key of keys) {
             const path = incompleteKeyToFormPath(key, items);
             const formPath = path === null ? null : purchaseOrderFormPath(path);
-            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key) });
+            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key, { destinationWarehouseChosen: Boolean(form.getValues("destination_warehouse_slug")) }) });
             else withoutField.push(key);
         }
         // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
