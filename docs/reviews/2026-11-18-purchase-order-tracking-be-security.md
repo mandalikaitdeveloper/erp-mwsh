@@ -150,9 +150,21 @@ Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r3.md` at coord
 | Readiness fault assertion accepts any error | Fixed: the error must name the injected relation (`purchase_tracking_holder_fault_table`) and no write starts. |
 | Evidence overstates DTO assertions and closure of ARC work | Fixed: the DTO wording above says representative checks; ARC T18 stays pending. |
 
+## CODE round 6 (BE) dispositions
+
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r6.md` at coordinator commit `c5eb3efb5`. Reviewed head `1df4627bcecb8d85f1feb56d3fd4ff24c91a18cf` against base `68723060fdf88ddb7b1d551b3e5c34b0a7cae50c` (the R5 reviewed head). No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged. The R5 verification and scan records stay valid for their inputs (`b51d168ef` suites and typecheck, `1df4627bc` scan); R6 adds records for the new inputs below.
+
+| Finding | Result |
+|---|---|
+| A failed read can leave another read pending during fixture cleanup | Fixed in test code only. Both two-reader controls start their reads with `Promise.allSettled`, so the helper's `finally` waits for both reads after the holder rollback even when one rejects. The tests then assert both reads settled as fulfilled. The real database seam is unchanged. |
+| The R5 record names the diff base as the reviewed head | Fixed above: reviewed head `68723060fdf88ddb7b1d551b3e5c34b0a7cae50c`, base `e0b57325ae8dd7cf23914c255fb7feb62f911600`, as stated in the R5 review record. |
+| Restore test can pass without the intended rejection | Fixed. The restore test captures the failure of the two-transaction read and asserts the exact message `expected exactly one reader transaction, the read started 2` and that both reads settled, before it checks the restored `$transaction`. The stricter assertion exposed a real test defect: the second late commit reused the fixed id `late-shipment` that the first read had committed, so the helper failed with `purchase_tracking_shipments_pkey` before any reader started and the old test swallowed it. Late-commit ids now carry the PO id. |
+
+The R6 verification record (committed source, suites, typecheck, scan) is in the closing report and in `/tmp/purchase-tracking/be-code-r6/`.
+
 ## CODE round 5 (BE) dispositions
 
-Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r5.md` at coordinator commit `1852e9274`. Reviewed head `e0b57325ae8dd7cf23914c255fb7feb62f911600`. No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
+Source: `docs/reviews/2026-11-18-purchase-order-tracking-code-be-r5.md` at coordinator commit `1852e9274`. Reviewed head `68723060fdf88ddb7b1d551b3e5c34b0a7cae50c` against base `e0b57325ae8dd7cf23914c255fb7feb62f911600` (the R3 head; corrected in R6, the first draft named the base as the reviewed head). No production defect was reported; production, the shared contract, the database and the architecture tests are unchanged.
 
 | Finding | Result |
 |---|---|
