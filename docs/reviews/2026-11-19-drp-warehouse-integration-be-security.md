@@ -1,12 +1,12 @@
 # Security Review — drp-warehouse-integration, ERP backend track (T7, T11 ERP part)
 
-Scope: apps/api (`modules/integration/warehouse/` schema, service, controller, and route, `modules/integration/integration.routes.ts`, `lib/integration-openapi.ts`, and the tests `src/test/integration/warehouse.routes.test.ts` and `src/test/integration/openapi.test.ts`). Also read: the contract commit `435e66ca6` (`packages/shared/src/integration/scope.ts`, `integration/warehouse/warehouse.schema.ts`, the `drp:warehouse:read` key in `rbac/`), `docs/integration/README.md`, `docs/integration/openapi.v1.json`, and the web docs tag scope (`apps/web/src/features/integration-client/components/integration-docs.tsx`). Neighbour code read: `middleware/integration-scope.ts`, `modules/integration/catalog/fg/fg.service.ts`, `modules/application/warehouse/warehouse.service.ts`.
+Scope: apps/api (`modules/integration/warehouse/` schema, service, controller, and route, `modules/integration/integration.routes.ts`, `lib/integration-openapi.ts`, and the tests `src/test/integration/warehouse.routes.test.ts` and `src/test/integration/openapi.test.ts`). Also read: the contract commit `435e66ca6` (`packages/shared/src/integration/scope.ts`, `integration/warehouse/warehouse.schema.ts`, the `drp:warehouse:read` key in `rbac/`), `docs/integration/README.md`, `docs/integration/openapi.v1.json`, and the docs panel tag scope (reviewed in the frontend evidence file `2026-11-19-drp-warehouse-integration-fe-security.md`). Neighbour code read: `middleware/integration-scope.ts`, `modules/integration/catalog/fg/fg.service.ts`, `modules/application/warehouse/warehouse.service.ts`.
 Skill: backend-security-review
 Reviewed range: `79c87c4f7..04ab6dc71` (contract `435e66ca6`, T7 `04ab6dc71`)
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE review gate is another model family and belongs to the coordinator)
-Findings: F1 (low), F2 (low), F3 (low), F4 (information), F5 (information), F6 (information). No high or medium finding. No fix made in this launch.
-Remediation: none made. This launch is a checkpoint and fixes nothing. Proposed fixes are in each finding. F1 is a documentation sentence. F2 needs a contract decision (ARC).
-Re-review: none after fixes, because there was no fix. State of the checks on commit `04ab6dc71`. `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` gave 58 pass, 0 fail across 2 files (slot `flamboyan_wh_be_test`, Redis db 9, serial). The new route file alone failed before the production code existed (module not found, 0 pass, 1 fail, 1 error: RED) and gave 42 pass after it. `bun run --cwd apps/api integration:openapi` exit 0, and the committed `openapi.v1.json` matches the generator (test in `openapi.test.ts`). `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/web typecheck:heap`, and `bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass). `bun run check:security -- --base 79c87c4f7 --head HEAD` run before this file was committed: 0 BSEC findings and one evidence error (this file did not exist yet). The coordinator reruns the scan after this commit. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
+Findings: F1 (low), F2 (low), F3 (low), F4 (information), F5 (information), F6 (information). No high or medium finding. Dispositions are in Remediation.
+Remediation: dispositions of the orchestrator, applied in the continuation launch. F1 (low) accepted and fixed: the sentence "Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods" is in the Gudang section of `docs/integration/README.md` and in the `search` description of `integration-openapi.ts`; `openapi.v1.json` is regenerated (commit `051245873`). F2 (low) accepted risk, no code change: ERP admins set `address`; DRP caps the body and returns 502 without a crash. F3 (low) deferred: the table is small; no index change in this branch. F4 to F6 (information): no change. F4 matches BR10, so the detail lists supplied outlets by design.
+Re-review: after the fixes. `bun run --cwd apps/api integration:openapi` exit 0 and `bun run --cwd apps/api test src/test/integration/openapi.test.ts` gave 16 pass, 0 fail (the committed `openapi.v1.json` matches the generator). The final track checks are listed under "Continuation checks" below. State of the checks on commit `04ab6dc71` before the fixes: `bun run --cwd apps/api test src/test/integration/warehouse.routes.test.ts src/test/integration/openapi.test.ts` gave 58 pass, 0 fail across 2 files (slot `flamboyan_wh_be_test`, Redis db 9, serial). The new route file alone failed before the production code existed (module not found, 0 pass, 1 fail, 1 error: RED) and gave 42 pass after it. `bun run --cwd apps/api integration:openapi` exit 0, and the committed `openapi.v1.json` matches the generator (test in `openapi.test.ts`). `bun run --cwd apps/api typecheck:heap`, `bun run --cwd apps/web typecheck:heap`, and `bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass). `bun run check:security -- --base 79c87c4f7 --head HEAD` run before this file was committed: 0 BSEC findings and one evidence error (this file did not exist yet). The coordinator reruns the scan after this commit. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
 Status: PASS
 
 ## Findings
@@ -43,7 +43,20 @@ ERP has no statement-count helper (T09, owasp.md N+1 row). The detail uses one `
 
 ## Remediation
 
-None. No code change is open in this launch. F1 to F3 are for the continuation launch or ARC.
+| Finding | Disposition | Action |
+|---|---|---|
+| F1 low | Accepted, fixed | Wildcard sentence in `docs/integration/README.md` and `integration-openapi.ts`; `openapi.v1.json` regenerated (`051245873`) |
+| F2 low | Accepted risk | No code change. ERP admins set `address`. DRP caps the body and returns 502 without a crash |
+| F3 low | Deferred | No index change in this branch. The table is small |
+| F4 information | No change | Matches BR10: the detail lists supplied outlets by design |
+| F5 information | No change | Tie-break by slug keeps equal names stable |
+| F6 information | No change | Hand review of the statement count stands |
+
+No finding is open. Status is PASS.
+
+## Continuation checks
+
+Filled after the final track checks. See the `Re-review:` line.
 
 ## Review of the requested areas
 
