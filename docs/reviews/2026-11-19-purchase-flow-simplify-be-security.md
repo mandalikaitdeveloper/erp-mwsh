@@ -93,5 +93,6 @@ Scope: apps/api (modules/application/purchase/po/{settings,approval,candidates},
 Skill: backend-security-review
 Findings: none blocking; two 🟢 notes (raw_materials search without trigram index, S22; no database trigger on policy history, S17)
 Remediation: none needed
-Re-review: no fixes applied, so no code changed after the review. `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` printed `security-quality: PASS (47 changed files, 1 security scope(s))`. Purchase suite re-run: 887 pass, 0 fail.
+Re-review: Track-only (BE worktree, run by this worker): no fixes were applied, so no code changed after the review. `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` printed `security-quality: PASS (47 changed files, 1 security scope(s))`. Purchase suite re-run: 887 pass, 0 fail.
+Integrated (O7, run by the coordinator, not by this worker): at merged-branch commit `9f66bdbdf401eb7836a11c8de882176baad8c570`, base `a744a8d4430ada3a0085878f226d98684b9d4d1f`, the scan printed `security-quality: PASS (142 changed files, 2 security scope(s))`. This worker did not run the integration scan; the coordinator reported the result.
 Status: PASS
