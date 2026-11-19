@@ -49,11 +49,15 @@ type Subject = { kind: "list" } | { kind: "po"; poSlug: string };
 const subjectName = (subject: Subject): string => (subject.kind === "list" ? "list" : `po:${subject.poSlug}`);
 
 /**
- * Access state of a subject (the list, or one PO) in one scope. `denied` is set by a terminal read error. `epoch` counts
- * the denials: a read remembers the epoch it started in, and its answer is dropped when a denial happened since, so a
- * request that was already running when access ended can never bring the denied data back.
+ * Access state of a subject (the list, or one PO) in one scope.
+ * - `denied`: a terminal read error (401, 403, 404) of the subject ended access. Everything cached for it is hidden.
+ * - `suspect`: a read said something ambiguous about the PO (a shipment 404 can mean "no such shipment" or "the PO left
+ *   my scope"). Cached PO data is withheld until a fresh PO detail read confirms access.
+ * - `epoch`: counts every piece of evidence against access. A read remembers the epoch it started in, and its answer is
+ *   dropped when more evidence arrived since, so a read that was already running or queued when access ended can never
+ *   bring the data back.
  */
-type AccessState = { denied: boolean; epoch: number };
+type AccessState = { denied: boolean; suspect: boolean; epoch: number };
 
 export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
 
@@ -65,19 +69,20 @@ export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena aks
 const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
 
 const accessOf = (client: QueryClient, scope: string, subject: Subject): AccessState =>
-    client.getQueryData<AccessState>(trackingDeniedKey(scope, subject)) ?? { denied: false, epoch: 0 };
+    client.getQueryData<AccessState>(trackingDeniedKey(scope, subject)) ?? { denied: false, suspect: false, epoch: 0 };
 
 /**
  * A terminal read error (401, 403, 404) ends access to its subject. The denial is recorded, every other cached read of
  * the same PO is reset (it drops its data and its in-flight request), and the epoch moves on. Display resumes only after
- * a read that started after the denial succeeds. Several reads of one PO fail together; only the first one resets.
+ * a read that started after the last evidence succeeds. Every terminal error moves the epoch, also when the subject is
+ * already denied, so a read that started after the first denial but before this error cannot restore the data either.
+ * Several reads of one PO fail together; only the first one resets.
  */
 function markDenied(context: QueryFunctionContext, scope: string, subject: Subject): void {
     const client = context.client;
     const state = accessOf(client, scope, subject);
-    if (state.denied) return;
-    client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { denied: true, epoch: state.epoch + 1 });
-    if (subject.kind !== "po") return;
+    client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { denied: true, suspect: false, epoch: state.epoch + 1 });
+    if (state.denied || subject.kind !== "po") return;
     const own = hashKey(context.queryKey);
     void client.resetQueries({
         predicate: (query) =>
@@ -89,9 +94,23 @@ function markDenied(context: QueryFunctionContext, scope: string, subject: Subje
     });
 }
 
-function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject): void {
+/**
+ * An ambiguous answer (a shipment 404): the PO may be denied or only the shipment missing. Cached PO data is withheld and
+ * the PO detail is revalidated at once; the fresh PO read decides (success clears the suspicion, a 404 denies).
+ */
+function markSuspect(context: QueryFunctionContext, scope: string, subject: Subject): void {
+    if (subject.kind !== "po") return;
+    const client = context.client;
+    const state = accessOf(client, scope, subject);
+    client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { ...state, suspect: !state.denied, epoch: state.epoch + 1 });
+    void client.invalidateQueries({ queryKey: purchaseTrackingKeys.detail(scope, subject.poSlug), refetchType: "active" });
+}
+
+/** A read that started after the last evidence succeeded. Any PO read ends a denial; only the PO detail ends a suspicion. */
+function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject, confirmsPo: boolean): void {
     const state = accessOf(context.client, scope, subject);
-    if (state.denied) context.client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { ...state, denied: false });
+    const next = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect };
+    if (next.denied !== state.denied || next.suspect !== state.suspect) context.client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), next);
 }
 
 /**
@@ -101,15 +120,17 @@ function markAuthorized(context: QueryFunctionContext, scope: string, subject: S
  * result is accepted stops an answer that was computed for another identity. The error is a 401, so Query does not
  * retry it. The request also carries the same check as `isCurrent`, so a 401 of an old identity cannot refresh, replay
  * or end the session of the new one. The access state of the subject is recorded here (`markDenied`), and an answer that
- * began before a denial is dropped. `marksDenial` lets a read keep a terminal error local: a missing shipment (404) says
- * nothing about the access to its PO, which only a fresh PO read decides.
+ * began before the latest evidence against access is dropped. `ambiguous` marks the terminal errors that only make the PO
+ * suspect (a shipment 404); `confirmsPo` marks the read whose success is a fresh authorization of the PO (its detail).
  */
+type ReadAccess = { ambiguous?: (error: unknown) => boolean; confirmsPo?: boolean };
+
 function inScope<T>(
     scope: string,
     current: CurrentTrackingScope | undefined,
     subject: Subject,
     run: (guard: [] | [ReadGuard]) => Promise<T>,
-    marksDenial: (error: unknown) => boolean = isTerminalTrackingError,
+    access: ReadAccess = {},
 ): (context: QueryFunctionContext) => Promise<T> {
     const assertScope = () => {
         if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
@@ -123,18 +144,21 @@ function inScope<T>(
             result = await run(guard);
         } catch (error) {
             // An error of a request whose identity is gone says nothing about the access of the current one.
-            if (marksDenial(error) && (current === undefined || current() === scope)) markDenied(context, scope, subject);
+            if (isTerminalTrackingError(error) && (current === undefined || current() === scope)) {
+                if (access.ambiguous?.(error)) markSuspect(context, scope, subject);
+                else markDenied(context, scope, subject);
+            }
             throw error;
         }
         assertScope();
         if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
-        markAuthorized(context, scope, subject);
+        markAuthorized(context, scope, subject, access.confirmsPo === true || subject.kind === "list");
         return result;
     };
 }
 
-/** A missing shipment (404) is specific to that shipment; 401 and 403 still end access to the PO. */
-const marksPoDenial = (error: unknown): boolean => isTerminalTrackingError(error) && !(error instanceof ApiClientError && error.status === 404);
+/** A shipment 404 is ambiguous (no such shipment, or the PO left the scope); 401 and 403 still deny the PO. */
+const shipmentAccess: ReadAccess = { ambiguous: (error) => error instanceof ApiClientError && error.status === 404 };
 
 export const trackingQueries = {
     list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
@@ -146,7 +170,7 @@ export const trackingQueries = {
     detail: (scope: string, poSlug: string, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.detail(scope, poSlug),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.detail(poSlug, ...guard)),
+            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.detail(poSlug, ...guard), { confirmsPo: true }),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     shipments: (scope: string, poSlug: string, query: QueryPurchaseTrackingShipmentDTO, current?: CurrentTrackingScope) =>
@@ -161,7 +185,7 @@ export const trackingQueries = {
             queryFn:
                 scope === "" || shipmentSlug === undefined
                     ? skipToken
-                    : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipment(poSlug, shipmentSlug, ...guard), marksPoDenial),
+                    : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipment(poSlug, shipmentSlug, ...guard), shipmentAccess),
         }),
     changes: (scope: string, poSlug: string, query: QueryPurchaseTrackingChangeDTO, current?: CurrentTrackingScope) =>
         queryOptions({
@@ -173,6 +197,12 @@ export const trackingQueries = {
 /** True while access to the subject is denied in this scope. A cached read of a denied subject must not be shown. */
 export const isTrackingDenied = (queryClient: QueryClient, scope: string, subject: Subject): boolean =>
     accessOf(queryClient, scope, subject).denied;
+
+/** True while cached data of the subject must not be shown: access is denied, or only a fresh PO read can confirm it. */
+export const isTrackingWithheld = (queryClient: QueryClient, scope: string, subject: Subject): boolean => {
+    const state = accessOf(queryClient, scope, subject);
+    return state.denied || state.suspect;
+};
 
 /**
  * Loads what a route shows and returns nothing, so the router keeps no copy of a PO or shipment in its own loader

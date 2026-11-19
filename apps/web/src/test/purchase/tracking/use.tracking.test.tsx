@@ -140,6 +140,34 @@ describe("PO access denial across reads", () => {
     });
 });
 
+describe("an ambiguous shipment 404", () => {
+    test("withholds the cached PO detail, revalidates it at once, and shows it again only after a fresh detail read succeeds", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const detail = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        const ship = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        await waitFor(() => expect(detail.result.current.data).toEqual({ slug: "po-a" }));
+        await waitFor(() => expect(ship.result.current.isSuccess).toBe(true));
+        expect(detailMock).toHaveBeenCalledTimes(1);
+
+        // The shipment read answers 404 and the revalidating PO read fails temporarily: no cached PO data may show.
+        shipmentMock.mockRejectedValue(new ApiClientError(404, "x"));
+        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await act(async () => { await ship.result.current.refetch(); });
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(detail.result.current.isError).toBe(true));
+        expect(detail.result.current.data).toBeUndefined();
+        expect(detail.result.current.error).toMatchObject({ status: 503 });
+        // The missing shipment itself stays a plain, specific 404.
+        expect(ship.result.current.error).toMatchObject({ status: 404 });
+
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        await act(async () => { await detail.result.current.refetch(); });
+        await waitFor(() => expect(detail.result.current.data).toEqual({ slug: "po-a" }));
+        expect(detail.result.current.isError).toBe(false);
+    });
+});
+
 describe("account and act-as isolation (AC7, AC20)", () => {
     test("another account never reads the rows cached for the first account", async () => {
         listMock.mockResolvedValueOnce(page("po-of-a"));

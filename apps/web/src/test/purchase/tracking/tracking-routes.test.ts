@@ -178,6 +178,29 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.status).toBe("success");
     });
 
+    it("after a denial of the PO, a later temporary failure on re-entry does not show the cached PO again", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        expect((await visit("/purchase/tracking/po-a", allowed(), queryClient)).leaf?.status).toBe("error");
+        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        expect((await visit("/purchase/tracking/po-a", allowed(), queryClient)).leaf?.status).toBe("error");
+        // A fresh authorized read ends it.
+        const { leaf } = await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        expect(leaf?.status).toBe("success");
+    });
+
+    it("a shipment 404 on the shipment route is the route error, and the cached PO stays withheld when the PO read fails temporarily", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await visit("/purchase/tracking/po-a", allowed(), queryClient);
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        expect((await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient)).leaf?.status).toBe("error");
+        // The next PO entry may not fall back to the PO cached before the ambiguous answer.
+        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        expect((await visit("/purchase/tracking/po-a", allowed(), queryClient)).leaf?.status).toBe("error");
+    });
+
     it("shows the route error on a temporary failure when nothing is cached", async () => {
         detailMock.mockRejectedValueOnce(new ApiClientError(500, "gagal"));
         const { leaf } = await visit("/purchase/tracking/po-a", allowed());

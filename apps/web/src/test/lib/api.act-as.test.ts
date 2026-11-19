@@ -219,6 +219,30 @@ describe("the auth bridge applies refreshed tokens only to the session that aske
     expect(jotaiStore.get(accessTokenAtom)).toBeNull();
   });
 
+  it("a later request of a new session gets its own refresh and never applies the previous session's tokens", async () => {
+    const resolvers: Array<(tokens: typeof TOKENS) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+
+    // Session A asks for a refresh and then the user signs out and a second session signs in.
+    const first = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    jotaiStore.set(clearSessionAtom);
+    jotaiStore.set(accessTokenAtom, "SESSION-B");
+    jotaiStore.set(currentUserAtom, OWN_USER);
+    const second = apiFetch("/b").catch((error: unknown) => error);
+    // The second session does not join the first refresh.
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+
+    resolvers[0]?.({ ...TOKENS, accessToken: "PREVIOUS-SESSION" });
+    await first;
+    expect(jotaiStore.get(accessTokenAtom)).not.toBe("PREVIOUS-SESSION");
+
+    resolvers[1]?.({ ...TOKENS, accessToken: "SESSION-B-REFRESHED" });
+    await second;
+    expect(jotaiStore.get(accessTokenAtom)).not.toBe("PREVIOUS-SESSION");
+  });
+
   it("drops the tokens when an act-as session started while the refresh ran", async () => {
     const refresh = pendingRefresh();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));

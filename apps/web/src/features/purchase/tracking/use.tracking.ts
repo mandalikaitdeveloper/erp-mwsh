@@ -37,10 +37,26 @@ function useScope() {
  * holds for the read is hidden: the result is the same terminal error a 404 gives, so every screen shows the denial.
  * It ends when a fresh authorized read of the subject succeeds. A denial found by one read of a PO (shipments, journal)
  * therefore reaches the detail read of that PO too, and a later temporary error cannot bring the data back.
+ * A suspicion (a shipment 404 is ambiguous) withholds the cached PO detail only (`withholdOnSuspect`): the detail shows its
+ * loading state, or its own temporary error with a retry, until a fresh PO detail read confirms access.
  */
-function useAccess<T extends UseQueryResult<unknown, Error>>(query: T, scope: string, subject: Parameters<typeof trackingDeniedKey>[1]): T {
-    const marker = useQuery<{ denied: boolean; epoch: number }>({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
-    if (marker.data?.denied !== true) return query;
+function useAccess<T extends UseQueryResult<unknown, Error>>(
+    query: T,
+    scope: string,
+    subject: Parameters<typeof trackingDeniedKey>[1],
+    withholdOnSuspect = false,
+): T {
+    const marker = useQuery<{ denied: boolean; suspect: boolean; epoch: number }>({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
+    if (marker.data?.denied !== true) {
+        if (!(withholdOnSuspect && marker.data?.suspect === true)) return query;
+        return {
+            ...query,
+            data: undefined,
+            isSuccess: false,
+            isPending: !query.isError,
+            status: query.isError ? "error" : "pending",
+        } as unknown as T;
+    }
     // The spread keeps `refetch` and the other members; the data and status become the terminal error.
     return {
         ...query,
@@ -61,7 +77,7 @@ export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
 
 export const useTrackingDetail = (poSlug: string) => {
     const { scope, current } = useScope();
-    return useAccess(useQuery(trackingQueries.detail(scope, poSlug, current)), scope, trackingPoSubject(poSlug));
+    return useAccess(useQuery(trackingQueries.detail(scope, poSlug, current)), scope, trackingPoSubject(poSlug), true);
 };
 
 export const useTrackingShipments = (poSlug: string, query: QueryPurchaseTrackingShipmentDTO) => {

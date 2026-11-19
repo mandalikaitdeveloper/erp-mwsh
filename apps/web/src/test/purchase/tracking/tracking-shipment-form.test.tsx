@@ -203,6 +203,20 @@ describe("a temporary failure of a background read", () => {
         expect((within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    test("a pending shipment read does not block the retry of the failed PO read", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
+        // The shipment read is failed too and already being retried; the PO read is failed and idle.
+        shipmentState = { ...shipmentState, isError: true, isFetching: true, error: new ApiClientError(503, "x") } as typeof shipmentState;
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const button = within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        expect(detailRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(shipmentRefetch).not.toHaveBeenCalled();
+    });
+
     test("shows no notice while the reads are healthy", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();

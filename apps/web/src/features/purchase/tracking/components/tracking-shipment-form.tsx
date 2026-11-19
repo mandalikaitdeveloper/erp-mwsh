@@ -301,6 +301,8 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
     }
     if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <Loading />;
 
+    const failedReads = [detail, ...(shipmentSlug === undefined ? [] : [shipment])].filter((read) => read.isError);
+
     const reload = async (): Promise<Loaded> => {
         const [freshDetail, freshShipment] = await Promise.all([
             detail.refetch({ throwOnError: true }),
@@ -320,12 +322,10 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}
             refreshFailed={detail.isError || (shipmentSlug !== undefined && shipment.isError)}
-            // Only the reads that failed are retried, each reusing a request that is already running.
-            retrying={(detail.isError && detail.isFetching) || (shipmentSlug !== undefined && shipment.isError && shipment.isFetching)}
-            onRetryRefresh={() => {
-                if (detail.isError) void detail.refetch({ cancelRefetch: false });
-                if (shipmentSlug !== undefined && shipment.isError) void shipment.refetch({ cancelRefetch: false });
-            }}
+            // Each failed read is retried on its own. The action is disabled only when every failed read is already
+            // being retried, so a pending shipment read never blocks the retry of the PO read, and the other way round.
+            retrying={failedReads.length > 0 && failedReads.every((read) => read.isFetching)}
+            onRetryRefresh={() => { for (const read of failedReads) if (!read.isFetching) void read.refetch({ cancelRefetch: false }); }}
         />
     );
 }

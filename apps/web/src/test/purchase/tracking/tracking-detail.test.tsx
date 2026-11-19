@@ -472,6 +472,22 @@ describe("TrackingDetail access and refresh failures", () => {
         expect(refetch).toHaveBeenCalledTimes(1);
     });
 
+    test("each section retries its own read: a pending retry in one section never disables or triggers the other", () => {
+        const shipmentsRefetch = vi.fn();
+        const changesRefetch = vi.fn();
+        shipmentsState = { ...shipmentsState, isError: true, isFetching: true, error: new ApiClientError(503, "x", null), refetch: shipmentsRefetch };
+        changesState = { ...changesState, isError: true, isFetching: false, error: new ApiClientError(503, "x", null), refetch: changesRefetch };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const shipmentsButton = within(screen.getByRole("region", { name: "Pengiriman" })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        const changesButton = within(screen.getByRole("region", { name: "Riwayat Perubahan" })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(shipmentsButton.disabled).toBe(true);
+        expect(changesButton.disabled).toBe(false);
+        fireEvent.click(changesButton);
+        expect(changesRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(shipmentsRefetch).not.toHaveBeenCalled();
+        expect(refetch).not.toHaveBeenCalled();
+    });
+
     test("a running retry disables the retry action and a click reuses the running request", () => {
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "x", null), isFetching: true };
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);

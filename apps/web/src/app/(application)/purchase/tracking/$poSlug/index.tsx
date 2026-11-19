@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
-import { TRACKING_REVALIDATE, isTrackingDenied, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, isTrackingWithheld, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/"
             context.queryClient,
             options.queryKey,
             () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }),
-            () => isTrackingDenied(context.queryClient, scope, trackingPoSubject(params.poSlug)),
+            () => isTrackingWithheld(context.queryClient, scope, trackingPoSubject(params.poSlug)),
         );
     },
     pendingComponent: TrackingRoutePending,

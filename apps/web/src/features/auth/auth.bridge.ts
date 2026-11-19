@@ -33,7 +33,8 @@ export function registerAuthBridge(): void {
       // makes the new tokens belong to a session that is gone: they must not be applied to the current one.
       const generation = jotaiStore.get(actAsGenerationAtom);
       const actAsToken = jotaiStore.get(actAsTokenAtom);
-      const tokens = await dedupRefresh(() => authService.refresh());
+      // The dedup slot is bound to this session, so a caller of another session never joins this refresh.
+      const tokens = await dedupRefresh(() => authService.refresh(), `${generation}|${actAsToken ?? ""}`);
       if (jotaiStore.get(actAsGenerationAtom) !== generation || jotaiStore.get(actAsTokenAtom) !== actAsToken) return;
       jotaiStore.set(setTokensAtom, tokens);
     },
