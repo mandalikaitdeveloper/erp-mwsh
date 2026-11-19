@@ -44,10 +44,13 @@ export async function bootstrapShell(store: Store, queryClient: QueryClient): Pr
   }
   if (!token) return "login";
 
-  // The session this bootstrap serves, captured in the step that received its token.
+  // The token and the session identity are read in one synchronous step and must belong together. The guard may have
+  // resolved token A while the session was replaced by B before this code resumed: then A's answer would be checked
+  // against B, so the bootstrap does not serve A at all.
   const session = currentRefreshSession(store);
   // A session replaced meanwhile decides for itself: the live session stays, and without one the user signs in again.
   const replaced = (): ShellOutcome => (store.get(effectiveTokenAtom) ? "ready" : "login");
+  if (store.get(effectiveTokenAtom) !== token) return replaced();
   try {
     const me = await queryClient.ensureQueryData(authQueries.me(token));
     if (!session.isCurrent()) return replaced();

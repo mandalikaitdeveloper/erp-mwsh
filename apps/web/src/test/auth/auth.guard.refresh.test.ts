@@ -53,7 +53,27 @@ describe("the bootstrap guard on the browser path", () => {
     expect(store.get(accessTokenAtom)).toBe("BOOTSTRAPPED");
   });
 
-  it("never falls back to a refreshed token of a session that is gone: when the session keeps changing and nothing is left, the answer is null", async () => {
+  it("never falls back to a refreshed token: the session ends right after the token is applied and before the guard resumes, and the answer is null", async () => {
+    const store = createStore();
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(tokensOf("TOKEN-JUST-APPLIED"));
+    // The subscriber runs synchronously inside the write that applies the token, so the session is gone before the guard
+    // resumes from its await. A guard that fell back to the refreshed token would return it here.
+    const applied: string[] = [];
+    const unsubscribe = store.sub(accessTokenAtom, () => {
+      const token = store.get(accessTokenAtom);
+      if (token === "TOKEN-JUST-APPLIED") {
+        applied.push(token);
+        store.set(clearSessionAtom);
+      }
+    });
+    expect(await resolveAuthToken(store as never)).toBeNull();
+    unsubscribe();
+    expect(applied).toEqual(["TOKEN-JUST-APPLIED"]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(store.get(accessTokenAtom)).toBeNull();
+  });
+
+  it("when the session keeps changing and nothing is left, the answer is null", async () => {
     const store = createStore();
     const resolvers: Array<(tokens: ReturnType<typeof tokensOf>) => void> = [];
     const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));

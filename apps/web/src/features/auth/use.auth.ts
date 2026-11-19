@@ -4,15 +4,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { enqueueCookieRequest, refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import {
+  actAsTokenAtom,
   clearSessionAtom,
   currentUserAtom,
   effectiveTokenAtom,
@@ -38,22 +39,29 @@ export const useAuth = () => {
 /** WRITE — login. */
 export const useFormAuth = () => {
   const qc = useQueryClient();
-  const setSession = useSetAtom(setSessionAtom);
+  const store = useStore();
 
   const login = useMutation<ResponseLoginDTO, ApiClientError, RequestLoginDTO>({
     mutationKey: ["auth.login"],
     // Login changes the refresh cookie: it runs in the order of the tab, after any refresh or logout queued before it.
-    mutationFn: (input) => enqueueCookieRequest(() => authService.login(input)),
-    onSuccess: (data) => {
-      setSession({
-        user: data.user,
-        tokens: {
-          accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
-          accessTokenExpiresIn: data.accessTokenExpiresIn,
-          refreshTokenExpiresIn: data.refreshTokenExpiresIn,
-        },
-      });
+    // The new session is installed inside its queue entry, before the entry is released: the server has already swapped
+    // the cookie, so no later entry (an automatic logout bound to the previous session) may run in the gap before the
+    // session of this login exists in the store.
+    mutationFn: (input) =>
+      enqueueCookieRequest(async () => {
+        const data = await authService.login(input);
+        store.set(setSessionAtom, {
+          user: data.user,
+          tokens: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+            accessTokenExpiresIn: data.accessTokenExpiresIn,
+            refreshTokenExpiresIn: data.refreshTokenExpiresIn,
+          },
+        });
+        return data;
+      }),
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
       // Drop any prior user's personal caches so a new login never sees stale data.
       qc.removeQueries({ queryKey: ["me"] });
@@ -76,17 +84,28 @@ export const useActionAuth = () => {
 
   const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
     mutationKey: ["auth.refresh"],
-    // Bound to the session of the tab now; the tokens are applied only to a session that is still current, in the same
-    // step as the last check of that session.
-    mutationFn: () => refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store), (tokens) => store.set(setTokensAtom, tokens)),
+    // Bound to the session that called it, not to whichever session is live later. The tokens are applied only to that
+    // session, in the same step as the last check of it. If it was replaced meanwhile, the action ends with a stale error
+    // and touches nothing: it never starts a refresh for the new session and never clears it. A failure clears the session
+    // only when it belongs to the caller's session still, and never for a rate limit (429), which says nothing about it.
+    mutationFn: async () => {
+      const session = currentRefreshSession(store);
+      try {
+        const tokens = await dedupRefresh(() => authService.refresh(), session);
+        if (!session.isCurrent()) throw new StaleRefreshSessionError();
+        store.set(setTokensAtom, tokens);
+        return tokens;
+      } catch (error) {
+        const rateLimited = error instanceof ApiClientError && error.status === 429;
+        if (!(error instanceof StaleRefreshSessionError) && !rateLimited && session.isCurrent()) {
+          clearSession();
+          void navigate({ to: "/login" });
+        }
+        throw error;
+      }
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
-    },
-    onError: (error) => {
-      // A refresh that went stale says nothing about the live session: it must not clear it.
-      if (error instanceof StaleRefreshSessionError) return;
-      clearSession();
-      void navigate({ to: "/login" });
     },
   });
 
@@ -98,10 +117,13 @@ export const useActionAuth = () => {
     mutationFn: () =>
       enqueueCookieRequest(async () => {
         try {
-          // Logout during act-as ends the server session first, with the own token (best effort).
+          // Logout during act-as ends the server session first (best effort). The act-as token is captured before it is
+          // released and sent as the explicit Authorization of the DELETE: the transport never refreshes such a call, so it
+          // cannot wait for a refresh that sits behind this very queue entry (an expired own token would deadlock it).
           if (store.get(isActAsAtom)) {
+            const actAsToken = store.get(actAsTokenAtom) ?? undefined;
             store.set(endActAsAtom);
-            await endActAs.mutateAsync().catch(() => undefined);
+            await endActAs.mutateAsync(actAsToken).catch(() => undefined);
           }
           return await authService.logout();
         } finally {

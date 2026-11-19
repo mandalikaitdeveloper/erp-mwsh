@@ -20,9 +20,12 @@ vi.mock("@/features/me/act-as/act-as.service", () => ({
 }));
 
 import * as actAsService from "@/features/me/act-as/act-as.service";
+import { ApiClientError } from "@/lib/api";
 import { useActionAuth, useFormAuth } from "@/features/auth/use.auth";
 import * as authService from "@/features/auth/auth.service";
 import { accessTokenAtom, actAsGenerationAtom, beginActAsAtom, clearSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
+import { enqueueCookieRequest } from "@/features/auth/auth.refresh-lock";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
 const USER: AuthUser = {
@@ -35,6 +38,7 @@ const USER: AuthUser = {
 };
 const tokens = (accessToken: string) => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 const LOGIN = { user: USER, ...tokens("LOGIN-TOKEN") };
+const CREDENTIALS = { email: "a@example.test", password: "x" } as never;
 
 // Every test settles all of its cookie requests, so the shared queue is empty again when the next one starts.
 const hooks = { useActionAuth, useFormAuth };
@@ -58,8 +62,9 @@ function setup() {
 
 function held<T>() {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 describe("cookie-changing auth requests from the real hooks", () => {
@@ -75,7 +80,7 @@ describe("cookie-changing auth requests from the real hooks", () => {
     const form = renderHook(() => hooks.useFormAuth(), { wrapper });
     act(() => { action.result.current.refresh.mutate(); });
     await waitFor(() => expect(order).toEqual(["refresh"]));
-    act(() => { form.result.current.login.mutate({ email: "a@example.test", password: "x" } as never); });
+    act(() => { form.result.current.login.mutate(CREDENTIALS); });
     act(() => { action.result.current.logout.mutate(); });
     // Login and logout are queued behind the running refresh.
     expect(order).toEqual(["refresh"]);
@@ -84,27 +89,98 @@ describe("cookie-changing auth requests from the real hooks", () => {
     await waitFor(() => expect(order).toEqual(["refresh", "login", "logout"]));
   });
 
-  it("a refresh action that is rejected after its session was replaced does not clear or redirect the live session", async () => {
+  it("a new login moves the session generation and installs the new session", async () => {
     const { store, wrapper } = setup();
-    const calls: Array<{ resolve: (value: ReturnType<typeof tokens>) => void; reject: (error: unknown) => void }> = [];
-    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((resolve, reject) => { calls.push({ resolve, reject }); }));
+    vi.spyOn(authService, "login").mockResolvedValue(LOGIN as never);
+    const before = store.get(actAsGenerationAtom);
+    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
+    await act(async () => { await form.result.current.login.mutateAsync(CREDENTIALS); });
+    expect(store.get(actAsGenerationAtom)).toBe(before + 1);
+    expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN");
+  });
+
+  it("the login session is installed inside its queue slot: a queued logout bound to the previous session finds the new one and is skipped", async () => {
+    const { store, wrapper } = setup();
+    const loginHeld = held<typeof LOGIN>();
+    const login = vi.spyOn(authService, "login").mockImplementation(() => loginHeld.promise as never);
+    const logout = vi.spyOn(authService, "logout").mockResolvedValue({ ok: true });
+    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
+
+    // The tab is signed out; an automatic logout is bound to that signed-out session and queued behind the login.
+    store.set(clearSessionAtom);
+    act(() => { form.result.current.login.mutate(CREDENTIALS); });
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+    const signedOut = currentRefreshSession(store);
+    const automatic = enqueueCookieRequest(() => authService.logout(), signedOut).catch((error: unknown) => error);
+
+    loginHeld.resolve(LOGIN);
+    // The slot of the login is released only after its session is in the store, so the logout sees a replaced session.
+    expect(await automatic).toBeInstanceOf(Error);
+    expect(logout).not.toHaveBeenCalled();
+    expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN");
+    expect(store.get(currentUserAtom)?.id).toBe("u1");
+  });
+
+  it("a refresh action whose session was replaced applies nothing, starts no refresh for the new session and does not clear or redirect it", async () => {
+    const { store, wrapper } = setup();
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise(() => undefined));
+    const resolvers: Array<(value: ReturnType<typeof tokens>) => void> = [];
+    refresh.mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
     const action = renderHook(() => hooks.useActionAuth(), { wrapper });
     act(() => { action.result.current.refresh.mutate(); });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     store.set(clearSessionAtom);
     store.set(accessTokenAtom, "NEW-ACCOUNT");
     store.set(currentUserAtom, { ...USER, id: "u2" });
-    calls[0]?.reject(new Error("401 for the old account"));
-    // The old rejection is stale: the action starts over for the live session instead of failing.
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[0]?.(tokens("OLD-ACCOUNT-REFRESHED"));
+    await waitFor(() => expect(action.result.current.refresh.isError).toBe(true));
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT");
     expect(store.get(currentUserAtom)?.id).toBe("u2");
     expect(navigateMock).not.toHaveBeenCalled();
-    calls[1]?.resolve(tokens("NEW-ACCOUNT-REFRESHED"));
-    await waitFor(() => expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT-REFRESHED"));
   });
 
-  it("logout during act-as takes its place in the queue before its first await: a login made meanwhile runs after it and survives", async () => {
+  it("a rejection that arrives after the session was replaced is stale: it neither clears nor redirects the new session", async () => {
+    const { store, wrapper } = setup();
+    const calls: Array<{ reject: (error: unknown) => void }> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((_resolve, reject) => { calls.push({ reject }); }));
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    act(() => { action.result.current.refresh.mutate(); });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    store.set(clearSessionAtom);
+    store.set(accessTokenAtom, "NEW-ACCOUNT");
+    store.set(currentUserAtom, { ...USER, id: "u2" });
+    calls[0]?.reject(new ApiClientError(401, "401 for the old account"));
+    await waitFor(() => expect(action.result.current.refresh.isError).toBe(true));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT");
+    expect(store.get(currentUserAtom)?.id).toBe("u2");
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("a rate limit (429) keeps the session and does not redirect; a real failure of the caller's own session clears it", async () => {
+    const { store, wrapper } = setup();
+    const refresh = vi.spyOn(authService, "refresh").mockRejectedValueOnce(new ApiClientError(429, "Too many requests"));
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    await act(async () => { await action.result.current.refresh.mutateAsync().catch(() => undefined); });
+    expect(store.get(accessTokenAtom)).toBe("OWN-TOKEN");
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    refresh.mockRejectedValueOnce(new ApiClientError(401, "invalid refresh cookie"));
+    await act(async () => { await action.result.current.refresh.mutateAsync().catch(() => undefined); });
+    expect(store.get(accessTokenAtom)).toBeNull();
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/login" });
+  });
+
+  it("a refresh action of the live session still applies its tokens", async () => {
+    const { store, wrapper } = setup();
+    vi.spyOn(authService, "refresh").mockResolvedValue(tokens("OWN-REFRESHED"));
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    await act(async () => { await action.result.current.refresh.mutateAsync(); });
+    expect(store.get(accessTokenAtom)).toBe("OWN-REFRESHED");
+  });
+
+  it("logout during act-as and a login made meanwhile, each held by hand: the order is logout, then login, and the login's user and token survive", async () => {
     const { store, wrapper } = setup();
     store.set(beginActAsAtom, {
       user: { ...USER, id: "target" },
@@ -113,54 +189,35 @@ describe("cookie-changing auth requests from the real hooks", () => {
     });
     const order: string[] = [];
     const endHeld = held<{ ended: boolean }>();
-    vi.mocked(actAsService.endSession).mockImplementation(() => { order.push("endSession start"); return endHeld.promise as never; });
-    vi.spyOn(authService, "logout").mockImplementation(async () => { order.push("logout"); return { ok: true } as never; });
-    vi.spyOn(authService, "login").mockImplementation(async () => { order.push("login"); return LOGIN as never; });
+    const logoutHeld = held<{ ok: boolean }>();
+    const loginHeld = held<typeof LOGIN>();
+    vi.mocked(actAsService.endSession).mockImplementation((token) => { order.push(`endSession ${token}`); return endHeld.promise as never; });
+    vi.spyOn(authService, "logout").mockImplementation(() => { order.push("logout start"); return logoutHeld.promise.finally(() => order.push("logout end")) as never; });
+    vi.spyOn(authService, "login").mockImplementation(() => { order.push("login start"); return loginHeld.promise.finally(() => order.push("login end")) as never; });
 
     const action = renderHook(() => hooks.useActionAuth(), { wrapper });
     const form = renderHook(() => hooks.useFormAuth(), { wrapper });
     act(() => { action.result.current.logout.mutate(); });
-    await waitFor(() => expect(order).toEqual(["endSession start"]));
+    await waitFor(() => expect(order).toEqual(["endSession ACT-TOKEN"]));
     // The login is made while the act-as end is still pending: it must wait for the whole logout.
-    act(() => { form.result.current.login.mutate({ email: "a@example.test", password: "x" } as never); });
-    expect(order).toEqual(["endSession start"]);
+    act(() => { form.result.current.login.mutate(CREDENTIALS); });
+    expect(order).toEqual(["endSession ACT-TOKEN"]);
 
     endHeld.resolve({ ended: true });
-    await waitFor(() => expect(order).toEqual(["endSession start", "logout", "login"]));
-    // The logout's local clear ran inside its queue entry, before the login's own: the new session survives.
+    await waitFor(() => expect(order).toEqual(["endSession ACT-TOKEN", "logout start"]));
+    // The logout is still running: the login has not started.
+    expect(order).not.toContain("login start");
+
+    logoutHeld.resolve({ ok: true });
+    await waitFor(() => expect(order).toContain("login start"));
+    expect(order.indexOf("logout end")).toBeLessThan(order.indexOf("login start"));
+    // Between the two the tab is signed out and was sent to the login page, once.
+    expect(store.get(currentUserAtom)).toBeNull();
+    expect(navigateMock.mock.calls).toEqual([[{ to: "/login" }]]);
+
+    loginHeld.resolve(LOGIN);
     await waitFor(() => expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN"));
     expect(store.get(currentUserAtom)?.id).toBe("u1");
-    expect(store.get(actAsGenerationAtom)).toBeGreaterThan(0);
-  });
-
-  it("a new login moves the session generation and installs the new session", async () => {
-    const { store, wrapper } = setup();
-    vi.spyOn(authService, "login").mockResolvedValue(LOGIN as never);
-    const before = store.get(actAsGenerationAtom);
-    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
-    await act(async () => { await form.result.current.login.mutateAsync({ email: "a@example.test", password: "x" } as never); });
-    expect(store.get(actAsGenerationAtom)).toBe(before + 1);
-    expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN");
-  });
-
-  it("a refresh action whose session ended applies nothing and does not clear or redirect the live session", async () => {
-    const { store, wrapper } = setup();
-    const resolvers: Array<(value: ReturnType<typeof tokens>) => void> = [];
-    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
-    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
-    act(() => { action.result.current.refresh.mutate(); });
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    // The user signs out and a new account signs in while the refresh runs.
-    store.set(clearSessionAtom);
-    store.set(accessTokenAtom, "NEW-ACCOUNT");
-    store.set(currentUserAtom, { ...USER, id: "u2" });
-    resolvers[0]?.(tokens("OLD-ACCOUNT-REFRESHED"));
-    // It starts over once for the live session; that answer is the one applied.
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
-    expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT");
-    resolvers[1]?.(tokens("NEW-ACCOUNT-REFRESHED"));
-    await waitFor(() => expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT-REFRESHED"));
-    expect(store.get(currentUserAtom)?.id).toBe("u2");
-    expect(navigateMock).not.toHaveBeenCalled();
+    expect(navigateMock.mock.calls).toEqual([[{ to: "/login" }]]);
   });
 });
