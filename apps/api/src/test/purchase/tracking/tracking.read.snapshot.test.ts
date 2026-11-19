@@ -235,7 +235,8 @@ describe("reader identification is exact and fails closed (code review R5)", () 
         const failure = await readAcrossLateCommit(
             () => {
                 // Both transactions are opened synchronously, so the wrapper counts exactly two at call time.
-                reads = Promise.all([trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(po.po_slug, LOCAL_ONLY, NOW)]);
+                // allSettled: the helper's `finally` waits for BOTH reads even if one of them rejects.
+                reads = Promise.allSettled([trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(po.po_slug, LOCAL_ONLY, NOW)]);
                 return reads;
             },
             lateCommit(po),
@@ -244,8 +245,9 @@ describe("reader identification is exact and fails closed (code review R5)", () 
 
         expect(failure).toBeInstanceOf(Error);
         expect(String((failure as Error).message)).toBe("expected exactly one reader transaction, the read started 2");
-        // Both started reads settled before the fixture cleanup: the holder was rolled back, so they completed.
-        await expect(reads).resolves.toBeDefined();
+        // Both started reads settled before the fixture cleanup: the holder was rolled back, so both completed.
+        const settled = await reads;
+        expect(settled).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
     });
 
     test("the wrapper is restored: the original Prisma $transaction is back and the reads that follow are untouched", async () => {
@@ -259,11 +261,19 @@ describe("reader identification is exact and fails closed (code review R5)", () 
         await stillWorks();
 
         // A read that fails the identification (two transactions) restores it too.
-        await readAcrossLateCommit(
-            () => Promise.all([trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW)]),
+        let reads: Promise<unknown> | undefined;
+        const failure = await readAcrossLateCommit(
+            () => {
+                reads = Promise.allSettled([trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW)]);
+                return reads;
+            },
             lateCommit(second.po),
             "purchase_tracking_shipment_items",
-        ).then(() => undefined, () => undefined);
+        ).then(() => null, (error: unknown) => error);
+        // The intended fault first: the identification rejected the two-transaction read, not some other error.
+        expect(failure).toBeInstanceOf(Error);
+        expect((failure as Error).message).toBe("expected exactly one reader transaction, the read started 2");
+        expect(await reads).toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
         expect(prisma.$transaction).toBe(originalFn);
         await stillWorks();
     });
