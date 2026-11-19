@@ -219,7 +219,7 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | `/login` | test |
 | AC23 | BR18 | Given B's Jabatan holds `sso:drp:access`, `drp:integration:read`, and `qc:handover:write`, when ERP issues an ID token for DRP, then `app_permissions` is `["drp:integration:read"]` | - | test |
 | AC24 | BR18 | Given account D has an `is_system` Jabatan and no `drp:` key, when ERP issues an ID token for DRP, then `erp_is_system` is `true` and `app_permissions` is `[]` | - | test |
-| AC25 | BR18 | Given an admin edits a Jabatan, when the Hak Akses editor opens, then the four DRP keys show in the group "DRP" and can be saved | `/rbac/role` (Hak Akses dialog) | test |
+| AC25 | BR18 | Given an admin edits a Jabatan, when the Hak Akses editor opens, then the five DRP keys show in the group "DRP" and can be saved | `/rbac/role` (Hak Akses dialog) | test |
 | AC26 | BR18 | Given an admin saves a Jabatan with the key `drp:unknown`, when the request reaches the API, then the API returns 422 `VALIDATION_ERROR` (the existing role update behavior) | - | test |
 | AC27 | BR21 | Given B has a live DRP session and B's Jabatan holds `drp:integration:read`, when an admin removes that key from the Jabatan, then ERP sends a logout token for B's DRP session and B's ERP session stays live; an edit that changes no satellite key and no `sso:*:access` key sends none | - | test |
 | AC29 | BR20 | Given B has an ERP session with `sid` S1 and DRP sends B to the end-session endpoint with B's DRP ID token and the DRP logged-out URL, then ERP revokes the S1 refresh family, sends the BR13 logout tokens, and redirects to the DRP URL | - | test |
