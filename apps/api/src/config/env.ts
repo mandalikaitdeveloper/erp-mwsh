@@ -91,6 +91,10 @@ const _env = cleanEnv(process.env, {
     // Purchase: false makes PO submit publish the PO without the approval step (wo-single-approval BR3).
     PURCHASE_PO_APPROVAL_ENABLED: bool({ default: true }),
 
+    // Purchase: rollout gate for runtime PO approval policy writes (PUT /purchase/po/settings/approval-policy).
+    // Default off: reads and submissions stay operational. Turn it on only after every API instance and the web client use revisions.
+    PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED: bool({ default: false }),
+
     // Integration API (server-to-server): batas request per client per menit.
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
 
