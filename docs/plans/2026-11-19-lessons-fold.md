@@ -41,4 +41,8 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L178–
 
 QA report: n/a — skill and docs only; no product behavior changes.
 
-Lessons: PENDING
+Lessons: none — this job folds L178–L193; F1 was a one-edit scope fix.
+| task | T1 | Claude Sonnet (subagent) | `d8c5f310f` → `dcc468b8b` | `lessons.ts check`; `bun test lessons.test.ts`; `git diff --check` | 0 | `lessons: ok (193 lessons: 0 active, 191 folded, 2 retired)`; 29 pass, 0 fail. L187 sample now uses `﻿` (raw count 0). |
+| review-DESIGN | r1 | Codex `gpt-6-luna` high | `dcc468b8b` | read-only review | REVISE | F1 medium accepted. [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
+| fix | F1 | Claude Code (Claude Opus) | `dcc468b8b` → `8d247ec71` | `lessons.ts check`; `git diff --check` | 0 | Identity switch line scoped to act-as. No lesson: one-edit scope fix. |
+| review-DESIGN | r2 | Codex `gpt-6-luna` high | `8d247ec71` | read-only delta review | APPROVED | [Review](../reviews/2026-11-19-lessons-fold-r1.md). |
