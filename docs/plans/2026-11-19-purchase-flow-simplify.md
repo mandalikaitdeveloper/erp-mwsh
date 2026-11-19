@@ -151,3 +151,6 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | O7 backend guard test correction | Claude Sonnet Medium | `bc57b1dfa` → `6e809350a` | Focused Act As route suite and API typecheck | PASS | RED 83 pass, 1 fail. GREEN 87 pass, 0 fail. Test-only. |
 | review-CODE BE | O7 delta | AGY / Gemini Hydrogen High | `6e809350a` | Read-only test and route review | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-be-o7.md). |
 | task | O7 evidence sync | Claude Sonnet Medium, BE and FE | `4e3d14749`, `7633ed8a7` | Merge evidence-only updates and rerun the integrated scan | PASS | security-quality: PASS (142 changed files, 2 security scope(s)). No production or test change. |
+| O7 baseline | Backend gates | Codex coordinator | `9f66bdbdf` plus evidence and docs only | Full backend verify | PASS | API suite: 6,167 pass, 0 fail. Shared: 1,415 pass. Backend, web types, parity, and security passed. |
+| O7 baseline | Migration suite | Codex coordinator | `8ed3498e3` | Integrated `test:migration` | FAIL | 262 pass, 3 existing skips, 2 failures. PO planner harness did not inject the new `listStatusFilter` helper. |
+| launch | O7 migration test correction | Claude Sonnet Medium | `4e3d14749` | Orca follow-up for the Purchase planner harness | READY | Dispatch `ctx_dcf160e0c524`, task `task_959ce90ac6ed`. Retain EXPLAIN and equivalence assertions. |
