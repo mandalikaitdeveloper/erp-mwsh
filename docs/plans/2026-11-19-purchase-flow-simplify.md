@@ -127,3 +127,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | hand-off ARC | T6 | Codex coordinator | `bb46653a0` | Lock contract and fork BE/FE from the same SHA | PASS | Both tracks use the locked Purchase schemas and permission registry. |
 | launch | T7–T10 | Claude Sonnet Medium | `bb46653a0` | Orca worker-start on the BE track | READY | Run `run_a40585f3716a`, dispatch `ctx_7cb2b4330b7a`. Frozen install, both migration deploys, and API build passed. |
 | launch | T12–T16 | Claude Sonnet Medium | `bb46653a0` | Orca worker-start on the FE track | READY | Run `run_a40585f3716a`, dispatch `ctx_d9cf73e30405`. Frozen install and API declaration build passed. |
+| task | T7–T9 | Claude Sonnet Medium | `bb46653a0` → `1be24470c` | Settings, submit policy, ready WO and list regression tests | PASS | Settings 14 fail → 20 pass; submit 12 fail → 16 pass; WO 10 fail → 10 pass; PO scopes 3 fail → 92 pass. |
+| self-review BE | T10 | Claude Sonnet Medium | `1be24470c` → `b6e38fde7` | API gate, Purchase suite and track security scan | PASS | 887 Purchase tests passed; security scan passed on 47 files. Evidence is on the BE branch. |
