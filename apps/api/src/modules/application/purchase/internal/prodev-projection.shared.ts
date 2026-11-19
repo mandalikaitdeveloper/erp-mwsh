@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, RMWorkOrderSource } from "@prisma/client";
+import type { ResponsePurchaseRmCandidateWorkOrderSourceDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 
 export type ProdevProjectionLabel = { projection_id: string; name: string; fg_names: string[]; finished: boolean };
 
@@ -26,4 +27,15 @@ export const loadProdevProjectionLabels = async (db: Db, projectionIds: readonly
         fg_names: row.members.map((member) => member.fg.name).sort((left, right) => left.localeCompare(right)),
         finished: row.status === "FINISHED",
     }]));
+};
+
+// The `source` column decides the kind (D1). A PRODEV row always has a Projection (CHECK rm_work_orders_source_projection_check).
+export const workOrderSourceOf = (
+  row: { source: RMWorkOrderSource; prodev_projection_id: string | null },
+  labels: Map<string, ProdevProjectionLabel>,
+): ResponsePurchaseRmCandidateWorkOrderSourceDTO => {
+  if (row.source === "DISCONTINUE") return { kind: "DISCONTINUE" };
+  if (row.source === "GENERAL" || row.prodev_projection_id === null) return { kind: "GENERAL" };
+  const label = labels.get(row.prodev_projection_id);
+  return { kind: "PRODEV", projection_id: row.prodev_projection_id, name: label?.name ?? "Prodev", fg_names: label?.fg_names ?? [], finished: label?.finished ?? false };
 };

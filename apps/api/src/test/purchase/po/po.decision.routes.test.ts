@@ -49,6 +49,8 @@ async function cleanup(): Promise<void> {
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.warehouse.deleteMany({ where: { slug: `pdr-${RUN}` } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
+    await prisma.purchaseOrderApprovalPolicyChange.deleteMany();
+    await prisma.purchaseOrderApprovalPolicy.deleteMany();
 }
 
 beforeAll(async () => {
@@ -412,5 +414,89 @@ describe("POST /:slug/approve (AC20)", () => {
             expect(res.status).toBe(409);
             expect(await res.json()).toMatchObject({ code: "CONFLICT" });
         });
+    });
+});
+
+// T8: policy revision on submit (BR17-BR19). AC17, AC24, AC31, AB3, AB6.
+describe("POST /:slug/submit with a policy revision", () => {
+    const persistPolicy = (enabled: boolean, revision: number) =>
+        prisma.purchaseOrderApprovalPolicy.create({ data: { id: 1, po_approval_enabled: enabled, revision } });
+
+    test("409 STALE_PURCHASE_APPROVAL_POLICY_REVISION on a stale revision: draft kept, no activity log", async () => {
+        const slug = await draft();
+        await persistPolicy(false, 1);
+        const before = await activityCount(ACTOR);
+
+        const res = await post(publishToken, slug, "submit", { ...keyed(1), expected_policy_revision: "inherited:enabled" });
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
+        expect(await activityCount(ACTOR)).toBe(before);
+    });
+
+    test("409 for a missing revision once a policy row exists", async () => {
+        const slug = await draft();
+        await persistPolicy(true, 1);
+
+        const res = await post(publishToken, slug, "submit", keyed(1));
+
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
+    });
+
+    test("400 for a malformed revision", async () => {
+        const slug = await draft();
+
+        const res = await post(publishToken, slug, "submit", { ...keyed(1), expected_policy_revision: "latest" });
+
+        expect(res.status).toBe(400);
+    });
+
+    test("200 with the current revision publishes in the persisted disabled mode (AC11)", async () => {
+        const slug = await draft();
+        await persistPolicy(false, 4);
+
+        const res = await post(publishToken, slug, "submit", { ...keyed(1), expected_policy_revision: "persisted:4" });
+
+        expect(res.status).toBe(200);
+        expect(envelope.parse(await res.json()).data.status).toBe("ORDERED");
+    });
+
+    test("403 for order without publish in the persisted disabled mode; the draft stays (AC12, AC32)", async () => {
+        const slug = await draft();
+        await persistPolicy(false, 1);
+
+        const res = await post(orderToken, slug, "submit", { ...keyed(1), expected_policy_revision: "persisted:1" });
+
+        expect(res.status).toBe(403);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
+    });
+
+    test("an exact replay after a policy change returns 200 and writes no second log", async () => {
+        const slug = await draft();
+        const body = { ...keyed(1), expected_policy_revision: "inherited:enabled" };
+        expect((await post(orderToken, slug, "submit", body)).status).toBe(200);
+        await persistPolicy(false, 1);
+        const before = await activityCount(ACTOR);
+
+        const replay = await post(orderToken, slug, "submit", body);
+
+        expect(replay.status).toBe(200);
+        expect(envelope.parse(await replay.json()).data.status).toBe("PENDING_APPROVAL");
+        expect(await activityCount(ACTOR)).toBe(before);
+    });
+});
+
+describe("POST /:slug/approve after the mode turns off (AC17, BR13, BR17)", () => {
+    test("an eligible approver still decides a pending PO", async () => {
+        const slug = await draft();
+        const version = await pendingVersion(slug);
+        await prisma.purchaseOrderApprovalPolicy.create({ data: { id: 1, po_approval_enabled: false, revision: 1 } });
+
+        const res = await post(approveToken, slug, "approve", keyed(version));
+
+        expect(res.status).toBe(200);
+        expect(envelope.parse(await res.json()).data.status).toBe("ORDERED");
     });
 });

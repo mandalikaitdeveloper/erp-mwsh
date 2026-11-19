@@ -1,5 +1,5 @@
 import { hashRequest } from "../../../../../lib/idempotency.js";
-import { Prisma, type RMWorkOrderSource } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -17,9 +17,8 @@ import type {
   ResponsePurchaseRmCandidateCorrectionDeleteDTO,
   ResponsePurchaseRmCandidateCorrectionDTO,
   ResponsePurchaseRmCandidateWorkOrderDTO,
-  ResponsePurchaseRmCandidateWorkOrderSourceDTO,
 } from "./candidates.schema.js";
-import { loadProdevProjectionLabels, type ProdevProjectionLabel } from "../../internal/prodev-projection.shared.js";
+import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBulkApproveSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
@@ -377,7 +376,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_quantity: row.quantity.toNumber(),
       remaining_qty: remainingOf(row).toNumber(),
       active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
-      work_order_source: sourceOf(row, labels),
+      work_order_source: workOrderSourceOf(row, labels),
       correction: row.source === "GENERAL" ? correctionByRm.get(row.rm_id) ?? null : null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
@@ -398,17 +397,6 @@ const listCandidatesForSupplierWhere = async (
         : null,
     }];
   }));
-};
-
-// The `source` column decides the kind (D1). A PRODEV row always has a Projection (CHECK rm_work_orders_source_projection_check).
-const sourceOf = (
-  row: { source: RMWorkOrderSource; prodev_projection_id: string | null },
-  labels: Map<string, ProdevProjectionLabel>,
-): ResponsePurchaseRmCandidateWorkOrderSourceDTO => {
-  if (row.source === "DISCONTINUE") return { kind: "DISCONTINUE" };
-  if (row.source === "GENERAL" || row.prodev_projection_id === null) return { kind: "GENERAL" };
-  const label = labels.get(row.prodev_projection_id);
-  return { kind: "PRODEV", projection_id: row.prodev_projection_id, name: label?.name ?? "Prodev", fg_names: label?.fg_names ?? [], finished: label?.finished ?? false };
 };
 
 /**
