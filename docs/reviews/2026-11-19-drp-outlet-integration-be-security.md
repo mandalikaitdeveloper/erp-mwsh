@@ -2,11 +2,11 @@
 
 Scope: apps/api (`modules/integration/outlet/` schema, service, controller, and route, `modules/integration/integration.routes.ts`, `lib/integration-openapi.ts`, and the tests `src/test/integration/outlet.routes.test.ts` and `src/test/integration/openapi.test.ts`). Also read: the contract commit `98cbbb099` (`packages/shared/src/integration/outlet/outlet.schema.ts`, the scope `integration:outlet:read`, the key `drp:outlet:read`), `docs/integration/README.md`, `docs/integration/openapi.v1.json`, and the docs panel tag scope (reviewed in the frontend evidence file for this branch). Neighbour code read: `middleware/integration-scope.ts`, `modules/integration/outlet-stock/` (route and service), `modules/integration/warehouse/` (service and route), `lib/validator.ts`.
 Skill: backend-security-review
-Reviewed range: `98cbbb099..47d3b3ead` (contract `98cbbb099`, T8 `47d3b3ead`)
+Reviewed range: `98cbbb099..1d0490729` (contract `98cbbb099`, T8 `47d3b3ead`, fix `1d0490729`)
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE review gate is another model family and belongs to the coordinator)
-Findings: F1 (low), F2 (low), F3 (low), F4 (low), F5 (information), F6 (information), F7 (information). No high or medium finding. Proposed fixes are in Remediation. This launch fixes nothing.
-Remediation: proposals for the orchestrator, none applied in this launch. F1 (low): reject NUL and other control characters in the shared `integrationOutletCode` field, with a 422 test for `%00` on both outlet paths (ARC: `packages/shared` is locked in this launch). F2 (low): no change, the wildcard sentence is already in the README and in the OpenAPI `search` text. F3 (low): ARC decides between a README sentence about trimmed whitespace and removing `.trim()` from `integrationOutletCode`. F4 (low): deferred, no index change in this branch (no Prisma change in the plan). F5 to F7 (information): no change.
-Re-review: not run, no fix applied. State of the checks on commit `47d3b3ead` (slot `flamboyan_ol_be_test`, Redis db 9, serial): `bun run --cwd apps/api test src/test/integration/outlet.routes.test.ts src/test/integration/outlet-stock.routes.test.ts src/test/integration/openapi.test.ts` gave 87 pass, 0 fail across 3 files. The new route file alone failed before the production code existed (module not found, 0 pass, 1 fail, 1 error: RED) and gave 52 pass after it. The two OpenAPI cases failed before the generator change (2 fail, 15 pass: RED) and the file gave 17 pass after it. `bun run --cwd apps/api integration:openapi` exit 0, and the committed `openapi.v1.json` matches the generator (test in `openapi.test.ts`). `bun run --cwd apps/api typecheck:heap` exit 0. `bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass, `tsc --noEmit` clean). `bun run --cwd apps/web test:ui src/test/integration-client` 7 files, 35 tests pass. `bun audit` not run: the change adds no dependency. The coordinator runs `bun run check:security` after this commit. The full API suite is not run here.
+Findings: F1 (low), F2 (low), F3 (low), F4 (low), F5 (information), F6 (information), F7 (information). No high or medium finding. F1 and F3 are fixed in `1d0490729`. F2 and F4 are accepted risks. F5 to F7 are accepted.
+Remediation: `1d0490729` (`fix(integration): outlet detail code rejects whitespace and control characters`). F1 and F3 (low): `ParamIntegrationOutletSchema` has its own `code` field: 1–50 characters, no whitespace, no control character, no trim. `integrationOutletCode` in `catalog.schema.ts` is unchanged, so the outlet stock route keeps the old rule (out of scope, H06; the orchestrator reports a follow-up). F2 (low): accepted risk, wildcards are documented, same as the other reads. F4 (low): accepted risk, `ILIKE '%x%'` cannot use a btree index and the outlet volume is small. F5 to F7 (information): accepted, no change. Dispositions are by the orchestrator, 2026-11-19.
+Re-review: done on head commit `1d0490729` (slot `flamboyan_ol_be_test`, Redis db 9, serial). RED before the fix: `outlet.schema.test.ts` 36 pass, 1 fail (a code with a NUL byte parsed as valid); `outlet.routes.test.ts` 52 pass, 5 fail (`A%00B` gave 500 with `Unhandled Exception`; `%20ITOL-001%20` gave 200; `ITOL%20001`, `A%09B`, `A%0AB` gave 404 instead of 422). GREEN after the fix: `outlet.schema.test.ts` 37 pass, `outlet.routes.test.ts` 57 pass. `bun run --cwd packages/shared gate` exit 0 (0 conventions errors, `tsc` clean, 1531 pass, 0 fail). `bun run --cwd apps/api test src/test/integration/outlet.routes.test.ts src/test/integration/outlet-stock.routes.test.ts src/test/integration/openapi.test.ts` exit 0, 92 pass, 0 fail across 3 files. `bun run --cwd apps/api integration:openapi` exit 0, `docs/integration/openapi.v1.json` unchanged. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (0 conventions errors, 1 existing warning R007 in `forecast/settings/settings.service.ts:171`, 31 arch tests pass, `tsc --noEmit` clean). `bun run --cwd apps/web typecheck:heap` exit 0. `bun run check:security -- --base 98cbbb099 --head HEAD` exit 0: `PASS (14 changed files, 1 security scope(s))`. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
 Status: PASS
 
 ## Findings
@@ -49,17 +49,17 @@ A page of 500 outlets with 100 suppliers each holds 50 000 supplier objects. Eac
 
 ## Remediation
 
-| Finding | Disposition (proposed) | Action |
+| Finding | Disposition | Action |
 |---|---|---|
-| F1 low | Propose fix | ARC adds a control-character check to `integrationOutletCode`, plus 422 tests on the outlet detail and the outlet stock path |
-| F2 low | No change | The wildcard sentence is already documented |
-| F3 low | ARC decides | README sentence about the trim, or remove `.trim()` with F1 |
-| F4 low | Deferred | No index change in this branch. The table is small |
-| F5 information | No change | Matches BR10: suppliers are listed by design |
-| F6 information | No change | Hand review of the statement count stands |
-| F7 information | No change | DRP caps the body; ERP bounds rows, not bytes |
+| F1 low | Fixed in `1d0490729` | `ParamIntegrationOutletSchema` rejects control characters: `/outlets/A%00B` gives 422. The outlet stock route keeps `integrationOutletCode` (out of scope, H06): follow-up for the orchestrator |
+| F2 low | Accepted risk | The wildcard sentence is already documented. Same as the other reads |
+| F3 low | Fixed in `1d0490729` | The detail code is not trimmed and rejects whitespace: `/outlets/%20ITOL-001%20` gives 422 |
+| F4 low | Accepted risk | `ILIKE '%x%'` cannot use a btree index. The outlet volume is small. No index change in this branch |
+| F5 information | Accepted | Matches BR10: suppliers are listed by design |
+| F6 information | Accepted | Hand review of the statement count stands |
+| F7 information | Accepted | DRP caps the body; ERP bounds rows, not bytes |
 
-No finding is blocking. Status is PASS. The orchestrator applies the accepted fixes in a continuation launch.
+No finding is blocking. Status is PASS.
 
 ## Review of the requested areas
 
