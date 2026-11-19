@@ -211,19 +211,23 @@ describe("route identity and loader behavior", () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
         await visit("/purchase/tracking", allowed(), queryClient);
-        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
-        expect((await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient)).leaf?.status).toBe("error");
+        // The exact objects the services throw: the route must report these, not another error of the same status.
+        const shipmentMissing = new ApiClientError(404, "Pengiriman tidak ditemukan");
+        shipmentMock.mockRejectedValueOnce(shipmentMissing);
+        const shipmentVisit = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient);
+        expect(shipmentVisit.leaf?.status).toBe("error");
+        expect(shipmentVisit.leaf?.error).toBe(shipmentMissing);
 
         const listKeyOf = (scope: string) => queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] });
-        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        const listUnavailable = new ApiClientError(503, "Daftar tidak tersedia");
+        listMock.mockRejectedValueOnce(listUnavailable);
         const held = await visit("/purchase/tracking", allowed(), queryClient);
         expect(held.leaf?.status).toBe("error");
-        // The route reports the temporary list failure itself, and the cached worklist is still there (held, not dropped).
-        expect(held.leaf?.error).toBeInstanceOf(ApiClientError);
-        expect(held.leaf?.error).toMatchObject({ status: 503 });
+        // The route reports the temporary list failure itself, and the held worklist page is still cached with its row.
+        expect(held.leaf?.error).toBe(listUnavailable);
         const pages = listKeyOf(trackingAuthScopeFromStore(held.store));
         expect(pages.length).toBeGreaterThan(0);
-        expect(pages.every((page) => page.state.data !== undefined)).toBe(true);
+        expect(pages.every((page) => (page.state.data as { items: { slug: string }[] } | undefined)?.items.some((row) => row.slug === "po-a"))).toBe(true);
 
         // A fresh list read succeeds and releases the hold; the next temporary failure may use the cache again.
         expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
@@ -234,17 +238,18 @@ describe("route identity and loader behavior", () => {
     it("a shipment 404 on the shipment route is the route error, and the cached PO stays withheld when the PO read fails temporarily", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await visit("/purchase/tracking/po-a", allowed(), queryClient);
-        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        const shipmentMissing = new ApiClientError(404, "Pengiriman tidak ditemukan");
+        shipmentMock.mockRejectedValueOnce(shipmentMissing);
         const missing = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient);
         expect(missing.leaf?.status).toBe("error");
-        // The route shows the 404 of the shipment itself, not an access message for the PO.
-        expect(missing.leaf?.error).toBeInstanceOf(ApiClientError);
-        expect(missing.leaf?.error).toMatchObject({ status: 404 });
+        // The route shows the 404 of the shipment itself (this exact error), not an access message for the PO.
+        expect(missing.leaf?.error).toBe(shipmentMissing);
         // The next PO entry may not fall back to the PO cached before the ambiguous answer: its temporary failure is the error.
-        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        const poUnavailable = new ApiClientError(503, "PO tidak tersedia");
+        detailMock.mockRejectedValueOnce(poUnavailable);
         const next = await visit("/purchase/tracking/po-a", allowed(), queryClient);
         expect(next.leaf?.status).toBe("error");
-        expect(next.leaf?.error).toMatchObject({ status: 503 });
+        expect(next.leaf?.error).toBe(poUnavailable);
     });
 
     it("shows the route error on a temporary failure when nothing is cached", async () => {

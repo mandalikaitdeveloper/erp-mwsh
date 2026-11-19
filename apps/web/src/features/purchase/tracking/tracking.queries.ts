@@ -143,11 +143,17 @@ function markSuspect(context: QueryFunctionContext, scope: string, subject: Subj
     reachLists(client, scope, "invalidate", subject.poSlug);
 }
 
+/** The PO slugs the worklist must still hide (see `AccessState.held`). */
+export function heldPosOf(client: QueryClient, scope: string): readonly string[] {
+    return accessOf(client, scope, trackingListSubject).held ?? [];
+}
+
 /**
  * A fresh list read releases a held PO only when no other cached page can still show it. The pages that were invalidated
  * by the decision and not refreshed since (`isInvalidated` with data) may still contain the row, and one of them could be
  * shown again if its own revalidation fails; the hold stays for the slugs those pages contain. A page that was removed
  * (a denial resets the pages) has no data and holds nothing back. The page that is being read now is the fresh answer.
+ * It runs only for an accepted answer (see `inScope`): a cancelled or dropped fetch never reaches it.
  */
 function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): void {
     const lists = accessOf(client, scope, trackingListSubject);
@@ -163,8 +169,9 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): vo
 }
 
 /**
- * A read that started after the last evidence succeeded. Any PO read ends a denial; only the PO detail ends a suspicion and
- * releases the PO from the worklist hold. A fresh list read ends the hold of every PO: the server decided what it shows.
+ * A read that started after the last evidence succeeded and was accepted (not cancelled, same epoch). Any PO read ends a
+ * denial; only the PO detail ends a suspicion and releases the PO from the worklist hold. A worklist read releases the
+ * holds that no other cached page can still show (`releaseHeldPos`).
  */
 function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject, confirmsPo: boolean): void {
     const state = accessOf(context.client, scope, subject);
@@ -204,6 +211,8 @@ function inScope<T>(
     const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
     return async (context) => {
         assertScope();
+        // Reading the signal makes Query abort it when the fetch is cancelled (an invalidation with a refetch, a reset).
+        const signal = context.signal;
         const startedIn = accessOf(context.client, scope, subject).epoch;
         let result: T;
         try {
@@ -217,6 +226,8 @@ function inScope<T>(
             throw error;
         }
         assertScope();
+        // A cancelled fetch is dropped by Query; it must not touch the access marker either.
+        if (signal.aborted) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         markAuthorized(context, scope, subject, access.confirmsPo === true || subject.kind === "list");
         return result;
@@ -268,11 +279,9 @@ export const isTrackingDenied = (queryClient: QueryClient, scope: string, subjec
 export const isTrackingWithheld = (queryClient: QueryClient, scope: string, subject: Subject): boolean => {
     const state = accessOf(queryClient, scope, subject);
     // The worklist is withheld while it holds a PO of uncertain access: its cached pages may still show that row.
+    // The worklist is withheld while it holds a PO of uncertain access: its cached pages may still show that row.
     return state.denied || state.suspect || (state.held?.length ?? 0) > 0;
 };
-
-/** PO slugs whose rows the worklist hides until a fresh authorized read confirms their access. */
-export const trackingHeldPos = (state: { held?: readonly string[] } | undefined): readonly string[] => state?.held ?? [];
 
 /**
  * Loads what a route shows and returns nothing, so the router keeps no copy of a PO or shipment in its own loader

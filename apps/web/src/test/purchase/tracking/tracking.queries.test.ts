@@ -468,6 +468,58 @@ describe("access denial", () => {
         expect(state()?.held).toEqual([]);
     });
 
+    it("a cancelled worklist refetch cannot release the hold: when its replacement fails, the stale row stays hidden", async () => {
+        const qc = new QueryClient();
+        const page2 = { ...ACTIVE, page: 2 };
+        const pageKey = purchaseTrackingKeys.list(SCOPE, page2);
+        const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: page2 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+
+        // The PO becomes uncertain: the page is invalidated but keeps its row, and the PO is held.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(heldNow()).toEqual(["po-a"]);
+
+        // A refetch of the page starts (after the decision, in the current epoch) and is cancelled by something that does not move the epoch.
+        let answerCancelled: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerCancelled = (value) => resolve(value as never); }));
+        const cancelled = qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh }).then(() => "settled", () => "settled");
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+        await qc.cancelQueries({ queryKey: pageKey });
+        // The HTTP answer of the cancelled fetch still arrives: it does not contain the PO, and Query throws it away.
+        answerCancelled({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 });
+        await cancelled;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        // The queryFn of the cancelled fetch ended without touching the marker, and the page still holds its old row.
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+
+        // The replacement fails: the cached page still has the row, and it is still hidden.
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+    });
+
+    it("a worklist read that started before an ambiguous shipment 404 and finishes after it is dropped and keeps the PO held", async () => {
+        const qc = new QueryClient();
+        const page1 = { ...ACTIVE, page: 1 };
+        let finishList: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { finishList = (value) => resolve(value as never); }));
+        const before = qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+
+        finishList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page1 });
+        expect(await before).not.toBe("resolved");
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, page1))).toBeUndefined();
+        expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
+    });
+
     it("registers no client-wide query default for the access markers", async () => {
         const qc = new QueryClient();
         shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));

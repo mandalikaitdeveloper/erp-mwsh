@@ -15,7 +15,7 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { purchaseTrackingKeys, trackingDeniedKey, trackingHeldPos, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
 import { trackingSearchForTab, withRawSearch } from "./tracking-search";
@@ -79,8 +79,11 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
 export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const { scope, current } = useScope();
     const result = useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
-    const marker = useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
-    const held = trackingHeldPos(marker.data);
+    // The marker re-renders this hook when a hold is added or ended; the hold itself is read from the cache (`heldPosOf`),
+    // where a page stops counting only after Query committed a successful answer to it.
+    useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
+    const queryClient = useQueryClient();
+    const held = heldPosOf(queryClient, scope);
     // `uncertain`: while any hold is active the screen must not show a result count (the cached answer is not confirmed),
     // but the pager keeps the server total, so the next page stays reachable.
     const uncertain = held.length > 0;
