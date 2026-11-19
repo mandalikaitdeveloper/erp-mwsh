@@ -53,6 +53,35 @@ describe("the bootstrap guard on the browser path", () => {
     expect(store.get(accessTokenAtom)).toBe("BOOTSTRAPPED");
   });
 
+  it("never falls back to a refreshed token of a session that is gone: when the session keeps changing and nothing is left, the answer is null", async () => {
+    const store = createStore();
+    const resolvers: Array<(tokens: ReturnType<typeof tokensOf>) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+    const result = resolveAuthToken(store as never);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    store.set(clearSessionAtom);
+    resolvers[0]?.(tokensOf("TOKEN-OF-THE-FIRST-SESSION"));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    store.set(clearSessionAtom);
+    resolvers[1]?.(tokensOf("TOKEN-OF-THE-SECOND-SESSION"));
+    expect(await result).toBeNull();
+    expect(store.get(accessTokenAtom)).toBeNull();
+  });
+
+  it("a refresh failure of a session that was replaced does not read as an unauthenticated guard for the live one", async () => {
+    const store = createStore();
+    const resolvers: Array<{ resolve: (tokens: ReturnType<typeof tokensOf>) => void; reject: (error: unknown) => void }> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((resolve, reject) => { resolvers.push({ resolve, reject }); }));
+    const result = resolveAuthToken(store as never);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    store.set(clearSessionAtom);
+    resolvers[0]?.reject(new Error("401 for the old session"));
+    // The old failure is stale, so the guard refreshes again for the live session and answers with that one.
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[1]?.resolve(tokensOf("LIVE"));
+    expect(await result).toBe("LIVE");
+  });
+
   it("keeps the standard behavior: an unchanged session gets its token from one refresh", async () => {
     const store = createStore();
     const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(tokensOf("OK"));

@@ -81,6 +81,42 @@ describe("dedupRefresh in the browser", () => {
     expect(runB).not.toHaveBeenCalled();
   });
 
+  it("a rejection of a refresh whose session has ended becomes a stale error, for every kind of failure", async () => {
+    for (const failure of [new Error("boom"), Object.assign(new Error("rate limited"), { status: 429 })]) {
+      vi.resetModules();
+      const fresh = await import("@/features/auth/auth.refresh-lock");
+      const failing = deferred();
+      const a = sessionOf("1|");
+      const result = fresh.dedupRefresh(() => failing.promise, a.session).catch((error: unknown) => error);
+      await Promise.resolve();
+      a.end();
+      failing.reject(failure);
+      expect(await result).toBeInstanceOf(fresh.StaleRefreshSessionError);
+    }
+  });
+
+  it("a rejection for a session that is still live reaches its caller unchanged", async () => {
+    const failing = deferred();
+    const a = sessionOf("1|");
+    const result = lock.dedupRefresh(() => failing.promise, a.session).catch((error: unknown) => error);
+    const failure = new Error("invalid refresh cookie");
+    failing.reject(failure);
+    expect(await result).toBe(failure);
+  });
+
+  it("a queued cookie request bound to a session is skipped when that session has been replaced at its turn", async () => {
+    const first = deferred();
+    const a = sessionOf("1|");
+    const running = lock.enqueueCookieRequest(() => first.promise);
+    const logout = vi.fn(async () => "bye");
+    const bound = lock.enqueueCookieRequest(logout, a.session).catch((error: unknown) => error);
+    a.end();
+    first.resolve(tokensOf("X"));
+    await running;
+    expect(await bound).toBeInstanceOf(lock.StaleRefreshSessionError);
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it("a failed refresh does not block the queue", async () => {
     const failing = deferred();
     const runA = vi.fn(() => failing.promise);

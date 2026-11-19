@@ -1,0 +1,69 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { ApiClientError } from "@/lib/api";
+import type { jotaiStore } from "@/lib/store";
+import { authQueries } from "./auth.queries";
+import { resolveAuthToken } from "./auth.guard";
+import { enqueueCookieRequest } from "./auth.refresh-lock";
+import { currentRefreshSession } from "./auth.refresh-session";
+import * as authService from "./auth.service";
+import { clearSessionAtom, currentUserAtom, effectiveTokenAtom } from "./auth.store";
+
+type Store = typeof jotaiStore;
+
+/** What the protected shell must do after its bootstrap. */
+export type ShellOutcome = "ready" | "login" | "inactive" | "rate_limited";
+
+/**
+ * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me`
+ * (auth.service.me) lempar 401 "Invalid credentials", `/api/app/*` (requireActive)
+ * lempar 403 "Account is not active". Keduanya = sesi tak lagi valid.
+ */
+export function isInactiveSessionError(err: unknown): boolean {
+  return (
+    err instanceof ApiClientError &&
+    ((err.status === 401 && err.message === "Invalid credentials") ||
+      (err.status === 403 && err.message === "Account is not active"))
+  );
+}
+
+/**
+ * Bootstrap of the protected shell: a token (from memory or the refresh cookie), then `/me` to hydrate the store. The
+ * `/me` answer, a success or a failure, belongs to the session that asked: when that session has been replaced (a
+ * sign-out, a new login, an act-as start or end) meanwhile, the answer neither overwrites nor clears the newer session.
+ * An automatic logout (an inactive account) joins the cookie queue and is bound to the signed-out session, so it never
+ * revokes the cookie of a login that came after it.
+ */
+export async function bootstrapShell(store: Store, queryClient: QueryClient): Promise<ShellOutcome> {
+  let token: string | null;
+  try {
+    token = await resolveAuthToken(store);
+  } catch (err) {
+    // Rate-limited refresh (429) is not an invalid session: show a clear notice, not a mysterious logout.
+    if (err instanceof ApiClientError && err.status === 429) return "rate_limited";
+    throw err;
+  }
+  if (!token) return "login";
+
+  // The session this bootstrap serves, captured in the step that received its token.
+  const session = currentRefreshSession(store);
+  // A session replaced meanwhile decides for itself: the live session stays, and without one the user signs in again.
+  const replaced = (): ShellOutcome => (store.get(effectiveTokenAtom) ? "ready" : "login");
+  try {
+    const me = await queryClient.ensureQueryData(authQueries.me(token));
+    if (!session.isCurrent()) return replaced();
+    // Hydrate the store: currentUserAtom is otherwise only set at login, so on a reload it stays null and every
+    // permission-gated surface would be hidden from authorized users.
+    store.set(currentUserAtom, me.account);
+    return "ready";
+  } catch (err) {
+    if (!session.isCurrent()) return replaced();
+    store.set(clearSessionAtom);
+    if (isInactiveSessionError(err)) {
+      // Revoke the refresh cookie server-side — BE `refresh` doesn't check status, so without this the still-valid cookie
+      // re-auths and bounces back here. Bound to the signed-out session: a login made since then is not touched.
+      void enqueueCookieRequest(() => authService.logout(), currentRefreshSession(store)).catch(() => undefined);
+      return "inactive";
+    }
+    return "login";
+  }
+}

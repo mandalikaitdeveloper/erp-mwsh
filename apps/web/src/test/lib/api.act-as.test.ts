@@ -354,6 +354,78 @@ describe("every bearer request is checked against the session that sent it", () 
     expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
   });
 
+  /** A response whose headers have arrived but whose body the test releases by hand. */
+  function slowBody(status: number) {
+    let finish: (body: unknown) => void = () => undefined;
+    const body = new Promise<unknown>((done) => { finish = done; });
+    const response = { status, ok: status >= 200 && status < 300, json: () => body, blob: () => body.then(() => new Blob(["x"])) } as unknown as Response;
+    return { response, finish };
+  }
+
+  it("a JSON body that finishes after a new login is dropped before it is delivered", async () => {
+    const { response, finish } = slowBody(200);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ status: "success", data: { secret: "of the old account" } });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+  });
+
+  it("an account-inactive error body that finishes after a new login does not clear or redirect the new session", async () => {
+    const { response, finish } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(assign).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+    vi.unstubAllGlobals();
+  });
+
+  it("the same inactive-account answer of the live session still clears it and redirects", async () => {
+    const { response, finish } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 403 });
+    expect(assign).toHaveBeenCalledWith("/login?notice=inactive");
+    vi.unstubAllGlobals();
+  });
+
+  it("a blob body that finishes after the session was replaced is dropped", async () => {
+    const { response, finish } = slowBody(200);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const request = apiFetchBlob("/export.csv").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    jotaiStore.set(clearSessionAtom);
+    finish("csv");
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+  });
+
+  it("a blob error body that finishes after the session was replaced does not run the error handlers", async () => {
+    const { response, finish } = slowBody(403);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const request = apiFetchBlob("/export.csv").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    finish({ message: "Account is not active" });
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(assign).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("a current login keeps working after a stale request: its own 401 refreshes once and replays with the refreshed token", async () => {
     jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
     vi.spyOn(authService, "refresh").mockResolvedValue({ ...NEW_TOKENS, accessToken: "NEW-ACCOUNT-REFRESHED" });

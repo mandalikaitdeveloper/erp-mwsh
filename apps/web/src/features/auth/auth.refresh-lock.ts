@@ -64,7 +64,15 @@ export const dedupRefresh = async (run: () => Promise<ResponseRefreshDTO>, sessi
     slot = created;
   }
 
-  const tokens = await slot.promise;
+  let tokens: ResponseRefreshDTO;
+  try {
+    tokens = await slot.promise;
+  } catch (error) {
+    // A failure (an invalid refresh cookie, a 401, a rate limit) of a refresh that this caller no longer owns is not news
+    // about the live session. It becomes a stale error before any caller can clear or log out the session that replaced it.
+    if (!session.isCurrent()) throw new StaleRefreshSessionError();
+    throw error;
+  }
   if (!session.isCurrent()) throw new StaleRefreshSessionError();
   return tokens;
 };
@@ -75,9 +83,14 @@ export const dedupRefresh = async (run: () => Promise<ResponseRefreshDTO>, sessi
  * last request the user made. It shares the queue with `dedupRefresh`. On the server each request runs on its own.
  * A failure reaches only its own caller; it never blocks the queue.
  */
-export const enqueueCookieRequest = <T>(run: () => Promise<T>): Promise<T> => {
+export const enqueueCookieRequest = <T>(run: () => Promise<T>, session?: RefreshSession): Promise<T> => {
   if (isServer) return run();
-  const promise = tail.then(run);
+  // With a session, the request only runs if that session is still the live one when its turn comes (an automatic
+  // logout of a session that has been replaced must not revoke the cookie of the new one).
+  const promise = tail.then(() => {
+    if (session && !session.isCurrent()) throw new StaleRefreshSessionError();
+    return run();
+  });
   tail = promise.then(
     () => undefined,
     () => undefined,

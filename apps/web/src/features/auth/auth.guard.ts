@@ -44,8 +44,9 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
       () => currentRefreshSession(store),
       isServer ? undefined : (fresh) => store.set(setTokensAtom, fresh),
     );
-    // During an act-as session the effective token is the act-as token, never the refreshed own token.
-    return isServer ? tokens.accessToken : (store.get(effectiveTokenAtom) ?? tokens.accessToken);
+    // Browser: the answer is whatever the live session holds now (the act-as token during act-as), or null. There is no
+    // fallback to the refreshed token: it belongs to the session that asked for it, which may be gone.
+    return isServer ? tokens.accessToken : store.get(effectiveTokenAtom);
   } catch (err) {
     if (err instanceof ApiClientError && err.status === 429) throw err;
     // The session kept changing while the refresh waited: no tokens of an older session are exposed. Whatever the live

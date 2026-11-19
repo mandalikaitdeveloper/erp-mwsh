@@ -92,24 +92,31 @@ export const useActionAuth = () => {
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({
     mutationKey: ["auth.logout"],
-    mutationFn: async () => {
-      // Logout during act-as ends the server session first, with the own token (best effort).
-      if (store.get(isActAsAtom)) {
-        store.set(endActAsAtom);
-        await endActAs.mutateAsync().catch(() => undefined);
-      }
-      // Logout changes the refresh cookie: it runs in the order of the tab, after any refresh or login queued before it.
-      return enqueueCookieRequest(() => authService.logout());
-    },
+    // The whole logout, including the act-as end that comes first, is one entry of the cookie queue, taken before the
+    // first await. A login or refresh made around it runs strictly before or after it, so a logout never revokes the
+    // cookie of a login that came later, and the local session is cleared inside the entry, before the next one starts.
+    mutationFn: () =>
+      enqueueCookieRequest(async () => {
+        try {
+          // Logout during act-as ends the server session first, with the own token (best effort).
+          if (store.get(isActAsAtom)) {
+            store.set(endActAsAtom);
+            await endActAs.mutateAsync().catch(() => undefined);
+          }
+          return await authService.logout();
+        } finally {
+          clearSession();
+          qc.removeQueries({ queryKey: ["auth.me"] });
+          // Personal caches are user-scoped only by login/logout — clear them here too.
+          qc.removeQueries({ queryKey: ["me"] });
+          qc.removeQueries({ queryKey: ["me.address"] });
+          qc.removeQueries({ queryKey: [ACT_AS_KEY] });
+          qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
+        }
+      }),
     onSettled: () => {
-      clearSession();
-      qc.removeQueries({ queryKey: ["auth.me"] });
-      // Personal caches are user-scoped only by login/logout — clear them here too.
-      qc.removeQueries({ queryKey: ["me"] });
-      qc.removeQueries({ queryKey: ["me.address"] });
-      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
-      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
-      void navigate({ to: "/login" });
+      // Only a tab that is still signed out goes to the login page; a login that was queued after the logout stays.
+      if (!store.get(isAuthenticatedAtom)) void navigate({ to: "/login" });
     },
   });
 
