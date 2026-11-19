@@ -11,13 +11,13 @@ import {
   History,
   ClipboardList,
   PackageSearch,
-  FileEdit,
   TrendingUp,
   TrendingUpDown,
   Users,
   Upload,
   RadioTower,
   ShieldCheck,
+  SlidersHorizontal,
   PlugZap,
   CheckCircle2,
   type LucideIcon,
@@ -38,7 +38,6 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
-import { purchaseOrderActiveOn } from "@/features/purchase/po/po-navigation";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
 
@@ -287,67 +286,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       //   ],
       // },
       {
-        title: "Purchase Draft",
-        icon: FileEdit,
-        perm: [
-          PERMISSIONS.purchase.fragranceRead,
-          PERMISSIONS.purchase.importRead,
-          PERMISSIONS.purchase.localRead,
-        ],
-        items: [
-          {
-            title: "Fragrance",
-            url: "/purchase/draft/fragrance",
-            activeOn: purchaseOrderActiveOn("FRAGRANCE", "draft"),
-            icon: FlaskConical,
-            perm: PERMISSIONS.purchase.fragranceRead,
-          },
-          {
-            title: "Import",
-            url: "/purchase/draft/import",
-            activeOn: purchaseOrderActiveOn("IMPORT", "draft"),
-            icon: TruckElectric,
-            perm: PERMISSIONS.purchase.importRead,
-          },
-          {
-            title: "Local",
-            url: "/purchase/draft/local",
-            activeOn: purchaseOrderActiveOn("LOCAL", "draft"),
-            icon: Store,
-            perm: PERMISSIONS.purchase.localRead,
-          },
-        ],
-      },
-      {
-        title: "Purchase Order",
+        title: "Pesanan Pembelian",
+        url: "/purchase/po",
+        keywords: ["po", "pembelian", "draf", "wo", "pesanan"],
         icon: ClipboardList,
         perm: [
           PERMISSIONS.purchase.fragranceRead,
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
-        ],
-        items: [
-          {
-            title: "Fragrance",
-            url: "/purchase/po/fragrance",
-            activeOn: purchaseOrderActiveOn("FRAGRANCE", "lifecycle"),
-            icon: FlaskConical,
-            perm: PERMISSIONS.purchase.fragranceRead,
-          },
-          {
-            title: "Import",
-            url: "/purchase/po/import",
-            activeOn: purchaseOrderActiveOn("IMPORT", "lifecycle"),
-            icon: TruckElectric,
-            perm: PERMISSIONS.purchase.importRead,
-          },
-          {
-            title: "Local",
-            url: "/purchase/po/local",
-            activeOn: purchaseOrderActiveOn("LOCAL", "lifecycle"),
-            icon: Store,
-            perm: PERMISSIONS.purchase.localRead,
-          },
         ],
       },
       {
@@ -614,6 +560,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: SYSTEM_ADMIN_PERMS,
       },
       {
+        title: "Pengaturan System",
+        url: "/system-settings",
+        keywords: ["pengaturan", "system", "approval"],
+        icon: SlidersHorizontal,
+        perm: PERMISSIONS.system.settingsManage,
+      },
+      {
         title: "Integrasi API",
         url: "/integration-client",
         icon: PlugZap,
@@ -670,6 +623,10 @@ const BLOCKED_SUBMODULES = new Set([
   // child routes — each upload has its own nav item.
   "sales",
   "bardat",
+  // "Pesanan Pembelian" (/purchase/po) must not stay active on the approval inbox
+  // or the draft history: each has its own nav item.
+  "approvals",
+  "deleted-drafts",
 ]);
 
 export function isPathActive(pathname: string, target: string) {
@@ -783,21 +740,21 @@ export function filterSidebarItems(
 export const APPROVAL_INBOX_URL = "/purchase/po/approvals";
 
 /**
- * Approval inbox visibility (UX only, README BR9). With the approval flag off the item shows only
- * while at least one PO is pending. A pending count above zero is shown as the item badge.
- * `pendingCount` is `null` while the count loads or failed: the item stays visible then, hidden only after a successful zero.
+ * Approval inbox visibility (UX only, BR14). The dedicated entry shows only after the settings read confirms that
+ * approval is active. While the read loads or fails, and while approval is off, it stays hidden: the pending
+ * filter of the main PO list still reaches every pending PO. A pending count above zero is the item badge;
+ * `pendingCount` is `null` while the count loads or failed, and then the item has no badge.
  */
 export function applyApprovalInbox(
   groups: SidebarGroupConfig[],
-  state: { approvalEnabled: boolean; pendingCount: number | null },
+  state: { approvalActive: boolean; pendingCount: number | null },
 ): SidebarGroupConfig[] {
-  const hidden = !state.approvalEnabled && state.pendingCount === 0;
   return groups
     .map((group) => ({
       ...group,
       items: group.items.flatMap((item) => {
         if (item.url !== APPROVAL_INBOX_URL) return [item];
-        if (hidden) return [];
+        if (!state.approvalActive) return [];
         return [state.pendingCount !== null && state.pendingCount > 0 ? { ...item, badge: state.pendingCount } : item];
       }),
     }))

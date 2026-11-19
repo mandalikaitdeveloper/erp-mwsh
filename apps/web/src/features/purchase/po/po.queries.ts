@@ -19,6 +19,7 @@ export const purchasePoKeys = {
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
     settings: () => [...purchasePoKeys.all, "settings"] as const,
+    approvalPolicy: () => [...purchasePoKeys.all, "approval-policy"] as const,
     // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
     approvalPreview: (slug: string) => [...purchasePoKeys.all, "approval-preview", slug] as const,
     approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
@@ -81,11 +82,18 @@ export const poQueries = {
             queryKey: purchasePoKeys.detail(slug),
             queryFn: () => poService.detail(slug),
         }),
-    // The approval flag is a server env value read at boot; it changes only on a deploy.
+    // The effective mode can change at runtime (Pengaturan System), so navigation rechecks it every minute.
     settings: () =>
         queryOptions({
             queryKey: purchasePoKeys.settings(),
             queryFn: () => poService.getPurchaseSettings(),
-            staleTime: 5 * 60_000,
+            staleTime: 60_000,
+        }),
+    // The revision gates submit and settings writes: always read it fresh, never from a stale cache.
+    approvalPolicy: () =>
+        queryOptions({
+            queryKey: purchasePoKeys.approvalPolicy(),
+            queryFn: () => poService.getApprovalPolicy(),
+            staleTime: 0,
         }),
 };

@@ -126,3 +126,11 @@ describe("permission scope hierarchy", () => {
         expect(results[0]?.items.map((item) => item.key)).toEqual(["purchase:po:local:read"]);
     });
 });
+
+describe("system settings permission (BR16)", () => {
+    test("has its own scope, apart from organization management and Forecast settings", () => {
+        expect(classifyPermission(permission("system:settings:manage"))).toMatchObject({ id: "system-settings", label: "System — Pengaturan" });
+        expect(classifyPermission(permission("system:role:manage")).id).toBe("system-management");
+        expect(classifyPermission(permission("forecast:settings")).id).toBe("forecast-configuration");
+    });
+});

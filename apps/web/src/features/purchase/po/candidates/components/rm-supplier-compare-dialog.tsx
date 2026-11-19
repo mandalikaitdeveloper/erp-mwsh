@@ -24,11 +24,13 @@ import {
 } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { CandidateRefreshAlert } from "./candidate-refresh-alert";
+import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
@@ -66,6 +68,10 @@ export type RmSupplierCompareDialogProps = {
     year?: number;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
+    refreshing?: boolean; // the caller is reloading the WO row; the old confirmation cannot be sent meanwhile
+    refreshFailed?: boolean; // the reload of the WO row failed; the caller still holds the old row
+    onRefresh?: () => void; // reload the WO row (the retry after a failed refresh)
     createPerm?: PermissionKey;
     /** Preferred supplier price from the candidate row; shown in the Work Order panel. */
     estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; lockedRate: ResponsePurchaseRmCandidateLockedRateDTO };
@@ -87,15 +93,14 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open,
-    onOpenChange,
+    open, onOpenChange, onAdded, refreshing = false, refreshFailed = false, onRefresh,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
-    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(
+    const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
         workOrderStatus === "DRAFT" ? null : rmSlug,
     );
@@ -104,6 +109,10 @@ export function RmSupplierCompareDialog({
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
+    // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.
+    const [conflicted, setConflicted] = useState(false);
+    // A failed quote reload shows the quote error state (no rows to confirm); a failed WO row reload leaves a stale row, so it blocks here.
+    const refreshIncomplete = conflicted && refreshFailed, confirmationBlocked = refreshing || (conflicted && quotesRefreshing) || refreshIncomplete;
     // Typed rate per foreign currency; absent = default (N6).
     const [typedRates, setTypedRates] = useState<Partial<Record<SupplierCurrencyDTO, TypedCandidateRate>>>({});
     const [openedAt, setOpenedAt] = useState(() => new Date());
@@ -113,16 +122,13 @@ export function RmSupplierCompareDialog({
         // DRAFT skips supplier compare; its estimate needs the live rate only when it cannot use a locked snapshot.
         enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && candidatesNeedLiveRate([{ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }]))),
     });
-    const rateSnapshot = rateQuery.data;
-    const isRateLoading = rateQuery.isLoading;
+    const rateSnapshot = rateQuery.data, isRateLoading = rateQuery.isLoading;
 
     useEffect(() => {
         setQty(defaultQty);
         setTypedRates({});
     }, [rmSlug, defaultQty]);
-    useEffect(() => {
-        if (open) setOpenedAt(new Date());
-    }, [open]);
+    useEffect(() => { if (open) setOpenedAt(new Date()); else setConflicted(false); }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
 
@@ -167,17 +173,10 @@ export function RmSupplierCompareDialog({
                 ) : `${formatPoNumberLabel(po)} berhasil dibuat`,
             });
             onOpenChange(false);
+            onAdded?.(po);
         } catch (error) {
-            setError({
-                message:
-                    error instanceof ApiClientError
-                        ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
-                            ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty sampai sisa Work Order."
-                            : error.status === 409
-                                ? "Draf PO berubah oleh proses lain, coba lagi"
-                                : error.message
-                        : "Gagal menambahkan RM ke PO",
-            });
+            if (isAllocationConflict(error)) setConflicted(true);
+            setError({ message: addToDraftErrorMessage(error) });
         } finally {
             setPendingSupplier(null);
         }
@@ -269,6 +268,8 @@ export function RmSupplierCompareDialog({
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
                                 </div>
+                                {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
+                                {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
                                 {activePo && (
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
@@ -369,6 +370,7 @@ export function RmSupplierCompareDialog({
                                                                 aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
                                                                     pendingSupplier === supplier.supplier_slug ||
+                                                                    confirmationBlocked ||
                                                                     qty <= 0 ||
                                                                     overRemaining ||
                                                                     blockedByActivePo(supplier.supplier_slug) ||

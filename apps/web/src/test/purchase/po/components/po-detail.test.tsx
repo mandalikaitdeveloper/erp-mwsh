@@ -18,6 +18,7 @@ const detailMock = vi.fn();
 const deleteDraftMock = vi.fn();
 const createReceiptMock = vi.fn();
 const reverseReceiptMock = vi.fn();
+const incomingListMock = vi.fn();
 const heldPermissions = new Set<string>();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
@@ -30,6 +31,10 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
     create: (...args: unknown[]) => createReceiptMock(...args),
     reverse: (...args: unknown[]) => reverseReceiptMock(...args),
+}));
+vi.mock("@/features/qc/incoming/incoming.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/qc/incoming/incoming.service")>()),
+    list: (...args: unknown[]) => incomingListMock(...args),
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }),
@@ -166,6 +171,8 @@ describe("PurchaseOrderDetail", () => {
         deleteDraftMock.mockReset();
         navigateMock.mockReset();
         printMock.mockReset();
+        incomingListMock.mockReset();
+        incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
     });
 
     test("renders header, line balances, and typed timeline", () => {
@@ -525,29 +532,29 @@ describe("PurchaseOrderDetail", () => {
     });
 
     test("gates arrival and reversal actions by permission and PO status", () => {
-        // New receipts go through QC Incoming: Terima Barang needs the QC create key and the category receive key.
+        // New receipts go through QC Incoming: Catat Kedatangan needs the QC create key and the category receive key.
         heldPermissions.add("qc:incoming:create");
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Terima Barang" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Catat Kedatangan" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
         expect(screen.getByRole("button", { name: "Batalkan penerimaan RM A" })).toBeDefined();
 
         heldPermissions.delete("qc:incoming:create");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Terima Barang" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
 
         heldPermissions.add("qc:incoming:create");
         heldPermissions.delete("purchase:po:local:receive");
         heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Terima Barang" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Batalkan penerimaan RM A" })).toBeNull();
     });
 
     test("opens arrival and reversal dialogs from detail actions", async () => {
         heldPermissions.add("qc:incoming:create");
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Terima Barang" }));
+        fireEvent.click(screen.getByRole("button", { name: "Catat Kedatangan" }));
         expect(await screen.findByText(/Kedatangan belum menambah stok/i)).toBeDefined();
 
         const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
@@ -660,7 +667,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             expect(screen.getByRole("button", { name: /aksi lainnya/i })).toBeDefined();
         });
 
-        test("Ordered shows at most two primary actions ('Terima Barang', 'Ubah PO') and more menu", () => {
+        test("Ordered shows at most two primary actions ('Catat Kedatangan', 'Ubah PO') and more menu", () => {
             heldPermissions.add("purchase:po:local:order");
             heldPermissions.add("purchase:po:local:amend");
             heldPermissions.add("purchase:po:local:receive");
@@ -672,7 +679,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             };
             render(<PurchaseOrderDetail po={ordered} />, { wrapper });
 
-            expect(screen.getByRole("button", { name: /terima barang/i })).toBeDefined();
+            expect(screen.getByRole("button", { name: /catat kedatangan/i })).toBeDefined();
             expect(screen.getByRole("button", { name: /ubah po/i })).toBeDefined();
             expect(screen.queryByRole("button", { name: /^cetak pdf$/i })).toBeNull();
             expect(screen.queryByRole("button", { name: /^batalkan sisa$/i })).toBeNull();
@@ -684,8 +691,99 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             render(<PurchaseOrderDetail po={received} />, { wrapper });
 
             expect(screen.getByRole("button", { name: /cetak pdf/i })).toBeDefined();
-            expect(screen.queryByRole("button", { name: /terima barang/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /catat kedatangan/i })).toBeNull();
             expect(screen.queryByRole("button", { name: /ubah po/i })).toBeNull();
         });
+    });
+});
+
+describe("PurchaseOrderDetail hand-offs", () => {
+    const draftPo = { ...po, status: "DRAFT" as const, po_number: null };
+    const grantDraft = () => {
+        for (const key of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "inventory:rm:read", "master:charge_category:read"]) heldPermissions.add(key);
+    };
+
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:order");
+        navigateMock.mockReset();
+        incomingListMock.mockReset();
+        incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
+    });
+
+    test("Ubah Draf opens the wizard at the first step", () => {
+        grantDraft();
+        render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Draf" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "supplier" } });
+    });
+
+    test("Kelola Biaya opens the wizard at Biaya dan Termin", async () => {
+        grantDraft();
+        render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
+        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Kelola Biaya" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "charges" } }));
+    });
+
+    test("AC27: a draft names its unmet publication requirements, each linking to its wizard step", () => {
+        grantDraft();
+        render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["destination_warehouse", "payment_terms"] }} />, { wrapper });
+        const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
+        expect(within(region).getByText("Gudang tujuan wajib dipilih")).toBeDefined();
+        expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+    });
+
+    test("a complete draft has no requirements list; a reader without draft access sees the text but no link", () => {
+        grantDraft();
+        const { rerender } = render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: [] }} />, { wrapper });
+        expect(screen.queryByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" })).toBeNull();
+        heldPermissions.delete("purchase:po:local:write");
+        rerender(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["destination_warehouse"] }} />);
+        const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
+        expect(within(region).getByText("Gudang tujuan wajib dipilih")).toBeDefined();
+        expect(region.querySelector("[data-to]")).toBeNull();
+    });
+
+    test("AC17: an eligible approver decides a pending PO while approval is off", () => {
+        heldPermissions.add("purchase:po:local:approve");
+        render(<PurchaseOrderDetail po={{ ...po, status: "PENDING_APPROVAL", viewer_can_decide: true }} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Setujui PO" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Minta Koreksi" })).toBeDefined();
+    });
+
+    test("AC17: without the decision right, the pending PO shows no decision action", () => {
+        heldPermissions.add("purchase:po:local:approve");
+        render(<PurchaseOrderDetail po={{ ...po, status: "PENDING_APPROVAL", viewer_can_decide: false }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+    });
+
+    test("AC14: the arrivals recorded against this PO are listed for a reader of QC Incoming", async () => {
+        incomingListMock.mockResolvedValue({
+            items: [{
+                slug: "inc-1", incoming_number: "INC-0001", status: "AWAITING_RECEIPT", sj_number: "SJ-77", sj_date: "2026-11-18",
+                po: { slug: "po-a" }, summary: { accepted_qty: 0, count_adjustment_qty: 0 },
+            }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        heldPermissions.add("qc:incoming:read");
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(await screen.findByText("INC-0001")).toBeDefined();
+        expect(screen.getByText(/SJ-77/)).toBeDefined();
+        expect(screen.getByText("Menunggu Terima")).toBeDefined();
+        expect(incomingListMock).toHaveBeenCalledWith(expect.objectContaining({ po_slug: "po-a" }));
+    });
+
+    test("AC14: without QC read access the PO asks for no arrival list", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.queryByText("INC-0001")).toBeNull();
+        expect(incomingListMock).not.toHaveBeenCalled();
+    });
+
+    test("a draft has no arrival history", () => {
+        heldPermissions.add("qc:incoming:read");
+        render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
+        expect(incomingListMock).not.toHaveBeenCalled();
     });
 });

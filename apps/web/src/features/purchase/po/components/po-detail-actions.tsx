@@ -25,7 +25,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseOrderEditorSection } from "./form/po-editor-drawer";
+import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 
 export interface PurchaseOrderDetailActionsProps {
     po: ResponsePurchaseOrderDTO;
@@ -146,7 +146,7 @@ export function PurchaseOrderDetailActions({
             {showArrival && (
                 <Button size="sm" variant="outline" onClick={onArrival}>
                     <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                    Terima Barang
+                    Catat Kedatangan
                 </Button>
             )}
             {showAmend && (

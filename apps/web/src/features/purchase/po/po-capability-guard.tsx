@@ -1,3 +1,4 @@
+import { redirect } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
@@ -93,6 +94,25 @@ export function requireAnyPurchaseOrderCapability(
     ) ?? CATEGORY_PRIORITY[0];
     const missing = missingPurchaseCapabilityPermissions(firstHeldCategory, capability, auth.permissions, auth.isSuperAdmin);
     throw new ApiClientError(403, `Permission required: ${missing.join(", ")}`);
+}
+
+/**
+ * Guard of the manual draft route. A category in the URL needs its draft capability. Without one, go to the first
+ * category the user can draft in, and refuse (403) a user who can draft in none.
+ */
+export function requireManualDraftCategory(
+    store: typeof jotaiStore,
+    search: { category?: PurchaseOrderCategoryDTO | undefined; step?: string | undefined },
+): void {
+    if (search.category) {
+        requirePurchaseOrderCapability(store, search.category, "draft");
+        return;
+    }
+    const user = store.get(currentUserAtom);
+    if (!user) return;
+    const first = firstDraftPurchaseOrderCategory({ permissions: user.permissions ?? [], isSuperAdmin: store.get(isSuperAdminAtom) });
+    if (first === null) throw new ApiClientError(403, "Permission required: draft capability of a Purchase category");
+    throw redirect({ to: "/purchase/po/new", search: { ...search, category: first } });
 }
 
 /** Fail closed during auth bootstrap and never mount protected lookup children before permission checks pass. */

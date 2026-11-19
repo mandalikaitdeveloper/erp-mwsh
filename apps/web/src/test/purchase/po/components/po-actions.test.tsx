@@ -36,6 +36,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     getPurchaseSettings: () => Promise.resolve({ po_approval_enabled: true }),
+    getApprovalPolicy: () => Promise.resolve({ po_approval_enabled: true, revision: "persisted:3" }),
 }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
@@ -167,7 +168,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
-            { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN) },
+            { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" },
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
     });
@@ -186,7 +187,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN) }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN), expected_policy_revision: "persisted:3" }));
     });
 
     test("order reload disables both actions while latest data is loading", async () => {

@@ -30,7 +30,14 @@ import type {
 } from "@erp/shared/purchase/approval/approval.schema";
 import { ResponsePurchaseOrderApprovalPreviewSchema } from "@erp/shared/purchase/approval/approval.schema";
 
-import { ResponsePurchaseSettingsSchema, type ResponsePurchaseSettingsDTO } from "@erp/shared/purchase/po/settings.schema";
+import {
+    RequestPurchaseApprovalPolicySchema,
+    ResponsePurchaseApprovalPolicySchema,
+    ResponsePurchaseSettingsSchema,
+    type RequestPurchaseApprovalPolicyDTO,
+    type ResponsePurchaseApprovalPolicyDTO,
+    type ResponsePurchaseSettingsDTO,
+} from "@erp/shared/purchase/po/settings.schema";
 import {
     ResponsePurchaseOrderProdevSourceSchema,
     type ResponsePurchaseOrderProdevSourceDTO,
@@ -129,6 +136,16 @@ export const listApprovals = (
 export const getPurchaseSettings = (): Promise<ResponsePurchaseSettingsDTO> =>
     apiFetch<ResponsePurchaseSettingsDTO>(`${BASE}/settings`)
         .then((response) => ResponsePurchaseSettingsSchema.parse(response));
+
+export const getApprovalPolicy = (): Promise<ResponsePurchaseApprovalPolicyDTO> =>
+    apiFetch<ResponsePurchaseApprovalPolicyDTO>(`${BASE}/settings/approval-policy`)
+        .then((response) => ResponsePurchaseApprovalPolicySchema.parse(response));
+
+export const updateApprovalPolicy = (body: RequestPurchaseApprovalPolicyDTO): Promise<ResponsePurchaseApprovalPolicyDTO> =>
+    apiFetch<ResponsePurchaseApprovalPolicyDTO>(`${BASE}/settings/approval-policy`, {
+        method: "PUT",
+        json: RequestPurchaseApprovalPolicySchema.parse(body),
+    }).then((response) => ResponsePurchaseApprovalPolicySchema.parse(response));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)

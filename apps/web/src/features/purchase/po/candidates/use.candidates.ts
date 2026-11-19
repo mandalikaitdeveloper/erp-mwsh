@@ -3,6 +3,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { ApiClientError } from "@/lib/api";
+import { isAllocationConflict } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
@@ -24,6 +25,7 @@ import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
+    QueryPurchaseReadyWorkOrderDTO,
     RequestPurchaseRmCandidateApproveDTO,
     RequestPurchaseRmCandidateBulkApproveDTO,
     ResponsePurchaseRmCandidateBulkApproveDTO,
@@ -36,6 +38,11 @@ import type {
     ResponsePurchaseRmCandidateWorkOrderDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+
+/** One page of approved WOs with remaining quantity. Its key carries the WO page, so it never refetches the drafts. */
+export function useReadyWorkOrders(query: QueryPurchaseReadyWorkOrderDTO) {
+    return useQuery(candidatesQueries.ready(query));
+}
 
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, rmSlug: string | null) {
@@ -79,6 +86,13 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
                 queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
                 queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
             ]);
+        },
+        // The WO version, its remaining quantity, and the quotes the buyer confirmed against are all stale after
+        // these conflicts. Refresh them (WO rows and supplier quotes share the candidates root); the PO lists did not change.
+        onError: (error) => {
+            if (isAllocationConflict(error)) {
+                void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            }
         },
     });
 }

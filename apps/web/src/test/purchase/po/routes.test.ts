@@ -78,22 +78,19 @@ describe("purchase PO route guards", () => {
         openLinesQueryMock.mockReset();
     });
 
-    it("index route redirects to first readable category with DRAFT status when no category given", () => {
-        try {
+    it("index route opens Semua kategori without a redirect when the URL has no category", () => {
+        expect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.({
                 ...routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })),
                 search: {},
-            } as never);
-            expect.fail("Expected route guard to throw a redirect");
-        } catch (error) {
-            expect(isRedirect(error)).toBe(true);
-            expect(error).toMatchObject({
-                options: {
-                    to: "/purchase/po",
-                    search: { category: "LOCAL", status: "DRAFT" },
-                },
-            });
-        }
+            } as never),
+        ).not.toThrow();
+    });
+
+    it("index route validates the WO search keys and keeps legacy filters", () => {
+        const validate = PurchaseOrderListRoute.options.validateSearch as (search: unknown) => Record<string, unknown>;
+        expect(validate({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2 })).toMatchObject({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2 });
+        expect(() => validate({ wo_page: 0 })).toThrow();
     });
 
     it("index route rejects unreadable category with 403 (AC1, AB1)", () => {

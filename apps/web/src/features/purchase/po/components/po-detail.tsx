@@ -22,7 +22,8 @@ import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { PoTermDialogs } from "./po-term-dialogs";
-import { PurchaseOrderEditorDrawer, type PurchaseOrderEditorSection } from "./form/po-editor-drawer";
+import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
+import { PoDraftRequirements } from "./po-draft-requirements";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
@@ -30,6 +31,7 @@ import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
 import { formatPoNumberLabel } from "../po-number-label";
+import { useArrivalSavedNotice } from "../use.po-arrival-notice";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
@@ -84,6 +86,10 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
   );
 }
 
+const WIZARD_STEP_OF_SECTION: Record<PurchaseOrderEditorSection, "supplier" | "material" | "charges"> = {
+  general: "supplier", items: "material", charges: "charges", terms: "charges",
+};
+
 function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const navigate = useNavigate();
   const [orderOpen, setOrderOpen] = useState(false);
@@ -94,8 +100,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
-  const [editOpen, setEditOpen] = useState(false);
-  const [editorSection, setEditorSection] = useState<PurchaseOrderEditorSection | undefined>(undefined);
   const [arrivalOpen, setArrivalOpen] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [reversalTarget, setReversalTarget] = useState<{
@@ -106,6 +110,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
+  const notifyArrivalSaved = useArrivalSavedNotice();
 
   // The server-derived category is a UX hint only; the backend rechecks the
   // Supplier's current classification when each mutation arrives.
@@ -118,7 +123,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canRecordArrival = hasAll(qcIncomingCreatePermissions(po.category));
   const canReverse = has(poPermission(po.category, "reverse"));
   const paymentActionsEnabled = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status);
-  const editable = po.status === "DRAFT";
   const pendingApproval = po.status === "PENDING_APPROVAL";
   const corrected = correctedAnchors(po);
   
@@ -137,9 +141,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       { onSuccess: () => void navigate({ to: listRoute }) },
     );
   };
-  const openEditorWithSection = (section?: PurchaseOrderEditorSection) => {
-    setEditorSection(section);
-    setEditOpen(true);
+  // The wizard replaces the editor drawer: each old section opens the step that now owns it.
+  const openEditorWithSection = (section: PurchaseOrderEditorSection = "general") => {
+    void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, search: { step: WIZARD_STEP_OF_SECTION[section] } });
   };
 
   return (
@@ -159,6 +163,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           </AlertDescription>
         </Alert>
       )}
+
+      <PoDraftRequirements po={po} canEdit={canEdit} />
 
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3">
@@ -308,7 +314,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         unpayTarget={unpayTarget}
         onUnpayTargetChange={setUnpayTarget}
       />
-      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} />
+      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} onCreated={notifyArrivalSaved} />
       {reversalTarget && (
         <ReversalDialog
           open
@@ -319,17 +325,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           receipt={reversalTarget.receipt}
           item={reversalTarget.item}
           expectedVersion={po.version}
-        />
-      )}
-      {editable && canEdit && (
-        <PurchaseOrderEditorDrawer
-          open={editOpen}
-          onOpenChange={(open) => {
-            setEditOpen(open);
-            if (!open) setEditorSection(undefined);
-          }}
-          initial={po}
-          section={editorSection}
         />
       )}
     </div>
