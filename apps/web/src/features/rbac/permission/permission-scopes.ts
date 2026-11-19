@@ -61,6 +61,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "warehouse", module: "warehouse", family: "management", label: "Warehouse", breadcrumb: ["Warehouse", "Management"], prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
+    {
+        id: "system-settings", module: "system", label: "System — Pengaturan", breadcrumb: ["System", "Pengaturan"], exact: ["system:settings:manage"],
+        description: "Mengubah pengaturan yang berlaku untuk seluruh sistem, termasuk persetujuan PO. Akses halaman PO diatur pada bagian Purchase Order.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

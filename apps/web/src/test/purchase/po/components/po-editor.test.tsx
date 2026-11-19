@@ -694,6 +694,79 @@ describe("PurchaseOrderEditor", () => {
         expect((await screen.findByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("777");
     });
 
+    test("AC27: a saved warehouse missing from the options stays chosen, marked unavailable, and the field is invalid", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: { slug: "qa-gudang-temp", name: "QA Gudang Temp" },
+            completeness_missing: ["destination_warehouse"],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        const field = await screen.findByRole("combobox", { name: /^gudang tujuan$/i });
+        await waitFor(() => expect(field.textContent).toContain("QA Gudang Temp (tidak tersedia)"));
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByText("Gudang tujuan tidak tersedia untuk PO ini. Pilih gudang lain.")).toBeDefined();
+        expect(screen.queryByText("Gudang tujuan wajib dipilih")).toBeNull();
+    });
+
+    test("R2-F3: picking another warehouse clears the server error and the invalid state", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: { slug: "qa-gudang-temp", name: "QA Gudang Temp" },
+            completeness_missing: ["destination_warehouse"],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        const field = await screen.findByRole("combobox", { name: /^gudang tujuan$/i });
+        await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+        fireEvent.click(field);
+        fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
+        await waitFor(() => expect(screen.queryByText(/Gudang tujuan tidak tersedia/)).toBeNull());
+        expect(screen.getByRole("combobox", { name: /^gudang tujuan$/i }).getAttribute("aria-invalid")).not.toBe("true");
+    });
+
+    test("R3-F2: going back to the rejected warehouse brings the server error back", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: { slug: "qa-gudang-temp", name: "QA Gudang Temp" },
+            completeness_missing: ["destination_warehouse"],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        const field = () => screen.getByRole("combobox", { name: /^gudang tujuan$/i });
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
+        fireEvent.click(field());
+        fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).not.toBe("true"));
+        fireEvent.click(field());
+        fireEvent.click(await screen.findByRole("option", { name: /QA Gudang Temp/i }));
+        await waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
+        expect(screen.getByText(/Gudang tujuan tidak tersedia/)).toBeDefined();
+    });
+
+    test("R2-F2: an active FG warehouse excluded by the pairing rule is not called inactive", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: { slug: "wh-fg", name: "Gudang FG" },
+            completeness_missing: [],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
+        const field = await screen.findByRole("combobox", { name: /^gudang tujuan$/i });
+        await waitFor(() => expect(field.textContent).toContain("Gudang FG (tidak tersedia)"));
+        expect(field.textContent).not.toContain("tidak aktif");
+    });
+
+    test("AC27: an empty destination keeps the missing message", async () => {
+        const initial = {
+            ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 1, price: 1 }] }),
+            destination_warehouse: null,
+            completeness_missing: ["destination_warehouse"],
+        } as unknown as ResponsePurchaseOrderDTO;
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeDefined();
+    });
+
     test("submits checked and unchecked master-price flags", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });

@@ -109,8 +109,9 @@ export function EnhancedCreatableCombobox({
                         role="combobox"
                         aria-label={label}
                         aria-expanded={open}
+                        aria-invalid={error ? true : undefined}
                         disabled={disabled || isLoading} // Menambahkan properti disabled saat isLoading
-                        className="w-full justify-between border-border shadow-none h-9 text-sm focus:ring-1 focus:ring-primary/40 font-medium"
+                        className={cn("w-full justify-between border-border shadow-none h-9 text-sm focus:ring-1 focus:ring-primary/40 font-medium", error && "border-destructive")}
                     >
                         <span className="truncate">
                             {displayValue || (

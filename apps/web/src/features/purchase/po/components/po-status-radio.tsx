@@ -21,16 +21,19 @@ export const lifecycleStatusLabel = (status: LifecycleStatus): string =>
 export function PurchaseOrderStatusRadio({
     status,
     onStatusChange,
+    statuses,
 }: {
     status: LifecycleStatus;
     onStatusChange: (status: LifecycleStatus) => void;
+    /** Show only these statuses (Terbuka offers two); all four by default. */
+    statuses?: readonly LifecycleStatus[];
 }) {
     return (
         <fieldset className="min-w-0">
             <legend className="sr-only">Status Pesanan Pembelian</legend>
             <div className="overflow-x-auto pb-1">
                 <div className="flex min-w-max gap-2">
-                    {OPTIONS.map((option) => (
+                    {OPTIONS.filter((option) => statuses === undefined || statuses.includes(option.value)).map((option) => (
                         <label
                             key={option.value}
                             className={cn(

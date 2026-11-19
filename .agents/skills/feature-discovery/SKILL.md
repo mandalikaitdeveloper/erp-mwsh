@@ -70,7 +70,7 @@ Write the example map (Example Mapping):
 - **Example:** one concrete case per rule in Given/When/Then → one `ACn` row that names its
   `BRn`. Add a negative example for each rule that rejects something. QA runs these rows as
   black-box cases. Before Ready, compute every number in an example against its rule; a wrong
-  example becomes a wrong test.
+  example becomes a wrong test. Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test (L190).
 - **Question:** each fact that nobody can answer yet → the question list.
 
 A rule with many examples is too big: split it. Many rules mean a big feature: propose a split.
@@ -94,6 +94,7 @@ Use the question format in `references/coverage.md` §3. Per round:
    check its `backend-dev-flow/references/rules.md` row (D11–D14).
 3. Record each answer in `Clarifications` as `Q → A` under `### Session YYYY-MM-DD`.
 4. Apply each answer to its section at once. Replace text that the answer makes wrong.
+   After a rule change, grep the module README for its term and fix every AC with the old behavior (L178).
 5. Update `Coverage` and the question list. A new conflict between answers is a question.
 
 Repeat until every category is `Clear` or `N/A`, or until the user says "cukup". On "cukup",

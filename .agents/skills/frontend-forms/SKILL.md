@@ -95,6 +95,8 @@ key pattern (FS10): `references/form-component.md`.
 | Form in a dialog | the dialog owns `open`; the form resets when it opens; close on success only | same |
 | Unsaved changes | no ERP screen uses a guard yet; `useBlocker` pattern for long page forms | same |
 
+Bind a server-set field error to the rejected value; clear it on change and restore it on return (L196).
+
 ## 6. Destructive actions (FF08)
 
 Use `ConfirmDialog` (`@/components/ui/dialog/dialog.confirm`, `variant="destructive"`). Its

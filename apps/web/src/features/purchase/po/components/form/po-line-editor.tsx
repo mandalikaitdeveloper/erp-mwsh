@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext } from "react";
+import { RmLabelsContext } from "./po-rm-labels";
 import { Pencil, X } from "lucide-react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,11 @@ export function PoLineEditor({
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
     // BR6: the master price counts only when the currency of this line's link equals the PO currency.
+    // The summary and the stale-draft review name a newly chosen material by this label.
+    const rmLabels = useContext(RmLabelsContext);
+    useEffect(() => {
+        if (selectedRm) rmLabels?.set(selectedRm.slug, [selectedRm.barcode, selectedRm.name].filter(Boolean).join(" - "));
+    }, [rmLabels, selectedRm?.slug, selectedRm?.barcode, selectedRm?.name]);
     const selectedLink = supplierSlug && selectedRm
         ? selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)
         : undefined;

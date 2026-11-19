@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../../lib/validator.js";
 import { forbidActAs } from "../../../../../middleware/act-as.js";
-import { requirePerm } from "../../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
   ParamPurchaseRmCandidateSchema,
+  QueryPurchaseReadyWorkOrderSchema,
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateApproveSchema,
   RequestPurchaseRmCandidateBulkApproveSchema,
@@ -35,6 +36,7 @@ import {
   listImportSuppliersHandler,
   listLocalHandler,
   listLocalSuppliersHandler,
+  listReadyHandler,
 } from "./candidates.controller.js";
 
 const candidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -43,6 +45,14 @@ const candidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
 candidatesRoute.post("/fragrance/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveFragranceHandler);
 candidatesRoute.post("/general/local/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.localCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveLocalHandler);
 candidatesRoute.post("/general/import/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.importCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveImportHandler);
+
+// Ready work orders of every category the user can read. The service scopes the rows and the count (S05).
+candidatesRoute.get(
+  "/ready",
+  requireAnyPerm(PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead),
+  validate("query", QueryPurchaseReadyWorkOrderSchema, 400),
+  listReadyHandler,
+);
 
 candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
 candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);

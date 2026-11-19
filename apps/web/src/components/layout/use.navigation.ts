@@ -14,7 +14,8 @@ export function useNavigation() {
     const { hasAny } = usePermissions();
     const { data: settings } = useGlobalSettings(hasAny([PERMISSIONS.forecastRm.read]));
     const fgForecastActive = settings?.fg_forecast_active ?? true;
-    const { poApprovalEnabled } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
+    const { poApprovalEnabled, isReady: approvalReady } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
+    const approvalActive = approvalReady && poApprovalEnabled;
     const canStartActAs = useAtomValue(actAsCanStartAtom) === true;
     const { count: pendingCount } = usePendingApprovalCount(hasAny(anyPurchaseApprovePermission()));
 
@@ -23,9 +24,9 @@ export function useNavigation() {
             hasAny(Array.isArray(perm) ? perm : [perm]);
         return {
             sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs }), {
-                approvalEnabled: poApprovalEnabled, pendingCount,
+                approvalActive, pendingCount,
             }),
             accountItems: filterSidebarItems(ACCOUNT_MENU_ITEMS, can),
         };
-    }, [hasAny, fgForecastActive, poApprovalEnabled, pendingCount, canStartActAs]);
+    }, [hasAny, fgForecastActive, approvalActive, pendingCount, canStartActAs]);
 }

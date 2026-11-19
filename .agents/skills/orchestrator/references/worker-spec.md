@@ -91,7 +91,7 @@ The worker uses them exactly as given.
 | Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
 | Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
 | Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
-| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass |
+| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185) |
 
 ## Track checks
 

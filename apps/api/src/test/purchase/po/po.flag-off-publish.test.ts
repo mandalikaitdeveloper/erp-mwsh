@@ -40,6 +40,8 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
+    await prisma.purchaseOrderApprovalPolicyChange.deleteMany();
+    await prisma.purchaseOrderApprovalPolicy.deleteMany();
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
@@ -308,5 +310,35 @@ describe("AC16: approve idempotency (BR13)", () => {
 
         await expect(approve(slug, version, key, { ...approver, id: crypto.randomUUID() })).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
         expect(await changeTypes(slug)).toEqual(["SUBMITTED", "APPROVED"]);
+    });
+});
+
+describe("AC11 / AC23: the persisted policy overrides the deployment flag (BR18)", () => {
+    const persistPolicy = (enabled: boolean) => prisma.purchaseOrderApprovalPolicy.create({ data: { id: 1, po_approval_enabled: enabled, revision: 1 } });
+    const submitAt = (slug: string, revision: string, by: RequestUser = submitter) =>
+        submitPurchaseOrder(slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), expected_policy_revision: revision } as never, by, by.email);
+
+    test("a persisted disabled mode publishes while the deployment flag is on", async () => {
+        const slug = await completeDraft();
+        await persistPolicy(false);
+        setFlag(true);
+
+        expect((await submitAt(slug, "persisted:1")).data.status).toBe("ORDERED");
+    });
+
+    test("a persisted enabled mode stops at pending approval while the deployment flag is off", async () => {
+        const slug = await completeDraft();
+        await persistPolicy(true);
+        setFlag(false);
+
+        expect((await submitAt(slug, "persisted:1")).data.status).toBe("PENDING_APPROVAL");
+    });
+
+    test("a pending PO stays decidable after the persisted mode turns off (BR17)", async () => {
+        const slug = await completeDraft();
+        const pending = (await submit(slug, 1)).data;
+        await persistPolicy(false);
+
+        expect((await approve(slug, pending.version)).data.status).toBe("ORDERED");
     });
 });

@@ -79,7 +79,8 @@ Short form of the binding rules. The reference files hold the detail.
 - An object page keeps one layout for display, edit, and create.
 - Outside a wizard, use a dialog for 8 fields or fewer, one group, and no line items. Otherwise
   use a page.
-- A wizard has 3 to 8 steps and ends with a read-only summary.
+- A wizard has 3 to 8 steps and ends with a read-only summary. Show every form value that
+  changes a total or payable in that summary (L195).
 
 **Lists (DS-G)**
 - Use one table toolbar for the counts, row-selection actions, column settings, and export.

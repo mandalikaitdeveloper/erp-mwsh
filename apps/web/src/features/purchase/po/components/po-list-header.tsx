@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface PurchaseOrderListHeaderProps {
-    category: PurchaseOrderCategoryDTO;
-    categories: readonly { value: PurchaseOrderCategoryDTO; label: string }[];
+    /** A category value, or `ALL` for Semua kategori. */
+    category: string;
+    categories: readonly { value: string; label: string }[];
     onCategoryChange: (value: string) => void;
     status: string;
     statuses: readonly { value: string; label: string }[];

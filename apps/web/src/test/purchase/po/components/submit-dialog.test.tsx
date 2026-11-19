@@ -7,9 +7,9 @@ const held = vi.hoisted(() => ({ keys: new Set<string>() }));
 
 // FQ03 (CODE branch w8 F1): a component test mocks the feature hook module, not the service below it. The key
 // lifecycle (FS10, AC18) and the 422 gate (BR5) run the real hooks in submit-dialog.integration.test.tsx.
-type HookSettings = { poApprovalEnabled: boolean; isReady: boolean; isLoading: boolean; isError: boolean; refetch: () => unknown };
+type HookSettings = { poApprovalEnabled: boolean; revision: string; isReady: boolean; isLoading: boolean; isError: boolean; isFetching: boolean; refetch: () => unknown };
 const hookState = vi.hoisted(() => ({
-    settings: { poApprovalEnabled: true, isReady: true, isLoading: false, isError: false, refetch: () => undefined } as HookSettings,
+    settings: { poApprovalEnabled: true, revision: "persisted:3", isReady: true, isLoading: false, isError: false, isFetching: false, refetch: () => undefined } as HookSettings,
     mutate: (..._args: unknown[]): unknown => undefined,
     keyFor: (payload: string): string => `key:${payload}`,
 }));
@@ -18,7 +18,13 @@ vi.mock("@/features/purchase/po/use.po", () => ({
         submit: { mutate: (...args: unknown[]) => hookState.mutate(...args), isPending: false },
         refreshAfterConflict: () => Promise.resolve(undefined),
     }),
-    usePurchaseSettings: () => hookState.settings,
+    usePurchaseApprovalPolicy: () => {
+        const state = hookState.settings;
+        return {
+            policy: state.isReady ? { po_approval_enabled: state.poApprovalEnabled, revision: state.revision } : undefined,
+            isReady: state.isReady, isLoading: state.isLoading, isError: state.isError, isFetching: state.isFetching, refetch: state.refetch,
+        };
+    },
     useDecisionIdempotencyKey: () => ({ keyFor: (payload: string) => hookState.keyFor(payload), reset: () => undefined }),
 }));
 vi.mock("@/features/auth/use.permissions", () => {
@@ -41,7 +47,7 @@ const draft = (patch: Record<string, unknown> = {}) => ({
 });
 
 const settings = (patch: Partial<HookSettings> = {}): HookSettings =>
-    ({ poApprovalEnabled: false, isReady: true, isLoading: false, isError: false, refetch: () => undefined, ...patch });
+    ({ poApprovalEnabled: false, revision: "persisted:3", isReady: true, isLoading: false, isError: false, isFetching: false, refetch: () => undefined, ...patch });
 
 function renderDialog(po = draft()) {
     return render(<SubmitDialog open onOpenChange={vi.fn()} po={po} />);
@@ -108,7 +114,7 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
         expect(mutate).toHaveBeenCalledTimes(1);
-        expect(mutate.mock.calls[0]?.[0]).toEqual({ slug: "po-new", body: { expected_version: 1, idempotency_key: "key:po-new:1" } });
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ slug: "po-new", body: { expected_version: 1, idempotency_key: "key:po-new:1:persisted:3", expected_policy_revision: "persisted:3" } });
     });
 });
 

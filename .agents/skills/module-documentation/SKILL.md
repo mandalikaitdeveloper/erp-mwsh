@@ -62,6 +62,7 @@ create a module folder.
 4. **Diagrams are Mermaid** (`erDiagram`, `stateDiagram-v2`, `sequenceDiagram`, `flowchart`).
    No images. `ui.md` may add one `wireframe` fenced block per screen
    (`design-board/references/wireframe.md`). `design-board` renders both.
+   Never write a semicolon in Mermaid diagram text; use a comma or the word then (L180).
 5. **SOP decisions only.** `README.md` has a short `SOP decisions` table. List only the rules
    where the design makes a choice: delete strategy (D11), ownership scope (S05), queue job or
    direct call (J02), list pagination (D10, FD04), breaking contract (H06), and similar. The
@@ -101,7 +102,7 @@ These records exist outside `docs/modules/` and stay current with every change:
 
 | Record | Path | Rule |
 |---|---|---|
-| Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file keeps its `\uXXXX` escape style; the diff only adds lines (L044) |
+| Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file keeps its `\uXXXX` escape style; the diff only adds lines (L044). Disable an empty query item in an example; a .min(1) query schema answers 422 (L188) |
 | QA report | `docs/qa/<YYYY-MM-DD>-<topic>.md` | Replaces the frontend UIT document for new work. Required when `docs/qa/README.md` says so: black box per AC, white box per BR, QA sign-off. Template: `docs/qa/template.md`. Otherwise the plan records `QA report: n/a — <reason>` |
 | Frontend UIT document (legacy) | `docs/testing/<scope>-fe-uit.md` | History. Existing UIT documents stay; update one only when the plan of a running scope already names it |
 | Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates with `zDate`, pagination `page` and `take` (max 100), the error envelope, the PASETO and refresh-cookie flow, the ERD. Link to them; never copy them into a module folder |

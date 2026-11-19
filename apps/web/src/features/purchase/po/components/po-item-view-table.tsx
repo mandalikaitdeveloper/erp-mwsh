@@ -19,7 +19,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 type Row = ResponsePurchaseOrderLineDTO;
 
 const formatDate = (value: Date | null): string => (value ? value.toLocaleDateString("id-ID") : "—");
-const qty = (value: number, tone = "text-foreground") => <span className={cn("font-mono text-sm font-bold", tone)}>{value}</span>;
+const qty = (value: number, tone = "text-foreground") => <span className={cn("block text-right font-mono text-sm font-bold tabular-nums", tone)}>{value}</span>;
 
 export function PurchaseOrderItemViewTable({
     rows,
@@ -119,7 +119,7 @@ export function PurchaseOrderItemViewTable({
                 id: "unit_price",
                 header: "Harga Satuan",
                 cell: ({ row }) => (
-                    <span className="font-mono text-sm text-foreground">{formatUnitPrice(row.original.line.unit_price, row.original.po.currency)}</span>
+                    <span className="block text-right font-mono text-sm tabular-nums text-foreground">{formatUnitPrice(row.original.line.unit_price, row.original.po.currency)}</span>
                 ),
             },
             {
@@ -127,7 +127,7 @@ export function PurchaseOrderItemViewTable({
                 header: "Total Baris",
                 cell: ({ row }) => (
                     <div>
-                        <span className="font-mono text-sm font-bold text-foreground">{formatCurrencyAmount(row.original.line.line_total, row.original.po.currency)}</span>
+                        <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">{formatCurrencyAmount(row.original.line.line_total, row.original.po.currency)}</span>
                         {row.original.po.currency !== "IDR" && (
                             <span className="block text-[10px] text-muted-foreground">{formatIdr(row.original.line.line_total_idr)}</span>
                         )}

@@ -100,6 +100,21 @@ describe("PurchaseOrderListTable", () => {
         queryClient.clear();
     });
 
+    test("numeric columns align right and the PO number is the bold first data column (DS-G02, DS-G03)", () => {
+        const { container } = render(
+            <PurchaseOrderListTable rows={[idrPo]} total={1} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} />,
+        );
+        const cells = [...container.querySelectorAll("tbody tr:first-child td")];
+        const first = cells.find((cell) => cell.textContent?.includes("PO-202608-0001"));
+        // The identifier is the first data column: only a row-selection cell may come before it.
+        expect(cells.slice(0, cells.indexOf(first!)).every((cell) => (cell.textContent ?? "").trim() === "")).toBe(true);
+        const numeric = ["100", "40", "60"].map((value) => screen.getAllByText(value).find((node) => node.closest("td")));
+        for (const node of numeric) expect(node?.className).toMatch(/text-right/);
+        const total = screen.getByText("Rp1.000");
+        expect(total.closest("div")?.className).toMatch(/text-right/);
+        expect(total.className).toContain("tabular-nums");
+    });
+
     test("shows currency-aware totals", () => {
         render(
             <PurchaseOrderListTable

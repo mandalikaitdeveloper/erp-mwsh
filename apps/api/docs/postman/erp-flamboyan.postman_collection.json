@@ -13339,7 +13339,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po?open_only=true&page=1&take=25",
+                  "raw": "{{base_url}}/api/app/purchase/po?scope=open&page=1&take=25",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -13351,8 +13351,8 @@
                   ],
                   "query": [
                     {
-                      "key": "open_only",
-                      "value": "true"
+                      "key": "scope",
+                      "value": "open"
                     },
                     {
                       "key": "page",
@@ -13363,6 +13363,117 @@
                       "value": "25"
                     }
                   ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List Ready Work Orders",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/ready?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "ready"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Returns approved WOs with remaining quantity in authorized PO categories. Omit category to read all permitted categories. Take is capped at 100."
+              },
+              "response": []
+            },
+            {
+              "name": "Read PO Approval Policy",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/settings/approval-policy",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "settings",
+                    "approval-policy"
+                  ]
+                },
+                "description": "Read the effective mode and echo the returned revision in updates and submit requests. Requires any PO category read permission or system:settings:manage."
+              },
+              "response": []
+            },
+            {
+              "name": "Update PO Approval Policy",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/settings/approval-policy",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "settings",
+                    "approval-policy"
+                  ]
+                },
+                "description": "Requires system:settings:manage and runtime writes enabled. Update expected_revision from the read response. A stale revision returns 409. A blank reason returns 400. The deployment write gate returns 503 while disabled.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"po_approval_enabled\": false,\n  \"expected_revision\": \"inherited:enabled\",\n  \"reason\": \"Apply the approved Purchase workflow\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               },
               "response": []
@@ -13391,7 +13502,7 @@
                     "settings"
                   ]
                 },
-                "description": "Requires any purchase:po:<category>:read. 200 { po_approval_enabled } from PURCHASE_PO_APPROVAL_ENABLED. The web reads it to choose 'Ajukan approval' or 'Terbitkan PO'."
+                "description": "Requires any purchase:po:<category>:read. 200 { po_approval_enabled } reflects the effective saved or inherited mode. Use the revisioned policy endpoint before submitting or changing settings."
               },
               "response": []
             },
@@ -13632,10 +13743,10 @@
                     "submit"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:order; with PURCHASE_PO_APPROVAL_ENABLED=false also purchase:po:<category>:publish (403 without it). idempotency_key (UUID) is required; same key + same body replays, a different body returns 409 IDEMPOTENCY_CONFLICT. 422 PO_INCOMPLETE with details.missing (all gaps). Flag on: 200 PENDING_APPROVAL. Flag off: 200 ORDERED with po_number and an auto-published approval row.",
+                "description": "Requires purchase:po:<category>:order; with the effective approval mode disabled also purchase:po:<category>:publish (403 without it). idempotency_key (UUID) is required; same key + same body replays, a different body returns 409 IDEMPOTENCY_CONFLICT. Read the policy revision before submit. Replace inherited:enabled with the returned revision. A stale policy revision returns 409. 422 PO_INCOMPLETE lists all missing fields in details.missing. Flag on: 200 PENDING_APPROVAL. Flag off: 200 ORDERED with po_number and an auto-published approval row.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"expected_policy_revision\": \"inherited:enabled\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
