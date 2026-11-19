@@ -1,6 +1,6 @@
 # Purchase — Work Order, Draft, and Issued PO
 
-Status: ready. Design pending.
+Status: ready. Design draft pending review. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
 Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).
 
 ## Problem and impact
@@ -101,36 +101,48 @@ These rows record existing controls and target requirements. BR5–BR8, BR11, an
 
 Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero receipts and zero cancellations. AC5–AC8, AC13, AC15, and AC16 are QC boundary examples for the later discovery.
 
-| ID | Rule | Given / when / then | Evidence |
-|---|---|---|---|
-| AC1 | BR1 | Given an approved WO with 100 open units, when a buyer allocates 100, then the draft retains the WO reference. | QA black box |
-| AC2 | BR1 | Given an unapproved WO, when a buyer requests allocation, then the system rejects the allocation. | QA black box |
-| AC3 | BR2 | Given two drafts for one supplier in IDR and USD, when the buyer adds a USD-linked RM, then only the USD draft is eligible for merge. | QA black box |
-| AC4 | BR4 | Given the 100-unit PO, when an arrival for 60 is recorded, then the PO shows 60 in active arrival and 100 supplier remainder. | QA black box |
-| AC5 | BR5 | Given that arrival, when the receiver posts 60 units, then the PO shows 40 supplier remainder and QC shows 60 HOLD. | QA black box |
-| AC6 | BR6 | Given 60 units in HOLD, when the verified count is 58, then the count correction is −2 and supplier remainder becomes 42. | QA black box |
-| AC7 | BR7 | Given an uncounted lot, when a user requests a decision, then the system rejects the decision. | QA black box |
-| AC8 | BR8 | Given the counted 58 units, when QC marks 55 GOOD and 3 REJECT, then supplier remainder stays 42. | QA black box |
-| AC9 | BR3 | Given an inactive supplier, when a buyer submits the draft, then the system reports the supplier and leaves the PO in draft. | QA black box |
-| AC10 | BR9 | Given a complete draft with approval enabled, when a buyer submits it, then it waits for an eligible approver. | QA black box |
-| AC11 | BR9 | Given a complete draft with approval disabled and the submitter holds publish permission, when submitted, then the PO is issued. | QA black box |
-| AC12 | BR9 | Given approval disabled and a submitter without publish permission, when submitted, then the PO stays in draft. | QA black box |
-| AC13 | BR5 | Given 42 supplier units remain, when the receiver posts the second shipment of 42, then supplier remainder is 0 and the new lot holds 42 for QC. | QA black box |
-| AC14 | BR10 | Given an issued PO and an authorized buyer, when Purchasing saves the delivery note, then it is linked to that PO. | QA black box |
-| AC15 | BR11 | Given a saved arrival, when an authorized receiver opens QC Incoming, then they can receive it using the recorded delivery note. | QA black box |
-| AC16 | BR12 | Given a receipt into HOLD, when QC opens the lot, then QC can record the verified count as a separate task. | QA black box |
-| AC17 | BR13 | Given approval off and a pending PO, when an eligible approver opens its detail, then the approval actions are available. | QA black box |
-| AC18 | BR14 | Given approval off and one pending PO, when an approver opens the sidebar, then the dedicated approval menu is hidden. | QA black box |
-| AC19 | BR15 | Given a buyer with both capabilities, when they start a purchase, then both draft entry paths are immediately available. | QA black box |
-| AC20 | BR16 | Given a user with settings write permission, when they disable PO approval and reload “Pengaturan System,” then approval shows as disabled. | QA black box |
-| AC21 | BR16 | Given a buyer without settings write access, when they request a policy change, then the server refuses it and preserves the mode. | QA black box |
-| AC22 | BR17 | Given a pending PO, when a permitted user changes the mode, then the pending PO keeps its status. | QA black box |
-| AC23 | BR18 | Given approval is newly enabled, when a buyer submits a complete draft under the new mode, then the PO becomes pending approval. | QA black box |
-| AC24 | BR19 | Given a buyer saw “Ajukan” and approval becomes disabled, when they confirm the old action, then the PO stays in draft. The view reloads policy and asks for confirmation of “Terbitkan.” | QA black box |
-| AC25 | BR20 | Given one pending PO and one draft in the user's category, when they filter by “Menunggu Persetujuan,” then only the pending PO appears and opens from its row. | QA black box |
-| AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | QA black box |
-| AC27 | BR21 | Given a draft's selected destination warehouse becomes inactive, when it blocks publication, then the form identifies the warehouse and retains the draft values. | QA black box |
-| AC28 | BR22 | Given approval is enabled, when an authorized user disables it, then the audit entry records the actor and the transition from enabled to disabled. | QA black box |
+| ID | Rule | Given / when / then | Screen | Evidence |
+|---|---|---|---|---|
+| AC1 | BR1 | Given an approved WO with 100 open units, when a buyer allocates 100, then the draft retains the WO reference. | WO Siap Dibeli / wizard | QA black box |
+| AC2 | BR1 | Given an unapproved WO, when a buyer requests allocation, then the system rejects the allocation. | WO Siap Dibeli | QA black box |
+| AC3 | BR2 | Given two drafts for one supplier in IDR and USD, when the buyer adds a USD-linked RM, then only the USD draft is eligible for merge. | WO Siap Dibeli / wizard | QA black box |
+| AC4 | BR4 | Given the 100-unit PO, when an arrival for 60 is recorded, then the PO shows 60 in active arrival and 100 supplier remainder. | Detail PO | QA black box |
+| AC5 | BR5 | Given that arrival, when the receiver posts 60 units, then the PO shows 40 supplier remainder and QC shows 60 HOLD. | - | QA black box |
+| AC6 | BR6 | Given 60 units in HOLD, when the verified count is 58, then the count correction is −2 and supplier remainder becomes 42. | - | QA black box |
+| AC7 | BR7 | Given an uncounted lot, when a user requests a decision, then the system rejects the decision. | - | QA black box |
+| AC8 | BR8 | Given the counted 58 units, when QC marks 55 GOOD and 3 REJECT, then supplier remainder stays 42. | - | QA black box |
+| AC9 | BR3 | Given an inactive supplier, when a buyer submits the draft, then the system reports the supplier and leaves the PO in draft. | Detail PO | QA black box |
+| AC10 | BR9 | Given a complete draft with approval enabled, when a buyer submits it, then it waits for an eligible approver. | Detail PO | QA black box |
+| AC11 | BR9 | Given a complete draft with approval disabled and the submitter holds publish permission, when submitted, then the PO is issued. | Detail PO | QA black box |
+| AC12 | BR9 | Given approval disabled and a submitter without publish permission, when submitted, then the PO stays in draft. | Detail PO | QA black box |
+| AC13 | BR5 | Given 42 supplier units remain, when the receiver posts the second shipment of 42, then supplier remainder is 0 and the new lot holds 42 for QC. | - | QA black box |
+| AC14 | BR10 | Given an issued PO and an authorized buyer, when Purchasing saves the delivery note, then it is linked to that PO. | Catat Kedatangan | QA black box |
+| AC15 | BR11 | Given a saved arrival, when an authorized receiver opens QC Incoming, then they can receive it using the recorded delivery note. | - | QA black box |
+| AC16 | BR12 | Given a receipt into HOLD, when QC opens the lot, then QC can record the verified count as a separate task. | - | QA black box |
+| AC17 | BR13 | Given approval off and a pending PO, when an eligible approver opens its detail, then the approval actions are available. | Detail PO | QA black box |
+| AC18 | BR14 | Given approval off and one pending PO, when an approver opens the sidebar, then the dedicated approval menu is hidden. | Sidebar | QA black box |
+| AC19 | BR15 | Given a buyer with both capabilities, when they start a purchase, then both draft entry paths are immediately available. | Pesanan Pembelian | QA black box |
+| AC20 | BR16 | Given a user with settings write permission, when they disable PO approval and reload “Pengaturan System,” then approval shows as disabled. | Pengaturan System | QA black box |
+| AC21 | BR16 | Given a buyer without settings write access, when they request a policy change, then the server refuses it and preserves the mode. | Pengaturan System | QA black box |
+| AC22 | BR17 | Given a pending PO, when a permitted user changes the mode, then the pending PO keeps its status. | Pengaturan System / Detail PO | QA black box |
+| AC23 | BR18 | Given approval is newly enabled, when a buyer submits a complete draft under the new mode, then the PO becomes pending approval. | Detail PO | QA black box |
+| AC24 | BR19 | Given a buyer saw “Ajukan” and approval becomes disabled, when they confirm the old action, then the PO stays in draft. The view reloads policy and asks for confirmation of “Terbitkan.” | Detail PO | QA black box |
+| AC25 | BR20 | Given one pending PO and one draft in the user's category, when they filter by “Menunggu Persetujuan,” then only the pending PO appears and opens from its row. | Pesanan Pembelian | QA black box |
+| AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | Pesanan Pembelian | QA black box |
+| AC27 | BR21 | Given a draft's selected destination warehouse becomes inactive, when it blocks publication, then the form identifies the warehouse and retains the draft values. | Formulir Draf PO | QA black box |
+| AC28 | BR22 | Given approval is enabled, when an authorized user disables it, then the audit entry records the actor and the transition from enabled to disabled. | Pengaturan System | QA black box |
+
+QA scope: report required. Cover the 21 Purchase examples and 16 Purchase rules. Use deferred QC examples to verify only the existing boundary.
+
+## SOP decisions
+
+| Rule | Decision |
+|---|---|
+| FD04, D10 | Restore PO filters from the URL. Page ready WO on the server and retain the existing PO infinite list. |
+| DS-F05 | Use four wizard steps. Save the draft from the read-only summary. |
+| D11, D14 | Keep a singleton approval override. Serialize submissions and setting changes before reading policy. |
+| S05, S14 | Use assignable RBAC for settings. Keep category permissions and the approval hierarchy. |
+| H06, S11 | Preserve the legacy settings response and existing idempotent submit replays. Require policy revision after activation. |
 
 ## Abuse cases
 
@@ -179,10 +191,16 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 - Q11: Who may change the deployment-wide approval mode? → A user with an RBAC permission. Use the page name “Pengaturan System.”
 - Q12: Should a mode change apply to new submissions with explicit confirmation if the action changes? → Yes. Preserve pending POs and require confirmation of the refreshed action.
 - Q13: Where should approvers find existing pending POs? → Use “Menunggu Persetujuan” in the main PO list.
+- Q14: Purchase navigation → One main PO list with equal draft entry options.
+- Q15: Draft structure → A wizard with a read-only summary.
+- Q16: PO list loading → Infinite loading.
+- Q17: Ready WO loading → Page-based loading.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 
 ## Ready
 
 Ready: 2026-11-19, user.
 
-Next: SA. Document screen flow, elements, and permissions. ARC then designs data, API, and transaction flows.
+SA self-review: the UI covers both draft entries, pending PO access, the policy setting, and arrival hand-off.
+ARC self-review: API paths have screen consumers. The settings model, audit, and stale-mode checks have one owning flow.
+Next: ARC for design review and planning.
