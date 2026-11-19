@@ -2,7 +2,8 @@ import { ApiClientError } from "@/lib/api";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
-import { dedupRefresh } from "./auth.refresh-lock";
+import { refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { currentRefreshSession } from "./auth.refresh-session";
 import { effectiveTokenAtom, setTokensAtom } from "./auth.store";
 
 type Store = typeof jotaiStore;
@@ -35,11 +36,16 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
   }
 
   try {
-    const tokens = await dedupRefresh(() => authService.refresh());
+    // Bound to the session of the tab now. When that session ends meanwhile, the refresh starts over once for the new one,
+    // so the token this guard applies and returns always belongs to the session that is current when it arrives.
+    const tokens = await refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store));
     if (!isServer) store.set(setTokensAtom, tokens);
     return tokens.accessToken;
   } catch (err) {
     if (err instanceof ApiClientError && err.status === 429) throw err;
+    // The session kept changing while the refresh waited: no tokens of an older session are exposed. Whatever the live
+    // session holds is the answer, or null when it holds nothing.
+    if (err instanceof StaleRefreshSessionError && !isServer) return store.get(effectiveTokenAtom);
     return null;
   }
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
+import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiFetch, apiFetchBlob, STALE_IDENTITY_MESSAGE } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { jotaiStore } from "@/lib/store";
 import { registerAuthBridge } from "@/features/auth/auth.bridge";
@@ -208,54 +208,71 @@ describe("the auth bridge applies refreshed tokens only to the session that aske
     expect(jotaiStore.get(accessTokenAtom)).toBe("REFRESHED");
   });
 
-  it("drops the tokens when the session was cleared while the refresh ran", async () => {
+  it("a session that was cleared while the refresh ran: the request fails with a 401 and nothing is applied", async () => {
     const refresh = pendingRefresh();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
     const request = apiFetch("/ping").catch((error: unknown) => error);
     await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
     jotaiStore.set(clearSessionAtom);
     refresh.finish();
-    await request;
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(jotaiStore.get(accessTokenAtom)).toBeNull();
   });
 
-  it("a later request of a new session gets its own refresh and never applies the previous session's tokens", async () => {
+  it("a request of a new session waits for the previous refresh, then gets its own: exact token lifecycle, request headers and calls", async () => {
     const resolvers: Array<(tokens: typeof TOKENS) => void> = [];
     const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const header = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      return header === "Bearer SESSION-B-REFRESHED" ? jsonResponse(200, { status: "success", data: { ok: "B" } }) : jsonResponse(401, { message: "expired" });
+    });
 
-    // Session A asks for a refresh and then the user signs out and a second session signs in.
+    // Session A asks for a refresh; then the user signs out and a second session signs in.
     const first = apiFetch("/a").catch((error: unknown) => error);
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     jotaiStore.set(clearSessionAtom);
     jotaiStore.set(accessTokenAtom, "SESSION-B");
     jotaiStore.set(currentUserAtom, OWN_USER);
-    const second = apiFetch("/b").catch((error: unknown) => error);
-    // The second session does not join the first refresh.
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    const second = apiFetch<{ ok: string }>("/b").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    // Refresh requests are serialized across sessions: B has not sent its own yet.
+    expect(refresh).toHaveBeenCalledTimes(1);
 
+    // A's refresh answers: its tokens are not applied, its request fails, the live session B is untouched.
     resolvers[0]?.({ ...TOKENS, accessToken: "PREVIOUS-SESSION" });
-    await first;
-    expect(jotaiStore.get(accessTokenAtom)).not.toBe("PREVIOUS-SESSION");
+    expect(await first).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("SESSION-B");
 
+    // Now B's refresh runs, and its valid tokens are applied and used for the replay.
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
     resolvers[1]?.({ ...TOKENS, accessToken: "SESSION-B-REFRESHED" });
-    await second;
-    expect(jotaiStore.get(accessTokenAtom)).not.toBe("PREVIOUS-SESSION");
+    expect(await second).toEqual({ ok: "B" });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("SESSION-B-REFRESHED");
+
+    const headers = fetchMock.mock.calls.map(([url, init]) => [new URL(String(url), "http://_").pathname, (init?.headers as Record<string, string>).Authorization]);
+    expect(headers).toEqual([
+      ["/api/app/a", "Bearer OWN-TOKEN"],
+      ["/api/app/b", "Bearer SESSION-B"],
+      ["/api/app/b", "Bearer SESSION-B-REFRESHED"],
+    ]);
   });
 
-  it("drops the tokens when an act-as session started while the refresh ran", async () => {
+  it("an act-as session that started while the refresh ran: the request fails with a 401, nothing is applied and the active session stays", async () => {
     const refresh = pendingRefresh();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
     const request = apiFetch("/ping").catch((error: unknown) => error);
     await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
     startActAs();
     refresh.finish();
-    await request;
-    // The refreshed token of the own session is never applied to the act-as session's store. (The unguarded request
-    // then fails its replay as before and ends the session through the existing `onAuthFail` flow.)
-    expect(jotaiStore.get(accessTokenAtom)).not.toBe("REFRESHED");
+    const error = await request;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    // One request only: no replay with the act-as token, no session ended.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
   });
-
 });
 
 describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {

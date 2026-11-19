@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createStore } from "jotai";
+import { resolveAuthToken } from "@/features/auth/auth.guard";
+import * as authService from "@/features/auth/auth.service";
+import { dedupRefresh } from "@/features/auth/auth.refresh-lock";
+import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
+import { accessTokenAtom, clearSessionAtom } from "@/features/auth/auth.store";
+
+const tokensOf = (accessToken: string) => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("the bootstrap guard on the browser path", () => {
+  it("never exposes or applies tokens of another session: a session change while it waits makes it refresh again for the live session", async () => {
+    const store = createStore();
+    const resolvers: Array<(tokens: ReturnType<typeof tokensOf>) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+
+    const result = resolveAuthToken(store as never);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    // The user signed out (the generation moves) while the bootstrap refresh was running.
+    store.set(clearSessionAtom);
+    resolvers[0]?.(tokensOf("FOR-THE-OLD-SESSION"));
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[1]?.(tokensOf("FOR-THE-LIVE-SESSION"));
+
+    expect(await result).toBe("FOR-THE-LIVE-SESSION");
+    expect(store.get(accessTokenAtom)).toBe("FOR-THE-LIVE-SESSION");
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not join the refresh of another session that is still running, and waits for it", async () => {
+    const store = createStore();
+    const resolvers: Array<(tokens: ReturnType<typeof tokensOf>) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+
+    // A request of the earlier session is refreshing when the user signs out; the guard then bootstraps the new session.
+    const earlier = dedupRefresh(() => authService.refresh(), currentRefreshSession(store)).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    store.set(clearSessionAtom);
+    const result = resolveAuthToken(store as never);
+    // Serialized: the guard has not sent its own request while the earlier one runs.
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    resolvers[0]?.(tokensOf("EARLIER-SESSION"));
+    await earlier;
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[1]?.(tokensOf("BOOTSTRAPPED"));
+    expect(await result).toBe("BOOTSTRAPPED");
+    expect(store.get(accessTokenAtom)).toBe("BOOTSTRAPPED");
+  });
+
+  it("keeps the standard behavior: an unchanged session gets its token from one refresh", async () => {
+    const store = createStore();
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(tokensOf("OK"));
+    expect(await resolveAuthToken(store as never)).toBe("OK");
+    expect(store.get(accessTokenAtom)).toBe("OK");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a token already in memory is returned without any refresh", async () => {
+    const store = createStore();
+    store.set(accessTokenAtom, "IN-MEMORY");
+    const refresh = vi.spyOn(authService, "refresh");
+    expect(await resolveAuthToken(store as never)).toBe("IN-MEMORY");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});

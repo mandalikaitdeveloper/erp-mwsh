@@ -10,7 +10,8 @@ import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { dedupRefresh } from "./auth.refresh-lock";
+import { refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { currentRefreshSession } from "./auth.refresh-session";
 import {
   clearSessionAtom,
   currentUserAtom,
@@ -75,12 +76,15 @@ export const useActionAuth = () => {
 
   const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
     mutationKey: ["auth.refresh"],
-    mutationFn: () => dedupRefresh(() => authService.refresh()),
+    // Bound to the session of the tab now; the tokens are applied only to a session that is still current.
+    mutationFn: () => refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store)),
     onSuccess: (data) => {
       setTokens(data);
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
     },
-    onError: () => {
+    onError: (error) => {
+      // A refresh that went stale says nothing about the live session: it must not clear it.
+      if (error instanceof StaleRefreshSessionError) return;
       clearSession();
       void navigate({ to: "/login" });
     },

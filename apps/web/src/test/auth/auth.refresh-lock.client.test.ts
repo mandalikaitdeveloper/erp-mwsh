@@ -1,69 +1,157 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseRefreshDTO } from "@/features/auth/auth.schema";
+import type * as Lock from "@/features/auth/auth.refresh-lock";
 
-// The browser path: the dedup slot is active.
+// The browser path: the queue is active.
 vi.mock("@/lib/ssr", () => ({ isServer: false, forwardedCookieHeader: () => null }));
 
-import { dedupRefresh } from "@/features/auth/auth.refresh-lock";
+// The queue is module state: every test gets a fresh module, so an unfinished refresh of one test never blocks the next.
+let lock: typeof Lock;
+beforeEach(async () => {
+  vi.resetModules();
+  lock = await import("@/features/auth/auth.refresh-lock");
+});
 
 const tokensOf = (accessToken: string): ResponseRefreshDTO => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 
 function deferred() {
   let resolve: (value: ResponseRefreshDTO) => void = () => undefined;
-  const promise = new Promise<ResponseRefreshDTO>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<ResponseRefreshDTO>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+/** A session whose liveness the test controls. */
+function sessionOf(key: string) {
+  const state = { current: true };
+  const session: Lock.RefreshSession = { key, isCurrent: () => state.current };
+  return { session, end: () => { state.current = false; } };
 }
 
 describe("dedupRefresh in the browser", () => {
   it("shares one refresh between callers of the same session", async () => {
     const pending = deferred();
     const run = vi.fn(() => pending.promise);
-    const first = dedupRefresh(run, "1|");
-    const second = dedupRefresh(run, "1|");
+    const a = sessionOf("1|");
+    const first = lock.dedupRefresh(run, a.session);
+    const second = lock.dedupRefresh(run, a.session);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     pending.resolve(tokensOf("A"));
     expect(await first).toEqual(tokensOf("A"));
     expect(await second).toEqual(tokensOf("A"));
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("never lets a caller of another session join, so it cannot receive the previous session's tokens", async () => {
-    const previous = deferred();
-    const next = deferred();
-    const runPrevious = vi.fn(() => previous.promise);
-    const runNext = vi.fn(() => next.promise);
-    const first = dedupRefresh(runPrevious, "1|");
-    const second = dedupRefresh(runNext, "2|");
-    previous.resolve(tokensOf("PREVIOUS"));
-    next.resolve(tokensOf("NEXT"));
-    expect(await first).toEqual(tokensOf("PREVIOUS"));
-    expect(await second).toEqual(tokensOf("NEXT"));
-    expect(runPrevious).toHaveBeenCalledTimes(1);
-    expect(runNext).toHaveBeenCalledTimes(1);
+  it("never runs two sessions' refreshes at once: the second waits for the first and sends its own request afterwards", async () => {
+    const first = deferred();
+    const second = deferred();
+    const order: string[] = [];
+    const runA = vi.fn(() => { order.push("A start"); return first.promise.finally(() => order.push("A end")); });
+    const runB = vi.fn(() => { order.push("B start"); return second.promise.finally(() => order.push("B end")); });
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    const resultA = lock.dedupRefresh(runA, a.session).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(runA).toHaveBeenCalledTimes(1));
+    a.end(); // the user signed out; session B is the live one
+    const resultB = lock.dedupRefresh(runB, b.session);
+    expect(runB).not.toHaveBeenCalled();
+
+    first.resolve(tokensOf("PREVIOUS"));
+    // The old session never receives its tokens: they would be applied to a session that is gone.
+    expect(await resultA).toBeInstanceOf(lock.StaleRefreshSessionError);
+    await vi.waitFor(() => expect(runB).toHaveBeenCalledTimes(1));
+    second.resolve(tokensOf("NEXT"));
+    expect(await resultB).toEqual(tokensOf("NEXT"));
+    expect(order).toEqual(["A start", "A end", "B start", "B end"]);
+  });
+
+  it("a caller whose session ended while it waited never sends a request", async () => {
+    const first = deferred();
+    const runA = vi.fn(() => first.promise);
+    const runB = vi.fn(async () => tokensOf("NEVER"));
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    const resultA = lock.dedupRefresh(runA, a.session);
+    await vi.waitFor(() => expect(runA).toHaveBeenCalledTimes(1));
+    const resultB = lock.dedupRefresh(runB, b.session).catch((error: unknown) => error);
+    b.end();
+    first.resolve(tokensOf("A"));
+    await resultA;
+    expect(await resultB).toBeInstanceOf(lock.StaleRefreshSessionError);
+    expect(runB).not.toHaveBeenCalled();
+  });
+
+  it("a failed refresh does not block the queue", async () => {
+    const failing = deferred();
+    const runA = vi.fn(() => failing.promise);
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    const resultA = lock.dedupRefresh(runA, a.session).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(runA).toHaveBeenCalledTimes(1));
+    const resultB = lock.dedupRefresh(async () => tokensOf("B"), b.session);
+    failing.reject(new Error("boom"));
+    expect(await resultA).toBeInstanceOf(Error);
+    expect(await resultB).toEqual(tokensOf("B"));
   });
 
   it("an older refresh that settles late does not clear the slot of the newer session", async () => {
     const previous = deferred();
     const next = deferred();
-    const first = dedupRefresh(() => previous.promise, "1|");
-    const second = dedupRefresh(() => next.promise, "2|");
+    const runPrevious = vi.fn(() => previous.promise);
+    const runNext = vi.fn(() => next.promise);
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    const first = lock.dedupRefresh(runPrevious, a.session).catch(() => undefined);
+    await vi.waitFor(() => expect(runPrevious).toHaveBeenCalledTimes(1));
+    a.end();
+    const second = lock.dedupRefresh(runNext, b.session);
     previous.resolve(tokensOf("PREVIOUS"));
     await first;
-    // The newer session's refresh is still running: a further caller of that session joins it.
-    const run = vi.fn(async () => tokensOf("EXTRA"));
-    const third = dedupRefresh(run, "2|");
+    await vi.waitFor(() => expect(runNext).toHaveBeenCalledTimes(1));
+    // The newer session's refresh is running: a further caller of that session joins it.
+    const extra = vi.fn(async () => tokensOf("EXTRA"));
+    const third = lock.dedupRefresh(extra, b.session);
     next.resolve(tokensOf("NEXT"));
     expect(await third).toEqual(tokensOf("NEXT"));
     expect(await second).toEqual(tokensOf("NEXT"));
-    expect(run).not.toHaveBeenCalled();
+    expect(extra).not.toHaveBeenCalled();
+  });
+});
+
+describe("refreshForCurrentSession", () => {
+  it("starts over once for the session that is current when the first one went stale", async () => {
+    const first = deferred();
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    let live = a;
+    const run = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(async () => tokensOf("FOR-B"));
+    const result = lock.refreshForCurrentSession(run, () => live.session);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    a.end();
+    live = b;
+    first.resolve(tokensOf("FOR-A"));
+    expect(await result).toEqual(tokensOf("FOR-B"));
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
-  it("a caller without a session joins the running refresh, as the bootstrap guard does", async () => {
-    const pending = deferred();
-    const run = vi.fn(() => pending.promise);
-    const first = dedupRefresh(run, "1|");
-    const guard = dedupRefresh(vi.fn(async () => tokensOf("OTHER")));
-    pending.resolve(tokensOf("A"));
-    expect(await first).toEqual(tokensOf("A"));
-    expect(await guard).toEqual(tokensOf("A"));
+  it("gives up with a stale error when the session keeps changing", async () => {
+    const first = deferred();
+    const second = deferred();
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    const c = sessionOf("3|");
+    const sessions = [a, b, c];
+    let index = 0;
+    const run = vi.fn().mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const result = lock.refreshForCurrentSession(run, () => sessions[Math.min(index, 2)]!.session).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    a.end(); index = 1;
+    first.resolve(tokensOf("FOR-A"));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    b.end(); index = 2;
+    second.resolve(tokensOf("FOR-B"));
+    expect(await result).toBeInstanceOf(lock.StaleRefreshSessionError);
   });
 });

@@ -4,7 +4,8 @@ import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { actAsGenerationAtom, actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
+import { currentRefreshSession } from "./auth.refresh-session";
+import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
 /**
@@ -29,13 +30,11 @@ export function registerAuthBridge(): void {
     },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
-      // The session that asked for this refresh. A sign-out, an act-as end or another act-as session during the request
-      // makes the new tokens belong to a session that is gone: they must not be applied to the current one.
-      const generation = jotaiStore.get(actAsGenerationAtom);
-      const actAsToken = jotaiStore.get(actAsTokenAtom);
-      // The dedup slot is bound to this session, so a caller of another session never joins this refresh.
-      const tokens = await dedupRefresh(() => authService.refresh(), `${generation}|${actAsToken ?? ""}`);
-      if (jotaiStore.get(actAsGenerationAtom) !== generation || jotaiStore.get(actAsTokenAtom) !== actAsToken) return;
+      // The refresh belongs to the session that asked. The queue never runs two sessions' refreshes at once, never sends one
+      // for a session that already ended, and never hands tokens to a stale caller (a sign-out, an act-as end or another
+      // act-as session meanwhile). A stale caller applies nothing, and its request fails with a 401 without replaying or
+      // ending the active session (`StaleSessionError`, handled by `apiFetch`).
+      const tokens = await dedupRefresh(() => authService.refresh(), currentRefreshSession(jotaiStore));
       jotaiStore.set(setTokensAtom, tokens);
     },
     onAuthFail: () => jotaiStore.set(clearSessionAtom),

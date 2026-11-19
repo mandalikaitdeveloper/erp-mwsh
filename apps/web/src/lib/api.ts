@@ -132,6 +132,17 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 
 export const STALE_IDENTITY_MESSAGE = 'Identitas sesi berubah. Muat ulang halaman.'
 
+/**
+ * Thrown by the auth bridge when the session of a request ended while its refresh waited or ran. The request fails with a
+ * 401 and does not replay or end the session: it belongs to a session that is gone, and the current one is untouched.
+ */
+export class StaleSessionError extends Error {
+  constructor() {
+    super(STALE_IDENTITY_MESSAGE)
+    this.name = 'StaleSessionError'
+  }
+}
+
 function buildUrl(path: string, searchParams?: RequestOptions['searchParams']): string {
   const base = apiBase()
   const url = new URL(`${base}${path.startsWith('/') ? path : `/${path}`}`, 'http://_')
@@ -232,6 +243,8 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
       // Refresh endpoint di-rate-limit (429) ≠ sesi invalid — jangan logout,
       // biarkan caller lihat 429 asli supaya bisa retry/backoff.
       if (err instanceof ApiClientError && err.status === 429) throw err
+      // The request's session ended meanwhile: fail it without touching the current session (no replay, no onAuthFail).
+      if (err instanceof StaleSessionError) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
     // The identity may change while the refresh runs: the replay would carry the new session's token.
