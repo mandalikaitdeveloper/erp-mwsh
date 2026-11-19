@@ -11,7 +11,7 @@ import { ApiClientError } from "@/lib/api";
 import { change, detail, shipment, total, trackingItem } from "./fixtures";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
 
-type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: () => void };
+type Query = { data?: unknown; isPending: boolean; isError: boolean; isFetching?: boolean; error?: unknown; refetch: (options?: unknown) => void };
 const refetch = vi.fn();
 let detailState: Query;
 let shipmentsState: Query;
@@ -470,6 +470,19 @@ describe("TrackingDetail access and refresh failures", () => {
         expect(section.getByRole("status").textContent).toContain("Data terbaru gagal dimuat");
         fireEvent.click(section.getByRole("button", { name: "Coba lagi" }));
         expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    test("a running retry disables the retry action and a click reuses the running request", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "x", null), isFetching: true };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect((screen.getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("the retry of the PO notice reuses a running request", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
     });
 
     test("an account without the tracking write grant sees no write control even when the API allows writing", () => {

@@ -43,9 +43,11 @@ type DetailBodyProps = {
     /** A temporary failure of the last refetch: the cached detail stays, with a retry. */
     refreshFailed: boolean;
     onRetry: () => void;
+    /** The retry is running: the action stays disabled and one request serves every click. */
+    retrying: boolean;
 };
 
-function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
@@ -71,7 +73,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         <div className="flex w-full flex-col gap-5">
             <BackToList listSearch={listSearch} />
 
-            {refreshFailed && <TrackingRefreshNotice onRetry={onRetry} />}
+            {refreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
 
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>
@@ -155,7 +157,7 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
                 <div className="flex flex-col items-start gap-2">
                     <p className="text-sm font-bold">{terminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"}</p>
                     <div className="flex gap-2">
-                        {!terminal && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
+                        {!terminal && <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}><RefreshCw className="size-4" />Coba lagi</Button>}
                         <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
                     </div>
                 </div>
@@ -176,7 +178,8 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
             listSearch={listSearch}
             reload={reload}
             refreshFailed={query.isError}
-            onRetry={() => { void query.refetch(); }}
+            onRetry={() => { void query.refetch({ cancelRefetch: false }); }}
+            retrying={query.isFetching}
         />
     );
 }

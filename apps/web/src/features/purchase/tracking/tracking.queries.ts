@@ -45,35 +45,38 @@ export type CurrentTrackingScope = () => string;
 
 export const TRACKING_SCOPE_CHANGED_MESSAGE = "Identitas sesi berubah. Muat ulang halaman.";
 
-/**
- * Runs a request only while the effective identity still equals the scope of its key. A session can change (act-as
- * starts or ends, an account signs in) before an observer of the old key refetches, and `apiFetch` sends the
- * credentials of the new session. Checking before the dispatch stops that request, and checking again before the
- * result is accepted stops an answer that was computed for another identity. The error is a 401, so Query does not
- * retry it.
- */
 type Subject = { kind: "list" } | { kind: "po"; poSlug: string };
 const subjectName = (subject: Subject): string => (subject.kind === "list" ? "list" : `po:${subject.poSlug}`);
 
-/** Marker of an access denial: set by a terminal read error, cleared by the next successful read of the same subject. */
+/**
+ * Access state of a subject (the list, or one PO) in one scope. `denied` is set by a terminal read error. `epoch` counts
+ * the denials: a read remembers the epoch it started in, and its answer is dropped when a denial happened since, so a
+ * request that was already running when access ended can never bring the denied data back.
+ */
+type AccessState = { denied: boolean; epoch: number };
+
 export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
 
 export const trackingListSubject: Subject = { kind: "list" };
 export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poSlug });
 
+export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena akses berubah. Coba lagi.";
+
 const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
 
+const accessOf = (client: QueryClient, scope: string, subject: Subject): AccessState =>
+    client.getQueryData<AccessState>(trackingDeniedKey(scope, subject)) ?? { denied: false, epoch: 0 };
+
 /**
- * A terminal read error (401, 403, 404) ends access to its subject. The denial is recorded in the cache and every other
- * cached read of the same PO is reset, so a later temporary error can never make data of a denied PO displayable again.
- * Display resumes only after a fresh authorized read succeeds. Several reads of one PO fail together; only the first one
- * resets, which also keeps the refetch of the reset queries from starting the reset again.
+ * A terminal read error (401, 403, 404) ends access to its subject. The denial is recorded, every other cached read of
+ * the same PO is reset (it drops its data and its in-flight request), and the epoch moves on. Display resumes only after
+ * a read that started after the denial succeeds. Several reads of one PO fail together; only the first one resets.
  */
 function markDenied(context: QueryFunctionContext, scope: string, subject: Subject): void {
     const client = context.client;
-    const key = trackingDeniedKey(scope, subject);
-    if (client.getQueryData(key) === true) return;
-    client.setQueryData(key, true);
+    const state = accessOf(client, scope, subject);
+    if (state.denied) return;
+    client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { denied: true, epoch: state.epoch + 1 });
     if (subject.kind !== "po") return;
     const own = hashKey(context.queryKey);
     void client.resetQueries({
@@ -87,8 +90,8 @@ function markDenied(context: QueryFunctionContext, scope: string, subject: Subje
 }
 
 function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject): void {
-    const key = trackingDeniedKey(scope, subject);
-    if (context.client.getQueryData(key) === true) context.client.setQueryData(key, false);
+    const state = accessOf(context.client, scope, subject);
+    if (state.denied) context.client.setQueryData<AccessState>(trackingDeniedKey(scope, subject), { ...state, denied: false });
 }
 
 /**
@@ -97,13 +100,16 @@ function markAuthorized(context: QueryFunctionContext, scope: string, subject: S
  * credentials of the new session. Checking before the dispatch stops that request, and checking again before the
  * result is accepted stops an answer that was computed for another identity. The error is a 401, so Query does not
  * retry it. The request also carries the same check as `isCurrent`, so a 401 of an old identity cannot refresh, replay
- * or end the session of the new one. The access denial of the subject is recorded here (`markDenied`).
+ * or end the session of the new one. The access state of the subject is recorded here (`markDenied`), and an answer that
+ * began before a denial is dropped. `marksDenial` lets a read keep a terminal error local: a missing shipment (404) says
+ * nothing about the access to its PO, which only a fresh PO read decides.
  */
 function inScope<T>(
     scope: string,
     current: CurrentTrackingScope | undefined,
     subject: Subject,
     run: (guard: [] | [ReadGuard]) => Promise<T>,
+    marksDenial: (error: unknown) => boolean = isTerminalTrackingError,
 ): (context: QueryFunctionContext) => Promise<T> {
     const assertScope = () => {
         if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
@@ -111,19 +117,24 @@ function inScope<T>(
     const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
     return async (context) => {
         assertScope();
+        const startedIn = accessOf(context.client, scope, subject).epoch;
         let result: T;
         try {
             result = await run(guard);
         } catch (error) {
             // An error of a request whose identity is gone says nothing about the access of the current one.
-            if (isTerminalTrackingError(error) && (current === undefined || current() === scope)) markDenied(context, scope, subject);
+            if (marksDenial(error) && (current === undefined || current() === scope)) markDenied(context, scope, subject);
             throw error;
         }
         assertScope();
+        if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         markAuthorized(context, scope, subject);
         return result;
     };
 }
+
+/** A missing shipment (404) is specific to that shipment; 401 and 403 still end access to the PO. */
+const marksPoDenial = (error: unknown): boolean => isTerminalTrackingError(error) && !(error instanceof ApiClientError && error.status === 404);
 
 export const trackingQueries = {
     list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
@@ -150,7 +161,7 @@ export const trackingQueries = {
             queryFn:
                 scope === "" || shipmentSlug === undefined
                     ? skipToken
-                    : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipment(poSlug, shipmentSlug, ...guard)),
+                    : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipment(poSlug, shipmentSlug, ...guard), marksPoDenial),
         }),
     changes: (scope: string, poSlug: string, query: QueryPurchaseTrackingChangeDTO, current?: CurrentTrackingScope) =>
         queryOptions({
@@ -161,7 +172,7 @@ export const trackingQueries = {
 
 /** True while access to the subject is denied in this scope. A cached read of a denied subject must not be shown. */
 export const isTrackingDenied = (queryClient: QueryClient, scope: string, subject: Subject): boolean =>
-    queryClient.getQueryData(trackingDeniedKey(scope, subject)) === true;
+    accessOf(queryClient, scope, subject).denied;
 
 /**
  * Loads what a route shows and returns nothing, so the router keeps no copy of a PO or shipment in its own loader

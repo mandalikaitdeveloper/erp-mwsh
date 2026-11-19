@@ -187,6 +187,53 @@ describe("apiFetch with the opt-in identity guard", () => {
   });
 });
 
+describe("the auth bridge applies refreshed tokens only to the session that asked", () => {
+  const TOKENS = { accessToken: "REFRESHED", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+
+  function pendingRefresh() {
+    let resolve: (value: typeof TOKENS) => void = () => undefined;
+    vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolve = done; }));
+    return { finish: () => resolve(TOKENS) };
+  }
+
+  it("applies the tokens when the session is unchanged (standard refresh)", async () => {
+    const refresh = pendingRefresh();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { message: "expired" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { ok: 1 } }));
+    const request = apiFetch<{ ok: number }>("/ping");
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    refresh.finish();
+    await expect(request).resolves.toEqual({ ok: 1 });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("REFRESHED");
+  });
+
+  it("drops the tokens when the session was cleared while the refresh ran", async () => {
+    const refresh = pendingRefresh();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const request = apiFetch("/ping").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    jotaiStore.set(clearSessionAtom);
+    refresh.finish();
+    await request;
+    expect(jotaiStore.get(accessTokenAtom)).toBeNull();
+  });
+
+  it("drops the tokens when an act-as session started while the refresh ran", async () => {
+    const refresh = pendingRefresh();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { message: "expired" }));
+    const request = apiFetch("/ping").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(authService.refresh).toHaveBeenCalledTimes(1));
+    startActAs();
+    refresh.finish();
+    await request;
+    // The refreshed token of the own session is never applied to the act-as session's store. (The unguarded request
+    // then fails its replay as before and ends the session through the existing `onAuthFail` flow.)
+    expect(jotaiStore.get(accessTokenAtom)).not.toBe("REFRESHED");
+  });
+
+});
+
 describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {
   const blocked = () => jsonResponse(403, { success: false, code: "ACT_AS_BLOCKED", message: "Action blocked during act-as" });
 

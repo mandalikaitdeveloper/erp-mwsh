@@ -214,6 +214,47 @@ describe("access denial", () => {
         expect(isTrackingDenied(qc, SCOPE, PO)).toBe(false);
     });
 
+    it("drops the answer of a read that started before the denial, keeps the denial and caches nothing", async () => {
+        let resolveDetail: (value: unknown) => void = () => undefined;
+        detailMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveDetail = (value) => resolve(value as never); }));
+        shipmentsMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        const qc = new QueryClient();
+        const inFlight = qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false });
+        const settled = inFlight.then(() => "resolved", (error: unknown) => error);
+        await vi.waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+
+        // Access ends while the detail read is running.
+        await expect(qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }, never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingDenied(qc, SCOPE, PO)).toBe(true);
+
+        // The old answer arrives late with the PO data of before the denial.
+        resolveDetail({ slug: "po-a", secret: "old" });
+        expect(await settled).not.toBe("resolved");
+        expect(isTrackingDenied(qc, SCOPE, PO)).toBe(true);
+        expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toBeUndefined();
+    });
+
+    it("recovers only from a read that started after the denial", async () => {
+        const qc = new QueryClient();
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        detailMock.mockResolvedValueOnce({ slug: "po-a" } as never);
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), ...fresh });
+        expect(isTrackingDenied(qc, SCOPE, PO)).toBe(false);
+        expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toEqual({ slug: "po-a" });
+    });
+
+    it("a missing shipment (404) stays local, while 401 and 403 of a shipment still end access to the PO", async () => {
+        const qc = new QueryClient();
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingDenied(qc, SCOPE, PO)).toBe(false);
+
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), ...fresh })).rejects.toMatchObject({ status: 403 });
+        expect(isTrackingDenied(qc, SCOPE, PO)).toBe(true);
+    });
+
     it("a list denial is separate from a PO denial", async () => {
         listMock.mockRejectedValueOnce(new ApiClientError(403, "x"));
         const qc = new QueryClient();

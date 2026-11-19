@@ -188,6 +188,21 @@ describe("a temporary failure of a background read", () => {
         expect(input("Referensi").value).toBe("BL-DRAFT");
     });
 
+    test("retries only the failed reads, each with the running request reused, and disables the action while one runs", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        // Only the shipment read failed; the detail read is healthy and keeps its data.
+        shipmentState = { ...shipmentState, isError: true, error: new ApiClientError(503, "x") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
+        expect(shipmentRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(detailRefetch).not.toHaveBeenCalled();
+
+        shipmentState = { ...shipmentState, isFetching: true } as typeof shipmentState;
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect((within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     test("shows no notice while the reads are healthy", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();
@@ -205,11 +220,14 @@ describe("leaving with a changed draft", () => {
     });
 
     test("asks to discard when the router blocked a navigation, and keeps the draft when the user stays", () => {
-        blockerStatus = "blocked";
-        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByText("Buang perubahan?")).toBeTruthy();
+        // The user types first; the router blocks the navigation afterwards.
+        const view = render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fill("Referensi", "BL-DRAFT");
         fill("Kuantitas Bahan A", "12");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        blockerStatus = "blocked";
+        view.rerender(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Buang perubahan?")).toBeTruthy();
         fireEvent.click(screen.getAllByRole("button", { name: "Batal" }).at(-1) as HTMLElement);
         expect(reset).toHaveBeenCalledTimes(1);
         expect(proceed).not.toHaveBeenCalled();

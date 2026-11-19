@@ -462,6 +462,7 @@ describe("useFormTrackingShipment", () => {
                 ["po-a", { ...createBody, reference: "BL-2", idempotency_key: key(2) }],
             ]);
             expect(key(0)).toMatch(KEY_PATTERN);
+            expect(key(2)).toMatch(KEY_PATTERN);
             expect(key(2)).not.toBe(key(0));
         });
 
@@ -482,6 +483,7 @@ describe("useFormTrackingShipment", () => {
                 ["po-a", "ship-a", { ...changed.body, idempotency_key: key(2) }],
             ]);
             expect(key(0)).toMatch(KEY_PATTERN);
+            expect(key(2)).toMatch(KEY_PATTERN);
             expect(key(2)).not.toBe(key(0));
         });
     });

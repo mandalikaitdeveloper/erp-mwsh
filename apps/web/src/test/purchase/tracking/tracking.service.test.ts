@@ -131,7 +131,11 @@ describe("tracking.service writes", () => {
     test("a cleared ETA is serialized as null in the request body at the service boundary", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
         await trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, eta_date: null });
-        const init = calls()[0]?.[1] as { method: string; json: unknown };
+        // One request, the intended path and method, and a body that still carries the null after serialization.
+        expect(calls()).toHaveLength(1);
+        const [path, init] = calls()[0] as [string, { method: string; json: unknown }];
+        expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
+        expect(Object.keys(init).sort()).toEqual(["json", "method"]);
         expect(init.method).toBe("PATCH");
         expect(JSON.parse(JSON.stringify(init.json))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
     });

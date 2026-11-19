@@ -4,7 +4,7 @@ import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
 import { dedupRefresh } from "./auth.refresh-lock";
-import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
+import { actAsGenerationAtom, actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
 /**
@@ -29,7 +29,12 @@ export function registerAuthBridge(): void {
     },
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     refresh: async () => {
+      // The session that asked for this refresh. A sign-out, an act-as end or another act-as session during the request
+      // makes the new tokens belong to a session that is gone: they must not be applied to the current one.
+      const generation = jotaiStore.get(actAsGenerationAtom);
+      const actAsToken = jotaiStore.get(actAsTokenAtom);
       const tokens = await dedupRefresh(() => authService.refresh());
+      if (jotaiStore.get(actAsGenerationAtom) !== generation || jotaiStore.get(actAsTokenAtom) !== actAsToken) return;
       jotaiStore.set(setTokensAtom, tokens);
     },
     onAuthFail: () => jotaiStore.set(clearSessionAtom),

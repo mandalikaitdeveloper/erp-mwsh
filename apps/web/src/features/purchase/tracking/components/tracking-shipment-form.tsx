@@ -59,9 +59,11 @@ type BodyProps = {
     refreshFailed: boolean;
     /** Retries the failed read. The form and its draft are not reset. */
     onRetryRefresh: () => void;
+    /** A retry is running: the action stays disabled. */
+    retrying: boolean;
 };
 
-function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload, refreshFailed, onRetryRefresh }: BodyProps) {
+function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying }: BodyProps) {
     const navigate = useNavigate();
     const { create, update } = useFormTrackingShipment();
     const submitting = useRef(false);
@@ -186,7 +188,7 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                 </p>
             </div>
 
-            {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} />}
+            {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
             {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
             {isStale && !readOnly && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
@@ -265,15 +267,15 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
 
 const Loading = () => <div role="status" aria-label="Memuat pengiriman" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
 
-type LoadErrorProps = { message: string; onRetry?: () => void };
+type LoadErrorProps = { message: string; onRetry?: () => void; retrying?: boolean };
 
-function LoadError({ message, onRetry }: LoadErrorProps) {
+function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
     return (
         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
             <div className="flex flex-col items-start gap-2">
                 <p className="text-sm font-bold">{message}</p>
-                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>}
+                {onRetry && <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>}
             </div>
         </div>
     );
@@ -291,11 +293,11 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
     // only when there is nothing to show.
     const detailTerminal = detail.isError && isTerminalTrackingError(detail.error);
     if (detailTerminal || (detail.data === undefined && detail.isError)) {
-        return <LoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} onRetry={detailTerminal ? undefined : () => { void detail.refetch(); }} />;
+        return <LoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} retrying={detail.isFetching} onRetry={detailTerminal ? undefined : () => { void detail.refetch({ cancelRefetch: false }); }} />;
     }
     const shipmentTerminal = shipmentSlug !== undefined && shipment.isError && isTerminalTrackingError(shipment.error);
     if (shipmentTerminal || (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError)) {
-        return <LoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch(); }} />;
+        return <LoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} retrying={shipment.isFetching} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch({ cancelRefetch: false }); }} />;
     }
     if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <Loading />;
 
@@ -318,9 +320,11 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}
             refreshFailed={detail.isError || (shipmentSlug !== undefined && shipment.isError)}
+            // Only the reads that failed are retried, each reusing a request that is already running.
+            retrying={(detail.isError && detail.isFetching) || (shipmentSlug !== undefined && shipment.isError && shipment.isFetching)}
             onRetryRefresh={() => {
-                if (detail.isError) void detail.refetch();
-                if (shipmentSlug !== undefined && shipment.isError) void shipment.refetch();
+                if (detail.isError) void detail.refetch({ cancelRefetch: false });
+                if (shipmentSlug !== undefined && shipment.isError) void shipment.refetch({ cancelRefetch: false });
             }}
         />
     );

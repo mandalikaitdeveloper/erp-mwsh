@@ -155,14 +155,14 @@ export function TrackingList() {
                     )}
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 p-4">
-                    {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch(); }} />}
+                    {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
                     {terminal || (query.isError && query.data === undefined) ? (
                         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                             <div className="flex flex-col items-start gap-2">
                                 <p className="text-sm font-bold">{terminal ? "Daftar PO tidak tersedia: akses dicabut atau sesi berakhir" : "Daftar PO gagal dimuat"}</p>
                                 {!terminal && (
-                                    <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch(); }}>
+                                    <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}>
                                         <RefreshCw className={`size-4 ${query.isFetching ? "animate-spin" : ""}`} />Coba lagi
                                     </Button>
                                 )}

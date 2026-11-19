@@ -62,13 +62,13 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     return (
         <section aria-label="Riwayat Perubahan" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Riwayat Perubahan</h2>
-            {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice onRetry={() => { void query.refetch(); }} />}
+            {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
                     <div className="flex flex-col items-start gap-2">
                         <p className="text-sm font-bold">{terminal ? "Riwayat perubahan tidak tersedia: PO tidak ditemukan atau akses dicabut" : "Riwayat perubahan gagal dimuat"}</p>
-                        {!terminal && <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}><RefreshCw className="size-4" />Coba lagi</Button>}
+                        {!terminal && <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}><RefreshCw className="size-4" />Coba lagi</Button>}
                     </div>
                 </div>
             ) : query.data === undefined ? (

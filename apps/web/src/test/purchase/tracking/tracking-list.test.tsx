@@ -185,6 +185,8 @@ describe("TrackingList paging", () => {
     });
 
     test("disables the previous button on the first page and the next button on the last", () => {
+        // URL page 1 and the fixture agree: page 1 of 60 results.
+        state.data = page([parse()], 60, { page: 1 });
         renderList(ACTIVE);
         expect((screen.getByRole("button", { name: "Halaman sebelumnya" }) as HTMLButtonElement).disabled).toBe(true);
     });
@@ -220,6 +222,12 @@ describe("TrackingList paging", () => {
         expect(screen.queryByText(/60 hasil/)).toBeNull();
         fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
         expect(refetch).toHaveBeenCalledTimes(1);
+        // A running retry disables the action, so repeated clicks cannot restart the request.
+        state = { ...state, isFetching: true };
+        view.rerender(<TrackingList />);
+        const busy = within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(busy.disabled).toBe(true);
+        state = { ...state, isFetching: false };
         state = { ...state, data: undefined, isPending: false };
         view.rerender(<TrackingList />);
         expect(screen.getByText("Daftar PO gagal dimuat")).toBeTruthy();

@@ -39,8 +39,8 @@ function useScope() {
  * therefore reaches the detail read of that PO too, and a later temporary error cannot bring the data back.
  */
 function useAccess<T extends UseQueryResult<unknown, Error>>(query: T, scope: string, subject: Parameters<typeof trackingDeniedKey>[1]): T {
-    const marker = useQuery({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
-    if (marker.data !== true) return query;
+    const marker = useQuery<{ denied: boolean; epoch: number }>({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
+    if (marker.data?.denied !== true) return query;
     // The spread keeps `refetch` and the other members; the data and status become the terminal error.
     return {
         ...query,
