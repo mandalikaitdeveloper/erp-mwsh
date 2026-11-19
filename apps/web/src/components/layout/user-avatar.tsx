@@ -1,15 +1,10 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ZeusFrame } from "@/components/ui/zeus-frame";
-import { useAuthQuery } from "@/features/auth/use.auth";
 import { useMe } from "@/features/me/use.me";
-import { hasZeusFrame } from "./avatar-frame";
 
 /**
  * Shell avatar (topbar + sidebar). The photo comes from `/me` because it returns a
  * presigned URL — `/auth/me` only carries the raw storage key — and photo
- * upload/delete already invalidate the `["me"]` query. Accounts listed in
- * `avatar-frame.ts` get the decorative ZeusFrame; that gate reads the email from
- * the auth session so the frame does not depend on the `/me` photo presign.
+ * upload/delete already invalidate the `["me"]` query.
  */
 export function UserAvatar({ initials, className, fallbackClassName }: {
     initials: string;
@@ -17,12 +12,10 @@ export function UserAvatar({ initials, className, fallbackClassName }: {
     fallbackClassName?: string;
 }) {
     const photo = useMe().data?.profile.photo ?? null;
-    const email = useAuthQuery().user?.email;
-    const avatar = (
+    return (
         <Avatar className={className}>
             {photo && <AvatarImage src={photo} alt="Foto profil" className="object-cover" />}
             <AvatarFallback className={fallbackClassName}>{initials}</AvatarFallback>
         </Avatar>
     );
-    return hasZeusFrame(email) ? <ZeusFrame>{avatar}</ZeusFrame> : avatar;
 }
