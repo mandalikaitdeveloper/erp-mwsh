@@ -8,7 +8,7 @@ import { backendOrigin } from "@/lib/ssr";
 import { INTEGRATION_PURCHASE_ORDER_SCOPES, type IntegrationScopeDTO } from "@erp/shared/integration/scope";
 import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import {
-    INTEGRATION_OPENAPI_FILENAME, INTEGRATION_OPENAPI_RAW, integrationApiDoc as doc, sharedParamsOf,
+    INTEGRATION_OPENAPI_FILENAME, INTEGRATION_OPENAPI_RAW, integrationApiDoc as doc, isCursorCatalog, sharedParamsOf,
     type DocEndpoint, type DocWriteEndpoint,
 } from "../integration-docs.openapi";
 import { ENDPOINT_PURPOSE, ERROR_GUIDE, SYNC_SCHEDULE } from "../integration-docs.content";
@@ -101,7 +101,7 @@ function EndpointHeading({ endpoint, scopes }: EndpointHeadingProps) {
 }
 
 // Parameter katalog identik → tampil sekali; endpoint lain menampilkan parameternya sendiri.
-const sharedParams = sharedParamsOf(doc.endpoints.filter((endpoint) => endpoint.tag === "catalog"));
+const sharedParams = sharedParamsOf(doc.endpoints.filter(isCursorCatalog));
 
 export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
     const baseUrl = useIntegrationBaseUrl();
@@ -175,7 +175,7 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                                     <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
                                     <MoreDetail label={`Lihat field response (${(doc.schemas[endpoint.itemSchema]?.length ?? 0) + endpoint.envelopeFields.length})`}>
                                         <div className="flex flex-col gap-3">
-                                            {!(sharedParams && endpoint.tag === "catalog") && <ParamTable params={endpoint.params} />}
+                                            {!(sharedParams && isCursorCatalog(endpoint)) &&<ParamTable params={endpoint.params} />}
                                             {endpoint.envelopeFields.length > 0 && <FieldTable fields={endpoint.envelopeFields} />}
                                             <FieldTable fields={doc.schemas[endpoint.itemSchema] ?? []} />
                                         </div>

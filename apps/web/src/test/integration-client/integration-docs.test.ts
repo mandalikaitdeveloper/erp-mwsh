@@ -146,8 +146,9 @@ describe("integration code samples", () => {
 
 describe("readable docs copy stays in sync with the OpenAPI document", () => {
     test("identical catalog parameter lists are shown once; differing lists are not merged", async () => {
-        const { sharedParamsOf } = await import("@/features/integration-client/integration-docs.openapi");
-        const catalog = integrationApiDoc.endpoints.filter((e) => e.tag === "catalog");
+        const { isCursorCatalog, sharedParamsOf } = await import("@/features/integration-client/integration-docs.openapi");
+        const catalog = integrationApiDoc.endpoints.filter(isCursorCatalog);
+        expect(catalog.map((e) => e.operationId)).toEqual(["listCatalogFinishedGoods", "listCatalogOutlets"]);
         expect(sharedParamsOf(catalog)?.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
         expect(sharedParamsOf(integrationApiDoc.endpoints)).toBeNull();
         const [fg, outlet] = catalog;
