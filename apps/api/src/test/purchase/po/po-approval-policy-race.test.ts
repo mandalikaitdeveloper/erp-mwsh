@@ -283,10 +283,39 @@ describe("held-lock race (D12, D14)", () => {
         expect(await prisma.purchaseOrderApprovalPolicy.count()).toBe(1);
     });
 
+    // An independent holder keeps the shared policy lock. Two submits on different POs must still finish.
     test("concurrent submits share the lock and do not block each other", async () => {
         const first = await completeDraft();
-        const results = await Promise.all([submit(first, crypto.randomUUID(), "inherited:enabled")]);
+        const second = await createDraft({
+            supplier_slug: `pap-${RUN}`, po_date: new Date(), destination_warehouse_slug: `pap-${RUN}`,
+            items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        } as never, system, undefined, CREATOR);
+        await completeDraftForGate(second.slug);
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let locked: () => void = () => undefined;
+        const holding = new Promise<void>((resolve) => { locked = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await takeSharedPolicyLock(tx);
+            locked();
+            await gate;
+        }, { timeout: 20_000 });
+        await holding;
 
-        expect(results[0].data.status).toBe("PENDING_APPROVAL");
+        try {
+            const both = Promise.all([
+                submit(first, crypto.randomUUID(), "inherited:enabled"),
+                submit(second.slug, crypto.randomUUID(), "inherited:enabled"),
+            ]);
+            const outcome = await Promise.race([both, sleep(5_000)]);
+
+            expect(outcome).not.toBe("pending");
+            const results = outcome as Awaited<typeof both>;
+            expect(results.map((result) => result.data.status)).toEqual(["PENDING_APPROVAL", "PENDING_APPROVAL"]);
+            expect(results[0].data.slug).not.toBe(results[1].data.slug);
+        } finally {
+            release();
+        }
+        await holder;
     });
 });
