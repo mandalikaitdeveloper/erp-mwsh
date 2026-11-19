@@ -85,7 +85,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (start bundle approved by the user)
 - Transport: `orca` for workers, `cli` for read-only reviews
 - Orchestrator: `Codex` (this session)
 - Doc author: `Codex`
