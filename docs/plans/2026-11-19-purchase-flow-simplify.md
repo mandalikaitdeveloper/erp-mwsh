@@ -1,0 +1,99 @@
+# Plan: Simplify the Purchase flow
+
+Date: 2026-11-19 · Branch: `feature/purchase-flow-simplify` · Tier: Full
+Module: [Purchase](../modules/purchase/flow-simplify/README.md)
+
+## Change brief
+
+Purchasing opens “Draf & WO” by default in the main PO list.
+The tab shows ready WOs and saved drafts under a shared category filter.
+Both draft origins lead to a four-step wizard and a read-only summary.
+“Pengaturan System” controls PO approval through RBAC and records changes.
+A changed policy requires the buyer to confirm the current issuance action.
+Existing pending POs stay discoverable through the main list and retain their approval actions.
+See [screens](../modules/purchase/flow-simplify/ui.md), [API](../modules/purchase/flow-simplify/api.md),
+[data](../modules/purchase/flow-simplify/data.md), and [flows](../modules/purchase/flow-simplify/flow.md).
+QC receiving, counting, and quality decision screens are deferred.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Discovery and combined mockup recorded | ARC |
+| ARC | Mikael | T4–T6, T17–T18 | Contract locks on the approved plan, then records reflect the integrated changes | BE and FE, then QA |
+| BE | Mikael | T7–T11 | Tests and security evidence cover lists, policy, and issuance | ARC |
+| FE | Mikael | T12–T16, T23 | Tests and security evidence cover navigation, drafts, and policy | ARC |
+| QA | Mikael | T19–T22 | Black-box and white-box checks pass and final evidence is recorded | User |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/flow-simplify/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | BR15, BR20 | Ready, four wizard steps, and the combined WO and draft view recorded. | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | C4, C7 | AC1–AC30 map to rules. UI elements name data sources. See ledger. | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA passes the requirements and UI to ARC. See the README Ready note. | T2 |
+| T4 | contract | ARC | migration and shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/purchase-approval-policy.test.ts`, `packages/shared/src/purchase/po/{po,settings}.schema.ts`, `packages/shared/src/purchase/po/candidates/candidates.schema.ts`, `packages/shared/src/purchase/approval/approval.schema.ts`, corresponding schema tests, `packages/shared/src/rbac/permissions.ts` and affected registry tests | `backend-database`, `backend-endpoint`, `backend-auth`, `backend-testing` | D01, D13, H01, H06, S01 | Fails first: shared tests for bounded WO pagination, policy revision, opt-in all-status scope, and the existing request shapes. Validate, generate, deploy to isolated dev and test databases, and run the migration test. Run shared gate, API and web type checks, and parity. See N1. | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | H06 | Every planned API has a screen consumer. Contract precedes both tracks. See ledger. | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Record the contract SHA. Hand it to BE and FE. | T4 |
+| T7 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/settings/`, `apps/api/src/modules/application/purchase/internal/`, `apps/api/src/test/purchase/po/settings/` | `backend-endpoint`, `backend-auth`, `backend-database`, `backend-testing` | D12, D14, S01, S02, BR16, BR17, BR22 | Fails first: `bun run --cwd apps/api test src/test/purchase/po/settings` covers 401, 403, config inheritance, write conflict, atomic audit, and pending continuity (AC20–AC22, AC28, AB5). | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/purchase/po/approval/`, `apps/api/src/test/purchase/po/po.decision.routes.test.ts`, `po.flag-off-publish.test.ts`, `po-approval-policy-race.test.ts` under that test directory | `backend-endpoint`, `backend-auth`, `backend-database`, `backend-testing` | D12, D14, H06, S11, S14, BR3, BR9, BR13, BR17–BR19 | Fails first: targeted `bun run --cwd apps/api test` with the listed paths. Verify stale mode in both directions, exact replay, disabled permission checks, pending decisions, and a held-lock race (AC9–AC12, AC17, AC22–AC24, AB3, AB6). See N2. | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/candidates/`, `apps/api/src/modules/application/purchase/po/{po.controller,po.route,po.service}.ts`, `apps/api/src/test/purchase/po/candidates/`, `apps/api/src/test/purchase/po/po.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-database`, `backend-testing` | D10, D12, S05, S22, BR1, BR2, BR15, BR20 | Fails first: targeted serial Purchase tests. Cover stable WO paging, category-scoped totals, WO eligibility, exact draft and pending filters, all-status opt-in, supplier search, and legacy defaults (AC1–AC3, AC25, AC26, AC29, AC30, AB4). | T6 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Run API typecheck and affected tests. Record security evidence for policy writes, status integrity, and category scope. | T8, T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Record the backend commit and test results for ARC. | T10 |
+| T12 | fe | FE | api-client | `apps/web/src/features/purchase/po/` client, query, and hook files; `apps/web/src/test/purchase/po/` logic tests | `frontend-api-client`, `frontend-testing` | FA02, FD10, BR18, BR19, BR20 | Fails first: `bun run --cwd apps/web test:logic src/test/purchase/po` covers scoped requests, pagination, mismatch refresh, and query invalidation. | T6 |
+| T13 | fe | FE | route and ui | `apps/web/src/app/(application)/purchase/`, `apps/web/src/features/purchase/po/` list and candidate components, `apps/web/src/components/layout/`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/purchase/po/`, `apps/web/src/test/layout/` | `frontend-route`, `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-testing` | DS-F02, DS-G01, FD04, S05, BR14, BR15, BR20 | Fails first: Purchase UI and layout tests for the default tab, shared category, separate search state, WO paging, draft scroll, redirects, and pending access (AC18, AC19, AC25, AC26, AC29, AC30). | T12 |
+| T14 | fe | FE | form and ui | `apps/web/src/features/purchase/po/` form and detail components, Purchase routes, `apps/web/src/test/purchase/po/` UI tests | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-F05, DS-O04, FF06, BR1–BR4, BR9–BR10, BR13, BR19, BR21 | Fails first: `bun run --cwd apps/web test:ui src/test/purchase/po`. Cover persisted WO draft hand-off, manual entry, back navigation, field errors, stale-mode confirmation, detail approval actions, and arrival hand-off (AC1–AC4, AC9–AC12, AC14, AC17, AC24, AC27). | T12, T13 |
+| T15 | fe | FE | route and auth | `apps/web/src/app/(application)/system-settings/`, `apps/web/src/features/purchase/po/settings/`, `apps/web/src/components/layout/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, Purchase, RBAC, and layout tests | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-auth`, `frontend-testing` | DS-M01, FS01, BR14, BR16, BR22 | Fails first: scoped logic and UI tests for permission gates, update failure, and mode visibility. Run web typecheck and `bun run check:parity --strict` after the backend is present (AC18, AC20–AC22, AC28). | T12, T13 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Run web typecheck and affected tests. Record security evidence and FE checklist in the ledger. | T14, T15 |
+| T23 | fe | FE | hand-off | – | none (hand-off) | – | Send the tested frontend commit and evidence to ARC. | T16 |
+| T17 | docs | ARC | docs | `docs/modules/purchase/flow-simplify/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | H06 | Links resolve. Postman lists changed routes. Run `bun run --cwd apps/api postman:validate`. | T11, T23 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Hand integrated records and verification evidence to QA. | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-11-19-purchase-flow-simplify.md` | `backend-testing`, `frontend-testing` | AC1–AC30 | Check 23 Purchase examples. Map seven deferred QC examples to unchanged hand-off evidence. | T18 |
+| T20 | qa | QA | white box | `docs/qa/2026-11-19-purchase-flow-simplify.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR22, AB1–AB6 | Check all rule and abuse evidence. Map deferred QC rules to existing service tests. | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | QA report maps requirements, findings, and gate results. | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2026-11-19-purchase-flow-simplify.md` | none (hand-off) | – | Record sign-off and reach the end stop after final verification. | T21 |
+
+### Contract and rollout notes
+
+- N1. Deploy the policy storage without changing the effective mode. Keep the existing PO settings response strict. Include a supplier-name search index if the final query needs one.
+- N2. Acquire the policy lock before the PO lock. Check replay before rejecting a missing or stale policy revision. Require a revision for new submits after the first runtime mode change. Gate runtime writes until rollout is complete.
+- N3. Keep draft and WO queries independent. “Semua kategori” queries only the viewer's authorized categories. Map “Semua” to the new explicit PO scope. Keep the existing API default.
+- N4. Merge approval code and UI before release. Use separate BE and FE verification evidence in this inline run.
+
+## Ownership
+
+| Track | Position | Branch | May write |
+|---|---|---|---|
+| contract | ARC | Main feature branch | Prisma schema, migrations and migration test named in T4, shared Purchase contracts, permission registry and its tests |
+| be | BE | Main feature branch | Purchase API and its tests. No QC source changes. |
+| fe | FE | Main feature branch | Purchase feature, Purchase and system settings routes, web layout, RBAC permission scopes, generated route tree, and web tests |
+| docs | ARC | Main feature branch | Module docs, PRD row, Postman, and ledger |
+| qa | QA | Main feature branch | QA report and review evidence |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `Codex`
+- Doc reviewer: `PENDING`
+- Main executor (contract): `PENDING`
+- BE executor: `PENDING`
+- FE executor: `PENDING`
+- Code reviewer: `PENDING`
+- Review cap: `PENDING`
+- Finish: `PENDING`
+- GitHub tracking: `PENDING`
+- Team mode: `solo`
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- QA report: `docs/qa/2026-11-19-purchase-flow-simplify.md` (23 Purchase examples and 16 Purchase rules; seven QC examples as boundary evidence)
+- Base commit: `PENDING`
+- Contract SHA: `PENDING`
+- Environment per track: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | Codex | `1ac156333` → `8e8a7fb38` | Review mockup and requirements | PASS | [Ready note](../modules/purchase/flow-simplify/README.md#ready) |
+| self-review ARC | T5 | Codex | `8e8a7fb38` → plan draft | Review contract, screen consumers, and task links | PASS | This plan |

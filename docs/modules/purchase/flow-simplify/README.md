@@ -1,6 +1,7 @@
 # Purchase — Work Order, Draft, and Issued PO
 
 Status: ready. Design draft pending review. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
+Plan draft: [Purchase flow](../../../plans/2026-11-19-purchase-flow-simplify.md).
 Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).
 
 ## Problem and impact
