@@ -182,3 +182,4 @@ DESIGN review is APPROVED at `af8066f7f`.
 | launch | Q1 and layout retest | Codex QA | `a9c9f7bb1` | Real-browser wizard save and desktop/mobile layout | READY | Dispatch `ctx_18f5bd83aa01`, task `task_5a5c844bf6ec`. |
 | task | T19–T21 layout retest | Codex QA | `6fbaef66a` → `6caf1c9ba` | Native wizard retest and desktop/mobile layout review | FAIL | Q1 passes. Q2 mobile anchor clearance and Q3 mobile stepper overflow remain medium findings. [QA report](../qa/2026-11-19-purchase-flow-simplify.md). |
 | launch | T25 | Claude Sonnet Medium | `a658bf7a0` | Correct PO header inset, mobile anchors, and wizard stepper overflow | READY | Dispatch `ctx_0bdb8f00b1b2`, task `task_8f025aec9dd8`. Coordinator will retest the browser findings. |
+| launch | T25 comment standard | Claude Sonnet Medium | `9e13151fe` | Shorten a header comment to the repository writing standard | READY | Follow-up dispatch `ctx_fcc7f0ac2859`, task `task_4ba34b62411e`; comment-only. |
