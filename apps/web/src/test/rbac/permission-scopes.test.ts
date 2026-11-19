@@ -75,11 +75,11 @@ describe("permission scope hierarchy", () => {
         expect(scopes[0]).toMatchObject({ id: "sso", module: "sso", label: "SSO — Aplikasi", breadcrumb: ["SSO", "Aplikasi"] });
     });
 
-    test("places the six DRP keys in the DRP scope, none in Lainnya (AC25, T21)", () => {
+    test("places the seven DRP keys in the DRP scope, none in Lainnya (AC25, T21)", () => {
         const items = getAllPermissions().filter((item) => item.key.startsWith("drp:"));
         expect(items.map((item) => item.key).sort()).toEqual([
-            "drp:activity-log:clean", "drp:activity-log:read", "drp:finished-goods:read", "drp:integration:manage", "drp:integration:read",
-            "drp:warehouse:read",
+            "drp:activity-log:clean", "drp:activity-log:read", "drp:fg-grouping:read", "drp:finished-goods:read", "drp:integration:manage",
+            "drp:integration:read", "drp:warehouse:read",
         ]);
         const scopes = getPermissionScopes(items);
         expect(scopes).toHaveLength(1);
@@ -90,10 +90,11 @@ describe("permission scope hierarchy", () => {
             breadcrumb: ["Aplikasi satelit", "DRP"],
             description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login.",
         });
-        expect(scopes[0]?.items).toHaveLength(6);
+        expect(scopes[0]?.items).toHaveLength(7);
         expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
         expect(classifyPermission(permission("drp:finished-goods:read")).id).toBe("drp");
         expect(classifyPermission(permission("drp:warehouse:read")).id).toBe("drp");
+        expect(classifyPermission(permission("drp:fg-grouping:read")).id).toBe("drp");
         expect(classifyPermission(permission("sso:drp:access")).id).toBe("sso");
     });
 

@@ -94,3 +94,10 @@ describe("drp warehouse read dependencies", () => {
         expect(permissionDependents("drp:warehouse:read")).toEqual([]);
     });
 });
+
+describe("drp FG grouping read dependencies", () => {
+    test("needs no prerequisite and no key lists it as a prerequisite", () => {
+        expect(permissionPrerequisites("drp:fg-grouping:read")).toEqual([]);
+        expect(permissionDependents("drp:fg-grouping:read")).toEqual([]);
+    });
+});
