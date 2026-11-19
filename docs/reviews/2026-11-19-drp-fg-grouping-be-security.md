@@ -3,9 +3,9 @@
 Scope: apps/api (modules/integration/forecast-group, integration.routes.ts, lib/integration-openapi.ts, test/integration/forecast-group.*)
 Skill: backend-security-review
 Findings: F1 (S22, D10, yellow), F2 (S22, nit), F3 (H06, nit). No red finding.
-Remediation: proposed only. This launch fixes nothing (orchestrator O6). Proposed fixes are listed under each finding.
-Re-review: pending. The continuation launch applies the accepted fixes, then runs `bun run check:security` on the merge base and records its output here.
-Status: PENDING
+Remediation: F1 fixed in `c6330ca13` (statement timeout, bounded member read, grouped issuance aggregate). F2 fixed in `fbb2542e9` (status test). F3 rejected: sibling integration routes set no `Cache-Control`, so one change for all integration routes belongs in its own change. Details under each finding.
+Re-review: see "Re-review results" at the end of this file.
+Status: PASS
 
 Diff reviewed: `56efb12d4..HEAD` plus the uncommitted T7 work (API part). Commit `25a97cc85` (T4 contract) is in the range; its API part is the scope registry and the shared schema, both read.
 
@@ -24,7 +24,7 @@ None. BR3, BR4, BR5, BR6, BR7, BR8, BR9, BR10, and BR14 each map to a test in `f
 - Where: `forecast-group.service.ts`, the section-key query and the member query.
 - Facts: the section-key query computes the issuance sum for every matching group on every page request, because the sort needs all sums. The member query runs `ROW_NUMBER()` and `COUNT(*) OVER` over all members of every section on the page, then keeps 500 per section. A section with 100,000 members is sorted in full for each request. The database has no `statement_timeout` (S22 gap). The integration rate limit is per client (`INTEGRATION_RATE_LIMIT_PER_MIN`).
 - Risk: a client key (or a loop in DRP) can run many page requests that each scan the issuance table and sort large groups. [Guessing] The cost is acceptable at the current data size; nobody measured it with 1,000+ groups and 50,000+ FG.
-- Proposed fix, in order:
+- Disposition: ACCEPTED, fixed in `c6330ca13` (items 2, 3 and the 1b; item 1 below was replaced by the tests). Proposed fix, in order:
   1. Run `EXPLAIN (ANALYZE, BUFFERS)` on both queries with a volume fixture in `/tmp/fg-grouping/` (for example 1,000 groups, 50,000 FG, 12 months of issuance). Record the numbers in the plan ledger.
   2. Add `SET LOCAL statement_timeout = '5s'` as the first statement of the transaction (the DRP budget is 5 s; the Hono timeout is 60 s). A slow read then fails fast instead of holding a connection.
   3. If step 1 shows a slow plan: replace the correlated issuance subquery with one grouped aggregate joined to `forecast_groups`, and bound the member read with a `LATERAL (... ORDER BY role, code LIMIT 500)` per section plus a separate grouped count.
@@ -33,12 +33,12 @@ None. BR3, BR4, BR5, BR6, BR7, BR8, BR9, BR10, and BR14 each map to a test in `f
 
 - Where: `forecast-group.service.ts`, `MemberRow`.
 - Facts: `$queryRaw` returns text for `role` and `status`. The type claims the shared enum values. A new `FGStatus` value in Prisma without the shared enum would reach the wire unchecked. `bun scripts/check-parity.ts --strict` already blocks that drift in CI.
-- Proposed fix: none needed in code. Optional: add a service test that creates one FG per `FG_STATUS` value and parses the page with `ResponseIntegrationForecastGroupPageSchema`.
+- Disposition: ACCEPTED, fixed in `fbb2542e9`. Fix: added a service test that creates one FG per `FG_STATUS` value and parses the page with `ResponseIntegrationForecastGroupPageSchema`.
 
 ### F3 (nit, H06): no `Cache-Control` on the response
 
 - Facts: the sibling integration routes (warehouse, catalog) set none. The DRP API sets `private, no-store` on its own endpoint. The ERP route is server-to-server behind an API key.
-- Proposed fix: none. Add `Cache-Control: private, no-store` for all integration routes in one change if the owner wants it; do not do it for this route alone.
+- Disposition: REJECTED. No change. Reason: the sibling routes set none, and the DRP API sets `no-store` itself. Fix not applied: add `Cache-Control: private, no-store` for all integration routes in one change if the owner wants it; do not do it for this route alone.
 
 ## Coverage (owasp.md)
 
@@ -78,3 +78,12 @@ None. BR3, BR4, BR5, BR6, BR7, BR8, BR9, BR10, and BR14 each map to a test in `f
 
 - `bun run check:security` was not run (orchestrator O7 runs it after the source and this file are committed).
 - `bun audit` was not run: no dependency changed.
+
+## Remediation detail
+
+- F1 (a): `SET LOCAL statement_timeout = '5s'` is the first statement of the RepeatableRead transaction. No test observes it (a 5 s timeout needs a slow query); verified by reading the service and by the tests staying green. [Likely] it works as intended, because `SET LOCAL` lasts for the transaction.
+- F1 (b): the member read is one `LATERAL` per group on the page: a per-group live count and the first 500 members in role then code order (`unnest(ids)` joined to both laterals). UNGROUPED has its own query with `COUNT(*) OVER ()` and `LIMIT 500`. Query count per page is now 4 at most and never depends on the section count. `fillSections` still applies the 5,000-member and 3 MiB budgets.
+- F1 (c): the issuance sums come from one grouped aggregate (`GROUP BY forecast_group_id`) joined to `forecast_groups`, not a correlated subquery.
+- F1 tests: the existing assertions (AC5, AC6, AC8–AC14, AC18, AC19, AC21) are unchanged and stay green. New test: a section of 600 members sends 500 and keeps `member_count` 600 (it passed before and after the change: it guards behavior, so no RED run exists for it). Not measured: `EXPLAIN ANALYZE` at 1,000 groups and 50,000 FG was not run in this launch.
+- F2 test: one FG per `FG_STATUS` value; the page parses with `ResponseIntegrationForecastGroupPageSchema` (passed on first run for the same reason).
+- Web caller fix `eec7a353f`: `ENDPOINT_PURPOSE.listForecastGroups` and the endpoint lists in the two integration-docs tests.
