@@ -80,3 +80,14 @@ Production changed only in presentation and in one submit guard; no route, permi
 - Rendering, tokens, redirects, env, errors: unchanged; no `dangerouslySetInnerHTML`.
 
 Findings: none.
+
+## Correction round 6 (T25 layout: sticky inset, anchor clearance, stepper containment)
+
+Scope: `po-detail-header.tsx`, `po-wizard-chrome.tsx`, and one assertion in an existing detail test. The diff is presentation only.
+
+- Authorization (FS01), tokens (FS02), transport (FS07, FS08), env (FS05), redirects (FS04): not touched. No route, permission, request, storage, or `VITE_*` value changed.
+- Rendering (FS03): no HTML injection. The only new DOM write is `style.setProperty("--po-detail-header-h", "<number>px")` with a value from `offsetHeight` (a number), on the page root element; no user data reaches it. No `dangerouslySetInnerHTML`, `eval`, or string timers.
+- Client trust (FS09, FS10): unchanged; no request body or key logic in this diff.
+- Dependencies: none added. `ResizeObserver` is a browser API, guarded for environments without it.
+
+Findings: none.
