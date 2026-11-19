@@ -123,7 +123,7 @@ export function PurchaseOrderEditor({
     const supplierOptions = selectedSupplier && !supplierMasterOptions.some((option) => option.value === selectedSupplier.slug)
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
-    const { reloading, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
+    const { reloading, failed: reloadFailed, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
         form, slug: initial?.slug, rmLabels,
         labels: () => ({ supplier: toLabelMap(supplierOptions), warehouse: toLabelMap(warehouseOptions) }),
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
@@ -340,7 +340,7 @@ export function PurchaseOrderEditor({
                 </Card>
 
                 {conflict && (
-                    <PoConflictNotice reloading={reloading} onReload={reloadAfterConflict} />
+                    <PoConflictNotice reloading={reloading} failed={reloadFailed} onReload={reloadAfterConflict} />
                 )}
 
                 {unsaved && (

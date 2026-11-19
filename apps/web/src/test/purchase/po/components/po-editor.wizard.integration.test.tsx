@@ -354,4 +354,28 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         await waitFor(() => expect(saved).toHaveBeenCalledWith({ slug: "po-manual" }));
         expect(replaceDraftMock).not.toHaveBeenCalled();
     });
+
+    test("a failed explicit reload keeps the edits and the conflict, says so locally, and recovers with the fresh version and a review", async () => {
+        const reloadFailure = new ApiClientError(500, "Gagal memuat");
+        detailMock.mockRejectedValueOnce(reloadFailure);
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        expect(await screen.findByText(/Gagal memuat ulang data/)).toBeDefined();
+        // The conflict stays: the save is still blocked, and nothing was reset.
+        expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.queryByRole("region", { name: "Perubahan Anda yang belum tersimpan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        await waitFor(() => expect((screen.getByLabelText("Catatan") as HTMLTextAreaElement).value).toBe("Catatan saya"));
+        // The retry reads again (not a cached answer) and recovers.
+        detailMock.mockResolvedValue(draft({ version: 2, notes: "Dari pengguna lain" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
+        expect(review.textContent).toContain("Anda: Catatan saya");
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(/Gagal memuat ulang data/)).toBeNull();
+    });
 });

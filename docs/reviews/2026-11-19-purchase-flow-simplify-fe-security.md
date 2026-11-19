@@ -60,3 +60,13 @@ Production changed, so the checklist was run again on these changes:
 - Tokens, redirects, env, rendering, dependencies: unchanged.
 
 Findings: none. Not changed after review, with reasons: the strict search schema (a bad `step` is a URL error, not a security issue), and the duplicate policy GET after a successful PUT (low, no risk).
+
+## Correction round 4 (draft data preservation)
+
+Scope is the same Purchase wizard files; no new route, permission, request, storage, or dependency.
+
+- The wizard page keeps the editor mounted with cached data of the same draft when only a background refresh failed. The status guard (only drafts) and the category draft capability guard still run on that cached data; with no data the full-page error stays.
+- An explicit conflict reload now reads fresh (`staleTime: 0`), catches a failure, keeps the conflict and the typed edits, and shows a local failure with a retry. No error object or stack is rendered.
+- Client trust (FS09, FS10): unchanged. The save stays blocked while the conflict stands; the version sent is the one loaded by a successful reload.
+
+Findings: none.

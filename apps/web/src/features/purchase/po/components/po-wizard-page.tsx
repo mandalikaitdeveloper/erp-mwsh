@@ -30,7 +30,8 @@ export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderW
         );
     }
     if (detail.isLoading) return <p className="text-sm text-muted-foreground">Memuat draf PO...</p>;
-    if (detail.isError || !detail.data) {
+    // Cached data of this draft stays usable when only a background refresh failed: unmounting would drop the typed inputs.
+    if (!detail.data) {
         return (
             <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-destructive">Gagal memuat PO.</p>
@@ -50,9 +51,17 @@ export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderW
         );
     }
     return (
-        <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
-            <WizardBody key={po.slug} initial={po} category={po.category} step={step} />
-        </PurchaseOrderCapabilityGuard>
+        <>
+            {detail.isError && (
+                <p role="status" className="flex flex-wrap items-center gap-3 text-xs text-warning">
+                    Data terbaru gagal dimuat. Formulir memakai data tersimpan terakhir dan isian Anda tetap ada.
+                    <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>Coba lagi</Button>
+                </p>
+            )}
+            <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
+                <WizardBody key={po.slug} initial={po} category={po.category} step={step} />
+            </PurchaseOrderCapabilityGuard>
+        </>
     );
 }
 

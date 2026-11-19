@@ -231,3 +231,41 @@ describe("old values never cross a resource change (C)", () => {
         expect(screen.getByText("Tinggalkan formulir?")).toBeDefined();
     });
 });
+
+describe("a failed background refresh of the same draft keeps the editor and its inputs (data preservation)", () => {
+    test("with cached data the editor stays mounted, typed values survive, and a note offers a retry", () => {
+        const view = render(<PurchaseOrderWizardPage slug="po-a" />);
+        fireEvent.click(screen.getByRole("button", { name: "type" }));
+        fireEvent.click(screen.getByRole("button", { name: "make dirty" }));
+        detailState = { data: draft(), isLoading: false, isError: true };
+        view.rerender(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+        expect(screen.getByText(/Data terbaru gagal dimuat/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetchMock).toHaveBeenCalledTimes(1);
+        // The refresh recovers: the note goes, the inputs are still there.
+        detailState = { data: draft(), isLoading: false, isError: false };
+        view.rerender(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(screen.queryByText(/Data terbaru gagal dimuat/)).toBeNull();
+        expect(screen.getByLabelText("typed").textContent).toBe("x");
+    });
+
+    test("with no usable data the full-page error stays", () => {
+        detailState = { isLoading: false, isError: true };
+        render(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(screen.getByText("Gagal memuat PO.")).toBeDefined();
+        expect(screen.queryByLabelText("step")).toBeNull();
+    });
+
+    test("the status and category guards still apply to the cached data", () => {
+        detailState = { data: draft({ status: "ORDERED" }), isLoading: false, isError: true };
+        const { unmount } = render(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(screen.getByText("Hanya draf yang dapat diubah.")).toBeDefined();
+        expect(screen.queryByLabelText("step")).toBeNull();
+        unmount();
+        guardCalls.length = 0;
+        detailState = { data: draft({ category: "IMPORT" }), isLoading: false, isError: true };
+        render(<PurchaseOrderWizardPage slug="po-a" />);
+        expect(guardCalls).toContainEqual({ category: "IMPORT", capability: "draft" });
+    });
+});

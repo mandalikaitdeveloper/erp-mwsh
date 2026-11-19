@@ -24,6 +24,7 @@ export function useStaleDraftReload({ form, slug, rmLabels, labels, onReloaded }
     const queryClient = useQueryClient();
     const [reloading, setReloading] = useState(false);
     const [unsaved, setUnsaved] = useState<{ mine: PurchaseOrderFormValues; differences: DraftDifference[] } | null>(null);
+    const [failed, setFailed] = useState(false);
     const request = useRef(0);
     useEffect(() => () => { request.current += 1; }, []);
 
@@ -32,7 +33,8 @@ export function useStaleDraftReload({ form, slug, rmLabels, labels, onReloaded }
         const mine = ++request.current;
         setReloading(true);
         try {
-            const fresh = await queryClient.query(poQueries.detail(slug));
+            // An explicit reload always reads again: the cached draft is the stale one the conflict was about.
+            const fresh = await queryClient.query({ ...poQueries.detail(slug), staleTime: 0 });
             if (mine !== request.current) return;
             for (const item of fresh.items ?? []) rmLabels.set(item.rm.slug, item.rm.name);
             const current = form.getValues();
@@ -40,10 +42,14 @@ export function useStaleDraftReload({ form, slug, rmLabels, labels, onReloaded }
             const differences = diffDraftValues(current, saved, { ...labels(), rm: Object.fromEntries(rmLabels) });
             form.reset(saved);
             setUnsaved(differences.length > 0 ? { mine: current, differences } : null);
+            setFailed(false);
             onReloaded(fresh);
+        } catch {
+            // The form, the conflict, and the edits stay as they were; the notice shows the failure and retries.
+            if (mine === request.current) setFailed(true);
         } finally {
             if (mine === request.current) setReloading(false);
         }
     };
-    return { reloading, unsaved, setUnsaved, reload };
+    return { reloading, failed, unsaved, setUnsaved, reload };
 }
