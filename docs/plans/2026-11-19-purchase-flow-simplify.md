@@ -166,3 +166,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | O7 FE correction | Claude Sonnet Medium | `d49955b74` → `54e6a7d0f` | Web gate, full UI, security scan, frontend greps, strict parity | PASS | 2,917 logic and 2,054 UI tests passed. |
 | review-CODE branch | O7 r2 | AGY / Gemini Hydrogen High | `54e6a7d0f` | Read-only frontend correction delta | APPROVED | O7-F1–O7-F10 closed. See [review and coordinator finding](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r2.md). |
 | launch | O7 draft reload correction | Claude Sonnet Medium | `54e6a7d0f` | Orca follow-up for retained form values during failed reload | READY | Dispatch `ctx_ee7f01587b03`, task `task_396857049cf4`. |
+| task | O7 draft reload correction | Claude Sonnet Medium | `54e6a7d0f` → `bf21a05d3` | Focused logic and UI, typecheck, greps and security | PASS | Three RED tests. GREEN 773 logic and 678 UI tests. |
+| review-CODE branch | O7 r3 | AGY / Gemini Hydrogen High | `bf21a05d3` | Read-only reload delta | APPROVED | O7-F11 closed. [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r3.md). |
