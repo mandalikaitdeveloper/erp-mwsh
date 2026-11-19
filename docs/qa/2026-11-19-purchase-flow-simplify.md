@@ -7,7 +7,7 @@ Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 sou
 Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
-Result: PASS · Sign-off: Mikael (user black box), 2026-11-19, on application code `a8d52d7cb`
+Result: PASS · Sign-off: Mikael (user black box), 2026-11-19, on application code `a8d52d7cb`; full live E2E on `6f70f2ce9` and T30 rechecks on `c9c9901bc`
 
 Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
 Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
@@ -548,6 +548,66 @@ Before T27, the T25 mobile retest measured footer bottom 828 at viewport height 
 
 Seven web tests failed on `origin/main` `79c87c4f7` and on the merged branch. T28 (`a1850465f`) adds docs copy for two integration endpoints and updates three tests.
 Coordinator rerun at `a8d52d7cb`: web logic 3,002 of 3,002 and UI 2,097 of 2,097 pass. This is outside the Purchase acceptance scope.
+
+## Full live browser E2E and full code review fixes — 2026-11-19
+
+Requested by the user after PR #355 opened. Application code: `6f70f2ce9` for the E2E run; fixes T30 in `018555870`, `2c8f2e678`, `c9c9901bc`.
+Browser: Orca embedded Chromium through the Orca browser CLI. QA agent: Claude Sonnet. Database `flamboyan_purchase_flow_qa`, Redis 15.
+The agent ran its own API (3340) and web (3341) on the same QA database, with `PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED` on; the coordinator's 3330 API had the gate off. It stopped both at the end.
+Extra synthetic fixtures: accounts `qa-purchase-nopub` and `qa-purchase-multi`; suppliers QA-SUP-MIX, QA-SUP-OFF, QA-SUP-NEW; RMs QA-004..QA-010, QA-101..QA-110; drafts per AC (`/tmp/purchase-flow-execute/e2e/fixtures.json`). The approval policy was restored to Nonaktif.
+A second manager in AC24, AC31–AC33 acted through the API, because Orca tabs share one cookie jar. Refusal checks for AC2, AC9, AC12, AC21, AC34 were also made with direct requests.
+QC-only AC5–AC8, AC13, AC15, AC16 were out of scope. Full report: `/tmp/purchase-flow-execute/e2e/REPORT.md`; evidence `ac*-*.{png,json}` in the same folder.
+
+| AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|
+| AC1 | Ready WO QA-110 (100) > Pilih supplier > Tambah ke PO > Lanjut x3 > Simpan Draf | Draft keeps WO ref | Wizard opened "Dari WO"; summary "WO #7"; only POST add-to-draft then one PUT on Simpan | PASS | ac1-* |
+| AC2 | WO QA-007 (DRAFT) | Not allocatable | Absent from list; direct POST add-to-draft = 403 (generic "tidak memiliki akses") | PASS (API for refusal) | ac2-* |
+| AC3 | USD RM QA-005, IDR RM QA-004, supplier with IDR+USD drafts | Only same-currency draft | USD -> po-1fac5fe8 (kurs 16.000); IDR -> po-2172ffbc; merge persisted in USD draft | PASS | ac3-* |
+| AC4 | Issued PO 100, Catat Kedatangan SJ 60 | active 60, remainder 100 | Coverage table 60 / 100 | PASS | ac14-* |
+| AC9 | Draft, supplier soft-deleted, open Terbitkan | Names supplier, stays draft | Dialog + banner "Supplier tidak aktif atau belum dipilih", confirm disabled; API 422 PO_INCOMPLETE | PASS | ac9-* |
+| AC10 | Mode on, Ajukan Persetujuan | Pending | MENUNGGU PERSETUJUAN | PASS | ac10-* |
+| AC11 | Mode off, Terbitkan PO | Issued | PO-202611-0003 DIPESAN | PASS | ac11-* |
+| AC12 | No-publish buyer, mode off | Stays draft | No submit button, "Anda tidak punya akses menerbitkan PO"; API 403, draft | PASS | ac12-* |
+| AC14 | SJ QA-SJ-E2E-60, Gudang QC Uji | Arrival linked | Toast "Kedatangan QCI-202611-00002 (SJ ...) tersimpan"; coverage refreshed | PASS | ac14-* |
+| AC17 | Approver, mode off, pending detail | Approval actions | Setujui PO, Minta Koreksi | PASS | ac17-* |
+| AC18 | Approver sidebar mode off vs on | Menu hidden off | Off: no "Approval PO"; on: "Approval PO 3" | PASS | ac18-* |
+| AC19 | Buat PO menu | Both paths | "Buat PO dari WO" (focuses WO section) and "Buat PO Manual" (wizard) | PASS | ac19-* |
+| AC20 | Settings UI: enable, then disable with reason, reload | Disabled persists | "Mode saat ini: Nonaktif" after reload | PASS | ac20-* |
+| AC21 | Buyer: /system-settings, direct PUT | Refused | UI redirects to Dashboard, no menu; PUT 403, policy unchanged (API for the PUT) | PASS | ac21-* |
+| AC22 | UI disable with 3 pending POs | Status kept | All PENDING_APPROVAL, versions unchanged | PASS | ac22-* |
+| AC23 | Mode on, buyer Ajukan | Pending | Pending | PASS | ac23-* |
+| AC24 | Ajukan dialog open, mode flipped off (API, other manager), confirm | Stays draft, ask Terbitkan | Draft; dialog became "Terbitkan PO" with reconfirm notice; 2nd confirm issued | PASS | ac24-* |
+| AC25 | Pending tab (buyer, approver) | Only pending, opens | Only pending POs; row opens detail | PASS | ac25-* |
+| AC26 | Local-only buyer vs Import pending PO | Absent | Absent; multi-category user sees it under Impor | PASS | ac26-*, ac30-views |
+| AC27 | Saved warehouse soft-deleted | Detail names issue; wizard highlights, keeps values | Detail "Gudang tujuan wajib dipilih"; wizard step 1 shows error under field and raw slug | PASS with defects (below) | ac27-* |
+| AC28 | UI change with reason | History actor/reason/before/after | DB row rev 11: approver, reason, true->false (no UI to view history) | PASS (DB read) | ac28-history.json |
+| AC29 | /purchase/po | Draf & WO both groups | Default tab; WO above Draf PO | PASS | ac29-ac30-list-desktop |
+| AC30 | Multi-category user: Lokal / Impor | Scoped groups | Lokal: 3 WO + local drafts; Impor: QA-003 + import draft | PASS | ac30-* |
+| AC31 | Terbitkan dialog open, mode on, confirm | Stays draft, Ajukan | Draft; dialog "Ajukan Approval" with reconfirm notice | PASS | ac31-* |
+| AC32 | No-publish buyer, stale Ajukan, mode off | Reason shown, draft unchanged | "Anda tidak punya akses menerbitkan PO", no confirm button | PASS | ac32-* |
+| AC33 | Settings page stale, other manager (API) saves, UI Terapkan | Conflict, reload | Alert, mode reloaded to Aktif, reason kept (27/500) | PASS (2nd manager via API) | ac33-* |
+| AC34 | Blank / spaces reason | Refused, no history | Native required bubble; spaces -> "Alasan perubahan wajib diisi"; API 400; no history row | PASS | ac34-* |
+
+### Findings from this run
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| Q6 | medium | AC27: the wizard showed an inactive saved warehouse as a raw slug with "wajib dipilih" and no invalid state. | fixed by T30; coordinator browser recheck PASS on `c9c9901bc` |
+| Q7 | low | AC34: an empty reason showed the native English bubble. | fixed by T30 (`noValidate`); browser recheck PASS |
+| Q8 | low | The submit confirm did nothing about 1.5 s after opening. | not a defect: the button is disabled with "Memuat pengaturan..." until the policy loads |
+| Q9 | low | Policy writes returned 503 on an API without the rollout gate. | not a defect: documented rollout (`api.md:52`); PR rollout note |
+
+### Coordinator browser rechecks of T30 (Orca tabs, visible to the user)
+
+| Check | Commit | Result | Evidence |
+|---|---|---|---|
+| AC27 inactive warehouse label, message, invalid state | `018555870` | PASS | `/tmp/purchase-flow-execute/finish/browser/t30-ac27-wizard.*` |
+| Summary shows "Tanpa biaya tambahan" and "Non-PPN" (S09-F1) | `018555870` | PASS | `t30-summary.*` |
+| AC34 empty reason: "Alasan perubahan wajib diisi", no native bubble, no PUT | `018555870` | PASS | `t30-ac34.*` |
+| Neutral "(tidak tersedia)" label; another warehouse clears the error (R2-F2, R2-F3) | `2c8f2e678` | PASS | `t30r2-*` |
+| Back to the rejected warehouse restores the error (R3-F2) | `c9c9901bc` | PASS | `t30r3-*` |
+
+No save or publish ran in the coordinator rechecks.
 
 ## Self-review and hand-off
 
