@@ -644,7 +644,7 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });
 
-    test("a success, a close, and a reopen send the next add with a new key (FS10)", async () => {
+    test("a success renews the key in the same open, and a reopen renews it again (FS10)", async () => {
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
@@ -657,15 +657,20 @@ describe("RmSupplierCompareDialog", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        // The open prop stays true (onOpenChange is a mock), so this add runs in the same open and isolates the onSuccess reset.
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
+        await waitFor(() => expect(addCalls()).toHaveLength(2));
         rerender(dialog(false));
         rerender(dialog(true));
         fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
-        await waitFor(() => expect(addCalls()).toHaveLength(2));
+        await waitFor(() => expect(addCalls()).toHaveLength(3));
 
-        const [first, second] = addCalls().map(([, options]) => (options as { json: { idempotency_key: string; qty: number } }).json);
+        const [first, second, third] = addCalls().map(([, options]) => (options as { json: { idempotency_key: string; qty: number } }).json);
         expect(second?.qty).toBe(first?.qty);
-        expect(second?.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(third?.qty).toBe(first?.qty);
+        for (const call of [first, second, third]) expect(call?.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
         expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
+        expect(third?.idempotency_key).not.toBe(second?.idempotency_key);
     });
 
     test("a failed add, a close, and a reopen send the same payload with a new key (FS10)", async () => {
