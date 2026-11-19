@@ -4,7 +4,7 @@ Scope: apps/api (modules/integration/forecast-group, integration.routes.ts, lib/
 Skill: backend-security-review
 Findings: F1 (S22, D10, yellow), F2 (S22, nit), F3 (H06, nit). No red finding.
 Remediation: F1 fixed in `c6330ca13` (statement timeout, bounded member read, grouped issuance aggregate). F2 fixed in `fbb2542e9` (status test). F3 rejected: sibling integration routes set no `Cache-Control`, so one change for all integration routes belongs in its own change. Details under each finding.
-Re-review: see "Re-review results" at the end of this file.
+Re-review: test and typecheck commands are listed under "Re-review results" at the end of this file. The last bullet there (check:security exit 1, missing frontend evidence) is superseded: after `docs/reviews/2026-11-19-drp-fg-grouping-fe-security.md` was added, `bun run check:security -- --base 56efb12d4 --head HEAD` (repo root, after the evidence commit): exit 0, `security-quality: PASS (33 changed files, 2 security scope(s))`.
 Status: PASS
 
 Diff reviewed: `56efb12d4..HEAD` plus the uncommitted T7 work (API part). Commit `25a97cc85` (T4 contract) is in the range; its API part is the scope registry and the shared schema, both read.
