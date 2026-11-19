@@ -143,3 +143,6 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | O6 FE delta correction | Claude Sonnet Medium | `592dad1c4` → `823e42856` | Web gate, full UI, canonical greps, security scan, strict parity | PASS | Logic: 2,907 tests. UI: 2,020 tests. Strict parity: 0 errors, 0 warnings. |
 | review-CODE FE | r3 | AGY / Gemini Hydrogen High | `823e42856` | Read-only FE delta review | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r3.md). |
 | hand-off FE | T23 | Codex coordinator | `823e42856` | Accept settled frontend track | PASS | Ready for local integration. |
+| task | T24 | Codex coordinator | `cdfe39c1d` → `992f56444` | Merge approved BE and FE branches locally; verify both approved tips are ancestors | PASS | BE merge `5013fbd5a`, FE merge `992f56444`. |
+| task | T17 | Codex coordinator | `992f56444` → `4cd7dbfbe` | Sync module docs, PRD and Postman. Run `postman:validate` and diff check. | PASS | The collection parsed locally. |
+| hand-off ARC | T18 | Codex coordinator | `4cd7dbfbe` | Run integration gates on the approved tracks and records | READY | O7 baseline. |
