@@ -140,3 +140,6 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | O6 FE correction | Claude Sonnet Medium | `f9649d603` → `592dad1c4` | Web gate, full UI, canonical greps, security scan | PASS | Logic: 2,904 tests. UI: 2,014 tests. Security: 112 files. |
 | review-CODE FE | r2 | AGY / Gemini Hydrogen High | `592dad1c4` | Read-only correction delta | CHANGES REQUESTED | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r2.md). |
 | launch | FE delta correction | Claude Sonnet Medium | `592dad1c4` | Orca follow-up for remaining review and strict parity | READY | Task `task_c79616f893d7`, dispatch `ctx_39163f4a6d83`. |
+| task | O6 FE delta correction | Claude Sonnet Medium | `592dad1c4` → `823e42856` | Web gate, full UI, canonical greps, security scan, strict parity | PASS | Logic: 2,907 tests. UI: 2,020 tests. Strict parity: 0 errors, 0 warnings. |
+| review-CODE FE | r3 | AGY / Gemini Hydrogen High | `823e42856` | Read-only FE delta review | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-fe-r3.md). |
+| hand-off FE | T23 | Codex coordinator | `823e42856` | Accept settled frontend track | PASS | Ready for local integration. |
