@@ -131,3 +131,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | self-review BE | T10 | Claude Sonnet Medium | `1be24470c` → `b6e38fde7` | API gate, Purchase suite and track security scan | PASS | 887 Purchase tests passed; security scan passed on 47 files. Evidence is on the BE branch. |
 | review-CODE BE | r1 | AGY / Gemini Hydrogen High | `b6e38fde7` | Read-only full BE patch | APPROVED, no high or medium findings | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-code-be-r1.md) |
 | task | T8 review follow-up | Claude Sonnet Medium | `b6e38fde7` → `bc57b1dfa` | Focused held-lock race suite and API typecheck | PASS | Two actual submissions finish while a separate transaction holds the shared lock. 16 pass, 0 fail; test-only. Dispatch `ctx_4a45d53c7a8e`. |
+| review-CODE BE | r2 | AGY / Gemini Hydrogen High | `bc57b1dfa` | Read-only test-only delta | APPROVED, no high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-be-r2.md) |
+| hand-off BE | T11 | Codex coordinator | `bc57b1dfa` | Accept settled backend track with independent CODE review | PASS | Eligible for integration after FE hand-off. |
