@@ -3,7 +3,7 @@ import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
-import { dedupRefresh } from "./auth.refresh-lock";
+import { dedupRefresh, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
@@ -34,9 +34,14 @@ export function registerAuthBridge(): void {
       // for a session that already ended, and never hands tokens to a stale caller (a sign-out, an act-as end or another
       // act-as session meanwhile). A stale caller applies nothing, and its request fails with a 401 without replaying or
       // ending the active session (`StaleSessionError`, handled by `apiFetch`).
-      const tokens = await dedupRefresh(() => authService.refresh(), currentRefreshSession(jotaiStore));
+      const session = currentRefreshSession(jotaiStore);
+      const tokens = await dedupRefresh(() => authService.refresh(), session);
+      // The last check sits right before the write, so no session change can slip in between.
+      if (!session.isCurrent()) throw new StaleRefreshSessionError();
       jotaiStore.set(setTokensAtom, tokens);
     },
+    // Every bearer request is checked against the session that sent it (see `AuthBridge.captureSession`).
+    captureSession: () => currentRefreshSession(jotaiStore).isCurrent,
     onAuthFail: () => jotaiStore.set(clearSessionAtom),
     onAccountInactive: () => {
       jotaiStore.set(clearSessionAtom);

@@ -5,7 +5,7 @@ import { resolveAuthToken } from "@/features/auth/auth.guard";
 import * as authService from "@/features/auth/auth.service";
 import { dedupRefresh } from "@/features/auth/auth.refresh-lock";
 import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
-import { accessTokenAtom, clearSessionAtom } from "@/features/auth/auth.store";
+import { accessTokenAtom, beginActAsAtom, clearSessionAtom } from "@/features/auth/auth.store";
 
 const tokensOf = (accessToken: string) => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 
@@ -59,6 +59,36 @@ describe("the bootstrap guard on the browser path", () => {
     expect(await resolveAuthToken(store as never)).toBe("OK");
     expect(store.get(accessTokenAtom)).toBe("OK");
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  const ACT_AS = {
+    user: { id: "t1", email: "t@example.test", status: "ACTIVE" as const, role: "staff", permissions: [], profile: { first_name: "T", last_name: null, photo: null } },
+    token: "ACT-AS-TOKEN",
+    session: { target: { id: "t1", email: "t@example.test", name: "T" }, started_at: new Date(), expires_at: new Date() },
+  };
+
+  it("during an active act-as session the effective token is the act-as token, with no refresh", async () => {
+    const store = createStore();
+    store.set(accessTokenAtom, "OWN");
+    store.set(beginActAsAtom, ACT_AS);
+    const refresh = vi.spyOn(authService, "refresh");
+    expect(await resolveAuthToken(store as never)).toBe("ACT-AS-TOKEN");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("an act-as session that starts while the bootstrap refresh runs: the guard returns the act-as token, never the refreshed own token", async () => {
+    const store = createStore();
+    const resolvers: Array<(tokens: ReturnType<typeof tokensOf>) => void> = [];
+    const refresh = vi.spyOn(authService, "refresh").mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+    const result = resolveAuthToken(store as never);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    store.set(accessTokenAtom, "OWN");
+    store.set(beginActAsAtom, ACT_AS);
+    resolvers[0]?.(tokensOf("OWN-REFRESHED"));
+    // The first refresh is stale; the guard starts over for the act-as session and returns its effective token.
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    resolvers[1]?.(tokensOf("OWN-REFRESHED-AGAIN"));
+    expect(await result).toBe("ACT-AS-TOKEN");
   });
 
   it("a token already in memory is returned without any refresh", async () => {

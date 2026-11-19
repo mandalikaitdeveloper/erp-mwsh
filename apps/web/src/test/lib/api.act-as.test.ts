@@ -7,12 +7,14 @@ import { registerAuthBridge } from "@/features/auth/auth.bridge";
 import * as authService from "@/features/auth/auth.service";
 import {
   accessTokenAtom,
+  actAsGenerationAtom,
   actAsSessionAtom,
   actAsTokenAtom,
   beginActAsAtom,
   clearSessionAtom,
   endActAsAtom,
   currentUserAtom,
+  setSessionAtom,
 } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
@@ -272,6 +274,99 @@ describe("the auth bridge applies refreshed tokens only to the session that aske
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
     expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+});
+
+describe("every bearer request is checked against the session that sent it", () => {
+  const NEW_USER: AuthUser = { ...OWN_USER, id: "new", email: "new@example.test" };
+  const NEW_TOKENS = { accessToken: "NEW-ACCOUNT-TOKEN", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+
+  /** One fetch the test answers by hand. */
+  function heldFetch() {
+    const answers: Array<(response: Response) => void> = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((done) => { answers.push(done); }));
+    return { answers, fetchMock };
+  }
+
+  it("a new login moves the session generation", () => {
+    const before = jotaiStore.get(actAsGenerationAtom);
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    expect(jotaiStore.get(actAsGenerationAtom)).toBe(before + 1);
+  });
+
+  it("a success that arrives after a new login is dropped, not delivered to the caller, and the new session is untouched", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(200, { status: "success", data: { secret: "of the old account" } }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+    expect(jotaiStore.get(currentUserAtom)).toEqual(NEW_USER);
+  });
+
+  it("a 401 that arrives after a new login neither refreshes, nor replays as the new account, nor ends the new session", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/a").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(401, { message: "expired" }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-TOKEN");
+  });
+
+  it("a stale write is never repeated: one POST, no retry as another account", async () => {
+    const { answers, fetchMock } = heldFetch();
+    const refresh = vi.spyOn(authService, "refresh");
+    const request = apiFetch("/orders", { method: "POST", json: { qty: 1 } }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(clearSessionAtom);
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    answers[0]?.(jsonResponse(401, { message: "expired" }));
+    expect(await request).toMatchObject({ status: 401 });
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "POST")).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("a request of a session that logged out is dropped when its answer arrives, whatever the answer", async () => {
+    const { answers } = heldFetch();
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    jotaiStore.set(clearSessionAtom);
+    answers[0]?.(jsonResponse(403, { message: "Account is not active" }));
+    // The inactive-account handler of an old session must not run: the answer is stale before it is handled.
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+  });
+
+  it("an act-as session that starts while an own request runs drops that answer and keeps the act-as session", async () => {
+    const { answers } = heldFetch();
+    const request = apiFetch("/a").then(() => "delivered", (error: unknown) => error);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    startActAs();
+    answers[0]?.(jsonResponse(200, { status: "success", data: {} }));
+    expect(await request).toMatchObject({ status: 401, message: STALE_IDENTITY_MESSAGE });
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+
+  it("a current login keeps working after a stale request: its own 401 refreshes once and replays with the refreshed token", async () => {
+    jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
+    vi.spyOn(authService, "refresh").mockResolvedValue({ ...NEW_TOKENS, accessToken: "NEW-ACCOUNT-REFRESHED" });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const header = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      return header === "Bearer NEW-ACCOUNT-REFRESHED" ? jsonResponse(200, { status: "success", data: { ok: "new" } }) : jsonResponse(401, { message: "expired" });
+    });
+    await expect(apiFetch("/b")).resolves.toEqual({ ok: "new" });
+    expect(jotaiStore.get(accessTokenAtom)).toBe("NEW-ACCOUNT-REFRESHED");
+    expect(fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string>).Authorization)).toEqual([
+      "Bearer NEW-ACCOUNT-TOKEN",
+      "Bearer NEW-ACCOUNT-REFRESHED",
+    ]);
   });
 });
 

@@ -70,17 +70,43 @@ export const dedupRefresh = async (run: () => Promise<ResponseRefreshDTO>, sessi
 };
 
 /**
+ * Runs one request that changes the refresh cookie (login, logout) in the order of the tab: after every cookie-changing
+ * request that was queued before it, and before every one queued after it, so the cookie always ends in the state of the
+ * last request the user made. It shares the queue with `dedupRefresh`. On the server each request runs on its own.
+ * A failure reaches only its own caller; it never blocks the queue.
+ */
+export const enqueueCookieRequest = <T>(run: () => Promise<T>): Promise<T> => {
+  if (isServer) return run();
+  const promise = tail.then(run);
+  tail = promise.then(
+    () => undefined,
+    () => undefined,
+  );
+  return promise;
+};
+
+/**
  * Refreshes for the session that is current now. When that session ends while it waits, the call starts over once for the
  * new current session, so the caller (bootstrap, the refresh action) never gets, or applies, the tokens of an older one.
+ * `apply` receives the tokens in the same synchronous step as the last check that the session is still current, so there
+ * is no gap in which the session can change between the check and the use.
  */
 export const refreshForCurrentSession = async (
   run: () => Promise<ResponseRefreshDTO>,
   currentSession: () => RefreshSession,
+  apply?: (tokens: ResponseRefreshDTO) => void,
 ): Promise<ResponseRefreshDTO> => {
+  const attempt = async (): Promise<ResponseRefreshDTO> => {
+    const session = currentSession();
+    const tokens = await dedupRefresh(run, session);
+    if (!isServer && !session.isCurrent()) throw new StaleRefreshSessionError();
+    apply?.(tokens);
+    return tokens;
+  };
   try {
-    return await dedupRefresh(run, currentSession());
+    return await attempt();
   } catch (error) {
     if (!(error instanceof StaleRefreshSessionError)) throw error;
-    return dedupRefresh(run, currentSession());
+    return attempt();
   }
 };

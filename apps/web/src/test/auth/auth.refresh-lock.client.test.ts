@@ -118,7 +118,65 @@ describe("dedupRefresh in the browser", () => {
   });
 });
 
+describe("enqueueCookieRequest (login, logout and refresh share one order in the tab)", () => {
+  it("runs login, refresh and logout one after another in the order they were made", async () => {
+    const login = deferred();
+    const refresh = deferred();
+    const order: string[] = [];
+    const a = sessionOf("1|");
+    const runLogin = vi.fn(() => { order.push("login start"); return login.promise.finally(() => order.push("login end")); });
+    const runRefresh = vi.fn(() => { order.push("refresh start"); return refresh.promise.finally(() => order.push("refresh end")); });
+    const runLogout = vi.fn(async () => { order.push("logout start"); order.push("logout end"); return "bye"; });
+
+    const loginResult = lock.enqueueCookieRequest(runLogin);
+    const refreshResult = lock.dedupRefresh(runRefresh, a.session);
+    const logoutResult = lock.enqueueCookieRequest(runLogout);
+    await vi.waitFor(() => expect(runLogin).toHaveBeenCalledTimes(1));
+    // Nothing queued later starts before the earlier request has settled.
+    expect(runRefresh).not.toHaveBeenCalled();
+    expect(runLogout).not.toHaveBeenCalled();
+
+    login.resolve(tokensOf("LOGIN"));
+    await loginResult;
+    await vi.waitFor(() => expect(runRefresh).toHaveBeenCalledTimes(1));
+    expect(runLogout).not.toHaveBeenCalled();
+    refresh.resolve(tokensOf("REFRESH"));
+    await refreshResult;
+    expect(await logoutResult).toBe("bye");
+    expect(order).toEqual(["login start", "login end", "refresh start", "refresh end", "logout start", "logout end"]);
+  });
+
+  it("a failed login reaches only its caller and does not block the next cookie request", async () => {
+    const failing = deferred();
+    const runLogin = vi.fn(() => failing.promise);
+    const loginResult = lock.enqueueCookieRequest(runLogin).catch((error: unknown) => error);
+    const logoutResult = lock.enqueueCookieRequest(async () => "bye");
+    await vi.waitFor(() => expect(runLogin).toHaveBeenCalledTimes(1));
+    failing.reject(new Error("wrong password"));
+    expect(await loginResult).toBeInstanceOf(Error);
+    expect(await logoutResult).toBe("bye");
+  });
+});
+
 describe("refreshForCurrentSession", () => {
+  it("applies the tokens in the step of the last session check, and never for a stale session", async () => {
+    const a = sessionOf("1|");
+    const b = sessionOf("2|");
+    let live = a;
+    const first = deferred();
+    const run = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(async () => tokensOf("FOR-B"));
+    const applied: string[] = [];
+    const result = lock.refreshForCurrentSession(run, () => live.session, (tokens) => { applied.push(tokens.accessToken); });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    a.end();
+    live = b;
+    first.resolve(tokensOf("FOR-A"));
+    await result;
+    expect(applied).toEqual(["FOR-B"]);
+  });
+
   it("starts over once for the session that is current when the first one went stale", async () => {
     const first = deferred();
     const a = sessionOf("1|");

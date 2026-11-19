@@ -54,7 +54,9 @@ export const isSuperAdminAtom = atom((get) => {
 /** Set full session after /api/auth/login. */
 export const setSessionAtom = atom(
   null,
-  (_get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+  (get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+    // A new login starts a new session: the generation moves, so a request or refresh of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     set(currentUserAtom, payload.user);
     set(accessTokenAtom, payload.tokens.accessToken);
     set(accessTokenExpiresAtAtom, Date.now() + payload.tokens.accessTokenExpiresIn * 1000);

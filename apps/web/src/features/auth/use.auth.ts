@@ -10,7 +10,7 @@ import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { enqueueCookieRequest, refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import {
   clearSessionAtom,
@@ -42,7 +42,8 @@ export const useFormAuth = () => {
 
   const login = useMutation<ResponseLoginDTO, ApiClientError, RequestLoginDTO>({
     mutationKey: ["auth.login"],
-    mutationFn: (input) => authService.login(input),
+    // Login changes the refresh cookie: it runs in the order of the tab, after any refresh or logout queued before it.
+    mutationFn: (input) => enqueueCookieRequest(() => authService.login(input)),
     onSuccess: (data) => {
       setSession({
         user: data.user,
@@ -68,7 +69,6 @@ export const useFormAuth = () => {
 /** ACTION — refresh + logout. */
 export const useActionAuth = () => {
   const qc = useQueryClient();
-  const setTokens = useSetAtom(setTokensAtom);
   const clearSession = useSetAtom(clearSessionAtom);
   const navigate = useNavigate();
   const store = useStore();
@@ -76,10 +76,10 @@ export const useActionAuth = () => {
 
   const refresh = useMutation<ResponseRefreshDTO, ApiClientError, void>({
     mutationKey: ["auth.refresh"],
-    // Bound to the session of the tab now; the tokens are applied only to a session that is still current.
-    mutationFn: () => refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store)),
-    onSuccess: (data) => {
-      setTokens(data);
+    // Bound to the session of the tab now; the tokens are applied only to a session that is still current, in the same
+    // step as the last check of that session.
+    mutationFn: () => refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store), (tokens) => store.set(setTokensAtom, tokens)),
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
     },
     onError: (error) => {
@@ -98,7 +98,8 @@ export const useActionAuth = () => {
         store.set(endActAsAtom);
         await endActAs.mutateAsync().catch(() => undefined);
       }
-      return authService.logout();
+      // Logout changes the refresh cookie: it runs in the order of the tab, after any refresh or login queued before it.
+      return enqueueCookieRequest(() => authService.logout());
     },
     onSettled: () => {
       clearSession();

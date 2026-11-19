@@ -65,6 +65,13 @@ export interface AuthBridge {
   onActAsEnded?: (token: string | null) => void
   /** A 403 `ACT_AS_BLOCKED` (BR7, BR8): show the notice. The session stays. */
   onActAsBlocked?: () => void
+  /**
+   * Captures the session that sends a request and returns a check that tells whether it still is the live session
+   * (a sign-out, a new login, or an act-as start or end moves it). Every bearer request is checked with it after each
+   * await, so an answer for a session that is gone is dropped as a 401 instead of being delivered, retried as another
+   * account, or used to end the live session.
+   */
+  captureSession?: () => () => boolean
 }
 
 /** Shown for a 403 `ACT_AS_BLOCKED`; it replaces the backend message so every error toast reads the same. */
@@ -216,13 +223,15 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
   // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
   const usedActAsToken = !explicitAuth && (authBridge?.isActAs?.() ?? false)
   const sentToken = authBridge?.getToken() ?? null
-  let res = await doFetch(url, options, sentToken, cookie)
-
-  // A 401 for an identity that is already gone must not end, refresh or replay the current session.
+  // The session that sends this request (a request with an explicit Authorization header carries its own token).
+  const sessionCurrent = explicitAuth ? () => true : (authBridge?.captureSession?.() ?? (() => true))
+  // An answer for an identity that is already gone, a success as well as a failure, must not be delivered, retried as
+  // another account, or used to refresh or end the current session.
   const assertCurrent = () => {
-    if (options.isCurrent && !options.isCurrent()) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+    if ((options.isCurrent && !options.isCurrent()) || !sessionCurrent()) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
   }
-  if (res.status === 401) assertCurrent()
+  let res = await doFetch(url, options, sentToken, cookie)
+  assertCurrent()
 
   // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
   if (res.status === 401 && usedActAsToken) {
@@ -251,11 +260,9 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
     assertCurrent()
     if (refreshed) {
       res = await doFetch(url, options, authBridge.getToken(), cookie)
-    }
-    if (res.status === 401) {
       assertCurrent()
-      authBridge.onAuthFail()
     }
+    if (res.status === 401) authBridge.onAuthFail()
   }
 
   return res

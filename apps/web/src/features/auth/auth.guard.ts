@@ -38,9 +38,14 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
   try {
     // Bound to the session of the tab now. When that session ends meanwhile, the refresh starts over once for the new one,
     // so the token this guard applies and returns always belongs to the session that is current when it arrives.
-    const tokens = await refreshForCurrentSession(() => authService.refresh(), () => currentRefreshSession(store));
-    if (!isServer) store.set(setTokensAtom, tokens);
-    return tokens.accessToken;
+    // The tokens are applied in the same step as the last check of their session.
+    const tokens = await refreshForCurrentSession(
+      () => authService.refresh(),
+      () => currentRefreshSession(store),
+      isServer ? undefined : (fresh) => store.set(setTokensAtom, fresh),
+    );
+    // During an act-as session the effective token is the act-as token, never the refreshed own token.
+    return isServer ? tokens.accessToken : (store.get(effectiveTokenAtom) ?? tokens.accessToken);
   } catch (err) {
     if (err instanceof ApiClientError && err.status === 429) throw err;
     // The session kept changing while the refresh waited: no tokens of an older session are exposed. Whatever the live
