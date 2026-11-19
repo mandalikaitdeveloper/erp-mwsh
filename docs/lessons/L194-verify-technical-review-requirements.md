@@ -1,4 +1,4 @@
-# L193 — Verify technical review requirements
+# L194 — Verify technical review requirements
 
 Date: 2026-11-19 · Area: review · Source: user · Status: active
 Keywords: review, disposition, RPC, AppType, apiFetch, H04, H05

@@ -1,6 +1,6 @@
 # Purchase Order Tracking
 
-Status: planned. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
+Status: implemented. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
