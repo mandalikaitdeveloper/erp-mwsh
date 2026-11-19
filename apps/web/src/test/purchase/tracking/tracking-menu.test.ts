@@ -1,8 +1,12 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { SIDEBAR_GROUPS, filterSidebarGroups, type PermPredicate, type SidebarItemConfig } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
-import { createStore } from "jotai";
-import { currentUserAtom, isSuperAdminAtom, permissionsAtom } from "@/features/auth/auth.store";
+import { createElement, type ReactNode } from "react";
+import { renderHook } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { testUser } from "./render-with-store";
 
@@ -56,15 +60,14 @@ describe("Pelacakan PO menu item (AC15)", () => {
         expect(leafFor([], true)?.url).toBe("/purchase/tracking");
     });
 
-    it("uses the real permission predicate: a system account with no grants sees the item, a plain account with none does not", () => {
+    it("uses the real permission hook: a system account with no grants sees the item, a plain account with none does not", () => {
         const visible = (user: AuthUser): boolean => {
             const store = createStore();
             store.set(currentUserAtom, user);
-            const can: PermPredicate = (perm) => {
-                if (store.get(isSuperAdminAtom)) return true;
-                const keys = Array.isArray(perm) ? perm : [perm];
-                return keys.some((key) => store.get(permissionsAtom).includes(key));
-            };
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(Provider, { store }, children);
+            const { result } = renderHook(() => usePermissions(), { wrapper });
+            // The same predicate the shell builds in use.navigation.ts, on the hook's own `hasAny`.
+            const can: PermPredicate = (perm) => result.current.hasAny(Array.isArray(perm) ? perm : [perm]);
             const purchasing = filterSidebarGroups(SIDEBAR_GROUPS, can).find((group) => group.label === "Purchasing");
             return purchasing?.items.some((entry) => entry.title === "Pelacakan PO") ?? false;
         };

@@ -10,6 +10,7 @@ import { isTerminalTrackingError } from "../tracking-errors";
 import { describeTrackingChange, type TrackingChangeLabels } from "../tracking-change";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
+import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 
 const TAKE = 10;
 
@@ -61,6 +62,7 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     return (
         <section aria-label="Riwayat Perubahan" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Riwayat Perubahan</h2>
+            {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice onRetry={() => { void query.refetch(); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />

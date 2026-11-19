@@ -122,7 +122,15 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   formData?: FormData
   /** Query params; nilai null/undefined diabaikan. */
   searchParams?: Record<string, string | number | boolean | null | undefined>
+  /**
+   * Opt-in identity guard. Return false once the identity that asked for this request is gone (the account changed or
+   * an act-as session started or ended). A request that gets a 401 then neither refreshes, nor replays with the new
+   * token, nor touches the session: it fails with a 401 `ApiClientError`. Callers that omit it keep the standard flow.
+   */
+  isCurrent?: () => boolean
 }
+
+export const STALE_IDENTITY_MESSAGE = 'Identitas sesi berubah. Muat ulang halaman.'
 
 function buildUrl(path: string, searchParams?: RequestOptions['searchParams']): string {
   const base = apiBase()
@@ -142,7 +150,7 @@ function doFetch(
   token: string | null,
   cookie: string | null,
 ): Promise<Response> {
-  const { json, formData, searchParams: _ignored, headers, ...init } = options
+  const { json, formData, searchParams: _ignored, isCurrent: _guard, headers, ...init } = options
 
   // The caller's headers may be a plain object, a Headers, or an array of pairs; keys are case-insensitive.
   const explicitAuthorization = new Headers(headers).get('authorization')
@@ -199,6 +207,12 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
   const sentToken = authBridge?.getToken() ?? null
   let res = await doFetch(url, options, sentToken, cookie)
 
+  // A 401 for an identity that is already gone must not end, refresh or replay the current session.
+  const assertCurrent = () => {
+    if (options.isCurrent && !options.isCurrent()) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+  }
+  if (res.status === 401) assertCurrent()
+
   // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
   if (res.status === 401 && usedActAsToken) {
     // The token identity lets the bridge ignore a late 401 of a session that already ended.
@@ -220,10 +234,13 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
       if (err instanceof ApiClientError && err.status === 429) throw err
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
+    // The identity may change while the refresh runs: the replay would carry the new session's token.
+    assertCurrent()
     if (refreshed) {
       res = await doFetch(url, options, authBridge.getToken(), cookie)
     }
     if (res.status === 401) {
+      assertCurrent()
       authBridge.onAuthFail()
     }
   }

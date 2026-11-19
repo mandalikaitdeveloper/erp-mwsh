@@ -460,6 +460,18 @@ describe("TrackingDetail access and refresh failures", () => {
         expect(refetch).toHaveBeenCalled();
     });
 
+    test.each([
+        ["Pengiriman", () => { shipmentsState = { ...shipmentsState, isError: true, error: new ApiClientError(503, "x", null) }; }],
+        ["Riwayat Perubahan", () => { changesState = { ...changesState, isError: true, error: new ApiClientError(503, "x", null) }; }],
+    ])("the %s section keeps its cached data and shows a retry notice after a temporary failure", (name, fail) => {
+        fail();
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = within(screen.getByRole("region", { name }));
+        expect(section.getByRole("status").textContent).toContain("Data terbaru gagal dimuat");
+        fireEvent.click(section.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
     test("an account without the tracking write grant sees no write control even when the API allows writing", () => {
         writeGrant = false;
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);

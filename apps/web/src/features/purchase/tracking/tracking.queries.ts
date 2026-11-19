@@ -1,4 +1,4 @@
-import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
+import { hashKey, queryOptions, skipToken, type QueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import { isTerminalTrackingError } from "./tracking-errors";
 import type {
@@ -7,6 +7,7 @@ import type {
     QueryPurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import * as trackingService from "./tracking.service";
+import type { ReadGuard } from "./tracking.service";
 
 /**
  * Every key carries the authorization scope of the identity that asked (`tracking-scope.ts`), so a row cached for one
@@ -51,14 +52,75 @@ export const TRACKING_SCOPE_CHANGED_MESSAGE = "Identitas sesi berubah. Muat ulan
  * result is accepted stops an answer that was computed for another identity. The error is a 401, so Query does not
  * retry it.
  */
-function inScope<T>(scope: string, current: CurrentTrackingScope | undefined, run: () => Promise<T>): () => Promise<T> {
-    return async () => {
-        const assertScope = () => {
-            if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
-        };
+type Subject = { kind: "list" } | { kind: "po"; poSlug: string };
+const subjectName = (subject: Subject): string => (subject.kind === "list" ? "list" : `po:${subject.poSlug}`);
+
+/** Marker of an access denial: set by a terminal read error, cleared by the next successful read of the same subject. */
+export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
+
+export const trackingListSubject: Subject = { kind: "list" };
+export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poSlug });
+
+const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
+
+/**
+ * A terminal read error (401, 403, 404) ends access to its subject. The denial is recorded in the cache and every other
+ * cached read of the same PO is reset, so a later temporary error can never make data of a denied PO displayable again.
+ * Display resumes only after a fresh authorized read succeeds. Several reads of one PO fail together; only the first one
+ * resets, which also keeps the refetch of the reset queries from starting the reset again.
+ */
+function markDenied(context: QueryFunctionContext, scope: string, subject: Subject): void {
+    const client = context.client;
+    const key = trackingDeniedKey(scope, subject);
+    if (client.getQueryData(key) === true) return;
+    client.setQueryData(key, true);
+    if (subject.kind !== "po") return;
+    const own = hashKey(context.queryKey);
+    void client.resetQueries({
+        predicate: (query) =>
+            query.queryKey[0] === purchaseTrackingKeys.all[0] &&
+            query.queryKey[1] === scope &&
+            PO_KINDS.includes(query.queryKey[2]) &&
+            query.queryKey[3] === subject.poSlug &&
+            hashKey(query.queryKey) !== own,
+    });
+}
+
+function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject): void {
+    const key = trackingDeniedKey(scope, subject);
+    if (context.client.getQueryData(key) === true) context.client.setQueryData(key, false);
+}
+
+/**
+ * Runs a request only while the effective identity still equals the scope of its key. A session can change (act-as
+ * starts or ends, an account signs in) before an observer of the old key refetches, and `apiFetch` sends the
+ * credentials of the new session. Checking before the dispatch stops that request, and checking again before the
+ * result is accepted stops an answer that was computed for another identity. The error is a 401, so Query does not
+ * retry it. The request also carries the same check as `isCurrent`, so a 401 of an old identity cannot refresh, replay
+ * or end the session of the new one. The access denial of the subject is recorded here (`markDenied`).
+ */
+function inScope<T>(
+    scope: string,
+    current: CurrentTrackingScope | undefined,
+    subject: Subject,
+    run: (guard: [] | [ReadGuard]) => Promise<T>,
+): (context: QueryFunctionContext) => Promise<T> {
+    const assertScope = () => {
+        if (current !== undefined && current() !== scope) throw new ApiClientError(401, TRACKING_SCOPE_CHANGED_MESSAGE);
+    };
+    const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
+    return async (context) => {
         assertScope();
-        const result = await run();
+        let result: T;
+        try {
+            result = await run(guard);
+        } catch (error) {
+            // An error of a request whose identity is gone says nothing about the access of the current one.
+            if (isTerminalTrackingError(error) && (current === undefined || current() === scope)) markDenied(context, scope, subject);
+            throw error;
+        }
         assertScope();
+        markAuthorized(context, scope, subject);
         return result;
     };
 }
@@ -67,43 +129,56 @@ export const trackingQueries = {
     list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.list(scope, query),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, () => trackingService.list(query)),
+            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingListSubject, (guard) => trackingService.list(query, ...guard)),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     detail: (scope: string, poSlug: string, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.detail(scope, poSlug),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, () => trackingService.detail(poSlug)),
+            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.detail(poSlug, ...guard)),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     shipments: (scope: string, poSlug: string, query: QueryPurchaseTrackingShipmentDTO, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.shipments(scope, poSlug, query),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, () => trackingService.shipments(poSlug, query)),
+            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipments(poSlug, query, ...guard)),
         }),
     /** Without a shipment slug (new shipment mode) the query stays idle. */
     shipment: (scope: string, poSlug: string, shipmentSlug: string | undefined, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.shipment(scope, poSlug, shipmentSlug),
-            queryFn: scope === "" || shipmentSlug === undefined ? skipToken : inScope(scope, current, () => trackingService.shipment(poSlug, shipmentSlug)),
+            queryFn:
+                scope === "" || shipmentSlug === undefined
+                    ? skipToken
+                    : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipment(poSlug, shipmentSlug, ...guard)),
         }),
     changes: (scope: string, poSlug: string, query: QueryPurchaseTrackingChangeDTO, current?: CurrentTrackingScope) =>
         queryOptions({
             queryKey: purchaseTrackingKeys.changes(scope, poSlug, query),
-            queryFn: scope === "" ? skipToken : inScope(scope, current, () => trackingService.changes(poSlug, query)),
+            queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.changes(poSlug, query, ...guard)),
         }),
 };
+
+/** True while access to the subject is denied in this scope. A cached read of a denied subject must not be shown. */
+export const isTrackingDenied = (queryClient: QueryClient, scope: string, subject: Subject): boolean =>
+    queryClient.getQueryData(trackingDeniedKey(scope, subject)) === true;
 
 /**
  * Loads what a route shows and returns nothing, so the router keeps no copy of a PO or shipment in its own loader
  * data (the Query cache is the only holder, and the scope cleanup empties it). A temporary failure while complete
  * data of the active scope is cached does not fail the route: the page stays, with its draft, and the component shows
- * its own retry. A missing cache, a 401, 403 or 404 reaches the route error boundary.
+ * its own retry. A missing cache, a 401, 403 or 404, or an earlier denial of the subject reaches the route error
+ * boundary: a temporary failure after a denial never makes the cached data displayable again.
  */
-export async function loadTrackingRoute(queryClient: QueryClient, queryKey: readonly unknown[], run: () => Promise<unknown>): Promise<void> {
+export async function loadTrackingRoute(
+    queryClient: QueryClient,
+    queryKey: readonly unknown[],
+    run: () => Promise<unknown>,
+    denied: () => boolean = () => false,
+): Promise<void> {
     try {
         await run();
     } catch (error) {
-        if (isTerminalTrackingError(error) || queryClient.getQueryData(queryKey) === undefined) throw error;
+        if (isTerminalTrackingError(error) || denied() || queryClient.getQueryData(queryKey) === undefined) throw error;
     }
 }

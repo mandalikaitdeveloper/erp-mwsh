@@ -140,6 +140,53 @@ describe("apiFetch with the own token (no regression)", () => {
   });
 });
 
+describe("apiFetch with the opt-in identity guard", () => {
+  it("keeps the standard refresh and retry while the identity is current", async () => {
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue({
+      accessToken: "OWN-TOKEN-2",
+      refreshToken: "r",
+      accessTokenExpiresIn: 60,
+      refreshTokenExpiresIn: 600,
+    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { message: "expired" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { ok: 1 } }));
+    await expect(apiFetch("/ping", { isCurrent: () => true })).resolves.toEqual({ ok: 1 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[0]?.[1] as Record<string, unknown>).isCurrent).toBeUndefined();
+  });
+
+  it("does not refresh, replay or end the session on a 401 after the identity changed", async () => {
+    const refresh = vi.spyOn(authService, "refresh");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => false })).rejects.toMatchObject({ status: 401 });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(accessTokenAtom)).toBe("OWN-TOKEN");
+  });
+
+  it("does not replay with the new token when the identity changes during the refresh", async () => {
+    let current = true;
+    vi.spyOn(authService, "refresh").mockImplementation(async () => {
+      current = false;
+      return { accessToken: "NEW", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => current })).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not end an act-as session for a 401 of a request that belongs to another identity", async () => {
+    startActAs();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
+    await expect(apiFetch("/ping", { isCurrent: () => false })).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jotaiStore.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+  });
+});
+
 describe("apiFetch with a 403 ACT_AS_BLOCKED (BR7, BR8)", () => {
   const blocked = () => jsonResponse(403, { success: false, code: "ACT_AS_BLOCKED", message: "Action blocked during act-as" });
 

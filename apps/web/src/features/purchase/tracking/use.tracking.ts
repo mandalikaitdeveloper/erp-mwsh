@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
@@ -15,7 +15,8 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { purchaseTrackingKeys, trackingQueries } from "./tracking.queries";
+import { purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
 import { trackingSearchForTab, withRawSearch } from "./tracking-search";
 import * as trackingService from "./tracking.service";
@@ -31,30 +32,52 @@ function useScope() {
     return { scope, current };
 }
 
+/**
+ * Applies the access denial of a subject (`trackingDeniedKey`) to a read. While access is denied, whatever the cache still
+ * holds for the read is hidden: the result is the same terminal error a 404 gives, so every screen shows the denial.
+ * It ends when a fresh authorized read of the subject succeeds. A denial found by one read of a PO (shipments, journal)
+ * therefore reaches the detail read of that PO too, and a later temporary error cannot bring the data back.
+ */
+function useAccess<T extends UseQueryResult<unknown, Error>>(query: T, scope: string, subject: Parameters<typeof trackingDeniedKey>[1]): T {
+    const marker = useQuery({ queryKey: trackingDeniedKey(scope, subject), queryFn: skipToken, staleTime: Infinity });
+    if (marker.data !== true) return query;
+    // The spread keeps `refetch` and the other members; the data and status become the terminal error.
+    return {
+        ...query,
+        data: undefined,
+        error: new ApiClientError(404, TRACKING_DENIED_MESSAGE),
+        isError: true,
+        isPending: false,
+        isLoading: false,
+        isSuccess: false,
+        status: "error",
+    } as unknown as T;
+}
+
 export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const { scope, current } = useScope();
-    return useQuery(trackingQueries.list(scope, query, current));
+    return useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
 };
 
 export const useTrackingDetail = (poSlug: string) => {
     const { scope, current } = useScope();
-    return useQuery(trackingQueries.detail(scope, poSlug, current));
+    return useAccess(useQuery(trackingQueries.detail(scope, poSlug, current)), scope, trackingPoSubject(poSlug));
 };
 
 export const useTrackingShipments = (poSlug: string, query: QueryPurchaseTrackingShipmentDTO) => {
     const { scope, current } = useScope();
-    return useQuery(trackingQueries.shipments(scope, poSlug, query, current));
+    return useAccess(useQuery(trackingQueries.shipments(scope, poSlug, query, current)), scope, trackingPoSubject(poSlug));
 };
 
 /** Reads one shipment. Without a slug (new shipment mode) the query stays idle. */
 export const useTrackingShipment = (poSlug: string, shipmentSlug: string | undefined) => {
     const { scope, current } = useScope();
-    return useQuery(trackingQueries.shipment(scope, poSlug, shipmentSlug, current));
+    return useAccess(useQuery(trackingQueries.shipment(scope, poSlug, shipmentSlug, current)), scope, trackingPoSubject(poSlug));
 };
 
 export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingChangeDTO) => {
     const { scope, current } = useScope();
-    return useQuery(trackingQueries.changes(scope, poSlug, query, current));
+    return useAccess(useQuery(trackingQueries.changes(scope, poSlug, query, current)), scope, trackingPoSubject(poSlug));
 };
 
 const listRoute = getRouteApi("/(application)/purchase/tracking/");

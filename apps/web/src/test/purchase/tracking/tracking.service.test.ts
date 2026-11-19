@@ -128,6 +128,33 @@ describe("tracking.service writes", () => {
         }
     });
 
+    test("a cleared ETA is serialized as null in the request body at the service boundary", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
+        await trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, eta_date: null });
+        const init = calls()[0]?.[1] as { method: string; json: unknown };
+        expect(init.method).toBe("PATCH");
+        expect(JSON.parse(JSON.stringify(init.json))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
+    });
+
+    test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
+        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, actual_start_date: null });
+        const init = calls()[0]?.[1] as { json: unknown };
+        expect(JSON.parse(JSON.stringify(init.json))).toMatchObject({ actual_start_date: null });
+    });
+
+    test("reads pass the identity guard to apiFetch as isCurrent and add nothing when no guard is given", async () => {
+        const guard = () => true;
+        apiFetchMock.mockResolvedValueOnce(detail());
+        await trackingService.detail("po-a", guard);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 10 });
+        await trackingService.shipments("po-a", { page: 1, take: 10 }, guard);
+        expect(calls()).toEqual([
+            ["/purchase/tracking/po-a", { isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments", { searchParams: { page: 1, take: 10 }, isCurrent: guard }],
+        ]);
+    });
+
     test("a stale revision error keeps its status and code for the caller", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { success: false, code: "STALE_VERSION" }));
         await expect(

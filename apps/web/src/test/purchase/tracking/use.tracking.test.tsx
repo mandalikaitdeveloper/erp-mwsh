@@ -77,7 +77,8 @@ describe("tracking read hooks", () => {
         listMock.mockResolvedValueOnce(page("po-a"));
         const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(listMock.mock.calls).toEqual([[ACTIVE]]);
+        // Every read carries the identity guard of its key (a late 401 cannot refresh or end another identity's session).
+        expect(listMock.mock.calls).toEqual([[ACTIVE, expect.any(Function)]]);
     });
 
     test("detail, shipments and changes read by PO slug", async () => {
@@ -88,9 +89,9 @@ describe("tracking read hooks", () => {
         const ships = renderHook(() => useTrackingShipments("po-a", { page: 1, take: 10 }), { wrapper });
         const changes = renderHook(() => useTrackingChanges("po-a", { page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(detail.result.current.isSuccess && ships.result.current.isSuccess && changes.result.current.isSuccess).toBe(true));
-        expect(detailMock.mock.calls).toEqual([["po-a"]]);
-        expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }]]);
-        expect(changesMock.mock.calls).toEqual([["po-a", { page: 1, take: 25 }]]);
+        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
+        expect(shipmentsMock.mock.calls).toEqual([["po-a", { page: 1, take: 10 }, expect.any(Function)]]);
+        expect(changesMock.mock.calls).toEqual([["po-a", { page: 1, take: 25 }, expect.any(Function)]]);
     });
 
     test("useTrackingShipment stays idle without a slug and fetches with one", async () => {
@@ -99,7 +100,7 @@ describe("tracking read hooks", () => {
         shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
         const live = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
         await waitFor(() => expect(live.result.current.isSuccess).toBe(true));
-        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
+        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a", expect.any(Function)]]);
     });
 
     test("runs no query without a session", () => {
@@ -107,6 +108,35 @@ describe("tracking read hooks", () => {
         const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
         expect(result.current.fetchStatus).toBe("idle");
         expect(listMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("PO access denial across reads", () => {
+    test("a 404 of the shipments read hides the cached PO detail, a later temporary error keeps it hidden, and a fresh read restores it", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 10 });
+        const detail = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        const ships = renderHook(() => useTrackingShipments("po-a", { page: 1, take: 10 }), { wrapper });
+        await waitFor(() => expect(detail.result.current.data).toEqual({ slug: "po-a" }));
+        await waitFor(() => expect(ships.result.current.isSuccess).toBe(true));
+
+        // The PO left the account's scope: the server now answers 404 to every read of it, also to the reset detail read.
+        shipmentsMock.mockRejectedValue(new ApiClientError(404, "x"));
+        detailMock.mockRejectedValue(new ApiClientError(404, "x"));
+        await act(async () => { await ships.result.current.refetch(); });
+        await waitFor(() => expect(detail.result.current.isError).toBe(true));
+        expect(detail.result.current.data).toBeUndefined();
+        expect(detail.result.current.error).toMatchObject({ status: 404 });
+
+        detailMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await act(async () => { await detail.result.current.refetch(); });
+        expect(detail.result.current.data).toBeUndefined();
+        expect(detail.result.current.isError).toBe(true);
+
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        await act(async () => { await detail.result.current.refetch(); });
+        await waitFor(() => expect(detail.result.current.data).toEqual({ slug: "po-a" }));
+        expect(detail.result.current.isError).toBe(false);
     });
 });
 
@@ -149,36 +179,66 @@ describe("account and act-as isolation (AC7, AC20)", () => {
 
     const SESSION = { id: "s1" } as never;
 
-    test("beginning act-as shows none of the own rows, and a delayed own response never reaches the acted-as view", async () => {
+    const listKeyOf = (scope: string) => purchaseTrackingKeys.list(scope, ACTIVE);
+
+    test("beginning act-as from a populated scope hides the own rows at once, while the acted-as refetch is pending, and the new key owns the visible rows", async () => {
+        listMock.mockResolvedValueOnce(page("po-of-own"));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
+        const ownScope = trackingAuthScopeFromStore(store);
+        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ items: [{ slug: "po-of-own" }] });
+
+        let resolveTarget: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTarget = resolve; }));
+        act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
+        const targetScope = trackingAuthScopeFromStore(store);
+        expect(targetScope).not.toBe(ownScope);
+
+        // The target's request is still pending: nothing of the own account is visible, and the own key is gone.
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+        expect(result.current.data).toBeUndefined();
+        expect(result.current.isPending).toBe(true);
+        // The observer moved to the target's key; the removal of the own key belongs to the layout cleanup (use.tracking-scope.test).
+        expect(queryClient.getQueryState(listKeyOf(targetScope))?.fetchStatus).toBe("fetching");
+
+        await act(async () => { resolveTarget(page("po-of-target")); });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
+        expect(queryClient.getQueryData(listKeyOf(targetScope))).toMatchObject({ items: [{ slug: "po-of-target" }] });
+    });
+
+    test("ending act-as from a populated scope hides the acted-as rows at once, while the own refetch is pending, and the own key owns the visible rows", async () => {
+        store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION });
+        const targetScope = trackingAuthScopeFromStore(store);
+        listMock.mockResolvedValueOnce(page("po-of-target"));
+        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
+
+        let resolveOwn: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOwn = resolve; }));
+        act(() => { store.set(endActAsAtom); });
+        const ownScope = trackingAuthScopeFromStore(store);
+        expect(ownScope).not.toBe(targetScope);
+
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+        expect(result.current.data).toBeUndefined();
+        expect(result.current.isPending).toBe(true);
+        expect(queryClient.getQueryState(listKeyOf(ownScope))?.fetchStatus).toBe("fetching");
+
+        await act(async () => { resolveOwn(page("po-of-own")); });
+        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
+        expect(queryClient.getQueryData(listKeyOf(ownScope))).toMatchObject({ items: [{ slug: "po-of-own" }] });
+    });
+
+    test("a response of the previous identity that arrives late is not shown and is not cached under the new key", async () => {
         let resolveOwn: (value: unknown) => void = () => undefined;
         listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveOwn = resolve; }));
         const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
         await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
-
         listMock.mockResolvedValueOnce(page("po-of-target"));
         act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
         await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-target"));
-
         await act(async () => { resolveOwn(page("po-of-own")); });
         expect(result.current.data?.items[0]?.slug).toBe("po-of-target");
-    });
-
-    test("ending act-as shows none of the acted-as rows, and a delayed acted-as response never reaches the own view", async () => {
-        listMock.mockResolvedValueOnce(page("po-of-own"));
-        act(() => { store.set(beginActAsAtom, { user: user("target"), token: "act-as-token", session: SESSION }); });
-        let resolveTarget: (value: unknown) => void = () => undefined;
-        listMock.mockReset();
-        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTarget = resolve; }));
-        const { result } = renderHook(() => useTrackingList(ACTIVE), { wrapper });
-        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
-
-        listMock.mockResolvedValueOnce(page("po-of-own"));
-        act(() => { store.set(endActAsAtom); });
-        expect(result.current.data).toBeUndefined();
-        await waitFor(() => expect(result.current.data?.items[0]?.slug).toBe("po-of-own"));
-
-        await act(async () => { resolveTarget(page("po-of-target")); });
-        expect(result.current.data?.items[0]?.slug).toBe("po-of-own");
     });
 
     test("a changed list filter or PO shows no rows of the previous request", async () => {
@@ -379,6 +439,51 @@ describe("useFormTrackingShipment", () => {
         const keys = keysOf(updateShipmentMock, 2);
         expect(keys[0]).toBe(keys[1]);
         expect(keys[2]).not.toBe(keys[1]);
+    });
+
+    describe("after a timeout", () => {
+        const TIMEOUT = () => new ApiClientError(0, "Timeout");
+
+        test("create resends the identical command with the same key when the input is unchanged, and uses a new key for a changed payload", async () => {
+            createShipmentMock.mockRejectedValueOnce(TIMEOUT());
+            createShipmentMock.mockRejectedValueOnce(TIMEOUT());
+            createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+            const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
+            const same = { poSlug: "po-a", body: createBody };
+            const changed = { poSlug: "po-a", body: { ...createBody, reference: "BL-2" } };
+            await act(async () => { await result.current.create.mutateAsync(same).catch(() => undefined); });
+            await act(async () => { await result.current.create.mutateAsync(same).catch(() => undefined); });
+            await act(() => result.current.create.mutateAsync(changed));
+
+            const key = (index: number) => (createShipmentMock.mock.calls[index]?.[1] as { idempotency_key: string }).idempotency_key;
+            expect(createShipmentMock.mock.calls).toEqual([
+                ["po-a", { ...createBody, idempotency_key: key(0) }],
+                ["po-a", { ...createBody, idempotency_key: key(0) }],
+                ["po-a", { ...createBody, reference: "BL-2", idempotency_key: key(2) }],
+            ]);
+            expect(key(0)).toMatch(KEY_PATTERN);
+            expect(key(2)).not.toBe(key(0));
+        });
+
+        test("update resends the identical command with the same key when the input is unchanged, and uses a new key for a changed payload", async () => {
+            updateShipmentMock.mockRejectedValueOnce(TIMEOUT());
+            updateShipmentMock.mockRejectedValueOnce(TIMEOUT());
+            updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+            const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
+            const changed = { ...updateVars, body: { expected_revision: 1, eta_date: "2026-12-05" } };
+            await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
+            await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
+            await act(() => result.current.update.mutateAsync(changed));
+
+            const key = (index: number) => (updateShipmentMock.mock.calls[index]?.[2] as { idempotency_key: string }).idempotency_key;
+            expect(updateShipmentMock.mock.calls).toEqual([
+                ["po-a", "ship-a", { ...updateVars.body, idempotency_key: key(0) }],
+                ["po-a", "ship-a", { ...updateVars.body, idempotency_key: key(0) }],
+                ["po-a", "ship-a", { ...changed.body, idempotency_key: key(2) }],
+            ]);
+            expect(key(0)).toMatch(KEY_PATTERN);
+            expect(key(2)).not.toBe(key(0));
+        });
     });
 
     test("update and create keep separate keys", async () => {

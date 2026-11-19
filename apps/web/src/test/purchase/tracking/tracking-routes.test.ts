@@ -7,6 +7,8 @@ import { ApiClientError } from "@/lib/api";
 import { accessTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMISSIONS } from "@/shared/permissions";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 
 let meUser: AuthUser;
 vi.mock("@/features/auth/auth.queries", () => ({
@@ -65,7 +67,7 @@ async function visit(url: string, account: AuthUser | null, queryClient = new Qu
     await router.load();
     const trackingMatch = router.state.matches.find((match) => match.routeId === "/(application)/purchase/tracking");
     const leaf = router.state.matches.at(-1);
-    return { router, trackingMatch, leaf };
+    return { router, trackingMatch, leaf, store, queryClient };
 }
 
 beforeEach(() => {
@@ -111,8 +113,8 @@ describe("loaders run only after the guard passes", () => {
         await visit("/purchase/tracking/po-a", allowed);
         await visit("/purchase/tracking/po-a/shipments/ship-a", allowed);
         expect(listMock).toHaveBeenCalledTimes(1);
-        expect(detailMock.mock.calls).toEqual([["po-a"], ["po-a"]]);
-        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a"]]);
+        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)], ["po-a", expect.any(Function)]]);
+        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a", expect.any(Function)]]);
     });
 });
 
@@ -130,6 +132,35 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.routeId).toBe(routeId);
         expect(leaf?.status).toBe("success");
         expect(leaf?.loaderData).toBeUndefined();
+    });
+
+    it("the static new-shipment route loads the PO detail only and never looks up a shipment", async () => {
+        const { leaf } = await visit("/purchase/tracking/po-a/shipments/new", allowed());
+        expect(leaf?.routeId).toBe("/(application)/purchase/tracking/$poSlug/shipments/new");
+        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
+        expect(shipmentMock).not.toHaveBeenCalled();
+        expect(listMock).not.toHaveBeenCalled();
+    });
+
+    it("re-entering the list and the detail with the same router replaces the cached data with the new response", async () => {
+        const { router, store, queryClient } = await visit("/purchase/tracking/po-a", allowed());
+        const scope = trackingAuthScopeFromStore(store);
+        const detailKey = purchaseTrackingKeys.detail(scope, "po-a");
+        expect(queryClient.getQueryData(detailKey)).toEqual({ slug: "po-a" });
+
+        detailMock.mockResolvedValue({ slug: "po-a", revision: 2 });
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25 } });
+        const listKey = queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })[0]?.queryKey;
+        expect(listKey).toBeDefined();
+        expect(queryClient.getQueryData(listKey ?? [])).toMatchObject({ total: 1 });
+
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await router.navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: { tab: "active", page: 1, take: 25 } });
+        expect(queryClient.getQueryData(detailKey)).toEqual({ slug: "po-a", revision: 2 });
+
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25 } });
+        expect(queryClient.getQueryData(listKey ?? [])).toMatchObject({ total: 0 });
     });
 
     it("revalidates on re-entry with the same query client, so an external change shows at once", async () => {

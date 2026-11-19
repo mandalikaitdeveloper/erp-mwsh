@@ -12,6 +12,7 @@ import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
+import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 
 const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -84,6 +85,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
     return (
         <section aria-label="Pengiriman" className="flex flex-col gap-3">
             <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
+            {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice onRetry={() => { void query.refetch(); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />

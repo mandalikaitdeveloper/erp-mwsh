@@ -33,6 +33,7 @@ import {
     shipmentFormToUpdateRequest,
     type ShipmentFormValues,
 } from "../tracking-form.schema";
+import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
@@ -54,9 +55,13 @@ type BodyProps = {
     shipment: ResponsePurchaseTrackingShipmentDTO | null;
     /** Refetches the detail and the shipment and returns the fresh records. Rejects when a refetch fails. */
     onReload: () => Promise<Loaded>;
+    /** A temporary failure of the latest background read: the cached records and the draft stay, with a retry notice. */
+    refreshFailed: boolean;
+    /** Retries the failed read. The form and its draft are not reset. */
+    onRetryRefresh: () => void;
 };
 
-function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload }: BodyProps) {
+function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload, refreshFailed, onRetryRefresh }: BodyProps) {
     const navigate = useNavigate();
     const { create, update } = useFormTrackingShipment();
     const submitting = useRef(false);
@@ -181,7 +186,9 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                 </p>
             </div>
 
-            {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
+            {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} />}
+            {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
+            {isStale && !readOnly && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
             {readOnly ? (
                 <div className="flex flex-col gap-5">
@@ -310,6 +317,11 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
             detail={detail.data}
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}
+            refreshFailed={detail.isError || (shipmentSlug !== undefined && shipment.isError)}
+            onRetryRefresh={() => {
+                if (detail.isError) void detail.refetch();
+                if (shipmentSlug !== undefined && shipment.isError) void shipment.refetch();
+            }}
         />
     );
 }

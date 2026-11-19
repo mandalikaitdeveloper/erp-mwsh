@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
-import { TRACKING_REVALIDATE, loadTrackingRoute, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
+import { TRACKING_REVALIDATE, isTrackingDenied, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
@@ -16,7 +16,12 @@ export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/s
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
         const options = trackingQueries.detail(scope, params.poSlug, () => trackingAuthScopeFromStore(context.store));
-        await loadTrackingRoute(context.queryClient, options.queryKey, () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }));
+        await loadTrackingRoute(
+            context.queryClient,
+            options.queryKey,
+            () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }),
+            () => isTrackingDenied(context.queryClient, scope, trackingPoSubject(params.poSlug)),
+        );
     },
     pendingComponent: TrackingRoutePending,
     errorComponent: TrackingRouteError,

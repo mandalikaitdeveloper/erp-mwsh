@@ -20,6 +20,7 @@ import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import { TrackingChangesSection } from "./tracking-changes-section";
 import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
+import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 
 type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
@@ -70,12 +71,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         <div className="flex w-full flex-col gap-5">
             <BackToList listSearch={listSearch} />
 
-            {refreshFailed && (
-                <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-                    <span>Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.</span>
-                    <Button type="button" variant="outline" size="sm" onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>
-                </div>
-            )}
+            {refreshFailed && <TrackingRefreshNotice onRetry={onRetry} />}
 
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>

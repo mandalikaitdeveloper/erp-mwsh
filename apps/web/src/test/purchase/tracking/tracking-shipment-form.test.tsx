@@ -174,6 +174,26 @@ describe("new shipment", () => {
     });
 });
 
+describe("a temporary failure of a background read", () => {
+    test("keeps the open draft, shows a retry notice, and retries the failed read without resetting the form", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("Referensi", "BL-DRAFT");
+        detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const notice = screen.getByRole("status");
+        expect(notice.textContent).toContain("Data terbaru gagal dimuat");
+        fireEvent.click(within(notice).getByRole("button", { name: "Coba lagi" }));
+        expect(detailRefetch).toHaveBeenCalledTimes(1);
+        expect(input("Referensi").value).toBe("BL-DRAFT");
+    });
+
+    test("shows no notice while the reads are healthy", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();
+    });
+});
+
 describe("leaving with a changed draft", () => {
     test("any navigation (browser Back, sidebar link, Batal) is blocked once the draft changed, and the tab close warns", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
@@ -188,9 +208,14 @@ describe("leaving with a changed draft", () => {
         blockerStatus = "blocked";
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByText("Buang perubahan?")).toBeTruthy();
+        fill("Referensi", "BL-DRAFT");
+        fill("Kuantitas Bahan A", "12");
         fireEvent.click(screen.getAllByRole("button", { name: "Batal" }).at(-1) as HTMLElement);
         expect(reset).toHaveBeenCalledTimes(1);
         expect(proceed).not.toHaveBeenCalled();
+        // Staying keeps what the user typed.
+        expect(input("Referensi").value).toBe("BL-DRAFT");
+        expect(input("Kuantitas Bahan A").value).toBe("12");
     });
 
     test("confirming the discard lets the blocked navigation proceed, and then nothing blocks any more", async () => {
@@ -601,6 +626,16 @@ describe("read-only shipment (AC8, AC34)", () => {
         expect(form()).toBeNull();
         expect(updateMutate).not.toHaveBeenCalled();
         expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("a reader gets no edit-conflict warning when the shipment revision changes", () => {
+        writeGrant = false;
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        setShipment({ revision: 5 });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
     });
 
     test("the form turns read-only when the PO becomes cancelled while it is open", () => {

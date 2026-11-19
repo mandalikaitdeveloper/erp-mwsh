@@ -22,6 +22,7 @@ import { useTrackingList, useTrackingTableState } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
+import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import {
     TRACKING_MISSING_ETA_LABEL,
     TRACKING_TAB_LABELS,
@@ -153,7 +154,8 @@ export function TrackingList() {
                         </span>
                     )}
                 </CardHeader>
-                <CardContent className="p-4">
+                <CardContent className="flex flex-col gap-3 p-4">
+                    {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch(); }} />}
                     {terminal || (query.isError && query.data === undefined) ? (
                         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />

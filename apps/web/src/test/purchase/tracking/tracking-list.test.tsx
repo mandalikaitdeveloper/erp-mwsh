@@ -205,12 +205,21 @@ describe("TrackingList paging", () => {
     });
 
     test("keeps the rows when a background refetch fails and only shows the error when there is nothing to show", () => {
-        state = { ...state, isError: true, error: new ApiClientError(500, "x", null) };
-        router.search = { ...ACTIVE };
+        // URL page 2 and the fixture agree: page 2 of 60 results.
+        const PAGE_2 = { ...ACTIVE, page: 2 };
+        state = { ...state, data: page([parse()], 60, PAGE_2), isError: false };
+        router.search = { ...PAGE_2 };
         const view = render(<TrackingList />);
+        expect(screen.getByText(/60 hasil/)).toBeTruthy();
+
+        state = { ...state, isError: true, error: new ApiClientError(500, "x", null) };
+        view.rerender(<TrackingList />);
         expect(screen.getByRole("link", { name: "PO-202611-0001" })).toBeTruthy();
         expect(screen.queryByText("Daftar PO gagal dimuat")).toBeNull();
-        expect(screen.queryByText(/hasil$/)).toBeNull();
+        // The count is suppressed after the failure, and a retry notice shows beside the retained rows.
+        expect(screen.queryByText(/60 hasil/)).toBeNull();
+        fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
         state = { ...state, data: undefined, isPending: false };
         view.rerender(<TrackingList />);
         expect(screen.getByText("Daftar PO gagal dimuat")).toBeTruthy();

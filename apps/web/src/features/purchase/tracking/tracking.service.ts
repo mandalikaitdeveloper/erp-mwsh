@@ -38,7 +38,19 @@ function readResponse<T>(schema: ZodType<T>, response: unknown): T {
     return parsed.data;
 }
 
-export const list = async (query: QueryPurchaseTrackingDTO): Promise<ResponsePurchaseTrackingListDTO> => {
+/**
+ * Identity guard of a read: false once the identity that asked is gone. A guarded read that gets a 401 does not
+ * refresh, replay or end the current session (`apiFetch` → `isCurrent`). Reads without a guard keep the standard flow.
+ */
+export type ReadGuard = () => boolean;
+
+/** One GET. Without a guard or parameters the call is exactly `apiFetch(path)`. */
+function read(path: string, searchParams?: QueryParams, guard?: ReadGuard): Promise<unknown> {
+    if (searchParams === undefined && guard === undefined) return apiFetch<unknown>(path);
+    return apiFetch<unknown>(path, { ...(searchParams ? { searchParams } : {}), ...(guard ? { isCurrent: guard } : {}) });
+}
+
+export const list = async (query: QueryPurchaseTrackingDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingListDTO> => {
     const parsed = QueryPurchaseTrackingSchema.parse(query);
     const searchParams: QueryParams = {
         tab: parsed.tab,
@@ -48,33 +60,35 @@ export const list = async (query: QueryPurchaseTrackingDTO): Promise<ResponsePur
         page: parsed.page,
         take: parsed.take,
     };
-    return readResponse(ResponsePurchaseTrackingListSchema, await apiFetch<unknown>(BASE, { searchParams }));
+    return readResponse(ResponsePurchaseTrackingListSchema, await read(BASE, searchParams, guard));
 };
 
-export const detail = async (poSlug: string): Promise<ResponsePurchaseTrackingDetailDTO> =>
-    readResponse(ResponsePurchaseTrackingDetailSchema, await apiFetch<unknown>(poPath(poSlug)));
+export const detail = async (poSlug: string, guard?: ReadGuard): Promise<ResponsePurchaseTrackingDetailDTO> =>
+    readResponse(ResponsePurchaseTrackingDetailSchema, await read(poPath(poSlug), undefined, guard));
 
 export const shipments = async (
     poSlug: string,
     query: QueryPurchaseTrackingShipmentDTO,
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
     const parsed = QueryPurchaseTrackingShipmentSchema.parse(query);
-    const response = await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, { searchParams: { page: parsed.page, take: parsed.take } });
+    const response = await read(`${poPath(poSlug)}/shipments`, { page: parsed.page, take: parsed.take }, guard);
     return readResponse(ResponsePurchaseTrackingShipmentListSchema, response);
 };
 
-export const shipment = async (poSlug: string, shipmentSlug: string): Promise<ResponsePurchaseTrackingShipmentDTO> =>
+export const shipment = async (poSlug: string, shipmentSlug: string, guard?: ReadGuard): Promise<ResponsePurchaseTrackingShipmentDTO> =>
     readResponse(
         ResponsePurchaseTrackingShipmentSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`),
+        await read(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, undefined, guard),
     );
 
 export const changes = async (
     poSlug: string,
     query: QueryPurchaseTrackingChangeDTO,
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingChangeListDTO> => {
     const parsed = QueryPurchaseTrackingChangeSchema.parse(query);
-    const response = await apiFetch<unknown>(`${poPath(poSlug)}/changes`, { searchParams: { page: parsed.page, take: parsed.take } });
+    const response = await read(`${poPath(poSlug)}/changes`, { page: parsed.page, take: parsed.take }, guard);
     return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
 
