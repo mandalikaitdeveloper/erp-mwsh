@@ -1,77 +1,53 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Plus, AlertTriangle, FileText } from "lucide-react";
+import { Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PurchaseOrderListHeader } from "./po-list-header";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import {
-    toPurchaseOrderLineQuery,
-    usePurchaseOrderInfinite,
-    usePurchaseOrderLinesInfinite,
-    usePurchaseOrderTableState,
-    usePurchaseOrderViewMode,
-} from "../use.po";
-import type { PurchaseOrderTableState } from "../use.po";
+import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PurchaseOrderListTable } from "./po-list-table";
-import { PurchaseOrderListCard } from "./po-list-card";
-import { PurchaseOrderItemViewTable } from "./po-item-view-table";
+import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type PurchaseOrderLineStatus } from "./po-infinite-lists";
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
-import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
-import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseOrderStatusRadio } from "./po-status-radio";
+import { PurchaseOrderEditorDrawer } from "./form/po-editor-drawer";
+import { ReadyWorkOrderSection } from "../candidates/components/ready-work-order-section";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { QueryPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderListSearchDTO } from "../po-list.schema";
+import {
+    PO_LIST_TABS,
+    purchaseOrderFeedQuery,
+    purchaseOrderListTab,
+    purchaseOrderOpenStatus,
+    purchaseOrderTabPatch,
+    type PurchaseOrderListTab,
+} from "../po-list-tabs";
 import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
-
-export function PurchaseOrderEmptyState({
-    title = "Belum ada Pesanan Pembelian (PO)",
-    hint = "Buat PO baru atau sesuaikan filter.",
-}: { title?: string; hint?: string } = {}) {
-    return (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
-            <div className="rounded-md bg-primary/10 p-3 ring-1 ring-primary/20">
-                <FileText className="size-6 text-primary" aria-hidden />
-            </div>
-            <div className="space-y-1">
-                <p className="text-sm font-bold text-foreground">{title}</p>
-                <p className="text-xs text-muted-foreground">{hint}</p>
-            </div>
-        </div>
-    );
-}
-
-export function PurchaseOrderListError({ onRetry }: { onRetry: () => void }) {
-    return (
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-            <AlertTriangle className="h-10 w-10 text-destructive" aria-hidden />
-            <p className="text-sm font-semibold">Gagal memuat daftar PO</p>
-            <Button variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button>
-        </div>
-    );
-}
-
-export const PurchaseOrderListSkeleton = () => <TableSkeleton />;
+export { PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
 
 const CATEGORY_OPTIONS: readonly { value: PurchaseOrderCategory; label: string }[] = [
     { value: "FRAGRANCE", label: "Fragrance" },
     { value: "IMPORT", label: "Impor" },
     { value: "LOCAL", label: "Lokal" },
 ];
+const ALL_CATEGORIES = "ALL";
+const READY_SECTION_ID = "po-ready-wo-section";
+const DRAFT_SECTION_ID = "po-draft-section";
 
-const STATUS_TABS = [
-    { value: "DRAFT", label: "Draf" },
-    { value: "ORDERED", label: "Dipesan" },
-    { value: "PARTIALLY_RECEIVED", label: "Sebagian Diterima" },
-    { value: "RECEIVED", label: "Diterima" },
-    { value: "CANCELLED", label: "Dibatalkan" },
-] as const;
-
-type StatusTabValue = (typeof STATUS_TABS)[number]["value"];
+// Per-item rows exist for lifecycle states only.
+const LINE_STATUS_BY_TAB = { received: "RECEIVED", cancelled: "CANCELLED" } as const;
+const OPEN_STATUSES = ["ORDERED", "PARTIALLY_RECEIVED"] as const;
+type LineStatus = PurchaseOrderLineStatus;
 
 function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): Omit<T, "page" | "take"> {
     const { page, take, ...rest } = query;
@@ -80,290 +56,189 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
     return rest;
 }
 
-const noop = () => undefined;
+/** The list-query part of the URL: the keys of the WO section stay out of the draft list and its filters. */
+function withoutWorkOrderKeys(search: PurchaseOrderListSearchDTO): QueryPurchaseOrderDTO {
+    const { wo_search, wo_month, wo_year, wo_page, ...query } = search;
+    void wo_search;
+    void wo_month;
+    void wo_year;
+    void wo_page;
+    return query;
+}
+
+function lineStatusOf(tab: PurchaseOrderListTab, search: PurchaseOrderListSearchDTO): LineStatus | null {
+    if (tab === "open") return purchaseOrderOpenStatus(search);
+    if (tab === "received" || tab === "cancelled") return LINE_STATUS_BY_TAB[tab];
+    return null;
+}
 
 export type PurchaseOrderListPageProps = {
-    mode?: "draft" | "lifecycle";
-    category?: PurchaseOrderCategory;
-    search?: QueryPurchaseOrderDTO;
-    onPatchSearch?: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    search?: PurchaseOrderListSearchDTO;
+    onPatchSearch?: (next: Partial<PurchaseOrderListSearchDTO>) => void;
 };
 
-export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
+export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOrderListPageProps) {
     usePageTitle("Pesanan Pembelian (PO)");
     const { has, hasAll } = usePermissions();
     const navigate = useNavigate();
 
-    const readableCategories = CATEGORY_OPTIONS.filter((c) =>
-        has(poPermission(c.value, "read")),
-    );
-
-    const activeCategory: PurchaseOrderCategory =
-        props.category ??
-        (props.search?.category && readableCategories.some((c) => c.value === props.search?.category)
-            ? props.search.category
-            : readableCategories[0]?.value ?? "LOCAL");
-
-    const activeStatus: StatusTabValue =
-        props.search?.status && STATUS_TABS.some((s) => s.value === props.search?.status)
-            ? (props.search.status as StatusTabValue)
-            : props.mode === "lifecycle"
-                ? "ORDERED"
-                : "DRAFT";
-
-    const isDraftTab = activeStatus === "DRAFT";
+    const readableCategories = CATEGORY_OPTIONS.filter((option) => has(poPermission(option.value, "read")));
+    const draftCategories = readableCategories.filter((option) => hasAll(purchaseCapabilityPermissions(option.value, "draft")));
+    const category = search.category !== undefined && readableCategories.some((option) => option.value === search.category)
+        ? search.category
+        : undefined;
+    // One readable category needs no "Semua kategori"; with several, no category in the URL means all of them.
+    const categoryOptions = readableCategories.length > 1
+        ? [{ value: ALL_CATEGORIES, label: "Semua kategori" }, ...readableCategories]
+        : readableCategories;
+    const categoryValue = category ?? (readableCategories.length === 1 ? readableCategories[0]!.value : ALL_CATEGORIES);
+    const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
+    const tab = purchaseOrderListTab(search);
+    const isDraftTab = tab === "draft-wo";
+    const lineStatus = lineStatusOf(tab, search);
 
     // Infinite lists keep only filters and sort in the URL (FD04 mode 2): drop page and take from every patch.
-    const handlePatchSearch = (patch: Partial<QueryPurchaseOrderDTO>) => {
+    const patchSearch = (patch: Partial<PurchaseOrderListSearchDTO>) => {
         const next = withoutPaging(patch);
-        if (props.onPatchSearch) {
-            props.onPatchSearch(next);
-        } else {
-            void navigate({
-                to: "/purchase/po",
-                search: (current) => ({
-                    ...current,
-                    ...next,
-                }),
-            });
-        }
+        if (onPatchSearch) onPatchSearch(next);
+        else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
     };
 
-    const lifecycleSearch = {
-        ...props.search,
-        category: activeCategory,
-        status: isDraftTab ? "ORDERED" : activeStatus,
-    } as const;
-
-    const draftSearch = {
-        ...props.search,
-        category: activeCategory,
-        scope: "draft" as const,
-        status: undefined,
-    };
-
-    const draftTable = usePurchaseOrderTableState({
-        mode: "draft",
-        searchValues: draftSearch,
-        onPatch: handlePatchSearch,
-    });
+    const queryPart = withoutWorkOrderKeys(scopedSearch);
+    const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: queryPart, onPatch: patchSearch });
     const lifecycleTable = usePurchaseOrderTableState({
         mode: "lifecycle",
-        searchValues: lifecycleSearch,
-        onPatch: handlePatchSearch,
+        searchValues: { ...queryPart, status: lineStatus ?? "ORDERED" },
+        onPatch: patchSearch,
     });
     const table = isDraftTab ? draftTable : lifecycleTable;
+    const tabLabel = PO_LIST_TABS.find((option) => option.value === tab)?.label ?? "";
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
+    const itemView = lineStatus !== null && viewMode === "item";
     const [createOpen, setCreateOpen] = useState(false);
-    const canCreate = hasAll(purchaseCapabilityPermissions(activeCategory, "draft"));
+    const manualCategory = (category !== undefined && draftCategories.some((option) => option.value === category)
+        ? category
+        : draftCategories[0]?.value);
+
+    // Focus a section of the Draf & WO tab. From another tab, return to it first and focus once it is shown.
+    const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+    // The menu returns focus to its trigger when it closes. Run the shortcut after that, so the section keeps focus.
+    const menuTarget = useRef<string | null>(null);
+    const focusSection = (id: string): boolean => {
+        const element = document.getElementById(id);
+        if (!element) return false;
+        element.scrollIntoView({ behavior: "smooth", block: "start" });
+        element.focus({ preventScroll: true });
+        return true;
+    };
+    useEffect(() => {
+        if (pendingFocus !== null && isDraftTab && focusSection(pendingFocus)) setPendingFocus(null);
+    }, [pendingFocus, isDraftTab]);
+    const goToSection = (id: string) => {
+        if (isDraftTab) {
+            focusSection(id);
+            return;
+        }
+        setPendingFocus(id);
+        patchSearch({ ...purchaseOrderTabPatch("draft-wo"), wo_page: undefined });
+    };
+
+    const openDraft = (po: ResponsePurchaseOrderDTO) => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } });
+    const feedQuery = purchaseOrderFeedQuery(scopedSearch);
 
     return (
         <div className="flex w-full flex-col gap-5">
             <PurchaseOrderListHeader
-                category={activeCategory}
-                categories={readableCategories}
-                onCategoryChange={(value) => handlePatchSearch({ category: value as PurchaseOrderCategory })}
-                status={activeStatus}
-                statuses={STATUS_TABS}
-                onStatusChange={(value) => handlePatchSearch({ status: value as StatusTabValue })}
-                actions={canCreate && (
-                    <PurchaseOrderDrawerButton
-                        open={createOpen}
-                        onOpenChange={setCreateOpen}
-                        category={activeCategory}
-                        onSaved={(po) => void navigate({ to: purchaseOrderDraftRoute[po.category] })}
-                    >
-                        <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                        Buat PO
-                    </PurchaseOrderDrawerButton>
+                category={categoryValue}
+                categories={categoryOptions}
+                onCategoryChange={(value) => patchSearch({ category: value === ALL_CATEGORIES ? undefined : (value as PurchaseOrderCategory), wo_page: undefined })}
+                status={tab}
+                statuses={PO_LIST_TABS}
+                onStatusChange={(value) => patchSearch({ ...purchaseOrderTabPatch(value as PurchaseOrderListTab), wo_page: undefined })}
+                actions={draftCategories.length > 0 && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="sm" className="font-bold">
+                                <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                                Buat PO
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align="end"
+                            onCloseAutoFocus={(event) => {
+                                const target = menuTarget.current;
+                                if (target === null) return;
+                                event.preventDefault();
+                                menuTarget.current = null;
+                                goToSection(target);
+                            }}
+                        >
+                            <DropdownMenuItem onSelect={() => { menuTarget.current = READY_SECTION_ID; }}>Buat PO dari WO</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setCreateOpen(true)}>Buat PO Manual</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 )}
             />
 
-            {/* Candidates Card (AC3: Draf tab only) */}
-            {isDraftTab && (
-                <PurchaseOrderCandidatesCard
-                    category={activeCategory}
-                    period={table.period}
-                    onPeriodChange={table.setPoPeriod}
-                />
+            {isDraftTab ? (
+                <>
+                    <div className="flex justify-end">
+                        <Button variant="link" size="sm" onClick={() => goToSection(DRAFT_SECTION_ID)}>Ke Draf PO</Button>
+                    </div>
+                    <ReadyWorkOrderSection search={scopedSearch} onPatch={patchSearch} onDraftReady={openDraft} />
+                    <section id={DRAFT_SECTION_ID} aria-label="Draf PO" tabIndex={-1} className="flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <h2 className="text-base font-bold text-foreground">Draf PO</h2>
+                        <Card className="rounded-md border-border shadow-none">
+                            <CardHeader className="space-y-4 p-4 md:p-6">
+                                <PurchaseOrderFilters table={table} scopeLabel="Hanya draf" />
+                            </CardHeader>
+                            <CardContent className="border-t border-border p-6">
+                                <PurchaseOrderInfiniteDocumentList query={feedQuery} emptyTitle="Belum ada draf PO" />
+                            </CardContent>
+                        </Card>
+                    </section>
+                </>
+            ) : (
+                <Card className="rounded-md border-border shadow-none">
+                    <CardHeader className="space-y-4 p-4 md:p-6">
+                        {lineStatus !== null && (
+                            <div className="flex flex-wrap items-center gap-3">
+                                <PurchaseOrderViewModeToggle
+                                    mode={viewMode}
+                                    onModeChange={(next) => {
+                                        if (next !== viewMode) setViewMode(next);
+                                    }}
+                                />
+                                {tab === "open" && itemView && (
+                                    <PurchaseOrderStatusRadio
+                                        status={lineStatus}
+                                        statuses={OPEN_STATUSES}
+                                        onStatusChange={(status) => patchSearch({ status, scope: undefined })}
+                                    />
+                                )}
+                            </div>
+                        )}
+                        <PurchaseOrderFilters table={table} scopeLabel={tabLabel} />
+                    </CardHeader>
+                    <CardContent className="border-t border-border p-6">
+                        {itemView && lineStatus !== null ? (
+                            <PurchaseOrderInfiniteLineList status={lineStatus} query={feedQuery} />
+                        ) : (
+                            <PurchaseOrderInfiniteDocumentList query={feedQuery} emptyTitle={`Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`} />
+                        )}
+                    </CardContent>
+                </Card>
             )}
 
-            {/* Main Table Card */}
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="space-y-4 p-4 md:p-6">
-                    {/* View Mode Toggle: lifecycle tabs only (AC3) */}
-                    {!isDraftTab && (
-                        <PurchaseOrderViewModeToggle
-                            mode={viewMode}
-                            onModeChange={(next) => {
-                                if (next !== viewMode) {
-                                    setViewMode(next);
-                                }
-                            }}
-                        />
-                    )}
-                    <PurchaseOrderFilters table={table} />
-                </CardHeader>
-                <CardContent className="border-t border-border p-6">
-                    {isDraftTab || viewMode === "po" ? (
-                        <PurchaseOrderInfiniteDocumentList
-                            category={activeCategory}
-                            status={isDraftTab ? undefined : activeStatus}
-                            scope={isDraftTab ? "draft" : "lifecycle"}
-                            table={table}
-                        />
-                    ) : (
-                        <PurchaseOrderInfiniteLineList
-                            category={activeCategory}
-                            status={activeStatus as "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED"}
-                            table={table as Extract<PurchaseOrderTableState, { mode: "lifecycle" }>}
-                        />
-                    )}
-                </CardContent>
-            </Card>
-        </div>
-    );
-}
-
-function PurchaseOrderInfiniteDocumentList({
-    category,
-    status,
-    scope,
-    table,
-}: {
-    category: PurchaseOrderCategory;
-    status: StatusTabValue | undefined;
-    scope: "draft" | "lifecycle";
-    table: Exclude<PurchaseOrderTableState, { mode: "open" }>;
-}) {
-    const queryParams = {
-        ...withoutPaging(table.queryParams),
-        category,
-        scope,
-        status: status === "DRAFT" ? undefined : (status as QueryPurchaseOrderDTO["status"]),
-    };
-
-    const {
-        data,
-        isLoading,
-        isError,
-        refetch,
-        hasNextPage,
-        isFetchingNextPage,
-        fetchNextPage,
-    } = usePurchaseOrderInfinite(queryParams);
-
-    const rows = data?.pages.flatMap((page) => page.items) ?? [];
-    const total = data?.pages[0]?.total ?? 0;
-
-    if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
-    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-    if (rows.length === 0) {
-        return (
-            <PurchaseOrderEmptyState
-                title={scope === "draft" ? "Belum ada draft atau PO menunggu approval" : `Belum ada Pesanan Pembelian (PO) berstatus ${status}`}
-                hint="Buat draft PO baru atau sesuaikan filter."
-            />
-        );
-    }
-
-    return (
-        <div className="space-y-4">
-            <div className="hidden lg:block">
-                <PurchaseOrderListTable
-                    rows={rows}
-                    total={rows.length}
-                    page={1}
-                    pageSize={rows.length || 25}
-                    onPageChange={noop}
-                    onPageSizeChange={noop}
+            {manualCategory !== undefined && (
+                <PurchaseOrderEditorDrawer
+                    open={createOpen}
+                    onOpenChange={setCreateOpen}
+                    category={manualCategory}
+                    onSaved={(po) => void navigate({ to: purchaseOrderDraftRoute[po.category] })}
                 />
-            </div>
-            <div className="grid gap-3 lg:hidden">
-                {rows.map((po) => (
-                    <PurchaseOrderListCard key={po.slug} po={po} />
-                ))}
-            </div>
-            <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
-                <p aria-live="polite" className="text-xs text-muted-foreground">
-                    Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>
-                </p>
-                {hasNextPage && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isFetchingNextPage}
-                        onClick={() => void fetchNextPage()}
-                    >
-                        {isFetchingNextPage ? "Memuat..." : "Muat lagi"}
-                    </Button>
-                )}
-            </div>
-        </div>
-    );
-}
-
-function PurchaseOrderInfiniteLineList({
-    category,
-    status,
-    table,
-}: {
-    category: PurchaseOrderCategory;
-    status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
-    table: Extract<PurchaseOrderTableState, { mode: "lifecycle" }>;
-}) {
-    const lineQuery = withoutPaging(toPurchaseOrderLineQuery({ ...table.queryParams, category }, status));
-
-    const {
-        data,
-        isLoading,
-        isError,
-        refetch,
-        hasNextPage,
-        isFetchingNextPage,
-        fetchNextPage,
-    } = usePurchaseOrderLinesInfinite(lineQuery);
-
-    const rows = data?.pages.flatMap((page) => page.items) ?? [];
-    const total = data?.pages[0]?.total ?? 0;
-
-    if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
-    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-    if (rows.length === 0) {
-        return (
-            <PurchaseOrderEmptyState
-                title={`Belum ada item PO berstatus ${status}`}
-                hint="Sesuaikan filter atau pencarian."
-            />
-        );
-    }
-
-    return (
-        <div className="space-y-4">
-            <PurchaseOrderItemViewTable
-                rows={rows}
-                total={rows.length}
-                page={1}
-                pageSize={rows.length || 25}
-                onPageChange={noop}
-                onPageSizeChange={noop}
-            />
-            <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
-                <p aria-live="polite" className="text-xs text-muted-foreground">
-                    Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>
-                </p>
-                {hasNextPage && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isFetchingNextPage}
-                        onClick={() => void fetchNextPage()}
-                    >
-                        {isFetchingNextPage ? "Memuat..." : "Muat lagi"}
-                    </Button>
-                )}
-            </div>
+            )}
         </div>
     );
 }

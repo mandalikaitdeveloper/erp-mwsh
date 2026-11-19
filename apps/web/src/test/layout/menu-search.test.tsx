@@ -167,7 +167,7 @@ describe("menu search dialog", () => {
         expect(screen.getByRole("option", { name: "Profil Saya Akun Saya" })).toBeTruthy();
         expect(screen.getByRole("option", { name: "Struktur Organisasi Administrasi" })).toBeTruthy();
         expect(screen.queryByRole("option", { name: /^Pengaturan Akun Saya/ })).toBeNull();
-        expect(screen.getByRole("option", { name: "Fragrance Purchasing › Purchase Order" })).toBeTruthy();
+        expect(screen.getByRole("option", { name: "Pesanan Pembelian Purchasing" })).toBeTruthy();
         expect(screen.getByRole("option", { name: "Fragrance Data master › Suppliers" })).toBeTruthy();
         expect(within(dialog).queryAllByRole("link")).toHaveLength(0);
     });
@@ -230,14 +230,13 @@ describe("menu search dialog", () => {
     it("supports ArrowDown, ArrowUp, and Enter without navigating before selection", async () => {
         render(<SearchFixture />);
         const { input } = await openSearch();
-        search(input, "pembelian import");
-        await waitFor(() => expect(screen.getByRole("option", { name: "Import Purchasing › Purchase Draft" }).getAttribute("aria-selected")).toBe("true"));
+        search(input, "pesanan pembelian");
+        await waitFor(() => expect(screen.getByRole("option", { name: "Pesanan Pembelian Purchasing" }).getAttribute("aria-selected")).toBe("true"));
         fireEvent.keyDown(input, { key: "ArrowDown" });
-        expect(screen.getByRole("option", { name: "Import Purchasing › Purchase Order" }).getAttribute("aria-selected")).toBe("true");
         fireEvent.keyDown(input, { key: "ArrowUp" });
         expect(mocks.navigate).not.toHaveBeenCalled();
         fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
-        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/purchase/draft/import", search: undefined });
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/purchase/po", search: undefined });
     });
 
     it("does not navigate for unmatched text and clears the query on reopening", async () => {

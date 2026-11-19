@@ -1,47 +1,31 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { QueryPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
+import { createFileRoute } from "@tanstack/react-router";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import {
-    firstReadablePurchaseOrderCategory,
     requireAnyPurchaseOrderCapability,
     requirePurchaseOrderCapability,
 } from "@/features/purchase/po/po-capability-guard";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 import { PurchaseOrderRouteError, PurchaseOrderRoutePending } from "@/features/purchase/po/components/po-route-boundary";
 import { poQueries } from "@/features/purchase/po/po.queries";
+import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
+import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
 import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
-    validateSearch: (search) => QueryPurchaseOrderSchema.parse(search),
+    validateSearch: (search) => PurchaseOrderListSearchSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context, search }) => {
         requireAnyPurchaseOrderCapability(context.store, "read");
-
-        if (search.category) {
-            requirePurchaseOrderCapability(context.store, search.category, "read");
-            return;
-        }
-
-        const user = context.store.get(currentUserAtom);
-        const category = firstReadablePurchaseOrderCategory({
-            permissions: user?.permissions ?? [],
-            isSuperAdmin: context.store.get(isSuperAdminAtom),
-        });
-
-        if (category) {
-            throw redirect({
-                to: "/purchase/po",
-                search: { ...search, category, status: search.status ?? "DRAFT" },
-            });
-        }
+        // No category in the URL means Semua kategori: the API scopes it to the categories the user can read.
+        if (search.category) requirePurchaseOrderCapability(context.store, search.category, "read");
     },
     loader: ({ context, deps }) => {
         const user = context.store.get(currentUserAtom);
-        if (!user || !deps.search.category) return undefined;
-        if (deps.search.status !== "DRAFT" && readPurchaseOrderViewMode(user.id) === "item") {
-            return undefined;
-        }
-        return context.queryClient.prefetchInfiniteQuery(poQueries.feed(deps.search));
+        if (!user) return undefined;
+        const tab = purchaseOrderListTab(deps.search);
+        const lineTab = tab === "open" || tab === "received" || tab === "cancelled";
+        if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
+        return context.queryClient.prefetchInfiniteQuery(poQueries.feed(purchaseOrderFeedQuery(deps.search)));
     },
     pendingComponent: PurchaseOrderRoutePending,
     errorComponent: PurchaseOrderRouteError,

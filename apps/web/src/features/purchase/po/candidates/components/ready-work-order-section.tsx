@@ -1,0 +1,159 @@
+import { useCallback, useState } from "react";
+import { Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { MonthPicker } from "@/components/ui/form/month-picker";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { formatQuantity } from "@/lib/utils";
+import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import type { ResponsePurchaseReadyWorkOrderDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { readyWorkOrderQuery } from "../../po-list-tabs";
+import type { PurchaseOrderListSearchDTO } from "../../po-list.schema";
+import { useCommittedSearch } from "../../use.po-list-search";
+import { candidateSourceLabel } from "../candidates.source";
+import { useReadyWorkOrders } from "../use.candidates";
+import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
+
+const CATEGORY_LABELS = { FRAGRANCE: "Fragrance", IMPORT: "Impor", LOCAL: "Lokal" } as const;
+
+/**
+ * "WO Siap Dibeli": approved WOs with remaining quantity, paged on the server. Category, period, search and page
+ * come from the URL. Choosing a supplier saves the allocation as a draft first, then hands that draft to the page.
+ */
+export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
+    search: PurchaseOrderListSearchDTO;
+    onPatch: (patch: Partial<PurchaseOrderListSearchDTO>) => void;
+    onDraftReady: (po: ResponsePurchaseOrderDTO) => void;
+}) {
+    const { hasAll } = usePermissions();
+    const query = readyWorkOrderQuery(search);
+    const { data, isLoading, isError, refetch } = useReadyWorkOrders(query);
+    const [selected, setSelected] = useState<ResponsePurchaseReadyWorkOrderDTO | null>(null);
+    const commitSearch = useCallback(
+        (value: string | undefined) => onPatch({ wo_search: value, wo_page: undefined }),
+        [onPatch],
+    );
+    const [text, setText] = useCommittedSearch(search.wo_search, commitSearch);
+
+    const now = new Date();
+    const period = search.wo_month !== undefined && search.wo_year !== undefined
+        ? { month: Number(search.wo_month), year: Number(search.wo_year) }
+        : { month: now.getMonth() + 1, year: now.getFullYear() };
+    const rows = data?.items ?? [];
+    const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / data.take));
+    const page = data?.page ?? query.page ?? 1;
+
+    return (
+        <section
+            id="po-ready-wo-section"
+            aria-label="WO Siap Dibeli"
+            tabIndex={-1}
+            className="flex flex-col gap-4 rounded-md border border-border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:p-6"
+        >
+            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                <div className="space-y-1">
+                    <h2 className="text-base font-bold text-foreground">WO Siap Dibeli</h2>
+                    <p className="text-xs text-muted-foreground">WO yang sudah disetujui dan masih punya sisa untuk dibeli.</p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <MonthPicker
+                        value={period}
+                        onChange={(next) => onPatch({ wo_month: next.month, wo_year: next.year, wo_page: undefined })}
+                        placeholder="Pilih bulan"
+                        className="w-40"
+                    />
+                    <InputGroup className="bg-card sm:w-64">
+                        <InputGroupAddon><Search className="h-4 w-4" aria-hidden /></InputGroupAddon>
+                        <InputGroupInput
+                            placeholder="Cari material WO..."
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                            aria-label="Cari material WO"
+                        />
+                    </InputGroup>
+                </div>
+            </div>
+
+            {isLoading && <TableSkeleton />}
+            {isError && (
+                <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center">
+                    <p className="text-sm font-semibold">Gagal memuat WO siap dibeli</p>
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
+                </div>
+            )}
+            {!isLoading && !isError && rows.length === 0 && (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                    {search.wo_search ? "Tidak ada WO yang cocok dengan pencarian" : "Belum ada WO siap dibeli pada periode ini"}
+                </p>
+            )}
+            {!isLoading && !isError && rows.length > 0 && (
+                <>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Kode Material</TableHead>
+                                <TableHead>Kategori</TableHead>
+                                <TableHead>Sumber WO</TableHead>
+                                <TableHead className="text-right">Disetujui</TableHead>
+                                <TableHead className="text-right">Dialokasikan</TableHead>
+                                <TableHead className="text-right">Sisa</TableHead>
+                                <TableHead><span className="sr-only">Tindakan</span></TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {rows.map((row) => {
+                                const canDraft = hasAll(purchaseCapabilityPermissions(row.category, "draft"));
+                                const unit = row.uom ? ` ${row.uom}` : "";
+                                return (
+                                    <TableRow key={`${row.work_order_id}:${row.rm_slug}`}>
+                                        <TableCell>
+                                            <span className="block font-bold">{row.rm_name}</span>
+                                            <span className="text-xs text-muted-foreground">{row.rm_code ?? "-"}</span>
+                                        </TableCell>
+                                        <TableCell>{CATEGORY_LABELS[row.category]}</TableCell>
+                                        <TableCell>{candidateSourceLabel(row.work_order_source) ?? "General"}</TableCell>
+                                        <TableCell className="text-right">{formatQuantity(row.approved_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right">{formatQuantity(row.allocated_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right font-bold">{formatQuantity(row.remaining_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right">
+                                            {canDraft && (
+                                                <Button size="sm" variant="outline" onClick={() => setSelected(row)}>Pilih supplier</Button>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                    <div className="flex items-center justify-between gap-3">
+                        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPatch({ wo_page: page - 1 })}>Sebelumnya</Button>
+                        <p aria-live="polite" className="text-xs text-muted-foreground">Halaman {page} dari {pageCount}</p>
+                        <Button variant="outline" size="sm" disabled={page >= pageCount} onClick={() => onPatch({ wo_page: page + 1 })}>Berikutnya</Button>
+                    </div>
+                </>
+            )}
+
+            <RmSupplierCompareDialog
+                scope={selected?.category}
+                rmSlug={selected?.rm_slug ?? null}
+                defaultQty={selected?.remaining_qty ?? 0}
+                workOrderId={selected?.work_order_id}
+                workOrderVersion={selected?.work_order_version}
+                workOrderStatus="APPROVED"
+                workOrderQuantity={selected?.approved_qty}
+                remainingQty={selected?.remaining_qty}
+                canCorrect={false}
+                sourceLabel={selected ? candidateSourceLabel(selected.work_order_source) : null}
+                uom={selected?.uom}
+                month={selected?.month}
+                year={selected?.year}
+                open={selected !== null}
+                onOpenChange={(open) => { if (!open) setSelected(null); }}
+                onAdded={(po) => { setSelected(null); onDraftReady(po); }}
+            />
+        </section>
+    );
+}

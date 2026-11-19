@@ -29,6 +29,7 @@ import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
@@ -66,6 +67,7 @@ export type RmSupplierCompareDialogProps = {
     year?: number;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
     createPerm?: PermissionKey;
     /** Preferred supplier price from the candidate row; shown in the Work Order panel. */
     estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; lockedRate: ResponsePurchaseRmCandidateLockedRateDTO };
@@ -87,8 +89,7 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open,
-    onOpenChange,
+    open, onOpenChange, onAdded,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
@@ -167,6 +168,7 @@ export function RmSupplierCompareDialog({
                 ) : `${formatPoNumberLabel(po)} berhasil dibuat`,
             });
             onOpenChange(false);
+            onAdded?.(po);
         } catch (error) {
             setError({
                 message:

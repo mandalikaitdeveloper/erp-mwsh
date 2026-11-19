@@ -1,5 +1,6 @@
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { QueryPurchaseReadyWorkOrderDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import type { PurchaseOrderListSearchDTO } from "./po-list.schema";
 
 /** Tabs of the main PO list in design order. UI-only: the tab is derived from the URL search, never stored. */
 export const PO_LIST_TABS = [
@@ -50,17 +51,26 @@ export function purchaseOrderOpenStatus({ status }: TabSearch): PurchaseOrderOpe
     return status === "PARTIALLY_RECEIVED" ? "PARTIALLY_RECEIVED" : "ORDERED";
 }
 
-export type PurchaseOrderListSearch = Pick<QueryPurchaseOrderDTO, "category" | "search"> & {
-    wo_search?: string | undefined;
-    wo_month?: number | undefined;
-    wo_year?: number | undefined;
-    wo_page?: number | undefined;
-};
+/** Document query of the main list: the tab query, the shared category, and the filters. Never carries page, take or WO keys (FD04). */
+export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit<QueryPurchaseOrderDTO, "page" | "take"> {
+    const hasPeriod = search.po_month !== undefined && search.po_year !== undefined;
+    return {
+        ...purchaseOrderTabQuery(purchaseOrderListTab(search)),
+        ...(search.category === undefined ? {} : { category: search.category }),
+        ...(search.search ? { search: search.search } : {}),
+        ...(search.supplier_slug === undefined ? {} : { supplier_slug: search.supplier_slug }),
+        ...(search.rm_slug === undefined ? {} : { rm_slug: search.rm_slug }),
+        ...(search.payment_status === undefined ? {} : { payment_status: search.payment_status }),
+        ...(hasPeriod ? { po_month: search.po_month, po_year: search.po_year } : {}),
+        sort_by: search.sort_by ?? "po_date",
+        sort_order: search.sort_order ?? "desc",
+    };
+}
 
 const READY_WORK_ORDER_PAGE_SIZE = 25;
 
 /** The WO section shares the list category and keeps its own search, period and page (AC29, AC30). */
-export function readyWorkOrderQuery(search: PurchaseOrderListSearch): QueryPurchaseReadyWorkOrderDTO {
+export function readyWorkOrderQuery(search: PurchaseOrderListSearchDTO): QueryPurchaseReadyWorkOrderDTO {
     return {
         ...(search.category === undefined ? {} : { category: search.category }),
         ...(search.wo_search === undefined ? {} : { search: search.wo_search }),
