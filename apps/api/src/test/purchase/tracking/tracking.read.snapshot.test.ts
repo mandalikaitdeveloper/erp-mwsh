@@ -47,8 +47,8 @@ const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_i
  *     reader's connection, not a guess from other sessions. The pid query only moves the start of the RepeatableRead
  *     snapshot to a statement that precedes the parent read, which is where the service's snapshot already begins.
  *
- * The wrapper is installed before `read()` and restored in `finally` (the original property descriptor is put back, or
- * the own property removed), so no other test or the fixture cleanup ever sees it.
+ * The wrapper is installed before `read()` and restored in `finally` (the captured original function is put back), so no
+ * other test or the fixture cleanup ever sees it.
  */
 type ReaderProbe = { started: number; pids: number[]; restore: () => void };
 
