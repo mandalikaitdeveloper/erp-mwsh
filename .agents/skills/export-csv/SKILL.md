@@ -55,6 +55,8 @@ Files: `packages/shared/src/report/report.schema.ts` (generic) and the module sc
 | Header constants | `<X>_IMPORT_HEADERS` from the import contract (round trip) |
 | Permission key | `<module>:<scope>:read`, or `<module>:<scope>:export` when CSV needs its own key |
 
+Return a report total row in its own field; ResponseTableReportSchema is strict and caps rows at 50,000 (L189).
+
 Status codes: 200 file or print JSON; 400 over the cap (`"Data terlalu besar. Persempit
 filter; maksimal 50.000 baris."`) or no permitted column; 403; 409 stale selection
 (`"Pilihan data berubah. Refresh dan pilih ulang."`); 413 body over 16 MiB; 422 strict
@@ -115,6 +117,7 @@ Copy and adapt: `references/plan-rows.md`.
 - [ ] Read-only `RepeatableRead` transaction; ids read in batches of 1,000 (C05, D09).
 - [ ] Sort column from a `z.enum` whitelist; stable tie-break on the id (D05).
 - [ ] Cells escaped: formula prefix, quotes, CR/LF; UTF-8 BOM; CRLF line ends (S18).
+- [ ] Write the CSV BOM as the `\uFEFF` escape; agent edit tools normalize a raw U+FEFF and cannot fix it (L187).
 - [ ] Export headers equal the import headers for every importable column.
 - [ ] `logActivity` on both report handlers (S02, S18).
 - [ ] `bodyLimit(REPORT_MAX_BODY_BYTES)` before `validate` (S06).

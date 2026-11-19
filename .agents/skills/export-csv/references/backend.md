@@ -76,7 +76,7 @@ export const reportCsv = async (request: Request<X>ReportDTO): Promise<Buffer> =
         report.columns.map((column) => escape(column.label)).join(","),
         ...report.rows.map((row) => report.columns.map((column) => escape(row[column.key] ?? null)).join(",")),
     ];
-    return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");           // BOM + CRLF
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");           // BOM + CRLF
 };
 ```
 

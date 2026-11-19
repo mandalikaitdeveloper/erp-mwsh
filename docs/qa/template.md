@@ -13,6 +13,8 @@ Result: PASS | FAIL | PENDING (user black box sign-off; solo only) · Sign-off: 
 
 ## Black box
 
+Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases (L192).
+
 Cases from the AC rows (`docs/qa/README.md` → Black box testing).
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |

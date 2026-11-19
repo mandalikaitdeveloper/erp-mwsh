@@ -131,6 +131,7 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 - Prefer `mutate` with callbacks. Use `mutateAsync` in a try/catch when the caller must await
   (form submit, chained mutations).
 - Before a plan names query keys to invalidate, grep the tests that assert those keys stay valid (L113).
+- Read the backend enqueue code before you key on a job id. Add a per-submission key when the job id is deterministic (L179).
 
 ## 6. Error mapping
 
