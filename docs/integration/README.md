@@ -354,6 +354,55 @@ ERP menghitung dan membaca dalam satu snapshot. Halaman di luar data memberi `it
 ERP mengirim 404 `NOT_FOUND` untuk `slug` yang tidak ada dan untuk gudang yang sudah dihapus. Kedua kasus memberi jawaban yang sama.
 Anggap gudang itu tidak ada lagi di sisi Anda.
 
+## Grup forecast
+
+Endpoint (scope `integration:forecast-group:read`):
+
+- `GET /forecast-groups`: halaman bagian grup forecast ERP dengan FG anggotanya.
+
+Endpoint ini hanya membaca. Scope `integration:catalog:read` tidak membuka endpoint ini: client tanpa scope grup mendapat 403 `INTEGRATION_FORBIDDEN_SCOPE`.
+Katalog finished goods tidak berubah dan tidak berisi data grup.
+
+### Request
+
+Query key: `page`, `take`, `search`. Query key lain mendapat 422 `VALIDATION_ERROR`.
+
+- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `take`: 1–100 (default 25). Satuannya bagian, bukan FG.
+- `search`: maksimal 100 karakter. ERP mencari teks di nama grup, `code` FG, dan nama FG. Huruf besar dan huruf kecil dianggap sama. Karakter `%`, `_`, dan `\` dicari sebagai teks biasa. Nilai kosong berarti tanpa pencarian.
+
+### Response
+
+Response berisi `items`, `total`, `page`, dan `take`. Setiap item adalah satu bagian:
+
+- `kind`: `GROUP` atau `UNGROUPED`. `UNGROUPED` ada bila minimal satu FG yang belum dihapus tidak punya grup. Bagian ini selalu terakhir dan dihitung satu di `total`.
+- `id`: UUID grup. Nilai ini opak dan tidak berubah bila nama berubah. Pakai sebagai kunci baris. `UNGROUPED` memakai `null`.
+- `name`: nama grup. `UNGROUPED` memakai `null`.
+- `member_count`: jumlah FG yang belum dihapus di bagian itu, semua status (juga `DISCONTINUE`). Grup tanpa anggota memberi 0.
+- `members`: `slug`, `code`, `name`, `role`, dan `status` per FG. Urutan `role`: `MAIN_BOTTLE`, `VIAL`, `ATOMIZER`, `SINGLE`, tanpa role; lalu `code` naik. `slug` adalah kunci baris FG.
+
+ERP mengirim semua grup, juga grup dari proyeksi Prodev yang masih terbuka. FG yang sudah dihapus tidak muncul.
+Response tidak berisi angka issuance, persentase forecast, peringatan, versi, `deleted_at`, atau data pengguna.
+
+### Urutan
+
+1. Bagian GROUP diurut menurut total issuance FG anggota di bulan tutup terakhir (bulan sebelum bulan berjalan, zona Asia/Jakarta), semua kanal, terbesar dulu.
+2. Total yang sama, termasuk grup tanpa issuance, diurut nama grup A–Z, lalu `id`.
+3. `UNGROUPED` selalu terakhir. Urutan stabil antar halaman. ERP tidak mengirim angka issuance; hanya urutannya.
+
+### Pencarian
+
+- Grup cocok bila nama grup atau salah satu FG anggota yang belum dihapus cocok. Grup yang cocok mengirim semua anggotanya.
+- `UNGROUPED` hanya berisi FG yang cocok. `member_count` menghitung FG yang cocok itu. Tanpa FG yang cocok, `UNGROUPED` tidak muncul.
+
+### Batas anggota
+
+- Maksimal 500 anggota per bagian, 5.000 anggota per halaman, dan 3 MiB JSON anggota per halaman (UTF-8, tiap anggota diukur sendiri). ERP mengisi anggota sesuai urutan bagian.
+- Bagian setelah batas halaman mengirim `members` kosong dengan `member_count` penuh. Bandingkan panjang `members` dengan `member_count` untuk menampilkan catatan "sebagian".
+- Pakai `search` untuk mempersempit hasil.
+
+ERP menghitung dan membaca dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
+
 ## Belum tersedia di v1
 
 Fitur ini belum tersedia: stok real-time, stok gudang, dokumen stok gudang, reservasi (reserve, commit, release), riwayat mutasi stok, allowlist barang atau gudang per client, dan harga jual.

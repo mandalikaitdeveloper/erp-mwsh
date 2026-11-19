@@ -13,7 +13,7 @@ test("document is OpenAPI 3.1 with the catalog, outlet stock, stock document, an
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
-        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents", "/warehouses", "/warehouses/{slug}",
+        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/forecast-groups", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents", "/warehouses", "/warehouses/{slug}",
     ]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
@@ -275,4 +275,33 @@ test("stock document texts name the plan-2 rules: client outlet, sign per kind, 
     expect(body.properties?.location?.description).toContain("code outlet");
     expect(body.properties?.occurred_at?.description).toContain("24 jam");
     expect(body.properties?.lines?.description).toContain("tanda");
+});
+
+test("forecast group read documents the scope, the query bounds, strict sections, and no sales or forecast field", () => {
+    const doc = buildIntegrationOpenApi();
+    const list = doc.paths["/forecast-groups"].get;
+    expect(list.operationId).toBe("listForecastGroups");
+    expect(list.tags).toEqual(["forecast-group"]);
+    expect(list.description).toContain("integration:forecast-group:read");
+    expect(list.parameters.map((param) => param.name)).toEqual(["page", "take", "search"]);
+    expect(list.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 100, default: 25 });
+    expect(list.parameters.find((param) => param.name === "search")?.schema).toEqual({ type: "string", maxLength: 100 });
+    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(list.responses["422"].description).toContain("VALIDATION_ERROR");
+
+    type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number; enum?: string[] }> };
+    const data = list.responses["200"].content["application/json"].schema.properties.data as Node;
+    expect(data.required).toEqual(["items", "total", "page", "take"]);
+    expect(data.properties?.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationForecastGroupSection" });
+    expect(data.properties?.items?.maxItems).toBe(100);
+
+    const schemas = doc.components.schemas as Record<string, Node>;
+    expect(Object.keys(schemas.IntegrationForecastGroupSection?.properties ?? {}).sort()).toEqual(["id", "kind", "member_count", "members", "name"]);
+    expect(schemas.IntegrationForecastGroupSection?.properties?.members?.items).toEqual({ $ref: "#/components/schemas/IntegrationForecastGroupMember" });
+    expect(schemas.IntegrationForecastGroupSection?.properties?.members?.maxItems).toBe(500);
+    expect(Object.keys(schemas.IntegrationForecastGroupMember?.properties ?? {}).sort()).toEqual(["code", "name", "role", "slug", "status"]);
+    for (const name of ["IntegrationForecastGroupSection", "IntegrationForecastGroupMember"]) {
+        expect(schemas[name]?.additionalProperties, name).toBe(false);
+        expect(JSON.stringify(schemas[name])).not.toMatch(/"(qty|issuance|version|deleted_at|updated_by|distribution_percentage|safety_percentage)"/);
+    }
 });
