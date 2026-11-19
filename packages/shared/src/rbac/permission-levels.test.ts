@@ -59,3 +59,21 @@ describe("drp satellite key levels (AC36)", () => {
         expect(PERMISSION_LEVELS["drp:integration:manage"]).toBe("full");
     });
 });
+
+describe("drp finished goods read level (T21)", () => {
+    test("is view by the default rule, with no override", () => {
+        expect(permissionLevel("drp:finished-goods:read")).toBe("view");
+        expect(defaultPermissionLevel("drp:finished-goods:read")).toBe("view");
+        expect(PERMISSION_LEVELS["drp:finished-goods:read"]).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["drp:finished-goods:read"]).toBeUndefined();
+    });
+});
+
+describe("drp warehouse read level", () => {
+    test("is view by the default rule, with no override", () => {
+        expect(permissionLevel("drp:warehouse:read")).toBe("view");
+        expect(defaultPermissionLevel("drp:warehouse:read")).toBe("view");
+        expect(PERMISSION_LEVELS["drp:warehouse:read"]).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["drp:warehouse:read"]).toBeUndefined();
+    });
+});

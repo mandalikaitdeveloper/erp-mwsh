@@ -23,13 +23,17 @@ const headingOf = (path: string) => {
 };
 
 describe("integration docs panel with the generated OpenAPI document (plan N4, AC6)", () => {
-    test("the document lists every GET endpoint, the two purchase order endpoints included", () => {
+    test("the document lists every GET endpoint, the purchase order and warehouse endpoints included", () => {
         expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
             ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
+            ["listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow", "page"],
+            ["listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions", "object"],
             ["listCatalogOutlets", "catalog", "IntegrationOutlet", "page"],
             ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
             ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],
             ["getPurchaseOrder", "purchase-order", "IntegrationPurchaseOrder", "object"],
+            ["listWarehouses", "warehouse", "IntegrationWarehousePageRow", "page"],
+            ["getWarehouse", "warehouse", "IntegrationWarehouse", "object"],
         ]);
     });
 
@@ -50,6 +54,23 @@ describe("integration docs panel with the generated OpenAPI document (plan N4, A
         expect(headingOf("/purchase-orders").getByText(NO_ACCESS)).toBeTruthy();
         expect(headingOf("/purchase-orders/{po_number}").getByText(NO_ACCESS)).toBeTruthy();
         expect(headingOf("/catalog/outlets").queryByText(NO_ACCESS)).toBeNull();
+    });
+
+    test("both warehouse endpoints show the warehouse scope label, and only that scope clears the warning", () => {
+        renderEndpoints(["integration:catalog:read"]);
+
+        for (const path of ["/warehouses", "/warehouses/{slug}"]) {
+            expect(headingOf(path).getByText("Gudang (baca)")).toBeTruthy();
+            expect(headingOf(path).getByText(NO_ACCESS)).toBeTruthy();
+        }
+    });
+
+    test("a client with integration:warehouse:read sees no warning on the warehouse endpoints", () => {
+        renderEndpoints(["integration:warehouse:read"]);
+
+        expect(headingOf("/warehouses").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/warehouses/{slug}").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/catalog/outlets").getByText(NO_ACCESS)).toBeTruthy();
     });
 
     test("one PO category scope is enough: neither purchase order endpoint shows the warning", () => {

@@ -166,6 +166,10 @@ export const INTEGRATION_OPENAPI_RAW: string = rawOpenApi;
 export const INTEGRATION_OPENAPI_FILENAME = "erp-integration-openapi.v1.json";
 export const integrationApiDoc: IntegrationApiDoc = parseIntegrationOpenApi(rawOpenApi);
 
+// Dua daftar katalog berkursor (finished goods dan outlet) berbagi parameter; endpoint katalog per halaman tidak.
+export const isCursorCatalog = (endpoint: DocEndpoint): boolean =>
+    endpoint.tag === "catalog" && endpoint.params.some((param) => param.name === "cursor");
+
 // Bila semua endpoint memakai parameter yang sama (urutan & nama), tampilkan sekali saja.
 export const sharedParamsOf = (endpoints: DocEndpoint[]): DocParam[] | null => {
     const [first, ...rest] = endpoints;

@@ -20,12 +20,14 @@ describe("appPrefixOf", () => {
 });
 
 describe("registryKeysWithPrefix", () => {
-    test("returns the four drp keys only", () => {
+    test("returns the six drp keys only", () => {
         expect(registryKeysWithPrefix("drp:").sort()).toEqual([
             "drp:activity-log:clean",
             "drp:activity-log:read",
+            "drp:finished-goods:read",
             "drp:integration:manage",
             "drp:integration:read",
+            "drp:warehouse:read",
         ]);
     });
 

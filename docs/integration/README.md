@@ -49,7 +49,7 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 401 | `INTEGRATION_UNAUTHORIZED` | Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa. |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Admin menangguhkan client. |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope untuk endpoint ini. |
-| 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). |
+| 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). Juga: `slug` gudang tidak ada, atau ERP sudah menghapus gudang itu (detail gudang). |
 | 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
 | 400 | `HTTP_EXCEPTION` | Body bukan JSON yang valid (endpoint dokumen stok). |
 | 400 | `STOCK_QTY_OUT_OF_RANGE` | Saldo FG akan melewati batas angka ERP (sekitar ±2,1 miliar). ERP tidak mengubah stok. |
@@ -65,6 +65,8 @@ Sertakan `requestId` saat Anda melapor masalah.
 Endpoint (scope `integration:catalog:read`):
 
 - `GET /catalog/finished-goods`: daftar finished goods. Endpoint ini sama dengan `GET products` di dokumen kebutuhan Ecommerce.
+- `GET /catalog/finished-goods/page`: halaman finished goods dengan filter dan total. Lihat [Halaman finished goods dengan filter](#halaman-finished-goods-dengan-filter).
+- `GET /catalog/finished-goods/filter-options`: opsi kategori dan ukuran untuk filter.
 - `GET /catalog/outlets`: daftar outlet.
 
 ### Identitas record
@@ -129,6 +131,43 @@ Lakukan full sync dan rekonsiliasi minimal satu kali setiap 24 jam.
 - **Jangan** lakukan rekonsiliasi dari hasil yang memakai `codes` atau `search`.
 - Bila run gagal di tengah, ulangi run dari awal. Jangan lakukan rekonsiliasi dengan hasil parsial.
 - Full sync juga memperbarui data turunan. Perubahan nama kategori, nama unit, dan nilai `size` **tidak** mengubah `updated_at` finished goods. Incremental sync tidak mengirim perubahan ini.
+
+### Halaman finished goods dengan filter
+
+Dua endpoint ini melayani tampilan daftar produk. Keduanya tidak menggantikan sync di atas. Scope: `integration:catalog:read`.
+
+- `GET /catalog/finished-goods/page`: satu halaman finished goods aktif dengan filter dan total.
+- `GET /catalog/finished-goods/filter-options`: kategori dan ukuran dari master ERP untuk filter.
+
+Query `page`:
+
+| Query | Aturan |
+| --- | --- |
+| `page` | Bilangan bulat mulai dari 1. Default 1. Nilai `(page - 1) * take` maksimal 2147483647. |
+| `take` | 1–500. Default 25. |
+| `search` | Teks maksimal 100 karakter. Cari di code atau nama. Huruf besar dan kecil dianggap sama. `%` dan `_` berfungsi sebagai wildcard. |
+| `category_slug` | `slug` dari `filter-options`. Slug yang tidak ada memberi hasil kosong. |
+| `size` | Ukuran dalam angka dari `filter-options`. Bilangan bulat positif. |
+| `status` | `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, atau `NEW_LAUNCHING`. Tanpa nilai ini ERP mengirim semua status. |
+| `gender` | `WOMEN`, `MEN`, atau `UNISEX`. |
+
+- Semua filter berlaku bersamaan (AND).
+- Endpoint ini menolak `cursor`, `updated_since`, `codes`, `trash`, dan query param lain yang tidak dikenal dengan 422 `VALIDATION_ERROR`.
+- Response `data` berisi `{ items, total, page, take }`.
+- ERP hanya mengirim record aktif. Record yang dihapus tidak ada di `items` dan tidak masuk `total`. Tidak ada tombstone.
+- Urutan: `updated_at` terbaru lebih dulu, lalu `slug`.
+- Setiap item berisi `slug`, `code`, `name`, `size`, `unit`, `gender`, `is_others`, `status`, `category`, dan `deleted_at` (selalu `null`). Item tidak berisi deskripsi.
+- ERP menghitung `total` dan membaca baris dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
+- Satu response maksimal 2 MiB dengan 500 item.
+
+Response `filter-options`: `{ categories: [{ slug, name }], sizes: [number] }`.
+
+- Data berasal dari master ERP, bukan dari pemakaian. Kategori atau ukuran tanpa produk tetap muncul.
+- Kategori urut `name` lalu `slug`. Ukuran urut angka naik.
+- Maksimal 500 kategori dan 500 ukuran. Satu response maksimal 1 MiB.
+- Endpoint ini tidak punya query param.
+
+Jangan pakai dua endpoint ini untuk sync katalog atau rekonsiliasi: halaman tidak memakai watermark dan tidak mengirim tombstone.
 
 ### Kompatibilitas
 
@@ -276,6 +315,44 @@ ERP mengirim 404 yang sama untuk nomor PO yang tidak ada dan untuk PO di luar je
 1. Anggap client Anda tidak bisa membaca PO itu lagi. Tutup PO itu di sisi Anda.
 2. Bila banyak PO mendapat 404 dalam satu sinkron, periksa alamat ERP dan scope client sebelum menutup PO.
 3. Admin ERP yang mencabut jenis PO dari client mengikuti runbook di `docs/modules/integration/purchase-order/flow.md`.
+
+## Gudang
+
+Endpoint (scope `integration:warehouse:read`):
+
+- `GET /warehouses`: halaman gudang aktif dengan filter dan total.
+- `GET /warehouses/{slug}`: satu gudang aktif dengan outlet aktif yang disuplai.
+
+Endpoint ini hanya membaca. ERP tidak mengirim gudang yang sudah dihapus. Client tanpa scope ini mendapat 403 `INTEGRATION_FORBIDDEN_SCOPE`.
+
+### Identitas record
+
+- `slug` adalah ID gudang yang stabil. Nilai `slug` tidak berubah bila nama berubah. Pakai `slug` sebagai kunci baris.
+- Response tidak berisi `id`, `updated_by`, atau `deleted_at`.
+
+### Request daftar
+
+Query key: `page`, `take`, `search`, `type`, `sortBy`, `sortOrder`. Query key lain, termasuk `trash`, `stock_role`, dan `cursor`, mendapat 422 `VALIDATION_ERROR`.
+
+- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `take`: 1–500 (default 25).
+- `search`: maksimal 100 karakter. ERP mencari teks di `name`. Huruf besar dan huruf kecil dianggap sama. Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods.
+- `type`: `FINISH_GOODS` atau `RAW_MATERIAL`. Satu gudang dapat punya dua tipe. Gudang itu muncul di kedua filter.
+- `sortBy`: `name`, `created_at`, atau `updated_at` (default `updated_at`). `sortOrder`: `asc` atau `desc` (default `desc`).
+- Gudang dengan nilai urut yang sama diurut `slug` naik. Urutan ini tetap stabil antar halaman.
+
+Response berisi `items`, `total`, `page`, dan `take`. `total` menghitung semua gudang yang cocok, di semua halaman.
+ERP menghitung dan membaca dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
+
+### Request detail
+
+1. Kirim `slug` gudang dari daftar. Format `slug`: huruf kecil, angka, dan tanda hubung, 1–255 karakter. Format lain mendapat 422.
+2. Baca `outlets`. Isinya outlet aktif yang disuplai gudang, urut `name`, maksimal 500. Setiap outlet berisi `slug`, `code`, `name`, `type`, dan `priority`.
+
+### Bila ERP mengirim 404
+
+ERP mengirim 404 `NOT_FOUND` untuk `slug` yang tidak ada dan untuk gudang yang sudah dihapus. Kedua kasus memberi jawaban yang sama.
+Anggap gudang itu tidak ada lagi di sisi Anda.
 
 ## Belum tersedia di v1
 
