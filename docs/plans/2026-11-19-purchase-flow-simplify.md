@@ -100,9 +100,12 @@ DESIGN review is APPROVED at `af8066f7f`.
 - Team mode: `solo`
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-19-purchase-flow-simplify.md` (27 Purchase examples and 16 Purchase rules; seven QC examples as boundary evidence)
-- Base commit: `PENDING`
+- Base commit: `a744a8d4430ada3a0085878f226d98684b9d4d1f` (merge base with origin/main at startup)
 - Contract SHA: `PENDING`
-- Environment per track: `PENDING`
+- Environment per track:
+  - Contract: `flamboyan_purchase_flow_contract` (Redis 10), `flamboyan_purchase_flow_contract_test` (Redis 11), API port 3300.
+  - BE: `flamboyan_purchase_flow_be` (Redis 12), `flamboyan_purchase_flow_be_test` (Redis 14), API port 3301.
+  - FE: Vitest; isolated API is not needed for the track tests.
 
 ## Ledger
 
@@ -115,3 +118,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | review-DESIGN | r2 | AGY / Gemini Hydrogen High | `af8066f7f` | Read-only DESIGN delta review | APPROVED, no open high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-design-r2.md) |
 | review-PLAN | r1 | AGY / Gemini Hydrogen High | `e41a7b6c4` | Read-only bundled PLAN review | REVISE, 2 high and 1 medium | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-plan-r1.md) |
 | review-PLAN | r2 | AGY / Gemini Hydrogen High | `a38876d85` | Read-only PLAN delta review | APPROVED, no open high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-plan-r2.md) |
+| worker probe | ARC | Codex gpt-6.2-sol | `fc9590b0b` → `a2deb6976` (disposable) | Orca worker_start and worker_done | PASS | Dispatch `ctx_2a11c14cbf5c`, both probe commits and clean status |
+| worker probe | BE and FE | Claude Sonnet Medium | `ee9557aec` → `09108adaa` (disposable) | Orca worker_start and worker_done | PASS | Dispatch `ctx_2756201af0de`, both probe commits and clean status |
