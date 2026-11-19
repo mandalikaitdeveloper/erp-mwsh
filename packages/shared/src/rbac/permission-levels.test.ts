@@ -68,3 +68,12 @@ describe("drp finished goods read level (T21)", () => {
         expect(PERMISSION_LEVEL_OVERRIDES["drp:finished-goods:read"]).toBeUndefined();
     });
 });
+
+describe("drp warehouse read level", () => {
+    test("is view by the default rule, with no override", () => {
+        expect(permissionLevel("drp:warehouse:read")).toBe("view");
+        expect(defaultPermissionLevel("drp:warehouse:read")).toBe("view");
+        expect(PERMISSION_LEVELS["drp:warehouse:read"]).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["drp:warehouse:read"]).toBeUndefined();
+    });
+});

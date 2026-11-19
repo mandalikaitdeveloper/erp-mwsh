@@ -4,11 +4,20 @@ import {
   purchaseOrderCategoriesOfScopes,
 } from "./scope.js";
 
-test("registry lists the catalog, outlet stock, stock write, and the three PO category scopes", () => {
+test("registry lists the catalog, outlet stock, stock write, the three PO category scopes, and warehouse", () => {
   expect(INTEGRATION_SCOPES).toEqual([
     "integration:catalog:read", "integration:outlet-stock:read", "integration:stock:write",
     "integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read",
+    "integration:warehouse:read",
   ]);
+});
+
+test("the warehouse read scope is a registry scope, and a near-miss is not", () => {
+  expect(IntegrationScopeSchema.safeParse("integration:warehouse:read").success).toBe(true);
+  expect(isIntegrationScope("integration:warehouse:read")).toBe(true);
+  expect(isIntegrationScope("integration:warehouse:write")).toBe(false);
+  expect(isIntegrationScope("drp:warehouse:read")).toBe(false);
+  expect(purchaseOrderCategoriesOfScopes(["integration:warehouse:read"])).toEqual([]);
 });
 
 test("schema and guard reject unknown or user permission keys", () => {

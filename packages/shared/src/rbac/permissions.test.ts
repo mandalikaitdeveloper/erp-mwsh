@@ -362,6 +362,7 @@ test("registers the DRP satellite keys in module drp (BR18, AC36, T21)", () => {
     "drp:integration:read",
     "drp:integration:manage",
     "drp:finished-goods:read",
+    "drp:warehouse:read",
   ]);
   expect(drpKeys.every((permission) => permission.description.trim().length > 0)).toBe(true);
   expect(isValidPermissionKey("drp:old")).toBe(false);
@@ -375,4 +376,14 @@ test("registers the DRP finished goods read key in module drp (T21)", () => {
   expect(entry?.description.trim().length).toBeGreaterThan(0);
   expect(getAllPermissions().filter((permission) => permission.key === "drp:finished-goods:read")).toHaveLength(1);
   expect(isValidPermissionKey("drp:finished-goods:write")).toBe(false);
+});
+
+test("registers the DRP warehouse read key in module drp", () => {
+  expect(PERMISSIONS.drp.warehouseRead).toBe("drp:warehouse:read");
+  expect(isValidPermissionKey("drp:warehouse:read")).toBe(true);
+  const entry = getAllPermissions().find((permission) => permission.key === "drp:warehouse:read");
+  expect(entry?.module).toBe("drp");
+  expect(entry?.description).toBe("Lihat gudang di DRP");
+  expect(getAllPermissions().filter((permission) => permission.key === "drp:warehouse:read")).toHaveLength(1);
+  expect(isValidPermissionKey("drp:warehouse:write")).toBe(false);
 });

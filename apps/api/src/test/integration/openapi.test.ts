@@ -13,7 +13,7 @@ test("document is OpenAPI 3.1 with the catalog, outlet stock, stock document, an
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
-        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents",
+        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents", "/warehouses", "/warehouses/{slug}",
     ]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
@@ -61,7 +61,7 @@ test("codes length limits document both rejections: 1901–2000 is 422, >2000 is
 test("every catalog field has a description and every description sentence has at most 25 words (ASD-STE100)", () => {
     const doc = buildIntegrationOpenApi();
     const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { description?: string }> }>;
-    for (const name of ["IntegrationFG", "IntegrationFGPageRow", "IntegrationFGFilterOptions", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet", "IntegrationPurchaseOrder", "IntegrationPurchaseOrderItem"]) {
+    for (const name of ["IntegrationFG", "IntegrationFGPageRow", "IntegrationFGFilterOptions", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet", "IntegrationPurchaseOrder", "IntegrationPurchaseOrderItem", "IntegrationWarehousePageRow", "IntegrationWarehouse", "IntegrationWarehouseOutlet"]) {
         for (const [field, prop] of Object.entries(schemas[name]?.properties ?? {})) {
             expect(prop.description, `${name}.${field}`).toBeTruthy();
         }
@@ -171,6 +171,46 @@ test("finished goods page and filter-options document the scope, the query bound
     expect(row?.properties).not.toHaveProperty("description");
     expect(schemas.IntegrationFGFilterOptions?.additionalProperties).toBe(false);
     expect(Object.keys(schemas.IntegrationFGFilterOptions?.properties ?? {})).toEqual(["categories", "sizes"]);
+});
+
+test("warehouse reads document the scope, the query bounds, the 404, and strict bodies without id, updated_by, or deleted_at", () => {
+    const doc = buildIntegrationOpenApi();
+    const list = doc.paths["/warehouses"].get;
+    const detail = doc.paths["/warehouses/{slug}"].get;
+    expect([list.operationId, detail.operationId]).toEqual(["listWarehouses", "getWarehouse"]);
+    expect([list.tags, detail.tags]).toEqual([["warehouse"], ["warehouse"]]);
+    expect(list.description).toContain("integration:warehouse:read");
+    expect(detail.description).toContain("integration:warehouse:read");
+    expect(list.parameters.map((param) => param.name)).toEqual(["page", "take", "search", "type", "sortBy", "sortOrder"]);
+    expect(list.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 500, default: 25 });
+    expect(list.parameters.find((param) => param.name === "type")?.schema).toEqual({ type: "string", enum: ["FINISH_GOODS", "RAW_MATERIAL"] });
+    expect(list.parameters.find((param) => param.name === "sortBy")?.schema).toEqual({ type: "string", enum: ["name", "created_at", "updated_at"], default: "updated_at" });
+    expect(detail.parameters.map((param) => [param.name, param.in, param.required])).toEqual([["slug", "path", true]]);
+    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(Object.keys(detail.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+    expect(list.responses["422"].description).toContain("stock_role");
+    expect(detail.responses["404"].description).toContain("NOT_FOUND");
+
+    type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number }> };
+    const data = list.responses["200"].content["application/json"].schema.properties.data as Node;
+    expect(data.required).toEqual(["items", "total", "page", "take"]);
+    expect(data.properties?.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationWarehousePageRow" });
+    expect(data.properties?.items?.maxItems).toBe(500);
+    expect((detail.responses["200"].content["application/json"].schema.properties.data as { $ref?: string }).$ref)
+        .toBe("#/components/schemas/IntegrationWarehouse");
+
+    const schemas = doc.components.schemas as Record<string, Node>;
+    expect(Object.keys(schemas.IntegrationWarehousePageRow?.properties ?? {}).sort())
+        .toEqual(["address", "latitude", "longitude", "name", "slug", "type", "updated_at"]);
+    expect(Object.keys(schemas.IntegrationWarehouse?.properties ?? {}).sort())
+        .toEqual(["address", "created_at", "latitude", "longitude", "name", "outlets", "slug", "stock_role", "type", "updated_at"]);
+    expect(schemas.IntegrationWarehouse?.properties?.outlets?.items).toEqual({ $ref: "#/components/schemas/IntegrationWarehouseOutlet" });
+    expect(schemas.IntegrationWarehouse?.properties?.outlets?.maxItems).toBe(500);
+    expect(Object.keys(schemas.IntegrationWarehouseOutlet?.properties ?? {}).sort()).toEqual(["code", "name", "priority", "slug", "type"]);
+    for (const name of ["IntegrationWarehousePageRow", "IntegrationWarehouse", "IntegrationWarehouseOutlet"]) {
+        expect(schemas[name]?.additionalProperties, name).toBe(false);
+        expect(JSON.stringify(schemas[name])).not.toMatch(/"(id|updated_by|deleted_at)"/);
+    }
 });
 
 test("the cursor feed operation keeps its parameters and responses next to the new reads", () => {

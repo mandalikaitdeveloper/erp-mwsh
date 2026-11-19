@@ -9,6 +9,7 @@ import catalogOutletRoute from "./catalog/outlet/outlet.route.js";
 import outletStockRoute from "./outlet-stock/outlet-stock.route.js";
 import purchaseOrderRoute from "./purchase-order/purchase-order.route.js";
 import stockDocumentRoute from "./stock-document/stock-document.route.js";
+import warehouseRoute from "./warehouse/warehouse.route.js";
 
 // Rate limit per client, bukan per IP (spec D13). Dijalankan setelah auth agar identitas tersedia.
 const integrationRateLimit = rateLimiter({
@@ -30,5 +31,6 @@ integrationRoutes.route("/catalog/outlets", catalogOutletRoute);
 integrationRoutes.route("/outlets", outletStockRoute);
 integrationRoutes.route("/purchase-orders", purchaseOrderRoute);
 integrationRoutes.route("/stock-documents", stockDocumentRoute);
+integrationRoutes.route("/warehouses", warehouseRoute);
 
 export default integrationRoutes;
