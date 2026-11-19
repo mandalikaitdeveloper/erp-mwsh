@@ -214,3 +214,9 @@ Historical menu search review replies and ledger rows retain their original iden
 | L184 | 2026-11-17 | security | Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard. | session, expiry, cleanup, guard, 401, act-as, audit, compare-and-delete | active |
 | L185 | 2026-11-17 | process | Give every fix dispatch the full check set of its track, verify-greps included, not only the tests. | fix-dispatch, worker-spec, verify-greps, FA02, orchestrator, track-checks | active |
 | L186 | 2026-11-18 | frontend | Before switching the token, remove the queries the new identity cannot call; a render-time gate is too late. | resetQueries, removeQueries, skipToken, token, identity, act-as, refetch, race | active |
+| L187 | 2026-11-18 | tooling | Write a CSV BOM as the \uFEFF escape; agent edit tools normalize a raw U+FEFF and cannot fix it. | BOM, FEFF, csv, edit, write | active |
+| L188 | 2026-11-18 | docs | Disable an empty query item in a Postman example; a .min(1) query schema answers 422. | postman, query, empty, min, 422 | active |
+| L189 | 2026-11-18 | backend | Return a report total row in its own field; ResponseTableReportSchema is strict and caps rows at 50,000. | report, total_row, ResponseTableReportSchema, strict, REPORT_MAX_ROWS | active |
+| L190 | 2026-11-18 | process | Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test. | rateLimiter, 429, NODE_ENV, test, QA | active |
+| L191 | 2026-11-18 | frontend | Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04. | FA04, hook, components, cycle, print | active |
+| L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black-box, states, loading, error, ui.md | active |

@@ -24,6 +24,7 @@ import settingsRoute from "./settings/settings.route.js";
 import rmForecastRoute from "./rm/rm-forecast.route.js";
 import recipeRoute from "./recipe/recipe.route.js";
 import discontinueRoute from "./discontinue/discontinue.route.js";
+import salesAnalyticsRoute from "./sales-analytics/sales-analytics.route.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
 
 const forecastReadQuery = QueryForecastSchema.refine((query) => {
@@ -45,6 +46,7 @@ forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
 forecastRoute.route("/recipe", recipeRoute);
 forecastRoute.route("/discontinue", discontinueRoute);
+forecastRoute.route("/sales-analytics", salesAnalyticsRoute);
 forecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:adjust"),

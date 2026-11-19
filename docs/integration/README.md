@@ -65,6 +65,8 @@ Sertakan `requestId` saat Anda melapor masalah.
 Endpoint (scope `integration:catalog:read`):
 
 - `GET /catalog/finished-goods`: daftar finished goods. Endpoint ini sama dengan `GET products` di dokumen kebutuhan Ecommerce.
+- `GET /catalog/finished-goods/page`: halaman finished goods dengan filter dan total. Lihat [Halaman finished goods dengan filter](#halaman-finished-goods-dengan-filter).
+- `GET /catalog/finished-goods/filter-options`: opsi kategori dan ukuran untuk filter.
 - `GET /catalog/outlets`: daftar outlet.
 
 ### Identitas record
@@ -129,6 +131,43 @@ Lakukan full sync dan rekonsiliasi minimal satu kali setiap 24 jam.
 - **Jangan** lakukan rekonsiliasi dari hasil yang memakai `codes` atau `search`.
 - Bila run gagal di tengah, ulangi run dari awal. Jangan lakukan rekonsiliasi dengan hasil parsial.
 - Full sync juga memperbarui data turunan. Perubahan nama kategori, nama unit, dan nilai `size` **tidak** mengubah `updated_at` finished goods. Incremental sync tidak mengirim perubahan ini.
+
+### Halaman finished goods dengan filter
+
+Dua endpoint ini melayani tampilan daftar produk. Keduanya tidak menggantikan sync di atas. Scope: `integration:catalog:read`.
+
+- `GET /catalog/finished-goods/page`: satu halaman finished goods aktif dengan filter dan total.
+- `GET /catalog/finished-goods/filter-options`: kategori dan ukuran dari master ERP untuk filter.
+
+Query `page`:
+
+| Query | Aturan |
+| --- | --- |
+| `page` | Bilangan bulat mulai dari 1. Default 1. Nilai `(page - 1) * take` maksimal 2147483647. |
+| `take` | 1–500. Default 25. |
+| `search` | Teks maksimal 100 karakter. Cari di code atau nama. Huruf besar dan kecil dianggap sama. `%` dan `_` berfungsi sebagai wildcard. |
+| `category_slug` | `slug` dari `filter-options`. Slug yang tidak ada memberi hasil kosong. |
+| `size` | Ukuran dalam angka dari `filter-options`. Bilangan bulat positif. |
+| `status` | `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`, atau `NEW_LAUNCHING`. Tanpa nilai ini ERP mengirim semua status. |
+| `gender` | `WOMEN`, `MEN`, atau `UNISEX`. |
+
+- Semua filter berlaku bersamaan (AND).
+- Endpoint ini menolak `cursor`, `updated_since`, `codes`, `trash`, dan query param lain yang tidak dikenal dengan 422 `VALIDATION_ERROR`.
+- Response `data` berisi `{ items, total, page, take }`.
+- ERP hanya mengirim record aktif. Record yang dihapus tidak ada di `items` dan tidak masuk `total`. Tidak ada tombstone.
+- Urutan: `updated_at` terbaru lebih dulu, lalu `slug`.
+- Setiap item berisi `slug`, `code`, `name`, `size`, `unit`, `gender`, `is_others`, `status`, `category`, dan `deleted_at` (selalu `null`). Item tidak berisi deskripsi.
+- ERP menghitung `total` dan membaca baris dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
+- Satu response maksimal 2 MiB dengan 500 item.
+
+Response `filter-options`: `{ categories: [{ slug, name }], sizes: [number] }`.
+
+- Data berasal dari master ERP, bukan dari pemakaian. Kategori atau ukuran tanpa produk tetap muncul.
+- Kategori urut `name` lalu `slug`. Ukuran urut angka naik.
+- Maksimal 500 kategori dan 500 ukuran. Satu response maksimal 1 MiB.
+- Endpoint ini tidak punya query param.
+
+Jangan pakai dua endpoint ini untuk sync katalog atau rekonsiliasi: halaman tidak memakai watermark dan tidak mengirim tombstone.
 
 ### Kompatibilitas
 

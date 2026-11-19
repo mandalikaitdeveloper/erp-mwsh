@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
-import { ResponseIntegrationFGSchema } from "@erp/shared/integration/catalog/fg/fg.schema";
+import {
+    INTEGRATION_FG_PAGE_MAX_TAKE, ResponseIntegrationFGFilterOptionsSchema, ResponseIntegrationFGPageRowSchema,
+    ResponseIntegrationFGSchema,
+} from "@erp/shared/integration/catalog/fg/fg.schema";
+import { FG_STATUS, GENDER } from "@erp/shared/enums";
 import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog/outlet/outlet.schema";
 import {
     ResponseIntegrationOutletStockItemSchema, ResponseIntegrationOutletStockOutletSchema,
@@ -55,6 +59,21 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         unit: "Nama unit, misalnya PCS. Null bila unit tidak ada.",
         description: "Deskripsi produk. Null bila deskripsi tidak ada.",
         is_others: "Tanda Others di master finished goods ERP.",
+    },
+    IntegrationFGPageRow: {
+        ...COMMON_FIELDS,
+        code: "Kode SKU finished goods. Nilai tidak berubah.",
+        gender: "Target gender produk.",
+        status: "Status produk. Daftar halaman mengirim semua status, termasuk DISCONTINUE.",
+        size: "Ukuran produk dalam angka. Null bila ukuran tidak ada.",
+        category: "Nama kategori. Null bila kategori tidak ada.",
+        unit: "Nama unit, misalnya PCS. Null bila unit tidak ada.",
+        is_others: "Tanda Others di master finished goods ERP.",
+        deleted_at: "Selalu null. Daftar halaman hanya mengirim record aktif.",
+    },
+    IntegrationFGFilterOptions: {
+        categories: "Kategori finished goods dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug.",
+        sizes: "Ukuran finished goods dari master ERP, urut angka naik. Maksimal 500. Pakai nilai ini sebagai size.",
     },
     IntegrationOutlet: {
         ...COMMON_FIELDS,
@@ -196,6 +215,58 @@ const operation = (operationId: string, summary: string, item: string) => ({
     },
 });
 
+const FG_PAGE_PARAMETERS = [
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "take", in: "query", required: false, description: "Jumlah record per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_FG_PAGE_MAX_TAKE, default: 25 } },
+    { name: "search", in: "query", required: false, description: "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP.", schema: { type: "string", minLength: 1, maxLength: 100 } },
+    { name: "category_slug", in: "query", required: false, description: "Slug kategori dari filter-options. Slug yang tidak ada memberi hasil kosong.", schema: { type: "string", minLength: 1, maxLength: 100 } },
+    { name: "size", in: "query", required: false, description: "Ukuran produk dalam angka, dari filter-options. Ukuran yang tidak ada memberi hasil kosong.", schema: { type: "integer", minimum: 1, maximum: 2147483647 } },
+    { name: "status", in: "query", required: false, description: "Status produk. Tanpa nilai ini ERP mengirim semua status.", schema: { type: "string", enum: [...FG_STATUS] } },
+    { name: "gender", in: "query", required: false, description: "Target gender produk.", schema: { type: "string", enum: [...GENDER] } },
+];
+
+const fgPageData = {
+    type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
+    description: "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu slug. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+    properties: {
+        items: { type: "array", maxItems: INTEGRATION_FG_PAGE_MAX_TAKE, items: ref("IntegrationFGPageRow") },
+        total: { type: "integer", minimum: 0, maximum: 2147483647, description: "Jumlah semua record yang cocok dengan filter, di semua halaman." },
+        page: { type: "integer", minimum: 1, maximum: 2147483647, description: "Nomor halaman dari request." },
+        take: { type: "integer", minimum: 1, maximum: INTEGRATION_FG_PAGE_MAX_TAKE, description: "Jumlah record per halaman dari request." },
+    },
+};
+
+const fgPageOperation = {
+    operationId: "listCatalogFinishedGoodsPage",
+    summary: "Halaman finished goods dengan filter",
+    description: "Halaman finished goods aktif untuk tampilan daftar. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:catalog:read. Pakai GET /catalog/finished-goods untuk sync data lengkap.",
+    tags: ["catalog"],
+    parameters: FG_PAGE_PARAMETERS,
+    responses: {
+        "200": successResponse(fgPageData),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details."),
+        "429": ERROR_429,
+    },
+};
+
+const fgFilterOptionsOperation = {
+    operationId: "listCatalogFinishedGoodsFilterOptions",
+    summary: "Opsi filter finished goods",
+    description: "Kategori dan ukuran dari master finished goods ERP untuk filter daftar. Endpoint ini butuh scope integration:catalog:read. Endpoint ini tidak punya query param.",
+    tags: ["catalog"],
+    parameters: [],
+    responses: {
+        "200": successResponse(ref("IntegrationFGFilterOptions")),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "429": ERROR_429,
+    },
+};
+
 const OUTLET_STOCK_PARAMETERS = [
     { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
     { name: "fg_codes", in: "query", required: false, description: "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.", schema: { type: "string", maxLength: 1900 } },
@@ -317,6 +388,8 @@ export const buildIntegrationOpenApi = () => ({
     security: [{ apiKey: [] }],
     paths: {
         "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG") },
+        "/catalog/finished-goods/page": { get: fgPageOperation },
+        "/catalog/finished-goods/filter-options": { get: fgFilterOptionsOperation },
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
         "/outlets/{code}/stock": { get: outletStockOperation },
         "/purchase-orders": { get: listPurchaseOrdersOperation },
@@ -327,6 +400,8 @@ export const buildIntegrationOpenApi = () => ({
         securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "erp_<prefix>_<secret>" } },
         schemas: {
             IntegrationFG: withFieldDescriptions("IntegrationFG", toSchema(ResponseIntegrationFGSchema)),
+            IntegrationFGPageRow: withFieldDescriptions("IntegrationFGPageRow", toSchema(ResponseIntegrationFGPageRowSchema)),
+            IntegrationFGFilterOptions: withFieldDescriptions("IntegrationFGFilterOptions", toSchema(ResponseIntegrationFGFilterOptionsSchema)),
             IntegrationOutlet: withFieldDescriptions("IntegrationOutlet", toSchema(ResponseIntegrationOutletSchema)),
             IntegrationOutletStockOutlet: withFieldDescriptions("IntegrationOutletStockOutlet", toSchema(ResponseIntegrationOutletStockOutletSchema)),
             IntegrationOutletStockItem: withFieldDescriptions("IntegrationOutletStockItem", toSchema(ResponseIntegrationOutletStockItemSchema)),

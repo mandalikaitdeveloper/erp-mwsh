@@ -188,6 +188,305 @@
         }
       }
     },
+    "/catalog/finished-goods/page": {
+      "get": {
+        "operationId": "listCatalogFinishedGoodsPage",
+        "summary": "Halaman finished goods dengan filter",
+        "description": "Halaman finished goods aktif untuk tampilan daftar. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:catalog:read. Pakai GET /catalog/finished-goods untuk sync data lengkap.",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah record per halaman.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "category_slug",
+            "in": "query",
+            "required": false,
+            "description": "Slug kategori dari filter-options. Slug yang tidak ada memberi hasil kosong.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Ukuran produk dalam angka, dari filter-options. Ukuran yang tidak ada memberi hasil kosong.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status produk. Tanpa nilai ini ERP mengirim semua status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "FAVOURITE",
+                "DISCONTINUE",
+                "NEW_LAUNCHING"
+              ]
+            }
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": false,
+            "description": "Target gender produk.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WOMEN",
+                "MEN",
+                "UNISEX"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "take"
+                      ],
+                      "description": "Satu halaman finished goods aktif, urut updated_at terbaru lebih dulu, lalu slug. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "$ref": "#/components/schemas/IntegrationFGPageRow"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647,
+                          "description": "Jumlah semua record yang cocok dengan filter, di semua halaman."
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "description": "Nomor halaman dari request."
+                        },
+                        "take": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 500,
+                          "description": "Jumlah record per halaman dari request."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/finished-goods/filter-options": {
+      "get": {
+        "operationId": "listCatalogFinishedGoodsFilterOptions",
+        "summary": "Opsi filter finished goods",
+        "description": "Kategori dan ukuran dari master finished goods ERP untuk filter daftar. Endpoint ini butuh scope integration:catalog:read. Endpoint ini tidak punya query param.",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IntegrationFGFilterOptions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/outlets": {
       "get": {
         "operationId": "listCatalogOutlets",
@@ -1092,6 +1391,135 @@
           "created_at",
           "updated_at",
           "deleted_at"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationFGPageRow": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil dari record. Pakai sebagai kunci upsert. Nilai tidak berubah bila nama berubah."
+          },
+          "code": {
+            "type": "string",
+            "description": "Kode SKU finished goods. Nilai tidak berubah."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama record."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ukuran produk dalam angka. Null bila ukuran tidak ada."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nama unit, misalnya PCS. Null bila unit tidak ada."
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "WOMEN",
+              "MEN",
+              "UNISEX"
+            ],
+            "description": "Target gender produk."
+          },
+          "is_others": {
+            "type": "boolean",
+            "description": "Tanda Others di master finished goods ERP."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "FAVOURITE",
+              "DISCONTINUE",
+              "NEW_LAUNCHING"
+            ],
+            "description": "Status produk. Daftar halaman mengirim semua status, termasuk DISCONTINUE."
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nama kategori. Null bila kategori tidak ada."
+          },
+          "deleted_at": {
+            "type": "null",
+            "description": "Selalu null. Daftar halaman hanya mengirim record aktif."
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "name",
+          "size",
+          "unit",
+          "gender",
+          "is_others",
+          "status",
+          "category",
+          "deleted_at"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationFGFilterOptions": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              },
+              "required": [
+                "slug",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Kategori finished goods dari master ERP, urut name lalu slug. Maksimal 500. Pakai slug sebagai nilai category_slug."
+          },
+          "sizes": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            },
+            "description": "Ukuran finished goods dari master ERP, urut angka naik. Maksimal 500. Pakai nilai ini sebagai size."
+          }
+        },
+        "required": [
+          "categories",
+          "sizes"
         ],
         "additionalProperties": false
       },
