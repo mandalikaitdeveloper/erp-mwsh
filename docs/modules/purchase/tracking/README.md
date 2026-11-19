@@ -83,7 +83,7 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR14 | Use Waiting, In Production and Ready to Ship for supplier production in all PO categories. | User Q7 |
 | BR15 | Allow shipment confirmation for ready stock without a production update. | User Q7 |
 | BR16 | Record the actual shipped quantity above net ordered quantity when Purchasing supplies a reason. | User Q8 |
-| BR17 | Show the excess shipped quantity as a discrepancy. | User Q8 |
+| BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. | User Q8; user QA Q7 (2026-11-20) |
 | BR18 | Show all ordered and partially received POs by default. | User Q9; PO lifecycle, `apps/api/prisma/schema.prisma:51` |
 | BR19 | Keep completed and cancelled POs available in tracking history. | User Q9 |
 | BR20 | Require a reason when authorized Purchasing staff correct tracking on a completed PO. | User Q10 |
@@ -144,8 +144,9 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | AC40 | BR28 | Given 1,000 net ordered and 600 shipped, when tracking opens, then it shows 400 remaining to ship. | [PO detail](ui.md#po-tracking-detail) |
 | AC41 | BR29 | Given a supplier reports a delay, when Purchasing records a revised production date and blocker, then the item shows both. | [PO detail](ui.md#po-tracking-detail) |
 | AC42 | BR30 | Given a carrier confirms a shipment, when Purchasing records the transport method, confirmation date and reference, then the shipment shows those values. | [Shipment](ui.md#shipment-page) |
+| AC43 | BR17 | Given a PO with 1,000 shipped is cancelled, when tracking opens, then the item and unit totals show 0 excess shipped and no follow-up. | [PO detail](ui.md#po-tracking-detail) |
 
-QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the Full tier QA report rule in `docs/qa/README.md:7`.
+QA scope: black box AC1–AC43, white box BR1–BR30 and abuse cases. Apply the Full tier QA report rule in `docs/qa/README.md:7`.
 
 ## Abuse cases
 
@@ -175,7 +176,7 @@ QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the 
 | C10 | Non-functional, privacy, compliance | Clear. Q4, Q6, Q10 and Q13 confirm restricted access, audit history and deferred export. Use bounded lists (D10) and preserve records. |
 | C11 | Impact on modules and the contract | Clear. PO Item and QC coverage are input sources per Q2 and Q3. Forecast RM uses the same coverage today. |
 | C12 | Terminology | Clear. The user request names Purchase Order Tracking. Q3 separates actual arrival and physical receipt. |
-| C13 | Completion signal | Clear. Verify AC1–AC42 and the abuse cases in branch QA per `docs/qa/README.md:7`. |
+| C13 | Completion signal | Clear. Verify AC1–AC43 and the abuse cases in branch QA per `docs/qa/README.md:7`. |
 
 ## Clarifications
 
@@ -199,6 +200,11 @@ QA scope: black box AC1–AC42, white box BR1–BR30 and abuse cases. Apply the 
 - Q13 → Defer CSV export in the first release.
 - Q14 → Include old completed and cancelled POs. Mark unavailable tracking data.
 - Design → Use one paged list report with Active and History tabs and one detail per PO. Use a page for a shipment edit with line items.
+
+### Session 2026-11-20 (QA)
+
+- QA Q7 → A cancelled PO shows no excess shipped quantity. Cancellation sets the net ordered quantity to 0, so every shipped piece looked like excess. Shipped, remaining and net quantities stay as recorded.
+- QA Q6 → A list load failure after a filter or search change keeps the page and shows the error inside the list. The first load failure keeps the route error.
 
 ## SOP decisions
 
