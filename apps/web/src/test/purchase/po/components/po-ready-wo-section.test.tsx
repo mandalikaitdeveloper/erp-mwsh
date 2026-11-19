@@ -18,9 +18,9 @@ vi.mock("@/features/purchase/po/candidates/use.candidates", () => ({
     useReadyWorkOrders: (query: unknown) => { readyMock(query); return { ...readyState, refetch: refetchMock }; },
 }));
 vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({
-    RmSupplierCompareDialog: (props: { open: boolean; refreshing?: boolean; rmSlug: string | null; scope?: string; workOrderId?: number; workOrderVersion?: number; defaultQty: number; remainingQty?: number; month?: number; year?: number; onAdded?: (po: unknown) => void }) =>
+    RmSupplierCompareDialog: (props: { open: boolean; canDraft?: boolean; refreshing?: boolean; rmSlug: string | null; scope?: string; workOrderId?: number; workOrderVersion?: number; defaultQty: number; remainingQty?: number; month?: number; year?: number; onAdded?: (po: unknown) => void }) =>
         props.open ? (
-            <div role="dialog" aria-label="Bandingkan Supplier" data-props={JSON.stringify({ refreshing: props.refreshing, rm: props.rmSlug, scope: props.scope, wo: props.workOrderId, version: props.workOrderVersion, qty: props.defaultQty, remaining: props.remainingQty, month: props.month, year: props.year })}>
+            <div role="dialog" aria-label="Bandingkan Supplier" data-props={JSON.stringify({ canDraft: props.canDraft, refreshing: props.refreshing, rm: props.rmSlug, scope: props.scope, wo: props.workOrderId, version: props.workOrderVersion, qty: props.defaultQty, remaining: props.remainingQty, month: props.month, year: props.year })}>
                 <button onClick={() => props.onAdded?.({ slug: "po-new", category: props.scope })}>Tambahkan stub</button>
             </div>
         ) : null,
@@ -195,12 +195,38 @@ describe("allocation conflict: the choice follows the refreshed row", () => {
     });
 });
 
+describe("a settled page that is empty must not strand the buyer (G)", () => {
+    test("an out-of-range page keeps the pager, says the page is empty, and Sebelumnya goes back inside the range", () => {
+        readyState = { data: page([], { total: 30, page: 5 }), isLoading: false, isError: false };
+        renderSection({ wo_page: 5 });
+        expect(screen.getByText("Tidak ada WO pada halaman ini")).toBeDefined();
+        expect(screen.queryByText("Belum ada WO siap dibeli pada periode ini")).toBeNull();
+        expect(screen.getByText("Halaman 5 dari 2")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
+        expect(patch).toHaveBeenLastCalledWith({ wo_page: 2 });
+    });
+
+    test("an empty list on a page after page 1 (the last WO was allocated) still has a way back", () => {
+        readyState = { data: page([], { total: 0, page: 3 }), isLoading: false, isError: false };
+        renderSection({ wo_page: 3 });
+        expect(screen.getByText("Belum ada WO siap dibeli pada periode ini")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
+        expect(patch).toHaveBeenLastCalledWith({ wo_page: 1 });
+    });
+
+    test("an empty first page needs no pager", () => {
+        readyState = { data: page([], { total: 0, page: 1 }), isLoading: false, isError: false };
+        renderSection();
+        expect(screen.queryByRole("button", { name: "Sebelumnya" })).toBeNull();
+    });
+});
+
 describe("hand-off to a persisted draft (AC1, AC3)", () => {
     test("Pilih supplier opens the comparison with the WO identity, remaining quantity and period", () => {
         renderSection();
         fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
         const dialog = screen.getByRole("dialog", { name: "Bandingkan Supplier" });
-        expect(JSON.parse(dialog.getAttribute("data-props") ?? "{}")).toEqual({
+        expect(JSON.parse(dialog.getAttribute("data-props") ?? "{}")).toMatchObject({
             rm: "kertas", scope: "LOCAL", wo: 7, version: 3, qty: 80, remaining: 80, month: 11, year: 2026,
         });
     });
@@ -212,10 +238,23 @@ describe("hand-off to a persisted draft (AC1, AC3)", () => {
         expect(draftReady).toHaveBeenCalledWith({ slug: "po-new", category: "LOCAL" });
     });
 
-    test("no draft capability means no Pilih supplier button for that category", () => {
-        heldPermissions.delete(PERMISSIONS.purchase.localWrite);
+    test("a reader may compare suppliers; only the draft capability of the row's category lets the dialog add (G)", () => {
+        readyState = { data: page([wo(), wo({ rm_slug: "bergamot", rm_name: "Bergamot", category: "IMPORT", work_order_id: 8 })]), isLoading: false, isError: false };
+        heldPermissions.add("purchase:po:import:read");
+        renderSection();
+        const buttons = screen.getAllByRole("button", { name: "Pilih supplier" });
+        expect(buttons).toHaveLength(2);
+        fireEvent.click(buttons[1]!);
+        expect(JSON.parse(screen.getByRole("dialog", { name: "Bandingkan Supplier" }).getAttribute("data-props") ?? "{}")).toMatchObject({ scope: "IMPORT", canDraft: false });
+        cleanup();
+        renderSection();
+        fireEvent.click(screen.getAllByRole("button", { name: "Pilih supplier" })[0]!);
+        expect(JSON.parse(screen.getByRole("dialog", { name: "Bandingkan Supplier" }).getAttribute("data-props") ?? "{}")).toMatchObject({ scope: "LOCAL", canDraft: true });
+    });
+
+    test("a row of a category the reader cannot read offers no comparison", () => {
+        readyState = { data: page([wo({ category: "IMPORT" })]), isLoading: false, isError: false };
         renderSection();
         expect(screen.queryByRole("button", { name: "Pilih supplier" })).toBeNull();
-        expect(screen.getByRole("cell", { name: /Kertas/ })).toBeDefined();
     });
 });
