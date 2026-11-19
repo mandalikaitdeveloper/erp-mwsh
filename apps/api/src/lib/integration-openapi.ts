@@ -309,7 +309,7 @@ const fgFilterOptionsOperation = {
 const WAREHOUSE_PAGE_PARAMETERS = [
     { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah gudang per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, default: 25 } },
-    { name: "search", in: "query", required: false, description: "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
+    { name: "search", in: "query", required: false, description: "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
     { name: "type", in: "query", required: false, description: "Tipe gudang. Gudang dengan dua tipe muncul di kedua tipe.", schema: { type: "string", enum: [...WAREHOUSE_TYPE] } },
     { name: "sortBy", in: "query", required: false, description: "Kolom urut. Gudang dengan nilai sama diurut slug naik.", schema: { type: "string", enum: [...WAREHOUSE_SORT_KEYS], default: "updated_at" } },
     { name: "sortOrder", in: "query", required: false, description: "Arah urut.", schema: { type: "string", enum: ["asc", "desc"], default: "desc" } },

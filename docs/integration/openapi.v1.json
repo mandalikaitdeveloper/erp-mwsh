@@ -1309,7 +1309,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Nilai kosong berarti tanpa pencarian.",
+            "description": "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.",
             "schema": {
               "type": "string",
               "maxLength": 100

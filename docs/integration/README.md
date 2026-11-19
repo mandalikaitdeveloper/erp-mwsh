@@ -336,7 +336,7 @@ Query key: `page`, `take`, `search`, `type`, `sortBy`, `sortOrder`. Query key la
 
 - `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
 - `take`: 1–500 (default 25).
-- `search`: maksimal 100 karakter. ERP mencari teks di `name`. Huruf besar dan huruf kecil dianggap sama.
+- `search`: maksimal 100 karakter. ERP mencari teks di `name`. Huruf besar dan huruf kecil dianggap sama. Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods.
 - `type`: `FINISH_GOODS` atau `RAW_MATERIAL`. Satu gudang dapat punya dua tipe. Gudang itu muncul di kedua filter.
 - `sortBy`: `name`, `created_at`, atau `updated_at` (default `updated_at`). `sortOrder`: `asc` atau `desc` (default `desc`).
 - Gudang dengan nilai urut yang sama diurut `slug` naik. Urutan ini tetap stabil antar halaman.
