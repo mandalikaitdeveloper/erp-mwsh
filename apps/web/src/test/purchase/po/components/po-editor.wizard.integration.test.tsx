@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+// Integration proof of the wizard (FQ03): this file mocks the SERVICES below the hooks on purpose, so the real editor hooks,
+// the real line editors and the real form run, and what reaches the service is the payload and version the server would see.
+// Pure pieces of the wizard (steps, diff, summary, chrome, page) have component and logic tests with their own boundaries.
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

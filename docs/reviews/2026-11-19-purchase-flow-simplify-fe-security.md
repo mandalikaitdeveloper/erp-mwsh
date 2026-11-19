@@ -39,3 +39,11 @@ Re-checked against the same checklist after the fixes:
 - Rendering, tokens, redirects, env, dependencies: unchanged. No new package, no `VITE_*`, no Web Storage, no `dangerouslySetInnerHTML`.
 
 Findings: none. Open after merge: the policy and ready-WO routes against the real BE routes (O7).
+
+## Correction round 2
+
+- Authorization (FS01): `/system-settings` moved from a folder route to the flat file `apps/web/src/app/(application)/system-settings.tsx`. The path, `beforeLoad`, and permission (`system:settings:manage`) are unchanged; the guard test imports the new file.
+- Client trust (FS09, FS10): after an allocation conflict, a failed reload of the WO row keeps the confirmation blocked and offers a retry; a failed quote reload shows the quote error state with no rows to confirm. No authority field is sent. Charge `treatment` is read only as a review value; it is never sent as authority.
+- Rendering and errors: the review rows render entered values as text. No new `dangerouslySetInnerHTML`, token storage, redirect, env value, or dependency.
+
+Findings: none.

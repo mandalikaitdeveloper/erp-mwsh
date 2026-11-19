@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
+import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
 
 const feedMock = vi.fn();
 const linesFeedMock = vi.fn();
@@ -13,10 +14,10 @@ const patchSearchMock = vi.fn();
 const navigateMock = vi.fn();
 const heldPermissions = new Set<string>();
 
-vi.mock("@/features/purchase/po/po.service", () => ({
-    list: vi.fn(), listLines: vi.fn(), prodevSources: vi.fn().mockResolvedValue({ items: [] }),
+// FQ03: the page is tested against its feature hooks, not the services or the API client below them.
+vi.mock("@/features/purchase/po/use.po-supplier-options", () => ({
+    usePurchaseOrderSupplierOptions: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
-vi.mock("@/lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/api")>(), apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
     Link: (props: { children?: ReactNode; href?: string; to?: string }) => <a href={props.href ?? `/${props.to ?? ""}`}>{props.children}</a>,
     useNavigate: () => navigateMock,
@@ -44,6 +45,7 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
                 fetchNextPage: fetchNextPageMock, refetch: vi.fn(),
             };
         },
+        usePurchaseOrderProdevSources: () => new Map(),
         usePurchaseOrderLinesInfinite: (query: unknown) => {
             linesFeedMock(query);
             return {
@@ -81,11 +83,11 @@ function renderList(search: Record<string, unknown> = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
         <QueryClientProvider client={qc}>
-            <PurchaseOrderListPage search={search as never} onPatchSearch={patchSearchMock} />
+            <PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(search)} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
     return { ...view, rerenderWith: (next: Record<string, unknown>) => view.rerender(
-        <QueryClientProvider client={qc}><PurchaseOrderListPage search={next as never} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
+        <QueryClientProvider client={qc}><PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(next)} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
     ) };
 }
 

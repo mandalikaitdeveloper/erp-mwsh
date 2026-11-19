@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { PERMISSIONS } from "@/shared/permissions";
+import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
 
 const readyMock = vi.fn();
 const refetchMock = vi.fn();
@@ -36,7 +37,8 @@ const page = (items: unknown[], over: Record<string, unknown> = {}) => ({ items,
 
 const patch = vi.fn();
 const draftReady = vi.fn();
-const renderSection = (search: Record<string, unknown> = {}) => render(<ReadyWorkOrderSection search={search as never} onPatch={patch} onDraftReady={draftReady} />);
+const parseSearch = (search: Record<string, unknown> = {}) => PurchaseOrderListSearchSchema.parse(search);
+const renderSection = (search: Record<string, unknown> = {}) => render(<ReadyWorkOrderSection search={parseSearch(search)} onPatch={patch} onDraftReady={draftReady} />);
 
 beforeEach(() => {
     for (const mock of [readyMock, refetchMock, patch, draftReady]) mock.mockReset();
@@ -134,7 +136,7 @@ describe("WO paging on the server", () => {
 });
 
 describe("WO search follows the URL (Back button)", () => {
-    const ui = (search: Record<string, unknown>) => <ReadyWorkOrderSection search={search as never} onPatch={patch} onDraftReady={draftReady} />;
+    const ui = (search: Record<string, unknown>) => <ReadyWorkOrderSection search={parseSearch(search)} onPatch={patch} onDraftReady={draftReady} />;
 
     test("an external URL value replaces the text, also while a typed edit waits for its debounce, and the stale edit is not written back", () => {
         vi.useFakeTimers();
@@ -170,7 +172,7 @@ describe("allocation conflict: the choice follows the refreshed row", () => {
         const view = renderSection();
         fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
         readyState = { data: page([wo({ remaining_qty: 30, work_order_version: 4 })]), isLoading: false, isError: false, isFetching: true };
-        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        view.rerender(<ReadyWorkOrderSection search={parseSearch()} onPatch={patch} onDraftReady={draftReady} />);
         const props = JSON.parse(screen.getByRole("dialog", { name: "Bandingkan Supplier" }).getAttribute("data-props") ?? "{}");
         expect(props).toMatchObject({ remaining: 30, version: 4, qty: 30, refreshing: true });
     });
@@ -179,7 +181,7 @@ describe("allocation conflict: the choice follows the refreshed row", () => {
         const view = renderSection();
         fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
         readyState = { data: page([]), isLoading: false, isError: false, isFetching: false };
-        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        view.rerender(<ReadyWorkOrderSection search={parseSearch()} onPatch={patch} onDraftReady={draftReady} />);
         expect(screen.queryByRole("dialog", { name: "Bandingkan Supplier" })).toBeNull();
         expect(screen.getByText("WO ini tidak lagi tersedia untuk dibeli. Pilih WO lain.")).toBeDefined();
     });
@@ -188,7 +190,7 @@ describe("allocation conflict: the choice follows the refreshed row", () => {
         const view = renderSection();
         fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
         readyState = { data: page([]), isLoading: false, isError: false, isFetching: true };
-        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        view.rerender(<ReadyWorkOrderSection search={parseSearch()} onPatch={patch} onDraftReady={draftReady} />);
         expect(screen.queryByText(/tidak lagi tersedia/)).toBeNull();
     });
 });
