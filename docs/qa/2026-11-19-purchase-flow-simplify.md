@@ -3,7 +3,7 @@
 Date: 2026-11-19 · Branch: `feature/purchase-flow-simplify`
 Plan: [Purchase flow](../plans/2026-11-19-purchase-flow-simplify.md)
 Modules: [Purchase flow requirements](../modules/purchase/flow-simplify/README.md)
-Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 source: `4ed5c687d` · T26 footer source: `6fd85366e`
+Application code retested: `830b3530408342762bd13a5185861995aec3b2d9` · T25 source: `4ed5c687d` · T26 footer source: `6fd85366e` · T27 footer inset: `39a4be5f5`
 Previous retest: `a9c9f7bb1e4a3ceef09d76ed533843089a15e7a9` · Report checkpoint: `6fbaef66a`
 Previous application checkpoint: `81e675d8a08a862253bd2448783ebb429384e130` · FE correction: `a658bf7a0`
 Team mode: solo · QA holder: Codex, dispatched QA session for Mikael
@@ -11,7 +11,7 @@ Result: PENDING · Sign-off: pending
 
 Q1 remains PASS. T25 browser retesting closes Q2 and Q3 on the integrated branch.
 Desktop sticky alignment, all available mobile anchors, and mobile wizard overflow checks pass. User black-box sign-off remains pending.
-T26 closes Q4: the wizard footer stays inside the form width. Q5 (low) stays open; see Findings.
+T26 closes Q4: the wizard footer stays inside the form width. T27 closes Q5: no content shows below the stuck footer.
 T19–T21 produced this report and the T25 retest below. Independent QA evidence review, user sign-off, and branch closure remain with the coordinator.
 Initial task: `task_94ab69e39d56` · Dispatch: `ctx_c9497062d984`.
 Retest task: `task_5a5c844bf6ec` · Dispatch: `ctx_18f5bd83aa01`.
@@ -232,6 +232,7 @@ The round-4 low note requested a mobile anchor-clearance check. Q2 retains the h
 Round 5 approved T25 source `4ed5c687d`; integrated merge `830b35304` is retested below.
 Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r5.md`. Browser evidence closes its requested geometry checks.
 Round 6 approved T26 at `69cdb9700` with two low notes. Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r6.md`.
+Round 7 (Codex `gpt-6-luna`) approved T27 and T28 at `a8d52d7cb` with one low note. Record: `docs/reviews/2026-11-19-purchase-flow-simplify-code-branch-r7.md`.
 
 ## Findings
 
@@ -241,7 +242,7 @@ Round 6 approved T26 at `69cdb9700` with two low notes. Record: `docs/reviews/20
 | Q2 | medium | BB37 / WB32 | Mobile section-anchor targets land beneath the sticky PO detail header. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
 | Q3 | medium | BB38 / WB33 | Wizard summary expands the mobile document to 469px at requested width 390px. | FE | fixed by T25 in `4ed5c687d`; integrated native retest PASS |
 | Q4 | medium | BB38 / report after T25 (reporter not recorded) | The wizard footer used negative side margins, so its right edge and the Lanjut button were clipped. | FE | fixed by T26 in `6fd85366e`; screenshot retest PASS |
-| Q5 | low | T26 screenshot | Sticky footer stops at the scroll container padding. Form content shows in the 16px (mobile) or 24px (desktop) strip below it. Existed before T26. | FE | open; fix candidate `-bottom-4 md:-bottom-6` on the footer |
+| Q5 | low | T26 screenshot | Sticky footer stops at the scroll container padding. Form content shows in the 16px (mobile) or 24px (desktop) strip below it. Existed before T26. | FE | fixed by T27 in `39a4be5f5`; browser retest PASS |
 
 ### Q1 original reproduction and impact — historical failure
 
@@ -526,6 +527,28 @@ The development-tools launcher overlaps the right corner of Lanjut on desktop. I
 Both screenshots show a strip below the footer where form content scrolls (Q5, low).
 No save action ran in this check.
 
+## T27 wizard footer inset check — 2026-11-19
+
+Application HEAD: `a1850465f`. Local synthetic app: web `127.0.0.1:3331`, API `127.0.0.1:3330`, DB `flamboyan_purchase_flow_qa`, Redis 15.
+Browser: Orca embedded Chromium, new page `b8013d05-0901-42da-9ed7-9549593c3723`, synthetic buyer session.
+Page: draft `po-2be8b520-b90`, step `material`. Native wheel input only; no DOM style override. No save action ran.
+The shorter viewport makes the footer stick mid-scroll. A case scrolled to the end does not prove the inset.
+
+| Viewport | Main scrollTop / max | Footer bottom | Main bottom | Gap | Document client/scroll width | Result | Evidence |
+|---|---:|---:|---:|---:|---|---|---|
+| 1368 × 600 | 120 / 327 | 600 | 600 | 0 | 1368 / 1368 | PASS | `t27-after-mid-desktop` |
+| 390 × 600 | 120 / 376 | 600 | 600 | 0 | 390 / 390 | PASS | `t27-after-mid-mobile` |
+| 1368 × 900 | 27 / 27 (end) | 900 | 900 | 0 | 1368 / 1368 | PASS | `t27-after-desktop` |
+| 390 × 844 | 132 / 132 (end) | 844 | 844 | 0 | 390 / 390 | PASS | `t27-after-mobile` |
+
+Kembali and Lanjut stay inside the viewport in every case. Evidence files are under `/tmp/purchase-flow-execute/finish/browser/`, each with JSON and PNG.
+Before T27, the T25 mobile retest measured footer bottom 828 at viewport height 844 (gap 16px), and the T26 desktop screenshot shows a 24px strip.
+
+## T28 main-inherited web tests — 2026-11-19
+
+Seven web tests failed on `origin/main` `79c87c4f7` and on the merged branch. T28 (`a1850465f`) adds docs copy for two integration endpoints and updates three tests.
+Coordinator rerun at `a8d52d7cb`: web logic 3,002 of 3,002 and UI 2,097 of 2,097 pass. This is outside the Purchase acceptance scope.
+
 ## Self-review and hand-off
 
 - [x] AC1–AC34 retain acceptance evidence; original numeric and browser limitations remain explicit.
@@ -535,7 +558,7 @@ No save action ran in this check.
 - [x] Every available draft and issued mobile anchor clears the sticky header.
 - [x] Fresh mobile wizard document width stays 390px; stepper scroll remains internal; footer controls remain usable.
 - [x] Q2 and Q3 are closed by integrated browser evidence. No high or medium finding remains open.
-- [x] Q4 is closed by T26 screenshots. Q5 is low and open.
+- [x] Q4 is closed by T26 screenshots. Q5 is closed by T27 browser measurements.
 - [x] No business API write was observed during armed checks. All three retained PO status/version pairs remain unchanged.
 - [x] Evidence distinguishes historical failures, current browser checks, integrated suites, and mocked frontend suites.
 - [ ] User black-box sign-off received.

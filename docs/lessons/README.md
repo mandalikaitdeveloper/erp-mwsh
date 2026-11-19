@@ -221,3 +221,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L191 | 2026-11-18 | frontend | Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04. | FA04, hook, components, cycle, print | active |
 | L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black-box, states, loading, error, ui.md | active |
 | L193 | 2026-11-19 | review | Redirect every reviewer run to its output file before you record the verdict. | review, agy, output, transcript, verdict | active |
+| L194 | 2026-11-19 | process | After an OpenAPI or permission key change, run the web logic and UI suites before merge. | openapi, permission, drp, integration-docs, web, main, red | active |
