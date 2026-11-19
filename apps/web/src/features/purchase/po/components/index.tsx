@@ -11,7 +11,6 @@ import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type 
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
-import { PurchaseOrderEditorDrawer } from "./form/po-editor-drawer";
 import { ReadyWorkOrderSection } from "../candidates/components/ready-work-order-section";
 import {
     DropdownMenu,
@@ -29,7 +28,7 @@ import {
     purchaseOrderTabPatch,
     type PurchaseOrderListTab,
 } from "../po-list-tabs";
-import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
+import { poPermission, type PurchaseOrderCategory } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
@@ -116,7 +115,6 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
     const itemView = lineStatus !== null && viewMode === "item";
-    const [createOpen, setCreateOpen] = useState(false);
     const manualCategory = (category !== undefined && draftCategories.some((option) => option.value === category)
         ? category
         : draftCategories[0]?.value);
@@ -144,7 +142,11 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         patchSearch({ ...purchaseOrderTabPatch("draft-wo"), wo_page: undefined });
     };
 
-    const openDraft = (po: ResponsePurchaseOrderDTO) => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } });
+    // A WO is saved as a draft before this point, so the wizard always opens a persisted draft with its current version.
+    const openDraft = (po: ResponsePurchaseOrderDTO) => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug } });
+    const createManual = () => {
+        if (manualCategory !== undefined) void navigate({ to: "/purchase/po/new", search: { category: manualCategory } });
+    };
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
 
     return (
@@ -175,7 +177,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                             }}
                         >
                             <DropdownMenuItem onSelect={() => { menuTarget.current = READY_SECTION_ID; }}>Buat PO dari WO</DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setCreateOpen(true)}>Buat PO Manual</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
@@ -231,14 +233,6 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                 </Card>
             )}
 
-            {manualCategory !== undefined && (
-                <PurchaseOrderEditorDrawer
-                    open={createOpen}
-                    onOpenChange={setCreateOpen}
-                    category={manualCategory}
-                    onSaved={(po) => void navigate({ to: purchaseOrderDraftRoute[po.category] })}
-                />
-            )}
         </div>
     );
 }

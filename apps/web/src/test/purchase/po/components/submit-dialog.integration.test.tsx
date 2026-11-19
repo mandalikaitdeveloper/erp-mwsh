@@ -11,13 +11,13 @@ import type { PermissionKey } from "@/shared/permissions";
 
 const submitMock = vi.fn();
 const detailMock = vi.fn();
-const settingsMock = vi.fn();
+const policyMock = vi.fn();
 const held = vi.hoisted(() => ({ keys: new Set<string>() }));
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     submitPurchaseOrder: (...args: unknown[]) => submitMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
-    getPurchaseSettings: (...args: unknown[]) => settingsMock(...args),
+    getApprovalPolicy: (...args: unknown[]) => policyMock(...args),
 }));
 vi.mock("@/features/auth/use.permissions", () => {
     const has = (key: PermissionKey) => held.keys.has(key);
@@ -50,9 +50,9 @@ function renderDialog(po = draft()) {
 beforeEach(() => {
     submitMock.mockReset();
     detailMock.mockReset();
-    settingsMock.mockReset();
+    policyMock.mockReset();
     held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
-    settingsMock.mockResolvedValue({ po_approval_enabled: false });
+    policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "inherited:disabled" });
 });
 
 // FS10, AC18: the key lives per dialog open and per payload, read from the service calls (s3-F3).

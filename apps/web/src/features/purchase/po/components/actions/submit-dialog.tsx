@@ -6,7 +6,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { useActionPurchaseOrder, useDecisionIdempotencyKey, usePurchaseSettings } from "../../use.po";
+import { useActionPurchaseOrder, useDecisionIdempotencyKey, usePurchaseApprovalPolicy } from "../../use.po";
+import { isApprovalPolicyConflict } from "../../po-approval-policy";
 import { poPermission } from "../../po-permissions";
 import { buildSubmitChecklist, incompleteKeyMessage, parseIncompleteKeys } from "../../po-incomplete";
 import { PoConflictNotice } from "../form/po-conflict-notice";
@@ -27,31 +28,56 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const decisionKey = useDecisionIdempotencyKey(open);
     const { has } = usePermissions();
     const canPublish = has(poPermission(po.category, "publish"));
-    // Submit or publish depends on the server mode: the fallback only draws the dialog, it never decides the action (s2-F4).
-    // The dialog opens only for a user who can order this PO, so the read permission is implied.
-    const settings = usePurchaseSettings(true);
-    const { poApprovalEnabled } = settings;
+    // Submit or publish depends on the saved policy. The buyer confirms one policy revision: the one on screen when the dialog
+    // opened. If the mode changes meanwhile, the server rejects that confirmation (BR19); the dialog then shows the
+    // refreshed action and the buyer confirms it again, so an old confirmation never has an effect.
+    const policyQuery = usePurchaseApprovalPolicy(open);
+    const current = policyQuery.policy;
+    const [confirmed, setConfirmed] = useState<{ enabled: boolean; revision: string } | null>(null);
+    const [rejectedRevision, setRejectedRevision] = useState<string | null>(null);
+    const [modeChanged, setModeChanged] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [serverMissing, setServerMissing] = useState<string[] | null>(null);
     useEffect(() => {
-        if (open) {
-            setErrorMessage(null);
-            setServerMissing(null);
+        if (!open) {
+            setConfirmed(null);
+            setRejectedRevision(null);
+            setModeChanged(false);
+            return;
         }
+        setErrorMessage(null);
+        setServerMissing(null);
     }, [open, po.slug, po.version]);
+    useEffect(() => {
+        if (!open || confirmed !== null || current === undefined || policyQuery.isFetching) return;
+        if (rejectedRevision !== null && current.revision === rejectedRevision) return;
+        setConfirmed({ enabled: current.po_approval_enabled, revision: current.revision });
+        setRejectedRevision(null);
+    }, [open, confirmed, current, policyQuery.isFetching, rejectedRevision]);
 
-    const publishing = !poApprovalEnabled;
+    const policyReady = confirmed !== null;
+    const publishing = confirmed !== null && !confirmed.enabled;
     const missing = serverMissing ?? po.completeness_missing ?? [];
     const checklist = buildSubmitChecklist(missing);
     const complete = missing.length === 0;
     // Hotfix 2026-11-04 (user decision): an unset destination warehouse no longer blocks submit.
-    // Flag off: a Role with `order` but no `publish` cannot publish (BR16). The server answers 403 either way.
-    const blockedByPublishKey = settings.isReady && publishing && !canPublish;
+    // Publishing needs the category publish key (BR16). The server answers 403 either way.
+    const blockedByPublishKey = publishing && !canPublish;
     const actionLabel = publishing ? "Terbitkan PO" : "Ajukan approval";
+    const policyLoadFailed = policyQuery.isError && current === undefined;
+    const policyUnchangedAfterConflict = rejectedRevision !== null && current !== undefined && !policyQuery.isFetching && current.revision === rejectedRevision;
 
     const submit = () => {
+        if (confirmed === null) return;
         submitPurchaseOrder.mutate(
-            { slug: po.slug, body: { expected_version: currentVersion, idempotency_key: decisionKey.keyFor(`${po.slug}:${currentVersion}`) } },
+            {
+                slug: po.slug,
+                body: {
+                    expected_version: currentVersion,
+                    idempotency_key: decisionKey.keyFor(`${po.slug}:${currentVersion}:${confirmed.revision}`),
+                    expected_policy_revision: confirmed.revision,
+                },
+            },
             {
                 onSuccess: () => {
                     decisionKey.reset();
@@ -64,6 +90,10 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         void refreshAfterConflict(po.slug).catch(() => undefined);
                         setServerMissing(keys);
                         setErrorMessage(keys.length > 0 ? null : error.message);
+                    } else if (isApprovalPolicyConflict(error)) {
+                        setRejectedRevision(confirmed.revision);
+                        setConfirmed(null);
+                        setModeChanged(true);
                     } else if (error.status === 409) markStale();
                     else setErrorMessage(error.message);
                 },
@@ -89,6 +119,14 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         </DialogDescription>
                     </div>
                 </DialogHeader>
+                {modeChanged && confirmed !== null && (
+                    <Alert role="status" className="py-2.5">
+                        <AlertCircle className="size-4" aria-hidden />
+                        <AlertDescription className="text-xs">
+                            Pengaturan persetujuan PO berubah. Aksi sekarang: {actionLabel}. Konfirmasi lagi untuk melanjutkan.
+                        </AlertDescription>
+                    </Alert>
+                )}
                 {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
                 <section aria-label="Kelengkapan PO" className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Kelengkapan PO</p>
@@ -117,7 +155,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     </Alert>
                 )}
                 {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
-                {settings.isError && !settings.isReady && (
+                {policyLoadFailed && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
                         <AlertDescription className="text-xs">Pengaturan PO gagal dimuat. Aksi belum bisa dijalankan.</AlertDescription>
@@ -127,12 +165,12 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    {settings.isError && !settings.isReady && (
-                        <Button size="sm" onClick={() => void settings.refetch()}>Coba lagi</Button>
+                    {(policyLoadFailed || policyUnchangedAfterConflict) && (
+                        <Button size="sm" onClick={() => { setRejectedRevision(null); void policyQuery.refetch(); }}>Coba lagi</Button>
                     )}
-                    {!blockedByPublishKey && !(settings.isError && !settings.isReady) && (
-                        <Button size="sm" disabled={!settings.isReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>
-                            {!settings.isReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
+                    {!blockedByPublishKey && !policyLoadFailed && !policyUnchangedAfterConflict && (
+                        <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>
+                            {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
                         </Button>
                     )}
                 </div>

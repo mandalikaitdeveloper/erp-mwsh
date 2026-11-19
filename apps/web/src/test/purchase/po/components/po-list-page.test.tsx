@@ -28,6 +28,7 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 let mockHasNextPage = false;
+let readyItems: unknown[] = [];
 let lineRows: ResponsePurchaseOrderLineDTO[] = [];
 const fetchNextPageMock = vi.fn();
 
@@ -58,11 +59,14 @@ vi.mock("@/features/purchase/po/candidates/use.candidates", async (importOrigina
         ...actual,
         useReadyWorkOrders: (query: unknown) => {
             readyMock(query);
-            return { data: { items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25 } }, isLoading: false, isError: false, isFetching: false, isPlaceholderData: false, refetch: vi.fn() };
+            return { data: { items: readyItems, total: readyItems.length, page: 1, take: 25, query: { page: 1, take: 25 } }, isLoading: false, isError: false, isFetching: false, isPlaceholderData: false, refetch: vi.fn() };
         },
     };
 });
-vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({ RmSupplierCompareDialog: () => null }));
+vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({
+    RmSupplierCompareDialog: (props: { open: boolean; scope?: string; onAdded?: (po: unknown) => void }) =>
+        props.open ? <button onClick={() => props.onAdded?.({ slug: "po-new", category: props.scope })}>Tambahkan stub</button> : null,
+}));
 
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 
@@ -90,6 +94,7 @@ const openMenu = (name: string) => fireEvent.keyDown(screen.getByRole("button", 
 beforeEach(() => {
     for (const mock of [feedMock, linesFeedMock, readyMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
     mockHasNextPage = false;
+    readyItems = [];
     lineRows = [];
     heldPermissions.clear();
     for (const permission of [
@@ -280,5 +285,35 @@ describe("Buat PO and page shortcuts (AC19)", () => {
         renderList({});
         expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
         expect(screen.getByRole("button", { name: "Ke Draf PO" })).toBeDefined();
+    });
+});
+
+describe("opening the wizard (AC1, AC19)", () => {
+    const readyRow = {
+        rm_slug: "kertas", rm_code: "RM-1", rm_name: "Kertas", uom: "KG", month: 11, year: 2026, approved_qty: 100,
+        category: "LOCAL", work_order_id: 7, work_order_version: 1, work_order_source: { kind: "GENERAL" }, allocated_qty: 0, remaining_qty: 100,
+    };
+
+    test("a WO saved as a draft opens in the wizard with that persisted draft", () => {
+        readyItems = [readyRow];
+        renderList({});
+        fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tambahkan stub" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-new" } });
+    });
+
+    test("Buat PO Manual opens the wizard with no draft, in the category of the user", async () => {
+        renderList({});
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "LOCAL" } }));
+    });
+
+    test("Buat PO Manual uses the selected category when the user can draft in it", async () => {
+        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite]) heldPermissions.add(permission);
+        renderList({ category: "IMPORT" });
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "IMPORT" } }));
     });
 });

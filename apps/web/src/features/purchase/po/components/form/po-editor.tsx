@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
 import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
-import { useNegotiatedRate } from "./use-negotiated-rate";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -20,14 +19,13 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
 import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
-import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
-import { useDebounce } from "@/shared/hooks";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
 import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
-import { buildDefaultValues, defaultLine, supplierCurrencyDefaults } from "./po-editor-defaults";
+import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
+import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
@@ -35,105 +33,40 @@ import { previewChargesFromForm } from "../../po-charge-preview";
 import { summarizeChargeScopes } from "../../po-charge-scope";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-discount";
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
-import type { PurchaseOrderEditorSection } from "./po-editor-drawer";
+import type { PurchaseOrderEditorSection } from "./po-editor-section";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { createConflictMessage } from "./po-create-conflict";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
+import { PoWizardFooter, PoWizardStepper } from "./po-wizard-chrome";
+import { PoWizardSummary } from "./po-wizard-summary";
+import { PoUnsavedReview } from "./po-unsaved-review";
+import { diffDraftValues, type DraftDifference } from "./po-draft-diff";
+import { formSubtotal } from "./po-form-subtotal";
+import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { purchaseSupplierReadPermission } from "@erp/shared/rbac/purchase-capabilities";
-import { usePurchaseOrderSupplierOptions } from "../../use.po-supplier-options";
 
-type SupplierOption = {
-    slug: string;
-    code: string | null;
-    name: string;
-    currency: NonNullable<PurchaseOrderFormValues["currency"]>;
-    is_fragrance: boolean;
-    source: "LOCAL" | "IMPORT";
+/** Present, the editor is the four-step wizard: one step shows at a time over the same form state. */
+export type PurchaseOrderEditorWizard = {
+    step: PurchaseOrderWizardStep;
+    onStepChange: (step: PurchaseOrderWizardStep) => void;
+    /** Kembali on the first step. */
+    onLeave: () => void;
+    onDirtyChange?: (dirty: boolean) => void;
 };
-
-function useSupplierCurrencySync(
-    form: UseFormReturn<PurchaseOrderFormValues>,
-    category?: PurchaseOrderCategory,
-) {
-    const [supplierSearch, setSupplierSearch] = useState("");
-    const [selectedSupplierOption, setSelectedSupplierOption] = useState<SupplierOption>();
-    const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
-    const permissions = usePermissions();
-    const canReadSupplierMaster = category === undefined
-        || permissions.has(purchaseSupplierReadPermission(category));
-    const supplierQuery = usePurchaseOrderSupplierOptions(
-        category,
-        debouncedSupplierSearch,
-        canReadSupplierMaster,
-    );
-    const suppliers = supplierQuery.options;
-    const supplierSlug = form.watch("supplier_slug");
-    const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug) ?? selectedSupplierOption;
-    const currency = form.watch("currency");
-    const { rates, isLoading: ratesLoading, error: ratesError } = useExchangeRates();
-    const isForeignCurrency = currency !== undefined && currency !== "IDR";
-    const rateCandidate = isForeignCurrency && rates ? rates.rates[currency] : undefined;
-    const masterRate = typeof rateCandidate === "number" && Number.isFinite(rateCandidate) && rateCandidate > 0
-        ? rateCandidate
-        : undefined;
-    const hasMasterRate = masterRate !== undefined;
-
-    useEffect(() => {
-        const supplier = suppliers.find((item) => item.slug === supplierSlug);
-        if (supplier) setSelectedSupplierOption(supplier);
-    }, [supplierSlug, suppliers]);
-
-    const { applyMasterRate, markRateTyped, clearRateForNewCurrency } = useNegotiatedRate(form, { isForeignCurrency, masterRate, rates });
-    const changeCurrency = useCallback((next: PurchaseOrderFormValues["currency"]) => {
-        if (next !== form.getValues("currency")) clearRateForNewCurrency();
-        form.setValue("currency", next);
-    }, [clearRateForNewCurrency, form]);
-    // Reset to the supplier currency only when the supplier changes; a user-chosen currency survives re-renders.
-    const lastSupplierSlug = useRef<string | undefined>(undefined);
-    useEffect(() => {
-        if (!selectedSupplier || lastSupplierSlug.current === selectedSupplier.slug) return;
-        const isInitialEdit = lastSupplierSlug.current === undefined && form.getValues("supplier_currency") !== undefined;
-        lastSupplierSlug.current = selectedSupplier.slug;
-        // BR9: a new PO starts in the supplier currency; a line compares its own link currency (BR6).
-        const defaults = supplierCurrencyDefaults(selectedSupplier);
-        form.setValue("supplier_currency", defaults.supplier_currency);
-        if (!isInitialEdit) changeCurrency(defaults.currency);
-    }, [changeCurrency, form, selectedSupplier]);
-
-    return {
-        suppliers,
-        selectedSupplier,
-        suppliersLoading: supplierQuery.isLoading,
-        suppliersError: supplierQuery.isError,
-        refetchSuppliers: supplierQuery.refetch,
-        setSupplierSearch,
-        supplierSlug,
-        currency,
-        rates,
-        ratesLoading,
-        ratesError,
-        isForeignCurrency,
-        masterRate,
-        hasMasterRate,
-        applyMasterRate,
-        markRateTyped,
-        clearRateForNewCurrency,
-    };
-}
 
 export function PurchaseOrderEditor({
     initial,
     category,
     section,
+    wizard,
     onSaved,
 }: {
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategory;
     section?: PurchaseOrderEditorSection;
+    wizard?: PurchaseOrderEditorWizard;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const { create, replace } = useFormPurchaseOrder();
@@ -146,6 +79,7 @@ export function PurchaseOrderEditor({
     // current choices already answer, derived at render so a switch clears its own message (whole-branch w6b F1).
     const [incompleteKeys, setIncompleteKeys] = useState<string[]>([]);
     const reloadRequest = useRef(0);
+    const [unsaved, setUnsaved] = useState<{ mine: PurchaseOrderFormValues; differences: DraftDifference[] } | null>(null);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
@@ -166,6 +100,15 @@ export function PurchaseOrderEditor({
         name: "items",
     });
     const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
+    const inWizard = wizard !== undefined;
+    const showStep = (id: PurchaseOrderWizardStep) => !inWizard || wizard.step === id;
+    const { isDirty } = form.formState;
+    useEffect(() => { wizard?.onDirtyChange?.(isDirty); }, [isDirty, wizard?.onDirtyChange]);
+    // The step that owns the first field with an error, so a failed check never leaves the buyer on a clean step.
+    const openStepOfFirstError = () => {
+        const first = Object.keys(form.formState.errors)[0];
+        if (first !== undefined) wizard?.onStepChange(wizardStepForPath(first));
+    };
     const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
     const fgWarehouseQuery = useWarehouseQuery({ type: "FINISH_GOODS", stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" });
     // README handover-to-fg BR1: FG warehouses only when every line is a paired RM. A primitive flag keeps the
@@ -201,17 +144,7 @@ export function PurchaseOrderEditor({
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
     const displayCurrency = currency || "IDR";
     const supplierCurrency = form.watch("supplier_currency");
-    const calculatedGrandTotal = items.reduce((total, item) => {
-        const quantity = item.ordered_qty;
-        const price = item.unit_price;
-        const numericQuantity = Number(quantity);
-        const numericPrice = Number(price);
-        const lineTotal = Number.isFinite(numericQuantity) && Number.isFinite(numericPrice)
-            ? numericQuantity * numericPrice
-            : 0;
-        const nextTotal = total + lineTotal;
-        return Number.isFinite(lineTotal) && Number.isFinite(nextTotal) ? nextTotal : Number.NaN;
-    }, 0);
+    const calculatedGrandTotal = formSubtotal(items);
     const subtotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
     // Preview only (FD09): a discount row lowers the total; the server computes the saved totals (po-discount BR12).
     const chargePreview = summarizeChargeScopes(subtotal, previewChargesFromForm(watchedCharges, chargeCategories.bySlug), negotiatedRate ?? 1);
@@ -235,6 +168,7 @@ export function PurchaseOrderEditor({
                 const path = purchaseOrderFormPath(issue.path.map(String));
                 if (path) form.setError(path, { type: "validation", message: issue.message });
             }
+            openStepOfFirstError();
             return;
         }
         let payload;
@@ -265,17 +199,21 @@ export function PurchaseOrderEditor({
             const incomplete = parseIncompleteKeys(error);
             if (incomplete !== null) {
                 markIncomplete(incomplete);
+                const firstKey = incomplete[0];
+                if (firstKey !== undefined) wizard?.onStepChange(wizardStepForIncompleteKey(firstKey));
                 return;
             }
             if (isDiscountExceedsError(error)) {
                 form.setError("charges", { type: "server", message: DISCOUNT_EXCEEDS_MESSAGE });
+                wizard?.onStepChange("charges");
                 return;
             }
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setError({ message }),
                 mapPath: purchaseOrderFormPath,
             });
-            if (!handled) {
+            if (handled) openStepOfFirstError();
+            else {
                 const message = error instanceof Error && error.message
                     ? error.message
                     : "Gagal menyimpan PO";
@@ -325,7 +263,11 @@ export function PurchaseOrderEditor({
         try {
             const fresh = await queryClient.fetchQuery(poQueries.detail(initial.slug));
             if (request !== reloadRequest.current) return;
-            form.reset(buildDefaultValues(fresh));
+            const mine = form.getValues();
+            const saved = buildDefaultValues(fresh);
+            const differences = diffDraftValues(mine, saved);
+            form.reset(saved);
+            setUnsaved(differences.length > 0 ? { mine, differences } : null);
             setKnownVersion(fresh.version);
             setConflict(false);
         } finally {
@@ -333,12 +275,32 @@ export function PurchaseOrderEditor({
         }
     };
 
+    const goNext = async () => {
+        if (!wizard || wizard.step === "summary") return;
+        if (await form.trigger([...WIZARD_STEP_FIELDS[wizard.step]])) wizard.onStepChange(nextWizardStep(wizard.step));
+    };
+    const submitForm = form.handleSubmit(onSubmit, () => openStepOfFirstError());
+    // Enter in a field moves to the next step; only the summary saves.
+    const onFormSubmit = (event: React.FormEvent) => {
+        if (wizard && wizard.step !== "summary") {
+            event.preventDefault();
+            void goNext();
+            return;
+        }
+        return submitForm(event);
+    };
+    const summaryValues = form.getValues();
+    const summaryCheck = wizard?.step === "summary" ? PurchaseOrderFormSchema.safeParse(summaryValues) : null;
+    const rmLabels = Object.fromEntries((initial?.items ?? []).map((item) => [item.rm.slug, item.rm.name]));
+
     return (
-        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-5">
+        <Form methods={form} onSubmit={onFormSubmit} className="flex flex-col gap-5">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
                 <PoCorrectionPanel />
+                {wizard && <PoWizardStepper step={wizard.step} />}
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="flex flex-col gap-4 p-4 md:p-6">
+                        <div data-wizard-step="supplier" hidden={!showStep("supplier")} className="flex flex-col gap-4">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                                 <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={Boolean(initial)} required />
@@ -354,8 +316,9 @@ export function PurchaseOrderEditor({
                         </div>
 
                         {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} />}
+                        </div>
 
-                        <div id="po-editor-items" className="flex flex-col gap-3">
+                        <div id="po-editor-items" data-wizard-step="material" hidden={!showStep("material")} className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
                             {fields.map((field, index) => (
                                 <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} selectedRmSlugs={items.map((item) => item.rm_slug)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierRmTransitionChange={onSupplierRmTransitionChange} />
@@ -364,6 +327,7 @@ export function PurchaseOrderEditor({
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 
+                        <div data-wizard-step="charges" hidden={!showStep("charges")} className="flex flex-col gap-4">
                         <div id="po-editor-charges" className="border-t border-border pt-4">
                             <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
                         </div>
@@ -373,11 +337,37 @@ export function PurchaseOrderEditor({
                         </div>
 
                         <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />
+                        </div>
+
+                        {wizard?.step === "summary" && (
+                            <PoWizardSummary
+                                supplierLabel={selectedSupplier ? [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") : (initial?.supplier.name ?? "")}
+                                warehouseLabel={warehouseOptions.find((option) => option.value === summaryValues.destination_warehouse_slug)?.label ?? initial?.destination_warehouse?.name ?? ""}
+                                values={summaryValues}
+                                rmLabels={rmLabels}
+                                totals={{ total: grandTotalDisplay, supplierPayable: formatCurrencyAmount(chargePreview.supplierPayable, displayCurrency), totalIdr: grandTotalIdrDisplay }}
+                                issues={summaryCheck && !summaryCheck.success ? summaryCheck.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) : []}
+                                serverMissing={initial?.completeness_missing ?? []}
+                                onEditStep={wizard.onStepChange}
+                            />
+                        )}
                     </CardContent>
                 </Card>
 
                 {conflict && (
                     <PoConflictNotice reloading={reloading} onReload={reloadAfterConflict} />
+                )}
+
+                {unsaved && (
+                    <PoUnsavedReview
+                        differences={unsaved.differences}
+                        onKeepMine={() => {
+                            // Defaults stay the saved draft, so the form still counts as unsaved and the guard still warns.
+                            form.reset(unsaved.mine, { keepDefaultValues: true });
+                            setUnsaved(null);
+                        }}
+                        onDiscard={() => setUnsaved(null)}
+                    />
                 )}
 
                 {incompleteNotes.length > 0 && (
@@ -386,11 +376,22 @@ export function PurchaseOrderEditor({
                     </ul>
                 )}
 
+                {wizard ? (
+                    <PoWizardFooter
+                        step={wizard.step}
+                        onBack={() => { const previous = previousWizardStep(wizard.step); if (previous) wizard.onStepChange(previous); else wizard.onLeave(); }}
+                        onNext={() => void goNext()}
+                        saveLabel={initial ? "Simpan Draf" : "Buat Draf"}
+                        pending={create.isPending || replace.isPending}
+                        blocked={conflict}
+                    />
+                ) : (
                 <div className="flex items-center justify-end gap-2">
                     <Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={create.isPending || replace.isPending || conflict}>
                         {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draf"}
                     </Button>
                 </div>
+                )}
             </PoCorrectionProvider>
         </Form>
     );
