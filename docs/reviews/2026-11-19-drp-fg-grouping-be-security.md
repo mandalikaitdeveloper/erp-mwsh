@@ -87,3 +87,13 @@ None. BR3, BR4, BR5, BR6, BR7, BR8, BR9, BR10, and BR14 each map to a test in `f
 - F1 tests: the existing assertions (AC5, AC6, AC8–AC14, AC18, AC19, AC21) are unchanged and stay green. New test: a section of 600 members sends 500 and keeps `member_count` 600 (it passed before and after the change: it guards behavior, so no RED run exists for it). Not measured: `EXPLAIN ANALYZE` at 1,000 groups and 50,000 FG was not run in this launch.
 - F2 test: one FG per `FG_STATUS` value; the page parses with `ResponseIntegrationForecastGroupPageSchema` (passed on first run for the same reason).
 - Web caller fix `eec7a353f`: `ENDPOINT_PURPOSE.listForecastGroups` and the endpoint lists in the two integration-docs tests.
+
+## Re-review results
+
+Run from the repo root on `HEAD` after commit `eec7a353f` (slot `flamboyan_fgg_test`, `REDIS_DB` 11):
+
+- `bun run --cwd apps/api test src/test/integration/forecast-group.routes.test.ts src/test/integration/forecast-group.service.test.ts src/test/integration/openapi.test.ts`: exit 0, 56 pass, 0 fail.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0.
+- `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/web`: exit 0.
+- `bun run --cwd apps/web test:logic src/test/integration-client/integration-docs.test.ts`: exit 0, 16 pass. `test:ui` on `integration-docs.panel.test.tsx`: exit 0, 6 pass.
+- `bun run check:security -- --base 56efb12d4 --head HEAD`: exit 1. Output: `EVIDENCE Evidence is missing frontend-security-review` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The scan reports 0 code findings. The range holds `apps/web` changes (the T4 caller fix and `eec7a353f`), so the scan also needs an evidence file with `Scope: apps/web` and `frontend-security-review`. That file is outside this track's ownership; the orchestrator or the FE owner must add it before the scan can pass.
