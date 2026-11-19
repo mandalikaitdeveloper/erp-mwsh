@@ -41,8 +41,31 @@ None at 🔴 or 🟡 severity that blocks. Two 🟢 notes:
 
 - `GET /candidates/ready`: scope is applied in SQL to both the row query and the count. A category the user cannot read returns 403. Without `category`, only readable categories count. Tests cover local-only, local+import, all, explicit category, and fragrance supplier with `IMPORT` source.
 - `take` ≤ 100, `page` ≤ 10 000, `search` ≤ 100, strict schema. The `%`, `_`, and `\` characters are escaped. SQL uses tagged templates only.
-- PO list: the new scopes keep the existing category join. The pending filter hides a PO of another category in rows and count (AC26 test). Supplier-name search joins `suppliers` inside the category filter and uses the restored trigram index.
+- PO list: the new scopes keep the existing category join. The pending filter hides a PO of another category in rows and count (AC26 test). Supplier-name search resolves supplier ids with the restored trigram index and probes `purchase_orders.supplier_id`; the category filter still applies afterward (see the O7 correction).
 - Legacy defaults are tested unchanged: no scope excludes DRAFT and PENDING_APPROVAL; `scope=draft` keeps both.
+
+## O7 correction: supplier-name search query shape (S22, D04, D05, D10)
+
+O7 found that the T9 `UNION ... JOIN suppliers` branch made the planner scan all `purchase_orders` rows for a selective search (migration plan test, `Seq Scan` 20,000 rows). Fix in `po.service.ts` `list()`:
+
+- A first query resolves matching suppliers: `SELECT id FROM suppliers WHERE name ILIKE ${pattern}`. The main query adds `UNION SELECT id FROM purchase_orders WHERE supplier_id = ANY(${supplierIds}::int[])` only when ids exist.
+- Parameterization: both statements are `Prisma.sql` tagged templates. The search pattern and the id array are bound parameters (`$n`, `$n::int[]`). No string concatenation, no `$queryRawUnsafe` (D04, BSEC003). The ids come from the database, not from the client.
+- Scope and filters are unchanged: the category, status, supplier, RM, date, and payment filters still run in `filtered` after the union. A supplier match in another category cannot widen the result (tested). `UNION` keeps the ids unique (tested: a PO that matches by number and by supplier counts once). Total, rows, order, and wildcard behavior equal the Prisma `contains` oracle.
+- No arbitrary match cap, no planner setting, no fixture logic. The supplier set is bounded by the suppliers table.
+- Cost: one extra indexed read per search (0.02 ms, 2 buffers on the 100-supplier fixture).
+
+Measured with `EXPLAIN (ANALYZE, BUFFERS)` under the normal planner (migration fixture, 20,000 POs, 100 suppliers):
+
+| Case | Before (T9 join branch) | After |
+|---|---|---|
+| Selective search, no supplier match (`qzxneedle`, id search) | 2.285 ms, 621 buffers, Seq Scan 20,000 rows | 0.090 ms, 96 buffers, no scan (same as before T9: 0.088 ms, 96) |
+| Supplier-name-only match, 4 POs | 3.79 ms, 848 buffers, Seq Scan | 0.40 ms, 323 buffers, `purchase_orders_supplier_id_po_date_idx` |
+| Mid match, 200 of 20,000 POs (1%) | 3.37 ms, 818 buffers | 3.48 ms, 816 buffers (planner scans; reported, not asserted) |
+| Broad match, 19,996 of 20,000 POs | 14.39 ms, 1,175 buffers | 13.87 ms, 1,173 buffers |
+
+No wide or empty search got slower.
+
+Commands: `bun run --cwd apps/api test:migration` (265 pass, 3 skip, 0 fail; the skips are the existing `test.skip` entries), `bun run --cwd apps/api test src/test/purchase` (887 pass, 0 fail), `bun run --cwd apps/api gate` (0 error, arch 31 pass, tsc exit 0).
 
 ## Abuse-case walk
 
