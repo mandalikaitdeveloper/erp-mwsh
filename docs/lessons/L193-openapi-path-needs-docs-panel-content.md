@@ -22,3 +22,5 @@ None yet. The test `integration-docs.test.ts` catches the gap, but only when som
 ## Evidence
 
 Branch `feature/drp-warehouse-integration`. The fix is the commit `fix(integration): document finished goods page and warehouse reads in the integration docs panel`. The failing run is in `/tmp/erp-warehouse/out-t12-erp.txt`.
+
+Same class: permission-scope-panel.test.tsx counted four drp keys after drp:finished-goods:read (fixed 5a379896a).
