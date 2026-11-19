@@ -1,0 +1,44 @@
+# Plan: Fold active lessons L178–L193
+
+Date: 2026-11-19 · Branch: `docs/lessons-fold-2026-11-19` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: `lessons.ts check` warns at 16 active lessons; the fold threshold is 15.
+- Expected result: each active lesson on main is folded into the skill line where the mistake happens, kept, or retired. `check` passes without the fold warning.
+- Non-goals: L194–L197 of `feature/purchase-flow-simplify`. Their branch is still open (issue #364).
+
+## Design
+
+Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L178–L193. The approved fold table (`/tmp/purchase-flow-execute/issues/fold-table.md`) names one owner file per lesson and the new line with its id. The user approves the table before any file is deleted (Fold step 5). Then write each line, `git rm` each folded entry file, and set its index status to `folded → <owner file>`.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | skills | owner files from the fold table, `docs/lessons/README.md`, `docs/lessons/L178…L193` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes; `bun test ./.agents/skills/lessons-learned/scripts/lessons.test.ts` passes | – |
+| T2 | docs | ARC | review | `docs/reviews/2026-11-19-lessons-fold-r1.md` | `.agents/prompt-review.md` (stage DESIGN, workflow docs) | Reviewer verdict `APPROVED` | T1 |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-19 (Plan stop with the fold table, Fold step 5)
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: `claude:sonnet` (subagent of the Claude Opus session)
+- Code reviewer: `codex:gpt-6-luna`, effort `high` (stage DESIGN, workflow docs)
+- Review cap: 2
+- Finish: push + draft PR after `APPROVED`
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — skill and docs only; no product behavior changes.
+
+Lessons: PENDING
