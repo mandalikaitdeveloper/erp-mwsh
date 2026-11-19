@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import { Client } from "pg";
 import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
@@ -34,33 +35,58 @@ const LOCAL_ONLY = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.localRead]
 const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_items, purchase_tracking_shipments, purchase_tracking_productions";
 
 /**
- * How the actual reader is identified (code review R2 to R4).
+ * How the actual reader is identified (code review R2 to R5).
  *
- * The service reads through the shared Prisma pool, so a reader cannot be tagged per call from test code: a per-call
- * `application_name` or SQL comment needs a production change, and mocking the Prisma module would leak across suites
- * that share this process. The reader is therefore identified by exclusion, under the exclusive test-store lease
- * (one runner per database and Redis index, tests run serially):
+ * The reader is the backend of the exact transaction that the service opens for the read. A test-local wrapper around
+ * the REAL `prisma.$transaction` (no module mock, production unchanged) does two things for the duration of one read:
  *
- *   1. before the read starts, no backend of this database other than the holder and this monitor connection is in
- *      a statement or a transaction (every other backend is `idle`), so nothing else can be the reader;
- *   2. while the read runs, exactly one backend is blocked by the holder's pid, it runs the expected child query, and
- *      its transaction and statement began after the holder's transaction started;
- *   3. no other backend is working at that moment, so that backend is the one backend the read can be using;
- *   4. after the holder commits, the same pid leaves the blocked state and the read returns its snapshot result.
+ *   - it counts every `$transaction` call synchronously at call time, so the number of reader transactions is known
+ *     deterministically as soon as `read()` returned (a second reader cannot hide behind timing);
+ *   - it runs `SELECT pg_backend_pid()` as the first statement INSIDE the callback it hands to Prisma, on the
+ *     transaction's own connection, then runs the service's callback unchanged. The pid is therefore the pid of the
+ *     reader's connection, not a guess from other sessions. The pid query only moves the start of the RepeatableRead
+ *     snapshot to a statement that precedes the parent read, which is where the service's snapshot already begins.
  *
- * Any extra working backend, a second blocked backend or a quiescence failure fails the test as ambiguous.
+ * The wrapper is installed before `read()` and restored in `finally` (the original property descriptor is put back, or
+ * the own property removed), so no other test or the fixture cleanup ever sees it.
  */
-type Backend = { pid: number; state: string | null; wait_event_type: string | null; blocked_by_holder: boolean; query: string; xact_start: Date | null; query_start: Date | null };
+type ReaderProbe = { started: number; pids: number[]; restore: () => void };
 
-/** Every backend of this database except the monitor's own connection (the query runs on it) and the holder. */
-const otherBackends = async (holderPid: number): Promise<Backend[]> =>
-    prisma.$queryRaw<Backend[]>`
-        SELECT pid, state, wait_event_type, ${holderPid}::int = ANY(pg_blocking_pids(pid)) AS blocked_by_holder,
-               query, xact_start, query_start
-        FROM pg_stat_activity
-        WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> ${holderPid}::int AND backend_type = 'client backend'`;
+const instrumentReaderTransactions = (): ReaderProbe => {
+    const client = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
+    const original = client.$transaction;
+    const ownDescriptor = Object.getOwnPropertyDescriptor(prisma, "$transaction");
+    const probe: ReaderProbe = {
+        started: 0,
+        pids: [],
+        restore: () => {
+            if (ownDescriptor) Object.defineProperty(prisma, "$transaction", ownDescriptor);
+            else Reflect.deleteProperty(prisma, "$transaction");
+        },
+    };
+    const wrapped = (...args: unknown[]): Promise<unknown> => {
+        const [work, options] = args;
+        if (typeof work !== "function") return original.apply(prisma, args);
+        probe.started += 1;
+        return original.call(prisma, async (tx: Prisma.TransactionClient) => {
+            const [row] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+            probe.pids.push(row!.pid);
+            return (work as (client: Prisma.TransactionClient) => Promise<unknown>)(tx);
+        }, options);
+    };
+    Object.defineProperty(prisma, "$transaction", { configurable: true, writable: true, value: wrapped });
+    return probe;
+};
 
-const working = (backends: Backend[]): Backend[] => backends.filter((backend) => backend.state !== "idle");
+type ReaderBackend = { blocked_by_holder: boolean; wait_event_type: string | null; query: string; state: string | null };
+
+/** The state of one named backend of this database, as the holder's lock sees it. */
+const readerBackend = async (holderPid: number, readerPid: number): Promise<ReaderBackend | undefined> => {
+    const [row] = await prisma.$queryRaw<ReaderBackend[]>`
+        SELECT ${holderPid}::int = ANY(pg_blocking_pids(pid)) AS blocked_by_holder, wait_event_type, query, state
+        FROM pg_stat_activity WHERE datname = current_database() AND pid = ${readerPid}::int`;
+    return row;
+};
 
 /** The statements of the late commit: PO cancelled, supplier moved to import, a new confirmed shipment and a journal row. */
 const lateCommit = (po: TrackingPoFixture, extra: string[] = []): string[] => [
@@ -76,58 +102,58 @@ const lateCommit = (po: TrackingPoFixture, extra: string[] = []): string[] => [
 ];
 
 /**
- * Runs `read` while a second connection holds the tracking tables, waits until a backend blocked by that holder's pid
- * is running the expected child query (`childTable` is the first child table the read touches), then commits the late
- * change and returns the read result. The holder never leaves a transaction open.
+ * Runs `read` while a second connection holds the tracking tables. The reader is the backend whose pid the wrapper
+ * captured inside the service's own transaction; the test waits until THAT pid is blocked by the holder on the
+ * expected child query (`childTable` is the first child table the read touches), then commits the late change and
+ * returns the read result. A read that opens any number of transactions other than one fails before it waits. The
+ * wrapper is restored, the holder is rolled back and every started read is awaited in `finally`, so no failure leaves
+ * a pending read or an open transaction behind for the fixture cleanup.
  */
 const readAcrossLateCommit = async <T>(read: () => Promise<T>, statements: string[], childTable: string): Promise<T> => {
     const holder = new Client({ connectionString: env.DATABASE_URL });
     await holder.connect();
+    const probe = instrumentReaderTransactions();
     let started: Promise<T> | undefined;
     try {
         await holder.query("BEGIN");
-        // `now()` is the holder transaction's start: the reader must have started after it.
-        const { rows: [self] } = await holder.query<{ pid: number; started_at: Date }>("SELECT pg_backend_pid() AS pid, now() AS started_at");
+        const { rows: [self] } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
         const holderPid = self!.pid;
         await holder.query(`LOCK TABLE ${TRACKING_TABLES} IN ACCESS EXCLUSIVE MODE`);
         for (const statement of statements) await holder.query(statement);
 
-        // 1. Quiescence: nothing but the holder may be working before the read starts.
-        const busy = working(await otherBackends(holderPid));
-        if (busy.length > 0) throw new Error(`the database is not quiescent before the read: ${busy.map((backend) => `${backend.pid}:${backend.state}`).join(", ")}`);
-
         started = read();
 
-        // 2 and 3. Exactly one backend is blocked by the holder on the expected child query, started after the
-        // holder, and nothing else is working: that backend is the reader. Fail on timeout or on ambiguity.
+        // Deterministic: the wrapper counted every reader transaction synchronously while `read()` ran.
+        if (probe.started !== 1) throw new Error(`expected exactly one reader transaction, the read started ${probe.started}`);
+
+        // The reader's own connection reports its pid as the first statement of its transaction.
         let readerPid: number | undefined;
         for (let attempt = 0; attempt < 250 && readerPid === undefined; attempt += 1) {
-            const backends = await otherBackends(holderPid);
-            const blocked = backends.filter((backend) => backend.blocked_by_holder);
-            if (blocked.length > 1) throw new Error(`${blocked.length} backends are blocked by the holder: the reader is ambiguous`);
-            const [candidate] = blocked;
-            if (candidate) {
-                const reading = candidate.wait_event_type === "Lock" && candidate.query.includes(childTable)
-                    && candidate.xact_start !== null && candidate.xact_start >= self!.started_at
-                    && candidate.query_start !== null && candidate.query_start >= self!.started_at;
-                if (!reading) throw new Error(`backend ${candidate.pid} is blocked by the holder but is not the expected ${childTable} read: ${candidate.query}`);
-                const others = working(backends).filter((backend) => backend.pid !== candidate.pid);
-                if (others.length > 0) throw new Error(`another backend is working beside the reader ${candidate.pid}: ${others.map((backend) => `${backend.pid}:${backend.state}`).join(", ")}`);
-                readerPid = candidate.pid;
-            } else {
-                await Bun.sleep(20);
-            }
+            readerPid = probe.pids[0];
+            if (readerPid === undefined) await Bun.sleep(20);
         }
-        if (readerPid === undefined) throw new Error(`no backend blocked by the holder was reading ${childTable}: the seam did not engage`);
+        if (readerPid === undefined) throw new Error("the reader transaction never reported its backend pid");
+
+        // That exact backend must now be waiting on the holder's lock while running the expected child query.
+        let blocked: ReaderBackend | undefined;
+        for (let attempt = 0; attempt < 250 && !blocked?.blocked_by_holder; attempt += 1) {
+            blocked = await readerBackend(holderPid, readerPid);
+            if (!blocked?.blocked_by_holder) await Bun.sleep(20);
+        }
+        if (!blocked?.blocked_by_holder) throw new Error(`reader backend ${readerPid} was never blocked by the holder: the seam did not engage`);
+        if (blocked.wait_event_type !== "Lock" || !blocked.query.includes(childTable)) {
+            throw new Error(`reader backend ${readerPid} is blocked by the holder but not on the expected ${childTable} read: ${blocked.query}`);
+        }
 
         await holder.query("COMMIT");
         const result = await started;
-        // 4. The same backend resumed: it is no longer waiting on a lock held by the holder (which has ended).
-        const resumed = (await otherBackends(holderPid)).find((backend) => backend.pid === readerPid);
+        // The same backend resumed: it is no longer waiting on the holder, which has ended.
+        const resumed = await readerBackend(holderPid, readerPid);
         if (resumed?.blocked_by_holder) throw new Error(`reader ${readerPid} is still blocked after the holder committed`);
         return result;
     } finally {
-        // On any failure the holder rolls back, so the blocked read is released before cleanup; both are awaited.
+        probe.restore();
+        // On any failure the holder rolls back, so every blocked read is released before cleanup; all are awaited.
         await holder.query("ROLLBACK").catch(() => undefined);
         await started?.catch(() => undefined);
         await holder.end();
@@ -199,36 +225,45 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     });
 });
 
-describe("reader identification fails closed (code review R4)", () => {
-    test("two readers blocked by the holder are reported as ambiguous instead of passing on either", async () => {
+describe("reader identification is exact and fails closed (code review R5)", () => {
+    test("deterministic negative control: a read that opens two transactions is rejected before any waiting, and both reads are awaited", async () => {
         const { po } = await seedLocalPoWithShipment();
+        let reads: Promise<unknown> | undefined;
 
         const failure = await readAcrossLateCommit(
-            () => Promise.all([trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(po.po_slug, LOCAL_ONLY, NOW)]),
+            () => {
+                // Both transactions are opened synchronously, so the wrapper counts exactly two at call time.
+                reads = Promise.all([trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(po.po_slug, LOCAL_ONLY, NOW)]);
+                return reads;
+            },
             lateCommit(po),
             "purchase_tracking_shipment_items",
         ).then(() => null, (error: unknown) => error);
 
         expect(failure).toBeInstanceOf(Error);
-        expect(String((failure as Error).message)).toMatch(/ambiguous|beside the reader/);
+        expect(String((failure as Error).message)).toBe("expected exactly one reader transaction, the read started 2");
+        // Both started reads settled before the fixture cleanup: the holder was rolled back, so they completed.
+        await expect(reads).resolves.toBeDefined();
     });
 
-    test("a backend that is already working before the read starts is reported as not quiescent", async () => {
-        const { po } = await seedLocalPoWithShipment();
-        // A second connection stays in a transaction, which is a non-idle backend of this database.
-        const bystander = new Client({ connectionString: env.DATABASE_URL });
-        await bystander.connect();
-        await bystander.query("BEGIN");
-        try {
-            const failure = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items")
-                .then(() => null, (error: unknown) => error);
+    test("the wrapper is restored: the original Prisma $transaction is back and the reads that follow are untouched", async () => {
+        const first = await seedLocalPoWithShipment();
+        const second = await seedLocalPoWithShipment();
+        const before = Object.getOwnPropertyDescriptor(prisma, "$transaction");
+        const originalFn = prisma.$transaction;
 
-            expect(failure).toBeInstanceOf(Error);
-            expect(String((failure as Error).message)).toContain("not quiescent");
-        } finally {
-            await bystander.query("ROLLBACK").catch(() => undefined);
-            await bystander.end();
-        }
+        await readAcrossLateCommit(() => trackingService.detail(first.po.po_slug, LOCAL_ONLY, NOW), lateCommit(first.po), "purchase_tracking_shipment_items");
+        expect(Object.getOwnPropertyDescriptor(prisma, "$transaction")).toEqual(before);
+        expect(prisma.$transaction).toBe(originalFn);
+
+        // A read that fails the identification (two transactions) restores it too.
+        await readAcrossLateCommit(
+            () => Promise.all([trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW), trackingService.detail(second.po.po_slug, LOCAL_ONLY, NOW)]),
+            lateCommit(second.po),
+            "purchase_tracking_shipment_items",
+        ).then(() => undefined, () => undefined);
+        expect(Object.getOwnPropertyDescriptor(prisma, "$transaction")).toEqual(before);
+        expect(prisma.$transaction).toBe(originalFn);
     });
 });
 
