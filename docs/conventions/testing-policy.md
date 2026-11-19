@@ -23,8 +23,9 @@ is needed for the presentation workflow below.
 
 A test written after its code needs a mutation check (L009). Copy the file to `/tmp/<topic>/`
 first. Break the code once. See the test fail. Restore the code from that copy, never with
-`git checkout`: it restores uncommitted work to the old version. Note the mutation in the
-ledger. A test that never failed may test nothing.
+`git checkout`: it restores uncommitted work to the old version. When two guards cover one
+scenario, break each guard alone; each must fail a test. One guard hides the other. Note the
+mutation in the ledger. A test that never failed may test nothing.
 
 Keep business decisions in the backend and data shaping in services, query options, schemas, or
 pure helpers. Test them there. Do not extract trivial presentation code only to create a test.
