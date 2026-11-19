@@ -148,3 +148,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | hand-off ARC | T18 | Codex coordinator | `4cd7dbfbe` | Run integration gates on the approved tracks and records | READY | O7 baseline. |
 | O7 baseline | Backend integration suite | Codex coordinator | `aa9618739` | Full backend verify | FAIL | The exact Act As guard inventory omitted the new, guarded approval policy write. Preserve the guard and update its expected route set. |
 | launch | Backend integration correction | Claude Sonnet Medium | `bc57b1dfa` | Orca follow-up for the Act As route test | READY | Dispatch `ctx_cc225f0e089d`. The BE worker uses its isolated test resources. |
+| task | O7 backend guard test correction | Claude Sonnet Medium | `bc57b1dfa` → `6e809350a` | Focused Act As route suite and API typecheck | PASS | RED 83 pass, 1 fail. GREEN 87 pass, 0 fail. Test-only. |
+| review-CODE BE | O7 delta | AGY / Gemini Hydrogen High | `6e809350a` | Read-only test and route review | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-be-o7.md). |
