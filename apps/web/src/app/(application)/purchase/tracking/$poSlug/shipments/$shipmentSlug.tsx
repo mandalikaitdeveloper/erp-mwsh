@@ -3,11 +3,13 @@ import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tr
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
 import { TRACKING_REVALIDATE, isTrackingWithheld, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { useTrackingListSearch } from "@/features/purchase/tracking/use.tracking";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
 function EditShipmentPage() {
     const { poSlug, shipmentSlug } = Route.useParams();
-    return <TrackingShipmentForm poSlug={poSlug} shipmentSlug={shipmentSlug} listSearch={Route.useSearch()} />;
+    const listSearch = useTrackingListSearch(Route.useSearch());
+    return <TrackingShipmentForm poSlug={poSlug} shipmentSlug={shipmentSlug} listSearch={listSearch} />;
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug")({

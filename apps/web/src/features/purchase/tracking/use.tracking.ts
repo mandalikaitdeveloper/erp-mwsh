@@ -115,6 +115,15 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
     return useAccess(useQuery(trackingQueries.changes(scope, poSlug, query, current)), scope, trackingPoSubject(poSlug));
 };
 
+/**
+ * The list search that a detail or shipment route hands to its links back to the list. The router reads a bare
+ * `?search=1e3` as the number 1000, so the search text is taken from the raw URL (the same rule as the list).
+ */
+export function useTrackingListSearch(parsed: QueryPurchaseTrackingDTO): QueryPurchaseTrackingDTO {
+    const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+    return useMemo(() => withRawSearch(parsed, searchStr), [parsed, searchStr]);
+}
+
 const listRoute = getRouteApi("/(application)/purchase/tracking/");
 
 /**

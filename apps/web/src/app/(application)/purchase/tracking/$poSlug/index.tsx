@@ -3,11 +3,13 @@ import { TrackingDetail } from "@/features/purchase/tracking/components/tracking
 import { TrackingRouteError, TrackingRoutePending } from "@/features/purchase/tracking/components/tracking-route-boundary";
 import { TRACKING_REVALIDATE, isTrackingWithheld, loadTrackingRoute, trackingPoSubject, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { useTrackingListSearch } from "@/features/purchase/tracking/use.tracking";
 import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-search";
 
 function TrackingDetailPage() {
     const { poSlug } = Route.useParams();
-    return <TrackingDetail poSlug={poSlug} listSearch={Route.useSearch()} />;
+    const listSearch = useTrackingListSearch(Route.useSearch());
+    return <TrackingDetail poSlug={poSlug} listSearch={listSearch} />;
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
