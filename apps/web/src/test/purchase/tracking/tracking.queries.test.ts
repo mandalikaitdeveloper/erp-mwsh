@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { QueryClient, type QueryFunctionContext } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, type QueryFunctionContext } from "@tanstack/react-query";
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     list: vi.fn(),
@@ -707,7 +707,11 @@ describe("access denial", () => {
                 await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
                 expect(held()).toEqual(["po-a"]);
                 // The cancel restores the pre-denial snapshot as valid; the cache listener marks it invalid in the same call.
-                await qc.cancelQueries({ queryKey: keyA });
+                const cancelling = qc.cancelQueries({ queryKey: keyA });
+                // Checked in the same turn as the cancel, before anything is awaited: the correction is not deferred.
+                expect(qc.getQueryState(keyA)?.fetchStatus).toBe("idle");
+                expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
+                await cancelling;
                 return { qc, pageB, keyA, held, answerA, refetchA };
             };
 
@@ -743,21 +747,37 @@ describe("access denial", () => {
             const keyDetail = purchaseTrackingKeys.detail(SCOPE, "po-q");
             detailMock.mockResolvedValueOnce({ slug: "po-q" } as never);
             await qc.query({ ...trackingQueries.detail(SCOPE, "po-q", never), retry: false });
-            let answerDetail: (value: unknown) => void = () => undefined;
-            detailMock.mockImplementationOnce(() => new Promise<never>((resolve) => { answerDetail = resolve as (value: unknown) => void; }));
-            const refetchDetail = qc.query({ ...trackingQueries.detail(SCOPE, "po-q", never), ...fresh }).catch(() => undefined);
-            await vi.waitFor(() => expect(detailMock).toHaveBeenCalledTimes(2));
-            shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
-            await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
-            expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
+            // An active observer keeps the query observed; the response is accepted and its commit waits (an abort listener exists).
+            const observer = new QueryObserver(qc, { ...trackingQueries.detail(SCOPE, "po-q", never), retry: false });
+            const unsubscribe = observer.subscribe(() => undefined);
+            try {
+                let release: () => void = () => undefined;
+                const gate = new Promise<void>((resolve) => { release = resolve; });
+                detailMock.mockResolvedValueOnce({ slug: "po-q" } as never);
+                const refetchDetail = qc.query({ ...committedLater(trackingQueries.detail(SCOPE, "po-q", never), gate), ...fresh }).catch(() => undefined);
+                await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+                expect(detailMock).toHaveBeenCalledTimes(2);
+                shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+                await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+                expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
 
-            await qc.cancelQueries({ queryKey: keyDetail });
-            expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
-            expect(qc.getQueryData(keyDetail)).toEqual({ slug: "po-q" });
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            expect(detailMock).toHaveBeenCalledTimes(2);
-            answerDetail({ slug: "po-q" });
-            await refetchDetail;
+                // The cancel restores the snapshot; neither the restore nor the abort cleanup invalidates a PO detail.
+                const cancelling = qc.cancelQueries({ queryKey: keyDetail });
+                expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
+                await cancelling;
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
+                expect(qc.getQueryData(keyDetail)).toEqual({ slug: "po-q" });
+                // The active observer did not trigger another request either.
+                expect(detailMock).toHaveBeenCalledTimes(2);
+                release();
+                await refetchDetail;
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                expect(detailMock).toHaveBeenCalledTimes(2);
+                expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
+            } finally {
+                unsubscribe();
+            }
         });
 
         it("two older candidates: the first one to abort does not release; the last one does", async () => {
