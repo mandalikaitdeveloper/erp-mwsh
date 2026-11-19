@@ -32,7 +32,7 @@ export function useStaleDraftReload({ form, slug, rmLabels, labels, onReloaded }
         const mine = ++request.current;
         setReloading(true);
         try {
-            const fresh = await queryClient.fetchQuery(poQueries.detail(slug));
+            const fresh = await queryClient.query(poQueries.detail(slug));
             if (mine !== request.current) return;
             for (const item of fresh.items ?? []) rmLabels.set(item.rm.slug, item.rm.name);
             const current = form.getValues();
