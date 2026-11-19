@@ -358,6 +358,57 @@ describe("access denial", () => {
         expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toMatchObject({ total: 0 });
     });
 
+    it("a repeated denial of an already denied PO still moves the list version, so a list read that started in between is dropped", async () => {
+        const qc = new QueryClient();
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false })).rejects.toMatchObject({ status: 404 });
+
+        // A list read starts after the first denial and is slow.
+        let resolveList: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveList = (value) => resolve(value as never); }));
+        const inFlight = qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), retry: false }).then(() => "resolved", (error: unknown) => error);
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        // The PO is denied again (another read of it), although it was already denied.
+        shipmentsMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipments(SCOPE, "po-a", { page: 1, take: 10 }, never), retry: false })).rejects.toMatchObject({ status: 404 });
+
+        resolveList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE });
+        expect(await inFlight).not.toBe("resolved");
+        expect(qc.getQueryData(purchaseTrackingKeys.list(SCOPE, ACTIVE))).toBeUndefined();
+    });
+
+    it("holds the PO in the worklist until a fresh list read or a fresh PO detail read confirms access", async () => {
+        const qc = new QueryClient();
+        const state = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject));
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(state()?.held).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+
+        // A fresh PO detail read releases that PO.
+        detailMock.mockResolvedValueOnce({ slug: "po-a" } as never);
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), ...fresh });
+        expect(state()?.held).toEqual([]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(false);
+
+        // A fresh list read releases every held PO.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-b", "ship-x", never), ...fresh })).rejects.toMatchObject({ status: 404 });
+        expect(state()?.held).toEqual(["po-b"]);
+        listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: ACTIVE } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, ACTIVE, never), ...fresh });
+        expect(state()?.held).toEqual([]);
+    });
+
+    it("registers no client-wide query default for the access markers", async () => {
+        const qc = new QueryClient();
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(qc.getQueryDefaults(trackingDeniedKey(SCOPE, PO))).toEqual({});
+        expect(qc.getQueryDefaults(trackingDeniedKey(SCOPE, trackingListSubject))).toEqual({});
+    });
+
     it("an ambiguous shipment 404 invalidates the cached worklist pages instead of removing them", async () => {
         listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: ACTIVE } as never);
         const qc = new QueryClient();

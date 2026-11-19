@@ -160,6 +160,22 @@ describe("tracking cache cleanup", () => {
         expect(queryClient.getQueryData(trackingDeniedKey(scopeB, po))).toBeUndefined();
     });
 
+    it("keeps the markers the incoming scope already holds when the outgoing scope is cleared", () => {
+        const { store, queryClient, wrapper } = setup();
+        const scopeA = trackingAuthScopeFromStore(store);
+        const po = trackingPoSubject("po-a");
+        queryClient.setQueryData(trackingDeniedKey(scopeA, po), { denied: true, suspect: false, epoch: 1 });
+        renderHook(() => useTrackingScopeCleanup(), { wrapper });
+
+        act(() => {
+            store.set(currentUserAtom, user({ id: "b" }));
+            // The loader of the incoming identity records its own marker before the cleanup effect runs.
+            queryClient.setQueryData(trackingDeniedKey(trackingAuthScopeFromStore(store), po), { denied: false, suspect: true, epoch: 1 });
+        });
+        expect(queryClient.getQueryData(trackingDeniedKey(scopeA, po))).toBeUndefined();
+        expect(queryClient.getQueryData(trackingDeniedKey(trackingAuthScopeFromStore(store), po))).toEqual({ denied: false, suspect: true, epoch: 1 });
+    });
+
     it("never deletes a query that the new identity adds before the cleanup effect has run", () => {
         const { store, queryClient, wrapper } = setup();
         const scopeA = trackingAuthScopeFromStore(store);

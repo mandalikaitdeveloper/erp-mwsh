@@ -140,6 +140,33 @@ describe("PO access denial across reads", () => {
     });
 });
 
+describe("the worklist rows of a PO with uncertain access", () => {
+    const rows = (...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: slugs.length, page: 1, take: 25, query: ACTIVE });
+
+    test("hides the PO row and the count while access is uncertain, and shows it again after a fresh authorized read", async () => {
+        listMock.mockResolvedValue(rows("po-a", "po-b"));
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
+        const list = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const ship = renderHook(() => useTrackingShipment("po-a", "ship-a"), { wrapper });
+        await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
+        await waitFor(() => expect(ship.result.current.isSuccess).toBe(true));
+
+        // The shipment answers 404 (ambiguous) and the revalidating list answers again with the same rows.
+        let resolveList: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { resolveList = (value) => resolve(value as never); }));
+        shipmentMock.mockRejectedValue(new ApiClientError(404, "x"));
+        await act(async () => { await ship.result.current.refetch(); });
+        await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-b"]));
+        expect(list.result.current.data?.total).toBe(1);
+
+        // A fresh list read that started after the evidence confirms what the server shows.
+        await act(async () => { resolveList(rows("po-a", "po-b")); });
+        await waitFor(() => expect(list.result.current.data?.items.map((row) => row.slug)).toEqual(["po-a", "po-b"]));
+        expect(list.result.current.data?.total).toBe(2);
+    });
+});
+
 describe("an ambiguous shipment 404", () => {
     test("withholds the cached PO detail, revalidates it at once, and shows it again only after a fresh detail read succeeds", async () => {
         detailMock.mockResolvedValue({ slug: "po-a" });

@@ -15,7 +15,7 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import { purchaseTrackingKeys, trackingDeniedKey, trackingHeldPos, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
 import { trackingSearchForTab, withRawSearch } from "./tracking-search";
@@ -70,9 +70,20 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
     } as unknown as T;
 }
 
+/**
+ * The worklist hides the rows of POs whose access is uncertain or denied (`held` of the list marker) until a fresh
+ * authorized read confirms access: a fresh list read, or a fresh PO detail read of that PO. The count shrinks with them.
+ */
 export const useTrackingList = (query: QueryPurchaseTrackingDTO) => {
     const { scope, current } = useScope();
-    return useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
+    const result = useAccess(useQuery(trackingQueries.list(scope, query, current)), scope, trackingListSubject);
+    const marker = useQuery<{ held?: readonly string[] }>({ queryKey: trackingDeniedKey(scope, trackingListSubject), queryFn: skipToken, staleTime: Infinity, gcTime: Infinity });
+    const held = trackingHeldPos(marker.data);
+    const data = result.data;
+    if (data === undefined || held.length === 0) return result;
+    const items = data.items.filter((row) => !held.includes(row.slug));
+    if (items.length === data.items.length) return result;
+    return { ...result, data: { ...data, items, total: Math.max(0, data.total - (data.items.length - items.length)) } };
 };
 
 export const useTrackingDetail = (poSlug: string) => {

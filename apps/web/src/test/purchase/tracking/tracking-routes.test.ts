@@ -207,6 +207,22 @@ describe("route identity and loader behavior", () => {
         expect(lists.every((query) => query.state.data === undefined)).toBe(true);
     });
 
+    it("a PO with uncertain access holds the worklist: its route does not fall back to cached pages after a temporary list failure, and a fresh read ends the hold", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
+        await visit("/purchase/tracking", allowed(), queryClient);
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        expect((await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient)).leaf?.status).toBe("error");
+
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("error");
+
+        // A fresh list read succeeds and releases the hold; the next temporary failure may use the cache again.
+        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
+    });
+
     it("a shipment 404 on the shipment route is the route error, and the cached PO stays withheld when the PO read fails temporarily", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await visit("/purchase/tracking/po-a", allowed(), queryClient);

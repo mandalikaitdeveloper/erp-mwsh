@@ -56,8 +56,11 @@ const subjectName = (subject: Subject): string => (subject.kind === "list" ? "li
  * - `epoch`: counts every piece of evidence against access. A read remembers the epoch it started in, and its answer is
  *   dropped when more evidence arrived since, so a read that was already running or queued when access ended can never
  *   bring the data back.
+ * - `held` (the list subject only): PO slugs whose access is uncertain or denied. The worklist hides their rows until a
+ *   fresh authorized read confirms access: a fresh list read (the server decides what the list shows) or a fresh PO detail
+ *   read of that PO.
  */
-type AccessState = { denied: boolean; suspect: boolean; epoch: number };
+type AccessState = { denied: boolean; suspect: boolean; epoch: number; held?: readonly string[] };
 
 export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
 
@@ -81,8 +84,12 @@ const accessOf = (client: QueryClient, scope: string, subject: Subject): AccessS
 function markDenied(context: QueryFunctionContext, scope: string, subject: Subject): void {
     const client = context.client;
     const state = accessOf(client, scope, subject);
-    writeAccess(client, scope, subject, { denied: true, suspect: false, epoch: state.epoch + 1 });
-    if (state.denied || subject.kind !== "po") return;
+    writeAccess(client, scope, subject, { ...state, denied: true, suspect: false, epoch: state.epoch + 1 });
+    if (subject.kind !== "po") return;
+    // Every denial reaches the worklist, also when the PO was already denied: a list read that started after the first
+    // denial but before this one must be dropped too, so the list epoch moves each time.
+    reachLists(client, scope, state.denied ? "keep" : "reset", subject.poSlug);
+    if (state.denied) return;
     const own = hashKey(context.queryKey);
     void client.resetQueries({
         predicate: (query) =>
@@ -92,32 +99,33 @@ function markDenied(context: QueryFunctionContext, scope: string, subject: Subje
             query.queryKey[3] === subject.poSlug &&
             hashKey(query.queryKey) !== own,
     });
-    // The worklist pages may still list this PO: they leave the cache too, and a list read that was running is dropped.
-    reachLists(client, scope, "reset");
 }
 
 /**
  * The access marker lives as long as its scope. It has no observer in a loader and none after the screen unmounts, so
- * Query's own garbage collection must not remove it while data of the PO is still cached; the scope cleanup
+ * Query's own garbage collection must not remove it while data of the PO is still cached. The query is built with an
+ * infinite `gcTime` of its own (no client-wide default is registered, so nothing outlives the scope); the scope cleanup
  * (`useTrackingScopeCleanup`) removes the markers of every other scope.
  */
 function writeAccess(client: QueryClient, scope: string, subject: Subject, state: AccessState): void {
     const key = trackingDeniedKey(scope, subject);
-    client.setQueryDefaults(key, { gcTime: Infinity });
+    client.getQueryCache().build(client, client.defaultQueryOptions({ queryKey: key, gcTime: Infinity }));
     client.setQueryData<AccessState>(key, state);
 }
 
 /**
  * A decision about one PO also reaches the worklist: the pages cached in this scope may show the PO. The list epoch moves,
- * so a list read that started before the decision is dropped instead of repopulating the pages. A denial resets the pages;
- * a suspicion only revalidates them.
+ * so a list read that started before the decision is dropped instead of repopulating the pages, and the PO is held: the
+ * worklist hides its row until a fresh authorized read confirms access. A first denial resets the pages, a suspicion only
+ * revalidates them, and a repeated denial only moves the epoch.
  */
-function reachLists(client: QueryClient, scope: string, how: "reset" | "invalidate"): void {
+function reachLists(client: QueryClient, scope: string, how: "reset" | "invalidate" | "keep", poSlug: string): void {
     const lists = accessOf(client, scope, trackingListSubject);
-    writeAccess(client, scope, trackingListSubject, { ...lists, epoch: lists.epoch + 1 });
+    const held = lists.held?.includes(poSlug) ? lists.held : [...(lists.held ?? []), poSlug];
+    writeAccess(client, scope, trackingListSubject, { ...lists, epoch: lists.epoch + 1, held });
     const filters = { queryKey: [...purchaseTrackingKeys.all, scope, "list"] as const };
     if (how === "reset") void client.resetQueries(filters);
-    else void client.invalidateQueries({ ...filters, refetchType: "active" });
+    else if (how === "invalidate") void client.invalidateQueries({ ...filters, refetchType: "active" });
 }
 
 /**
@@ -130,14 +138,27 @@ function markSuspect(context: QueryFunctionContext, scope: string, subject: Subj
     const state = accessOf(client, scope, subject);
     writeAccess(client, scope, subject, { ...state, suspect: !state.denied, epoch: state.epoch + 1 });
     void client.invalidateQueries({ queryKey: purchaseTrackingKeys.detail(scope, subject.poSlug), refetchType: "active" });
-    reachLists(client, scope, "invalidate");
+    reachLists(client, scope, "invalidate", subject.poSlug);
 }
 
-/** A read that started after the last evidence succeeded. Any PO read ends a denial; only the PO detail ends a suspicion. */
+/**
+ * A read that started after the last evidence succeeded. Any PO read ends a denial; only the PO detail ends a suspicion and
+ * releases the PO from the worklist hold. A fresh list read ends the hold of every PO: the server decided what it shows.
+ */
 function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject, confirmsPo: boolean): void {
     const state = accessOf(context.client, scope, subject);
-    const next = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect };
-    if (next.denied !== state.denied || next.suspect !== state.suspect) writeAccess(context.client, scope, subject, next);
+    let held = state.held;
+    if (subject.kind === "list") held = [];
+    const next: AccessState = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect, held };
+    if (next.denied !== state.denied || next.suspect !== state.suspect || (held?.length ?? 0) !== (state.held?.length ?? 0)) {
+        writeAccess(context.client, scope, subject, next);
+    }
+    if (subject.kind === "po" && confirmsPo) {
+        const lists = accessOf(context.client, scope, trackingListSubject);
+        if (lists.held?.includes(subject.poSlug)) {
+            writeAccess(context.client, scope, trackingListSubject, { ...lists, held: lists.held.filter((slug) => slug !== subject.poSlug) });
+        }
+    }
 }
 
 /**
@@ -228,8 +249,12 @@ export const isTrackingDenied = (queryClient: QueryClient, scope: string, subjec
 /** True while cached data of the subject must not be shown: access is denied, or only a fresh PO read can confirm it. */
 export const isTrackingWithheld = (queryClient: QueryClient, scope: string, subject: Subject): boolean => {
     const state = accessOf(queryClient, scope, subject);
-    return state.denied || state.suspect;
+    // The worklist is withheld while it holds a PO of uncertain access: its cached pages may still show that row.
+    return state.denied || state.suspect || (state.held?.length ?? 0) > 0;
 };
+
+/** PO slugs whose rows the worklist hides until a fresh authorized read confirms their access. */
+export const trackingHeldPos = (state: { held?: readonly string[] } | undefined): readonly string[] => state?.held ?? [];
 
 /**
  * Loads what a route shows and returns nothing, so the router keeps no copy of a PO or shipment in its own loader
