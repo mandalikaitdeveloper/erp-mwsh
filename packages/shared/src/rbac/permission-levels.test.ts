@@ -77,3 +77,12 @@ describe("drp warehouse read level", () => {
         expect(PERMISSION_LEVEL_OVERRIDES["drp:warehouse:read"]).toBeUndefined();
     });
 });
+
+describe("drp outlet read level", () => {
+    test("is view by the default rule, with no override", () => {
+        expect(permissionLevel("drp:outlet:read")).toBe("view");
+        expect(defaultPermissionLevel("drp:outlet:read")).toBe("view");
+        expect(PERMISSION_LEVELS["drp:outlet:read"]).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["drp:outlet:read"]).toBeUndefined();
+    });
+});
