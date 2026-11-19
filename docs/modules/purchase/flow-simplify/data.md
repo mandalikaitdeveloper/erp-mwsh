@@ -1,6 +1,6 @@
 # Purchase — Data
 
-Status: planned. Schema details are defined during the contract lock.
+Status: implemented. See the locked policy models in [Prisma schema](../../../../apps/api/prisma/schema.prisma).
 
 ## Records and ownership
 

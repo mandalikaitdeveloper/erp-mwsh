@@ -1,6 +1,6 @@
 # Purchase — Flows
 
-Status: planned. See [API](api.md), [data](data.md), and [screens](ui.md).
+Status: implemented. See [API](api.md), [data](data.md), and [screens](ui.md).
 
 ## Draft to issued PO
 

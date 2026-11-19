@@ -1,6 +1,6 @@
 # Purchase — UI
 
-Status: planned. See [requirements](README.md) and [API](api.md).
+Status: implemented. See [requirements](README.md) and [API](api.md).
 
 ## Screen flow
 
@@ -124,7 +124,7 @@ Terapkan @primary
 
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
-| Persetujuan PO | Show saved mode. Apply an enabled or disabled selection with a nonblank reason. | GET and PUT /purchase/po/settings/approval-policy | `system:settings:manage` (planned) | AC20–AC22, AC28, AC33, AC34 |
+| Persetujuan PO | Show saved mode. Apply an enabled or disabled selection with a nonblank reason. | GET and PUT /purchase/po/settings/approval-policy | `system:settings:manage` | AC20–AC22, AC28, AC33, AC34 |
 
 ## Permission matrix
 

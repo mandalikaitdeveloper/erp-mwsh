@@ -1,7 +1,7 @@
 # Purchase — Work Order, Draft, and Issued PO
 
-Status: designed. DESIGN review approved at `af8066f7f`. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
-Plan draft: [Purchase flow](../../../plans/2026-11-19-purchase-flow-simplify.md).
+Status: implemented on the feature branch. DESIGN review approved at `af8066f7f`. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
+Plan: [Purchase flow](../../../plans/2026-11-19-purchase-flow-simplify.md).
 Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).
 
 ## Problem and impact
