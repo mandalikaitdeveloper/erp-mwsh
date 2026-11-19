@@ -75,6 +75,8 @@ token without a permission (`is_system: false`). No 403 test for the list.
 - [ ] A response field that only some readers may see is stripped with `hasPerm(c, key)` in the controller.
 - [ ] `requireAnyPerm(...keys)` only when several roles legitimately read the same data; write the reason.
 - [ ] The frontend gates the page, the actions, and the sidebar entry with the same key (`frontend-auth`).
+- [ ] To list the routes or callers a guard must cover, read every write route and caller. Never use a verb grep (L181).
+- [ ] Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard (L184).
 
 ## Auth tests (checklist C)
 

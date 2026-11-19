@@ -116,7 +116,7 @@ The full catalog with IDs is `references/rules.md`. The short form:
 - **One contract.** Wire schemas, DTOs, and enums come from `@erp/shared`. No local mirror, no
   named derivative DTO. A FE schema file holds only `.extend()` form fields. [FT02, FD01, FF02]
 - **Layer direction.** shared schema → `<feature>.service.ts` → `<feature>.queries.ts` →
-  `use.<feature>.ts` → components → routes. No cross-feature `.service.ts` import. [FA03, FA04]
+  `use.<feature>.ts` → components → routes. No cross-feature `.service.ts` import. Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04 (L191). [FA03, FA04]
 - **API calls only in services** through `apiFetch` / `apiFetchBlob`. Services have explicit
   return types and no try/catch; errors are `ApiClientError`. [FA02, FT09, FD02, FD03]
 - **URL is the list state.** `validateSearch` with the shared query schema, `loaderDeps`, and a

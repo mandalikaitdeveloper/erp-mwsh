@@ -97,6 +97,7 @@ export const chargeCategoryQueries = {
 - Global defaults (`@/lib/query`): `staleTime` 15 min, `gcTime` 5 min, no refetch on focus, no
   retry for 401 / 403 / 429, two retries otherwise. A feature overrides `staleTime` only with a reason.
 - Never set retry in a shared queryOptions factory; the screen that needs a rule passes it (L165).
+- Hold an action that needs fresh data while its query is in error, including during the retry fetch (L197).
 - Loaders: `context.queryClient.query({ ...opts, staleTime: "static" })` in new code.
   `ensureQueryData` is deprecated in TanStack Query 5.104; existing routes still use it (FD05).
   Loader wiring: `frontend-route`.
@@ -131,6 +132,7 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 - Prefer `mutate` with callbacks. Use `mutateAsync` in a try/catch when the caller must await
   (form submit, chained mutations).
 - Before a plan names query keys to invalidate, grep the tests that assert those keys stay valid (L113).
+- Read the backend enqueue code before you key on a job id. Add a per-submission key when the job id is deterministic (L179).
 
 ## 6. Error mapping
 

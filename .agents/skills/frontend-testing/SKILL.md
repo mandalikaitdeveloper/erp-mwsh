@@ -94,6 +94,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 - Name tests by behavior ("create invalidates query with type all"). Use AAA structure.
 - Write one test file at a time and run it before the next one: utilities → hooks → components.
 - Never `.skip`, `.only`, `.todo`, or weaken an assertion to get green (FQ05).
+- Pin the clock with vi.setSystemTime in every test whose code reads the current time (L183).
 
 ### Environment variables in tests
 
