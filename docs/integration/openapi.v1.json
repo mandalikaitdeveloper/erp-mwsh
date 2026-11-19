@@ -1271,6 +1271,325 @@
           }
         }
       }
+    },
+    "/warehouses": {
+      "get": {
+        "operationId": "listWarehouses",
+        "summary": "Halaman gudang dengan filter",
+        "description": "Halaman gudang aktif untuk tampilan daftar. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:warehouse:read.",
+        "tags": [
+          "warehouse"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah gudang per halaman.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Nilai kosong berarti tanpa pencarian.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Tipe gudang. Gudang dengan dua tipe muncul di kedua tipe.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FINISH_GOODS",
+                "RAW_MATERIAL"
+              ]
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "description": "Kolom urut. Gudang dengan nilai sama diurut slug naik.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "created_at",
+                "updated_at"
+              ],
+              "default": "updated_at"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "required": false,
+            "description": "Arah urut.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "take"
+                      ],
+                      "description": "Satu halaman gudang aktif. Record yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "$ref": "#/components/schemas/IntegrationWarehousePageRow"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647,
+                          "description": "Jumlah semua gudang yang cocok dengan filter, di semua halaman."
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "description": "Nomor halaman dari request."
+                        },
+                        "take": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 500,
+                          "description": "Jumlah gudang per halaman dari request."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/warehouses/{slug}": {
+      "get": {
+        "operationId": "getWarehouse",
+        "summary": "Detail gudang",
+        "description": "Satu gudang aktif menurut slug, dengan outlet aktif yang disuplai. Endpoint ini butuh scope integration:warehouse:read.",
+        "tags": [
+          "warehouse"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug gudang dari daftar gudang. Huruf kecil, angka, dan tanda hubung, 1–255 karakter.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IntegrationWarehouse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Slug tidak ada, atau ERP sudah menghapus gudang itu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Slug tidak sesuai format. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2218,6 +2537,212 @@
           "missing_qty",
           "open_qty",
           "expected_delivery_date"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationWarehousePageRow": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil gudang. Pakai sebagai kunci baris. Nilai tidak berubah bila nama berubah."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama gudang."
+          },
+          "type": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FINISH_GOODS",
+                "RAW_MATERIAL"
+              ]
+            },
+            "description": "Tipe gudang. Satu gudang punya satu tipe atau lebih: FINISH_GOODS, RAW_MATERIAL, atau keduanya."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alamat gudang. Null bila alamat tidak ada."
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat lintang. Null bila koordinat tidak ada."
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat bujur. Null bila koordinat tidak ada."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir gudang."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "type",
+          "address",
+          "latitude",
+          "longitude",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationWarehouse": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil gudang. Nilai tidak berubah bila nama berubah."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama gudang."
+          },
+          "type": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FINISH_GOODS",
+                "RAW_MATERIAL"
+              ]
+            },
+            "description": "Tipe gudang. Satu gudang punya satu tipe atau lebih: FINISH_GOODS, RAW_MATERIAL, atau keduanya."
+          },
+          "stock_role": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "QC_INCOMING"
+            ],
+            "description": "Peran stok gudang di ERP."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alamat gudang. Null bila alamat tidak ada."
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat lintang. Null bila koordinat tidak ada."
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat bujur. Null bila koordinat tidak ada."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu ERP membuat gudang."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir gudang."
+          },
+          "outlets": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationWarehouseOutlet"
+            },
+            "description": "Outlet aktif yang disuplai gudang ini, urut nama outlet. Maksimal 500."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "type",
+          "stock_role",
+          "address",
+          "latitude",
+          "longitude",
+          "created_at",
+          "updated_at",
+          "outlets"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationWarehouseOutlet": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah."
+          },
+          "code": {
+            "type": "string",
+            "description": "Code outlet saat ini."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama outlet."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "RETAIL",
+              "ONLINE",
+              "POPUP"
+            ],
+            "description": "Tipe outlet."
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya."
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "name",
+          "type",
+          "priority"
         ],
         "additionalProperties": false
       },

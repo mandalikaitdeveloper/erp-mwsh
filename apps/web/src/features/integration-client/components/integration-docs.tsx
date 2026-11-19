@@ -25,6 +25,7 @@ const TAG_SCOPES: Record<string, readonly IntegrationScopeDTO[]> = {
     "outlet-stock": ["integration:outlet-stock:read"],
     "stock-document": ["integration:stock:write"],
     "purchase-order": Object.values(INTEGRATION_PURCHASE_ORDER_SCOPES),
+    warehouse: ["integration:warehouse:read"],
 };
 
 const FLOW = ["Frontend POS / Ecommerce", "Backend Anda (menyimpan key)", "ERP"];
