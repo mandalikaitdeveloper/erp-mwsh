@@ -54,6 +54,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 | T20 | qa | QA | white box | `docs/qa/2026-11-19-purchase-flow-simplify.md` | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | BR1–BR22, AB1–AB6 | Check all rule and abuse evidence. Map deferred QC rules to existing service tests. | T18 |
 | T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | QA report maps requirements, findings, and gate results. | T19, T20 |
 | T22 | qa | QA | hand-off | `docs/qa/2026-11-19-purchase-flow-simplify.md` | none (hand-off) | – | Record sign-off and reach the end stop after final verification. | T21 |
+| T25 | fe | FE | QA layout correction | `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `apps/web/src/features/purchase/po/components/form/po-wizard-chrome.tsx`, `apps/web/src/components/ui/stepper.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F06, DS-L05 | Fix the header's top inset and mobile anchor clearance. Prevent the wizard stepper from expanding a 390px viewport. FE runs affected tests and typecheck; QA retests the real browser layout. | T21 |
 
 ### Contract and rollout notes
 
@@ -179,3 +180,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | task | O7 layout and Q1 correction | Claude Sonnet Medium | `37e618ea5` → `a658bf7a0` | Web gate, full UI, greps, strict parity, and track security | PASS | 2,917 logic and 2,073 UI pass. Code correction for native Chrome submit remains subject to QA retest. |
 | review-CODE branch | O7 r4 | AGY / Gemini Hydrogen High | `a658bf7a0` | Layout and wizard save gate delta | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r4.md). |
 | launch | Q1 and layout retest | Codex QA | `a9c9f7bb1` | Real-browser wizard save and desktop/mobile layout | READY | Dispatch `ctx_18f5bd83aa01`, task `task_5a5c844bf6ec`. |
+| task | T19–T21 layout retest | Codex QA | `6fbaef66a` → `6caf1c9ba` | Native wizard retest and desktop/mobile layout review | FAIL | Q1 passes. Q2 mobile anchor clearance and Q3 mobile stepper overflow remain medium findings. [QA report](../qa/2026-11-19-purchase-flow-simplify.md). |
+| launch | T25 | Claude Sonnet Medium | `a658bf7a0` | Correct PO header inset, mobile anchors, and wizard stepper overflow | READY | Dispatch `ctx_0bdb8f00b1b2`, task `task_8f025aec9dd8`. Coordinator will retest the browser findings. |
