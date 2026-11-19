@@ -178,6 +178,29 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.status).toBe("success");
     });
 
+    it("keeps the list page when a search change fails temporarily, so the in-list error shows and the search text stays (Q6)", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { router, leaf } = await visit("/purchase/tracking", allowed(), queryClient);
+        expect(leaf?.status).toBe("success");
+        listMock.mockRejectedValue(new ApiClientError(500, "gagal"));
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25, search: "abc" } });
+        expect(router.state.matches.at(-1)?.status).toBe("success");
+        expect(router.state.location.search).toMatchObject({ search: "abc" });
+    });
+
+    it("still shows the route error when the first load of the list fails temporarily", async () => {
+        listMock.mockRejectedValue(new ApiClientError(500, "gagal"));
+        expect((await visit("/purchase/tracking", allowed())).leaf?.status).toBe("error");
+    });
+
+    it("a search change that is denied still reaches the route error", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { router } = await visit("/purchase/tracking", allowed(), queryClient);
+        listMock.mockRejectedValue(new ApiClientError(403, "ditolak"));
+        await router.navigate({ to: "/purchase/tracking", search: { tab: "active", page: 1, take: 25, search: "abc" } });
+        expect(router.state.matches.at(-1)?.status).toBe("error");
+    });
+
     it("after a denial of the PO, a later temporary failure on re-entry does not show the cached PO again", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await visit("/purchase/tracking/po-a", allowed(), queryClient);

@@ -471,17 +471,21 @@ export const isTrackingWithheld = (queryClient: QueryClient, scope: string, subj
  * data (the Query cache is the only holder, and the scope cleanup empties it). A temporary failure while complete
  * data of the active scope is cached does not fail the route: the page stays, with its draft, and the component shows
  * its own retry. A missing cache, a 401, 403 or 404, or an earlier denial of the subject reaches the route error
- * boundary: a temporary failure after a denial never makes the cached data displayable again.
+ * boundary: a temporary failure after a denial never makes the cached data displayable again. When `keepPage` is set
+ * (a search change on a list that is already shown), a temporary failure keeps the page too, even without cached data
+ * for the new query: the list shows its own error and retry, and the search text stays.
  */
 export async function loadTrackingRoute(
     queryClient: QueryClient,
     queryKey: readonly unknown[],
     run: () => Promise<unknown>,
     denied: () => boolean = () => false,
+    keepPage = false,
 ): Promise<void> {
     try {
         await run();
     } catch (error) {
-        if (isTerminalTrackingError(error) || denied() || queryClient.getQueryData(queryKey) === undefined) throw error;
+        if (isTerminalTrackingError(error) || denied()) throw error;
+        if (!keepPage && queryClient.getQueryData(queryKey) === undefined) throw error;
     }
 }

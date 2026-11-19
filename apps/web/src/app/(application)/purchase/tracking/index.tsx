@@ -11,7 +11,7 @@ export const Route = createFileRoute("/(application)/purchase/tracking/")({
     // The key carries the authorization scope; a row cached for another identity is never read here. The loader waits
     // for the query and returns nothing, so the router holds no copy of a PO. A request validates the scope again when
     // it is sent. The list uses the search text exactly as written in the URL, as the table state hook does.
-    loader: async ({ context, deps, location }) => {
+    loader: async ({ context, deps, location, cause }) => {
         const scope = trackingAuthScopeFromStore(context.store);
         if (scope === "") return;
         const options = trackingQueries.list(scope, withRawSearch(deps.search, location.searchStr), () => trackingAuthScopeFromStore(context.store));
@@ -20,6 +20,7 @@ export const Route = createFileRoute("/(application)/purchase/tracking/")({
             options.queryKey,
             () => context.queryClient.query({ ...options, ...TRACKING_REVALIDATE }),
             () => isTrackingWithheld(context.queryClient, scope, trackingListSubject),
+            cause === "stay",
         );
     },
     pendingComponent: TrackingListPending,
