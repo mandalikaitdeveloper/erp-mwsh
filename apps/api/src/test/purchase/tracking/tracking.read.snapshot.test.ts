@@ -92,15 +92,15 @@ const readerBackend = async (holderPid: number, readerPid: number): Promise<Read
 
 /** The statements of the late commit: PO cancelled, supplier moved to import, a new confirmed shipment and a journal row. */
 const lateCommit = (po: TrackingPoFixture, extra: string[] = []): string[] => {
-    // Ids carry the PO id: one test can run two late commits, and a fixed id would collide on the second.
-    const shipmentId = `late-shipment-${po.po_id}`;
+    // Ids carry the PO id prefix (columns are varchar(36)): one test can run two late commits, and a fixed id would collide on the second.
+    const shipmentId = `late-shipment-${po.po_id.slice(0, 8)}`;
     return [
     `UPDATE purchase_orders SET status = 'CANCELLED' WHERE id = '${po.po_id}'`,
     `UPDATE suppliers SET source = 'IMPORT' WHERE id = (SELECT supplier_id FROM purchase_orders WHERE id = '${po.po_id}')`,
     `INSERT INTO purchase_tracking_shipments (id, slug, po_id, transport_method, shipped_on, eta_date, created_by, updated_by, updated_at)
         VALUES ('${shipmentId}', '${shipmentId}', '${po.po_id}', 'AIR', '2026-01-05', '2026-01-30', 'late@test.local', 'late@test.local', now())`,
     `INSERT INTO purchase_tracking_shipment_items (id, shipment_id, po_id, po_item_id, quantity, updated_at)
-        VALUES ('late-item-${po.po_id}', '${shipmentId}', '${po.po_id}', '${po.po_item_ids[0]}', 50, now())`,
+        VALUES ('late-item-${po.po_id.slice(0, 8)}', '${shipmentId}', '${po.po_id}', '${po.po_item_ids[0]}', 50, now())`,
     `INSERT INTO purchase_tracking_changes (id, po_id, target, target_id, operation, idempotency_key, request_hash, actor_id, created_by, after, response)
         VALUES (gen_random_uuid(), '${po.po_id}', 'SHIPMENT', '${shipmentId}', 'CREATE', gen_random_uuid(), '${"c".repeat(64)}', 'late-actor', 'late@test.local', '{}'::jsonb, '{}'::jsonb)`,
     ...extra,
