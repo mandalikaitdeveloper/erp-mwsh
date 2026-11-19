@@ -2,7 +2,7 @@
 
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `6052f8ef0` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Head commit: `157a5a79b` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -130,7 +130,7 @@ CODE review (another model family), BE track: `codex:gpt-6.2-sol`, round 7, verd
 
 CODE review, FE track: rounds r1 to r7 have records; r8 to r19 are recorded in the FE security evidence. Round 20 (Codex CLI `gpt-6-luna` high, fix-only) verdict APPROVED, record [`code-fe-r20`](../reviews/2026-11-18-purchase-order-tracking-code-fe-r20.md).
 
-CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8ef0`, verdict APPROVED, record [`code-branch-r1`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md).
+CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8ef0`, verdict APPROVED, record [`code-branch-r1`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md). Round 2 on `157a5a79b` (sidebar import fix) verdict APPROVED, record [`code-branch-r2`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r2.md).
 
 ## Findings
 
