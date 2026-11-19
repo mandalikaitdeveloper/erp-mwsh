@@ -476,13 +476,19 @@ export const list = async (
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
         const statusSql = listStatusSql(query);
+        // Resolve the matching suppliers first (trigram index on suppliers.name). The planner then sees the real
+        // size of the supplier branch: a search with no supplier match keeps the plain id-probe plan, and a
+        // broad match is costed as the wide match it is. A join inside the union inflates the estimate.
+        const supplierIds = (await prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT id FROM suppliers WHERE name ILIKE ${pattern}`)).map((row) => row.id);
+        const supplierBranch = supplierIds.length === 0 ? Prisma.empty
+            : Prisma.sql`UNION SELECT id FROM purchase_orders WHERE supplier_id = ANY(${supplierIds}::int[])`;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
             WITH matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
                 UNION SELECT id FROM purchase_orders WHERE slug ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_code_snapshot ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_name_snapshot ILIKE ${pattern}
-                UNION SELECT po.id FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id WHERE s.name ILIKE ${pattern}
+                ${supplierBranch}
             ), filtered AS (
                 SELECT po.id, po.po_date, po.po_number, po.total_amount, po.created_at
                 FROM matched_ids matched
