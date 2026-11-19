@@ -25,7 +25,7 @@ describe("Pengaturan System route guard (BR16, S05)", () => {
     it.each([
         ["a purchasing writer", [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localOrder]],
         ["an eligible approver", [PERMISSIONS.purchase.localApprove, PERMISSIONS.purchase.localRead]],
-        ["a user with only the forecast settings key", [PERMISSIONS.forecastRm.read]],
+        ["a user with only the forecast settings key", [PERMISSIONS.forecast.settingsManage]],
     ])("redirects %s away", (_, permissions) => {
         try {
             SystemSettingsRoute.options.beforeLoad?.(context(user(permissions)));

@@ -705,3 +705,12 @@ describe("Pengaturan System menu (BR16)", () => {
         expect(manager.has("Pesanan Pembelian")).toBe(false);
     });
 });
+
+describe("Draft Logs stays reachable (D)", () => {
+    it("is its own entry for the deleted-draft history, gated by a PO category read", () => {
+        const entry = groupNamed(SIDEBAR_GROUPS, "Purchasing")?.items.find((item) => item.title === "Draft Logs");
+        expect(entry).toEqual(expect.objectContaining({ url: "/purchase/po/deleted-drafts", perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] }));
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead]))).has("Draft Logs")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Draft Logs")).toBe(false);
+    });
+});

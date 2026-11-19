@@ -161,6 +161,17 @@ describe("Pengaturan System page", () => {
         expect(screen.getByText("Revisi tidak valid")).toBeDefined();
     });
 
+    test("the real PUT validation status 400 maps to the mode control as well (FF06)", async () => {
+        mutateMock.mockRejectedValue(new ApiClientError(400, "Tidak valid", { success: false, details: [{ path: ["po_approval_enabled"], message: "Mode tidak valid" }] }));
+        renderPage();
+        choose("Nonaktif");
+        fireEvent.change(reason(), { target: { value: "Tim kecil" } });
+        fireEvent.click(apply());
+        expect(await screen.findByText("Mode tidak valid")).toBeDefined();
+        expect(mode().value).toBe("DISABLED");
+        expect(reason().value).toBe("Tim kecil");
+    });
+
     test("while the change is applied, Terapkan shows progress and cannot be pressed again", () => {
         pending = true;
         renderPage();

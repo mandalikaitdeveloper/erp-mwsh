@@ -321,4 +321,37 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(review.textContent).toContain("Material dihapus · RM B Baru");
         expect(review.textContent).not.toContain("rm-b");
     });
+
+    test("a manual draft walks the four steps and saves through createDraft with the entered payload and one key (D)", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-manual" });
+        render(<Harness start="supplier" />, { wrapper });
+        // Step 1: supplier (the lookup also proves the supplier master loads for this category).
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+        fireEvent.click(await screen.findByRole("combobox", { name: /^supplier$/i }));
+        fireEvent.click(await screen.findByRole("option", { name: /Supplier A/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("material"));
+        // Step 2: one material with its master price, and a quantity.
+        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("charges"));
+        // Step 3 and the summary.
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(stepChange).toHaveBeenLastCalledWith("summary"));
+        const summary = await screen.findByRole("region", { name: "Ringkasan Material" });
+        expect(summary.textContent).toContain("RM-A - RM A");
+        fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const body = createDraftMock.mock.calls[0]?.[0] as { supplier_slug: string; items: { rm_slug: string; ordered_qty: number; unit_price: number }[]; idempotency_key: string };
+        expect(body.supplier_slug).toBe("sup-a");
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]).toMatchObject({ rm_slug: "rm-a", ordered_qty: 10, unit_price: 1250 });
+        expect(body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        await waitFor(() => expect(saved).toHaveBeenCalledWith({ slug: "po-manual" }));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+    });
 });

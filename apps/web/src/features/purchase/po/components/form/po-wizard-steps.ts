@@ -58,6 +58,8 @@ export function serverGapsStillOpen(keys: readonly string[], values: FormValues)
         supplier: Boolean(values.supplier_slug),
         destination_warehouse: Boolean(values.destination_warehouse_slug),
         expected_delivery_date: Boolean(values.expected_delivery_date),
+        items: (values.items ?? []).length > 0 && (values.items ?? []).every((line) => line.rm_slug !== ""),
+        exchange_rate: (values.currency ?? "IDR") === "IDR" || Boolean(values.exchange_rate),
         payment_terms: (values.payment_terms ?? []).length > 0,
         charges: values.no_additional_charges === true || (values.charges ?? []).length > 0,
         vat: values.vat_exempt === true || (values.charges ?? []).some((charge) => charge.treatment === "INPUT_VAT"),
